@@ -1,7 +1,6 @@
 // One tool's page: the details the desktop shows when its row opens, what its check found, its
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
-import { Text } from 'react-native'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
 import {
   botToolProblemOwnWords,
@@ -9,15 +8,17 @@ import {
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
-import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
+import { ListRow as SettingsListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
@@ -51,7 +52,6 @@ export function MobileBotToolPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const { client, bot, tool, problem } = props
   const name = botToolAppName(tool.name)
   const [signingIn, setSigningIn] = useState(props.signInFirst)
@@ -158,11 +158,11 @@ export function MobileBotToolPage(props: {
             subtitle={name}
             onBack={{ label: name, onPress: () => setReadingProblem(false) }}
           />
-          <ListGroup style={styles.detail}>
-            <Text selectable style={styles.detailText}>
+          <View className="mt-2 overflow-hidden rounded-lg bg-card px-4 py-3">
+            <Text variant="mono" tone="muted" selectable>
               {troubleText}
             </Text>
-          </ListGroup>
+          </View>
         </>
       )
     }
@@ -206,42 +206,45 @@ export function MobileBotToolPage(props: {
           </SettingsSection>
         ) : null}
         {trouble ? (
-          <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
-            <ListRow
-              key="problem"
-              title={troubleLabel}
-              {...(ownWords
-                ? {
-                    subtitle: troubleText,
-                    wrapTitle: true,
-                    subtitleLines: 0,
-                    accessible: true,
-                    accessibilityLabel: `${troubleLabel}, ${troubleText}`
-                  }
-                : {
-                    subtitle: troubleText?.trim().split('\n')[0],
-                    subtitleLines: 1,
-                    navigates: troubleText !== undefined,
-                    onPress: troubleText === undefined ? undefined : () => setReadingProblem(true)
-                  })}
-            />
+          <ListSection className="-mx-4" header={t('bots.tools.problem', 'Problem')} first>
+            {ownWords ? (
+              // The app's own words, whole: Paper's ListRow keeps a subtitle to two lines.
+              <SettingsListRow
+                key="problem"
+                title={troubleLabel}
+                subtitle={troubleText}
+                wrapTitle
+                subtitleLines={0}
+                accessible
+                accessibilityLabel={`${troubleLabel}, ${troubleText}`}
+              />
+            ) : (
+              <ListRow
+                key="problem"
+                title={troubleLabel}
+                subtitle={troubleText?.trim().split('\n')[0]}
+                subtitleLines={1}
+                navigates={troubleText !== undefined}
+                onPress={troubleText === undefined ? undefined : () => setReadingProblem(true)}
+              />
+            )}
             <ListRow
               key="check"
               title={t('bots.tools.checkAgain', 'Check again')}
               disabled={locked || props.checking}
               onPress={props.onCheckAgain}
             />
-          </SettingsSection>
+          </ListSection>
         ) : null}
         <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
           {app ? (
-            <ListRow
+            <SettingsListRow
               key="uses"
               title={t('bots.tools.uses', 'Uses')}
               subtitle={botMcpAppLine(app, t)}
             />
           ) : null}
-          <ListRow
+          <SettingsListRow
             key="address"
             title={
               /^https?:\/\//i.test(tool.detail)
@@ -252,7 +255,7 @@ export function MobileBotToolPage(props: {
             subtitleMono
             subtitleLines={4}
           />
-          <ListRow
+          <SettingsListRow
             key="people"
             title={t('bots.tools.people', 'People')}
             subtitle={t('bots.tools.peopleNote', 'Anyone who can ask {{bot}} can use it', {
@@ -260,14 +263,14 @@ export function MobileBotToolPage(props: {
             })}
           />
           {signInDetail ? (
-            <ListRow
+            <SettingsListRow
               key="sign-in"
               title={t('bots.tools.signInLabel', 'Sign-in')}
               subtitle={signInDetail}
             />
           ) : null}
         </SettingsSection>
-        <SettingsSection footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}>
+        <ListSection className="-mx-4">
           {signInAction ? (
             <ListRow
               key="sign-in"
@@ -286,11 +289,12 @@ export function MobileBotToolPage(props: {
           <ListRow
             key="remove"
             title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}
-            destructive
+            tone="destructive"
             disabled={locked}
             onPress={() => setRemoving(true)}
           />
-        </SettingsSection>
+        </ListSection>
+        {error ? <SettingsNote error>{error}</SettingsNote> : null}
       </>
     )
   }
@@ -303,15 +307,3 @@ export function MobileBotToolPage(props: {
     </PushLevels>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  detail: { marginTop: spacing.sm },
-  detailText: {
-    fontFamily: typography.monoFamily,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md
-  }
-}))

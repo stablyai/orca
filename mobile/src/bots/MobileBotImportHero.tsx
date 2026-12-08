@@ -1,11 +1,11 @@
 // The old bot, an arrow, then the new bot's picture or the bot an earlier import made. The desktop's ImportBotHero.
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { ArrowRight } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { botInitial } from '../../../src/shared/bots/bot-avatar-fallback'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
@@ -17,61 +17,39 @@ export function MobileBotImportHero(props: {
   picture: ReactNode
   existing: ListedBot | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { existing } = props
   return (
-    <View style={styles.hero}>
-      <View style={styles.side}>
+    <View className="flex-row items-center justify-center gap-4 pt-2">
+      <View className="max-w-30 items-center gap-1">
         {props.oldName ? (
           <MobileBotAvatar
             avatar={{ kind: 'text', text: botInitial(props.oldName) }}
             size={BOT_HERO_FACE}
           />
         ) : (
-          <View style={styles.oldTile}>
-            <Text style={styles.unknown}>?</Text>
+          <View className="size-14 items-center justify-center rounded-lg border border-dashed border-separator">
+            <Text variant="display" tone="muted">
+              ?
+            </Text>
           </View>
         )}
-        <Text style={styles.label} numberOfLines={1}>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
           {props.oldLabel}
         </Text>
       </View>
-      <ArrowRight size={20} color={colors.textMuted} />
-      <View style={styles.side}>
+      <Icon icon={ArrowRight} size={20} color={colors.mutedForeground} />
+      <View className="max-w-30 items-center gap-1">
         {existing ? (
           <MobileBotAvatar avatar={mobileBotAvatarSource(existing)} size={BOT_HERO_FACE} />
         ) : (
           props.picture
         )}
-        <Text style={styles.label} numberOfLines={1}>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
           {existing ? existing.name : t('bots.import.newBot', 'New bot')}
         </Text>
       </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  side: { alignItems: 'center', gap: spacing.xs, maxWidth: 120 },
-  label: { ...type.meta, color: colors.textSecondary },
-  oldTile: {
-    width: BOT_HERO_FACE,
-    height: BOT_HERO_FACE,
-    borderRadius: radii.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.borderSubtle
-  },
-  unknown: { ...type.pageTitle, color: colors.textMuted }
-}))

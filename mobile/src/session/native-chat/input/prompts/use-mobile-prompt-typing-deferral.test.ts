@@ -71,6 +71,10 @@ vi.mock('react-native', () => {
     View: 'View'
   }
 })
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock('lucide-react-native', () => ({ ChevronUp: 'ChevronUp', Timer: 'Timer' }))
 vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'AskCard' }))
 vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'PermissionCard' }))

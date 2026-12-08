@@ -60,7 +60,13 @@ vi.mock('react-native', () => {
     Easing: { linear: (v: number) => v },
     FlatList,
     Keyboard: { dismiss: () => {} },
-    Pressable: 'Pressable',
+    // Paper rows and buttons draw their pressed look from a function child.
+    Pressable: ({ children, ...props }: { children?: unknown }) =>
+      React.createElement(
+        'Pressable',
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      ),
     ScrollView: 'ScrollView',
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     Text: 'Text',

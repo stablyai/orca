@@ -1,5 +1,4 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
-import { View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -11,9 +10,10 @@ import { PageRouteUnavailableScreen } from '../mobile-web-shell/presentation/Pag
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
-import { groupStylesSheet } from './mobile-bot-group-styles'
+import { MobileOfflineState } from '../components/feedback/MobileStateView'
+import { IconButton } from '../ui/components/IconButton'
+import { Spinner } from '../ui/components/Progress'
+import { View } from '../ui/primitives'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostProfile } from '../host-catalog/use-host-profile'
@@ -23,7 +23,6 @@ import { mobileNativeChatHostOutage } from '../session/native-chat/status/mobile
 import { MobileBotGroupRoom } from './MobileBotGroupRoom'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { keptHomeComputers, subscribeKeptHomeComputers } from '../home/bots/kept-home-computers'
-import { useThemedStyles } from '../theme/themed-styles'
 import {
   botGroupRoomClient,
   botGroupRoomKey,
@@ -32,7 +31,6 @@ import {
 import { hostBotsKey } from './host-bots-read'
 
 export function MobileBotGroupChat() {
-  const styles = useThemedStyles(groupStylesSheet)
   const [focused, setFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -150,10 +148,13 @@ export function MobileBotGroupChat() {
     )
   }
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
+    >
       <NavBar
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             accessibilityLabel={t('bots.groups.back', 'Back')}
             onPress={() => router.back()}
@@ -162,7 +163,9 @@ export function MobileBotGroupChat() {
         title={keptName ?? t('bots.groups.group', 'Group')}
       />
       {state === 'connecting' || state === 'handshaking' ? (
-        <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
+        <View className="flex-1 items-center justify-center">
+          <Spinner label={t('common.connectingToHost', 'Connecting to host…')} />
+        </View>
       ) : (
         <MobileOfflineState
           hostName={hostName}

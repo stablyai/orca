@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react-native'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -14,8 +14,12 @@ import {
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-operations'
 import { rereadMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import { SettingsSection } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { AppLogo, type ComposioScope } from './MobileBotComposio'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** One app the bot signed in to through Composio: who as, Sign in again, and Disconnect. */
 export function MobileBotComposioApp(
@@ -26,7 +30,7 @@ export function MobileBotComposioApp(
     onBack: () => void
   }
 ) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { connection } = props
   const [confirm, setConfirm] = useState(false)
@@ -78,8 +82,9 @@ export function MobileBotComposioApp(
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
       />
       {props.banner}
+      {/* Old rows: the account line wraps, which the Paper row can't. */}
       <SettingsSection first>
-        <ListRow
+        <OldListRow
           leading={<AppLogo slug={connection.app} size={20} />}
           title={
             connection.status !== 'active'
@@ -96,54 +101,55 @@ export function MobileBotComposioApp(
           }
           wrapTitle
         />
-        <ListRow
+        <OldListRow
           title={t('bots.composio.people', 'People')}
           subtitle={t('bots.composio.peopleNote', 'Anyone who can ask {{bot}} can use it', {
             bot: props.botName
           })}
         />
-        <ListRow
+        <OldListRow
           title={t('bots.composio.signInLabel', 'Sign-in')}
           value={t('bots.composio.signInHeld', 'Held by Composio')}
         />
       </SettingsSection>
-      <SettingsSection>
-        <ListRow
-          title={t('bots.composio.signInAgainMenu', 'Sign in again')}
-          accessory={<ExternalLink size={16} color={colors.textSecondary} />}
-          disabled={!props.online}
-          onPress={() => {
-            const client = props.client
-            if (!client) {
-              return
-            }
-            // As the desktop's menu: Composio's sign-in opens again; the host waits for it.
-            void composioConnect
-              .request(client, { botId: props.botId, app: connection.app })
-              .then((reply) => composioConnect.interpret(reply))
-              .then(
-                ({ url }) => {
-                  rereadMobileComposio(props.hostKey, props.botId)
-                  openConnectorLink(url)
-                },
-                (caught: unknown) => props.showToast(errorMessage(caught), 2400)
-              )
-          }}
-        />
-      </SettingsSection>
-      {accountId ? (
-        <SettingsSection>
+      <View className="-mx-4">
+        <ListSection>
           <ListRow
-            title={t('bots.composio.disconnectNamed', 'Disconnect {{app}}', {
-              app: connection.name
-            })}
-            destructive
+            title={t('bots.composio.signInAgainMenu', 'Sign in again')}
+            trailing={<Icon icon={ExternalLink} size={20} color={colors.mutedForeground} />}
             disabled={!props.online}
-            accessibilityRole="button"
-            onPress={() => setConfirm(true)}
+            onPress={() => {
+              const client = props.client
+              if (!client) {
+                return
+              }
+              // As the desktop's menu: Composio's sign-in opens again; the host waits for it.
+              void composioConnect
+                .request(client, { botId: props.botId, app: connection.app })
+                .then((reply) => composioConnect.interpret(reply))
+                .then(
+                  ({ url }) => {
+                    rereadMobileComposio(props.hostKey, props.botId)
+                    openConnectorLink(url)
+                  },
+                  (caught: unknown) => props.showToast(errorMessage(caught), 2400)
+                )
+            }}
           />
-        </SettingsSection>
-      ) : null}
+        </ListSection>
+        {accountId ? (
+          <ListSection>
+            <ListRow
+              title={t('bots.composio.disconnectNamed', 'Disconnect {{app}}', {
+                app: connection.name
+              })}
+              tone="destructive"
+              disabled={!props.online}
+              onPress={() => setConfirm(true)}
+            />
+          </ListSection>
+        ) : null}
+      </View>
     </>
   )
 }

@@ -1,13 +1,11 @@
 // From a link's first page: the link field, with Paste reading the clipboard on a tap (iOS asks on
 // every read, so it never reads on its own). Continue waits until the text reads as a bot link.
-import { Text } from 'react-native'
 import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 
 export function MobileBotSharePasteLink(props: {
@@ -19,7 +17,6 @@ export function MobileBotSharePasteLink(props: {
   onBack: () => void
   onLink: (shareId: string) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardReader()
   const { value, setValue } = props
@@ -35,7 +32,7 @@ export function MobileBotSharePasteLink(props: {
           onPress: () => shareId && props.onLink(shareId)
         }}
       />
-      <Text style={styles.description}>
+      <Text variant="subhead" tone="muted" className="mb-2">
         {t('bots.share.receive.pasteDescription', 'Paste a link someone shared.')}
       </Text>
       <TextField
@@ -64,12 +61,11 @@ export function MobileBotSharePasteLink(props: {
           )
         }
       />
-      {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+      {props.error ? (
+        <Text variant="footnote" tone="danger" className="mt-2">
+          {props.error}
+        </Text>
+      ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  description: { fontSize: 14, color: colors.textSecondary, marginBottom: spacing.sm },
-  error: { fontSize: 13, color: colors.statusRed, marginTop: spacing.sm }
-}))

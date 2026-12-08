@@ -1,7 +1,6 @@
 // Settings › Memory: the desktop's BotMemoryPanel. What it knows lists MEMORY.md's facts with Quick add,
 // Edit and Forget (swipe left, or tap to edit); History lists every change with Undo.
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { Text, View } from 'react-native'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
@@ -14,20 +13,19 @@ import {
 import { botMemoryFactHasWords } from '../../../../src/shared/bot-memory-quick-add'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { ListGroup, ListRow as SettingsListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { SettingsEmptyRow, SettingsSection } from '../../settings/settings-screen-frame'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { SettingsEmptyRow } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Text } from '../../ui/components/Text'
+import { TextArea } from '../../ui/components/TextField'
+import { Icon, type UiIcon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { botMemoryEdit, botMemoryForget, interpretBotMemoryEdit } from './bot-memory-operations'
@@ -93,7 +91,6 @@ export function MobileBotMemoryEditPage(props: {
   actions: MemoryActions
   onClose: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { actions, botId, fact } = props
   const [draft, setDraft] = useState(fact.text)
@@ -121,14 +118,13 @@ export function MobileBotMemoryEditPage(props: {
           busy: actions.busy
         }}
       />
-      <TextField
-        accessibilityLabel={t('bots.memory.fact', 'Memory')}
+      <TextArea
+        className="pt-4"
+        label={t('bots.memory.fact', 'Memory')}
         value={draft}
         onChangeText={setDraft}
-        multiline
         autoFocus
-        editable={!actions.busy}
-        style={styles.field}
+        disabled={actions.busy}
       />
     </>
   )
@@ -136,7 +132,7 @@ export function MobileBotMemoryEditPage(props: {
 
 function TopicRow(props: {
   topic: BotMemoryTopic
-  icon: ReactNode
+  icon: UiIcon
   onOpen: ((path: string) => void) | null
 }) {
   const t = useMobileTranslation()
@@ -145,7 +141,7 @@ function TopicRow(props: {
   const onOpen = props.onOpen
   return (
     <ListRow
-      leading={props.icon}
+      leading={{ kind: 'icon', icon: props.icon }}
       title={path}
       subtitle={
         lines === null
@@ -155,6 +151,7 @@ function TopicRow(props: {
               defaultValue_one: '{{count}} line'
             })
       }
+      subtitleLines={2}
       navigates={onOpen !== null}
       onPress={onOpen ? () => onOpen(path) : undefined}
     />
@@ -166,24 +163,20 @@ function TopicFiles(props: {
   topics: BotMemoryTopics
   onOpenFile: ((path: string) => void) | null
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { topics, archive } = props.topics
-  const fileIcon = <FileText size={18} color={colors.textSecondary} strokeWidth={2} />
-  const archiveIcon = <History size={18} color={colors.textSecondary} strokeWidth={2} />
   if (topics.length === 0 && !archive) {
     return null
   }
   return (
-    <SettingsSection
-      title={t('bots.memory.topicFiles', 'Topic files')}
-      separatorInset={LIST_LEADING_INSET}
-    >
+    <ListSection className="-mx-4" header={t('bots.memory.topicFiles', 'Topic files')}>
       {topics.map((topic) => (
-        <TopicRow key={topic.name} topic={topic} icon={fileIcon} onOpen={props.onOpenFile} />
+        <TopicRow key={topic.name} topic={topic} icon={FileText} onOpen={props.onOpenFile} />
       ))}
-      {archive ? <TopicRow topic={archive} icon={archiveIcon} onOpen={props.onOpenFile} /> : null}
-    </SettingsSection>
+      {archive ? (
+        <TopicRow key="archive" topic={archive} icon={History} onOpen={props.onOpenFile} />
+      ) : null}
+    </ListSection>
   )
 }
 
@@ -198,8 +191,7 @@ function Facts(
     onOpenFile: ((path: string) => void) | null
   } & QuickAdd
 ) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { botId, actions, quickAdd, setQuickAdd } = props
@@ -229,47 +221,51 @@ function Facts(
     })
   return (
     <>
-      <TextField
-        leading={<Plus size={18} color={colors.textMuted} strokeWidth={2} />}
-        trailing={
-          botMemoryFactHasWords(quickAdd) ? (
-            <MobileBotTextButton
-              label={t('bots.memory.save', 'Save')}
-              disabled={locked}
-              onPress={() => void add()}
-            />
-          ) : undefined
-        }
-        accessibilityLabel={t('bots.memory.add', 'Add memory')}
-        placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
-        value={quickAdd}
-        onChangeText={setQuickAdd}
-        editable={!props.disabled}
-        returnKeyType="done"
-        onSubmitEditing={() => void add()}
-        style={styles.quickAdd}
-      />
-      <SectionHeader
-        title={MEMORY_FILE}
-        trailing={
-          <View style={styles.gauge}>
-            <Text style={styles.gaugeText}>
-              {t('bots.memory.lines', '{{count}} / {{cap}} lines', {
-                count: lines,
-                cap: BOT_MEMORY_INDEX_LINE_CAP
-              })}
-            </Text>
-            <View style={styles.gaugeTrack}>
-              <View
-                style={[
-                  styles.gaugeFill,
-                  { width: `${Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)}%` }
-                ]}
+      <View className="mt-3">
+        <TextField
+          leading={<Icon icon={Plus} size={20} color={colors.mutedForeground} />}
+          trailing={
+            botMemoryFactHasWords(quickAdd) ? (
+              <MobileBotTextButton
+                label={t('bots.memory.save', 'Save')}
+                disabled={locked}
+                onPress={() => void add()}
               />
-            </View>
-          </View>
-        }
-      />
+            ) : undefined
+          }
+          accessibilityLabel={t('bots.memory.add', 'Add memory')}
+          placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
+          value={quickAdd}
+          onChangeText={setQuickAdd}
+          editable={!props.disabled}
+          returnKeyType="done"
+          onSubmitEditing={() => void add()}
+        />
+      </View>
+      <View className="flex-row items-center gap-2 px-4 pt-6 pb-2">
+        <Text
+          variant="footnote"
+          tone="muted"
+          accessibilityRole="header"
+          numberOfLines={1}
+          className="shrink"
+        >
+          {MEMORY_FILE}
+        </Text>
+        <View className="flex-1" />
+        <Text variant="footnote" tone="muted" className="tabular-nums">
+          {t('bots.memory.lines', '{{count}} / {{cap}} lines', {
+            count: lines,
+            cap: BOT_MEMORY_INDEX_LINE_CAP
+          })}
+        </Text>
+        <View className="h-1 w-10 overflow-hidden rounded-full bg-fill">
+          <View
+            className="h-full rounded-full bg-muted-foreground"
+            style={{ width: `${Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)}%` }}
+          />
+        </View>
+      </View>
       <ListGroup>
         {facts.length === 0 ? (
           <SettingsEmptyRow>{t('bots.memory.empty', 'No facts saved yet.')}</SettingsEmptyRow>
@@ -284,22 +280,22 @@ function Facts(
                 label: t('bots.memory.edit', 'Edit'),
                 accessibilityLabel: t('bots.memory.edit', 'Edit'),
                 icon: Pencil,
-                background: colors.textMuted,
-                foreground: colors.onAccent,
+                background: colors.mutedForeground,
+                foreground: colors.brandForeground,
                 onPress: () => props.onEdit(fact)
               },
               {
                 label: t('bots.memory.forget', 'Forget'),
                 accessibilityLabel: t('bots.memory.forget', 'Forget'),
                 icon: Trash2,
-                background: colors.statusRed,
-                foreground: colors.onStatusRed,
+                background: colors.danger,
+                foreground: colors.brandForeground,
                 onPress: () => forget(fact)
               }
             ]}
           >
             {(guardPress) => (
-              <ListRow
+              <SettingsListRow
                 title={fact.text}
                 wrapTitle
                 subtitle={factMeta(t, intlLocale, fact)}
@@ -333,29 +329,31 @@ export function MobileBotMemoryBody(
     onEdit: (fact: BotMemoryFact) => void
   }
 ) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [tab, setTab] = useState<'facts' | 'history'>('facts')
   const facts = parseBotMemoryFacts(props.text)
   return (
     <>
-      <MobileSegmentedControl
-        segments={[
-          {
-            value: 'facts',
-            label: t('bots.memory.tabFacts', 'What it knows'),
-            trailing:
-              facts.length > 0 ? <Text style={styles.count}>{` ${facts.length}`}</Text> : undefined
-          },
-          { value: 'history', label: t('bots.memory.tabHistory', 'History') }
-        ]}
-        selected={tab}
-        onSelect={setTab}
-        fill
-        onSheet
-        tabs
-        style={styles.tabs}
-      />
+      <View className="mt-2">
+        <MobileSegmentedControl
+          segments={[
+            {
+              value: 'facts',
+              label: t('bots.memory.tabFacts', 'What it knows'),
+              trailing:
+                facts.length > 0 ? (
+                  <Text variant="footnote" tone="muted" weight="medium">{` ${facts.length}`}</Text>
+                ) : undefined
+            },
+            { value: 'history', label: t('bots.memory.tabHistory', 'History') }
+          ]}
+          selected={tab}
+          onSelect={setTab}
+          fill
+          onSheet
+          tabs
+        />
+      </View>
       {tab === 'facts' ? (
         <Facts {...props} />
       ) : (
@@ -370,20 +368,3 @@ export function MobileBotMemoryBody(
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  tabs: { marginTop: spacing.sm },
-  count: { color: colors.textSecondary, fontWeight: '500' },
-  quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96 },
-  gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
-  gaugeTrack: {
-    width: 40,
-    height: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    overflow: 'hidden'
-  },
-  gaugeFill: { height: '100%', borderRadius: radii.pill, backgroundColor: colors.textSecondary }
-}))

@@ -1,30 +1,34 @@
 // The bot at the top of Share and of a shared link's review: its face, name and purpose, as an
 // empty state sets its title and line.
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 
 export function MobileBotShareHero(props: {
   avatar: MobileBotAvatarSource
-  faceSize: number
+  /** Paper's avatar sizes. */
+  faceSize: 24 | 32 | 40 | 56
   name: string
   purpose: string | null
   purposeLines: number
   /** A line under the purpose, e.g. who shared it and when. */
   children?: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.hero}>
+    <View className="items-center gap-1 px-4 py-2">
       <MobileBotAvatar avatar={props.avatar} size={props.faceSize} />
-      <Text style={styles.name} numberOfLines={2}>
+      <Text variant="title" numberOfLines={2} className="mt-2 text-center">
         {props.name}
       </Text>
       {props.purpose ? (
-        <Text style={styles.purpose} numberOfLines={props.purposeLines}>
+        <Text
+          variant="subhead"
+          tone="muted"
+          numberOfLines={props.purposeLines}
+          className="text-center"
+        >
           {props.purpose}
         </Text>
       ) : null}
@@ -32,20 +36,3 @@ export function MobileBotShareHero(props: {
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  hero: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm
-  },
-  name: {
-    ...type.emptyTitle,
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    textAlign: 'center'
-  },
-  purpose: { ...type.emptyBody, color: colors.textSecondary, textAlign: 'center' }
-}))

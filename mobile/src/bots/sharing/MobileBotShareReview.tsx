@@ -1,19 +1,20 @@
 // A received link's review on the phone: who shared it, the safety check, and one row per part, each
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
-import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
 import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
 import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
-import { ListRow } from '../../components/list/ListGroup'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { BOT_HERO_FACE } from '../MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
 import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
@@ -86,12 +87,17 @@ export const flagOf = (
     : null
 
 export function FlagMark({ flag }: { flag: 'secret' | 'warning' | null }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   if (!flag) {
     return null
   }
-  const Icon = flag === 'secret' ? ShieldAlert : TriangleAlert
-  return <Icon size={15} color={flag === 'secret' ? colors.statusRed : colors.statusAmber} />
+  return (
+    <Icon
+      icon={flag === 'secret' ? ShieldAlert : TriangleAlert}
+      size={16}
+      color={flag === 'secret' ? colors.dangerText : colors.warningText}
+    />
+  )
 }
 
 /** The review's first view: hero, safety line, one row per part, then Create bot…. */
@@ -107,7 +113,6 @@ export function MobileBotShareReviewOverview(props: {
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const styles = useThemedStyles(stylesSheet)
   const { ctx, choosing } = props
   const { review, spots } = ctx
   const { bot } = review
@@ -136,9 +141,9 @@ export function MobileBotShareReviewOverview(props: {
     <ListRow
       title={title}
       value={value}
-      accessory={<FlagMark flag={flag} />}
+      trailing={<FlagMark flag={flag} />}
       navigates={onOpen !== undefined}
-      onPress={onOpen}
+      onPress={onOpen ? () => onOpen() : undefined}
     />
   )
   return (
@@ -150,14 +155,14 @@ export function MobileBotShareReviewOverview(props: {
         purpose={bot.purpose || null}
         purposeLines={3}
       >
-        <Text style={styles.byline}>
+        <Text variant="footnote" tone="muted" className="text-center">
           {t('bots.share.review.byline', '{{who}} · {{date}} · Not reviewed', {
             who: review.publisher ?? t('bots.share.review.someone', 'Someone'),
             date
           })}
         </Text>
       </MobileBotShareHero>
-      <SettingsSection>
+      <ListSection className="-mx-4">
         {first ? (
           <ListRow
             key="check"
@@ -178,7 +183,7 @@ export function MobileBotShareReviewOverview(props: {
                 ? botShareFlagLabel(first.flag.kind, t)
                 : botShareCheckSummary(spots, t)
             }`}
-            accessory={<FlagMark flag={secret ? 'secret' : 'warning'} />}
+            trailing={<FlagMark flag={secret ? 'secret' : 'warning'} />}
             navigates
             onPress={() =>
               ctx.open(
@@ -240,25 +245,27 @@ export function MobileBotShareReviewOverview(props: {
               list('leftOut')
             )
           : null}
-      </SettingsSection>
+      </ListSection>
       {choosing ? (
-        <View style={styles.foot}>
+        <View className="gap-2 pt-4 pb-3">
           {choosing.updated ? (
-            <Text style={styles.hint}>
+            <Text variant="footnote" tone="muted" className="text-center">
               {t('bots.share.review.updated', '{{who}} updated this bot. Review it again.', {
                 who: review.publisher ?? t('bots.share.review.theSharer', 'The sharer')
               })}
             </Text>
           ) : null}
           {choosing.updated ? (
-            <SheetPrimaryButton
+            <Button
               label={t('bots.share.review.reviewAgain', 'Review again')}
-              onPress={choosing.onReviewAgain}
+              size="lg"
+              onPress={() => choosing.onReviewAgain()}
             />
           ) : (
-            <SheetPrimaryButton
+            <Button
               label={t('bots.share.review.createBot', 'Create bot…')}
-              onPress={choosing.onCreate}
+              size="lg"
+              onPress={() => choosing.onCreate()}
             />
           )}
         </View>
@@ -273,10 +280,11 @@ export function ReviewToolTicks(props: {
   toolIds: string[]
   setToolIds: (ids: string[]) => void
   first?: boolean
+  title?: string
 }) {
   const t = useMobileTranslation()
   return (
-    <SettingsSection first={props.first}>
+    <SettingsSection first={props.first} title={props.title}>
       {props.review.bot.tools.map((tool) => {
         const on = props.toolIds.includes(tool.id)
         return (
@@ -298,9 +306,3 @@ export function ReviewToolTicks(props: {
     </SettingsSection>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  byline: { ...type.footnote, color: colors.textMuted, textAlign: 'center' },
-  foot: { gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.md },
-  hint: { ...type.footnote, color: colors.textMuted, textAlign: 'center' }
-}))

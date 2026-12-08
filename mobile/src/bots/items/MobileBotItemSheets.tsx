@@ -21,11 +21,11 @@ import {
 } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { Menu } from '../../ui/components/Menu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { Dialog } from '../../ui/components/Dialog'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
@@ -165,7 +165,7 @@ export function MobileBotItemSheets({
   return (
     <>
       {menu ? (
-        <PullDownMenu
+        <Menu
           visible={sheet?.kind === 'row'}
           anchorRef={menu.anchor}
           groups={[rowActions, rowCancel]}
@@ -223,7 +223,7 @@ export function MobileBotItemSheets({
           return false
         }}
       />
-      <ConfirmModal
+      <Dialog
         visible={stale !== null}
         title={t('bots.items.stale.confirm', 'Cancel {{count}} stale items?', {
           count: stale?.items.length ?? 0,
@@ -243,7 +243,7 @@ export function MobileBotItemSheets({
             void move(stale.items, 'canceled', stale.reason)
           }
         }}
-        onCancel={close}
+        onClose={close}
       />
     </>
   )

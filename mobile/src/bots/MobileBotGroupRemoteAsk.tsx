@@ -1,7 +1,6 @@
 // A bot on a paired computer, asked by mail: its answer when it arrives, else one quiet line saying where
 // the question stands, in the desktop's words. No live work, tools or approvals show; they stay on that computer.
 import { useMemo } from 'react'
-import { Text, View } from 'react-native'
 import type { BotGroupRemoteAsk } from '../../../src/shared/bots/bot-group'
 import { botGroupRemoteAskLines } from '../../../src/shared/bots/bot-group-remote-ask-lines'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -15,13 +14,8 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import {
-  scaledType,
-  stylesSheet
-} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { typography } from '../theme/mobile-theme'
-import { groupStylesSheet } from './mobile-bot-group-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { Text, View } from '../ui/primitives'
 
 export function MobileBotGroupRemoteAsk({
   ask,
@@ -30,11 +24,10 @@ export function MobileBotGroupRemoteAsk({
   ask: BotGroupRemoteAsk
   fontScale: number
 }) {
-  const messageStyles = useThemedStyles(stylesSheet)
-  const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const { answer, status, detail, shortened } = botGroupRemoteAskLines(ask, t)
-  const metaScale = scaledType(typography.metaSize, fontScale, 4)
+  // Paper's caption (12/16), grown with the transcript's pinch zoom.
+  const metaScale = scaledType(12, fontScale, 4)
   const conversation = useMemo(
     () => ({ surfaceId: ask.requestId, sessionId: null }),
     [ask.requestId]
@@ -50,11 +43,17 @@ export function MobileBotGroupRemoteAsk({
   )
   if (answer === null) {
     return (
-      <View style={messageStyles.row}>
+      <View className="px-4 py-2">
         <MobileNativeChatEventRow
-          icon={<MobileBotAvatar avatar={identity.avatar} size={14} />}
+          icon={<MobileBotAvatar avatar={identity.avatar} size={16} />}
           label={`${ask.name} · ${status}`}
-          details={detail ? <Text style={[styles.label, metaScale]}>{detail}</Text> : null}
+          details={
+            detail ? (
+              <Text className="text-muted-foreground" style={metaScale}>
+                {detail}
+              </Text>
+            ) : null
+          }
           disclosureKey={`group-remote-ask:${ask.requestId}`}
           fontScale={fontScale}
           wordsLines={2}
@@ -66,7 +65,7 @@ export function MobileBotGroupRemoteAsk({
   }
   return (
     <MobileNativeChatBotIdentityContext.Provider value={identity}>
-      <View style={styles.turn}>
+      <View className="py-3">
         <MobileNativeChatTurnStatus pendingLabel={status} startedAt={null} fontScale={fontScale} />
         {/* No image source: a path in the answer is on that computer, not the group's. */}
         <MobileNativeChatRowOverlaysHost conversation={conversation} linkOpenMode="ask">
@@ -83,7 +82,9 @@ export function MobileBotGroupRemoteAsk({
           />
         </MobileNativeChatRowOverlaysHost>
         {shortened ? (
-          <Text style={[styles.notice, styles.turnNotice, metaScale]}>{shortened}</Text>
+          <Text className="px-4 py-2 text-muted-foreground" style={metaScale}>
+            {shortened}
+          </Text>
         ) : null}
       </View>
     </MobileNativeChatBotIdentityContext.Provider>

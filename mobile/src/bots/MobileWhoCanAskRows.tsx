@@ -1,30 +1,28 @@
 // Who can ask's rows: each person with their face, and each row's actions in its menu and behind a
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
-import { Image, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
-import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Menu } from '../ui/components/Menu'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
-import { radii, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Avatar } from '../ui/components/Avatar'
+import { ListRow as PaperListRow, listRowTextInset } from '../ui/components/ListRow'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { accessRequestGrant, accessRequestLine } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { mobileBotAccessCopy } from './mobile-bot-access-copy'
 
-// The sheets' one face: 32, as the agent rows' faces.
-const FACE = LIST_FACE_SLOT
-/** Where hairlines start in a group of faces, under the names. */
-export const WHO_FACE_INSET = LIST_FACE_INSET
+/** Where hairlines start in a group of faces, under the names: Paper's 40 row avatar. */
+export const WHO_FACE_INSET = listRowTextInset({ kind: 'custom', node: null, width: 40 })
 
 /** How a person or app reads here: Slack names its apps "… (app)", which the app's mark already says. */
 export function whoCanAskName(member: Pick<BotMember, 'id' | 'name' | 'kind'>): string {
@@ -32,42 +30,17 @@ export function whoCanAskName(member: Pick<BotMember, 'id' | 'name' | 'kind'>): 
   return member.kind === 'app' ? name.replace(/\s*\(app\)$/i, '') || name : name
 }
 
-/** A picture, else initials on the person's tint; an app or the owner, a mark on a grey disc. */
+/** Paper's 40 person avatar: a picture, else initials; an app or the owner, a mark. */
 export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
   mark?: LucideIcon
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const [failed, setFailed] = useState<string | null>(null)
-  if (props.mark) {
-    const Mark = props.mark
-    return (
-      <View style={styles.disc}>
-        <Mark size={15} color={colors.textSecondary} strokeWidth={2.2} />
-      </View>
-    )
-  }
-  return (
-    <View style={styles.face}>
-      {/* The sheets' one placeholder face: initials at 13/600 on the person's tint. */}
-      <PrCommentAvatar
-        login={props.id}
-        label={connectorAskerInitials(props.name)}
-        size={FACE}
-        labelType={type.buttonCompact}
-      />
-      {props.picture && failed !== props.picture ? (
-        <Image
-          source={{ uri: props.picture }}
-          style={styles.picture}
-          onError={() => setFailed(props.picture ?? null)}
-          accessibilityIgnoresInvertColors
-        />
-      ) : null}
-    </View>
+  return props.mark ? (
+    <Avatar size={40} icon={props.mark} />
+  ) : (
+    <Avatar size={40} name={props.name} imageUri={props.picture} />
   )
 }
 
@@ -106,7 +79,7 @@ function RowWithActions(props: {
   busy: boolean
   children: (press: { onPress: () => void; onLongPress: () => void }) => ReactNode
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const anchor = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
   // Mounted from the first open, and kept so its close fade plays: a long list mounts no menus.
@@ -126,8 +99,8 @@ function RowWithActions(props: {
             label: swiped.label,
             accessibilityLabel: swiped.accessibilityLabel,
             icon: swiped.icon,
-            background: swiped.destructive ? colors.statusRed : colors.textMuted,
-            foreground: swiped.destructive ? colors.onStatusRed : colors.onAccent,
+            background: swiped.destructive ? colors.danger : colors.mutedForeground,
+            foreground: colors.brandForeground,
             onPress: swiped.onPress
           }
         }
@@ -140,7 +113,7 @@ function RowWithActions(props: {
         }
       </SwipeRowActions>
       {opened ? (
-        <PullDownMenu
+        <Menu
           visible={open}
           anchorRef={anchor}
           groups={[
@@ -265,9 +238,9 @@ export function MobileWhoCanAskReview(props: {
         onClose={props.onClose}
       />
       <SettingsSection>
-        <ListRow
+        <PaperListRow
           title={mobileBotAccessCopy(t, 'decline')}
-          destructive
+          tone="destructive"
           disabled={props.busy}
           onPress={() => {
             props.onDecide('declined')
@@ -281,19 +254,18 @@ export function MobileWhoCanAskReview(props: {
 
 /** An icon in a face's place, centred under the faces so the titles line up. */
 export function MobileFaceSlot({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.slot}>{children}</View>
+  return <View className="w-10 items-center">{children}</View>
 }
 
 /** Add people, its icon in a face's place. */
 export function MobileWhoCanAskAddRow(props: { disabled: boolean; onPress: () => void }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   return (
     <ListRow
       leading={
         <MobileFaceSlot>
-          <UserPlus size={20} color={colors.textPrimary} />
+          <Icon icon={UserPlus} size={20} color={colors.mutedForeground} />
         </MobileFaceSlot>
       }
       title={t('bots.whoCanAsk.addPeople', 'Add people')}
@@ -302,22 +274,3 @@ export function MobileWhoCanAskAddRow(props: { disabled: boolean; onPress: () =>
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  face: { width: FACE, height: FACE },
-  picture: {
-    position: 'absolute',
-    width: FACE,
-    height: FACE,
-    borderRadius: radii.pill
-  },
-  disc: {
-    width: FACE,
-    height: FACE,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  slot: { width: FACE, alignItems: 'center' }
-}))

@@ -6,16 +6,18 @@ import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
 import { useMemo, useState } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard } from 'react-native'
 import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { IconButton } from '../ui/components/IconButton'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY
@@ -33,7 +35,6 @@ import { useMobileBotGroupThreads } from './use-closed-bot-group-threads'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
-import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -50,7 +51,6 @@ import {
   MobileBotGroupDictationScope,
   useMobileBotGroupDictation
 } from './use-mobile-bot-group-dictation'
-import { useThemedStyles } from '../theme/themed-styles'
 
 /** The group's picture before its name, a chat avatar's 24pt slot. */
 const NAV_FACES = 24
@@ -77,8 +77,7 @@ export function MobileBotGroupRoom({
   hostName: string
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
-  const styles = useThemedStyles(groupStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -162,10 +161,8 @@ export function MobileBotGroupRoom({
     group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
   return (
     <View
-      style={[
-        styles.screen,
-        { paddingTop: insets.top, paddingBottom: insets.bottom + keyboardLift }
-      ]}
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top, paddingBottom: insets.bottom + keyboardLift }}
     >
       {readers.map((turn) => (
         <MobileBotGroupReader
@@ -183,7 +180,7 @@ export function MobileBotGroupRoom({
       ))}
       <NavBar
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             accessibilityLabel={t('bots.groups.back', 'Back')}
             onPress={dictation.back}
@@ -210,7 +207,7 @@ export function MobileBotGroupRoom({
                 onPress={() => setItemsOpen(true)}
               />
             ) : null}
-            <NavBarButton
+            <IconButton
               icon={Ellipsis}
               accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
               onPress={() => setMenu('actions')}
@@ -226,7 +223,7 @@ export function MobileBotGroupRoom({
           onNewThread={() => void startThread()}
         />
       ) : null}
-      <MobileNativeChatComposerMenuHost style={styles.grow}>
+      <MobileNativeChatComposerMenuHost style={{ flex: 1 }}>
         <MobileBotGroupTranscript
           client={client}
           roomId={roomId}
@@ -283,7 +280,7 @@ export function MobileBotGroupRoom({
             roomMentions={roomMentions}
             roomReplies={
               // The row's free width, so a long name truncates on the +'s line instead of wrapping.
-              <View style={styles.repliesSlot}>
+              <View className="min-w-0 flex-1 items-start">
                 <ModelPill
                   primary={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
                     value0: audience
@@ -340,7 +337,7 @@ export function MobileBotGroupRoom({
           t,
           newThread: {
             renderIcon: () => (
-              <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
+              <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.popover} />
             ),
             disabled: !connected || startingThread,
             onPress: () => void startThread()

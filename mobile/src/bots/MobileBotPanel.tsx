@@ -3,7 +3,6 @@
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BOT_ITEM_NO_FILTER,
@@ -21,8 +20,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBotItemsPageLanding } from './use-bot-items-page-landing'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
-import { layout, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { ScrollView, View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
@@ -93,7 +91,6 @@ export function MobileBotPanel(props: {
   onOpenFile: (path: string, showToast: (message: string) => void) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
@@ -221,10 +218,8 @@ export function MobileBotPanel(props: {
   if (tab === 'items') {
     body = (
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={
-          selectedItems.length > 0 ? styles.scrollSelecting : styles.scrollContent
-        }
+        className="flex-1"
+        contentContainerClassName={selectedItems.length > 0 ? 'pb-18' : 'pb-4'}
         showsVerticalScrollIndicator={false}
       >
         <MobileBotItemsTab
@@ -276,7 +271,7 @@ export function MobileBotPanel(props: {
     )
   } else {
     body = (
-      <View style={styles.scroll}>
+      <View className="flex-1">
         <MobileFileExplorerPanel
           hostId={props.hostId}
           worktreeId={props.worktreeId}
@@ -289,7 +284,7 @@ export function MobileBotPanel(props: {
   }
 
   const main = (
-    <View style={styles.root}>
+    <View className="flex-1">
       <MobileBotPanelHeader
         name={bot.name}
         sub={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
@@ -302,7 +297,7 @@ export function MobileBotPanel(props: {
         onNeedsYouOnly={() => changeFilter({ ...filter, needsYou: !filter.needsYou })}
         onSettings={() => showSettings(undefined)}
       />
-      <View style={styles.inset}>
+      <View className="flex-1 px-4">
         {body}
         {tab === 'items' && selectedItems.length > 0 ? (
           <MobileBotItemSelectionBar
@@ -319,7 +314,7 @@ export function MobileBotPanel(props: {
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const pageNode =
     page === 'settings' ? (
-      <SheetPageScroll style={styles.scroll}>
+      <SheetPageScroll style={{ flex: 1 }}>
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
@@ -368,17 +363,17 @@ export function MobileBotPanel(props: {
   return (
     <>
       <View
-        style={[
-          styles.root,
-          styles.screen,
-          // Docked, the session's bar is above the column.
-          { paddingTop: props.docked ? 0 : insets.top, paddingBottom: insets.bottom + keyboardLift }
-        ]}
+        className="flex-1 bg-popover"
+        // Docked, the session's bar is above the column.
+        style={{
+          paddingTop: props.docked ? 0 : insets.top,
+          paddingBottom: insets.bottom + keyboardLift
+        }}
       >
         <OptionPager
           pager={pager}
           main={main}
-          page={pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>}
+          page={pageNode && <View className="flex-1 bg-popover px-4">{pageNode}</View>}
           fill
         />
         <TransientToast message={message} action={action} bottomInset={shownItem ? boxHeight : 0} />
@@ -401,14 +396,3 @@ export function MobileBotPanel(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: { flex: 1 },
-  // As the MCP servers page: the sheet's surface, so its pages keep the colours they were drawn on.
-  screen: { backgroundColor: colors.sheetSurface },
-  // Groups and pages sit at Settings' inset, as they did in the sheet.
-  inset: { flex: 1, paddingHorizontal: layout.groupInset },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg },
-  scrollSelecting: { paddingBottom: 72 }
-}))

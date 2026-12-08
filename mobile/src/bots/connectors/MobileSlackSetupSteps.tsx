@@ -5,14 +5,17 @@ import { ArrowUpRight } from 'lucide-react-native'
 import { botSlackApps } from '../../../../src/shared/bot-types'
 import { slackSetupProblemCode } from '../../../../src/shared/bots/slack-setup-problem-details'
 import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import { readSlack } from './use-phone-bot-slack'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Each workspace's name as one of the host's bots there reads it (one read per bot, again once the
  *  phone is back online); its id until known. */
@@ -66,15 +69,23 @@ export function SlackPickStep(props: {
   onPick: (teamId: string) => void
   onAnother: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const names = useSlackTeamNames(props.client, props.hostBots, props.teamIds, props.online)
   return (
-    <SettingsSection first title={t('bots.slack.setup.pick', 'Choose a Slack workspace.')}>
+    <ListSection
+      first
+      header={t('bots.slack.setup.pick', 'Choose a Slack workspace.')}
+      className="-mx-4"
+    >
       {props.teamIds.map((teamId) => (
         <ListRow
           key={teamId}
-          leading={<MobileConnectorLogo source="slack" size={20} />}
+          leading={{
+            kind: 'custom',
+            node: <MobileConnectorLogo source="slack" size={20} />,
+            width: 24
+          }}
           title={names.get(teamId) ?? teamId}
           navigates
           disabled={!props.online}
@@ -82,13 +93,17 @@ export function SlackPickStep(props: {
         />
       ))}
       <ListRow
-        leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-        accent
+        leading={{
+          kind: 'custom',
+          node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
+          width: 24
+        }}
+        tone="action"
         title={t('bots.slack.setup.another', 'Connect another workspace')}
         disabled={!props.online}
         onPress={props.onAnother}
       />
-    </SettingsSection>
+    </ListSection>
   )
 }
 
@@ -103,14 +118,14 @@ export function SlackProblemStep(props: {
   online: boolean
   onNewLink: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const names = useSlackTeamNames(props.client, props.hostBots, [props.teamId], props.online)
   const other = props.kind === 'other-user'
   return (
     <>
       <SettingsSection first>
-        <ListRow
+        <OldListRow
           leading={<MobileConnectorLogo source="slack" size={20} />}
           title={
             other
@@ -135,8 +150,8 @@ export function SlackProblemStep(props: {
           }
           subtitleLines={5}
         />
-        <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+        <OldListRow
+          leading={<ArrowUpRight size={20} color={colors.brandText} strokeWidth={1.5} />}
           accent
           title={t('bots.slack.setup.newLink', 'Get a new link')}
           accessibilityRole="link"
@@ -144,7 +159,7 @@ export function SlackProblemStep(props: {
           onPress={props.onNewLink}
         />
       </SettingsSection>
-      <SettingsSection title={t('common.details', 'Details')}>
+      <ListSection header={t('common.details', 'Details')} className="-mx-4">
         <ListRow
           title={t('bots.slack.problem.code', 'Code')}
           value={slackSetupProblemCode({ kind: props.kind, teamId: props.teamId })}
@@ -154,7 +169,7 @@ export function SlackProblemStep(props: {
           title={t('bots.slack.problem.workspace', 'Workspace')}
           value={names.get(props.teamId) ?? props.teamId}
         />
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }

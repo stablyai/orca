@@ -2,7 +2,6 @@
 // each choice drawn as the post it makes. A change waits on whoever set the bot's Slack up approving it
 // in Slack; picking the posted choice again cancels it.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { ArrowUpRight, Laptop } from 'lucide-react-native'
 import type {
   ConnectorBotSlackState,
@@ -20,7 +19,8 @@ import { MobileFaceSlot, MobilePersonFace, WHO_FACE_INSET } from '../MobileWhoCa
 import { slackCall, slackSetPostAs } from './bot-slack-operations'
 import { useFollowHost } from './MobileConnectorAccountParts'
 import { slackErrorMessage } from './mobile-slack-copy'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Spinner } from '../../ui/components/Progress'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type Installed = Extract<ConnectorBotSlackState, { state: 'installed' }>
 
@@ -47,7 +47,7 @@ export function MobileSlackPostAsPage(props: {
   refresh: () => Promise<unknown>
   onBack: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { installed, refresh } = props
   // The pick before it is sent for approval.
@@ -184,15 +184,13 @@ export function MobileSlackPostAsPage(props: {
           <ListRow
             leading={
               <MobileFaceSlot>
-                <ArrowUpRight size={18} color={colors.accentBlue} />
+                <ArrowUpRight size={20} color={colors.brandText} strokeWidth={1.5} />
               </MobileFaceSlot>
             }
             accent
             title={t('bots.slack.postAs.approve', 'Approve in Slack')}
             subtitle={sent ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined}
-            accessory={
-              sent ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
-            }
+            accessory={sent ? <Spinner /> : undefined}
             accessibilityRole="link"
             disabled={!props.online}
             busy={busy}

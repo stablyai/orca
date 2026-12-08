@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text as NativeText } from 'react-native'
 import { Archive, Check, MessageSquare, Plus, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
@@ -11,9 +11,14 @@ import {
   ListGroup,
   ListRow
 } from '../components/list/ListGroup'
-import { feedback, radii, spacing, type } from '../theme/mobile-theme'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { pressFillStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { mobileTabCountLabel } from '../session/tabs/mobile-tab-count-label'
 import type { MobileBotGroupThreadsState } from './use-closed-bot-group-threads'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
@@ -32,7 +37,9 @@ export function MobileBotGroupRoomBar({
   onNewThread: () => void
 }) {
   const { threadId, closedThreads, openRoom: onOpenRoom, closeThread: onCloseThread } = threads
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  // The room list sheet keeps its own rows' look.
+  const legacyColors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [listing, setListing] = useState<'open' | 'closed' | null>(null)
@@ -60,53 +67,78 @@ export function MobileBotGroupRoomBar({
       : [])
   ]
   const active = openRooms.find((room) => room.id === threadId) ?? openRooms[0]!
-  const ActiveIcon = active.icon
   const count = openRooms.length
   const countLabel = mobileTabCountLabel(t, count)
   const view = listing === 'closed' && closedRooms.length === 0 ? 'open' : listing
   return (
-    <View style={styles.bar}>
-      <View style={styles.tabCell}>
+    // The session's former tab strip: the room you're in raised, the count and + as square cells.
+    <View className="h-11 flex-row items-stretch border-t border-separator">
+      <View className="min-w-0 flex-1 overflow-hidden border-r border-b-2 border-r-separator border-b-muted-foreground bg-fill">
         <Pressable
-          style={({ pressed }) => [styles.tabPress, pressed && styles.cellPressed]}
+          className="flex-1"
           onPress={() => setListing('open')}
           accessibilityRole="button"
           accessibilityLabel={active.label}
           accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
         >
-          <View style={styles.tabContent}>
-            <ActiveIcon size={14} color={colors.textSecondary} />
-            <Text style={styles.title} numberOfLines={1}>
-              {active.label}
-            </Text>
-          </View>
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-1 flex-row items-center gap-2 pr-2 pl-4"
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Icon icon={active.icon} size={16} color={colors.mutedForeground} />
+              <Text
+                variant="subhead"
+                weight="semibold"
+                className="min-w-0 shrink"
+                numberOfLines={1}
+              >
+                {active.label}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       </View>
       <Pressable
-        style={({ pressed }) => [styles.sideCell, pressed && styles.cellPressed]}
+        className="w-11 border-r border-separator"
         onPress={() => setListing('open')}
         accessibilityRole="button"
         accessibilityLabel={countLabel}
         accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
       >
-        <View style={styles.countBox}>
-          <Text style={styles.countText}>{count}</Text>
-        </View>
+        {({ pressed }) => (
+          <MotionSurface
+            className="flex-1 items-center justify-center"
+            style={pressFillStyle(pressed, colors.fillPressed)}
+          >
+            <View className="h-5 min-w-5 items-center justify-center rounded-sm border-2 border-foreground px-0.5">
+              <Text variant="caption" weight="bold">
+                {count}
+              </Text>
+            </View>
+          </MotionSurface>
+        )}
       </Pressable>
       <Pressable
-        style={({ pressed }) => [
-          styles.sideCell,
-          styles.lastCell,
-          pressed && styles.cellPressed,
-          createDisabled && styles.cellDisabled
-        ]}
+        className="w-11"
         disabled={createDisabled}
         onPress={onNewThread}
         accessibilityRole="button"
         accessibilityLabel={newThread}
         accessibilityState={{ disabled: createDisabled }}
       >
-        <Plus size={18} color={colors.textPrimary} strokeWidth={2.2} />
+        {({ pressed }) => (
+          <MotionSurface
+            className="flex-1 items-center justify-center"
+            style={pressFillStyle(pressed, colors.fillPressed)}
+          >
+            <Icon
+              icon={Plus}
+              size={20}
+              color={createDisabled ? colors.faintForeground : colors.foreground}
+            />
+          </MotionSurface>
+        )}
       </Pressable>
       <BottomDrawer
         visible={view !== null}
@@ -128,7 +160,7 @@ export function MobileBotGroupRoomBar({
                 <ListRow
                   key={room.id}
                   title={room.label}
-                  leading={<MessageSquare size={16} color={colors.textSecondary} />}
+                  leading={<MessageSquare size={16} color={legacyColors.textSecondary} />}
                   onPress={() => {
                     onOpenRoom(room.id)
                     setListing(null)
@@ -142,7 +174,7 @@ export function MobileBotGroupRoomBar({
             <SheetHeader title={groupLabel} />
             <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.titledGroup}>
               {openRooms.map((room) => {
-                const Icon = room.icon
+                const RoomIcon = room.icon
                 const current = room.id === threadId
                 const roomThreadId = room.id
                 if (roomThreadId === undefined) {
@@ -150,7 +182,7 @@ export function MobileBotGroupRoomBar({
                     <ListRow
                       key="room"
                       title={room.label}
-                      leading={<Icon size={16} color={colors.textSecondary} />}
+                      leading={<RoomIcon size={16} color={legacyColors.textSecondary} />}
                       selected={current ? true : undefined}
                       onPress={() => {
                         onOpenRoom(undefined)
@@ -173,13 +205,13 @@ export function MobileBotGroupRoomBar({
                       }}
                     >
                       <View style={styles.rowLeading}>
-                        <Icon size={16} color={colors.textSecondary} />
+                        <RoomIcon size={16} color={legacyColors.textSecondary} />
                       </View>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
+                      <NativeText style={styles.rowTitle} numberOfLines={1}>
                         {room.label}
-                      </Text>
+                      </NativeText>
                       {current ? (
-                        <Check size={17} color={colors.textPrimary} strokeWidth={2.4} />
+                        <Check size={17} color={legacyColors.textPrimary} strokeWidth={2.4} />
                       ) : null}
                     </Pressable>
                     <Pressable
@@ -190,7 +222,7 @@ export function MobileBotGroupRoomBar({
                       })}
                       onPress={() => onCloseThread(roomThreadId)}
                     >
-                      <X size={15} color={colors.textMuted} strokeWidth={2.2} />
+                      <X size={15} color={legacyColors.textMuted} strokeWidth={2.2} />
                     </Pressable>
                   </View>
                 )
@@ -201,7 +233,7 @@ export function MobileBotGroupRoomBar({
                 <ListRow
                   title={closedThreadsLabel}
                   value={String(closedRooms.length)}
-                  leading={<Archive size={16} color={colors.textSecondary} />}
+                  leading={<Archive size={16} color={legacyColors.textSecondary} />}
                   navigates
                   onPress={() => setListing('closed')}
                 />
@@ -214,65 +246,9 @@ export function MobileBotGroupRoomBar({
   )
 }
 
-// The session's former tab strip: the room you're in raised, the count and + as square cells.
+// The room list sheet's thread rows: the room and its Close as sibling buttons.
 const stylesSheet = themedStyleSheet((colors) => ({
-  bar: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  tabCell: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.bgRaised,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.textSecondary,
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle,
-    overflow: 'hidden'
-  },
-  tabPress: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm
-  },
-  tabContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  sideCell: {
-    width: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle
-  },
-  lastCell: { borderRightWidth: 0 },
   cellPressed: { backgroundColor: colors.translucentFill },
-  cellDisabled: { opacity: feedback.disabledOpacity },
-  countBox: {
-    minWidth: 19,
-    height: 19,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.8,
-    borderColor: colors.textPrimary,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums']
-  },
   titledGroup: { marginTop: spacing.lg },
   laterGroup: { marginTop: spacing.md },
   threadRow: {
