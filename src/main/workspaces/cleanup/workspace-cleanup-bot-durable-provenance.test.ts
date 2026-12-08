@@ -398,7 +398,7 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     const ts = '2020-01-01 00:00:00'
     const cnt = (q: string) => Number(db.db.prepare(`SELECT COUNT(*) AS n FROM ${q}`).get()?.n ?? 0)
     db.db.exec(
-      `INSERT INTO runs(id,objective,created_at,updated_at) VALUES('ractive','b','${ts}','${ts}'),('rheld','b','${ts}','${ts}'); INSERT INTO tasks(id,run_id,spec,status,created_at,completed_at) VALUES('th','rheld','s','completed','${ts}','${ts}'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,created_at,completed_at) VALUES('dactive','ractive','ta','dispatched','${ts}',NULL);`
+      `INSERT INTO runs(id,objective,created_at,updated_at) VALUES('ractive','b','${ts}','${ts}'),('rheld','b','${ts}','${ts}'); INSERT INTO question_threads(message_id,run_id,dispatch_id,asker_handle,status,created_at,answered_at) VALUES('q1','rheld','dheld','h','answered','${ts}','${ts}'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,created_at,completed_at) VALUES('dactive','ractive','ta','dispatched','${ts}',NULL);`
     )
     const insPad = db.db.prepare(
       `INSERT INTO dispatch_contexts(id,run_id,task_id,status,created_at,completed_at) VALUES(?,'rheld',?,'completed','${ts}','${ts}')`
@@ -452,9 +452,11 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
       reheld = addItem(items, 'dispatch', 'dheld')
       rev++
     }
-    expect(await retire('rheld', () => cnt("tasks WHERE id='th'") === 0, addMid)).toBe('skipped')
+    expect(
+      await retire('rheld', () => cnt("question_threads WHERE message_id='q1'") === 0, addMid)
+    ).toBe('skipped')
     const afterMid = [
-      cnt("tasks WHERE id='th'"),
+      cnt("question_threads WHERE message_id='q1'"),
       cnt("worker_dispatches WHERE dispatch_id='dheld'"),
       cnt("federated_dispatches WHERE dispatch_id='dpad-0'"),
       cnt("dispatch_contexts WHERE id='dheld'")

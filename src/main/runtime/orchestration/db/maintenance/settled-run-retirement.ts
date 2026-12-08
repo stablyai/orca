@@ -74,12 +74,13 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'question_threads', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
+  // Retired atomically with worker_dispatches and federated_dispatches per 32-row page,
+  // before messages so worker_dock_dispatch_removed drops worker_dock_facts before report deletes.
+  { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   // Each message row updates about 17 indexes.
   { table: 'messages', where: 'run_id = ?1', pageRows: 32 },
   { table: 'tasks', where: 'run_id = ?1' },
   { table: 'structured_pointer_operations', where: "mailbox_handle = 'run:' || ?1" },
-  // Retired atomically with worker_dispatches and federated_dispatches per 32-row page.
-  { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   // The deletes above record each Task, Dispatch and worker row; the Run's own delete would drop all.
   { table: 'removed_orchestration_work', where: 'run_id = ?1' }
 ]
