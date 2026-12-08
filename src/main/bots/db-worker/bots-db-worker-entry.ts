@@ -53,15 +53,18 @@ function openWork(path: string): OpenStore {
       if (now < nextPruneAt) {
         return false
       }
+      // Advance before running so a throwing prune (busy/read-only DB) backs off instead of retrying every request.
+      nextPruneAt = now + BOT_WORK_PRUNE_DRAIN_COOLDOWN_MS
       const deleted = store.pruneClosed(
         now,
         BOT_WORK_CLOSED_RETENTION_MS,
         BOT_WORK_PRUNE_BATCH_LIMIT
       )
-      const fullBatch = deleted >= BOT_WORK_PRUNE_BATCH_LIMIT
-      nextPruneAt =
-        now + (fullBatch ? BOT_WORK_PRUNE_DRAIN_COOLDOWN_MS : BOT_WORK_PRUNE_DAILY_COOLDOWN_MS)
-      return fullBatch
+      if (deleted < BOT_WORK_PRUNE_BATCH_LIMIT) {
+        nextPruneAt = now + BOT_WORK_PRUNE_DAILY_COOLDOWN_MS
+        return false
+      }
+      return true
     },
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()

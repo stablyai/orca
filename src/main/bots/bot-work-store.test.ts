@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { botWorkStoreFile } from './bot-work-ops'
 import {
@@ -218,12 +218,9 @@ describe('BotWorkStore', () => {
     store.close(recent, 'stopped', recentAt)
     const live = store.bind(bind({ address: addr('live'), dispatchId: 'd-live' }), oldAt - 10_000)!
 
-    expect([
-      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
-      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
-      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
-      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2)
-    ]).toEqual([2, 2, 1, 0])
+    expect(
+      [2, 2, 2, 2].map((n) => store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, n))
+    ).toEqual([2, 2, 1, 0])
     expect(store.live('bot-1', addr('live'))?.rowId).toBe(live.rowId)
 
     const raw = new SyncDatabase(path)
@@ -245,16 +242,24 @@ describe('BotWorkStore', () => {
     }
     raw.exec('COMMIT')
 
+    const pruneSpy = vi.spyOn(BotWorkStore.prototype, 'pruneClosed')
+    pruneSpy.mockImplementationOnce(() => {
+      throw new Error('SQLITE_BUSY')
+    })
     try {
-      for (let step = 0; step <= 12; step += 1) {
-        expect(
-          handleBotsDbRequest(
-            { id: step, store: 'work', path, op: 'liveRows', args: ['bot-1'] },
-            now + step * 10_000
-          ).ok
-        ).toBe(true)
+      const readAt = (t: number) =>
+        handleBotsDbRequest({ id: t, store: 'work', path, op: 'liveRows', args: ['bot-1'] }, t).ok
+      // 5 reads inside the 60s failure cooldown trigger only 1 failed prune attempt; then 10s reads drain all rows.
+      for (let s = 0; s < 5; s += 1) {
+        expect(readAt(now - 60_000 + s * 10_000)).toBe(true)
       }
+      expect(pruneSpy).toHaveBeenCalledTimes(1)
+      for (let step = 0; step <= 12; step += 1) {
+        expect(readAt(now + step * 10_000)).toBe(true)
+      }
+      expect(pruneSpy).toHaveBeenCalledTimes(4)
     } finally {
+      pruneSpy.mockRestore()
       closeBotsDbStores()
     }
 

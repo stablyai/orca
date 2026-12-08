@@ -583,20 +583,12 @@ describe('settled Run retention', () => {
   })
 
   it('prunes old dropped bot_requests, orphaned outcomes, and transient pending notices while preserving answered and active rows', () => {
-    db = new OrchestrationDb(':memory:')
-    const run = db.createRun({ objective: 'dl', coordinatorHandle: null, coordinatorPaneKey: null })
-    const task = db.createTask({ spec: 'answer', runId: run.id })
-    const dispatch = db.createDispatchContext({
-      taskId: task.id,
-      assigneeHandle: 'term_answer',
-      creator: { kind: 'system' },
-      maxDepth: 5
-    })
+    const { dispatchId } = createRunWithWorker('dl')
     const insertReq = (
       id: string,
       opts: {
         outcome?: 'answered' | 'dropped'
-        recentOutcome?: boolean
+        recent?: boolean
         read: 0 | 1
         awaiting?: 1
         notice?: boolean
@@ -614,7 +606,7 @@ describe('settled Run retention', () => {
         )
         .run(id, LONG_AGO, opts.awaiting ?? null)
       if (opts.outcome) {
-        const at = opts.recentOutcome ? "datetime('now')" : `'${LONG_AGO}'`
+        const at = opts.recent ? "datetime('now')" : `'${LONG_AGO}'`
         db!.db
           .prepare(
             `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, ${at})`
@@ -629,22 +621,20 @@ describe('settled Run retention', () => {
       if (opts.linked) {
         db!.db
           .prepare('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?')
-          .run(id, dispatch.id)
+          .run(id, dispatchId)
       }
     }
 
     insertReq('old-dropped-read', { outcome: 'dropped', read: 1, notice: true })
-    db.db
-      .prepare(
-        `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
-      )
-      .run()
+    db!.db.exec(
+      `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
+    )
     insertReq('old-answered', { outcome: 'answered', read: 1, notice: true })
     insertReq('old-unsettled', { read: 0, notice: true })
     insertReq('old-dropped-unread', { outcome: 'dropped', read: 0 })
     insertReq('old-dropped-awaiting', { outcome: 'dropped', read: 1, awaiting: 1 })
     insertReq('old-dropped-dispatched', { outcome: 'dropped', read: 1, linked: true })
-    insertReq('recent-dropped', { outcome: 'dropped', recentOutcome: true, read: 1 })
+    insertReq('recent-dropped', { outcome: 'dropped', recent: true, read: 1 })
 
     expireRows()
 

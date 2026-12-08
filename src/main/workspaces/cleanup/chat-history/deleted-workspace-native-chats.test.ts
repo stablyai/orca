@@ -22,20 +22,18 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
 
 let root = ''
 afterEach(() => {
-  if (root) {
-    rmSync(root, { recursive: true, force: true })
-    root = ''
-  }
+  void (root && rmSync(root, { recursive: true, force: true }))
+  root = ''
 })
 
-function folderChat(
+const folderChat = (
   sessionId: string,
   workspaceId: string,
   launchDirectory: string,
   createdAt: number
-): AgentSessionRecord {
+): AgentSessionRecord =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test fixture with the fields nativeChatWorkspaceFolder reads.
-  return {
+  ({
     sessionId,
     provider: 'claude',
     location: {
@@ -48,8 +46,7 @@ function folderChat(
     lease: { claimStatus: 'released', unreconciled: false, handoffStage: null },
     createdAt,
     updatedAt: createdAt
-  } as unknown as AgentSessionRecord
-}
+  }) as unknown as AgentSessionRecord
 
 it('drops a swept chat from the status readers, so its usage-limit stop goes too', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these fields.
@@ -144,9 +141,11 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
     isOrcaChatsEnabled: () => true
   })
 
-  expect(scopePathsSeen).toContain(botsRoot)
+  expect([
+    scopePathsSeen.includes(botsRoot),
+    swept.orcaChats.deleted,
+    swept.transcripts.deleted
+  ]).toEqual([true, 1, 1])
   expect(forgotten).toEqual(['deleted-bot-old'])
-  expect(swept.orcaChats.deleted).toBe(1)
   expect(deletedTranscripts).toEqual([claudeTranscript])
-  expect(swept.transcripts.deleted).toBe(1)
 })
