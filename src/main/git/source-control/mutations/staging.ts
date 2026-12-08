@@ -22,6 +22,7 @@ import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
+import { waitForIndexLockRelease } from '../status/status-index-lock-wait'
 
 const STAGE_WRITE = ['add', '--update'] as const
 
@@ -30,6 +31,9 @@ export async function stageFile(
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // A concurrent read (Orca's own status refresh) holds the index for a moment; wait for it
+  // instead of surfacing Git's "index.lock: File exists" to the person who pressed the button.
+  await waitForIndexLockRelease(worktreePath, options)
   invalidateGitReadCaches()
   try {
     await gitExecFileAsync(
@@ -102,6 +106,8 @@ export async function unstageFile(
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // Same deferral as a stage: an already-running read must finish before the index is rewritten.
+  await waitForIndexLockRelease(worktreePath, options)
   invalidateGitReadCaches()
   try {
     // Reset treats an unborn HEAD as an empty tree, preserving the working file.
@@ -126,6 +132,7 @@ export async function bulkStageFiles(
   if (filePaths.length === 0) {
     return
   }
+  await waitForIndexLockRelease(worktreePath, options)
   try {
     await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
       ...gitOptionsForWorktree(worktreePath, options),
@@ -185,6 +192,7 @@ export async function bulkUnstageFiles(
   if (filePaths.length === 0) {
     return
   }
+  await waitForIndexLockRelease(worktreePath, options)
   try {
     await gitExecFileAsync(['reset', '--quiet', '--pathspec-from-file=-', '--pathspec-file-nul'], {
       ...gitOptionsForWorktree(worktreePath, options),
