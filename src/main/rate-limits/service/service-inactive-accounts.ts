@@ -168,6 +168,25 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
+  private async fetchCodexForHome(
+    account: InactiveCodexAccountInfo,
+    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
+    signal: AbortSignal,
+    backendUsageOnly = false
+  ): Promise<ProviderRateLimits | null> {
+    const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+    if (signal.aborted) {
+      return null
+    }
+    return fetchCodexRateLimits({
+      codexHomePath: home.managedHomePath,
+      readingAccount: account.readingAccount,
+      ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      signal
+    })
+  }
+
   private async readInactiveCodexAccount(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
@@ -177,19 +196,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveCodexFetching.add(account.id)
     this.pushToRenderer()
     try {
-      const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
-      if (isCancelled()) {
-        return
-      }
       // Read the managed home directly; do not materialize credentials in the shared runtime.
-      const fresh = await fetchCodexRateLimits({
-        codexHomePath: home.managedHomePath,
-        readingAccount: account.readingAccount,
-        backendUsageOnly: home.backendUsageOnly,
-        networkProxySettings: this.networkProxySettingsResolver?.(),
-        signal
-      })
-      if (isCancelled()) {
+      const fresh = await this.fetchCodexForHome(account, home, signal, home.backendUsageOnly)
+      if (!fresh || isCancelled()) {
         return
       }
       if (!this.isCurrentInactiveCodexAccount(account.id)) {
@@ -297,7 +306,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
               this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
             )
           }
-        }
+        },
+        fetchCodexForHome: (account, home, signal) => this.fetchCodexForHome(account, home, signal)
       },
       provider,
       accountId,

@@ -41,6 +41,11 @@ export type SwitchAccountCheckHost = {
     startedAt: number
   ) => void
   applyCodexReading: (accountId: string, fresh: ProviderRateLimits) => void
+  fetchCodexForHome: (
+    account: InactiveCodexAccountInfo,
+    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
+    signal: AbortSignal
+  ) => Promise<ProviderRateLimits | null>
 }
 
 function classifySwitchCheckReading(
@@ -88,17 +93,11 @@ async function readSingleCodex(
   signal: AbortSignal,
   isStillCurrent: () => boolean
 ): Promise<ProviderRateLimits | null> {
-  const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
   if (signal.aborted || !isStillCurrent()) {
     return null
   }
-  const fresh = await fetchCodexRateLimits({
-    codexHomePath: home.managedHomePath,
-    readingAccount: account.readingAccount,
-    networkProxySettings: host.networkProxySettings(),
-    signal
-  })
-  if (!signal.aborted && isStillCurrent()) {
+  const fresh = await host.fetchCodexForHome(account, home, signal)
+  if (fresh && !signal.aborted && isStillCurrent()) {
     host.applyCodexReading(account.id, fresh)
   }
   return fresh
