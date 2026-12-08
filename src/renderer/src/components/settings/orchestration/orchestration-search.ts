@@ -94,7 +94,10 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword(
         'auto.components.settings.orchestration.search.f5d39af41e',
         'child agents'
-      )
+      ),
+      ...translateSearchKeyword('orchestrationCharts.settings.keywordCharts', 'charts'),
+      ...translateSearchKeyword('orchestrationCharts.settings.keywordHierarchy', 'hierarchy'),
+      ...translateSearchKeyword('orchestrationCharts.settings.keywordPipeline', 'pipeline')
     ]
   },
   {

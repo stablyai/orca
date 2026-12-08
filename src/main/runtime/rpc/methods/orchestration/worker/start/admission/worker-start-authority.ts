@@ -18,6 +18,7 @@ import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestratio
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
+import { assertHierarchyWorkerStartAllowed } from '../../../../../../orchestration/charts/chart-worker-start-policy'
 
 export type WorkerStartRunBinding = { run: RunRow; created: boolean }
 
@@ -110,6 +111,11 @@ export function assertHelperStartScope(
       creator
     )(args)
   )
+  assertHierarchyWorkerStartAllowed(db, {
+    runId: creator.run_id,
+    creatorDispatch: creator,
+    targetTaskId: args.task?.id
+  })
 }
 
 function fenced(message: string): OrchestrationError {

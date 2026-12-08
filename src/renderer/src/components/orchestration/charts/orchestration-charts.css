@@ -1,0 +1,65 @@
+@import '@xyflow/react/dist/style.css';
+
+.orca-chart-flow {
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: color-mix(in srgb, var(--border) 65%, transparent);
+  --xy-node-background-color: var(--card);
+  --xy-node-color: var(--card-foreground);
+  --xy-node-border: 1px solid var(--border);
+  --xy-node-border-radius: 0.75rem;
+  --xy-edge-stroke: color-mix(in srgb, var(--foreground) 38%, transparent);
+  --xy-edge-stroke-selected: var(--ring);
+  --xy-connectionline-stroke: var(--foreground);
+  --xy-handle-background-color: var(--background);
+  --xy-handle-border-color: var(--foreground);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--accent);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--card);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--background) 78%, transparent);
+}
+
+.orca-chart-flow .react-flow__attribution {
+  display: none;
+}
+
+.orca-chart-flow .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.orca-chart-flow .react-flow__minimap {
+  width: 120px !important;
+  height: 76px !important;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.orca-chart-flow .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border-width: 1.5px;
+  border-color: var(--foreground);
+  background: var(--background);
+}
+
+@keyframes orca-chart-hop-dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.orca-chart-edge-pulse {
+  stroke-dasharray: 5 3;
+  animation: orca-chart-hop-dash 0.75s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orca-chart-edge-pulse {
+    animation: none;
+  }
+}

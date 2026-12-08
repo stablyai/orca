@@ -45,12 +45,16 @@ export function agentHostFailure(label: string): TextGenerationFailureFields {
 const OPERATIONS_WITHOUT_STDOUT_DETAIL: ReadonlySet<TextGenerationOperation> = new Set([
   'branch-name',
   'conversation-name',
-  'dictation-cleanup'
+  'dictation-cleanup',
+  'orchestration-chart-draft'
 ])
 
 /** The agent's answer without CLI framing; dictated text keeps the lines and markers Git text drops. */
 export function cleanAgentAnswer(raw: string, operation: TextGenerationOperation): string {
-  return cleanGeneratedText(raw, operation === 'dictation-cleanup' ? 'prose' : 'git')
+  return cleanGeneratedText(
+    raw,
+    operation === 'dictation-cleanup' || operation === 'orchestration-chart-draft' ? 'prose' : 'git'
+  )
 }
 
 type AgentCliFailureOptions = {
@@ -112,7 +116,8 @@ const UNCODED_EMPTY_RESULT_NAMES = {
   'branch-name': 'branch name',
   'conversation-name': 'chat name',
   'dictation-cleanup': 'cleanup',
-  'bot-suggestions': 'answer'
+  'bot-suggestions': 'answer',
+  'orchestration-chart-draft': 'chart draft'
 } as const
 
 export function emptyResultFailure(
@@ -124,7 +129,8 @@ export function emptyResultFailure(
     operation === 'branch-name' ||
     operation === 'conversation-name' ||
     operation === 'dictation-cleanup' ||
-    operation === 'bot-suggestions'
+    operation === 'bot-suggestions' ||
+    operation === 'orchestration-chart-draft'
   ) {
     // Background rename failures are stored as English rename errors, outside the coded result path.
     const name = UNCODED_EMPTY_RESULT_NAMES[operation]

@@ -2,6 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { startingDispatchCreator } from '../runs/dispatch-creator'
 import { gateCreateAccess, gateResolveAccess, inspectedRunAccess } from '../access/run-access-rules'
 import type { GateStatus } from '../../../../orchestration/db/orchestration-records'
+import { onChartDecisionGateResolved } from '../../../../orchestration/charts/pipeline-gate-resolution'
 import { Coordinator } from '../../../../orchestration/coordinator/coordinator'
 import {
   GateCreateParams,
@@ -120,6 +121,9 @@ export const ORCHESTRATION_GATE_METHODS = [
       const gate = db.resolveGate(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
+      }
+      if (db.hasAnyRunBlueprints()) {
+        void onChartDecisionGateResolved(runtime, db, gate).catch(() => undefined)
       }
       return { gate }
     }

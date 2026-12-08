@@ -42,6 +42,10 @@ export function resetAll(this: OrchestrationDb): void {
     `
     ${OWE_REMOTE_RUN_CANCELS_SQL}
     DELETE FROM coordinator_runs;
+    DELETE FROM orchestration_pipeline_stage_state;
+    DELETE FROM orchestration_chart_refusals;
+    DELETE FROM orchestration_seat_bindings;
+    DELETE FROM orchestration_run_blueprints;
     DELETE FROM worker_dock_delegations;
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;
@@ -73,6 +77,7 @@ export function resetAll(this: OrchestrationDb): void {
     { removesDispatches: true }
   )
   this.hasAnyDispatchContextsCache = undefined
+  this.hasAnyRunBlueprintsCache = undefined
 }
 
 export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined {
@@ -81,6 +86,8 @@ export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined 
     `
     ${OWE_REMOTE_RUN_CANCELS_SQL}
     DELETE FROM coordinator_runs;
+    DELETE FROM orchestration_pipeline_stage_state;
+    DELETE FROM orchestration_seat_bindings;
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;
     UPDATE question_threads

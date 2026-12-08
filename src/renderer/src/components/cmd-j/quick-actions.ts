@@ -7,7 +7,8 @@ import {
   PanelRightClose,
   Play,
   SquareTerminal,
-  Trash2
+  Trash2,
+  Workflow
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CmdJQuickActionAvailability, CmdJQuickActionContext } from './quick-action-context'
@@ -243,6 +244,27 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: () => ({ available: true }),
     run: async (ctx) => {
       ctx.openAddQuickCommand()
+      return { status: 'ok' }
+    }
+  },
+  {
+    id: 'open-orchestration-charts',
+    kind: 'action',
+    title: translate('orchestrationCharts.cmdJ.openChartsTitle', 'Open Orchestration Charts'),
+    description: translate(
+      'orchestrationCharts.cmdJ.openChartsDescription',
+      'Design visual agent team charts and monitor live orchestration runs.'
+    ),
+    icon: Workflow,
+    verbKeywords: [
+      translate('orchestrationCharts.cmdJ.verbCharts', 'orchestration charts'),
+      translate('orchestrationCharts.cmdJ.verbTeamBuilder', 'agent team builder'),
+      translate('orchestrationCharts.cmdJ.verbOrgChart', 'org chart'),
+      translate('orchestrationCharts.cmdJ.verbPipeline', 'pipeline')
+    ],
+    isAvailable: () => ({ available: true }),
+    run: async (ctx) => {
+      ctx.openOrchestrationPage?.()
       return { status: 'ok' }
     }
   }

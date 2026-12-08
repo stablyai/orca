@@ -48,6 +48,8 @@
               "mobile-browser-driver-banner",
               "mobile-driver-banner",
               "native-chat-*",
+              "nodrag",
+              "nopan",
               "orca-*",
               "pdfViewer",
               "popover-scroll-content",

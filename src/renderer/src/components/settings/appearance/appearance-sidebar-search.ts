@@ -119,6 +119,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getShowOrchestrationButtonEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('orchestrationCharts.settings.showButtonTitle', 'Show orchestration button'),
+  description: translate(
+    'orchestrationCharts.settings.showButtonDescription',
+    'Show the Orchestration button in navigation. Charts remain available from Settings and the command palette.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('orchestrationCharts.settings.keywordOrchestration', 'orchestration'),
+    ...translateSearchKeyword('orchestrationCharts.settings.keywordCharts', 'charts'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.6cf5f54ce1', 'button'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
+  ]
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -183,6 +198,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ...translateSearchKeyword('auto.components.settings.appearance.search.839fb1e3ed', 'toolbox')
     ]
   },
+  getShowOrchestrationButtonEntry(),
   getLeftSidebarAppearanceEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

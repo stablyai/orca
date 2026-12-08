@@ -155,6 +155,29 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    setSelectedOrchestrationChartId: (id) => set({ selectedOrchestrationChartId: id }),
+    setActiveOrchestrationRunId: (id) => set({ activeOrchestrationRunId: id }),
+    openOrchestrationPage: (opts) => {
+      if (get().activeView !== 'orchestration') {
+        get().recordViewVisit('orchestration')
+      }
+      set((state) => ({
+        activeView: 'orchestration',
+        previousViewBeforeOrchestration:
+          state.activeView === 'orchestration'
+            ? state.previousViewBeforeOrchestration
+            : state.activeView,
+        ...(opts && 'chartId' in opts
+          ? { selectedOrchestrationChartId: opts.chartId ?? null }
+          : {}),
+        ...(opts && 'runId' in opts ? { activeOrchestrationRunId: opts.runId ?? null } : {})
+      }))
+    },
+    closeOrchestrationPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeOrchestration,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'orchestration')
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

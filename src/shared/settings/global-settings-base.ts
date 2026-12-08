@@ -60,8 +60,14 @@ type DesktopWindowSettings = {
   linuxTilingWindowMode?: boolean
 }
 
+type OrchestrationNavigationSettings = {
+  /** Only toggles the sidebar/rail shortcut; Orchestration Charts remain reachable from Settings and Cmd+J. */
+  showOrchestrationButton?: boolean
+}
+
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  OrchestrationNavigationSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   GeminiUsageSettings &
