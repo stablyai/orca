@@ -1,17 +1,19 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { View, ActivityIndicator, Text } from 'react-native'
+import { View } from '../../ui/primitives'
+import { Spinner } from '../../ui/components/Progress'
+import { DetailErrorText } from '../item-detail/mobile-tasks-detail-parts'
 import { renderMobileTasksProjectIssueMetadata } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectReviewPanels } from './mobile-tasks-project-review-panels'
 import { renderMobileTasksProjectComments } from './mobile-tasks-project-comments'
 
 export function renderMobileTasksProjectLoadedDetail(model: ConnectionPresentationModel) {
-  const { colors, styles, projectRowDetail, projectRowDetailError, projectRowDetailLoading } = model
+  const { projectRowDetail, projectRowDetailError, projectRowDetailLoading } = model
   const detailError = projectRowDetailError ? (
-    <Text style={styles.detailError}>{projectRowDetailError}</Text>
+    <DetailErrorText>{projectRowDetailError}</DetailErrorText>
   ) : null
   return projectRowDetailLoading ? (
-    <View style={styles.detailLoading}>
-      <ActivityIndicator size="small" color={colors.textSecondary} />
+    <View className="items-center py-4">
+      <Spinner />
     </View>
   ) : detailError && !projectRowDetail ? (
     detailError

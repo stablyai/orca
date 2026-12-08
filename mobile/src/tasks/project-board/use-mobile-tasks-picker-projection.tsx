@@ -1,6 +1,7 @@
-import type { DetailCommentRenderersModel } from '../item-detail/use-mobile-tasks-detail-comment-renderers'
+import type { DetailCommentRenderersModel } from '../item-detail/detail-comment-renderer-types'
 import type { PickerOption } from '../../components/sheets/PickerModal'
-import { View } from 'react-native'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useMemo } from 'react'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -20,13 +21,11 @@ import {
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
-import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getTaskRepoProjectKey } from '../../../../src/shared/work-items/task-repo-selection'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 function sourceCountLabel(count: number, t: Translate): string {
   return count === 1
@@ -41,9 +40,9 @@ function repoCountLabel(count: number, t: Translate): string {
 }
 
 export function useMobileTasksPickerProjection(model: DetailCommentRenderersModel) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const uiColors = useUiColors()
   const colorScheme = useMobileColorScheme()
   const {
     createRepoId,
@@ -77,7 +76,10 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
             label: repo.displayName,
             subtitle: getTaskRepoDetail(repo, repoHostLabels),
             renderIcon: () => (
-              <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
+              <View
+                className="size-2 rounded-full"
+                style={{ backgroundColor: getRepoBadgeColor(repo) }}
+              />
             )
           }))
         : linearTeams.map((team) => ({
@@ -85,7 +87,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
             label: team.name,
             subtitle: team.workspaceName
           })),
-    [hostedRepos, linearTeams, provider, repoHostLabels, styles]
+    [hostedRepos, linearTeams, provider, repoHostLabels]
   )
   const selectedCreateRepo =
     provider === 'github' || provider === 'gitlab'
@@ -116,8 +118,8 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   )
   const providerOptions = useMemo(
     () =>
-      taskProviderOptions(t, colors).filter((option) => visibleProviders.includes(option.value)),
-    [colors, t, visibleProviders]
+      taskProviderOptions(t, uiColors).filter((option) => visibleProviders.includes(option.value)),
+    [uiColors, t, visibleProviders]
   )
   // The list read one twin per project; another host's twin of it has the same remotes.
   const createRepoReadTwin =
@@ -167,10 +169,13 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
         label: repo.displayName,
         subtitle: getTaskRepoDetail(repo, repoHostLabels),
         renderIcon: () => (
-          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
+          <View
+            className="size-2 rounded-full"
+            style={{ backgroundColor: getRepoBadgeColor(repo) }}
+          />
         )
       })),
-    [repoHostLabels, workspaceRepos, styles]
+    [repoHostLabels, workspaceRepos]
   )
   const sortedItems = useMemo(
     () => sortMobileTaskItems(items, taskSort, reposById, colors),

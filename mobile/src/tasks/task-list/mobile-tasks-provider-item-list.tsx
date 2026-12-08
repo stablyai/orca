@@ -1,11 +1,11 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { View, ActivityIndicator, FlatList } from 'react-native'
-import { spacing, type MobileColorScheme } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { FlatList } from 'react-native'
+import type { MobileColorScheme } from '../../theme/mobile-theme'
+import { View } from '../../ui/primitives'
+import { Spinner } from '../../ui/components/Progress'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { SectionHeader } from '../../components/list/ListGroup'
 import { ignoreKeptRowPress, renderMobileTasksListState } from './mobile-tasks-list-state'
-import { MobileTaskRow, MobileTaskRowSeparator } from './mobile-task-row'
+import { MobileTaskListHeader, MobileTaskRow } from './mobile-task-row'
 import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
 
 // Names what the list holds, since the controls that chose it sit in the filter sheet.
@@ -40,25 +40,12 @@ function isEdge(entry: TaskListEntry | undefined): boolean {
   return entry === undefined || entry.type === 'section'
 }
 
-function ProviderTaskItemSeparator({
-  leadingItem,
-  trailingItem
-}: {
-  leadingItem?: { type?: string }
-  trailingItem?: { type?: string }
-}) {
-  return leadingItem?.type === 'section' || trailingItem?.type === 'section' ? null : (
-    <MobileTaskRowSeparator />
-  )
-}
-
 export function renderMobileTasksProviderItemList(
   model: ConnectionPresentationModel,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
   const {
-    colors,
     displayedEntries,
     githubCanLoadUncountedNextPage,
     githubCanShowPagination,
@@ -74,7 +61,6 @@ export function renderMobileTasksProviderItemList(
     sortedItems,
     taskUiReady
   } = model
-  const styles = stylesSheet.resolve(colorScheme)
   // The last list, kept before Tasks is ready, is read-only.
   const setActionItem = taskUiReady ? model.setActionItem : ignoreKeptRowPress
   const listState = renderMobileTasksListState(model, sortedItems.length, bottomBarHeight)
@@ -92,16 +78,9 @@ export function renderMobileTasksProviderItemList(
       data={displayedEntries}
       extraData={colorScheme}
       keyExtractor={(entry) => entry.key}
-      ItemSeparatorComponent={ProviderTaskItemSeparator}
-      contentContainerStyle={{
-        paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
-      }}
+      contentContainerStyle={{ paddingBottom: 16 + Math.max(insets.bottom, bottomBarHeight) }}
       ListHeaderComponent={
-        sectioned ? undefined : (
-          <View style={styles.heading}>
-            <SectionHeader title={listHeading(model)} first />
-          </View>
-        )
+        sectioned ? undefined : <MobileTaskListHeader title={listHeading(model)} first />
       }
       refreshing={refreshing}
       onRefresh={refreshTasks}
@@ -109,24 +88,19 @@ export function renderMobileTasksProviderItemList(
       onEndReachedThreshold={0.5}
       ListFooterComponent={
         githubPaginationLoading ? (
-          <View style={styles.footer}>
-            <ActivityIndicator size="small" color={colors.textMuted} />
+          <View className="items-center py-4">
+            <Spinner />
           </View>
         ) : undefined
       }
       renderItem={({ item: entry, index }) => {
         if (entry.type === 'section') {
-          return (
-            <View style={styles.heading}>
-              <SectionHeader title={entry.label} first={index === 0} />
-            </View>
-          )
+          return <MobileTaskListHeader title={entry.label} first={index === 0} />
         }
         const item = entry.item
         return (
           <MobileTaskRow
             item={item}
-            first={isEdge(displayedEntries[index - 1])}
             last={isEdge(displayedEntries[index + 1])}
             onPress={() => {
               if (item.provider === 'gitlabTodo') {
@@ -141,8 +115,3 @@ export function renderMobileTasksProviderItemList(
     />
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  heading: { marginHorizontal: spacing.lg },
-  footer: { paddingVertical: spacing.lg, alignItems: 'center' }
-}))

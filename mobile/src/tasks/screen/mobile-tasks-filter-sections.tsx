@@ -3,9 +3,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { OptionPagerControls } from '../../components/bottom-drawer/BottomDrawer'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { PickerOption } from '../../components/sheets/PickerModal'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import {
   gitlabFilterOptions,
   gitlabViewOptions,
@@ -40,30 +39,27 @@ export function ChoiceSection<T extends string>(props: {
   withSubtitles?: boolean
   onLongSelect?: (value: T) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <>
-      <SectionHeader title={props.title} />
-      <ListGroup style={styles.group}>
-        {props.options.map((option) => (
-          <ListRow
-            key={option.value}
-            title={option.label}
-            subtitle={props.withSubtitles ? option.subtitle : undefined}
-            value={
-              option.value === props.defaultValue
-                ? t('tasks.providerViewProjection.default', 'Default')
-                : undefined
-            }
-            selected={option.value === props.selected}
-            disabled={option.disabled}
-            onPress={() => props.onSelect(option.value)}
-            onLongPress={props.onLongSelect ? () => props.onLongSelect?.(option.value) : undefined}
-          />
-        ))}
-      </ListGroup>
-    </>
+    <ListSection variant="plain" header={props.title}>
+      {props.options.map((option) => (
+        <ListRow
+          key={option.value}
+          title={option.label}
+          subtitle={props.withSubtitles ? option.subtitle : undefined}
+          value={
+            option.value === props.defaultValue
+              ? t('tasks.providerViewProjection.default', 'Default')
+              : undefined
+          }
+          role="radio"
+          selected={option.value === props.selected}
+          disabled={option.disabled}
+          onPress={() => props.onSelect(option.value)}
+          onLongPress={props.onLongSelect ? () => props.onLongSelect?.(option.value) : undefined}
+        />
+      ))}
+    </ListSection>
   )
 }
 
@@ -81,13 +77,12 @@ function DrillGroup({
   rows: readonly (DrillRow | false)[]
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const shown = rows.filter((row): row is DrillRow => row !== false)
   if (shown.length === 0) {
     return null
   }
   return (
-    <ListGroup style={[styles.group, styles.drillGroup]}>
+    <ListSection variant="plain" className="pt-6">
       {shown.map((row) => (
         <ListRow
           key={row.page}
@@ -100,7 +95,7 @@ function DrillGroup({
           }}
         />
       ))}
-    </ListGroup>
+    </ListSection>
   )
 }
 
@@ -156,7 +151,6 @@ export function GitHubProjectSections({
   model: ConnectionPresentationModel
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { activeGitHubProjectView, githubProjectTable, selectedGitHubProjectViewUrl } = model
   return (
@@ -191,13 +185,14 @@ export function GitHubProjectSections({
         />
       ) : null}
       {selectedGitHubProjectViewUrl ? (
-        <ListGroup style={styles.group}>
+        <ListSection variant="plain" className="pt-6">
           <ListRow
+            key="open-view"
             title={t('tasks.githubViewControls.openView', 'Open view in GitHub')}
-            accent
+            tone="action"
             onPress={() => void openExternalLink(selectedGitHubProjectViewUrl)}
           />
-        </ListGroup>
+        </ListSection>
       ) : null}
     </>
   )
@@ -339,8 +334,3 @@ export function JiraSections({
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  group: { marginBottom: spacing.md },
-  drillGroup: { marginTop: spacing.xs }
-}))

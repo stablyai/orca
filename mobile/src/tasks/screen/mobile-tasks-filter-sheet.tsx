@@ -1,3 +1,4 @@
+import { View } from '../../ui/primitives'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -8,10 +9,8 @@ import {
 } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { SegmentedControl } from '../../ui/components/SegmentedControl'
+import { SheetHeader } from '../../ui/components/sheet-header'
 import { githubKindOptions } from '../task-list/mobile-tasks-options'
 import {
   mobileTasksFilterCount,
@@ -36,7 +35,6 @@ function FilterSheetContent({
   model: ConnectionPresentationModel
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const tr = useMobileTranslation()
   const { provider, providerOptions, githubMode, setShowFilterSheet } = model
   const done = {
@@ -52,27 +50,28 @@ function FilterSheetContent({
   const main = (
     <>
       <SheetHeader
+        kind="form"
         title={tr('tasks.filterSheet.title', 'Filter')}
-        leading={{
+        cancel={{
           label: tr('tasks.filterSheet.reset', 'Reset'),
           onPress: () => resetMobileTasksFilters(model),
           disabled: mobileTasksFilterCount(model) === 0
         }}
-        trailing={done}
+        confirm={done}
       />
       {providerOptions.length > 1 ? (
-        <MobileSegmentedControl
-          segments={providerOptions}
+        <SegmentedControl
+          segments={providerOptions.map((option) => ({
+            ...option,
+            testID: `mobile-tasks-provider-${option.value}`
+          }))}
           selected={provider}
           onSelect={(next) => {
             if (next !== provider) {
               selectMobileTasksProvider(model, next)
             }
           }}
-          fill
-          onSheet
-          testIDPrefix="mobile-tasks-provider-"
-          style={styles.segmented}
+          className="mx-4 mt-2"
         />
       ) : null}
       {provider === 'github' ? (
@@ -118,11 +117,10 @@ export function MobileTasksFilterSheet({ model }: { model: ConnectionPresentatio
       onAfterClose={pager.forget}
       scrollResetKey={pager.page}
     >
-      <FilterSheetContent model={model} pager={pager} />
+      {/* BottomDrawer still pads its content 16; Paper content carries its own 16, so it steps back out. */}
+      <View className="-mx-4">
+        <FilterSheetContent model={model} pager={pager} />
+      </View>
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  segmented: { marginBottom: spacing.xs }
-}))
