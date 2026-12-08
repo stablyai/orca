@@ -82,6 +82,39 @@ describe("Orca's MCP list for the Orca Cloud sync", () => {
     ])
   })
 
+  it('skips a URL with a user or password in it, or one that does not parse, as needs-secret', () => {
+    const servers = read(
+      [
+        [
+          view('s1', 'userinfo'),
+          { name: 'userinfo', url: 'https://me:SECRET@mcp.example.test/mcp' }
+        ],
+        [
+          view('s2', 'user-only'),
+          { name: 'user-only', url: 'https://SECRET@mcp.example.test/mcp' }
+        ],
+        [view('s3', 'plain'), { name: 'plain', url: 'https://mcp.example.test/mcp' }]
+      ],
+      {
+        projectMcp: {
+          plain: { url: 'https://me:SECRET@override.example.test/mcp' },
+          'project-bad': { url: 'not a url' }
+        }
+      }
+    )
+    expect(JSON.stringify(servers)).not.toContain('SECRET')
+    expect(servers.map(({ agent, name, skip }) => [agent, name, skip ?? null])).toEqual([
+      ['claude', 'userinfo', 'needs-secret'],
+      ['codex', 'userinfo', 'needs-secret'],
+      ['claude', 'user-only', 'needs-secret'],
+      ['codex', 'user-only', 'needs-secret'],
+      ['claude', 'plain', 'needs-secret'],
+      ['codex', 'plain', 'needs-secret'],
+      ['claude', 'project-bad', 'needs-secret'],
+      ['codex', 'project-bad', 'needs-secret']
+    ])
+  })
+
   it("honours a server's agents and workspaces, and the project's overrides", () => {
     const servers = read(
       [

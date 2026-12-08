@@ -25,9 +25,19 @@ function hasKeys(value: Readonly<Record<string, unknown>> | undefined): boolean 
   return value !== undefined && Object.keys(value).length > 0
 }
 
+/** A URL with a user or password in it carries a secret; one that doesn't parse is never copied either. */
+function urlCarriesSecret(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.username !== '' || parsed.password !== ''
+  } catch {
+    return true
+  }
+}
+
 function portableOf(stored: BotToolServer, signsIn: boolean): Portable {
   if ('url' in stored) {
-    if (hasKeys(stored.headers) || stored.credential) {
+    if (hasKeys(stored.headers) || stored.credential || urlCarriesSecret(stored.url)) {
       return { skip: 'needs-secret' }
     }
     return signsIn ? { skip: 'needs-sign-in' } : { config: { url: stored.url } }
@@ -56,7 +66,8 @@ function overrideOf(entry: ProjectMcpServerEntry | undefined): {
   return {
     on: entry.enabled ?? null,
     config,
-    needsSecret: (entry.envVarNames?.length ?? 0) > 0
+    needsSecret:
+      (entry.envVarNames?.length ?? 0) > 0 || (entry.url ? urlCarriesSecret(entry.url) : false)
   }
 }
 
