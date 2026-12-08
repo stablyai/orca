@@ -13,7 +13,7 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
-import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import type { WorkerBackgroundWaitRecord } from './stored-rest-words'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
@@ -71,7 +71,7 @@ export type WorkerTurnStop = {
   requestError?: WorkerRequestError
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
-  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
+  backgroundWait?: WorkerBackgroundWaitRecord
 }
 
 /** What the report of a rest, as opposed to a worker gone, carries. */

@@ -26,11 +26,9 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
+import { storedWords } from './stored-rest-words'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
-
-// Kept with an undecided rest; the report shows only the end of it.
-const STORED_OUTPUT_MAX_CHARS = 2_000
 
 export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
@@ -225,11 +223,10 @@ function storedReport(
   report: RestReport,
   legacy: { legacyStopKey: string; legacyReportId?: string }
 ): string {
-  // Trailing blank lines must not take the place of the words before them.
-  const lastOutput = report.lastOutput?.trimEnd()
+  const words = storedWords(report, true)
   return JSON.stringify({
     ...report,
-    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-STORED_OUTPUT_MAX_CHARS) } : {}),
+    ...words,
     legacyStopKey: legacy.legacyStopKey,
     ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
   })
