@@ -20,11 +20,16 @@ describe('lark-diagnostics strict allowlist redaction', () => {
       wsHistory: Array.from({ length: 25 }, (_, i) => ({
         at: 1_700_000_000_000 + i,
         state: 'connected' as const,
-        reason: 'token=leaked_ws_reason'
+        detail: 'token=leaked_ws_detail_secret'
       })),
       apiErrors: Array.from({ length: 25 }, (_, i) => ({
         at: 1_700_000_100_000 + i,
-        path: '/open-apis/im/v1/messages?access_token=leaked_query_secret',
+        path:
+          i === 24
+            ? '/open-apis/im/v1/chats/oc_secret_chat_77/members?user_id_type=open_id'
+            : i === 23
+              ? '/open-apis/contact/v3/users/ou_secret_user_88'
+              : '/open-apis/im/v1/messages/om_secret_msg_99/reply?access_token=leaked_query_secret',
         httpStatus: 429,
         code: 99991400,
         apiMessage: 'secret_body_dump'
@@ -49,8 +54,11 @@ describe('lark-diagnostics strict allowlist redaction', () => {
     ])
     expect(bundle.appId).toBe('cli_****0001')
     expect(bundle.wsHistory).toHaveLength(20)
+    expect(Object.keys(bundle.wsHistory[0]!).sort()).toEqual(['at', 'state'])
     expect(bundle.apiErrors).toHaveLength(20)
-    expect(bundle.apiErrors[0]?.path).toBe('/open-apis/im/v1/messages')
+    expect(bundle.apiErrors[0]?.path).toBe('/open-apis/im/v1/messages/:id/reply')
+    expect(bundle.apiErrors[18]?.path).toBe('/open-apis/contact/v3/users/:id')
+    expect(bundle.apiErrors[19]?.path).toBe('/open-apis/im/v1/chats/:id/members')
 
     for (const forbidden of [
       'cli_a1b2c3d4e5f60001',
@@ -61,8 +69,11 @@ describe('lark-diagnostics strict allowlist redaction', () => {
       'Northstar Labs',
       'Confidential quarterly numbers',
       'exec-private',
-      'leaked_ws_reason',
+      'leaked_ws_detail_secret',
       'leaked_query_secret',
+      'om_secret_msg_99',
+      'oc_secret_chat_77',
+      'ou_secret_user_88',
       'secret_body_dump'
     ]) {
       expect(json).not.toContain(forbidden)

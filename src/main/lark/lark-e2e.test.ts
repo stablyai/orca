@@ -130,6 +130,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     )
     for (const s of services.splice(0)) {
       s.stop()
+      await s.stateStore.flush()
     }
     for (const srv of servers.splice(0)) {
       await srv.close()
@@ -199,13 +200,15 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       ownerOpenId: 'ou_owner_maya'
     })
 
-    // 2) Boot fake WS/REST server with Scout + Pip apps and LarkHostService.
+    // 2) Boot fake WS/REST server with Scout (initially pending admin approval) + Pip apps.
     const server = new FakeLarkServer()
     server.registerApp({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
+      botName: 'Scout',
+      activateStatus: 1,
+      groupMsgMissing: true
     })
     server.registerApp({
       appId: APP_PIP,
@@ -267,6 +270,77 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     await server.waitForClient(APP_SCOUT)
     await server.waitForClient(APP_PIP)
 
+    // 2b) Direct messages: owner DM routes in, outsider DM is blocked, and app-A member is rejected on app-B.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_e2e_dm_owner',
+        chat_id: 'oc_e2e_dm_maya',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'owner dm hello' })
+      }
+    })
+    await vi.waitFor(() =>
+      expect(
+        starts.some(
+          (s) => s.botId === 'bot-scout' && s.prompt === 'owner dm hello' && s.role === 'owner'
+        )
+      ).toBe(true)
+    )
+
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_outsider_eve' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_e2e_dm_outsider',
+        chat_id: 'oc_e2e_dm_eve',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'outsider secret request' })
+      }
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_e2e_dm_outsider')
+      ).toBe(true)
+    )
+    expect(starts.some((s) => s.prompt === 'outsider secret request')).toBe(false)
+
+    // Daniel is only a member of APP_SCOUT; DMing APP_PIP must be blocked while Pip's owner DM still routes.
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_e2e_cross_app',
+        chat_id: 'oc_e2e_dm_pip_daniel',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'cross app daniel attempt' })
+      }
+    })
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_e2e_pip_owner',
+        chat_id: 'oc_e2e_dm_pip_maya',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'pip owner sentinel' })
+      }
+    })
+    await vi.waitFor(() =>
+      expect(starts.some((s) => s.botId === 'bot-pip' && s.prompt === 'pip owner sentinel')).toBe(
+        true
+      )
+    )
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_e2e_cross_app')
+      ).toBe(true)
+    )
+    expect(
+      starts.some((s) => s.botId === 'bot-pip' && s.prompt === 'cross app daniel attempt')
+    ).toBe(false)
+
     // 3) Group @mention -> native thread + approval card (member rejected, owner accepted) + >24 KB reply.md upload.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
@@ -279,8 +353,10 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
       }
     })
-    await vi.waitFor(() => expect(starts).toHaveLength(1))
-    const threadExternalId = starts[0]!.externalId
+    await vi.waitFor(() =>
+      expect(starts.some((s) => s.prompt === 'generate full report')).toBe(true)
+    )
+    const threadExternalId = starts.find((s) => s.prompt === 'generate full report')!.externalId
 
     emit({
       kind: 'prompt',
@@ -347,17 +423,30 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
     expect(server.uploads.some((u) => u.fileName === 'reply.md')).toBe(true)
 
-    // 4) Pending-admin checkApproval upgrades status to active.
+    // 4) Pending-admin probe reports pending_admin first, then upgrades to active after admin approves.
     const restClient = new LarkRestClient({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_e2e',
       region: 'lark',
       baseUrl: server.baseUrl
     })
-    const probe = await restClient.probeAccess()
-    expect(probe.status).toBe('connected')
+    const pendingProbe = await restClient.probeAccess()
+    expect(pendingProbe.status).toBe('pending_admin')
+    expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
 
-    // 5) Unmentioned thread follow-up routes in; duplicate message_id after forced WS drop is deduplicated.
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_scout_e2e',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      activateStatus: 2,
+      groupMsgMissing: false
+    })
+    const approvedProbe = await restClient.probeAccess()
+    expect(approvedProbe.status).toBe('connected')
+    expect(approvedProbe.groupMsgStatus).toBe('active')
+
+    // 5) Unmentioned thread follow-up routes in; forced WS drop + reconnect deduplicates replayed message_id.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
       message: {
@@ -370,9 +459,18 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         content: JSON.stringify({ text: 'follow up question' })
       }
     })
-    await vi.waitFor(() => expect(sends).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(sends.filter((s) => s.text === 'follow up question')).toHaveLength(1)
+    )
 
-    // Duplicate delivery of om_e2e_followup is dropped by SQLite dedup.
+    const connectsBeforeDrop = server.connectCounts.get(APP_SCOUT) ?? 0
+    server.forceDisconnect(APP_SCOUT)
+    await vi.waitFor(() =>
+      expect(server.connectCounts.get(APP_SCOUT)).toBeGreaterThan(connectsBeforeDrop)
+    )
+    await server.waitForClient(APP_SCOUT)
+
+    // Duplicate delivery of om_e2e_followup after reconnect is dropped by JSON state dedup.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
       message: {
@@ -385,7 +483,23 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         content: JSON.stringify({ text: 'follow up question' })
       }
     })
-    expect(sends).toHaveLength(1)
+    // Push a sentinel in the same thread so the duplicate handler has definitely finished before asserting.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_e2e_sentinel',
+        chat_id: 'oc_e2e_group',
+        chat_type: 'group',
+        thread_id: 'omt_om_e2e_root',
+        root_id: 'om_e2e_root',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'after reconnect sentinel' })
+      }
+    })
+    await vi.waitFor(() =>
+      expect(sends.some((s) => s.text === 'after reconnect sentinel')).toBe(true)
+    )
+    expect(sends.filter((s) => s.text === 'follow up question')).toHaveLength(1)
 
     // 6) Deletion cleanup revokes Scout's socket, deletes secret, purges state; Pip stays connected.
     await service.forgetBot('bot-scout')

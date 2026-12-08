@@ -33,16 +33,23 @@ export function maskLarkAppId(appId: string): string {
   return trimmed.length > 8 ? `${trimmed.slice(0, 4)}****${trimmed.slice(-4)}` : 'cli_****'
 }
 
-function stripPathQuery(rawPath: string): string {
+const LARK_ID_SEGMENT_RE = /(?<=\/)(?:om|oc|ou|on|omt|cli|file|img)_[A-Za-z0-9_-]+(?=\/|$)/g
+
+function sanitizePath(rawPath: string): string {
   const qIndex = rawPath.indexOf('?')
-  return qIndex === -1 ? rawPath : rawPath.slice(0, qIndex)
+  const withoutQuery = qIndex === -1 ? rawPath : rawPath.slice(0, qIndex)
+  return withoutQuery.replace(LARK_ID_SEGMENT_RE, ':id')
 }
 
 /** Builds a strictly allowlisted, secret-free JSON bundle safe to attach to bug reports. */
 export function buildLarkDiagnosticsBundle(input: LarkDiagnosticsInput): LarkDiagnosticsBundle {
   return {
     region: input.region,
-    orcaVersion: input.orcaVersion ?? process.env.npm_package_version ?? 'unknown',
+    orcaVersion:
+      input.orcaVersion ??
+      process.env.ORCA_APP_VERSION ??
+      process.env.npm_package_version ??
+      'unknown',
     platform: input.platform ?? process.platform,
     appId: maskLarkAppId(input.appId),
     wsState: input.wsState,
@@ -52,7 +59,7 @@ export function buildLarkDiagnosticsBundle(input: LarkDiagnosticsInput): LarkDia
     })),
     apiErrors: input.apiErrors.slice(-MAX_API_ERRORS).map((entry) => ({
       at: entry.at,
-      path: stripPathQuery(entry.path),
+      path: sanitizePath(entry.path),
       httpStatus: entry.httpStatus,
       code: entry.code
     })),
