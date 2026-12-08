@@ -27,12 +27,15 @@ it('drops a finished run whose cell was converted to markdown mid-run, keeping c
       }
     ]
   })}\n`
-  const finished = (text: string, executionCount: number) => ({
-    ...startRun(),
-    outputs: [{ output_type: 'stream', name: 'stdout', text }],
-    executionCount,
-    finishedAt: Date.now()
-  })
+  const finished = (text: string, executionCount: number) => {
+    const run = startRun()
+    return {
+      ...run,
+      outputs: [{ output_type: 'stream', name: 'stdout', text }],
+      executionCount,
+      finishedAt: run.startedAt
+    }
+  }
   updateSession(filePath, () => ({
     runs: { converted: finished('42\n', 1), 'still-code': finished('7\n', 2) }
   }))
