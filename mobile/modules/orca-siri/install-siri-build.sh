@@ -33,6 +33,19 @@ if [ -z "$DEVICE" ]; then
 fi
 echo "iPhone $DEVICE, bundle id $BUNDLE_ID"
 
+# expo run:ios installs before this script can inspect the app, so check what the app target builds:
+# its resolved Release bundle ID, and OrcaAppIntents.swift in its Sources phase.
+siri_project_ready() {
+  local project=ios/Orca.xcodeproj release_id
+  release_id="$(xcodebuild -project "$project" -target Orca -configuration Release -showBuildSettings -json 2> /dev/null \
+    | jq -r '.[] | select(.target == "Orca") | .buildSettings.PRODUCT_BUNDLE_IDENTIFIER')"
+  [ "$release_id" = "$BUNDLE_ID" ] || return 1
+  plutil -convert json -o - "$project/project.pbxproj" | jq -e '.objects as $o
+    | [$o[] | select(.isa == "PBXNativeTarget" and .name == "Orca")][0].buildPhases[]
+    | $o[.] | select(.isa == "PBXSourcesBuildPhase") | .files[]
+    | $o[.].fileRef // empty | $o[.].path // "" | select(endswith("OrcaAppIntents.swift"))' > /dev/null
+}
+
 if [ "$BUILD" = 1 ]; then
   cd "$MOBILE_DIR"
   export ORCA_SIRI=1 ORCA_WATCH_SPIKE="${ORCA_WATCH_SPIKE:-1}" ORCA_IOS_BUNDLE_ID="$BUNDLE_ID" CI=1
@@ -41,9 +54,7 @@ if [ "$BUILD" = 1 ]; then
   elif [ ! -d ios ]; then
     npx expo prebuild --platform ios
   fi
-  # expo run:ios installs before this script can inspect the app, so check the project it will build.
-  pbxproj=ios/Orca.xcodeproj/project.pbxproj
-  if ! grep -qF "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;" "$pbxproj" || ! grep -q OrcaAppIntents.swift "$pbxproj"; then
+  if ! siri_project_ready; then
     echo "ios/ wasn't generated for a Siri build of $BUNDLE_ID, so nothing was built. Run with --clean." >&2
     exit 1
   fi
