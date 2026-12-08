@@ -152,29 +152,12 @@ describe('withBotLaunchDefaults', () => {
     )
   })
 
-  it('keeps an inherited model for a remote-owned chat start', () => {
+  it('drops an inherited Cline model before a remote-owned start and says why', () => {
     const result = resolveFederatedWorkerLaunchPreferences({
       params: {
         agent: 'cline',
         model: 'cline-pass/deepseek-v4-pro',
-        inheritedLaunchPreferences: true,
-        surface: 'chat'
-      },
-      createsWorktree: false,
-      capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
-      serverName: 'peer'
-    })
-    expect(result.model).toBe('cline-pass/deepseek-v4-pro')
-    expect(result.warning).toBeUndefined()
-  })
-
-  it('drops an inherited model for a federated terminal start and says why', () => {
-    const result = resolveFederatedWorkerLaunchPreferences({
-      params: {
-        agent: 'cline',
-        model: 'cline-pass/deepseek-v4-pro',
-        inheritedLaunchPreferences: true,
-        surface: 'terminal'
+        inheritedLaunchPreferences: true
       },
       createsWorktree: false,
       capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
@@ -184,28 +167,43 @@ describe('withBotLaunchDefaults', () => {
     expect(result.warning).toContain('does not support launch-time model selection')
   })
 
-  it('settles an inherited model on a federated terminal receiver', () => {
+  it('sends a compatible catalog model through terminal federation', () => {
+    const plan = resolveFederatedWorkerLaunchPreferences({
+      params: {
+        agent: 'codex',
+        model: 'gpt-5.2-codex',
+        effort: 'high',
+        inheritedLaunchPreferences: true,
+        surface: 'terminal'
+      },
+      createsWorktree: false,
+      capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
+      serverName: 'peer'
+    })
+    expect(plan.warning).toBeUndefined()
+
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receiver reads only the launcher validator from the runtime.
     const runtime = {
       validateOrchestrationAgentLauncher: () => {}
     } as unknown as OrcaRuntimeService
+    const params = FederationAttachStartParams.parse({
+      dispatchId: 'ctx_dispatch0001',
+      taskId: 'task_00000001',
+      taskSpec: 'work',
+      protocolVersion: 3,
+      worktree: 'id:repo::worktree',
+      agent: 'codex',
+      model: plan.model,
+      effort: plan.effort,
+      inheritedLaunchPreferences: true // Older peers can still send the marker with valid choices.
+    })
+    expect(params).not.toHaveProperty('inheritedLaunchPreferences')
     const prepared = prepareFederationAttachmentWorkerStart({
-      params: FederationAttachStartParams.parse({
-        dispatchId: 'ctx_dispatch0001',
-        taskId: 'task_00000001',
-        taskSpec: 'work',
-        protocolVersion: 3,
-        worktree: 'id:repo::worktree',
-        agent: 'cline',
-        model: 'cline-pass/deepseek-v4-pro',
-        inheritedLaunchPreferences: true
-      }),
+      params,
       createsWorktree: false,
       runtime
     })
-    expect(prepared.agent).toBe('cline')
-    expect(prepared.launch.preferences).toBeUndefined()
-    expect(prepared.launch.warning).toContain('does not support launch-time model selection')
+    expect(prepared.launch.preferences).toEqual({ model: 'gpt-5.2-codex', effort: 'high' })
   })
 
   it('keeps the model in the structured seed Cline accepts', () => {

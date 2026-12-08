@@ -440,9 +440,9 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     expect(attachCall?.[2]).toMatchObject({
       agent: 'codex',
       model: undefined,
-      effort: undefined,
-      inheritedLaunchPreferences: true
+      effort: undefined
     })
+    expect(attachCall?.[2]).not.toHaveProperty('inheritedLaunchPreferences')
   })
 
   it('drops inherited opencode --model with a warning on new-top-level', async () => {

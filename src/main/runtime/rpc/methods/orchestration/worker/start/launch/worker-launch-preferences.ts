@@ -218,13 +218,13 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
   if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+    // The receiving host validates these as ordinary launch choices, even when inherited here.
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
       surface: params.surface,
       model,
-      effort,
-      inheritedLaunchPreferences: params.inheritedLaunchPreferences
+      effort
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {
