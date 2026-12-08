@@ -31,6 +31,15 @@ function projectBotSeedForProvider(
   return Object.keys(supported).length > 0 ? supported : undefined
 }
 
+/** Whether the raw seed names any key the provider supports, before default normalization drops it.
+ *  An explicit Fast off normalizes away, yet switching Fast on->off still has to be compared. */
+function hasSupportedSeed(
+  provider: string,
+  raw: Readonly<Record<string, string>> | undefined
+): boolean {
+  return raw !== undefined && Object.keys(supportedStructuredSeedOptions(provider, raw)).length > 0
+}
+
 /** Tracks the bot-owned launch seed each session actually started with so a later launch change retires it on the next turn. */
 export function createBotLaunchSessionTracker(
   botById: (botId: string) => Bot | undefined,
@@ -50,8 +59,12 @@ export function createBotLaunchSessionTracker(
     if (!bot || bot.agent !== entry.provider) {
       return false
     }
-    const currentSeed = projectBotSeedForProvider(entry.provider, botLaunchSeedOptions(bot.launch))
-    return currentSeed !== undefined && !sameBotLaunchSeed(entry.seed, currentSeed)
+    const raw = botLaunchSeedOptions(bot.launch)
+    if (!hasSupportedSeed(entry.provider, raw)) {
+      return false
+    }
+    const currentSeed = projectBotSeedForProvider(entry.provider, raw) ?? {}
+    return !sameBotLaunchSeed(entry.seed, currentSeed)
   }
 
   return {

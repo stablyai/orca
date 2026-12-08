@@ -488,4 +488,72 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(false)
     await current.settleAccepted(recoveredTurn.id, 'turn3-done')
   })
+
+  it('retires a warm Fast-on session when the bot switches Fast off explicitly', async () => {
+    let bot = makeTestBot({
+      id: 'bot-fast-toggle',
+      agent: 'claude',
+      folderWorkspaceId: 'home-fast-toggle',
+      launch: { options: { fastMode: 'true' } }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const sessionId = 'bot-fast-toggle-session'
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    const location = { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
+    const wiring = makeWiring(() => bot)
+    const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
+
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'claude',
+      location,
+      botLaunchSeed: { fastMode: 'true' }
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(false)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+
+    // Explicit Fast off normalizes to an empty seed, yet it is still a bot-owned change and must retire.
+    bot = { ...bot, launch: { options: { fastMode: 'false' } } }
+    expect(wiring.launchTools.outdated(sessionId)).toBe(true)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(true)
+    expect(await refreshDue(sessionId, 'fast-off')).toBe('due')
+
+    // The next child publishes with Fast off: the snapshot is the empty bot-owned seed and stays warm.
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'claude',
+      location,
+      botLaunchSeed: {}
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(false)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+    expect(await refreshDue(sessionId, 'fast-off-warm')).toBe('not-due')
+  })
+
+  it('does not retire or churn a session whose bot starts with explicit Fast off', async () => {
+    const bot = makeTestBot({
+      id: 'bot-fast-off',
+      agent: 'claude',
+      folderWorkspaceId: 'home-fast-off',
+      launch: { options: { fastMode: 'false' } }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const sessionId = 'bot-fast-off-session'
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    const location = { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
+    const wiring = makeWiring(() => bot)
+    const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
+
+    for (let generation = 0; generation < 2; generation++) {
+      wiring.launchTools.noteLaunched?.({
+        sessionId,
+        provider: 'claude',
+        location,
+        botLaunchSeed: {}
+      })
+      expect(wiring.launchTools.outdated(sessionId)).toBe(false)
+      expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+      expect(await refreshDue(sessionId, `fast-off-${generation}`)).toBe('not-due')
+    }
+  })
 })
