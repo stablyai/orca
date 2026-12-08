@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   configureDetachedRustPtyHost,
+  getSharedRustPtyHostClient,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import {
@@ -335,6 +336,35 @@ describe.skipIf(process.platform === 'win32')(
 
       await daemonC.shutdown()
       await daemonA.shutdown().catch(() => {})
+    })
+
+    it('falls back to a private Rust PTY host when the detached controller is already owned', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-busy-'))
+      tempDirs.push(dir)
+      const endpoint = resolveDetachedRustPtyHostEndpoint(dir)
+      await ensureDetachedRustPtyHostServer(endpoint, bin, { idleTimeoutMs: 5_000 })
+
+      const incumbent = await RustPtyHostClient.connectDetached({
+        endpoint,
+        binaryPath: bin,
+        claimController: false,
+        onClosed: () => {}
+      })
+      try {
+        configureDetachedRustPtyHost(dir)
+        const fallback = await getSharedRustPtyHostClient()
+        expect(fallback).toBeTruthy()
+        expect(fallback?.isDetachedHost).toBe(false)
+        expect(await fallback?.ping(3_000)).toBe(true)
+      } finally {
+        await shutdownSharedRustPtyHostClient({ forceKill: true })
+        await incumbent.shutdownIfIdle().catch(() => {})
+        await incumbent.detach().catch(() => {})
+      }
     })
   }
 )
