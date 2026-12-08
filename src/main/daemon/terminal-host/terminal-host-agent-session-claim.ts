@@ -1,3 +1,4 @@
+import { SessionNotFoundError } from '../protocol/daemon-errors'
 import { terminalStartError } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalCreationWork } from './terminal-creation-work'
@@ -33,6 +34,13 @@ function observeClaimedSessionExit(
   }
 }
 
+function isAdoptedOwnerGoneError(error: unknown): boolean {
+  return (
+    error instanceof SessionNotFoundError ||
+    (error instanceof Error && error.name === 'TerminalKilledError')
+  )
+}
+
 export async function createOrAttachClaimedAgentSession(args: {
   options: InternalCreateOrAttachOptions
   owners: ClaimedAgentPtyOwnerRegistry
@@ -43,49 +51,60 @@ export async function createOrAttachClaimedAgentSession(args: {
   if (!ensureRequest) {
     return await args.createOrAttach(args.options)
   }
-  let created: CreateOrAttachResult | null = null
-  const observed = observeClaimedSessionExit(args.options.streamClient.onExit)
-  const ensured = await args.owners.ensure({
-    exitedDuringStart: () =>
-      terminalStartError(
-        'agent_session_exited_during_start',
-        created?.isNew && created.incarnationId === observed.exit?.incarnationId
-          ? observed.exit.cause
-          : undefined,
-        created?.incarnationId
-      ),
-    creation: args.options.creationWork?.completion,
-    onJoin: (creation) => {
-      if (creation) {
-        args.options.creationWork?.join(creation)
-      } else {
-        args.options.creationWork?.dispatched()
-      }
-    },
-    claim: ensureRequest.claim,
-    surface: ensureRequest.surface,
-    spawn: async ({ generation }) => {
-      created = await args.createOrAttach({
-        ...args.options,
-        agentSessionGeneration: generation,
-        streamClient: {
-          ...args.options.streamClient,
-          onExit: observed.onExit
+  for (let attempt = 0; ; attempt += 1) {
+    let created: CreateOrAttachResult | null = null
+    const observed = observeClaimedSessionExit(args.options.streamClient.onExit)
+    const ensured = await args.owners.ensure({
+      exitedDuringStart: () =>
+        terminalStartError(
+          'agent_session_exited_during_start',
+          created?.isNew && created.incarnationId === observed.exit?.incarnationId
+            ? observed.exit.cause
+            : undefined,
+          created?.incarnationId
+        ),
+      creation: args.options.creationWork?.completion,
+      onJoin: (creation) => {
+        if (creation) {
+          args.options.creationWork?.join(creation)
+        } else {
+          args.options.creationWork?.dispatched()
         }
+      },
+      claim: ensureRequest.claim,
+      surface: ensureRequest.surface,
+      spawn: async ({ generation }) => {
+        created = await args.createOrAttach({
+          ...args.options,
+          agentSessionGeneration: generation,
+          streamClient: {
+            ...args.options.streamClient,
+            onExit: observed.onExit
+          }
+        })
+        return { ptyId: args.options.sessionId }
+      },
+      isLive: args.isLive
+    })
+    if (ensured.disposition === 'created' && created) {
+      return { ...(created as CreateOrAttachResult), agentSessionEnsure: ensured }
+    }
+    try {
+      const adopted = await args.createOrAttach({
+        ...args.options,
+        sessionId: ensured.owner.ptyId,
+        command: undefined,
+        agentSessionEnsure: undefined,
+        attachOnly: true
       })
-      return { ptyId: args.options.sessionId }
-    },
-    isLive: args.isLive
-  })
-  if (ensured.disposition === 'created' && created) {
-    return { ...(created as CreateOrAttachResult), agentSessionEnsure: ensured }
+      return { ...adopted, agentSessionEnsure: ensured }
+    } catch (error) {
+      // Owner exited or was killed between ensure() and attach; evict once and retry.
+      if (attempt === 0 && isAdoptedOwnerGoneError(error)) {
+        args.owners.release(ensured.owner.ptyId, ensured.owner.generation)
+        continue
+      }
+      throw error
+    }
   }
-  const adopted = await args.createOrAttach({
-    ...args.options,
-    sessionId: ensured.owner.ptyId,
-    command: undefined,
-    agentSessionEnsure: undefined,
-    attachOnly: true
-  })
-  return { ...adopted, agentSessionEnsure: ensured }
 }

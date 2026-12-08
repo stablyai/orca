@@ -15,6 +15,11 @@ import {
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
+import { adoptStablePane } from '../../../ipc/pty/pane/adopt-stable'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import type { Store } from '../../../persistence/loading-store/store'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -152,3 +157,108 @@ it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
     expect(summary).toEqual({ restarting: 0, notMoved: 1 })
   }
 )
+
+it('restarts the pane with a fresh terminal when stopAndWait tombstones the old pty before its exit lands', async () => {
+  const originalProvider = getLocalPtyProvider()
+  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
+  let session = savedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const workspace = storeFolderWorkspace({
+    id: 'ws',
+    projectGroupId: 'group',
+    folderPath: folder
+  })
+  const store = withDurableRuntimeStore(
+    partialRuntimeStore({
+      getFolderWorkspaces: () => [workspace],
+      getFolderWorkspace: () => workspace,
+      getWorkspaceSession: () => session,
+      setWorkspaceSession: (next: WorkspaceSessionState) => {
+        session = next
+      }
+    })
+  )
+  const runtime = new OrcaRuntimeService(store)
+  const tombstoned = new Set<string>()
+  const probedAttachIds: string[] = []
+  const spawnedIds: string[] = []
+  const fakeProvider = {
+    spawn: async (opts: { sessionId?: string; attachOnly?: boolean }) => {
+      const id = opts.sessionId ?? 'pty-generated'
+      if (opts.attachOnly) {
+        probedAttachIds.push(id)
+      }
+      if (tombstoned.has(id)) {
+        throw new TerminalKilledError(id)
+      }
+      spawnedIds.push(id)
+      return { id, pid: 4321, incarnationId: 'inc-next' }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only spawn is exercised by adoptStablePane and restart.
+  setLocalPtyProvider(fakeProvider as unknown as IPtyProvider)
+  try {
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      // Tombstones the stopped id without delivering runtime.onPtyExit yet, matching the pre-exit race.
+      stopAndWait: async (ptyId: string) => {
+        tombstoned.add(ptyId)
+        return true
+      },
+      getForegroundProcess: async () => 'claude',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoptStablePane reads workspace sessions and retires bindings only.
+      adoptStablePane: (args) => adoptStablePane(runtime, store as unknown as Store, args),
+      spawn: async (args) => {
+        const result = await fakeProvider.spawn({
+          sessionId: args.sessionId,
+          attachOnly: false
+        })
+        if (args.worktreeId && args.tabId && args.leafId) {
+          session = {
+            ...session,
+            tabsByWorktree: {
+              ...session.tabsByWorktree,
+              [args.worktreeId]: (session.tabsByWorktree[args.worktreeId] ?? []).map((tab) =>
+                tab.id === args.tabId ? { ...tab, ptyId: result.id } : tab
+              )
+            },
+            terminalLayoutsByTabId: {
+              ...session.terminalLayoutsByTabId,
+              [args.tabId]: {
+                ...session.terminalLayoutsByTabId[args.tabId]!,
+                ptyIdsByLeafId: {
+                  ...session.terminalLayoutsByTabId[args.tabId]!.ptyIdsByLeafId,
+                  [args.leafId]: result.id
+                }
+              }
+            }
+          }
+          runtime.registerPty(result.id, args.worktreeId, null, {
+            tabId: args.tabId,
+            leafId: args.leafId,
+            incarnationId: result.incarnationId
+          })
+        }
+        return result
+      }
+    })
+    registerBoundPty(runtime, RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.ptyId).not.toBe(RUNNING)
+      expect(spawnedIds).toEqual([result.ptyId])
+    }
+    // Main-owned layout already cleared the retired binding before adoptStablePane runs.
+    expect(probedAttachIds).toEqual(ORCA_LAYOUT_OWNER_IS_MAIN ? [] : [RUNNING])
+    expect(runtime.resolveTerminalPane(`${TAB}:${LEAF}`, WORKSPACE).connected).toBe(true)
+    expect(runtime.resolveTerminalPane(`${TAB}:${LEAF}`, WORKSPACE).ptyId).not.toBe(RUNNING)
+  } finally {
+    setLocalPtyProvider(originalProvider)
+  }
+})
