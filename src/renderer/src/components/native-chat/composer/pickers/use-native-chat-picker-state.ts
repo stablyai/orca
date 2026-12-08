@@ -20,7 +20,7 @@ import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/
 
 import {
   deriveComposerAutocomplete,
-  editReplacesTriggerToken,
+  editKeepsTriggerDismissed,
   isSkillPickerTriggered,
   type ComposerAutocomplete
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -242,42 +242,11 @@ export function useNativeChatPickerState(args: {
       if (handleMentionChange(value, dismissed.triggerKey)) {
         return
       }
-      // Whole-token replacement starts a new trigger even at the same position (select-all/paste).
-      if (editReplacesTriggerToken(draft, value, dismissed.triggerKey)) {
-        clearDismissed()
-        return
-      }
-      const next = deriveComposerAutocomplete(
-        value,
-        nextCaret,
-        pickerCommands,
-        discovery.skills,
-        profile,
-        discovery,
-        null,
-        sessionSkills,
-        commandAvailable,
-        mentionNameMatches,
-        prompts
-      )
-      if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
+      if (!editKeepsTriggerDismissed(draft, value, nextCaret, dismissed.triggerKey, profile)) {
         clearDismissed()
       }
     },
-    [
-      clearDismissed,
-      commandAvailable,
-      discovery,
-      dismissalContext,
-      dismissed,
-      draft,
-      handleMentionChange,
-      mentionNameMatches,
-      pickerCommands,
-      profile,
-      prompts,
-      sessionSkills
-    ]
+    [clearDismissed, dismissalContext, dismissed, draft, handleMentionChange, profile]
   )
 
   const { classifySend, peekSendClassification } = useNativeChatSendClassification(

@@ -218,12 +218,34 @@ function pluginSkillName(skill: DiscoveredSkill): string | null {
   return skill.pluginName && folder ? `${skill.pluginName}:${folder}` : null
 }
 
-/** Replacing across an entire dismissed token starts a new occurrence; typing/deleting within it does not. */
-export function editReplacesTriggerToken(
+/** Whether an edit leaves the caret in the dismissed `/` or `$` token, so its menu stays closed. */
+export function editKeepsTriggerDismissed(
   previous: string,
   next: string,
-  triggerKey: string
+  caret: number,
+  triggerKey: string,
+  profile: NativeChatAgentProfile | null
 ): boolean {
+  return (
+    !editReplacesTriggerToken(previous, next, triggerKey) &&
+    composerTriggerKey(next.slice(0, caret), profile) === triggerKey
+  )
+}
+
+// Keyed by position, not by an open menu: without an agent menu a `/` word opens only on a prompt name.
+function composerTriggerKey(before: string, profile: NativeChatAgentProfile | null): string | null {
+  if (LEADING_SLASH_TRIGGER.test(before)) {
+    return '/:0'
+  }
+  const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
+  const query = sigilQuery ?? before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
+  return query === undefined
+    ? null
+    : `${sigilQuery !== null ? '$' : '/'}:${before.length - query.length - 1}`
+}
+
+/** Replacing across an entire dismissed token starts a new occurrence; typing/deleting within it does not. */
+function editReplacesTriggerToken(previous: string, next: string, triggerKey: string): boolean {
   const triggerPosition = Number.parseInt(triggerKey.slice(triggerKey.indexOf(':') + 1), 10)
   if (!Number.isFinite(triggerPosition) || previous === next) {
     return false
