@@ -294,6 +294,36 @@
   margin-top: 14px;
 }
 
+/* A toggle numbers its summary row: the summary's line-height times its heading scale. */
+.has-markdown-source-line-numbers .orca-details[data-type='details'] {
+  --md-line-number-line-height: 1.35;
+}
+
+.has-markdown-source-line-numbers .orca-details[data-orca-toggle='heading-1'] {
+  --md-line-number-line-height: 2.405;
+}
+
+.has-markdown-source-line-numbers .orca-details[data-orca-toggle='heading-2'] {
+  --md-line-number-line-height: 1.82;
+}
+
+.has-markdown-source-line-numbers .orca-details[data-orca-toggle='heading-3'] {
+  --md-line-number-line-height: 1.495;
+}
+
+.has-markdown-source-line-numbers .orca-details[data-orca-toggle='heading-4'] {
+  --md-line-number-line-height: 1.3;
+}
+
+.has-markdown-source-line-numbers .orca-details[data-orca-toggle='heading-5'] {
+  --md-line-number-line-height: 1.196;
+}
+
+/* The body's blocks keep their own line heights. */
+.has-markdown-source-line-numbers .orca-details [data-type='detailsContent'] {
+  --md-line-number-line-height: initial;
+}
+
 .has-markdown-source-line-numbers .rich-markdown-editor table {
   --md-line-number-scale: 0.95;
 }

@@ -5,6 +5,12 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
+import {
+  detailsBodyHtmlToMarkdown,
+  extractDetailsSummaryHtml,
+  isEditableDetailsHtmlBlock,
+  matchDetailsHtmlBlock
+} from '../details/details-markdown-html'
 import { readRichMarkdownTopLevelSources } from '../document/rich-markdown-block-source'
 
 export type RichMarkdownSourceLine = {
@@ -64,6 +70,10 @@ export function buildRichMarkdownSourceLines(
       return
     }
     const sourceLine = block.line + lineOffset
+    if (node.type.name === 'details') {
+      mapDetails(node, pos, block.source, sourceLine, lines)
+      return
+    }
     if (!CONTAINER_NODE_TYPES.has(node.type.name)) {
       addBlockLine(lines, node, pos, sourceLine)
       return
@@ -96,6 +106,73 @@ function mapNode(
   if (!mapChildren(node, pos, mdNode, sourceLine, lines)) {
     addFirstTextblockLine(lines, node, pos, line)
   }
+}
+
+/** Numbers a toggle on its opening tag, then its body's blocks; nested toggles recurse. */
+function mapDetails(
+  node: ProseMirrorNode,
+  pos: number,
+  source: string,
+  sourceLine: number,
+  lines: RichMarkdownSourceLine[]
+): void {
+  lines.push({ pos, line: sourceLine })
+  const html = matchDetailsHtmlBlock(source, 0)
+  const summary = html ? extractDetailsSummaryHtml(html.inner) : null
+  const content = node.lastChild
+  if (!html || !summary || node.childCount !== 2 || content?.type.name !== 'detailsContent') {
+    return
+  }
+  const body = html.inner.slice(summary.rawLength)
+  const markdown = body.trim()
+  // The toggle parser rewrites <p> and <br> bodies, which moves their lines.
+  if (detailsBodyHtmlToMarkdown(body) !== markdown) {
+    return
+  }
+  const bodyStart =
+    '<details>'.length +
+    html.openingAttributes.length +
+    summary.rawLength +
+    (body.length - body.trimStart().length)
+  const bodyLine = sourceLine + source.slice(0, bodyStart).split('\n').length - 1
+  const blocks = readDetailsBodyBlocks(markdown)
+  const isSame = (child: ProseMirrorNode, index: number): boolean =>
+    blocks[index].toggle === undefined
+      ? isSameBlock(child, blocks[index].node)
+      : child.type.name === 'details'
+  if (content.childCount !== blocks.length || !content.children.every(isSame)) {
+    return
+  }
+  const contentPos = pos + 1 + node.child(0).nodeSize
+  content.forEach((child, offset, index) => {
+    const { node: mdNode, toggle } = blocks[index]
+    if (toggle === undefined) {
+      mapNode(child, contentPos + 1 + offset, mdNode, bodyLine, lines)
+      return
+    }
+    const line = bodyLine + (mdNode.position?.start.line ?? 1) - 1
+    mapDetails(child, contentPos + 1 + offset, toggle, line, lines)
+  })
+}
+
+/** A toggle body's blocks, with each nested toggle kept whole as the editor parses it. */
+function readDetailsBodyBlocks(markdown: string): { node: RootContent; toggle?: string }[] {
+  const blocks: { node: RootContent; toggle?: string }[] = []
+  let toggleEnd = 0
+  for (const node of parseContainer(markdown).children) {
+    const start = node.position?.start.offset ?? 0
+    if (start < toggleEnd) {
+      continue
+    }
+    const toggle = node.type === 'html' ? matchDetailsHtmlBlock(markdown, start) : null
+    if (toggle && isEditableDetailsHtmlBlock(toggle)) {
+      toggleEnd = start + toggle.raw.length
+      blocks.push({ node, toggle: toggle.raw })
+    } else {
+      blocks.push({ node })
+    }
+  }
+  return blocks
 }
 
 /** Maps children pairwise; false, emitting nothing, when the two trees disagree. */
