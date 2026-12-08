@@ -20,8 +20,11 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { retireOutgrownStructuredAgentSessionChild } from '../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
 import { composeStructuredLaunchRead } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { mintStructuredAgentSessionStartupAttempt } from '../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-mint'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { makeTestBot } from './bot.test-fixture'
+import { botStartOptions } from './bot-start-options'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -162,12 +165,12 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const wiring = makeWiring(() => bot)
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
-    // Real child publish records the attempt's fixed launch options.
+    // Real child publish records the attempt's captured bot-owned launch seed.
     wiring.launchTools.noteLaunched?.({
       sessionId,
       provider: 'antigravity',
       location,
-      options: { model: 'gemini-4-neon' }
+      botLaunchSeed: { model: 'gemini-4-neon' }
     })
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
@@ -181,12 +184,12 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await refreshDue(sessionId, 'm2')).toBe('due')
     expect(await runRetirement(sessionId, () => wiring.launchTools.changed(sessionId))).toBe(true)
 
-    // Next turn relaunches the child on the new options, clearing drift so subsequent turns stay warm.
+    // Next turn relaunches the child on the new seed, clearing drift so subsequent turns stay warm.
     wiring.launchTools.noteLaunched?.({
       sessionId,
       provider: 'antigravity',
       location,
-      options: { model: 'gemini-4-hydrogen' }
+      botLaunchSeed: { model: 'gemini-4-hydrogen' }
     })
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
@@ -197,6 +200,106 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     bot = { ...bot, agent: 'codex', launch: undefined }
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+  })
+
+  it('keeps an option-only bot with a global default model warm across repeated publishes without masking real A->B drift', async () => {
+    let bot = makeTestBot({
+      id: 'bot-option-only',
+      agent: 'claude',
+      folderWorkspaceId: 'home-option-only',
+      launch: { options: { effort: 'high' } }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const sessionId = 'bot-background-default-model'
+    const rawStart = botStartOptions(
+      () => ({ agentLaunchChoices: { claude: { model: 'claude-sonnet-4-6' } } }),
+      bot,
+      true
+    )
+    const options = supportedStructuredSeedOptions('claude', rawStart)
+    expect(options).toEqual({ model: 'claude-sonnet-4-6', effort: 'high' })
+
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    const record = {
+      ...base,
+      provider: 'claude' as const,
+      options,
+      location: { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
+    }
+    const wiring = makeWiring(() => bot)
+    const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
+
+    // 1. Capture bot-owned seed at acquisition: excludes global default model and provider fastMode.
+    const capturedSeed = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
+    expect(capturedSeed).toEqual({ effort: 'high' })
+    const attempt = mintStructuredAgentSessionStartupAttempt({
+      record,
+      identity: {
+        sessionId,
+        workspaceId: home,
+        hostId: record.location.executionHostId,
+        agent: 'claude',
+        providerHandle: null
+      },
+      spawnToken: 'spawn-option-only-1',
+      botLaunchSeed: capturedSeed
+    })
+    expect(attempt.botLaunchSeed).toEqual({ effort: 'high' })
+
+    // Publishing twice with no config change stays warm (outdated=false, changed=false, not-due).
+    for (let generation = 0; generation < 2; generation++) {
+      wiring.launchTools.noteLaunched?.({
+        sessionId,
+        provider: attempt.identity.agent,
+        location: attempt.launch.location,
+        botLaunchSeed: attempt.botLaunchSeed
+      })
+      expect(wiring.launchTools.outdated(sessionId)).toBe(false)
+      expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+      expect(await refreshDue(sessionId, `turn-${generation}`)).toBe('not-due')
+      expect([...((await wiring.launchTools.hostChanges?.(sessionId)) ?? new Map())]).toEqual([])
+    }
+
+    // 2. Mid-startup edit (high -> low) after attempt capture MUST NOT be masked at publish time.
+    bot = { ...bot, launch: { options: { effort: 'low' } } }
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: attempt.identity.agent,
+      location: attempt.launch.location,
+      botLaunchSeed: attempt.botLaunchSeed
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(true)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(true)
+    expect(await refreshDue(sessionId, 'turn-after-mid-edit')).toBe('due')
+
+    // 3. Stale record (still effort:'high') captured when bot is already effort:'low' still reports drift.
+    const staleCaptured = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
+    expect(staleCaptured).toEqual({ effort: 'high' })
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'claude',
+      location: record.location,
+      botLaunchSeed: staleCaptured
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(true)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(true)
+
+    // 4. Publishing a new attempt actually launched with effort:'low' clears drift cleanly.
+    const updatedRecord = { ...record, options: { model: 'claude-sonnet-4-6', effort: 'low' } }
+    const nextCaptured = wiring.launchTools.captureBotLaunchSeed?.(
+      updatedRecord,
+      updatedRecord.options
+    )
+    expect(nextCaptured).toEqual({ effort: 'low' })
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'claude',
+      location: updatedRecord.location,
+      botLaunchSeed: nextCaptured
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(false)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+    expect(await refreshDue(sessionId, 'turn-after-b-published')).toBe('not-due')
   })
 
   it('keeps the warm launch snapshot intact across unsealed composeStructuredLaunchRead (copy/read) and swaps the child on the next turn', async () => {
@@ -359,13 +462,17 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     await failedTurn.result
     await eventually(() => {
       expect(failNextAcquire).toBe(false)
+      expect(current.store.getRecord(HOST_TEST_SESSION)?.lease.claimStatus).toBe('released')
     })
     expect(prepareLaunchSpy).toHaveBeenCalledTimes(1)
     expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
     expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
 
     // 4. Once launch succeeds, child B is published and snapshot updates cleanly to B.
-    const recoveredTurn = current.send('Turn 3 succeeds on B')
+    const fenceAfterFailure = current.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    const recoveredTurn = current.send('Turn 3 succeeds on B', undefined, {
+      fence: fenceAfterFailure
+    })
     expect(await recoveredTurn.result).toMatchObject({ ok: true })
     await eventually(() => {
       const matches = current.dispatch.mock.calls.filter(

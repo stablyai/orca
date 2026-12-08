@@ -10,27 +10,28 @@ import {
   sessionLaunchToolsOutdated
 } from '../mcp-servers/session-mcp-launch'
 import type { StructuredAgentSessionHostDeps } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchTools = NonNullable<StructuredAgentSessionHostDeps['launchTools']>
 type LaunchedToolsStore = ReturnType<typeof createSessionLaunchedToolsStore>
 
-/** On providers where unpicked fastMode defaults to 'false' (e.g. Claude), treat absent and 'false'
- *  identically so synthesized send/startup defaults never cause an apples-to-oranges restart loop. */
-function normalizeLaunchSeedForProvider(
+/** Projects a seed map with the same provider support filter and default fastMode normalization
+ *  used across capture and comparison so both sides stay strictly apples-to-apples. */
+function projectBotSeedForProvider(
   provider: string,
-  seed: Readonly<Record<string, string>> | undefined
-): Readonly<Record<string, string>> {
-  if (!seed) {
-    return {}
+  raw: Readonly<Record<string, string>> | undefined
+): Record<string, string> | undefined {
+  if (!raw) {
+    return undefined
   }
-  if (unpickedFastModeIsOff(provider) && seed.fastMode === 'false') {
-    const { fastMode: _fastMode, ...rest } = seed
-    return rest
+  const supported = supportedStructuredSeedOptions(provider, raw)
+  if (unpickedFastModeIsOff(provider) && supported.fastMode === 'false') {
+    delete supported.fastMode
   }
-  return seed
+  return Object.keys(supported).length > 0 ? supported : undefined
 }
 
-/** Tracks the bot launch seed each session actually started with so a later launch change retires it on the next turn. */
+/** Tracks the bot-owned launch seed each session actually started with so a later launch change retires it on the next turn. */
 export function createBotLaunchSessionTracker(
   botById: (botId: string) => Bot | undefined,
   botByHome: (workspaceId: string) => Bot | null
@@ -49,12 +50,8 @@ export function createBotLaunchSessionTracker(
     if (!bot || bot.agent !== entry.provider) {
       return false
     }
-    const rawSeed = botLaunchSeedOptions(bot.launch)
-    if (rawSeed === undefined) {
-      return false
-    }
-    const currentSeed = normalizeLaunchSeedForProvider(entry.provider, rawSeed)
-    return !sameBotLaunchSeed(entry.seed, currentSeed)
+    const currentSeed = projectBotSeedForProvider(entry.provider, botLaunchSeedOptions(bot.launch))
+    return currentSeed !== undefined && !sameBotLaunchSeed(entry.seed, currentSeed)
   }
 
   return {
@@ -62,7 +59,31 @@ export function createBotLaunchSessionTracker(
       launchedTools: LaunchedToolsStore,
       botKey: (id: string) => string | null | undefined
     ): LaunchTools => ({
-      noteLaunched: ({ sessionId, provider, location, options }) => {
+      captureBotLaunchSeed: (record, launchedOptions) => {
+        const bot = botByHome(record.location.workspaceId)
+        if (!bot || bot.agent !== record.provider) {
+          return undefined
+        }
+        const botOwned = projectBotSeedForProvider(
+          record.provider,
+          botLaunchSeedOptions(bot.launch)
+        )
+        if (!botOwned) {
+          return {}
+        }
+        const actual = projectBotSeedForProvider(
+          record.provider,
+          botLaunchSeedOptions({ options: launchedOptions })
+        )
+        const adopted: Record<string, string> = {}
+        for (const key of Object.keys(botOwned)) {
+          if (actual && key in actual) {
+            adopted[key] = actual[key]
+          }
+        }
+        return adopted
+      },
+      noteLaunched: ({ sessionId, provider, location, botLaunchSeed }) => {
         const bot = botByHome(location.workspaceId)
         if (!bot) {
           launched.delete(sessionId)
@@ -71,7 +92,7 @@ export function createBotLaunchSessionTracker(
         launched.set(sessionId, {
           botId: bot.id,
           provider,
-          seed: normalizeLaunchSeedForProvider(provider, botLaunchSeedOptions({ options }))
+          seed: projectBotSeedForProvider(provider, botLaunchSeed) ?? {}
         })
       },
       changed: async (id) => {

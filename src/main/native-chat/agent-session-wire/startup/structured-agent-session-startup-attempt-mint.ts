@@ -14,6 +14,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
   events?: StructuredAgentSessionEventSink
   signal?: AbortSignal
   startupOptions?: Readonly<Record<string, string>>
+  botLaunchSeed?: Readonly<Record<string, string>>
   attemptId?: string
   accountFence?: AgentSessionAccountHome
 }): StructuredAgentSessionStartupAttempt {
@@ -31,7 +32,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
       ...(record.launchDirectory === undefined ? {} : { launchDirectory: record.launchDirectory })
     },
     ...(options ? { options } : {}),
-    ...(selected ? { launchedOptions: selected } : {}),
+    ...(input.botLaunchSeed !== undefined ? { botLaunchSeed: input.botLaunchSeed } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(input.events ? { events: input.events } : {}),
     ...(input.signal ? { signal: input.signal } : {}),

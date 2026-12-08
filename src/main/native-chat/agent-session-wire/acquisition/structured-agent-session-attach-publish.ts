@@ -136,7 +136,7 @@ export async function publishAttachedChild(
       sessionId,
       provider: attempt.startup.identity.agent,
       location: attempt.startup.launch.location,
-      options: attempt.startup.launchedOptions
+      botLaunchSeed: attempt.startup.botLaunchSeed
     })
   }
   context.runtimeState.startFlights.published(sessionId, candidate.child)

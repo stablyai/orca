@@ -82,11 +82,18 @@ export type StructuredAgentSessionAttachOptions = {
 
 /** What a start's own startup attempt carries to its acquisition from the attach options. */
 export function attachStartupAttemptFields(
-  options: StructuredAgentSessionAttachOptions
-): Pick<AttachFlowInput, 'startupAttemptId' | 'startupOptions' | 'accountFence'> {
+  options: StructuredAgentSessionAttachOptions,
+  launchTools?: StructuredAgentSessionHostDeps['launchTools']
+): Pick<
+  AttachFlowInput,
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'captureBotLaunchSeed'
+> {
   return {
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
-    ...(options.accountFence ? { accountFence: options.accountFence } : {})
+    ...(options.accountFence ? { accountFence: options.accountFence } : {}),
+    ...(launchTools?.captureBotLaunchSeed
+      ? { captureBotLaunchSeed: launchTools.captureBotLaunchSeed }
+      : {})
   }
 }

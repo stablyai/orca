@@ -19,10 +19,18 @@ export type StructuredAgentSessionLaunchTools = {
   outdated: (sessionId: string) => boolean
   /** The host-list servers the running chat got that Orca has since removed or changed. */
   hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
-  /** Records the fixed launch options of a newly published child generation. */
-  noteLaunched?: (
-    launched: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'location' | 'options'>
-  ) => void
+  /** Captures the bot-owned launch seed adopted by a real acquisition before spawn/publish. */
+  captureBotLaunchSeed?: (
+    record: Pick<AgentSessionRecord, 'provider' | 'location' | 'options'>,
+    launchedOptions?: Readonly<Record<string, string>>
+  ) => Readonly<Record<string, string>> | undefined
+  /** Records the bot-owned launch seed captured on a newly published child generation. */
+  noteLaunched?: (launched: {
+    sessionId: string
+    provider: AgentSessionRecord['provider']
+    location: AgentSessionRecord['location']
+    botLaunchSeed?: Readonly<Record<string, string>>
+  }) => void
 }
 
 /** Absolute registration-time ceiling, independent of protocol readiness. */
@@ -44,8 +52,8 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly launch: Pick<AgentSessionRecord, 'location' | 'accountHome' | 'launchDirectory'>
   /** Saved launch intent, never catalog guesses. */
   readonly options?: Readonly<Record<string, string>>
-  /** Pre-provider-default launch options fixed at acquisition, before adapter defaults like Claude fastMode. */
-  readonly launchedOptions?: Readonly<Record<string, string>>
+  /** Bot-owned launch seed adopted at acquisition, excluding global/inferred and provider defaults. */
+  readonly botLaunchSeed?: Readonly<Record<string, string>>
   readonly permissionMode?: AgentChatPermissionChoice
   /** Provider events may begin before spawn returns. */
   readonly events?: StructuredAgentSessionEventSink

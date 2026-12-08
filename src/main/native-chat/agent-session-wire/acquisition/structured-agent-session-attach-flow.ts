@@ -47,7 +47,10 @@ import {
   withAgentSessionCreatePhase,
   type AgentSessionCreatePhaseRecorder
 } from '../../../observability/agent-session-instrumentation'
-import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
+import type {
+  StructuredAgentSessionLaunchTools,
+  StructuredAgentSessionStartupAttempt
+} from '../startup/structured-agent-session-startup-attempt-contract'
 import type { StructuredAgentSessionStartupProgress } from '../startup/structured-agent-session-startup-tracking'
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -82,6 +85,8 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
+  /** Captures the bot-owned launch seed adopted at acquisition before spawn/publish. */
+  captureBotLaunchSeed?: StructuredAgentSessionLaunchTools['captureBotLaunchSeed']
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
   launchPermissionMode?: (
