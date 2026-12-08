@@ -189,6 +189,12 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected inactiveAntigravityQueue = {
+    inFlight: null as Promise<void> | null,
+    forceQueued: false,
+    signInHolds: new Map<string, string>(),
+    lastReadAt: new Map<string, number>()
+  }
   protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
@@ -259,6 +265,22 @@ export abstract class RateLimitServiceState {
         fetching.delete(accountId)
       }
     }
+  }
+
+  protected pruneInactiveClaudeState(): void {
+    this.pruneInactiveMap(
+      this.inactiveClaudeAccountsResolver?.(),
+      this.inactiveClaudeCache,
+      this.inactiveClaudeFetching
+    )
+  }
+
+  protected pruneInactiveCodexState(): void {
+    this.pruneInactiveMap(
+      this.inactiveCodexAccountsResolver?.(),
+      this.inactiveCodexCache,
+      this.inactiveCodexFetching
+    )
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {

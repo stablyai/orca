@@ -6,6 +6,7 @@ import {
   type InactiveCodexHome,
   type SwitchAccountCheckResult
 } from './service-types'
+import { startInactiveAntigravityFetch } from './service-inactive-antigravity'
 import { runSwitchAccountCheck } from './service-switch-account-check'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -168,6 +169,17 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
+  fetchInactiveAntigravityAccountsOnOpen(force = false): Promise<void> {
+    return startInactiveAntigravityFetch(
+      this.buildInactiveAntigravityHost(
+        () => this.isProviderUsageEnabled('antigravity'),
+        (s) => this.providerUsageFetchSignal('antigravity', s),
+        (a, k) => this.publishReconciledAccounts(a, k)
+      ),
+      force
+    )
+  }
+
   private async fetchCodexForHome(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
@@ -222,22 +234,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveClaudeFetching.delete(accountId)
     this.switchAccountChecks.delete(`claude:${accountId}`)
     this.pushToRenderer()
-  }
-
-  protected pruneInactiveClaudeState(): void {
-    this.pruneInactiveMap(
-      this.inactiveClaudeAccountsResolver?.(),
-      this.inactiveClaudeCache,
-      this.inactiveClaudeFetching
-    )
-  }
-
-  protected pruneInactiveCodexState(): void {
-    this.pruneInactiveMap(
-      this.inactiveCodexAccountsResolver?.(),
-      this.inactiveCodexCache,
-      this.inactiveCodexFetching
-    )
   }
 
   evictInactiveCodexCache(accountId: string): void {

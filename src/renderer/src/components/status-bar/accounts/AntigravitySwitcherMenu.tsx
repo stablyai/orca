@@ -140,6 +140,9 @@ function AntigravitySwitcherForOwner({
   const listRequestRef = useRef(0)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const fetchInactiveAntigravityAccountUsage = useAppStore(
+    (s) => s.fetchInactiveAntigravityAccountUsage
+  )
 
   useEffect(() => {
     mountedRef.current = true
@@ -170,9 +173,12 @@ function AntigravitySwitcherForOwner({
       if (nextOpen) {
         // List is prompt-free on macOS and refreshes any accounts added or renamed in Settings.
         void loadAccounts()
+        if (owner.target.kind === 'local' && targetRuntime === 'host') {
+          void fetchInactiveAntigravityAccountUsage()
+        }
       }
     },
-    [loadAccounts]
+    [fetchInactiveAntigravityAccountUsage, loadAccounts, owner.target.kind, targetRuntime]
   )
 
   const openAccountSettings = useCallback((): void => {

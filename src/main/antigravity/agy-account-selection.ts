@@ -324,7 +324,8 @@ export class AgyAccountSelection {
     }
   }
 
-  private hasTrackedProcess(key: string): boolean {
+  /** Whether any live Orca-started agy process is currently tracked for `key`. */
+  hasTrackedProcess(key: string): boolean {
     return (this.processCounts.get(key) ?? 0) > 0
   }
 

@@ -16,6 +16,12 @@ import {
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
 } from '../../../antigravity/native-account-usage-reading'
+import {
+  readInactiveAntigravityAccounts,
+  recordInactiveAntigravityUsageReading,
+  type InactiveAntigravityCandidatesSnapshot,
+  type InactiveAntigravityUsageRecordInput
+} from '../../../antigravity/native-account-inactive-usage'
 import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
 import {
   resolveWslDefaultDistro,
@@ -38,6 +44,15 @@ export type AntigravityAccountUsageRecorder = {
     accountId: string,
     limits: ProviderRateLimits
   ): Promise<AntigravityAccountUsage[]>
+  readInactiveCandidates?(
+    target: RateLimitRuntimeTarget,
+    signal?: AbortSignal
+  ): Promise<InactiveAntigravityCandidatesSnapshot>
+  recordInactiveReading?(
+    target: RateLimitRuntimeTarget,
+    input: InactiveAntigravityUsageRecordInput,
+    signal?: AbortSignal
+  ): Promise<AntigravityAccountUsage[] | null>
 }
 
 async function resolveVaultTarget(
@@ -89,7 +104,19 @@ export function createAntigravityAccountUsageRecorderForService(
       (await service.runPromptFreeUsageOp(
         (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits),
         'skip'
-      )) ?? []
+      )) ?? [],
+    readInactiveCandidates: async (target, signal) =>
+      (await service.runPromptFreeUsageOp(
+        (deps) => readInactiveAntigravityAccounts(deps, target, signal),
+        'parallel',
+        signal
+      )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
+    recordInactiveReading: async (target, input, signal) =>
+      (await service.runPromptFreeUsageOp(
+        (deps) => recordInactiveAntigravityUsageReading(deps, target, input, signal),
+        'skip',
+        signal
+      )) ?? null
   }
 }
 
@@ -142,6 +169,41 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         accountId,
         limits
+      )
+    },
+    async readInactiveCandidates(target, signal) {
+      const empty: InactiveAntigravityCandidatesSnapshot = {
+        activeAccountId: null,
+        selectedAccountId: null,
+        hasActiveLogin: false,
+        accounts: []
+      }
+      if (signal?.aborted) {
+        return empty
+      }
+      const resolved = await resolveVaultTarget(target)
+      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+        return empty
+      }
+      const service = await getAntigravityAccountService(resolved.serviceTarget)
+      return createAntigravityAccountUsageRecorderForService(service).readInactiveCandidates!(
+        resolved.serviceTarget,
+        signal
+      )
+    },
+    async recordInactiveReading(target, input, signal) {
+      if (signal?.aborted) {
+        return null
+      }
+      const resolved = await resolveVaultTarget(target)
+      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+        return null
+      }
+      const service = await getAntigravityAccountService(resolved.serviceTarget)
+      return createAntigravityAccountUsageRecorderForService(service).recordInactiveReading!(
+        resolved.serviceTarget,
+        input,
+        signal
       )
     }
   }

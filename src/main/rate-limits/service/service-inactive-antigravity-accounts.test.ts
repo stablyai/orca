@@ -1,0 +1,321 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import {
+  AntigravityAccountService,
+  type AntigravityCredentialBackend
+} from '../../antigravity/native-account-service'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault,
+  StoredAntigravityAccount
+} from '../../antigravity/native-account-store'
+import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
+import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
+import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
+import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
+import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
+import { RateLimitService } from './rate-limit-service'
+import { MIN_REFETCH_MS } from './service-types'
+
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  fetchAntigravityRateLimits: vi.fn()
+}))
+vi.mock('../providers/antigravity/antigravity-usage-host-program', () => ({
+  prepareHostAntigravityRunner: vi.fn()
+}))
+vi.mock('../providers/antigravity/antigravity-inactive-account-usage', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  fetchInactiveAntigravityAccountUsage: vi.fn()
+}))
+vi.mock('../../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: async () => false
+}))
+vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
+vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
+
+const START = Date.parse('2026-12-08T12:00:00Z')
+
+function fakeCred(id: string, refreshToken = `ref-${id}`, accessToken = `access-${id}`): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
+  const body = Buffer.from(
+    JSON.stringify({
+      email: `${id}@example.com`,
+      sub: `sub-${id}`,
+      iss: 'https://accounts.google.com',
+      email_verified: true
+    })
+  ).toString('base64url')
+  return JSON.stringify({
+    auth_method: 'consumer',
+    token: {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      id_token: `${header}.${body}.sig`,
+      expiry: '2026-12-08T13:00:00Z'
+    }
+  })
+}
+
+function makeAccount(id: string, credentials = fakeCred(id)): StoredAntigravityAccount {
+  return {
+    id,
+    authMethod: 'consumer',
+    subject: `sub-${id}`,
+    email: `${id}@example.com`,
+    credentials,
+    createdAt: START,
+    updatedAt: START
+  }
+}
+
+function antigravityOk(usedPercent: number, updatedAt = Date.now()): ProviderRateLimits {
+  return {
+    provider: 'antigravity',
+    session: null,
+    weekly: {
+      usedPercent,
+      windowMinutes: 10_080,
+      resetsAt: START + 86_400_000,
+      resetDescription: null
+    },
+    buckets: [
+      {
+        name: 'Gemini models',
+        group: 'Gemini models',
+        usedPercent,
+        windowMinutes: 10_080,
+        resetsAt: START + 86_400_000,
+        resetDescription: null
+      }
+    ],
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
+  }
+}
+
+function createHarness(accounts: StoredAntigravityAccount[], activeCredential: string | null) {
+  let vault: AntigravityAccountVault = {
+    selectedAccountId: 'active',
+    accounts: structuredClone(accounts)
+  }
+  let current = activeCredential
+  const store: AntigravityAccountStore = {
+    read: async () => structuredClone(vault),
+    write: async (next) => {
+      vault = structuredClone(next)
+    }
+  }
+  const backend: AntigravityCredentialBackend = {
+    read: async () => (current ? parseAntigravityNativeCredential(current) : null),
+    readWithoutPrompt: async () => ({
+      credential: current ? parseAntigravityNativeCredential(current) : null
+    }),
+    write: async (contents) => {
+      current = contents
+    }
+  }
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder(
+    createAntigravityAccountUsageRecorderForService(
+      new AntigravityAccountService(store, backend, () => Date.now())
+    )
+  )
+  return {
+    rateLimits,
+    getVault: () => vault,
+    setActiveCredential: (next: string | null) => {
+      current = next
+    }
+  }
+}
+
+const dummyRunner = {
+  homePath: '/tmp/fake-home',
+  env: {},
+  platform: 'linux' as const,
+  run: vi.fn(),
+  verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(START)
+  vi.mocked(fetchAntigravityRateLimits).mockReset()
+  vi.mocked(prepareHostAntigravityRunner).mockReset()
+  vi.mocked(prepareHostAntigravityRunner).mockResolvedValue(dummyRunner)
+  vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
+  dummyRunner.verifyVersion.mockResolvedValue({ supported: true, version: '1.5.26' })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
+  it('obeys R7/R8: skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness(
+      [active, makeAccount('bob'), makeAccount('carol'), makeAccount('tracked')],
+      active.credentials
+    )
+    const releaseTracked = AGY_HOST_SELECTION.track('tracked')
+    let inFlight = 0
+    let maxConcurrent = 0
+    const order: string[] = []
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      inFlight += 1
+      maxConcurrent = Math.max(maxConcurrent, inFlight)
+      order.push(account.id)
+      await Promise.resolve()
+      inFlight -= 1
+      return {
+        kind: 'ok',
+        limits: antigravityOk(account.id === 'bob' ? 25 : 40),
+        refreshedCredentials: null
+      }
+    })
+
+    try {
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(order).toEqual(['bob', 'carol'])
+      expect(maxConcurrent).toBe(1)
+
+      const state = await harness.rateLimits.getState()
+      expect(
+        state.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits?.weekly
+          ?.usedPercent
+      ).toBe(25)
+      expect(
+        state.antigravityAccounts?.find((a) => a.accountId === 'carol')?.rateLimits?.weekly
+          ?.usedPercent
+      ).toBe(40)
+
+      // Within 5 min floor: no reads happen while tracked is still active.
+      vi.advanceTimersByTime(MIN_REFETCH_MS - 1_000)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockClear()
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+    } finally {
+      releaseTracked()
+    }
+
+    // Explicit refresh skips the 5 min floor (and tracked is now released).
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(vi.mocked(fetchInactiveAntigravityAccountUsage).mock.calls.map(([a]) => a.id)).toEqual([
+      'bob',
+      'carol',
+      'tracked'
+    ])
+  })
+
+  it('obeys R5: stops when Antigravity usage is disabled', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness([active, makeAccount('bob')], active.credentials)
+    harness.rateLimits.setProviderUsagePolicyResolver((p) =>
+      p === 'antigravity' ? 'disabled' : 'enabled'
+    )
+
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+  })
+
+  it('obeys R7: waits for active Antigravity lane to go idle before starting inactive reads', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness([active, makeAccount('bob')], active.credentials)
+    let releaseActive!: (value: ProviderRateLimits) => void
+    const events: string[] = []
+    vi.mocked(fetchAntigravityRateLimits).mockImplementation(
+      () =>
+        new Promise<ProviderRateLimits>((resolve) => {
+          events.push('active-start')
+          releaseActive = (val) => {
+            events.push('active-end')
+            resolve(val)
+          }
+        })
+    )
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async () => {
+      events.push('inactive-start')
+      return { kind: 'ok', limits: antigravityOk(15), refreshedCredentials: null }
+    })
+
+    const activePromise = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    await vi.waitFor(() => expect(events).toEqual(['active-start']))
+    const inactivePromise = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    await Promise.resolve()
+    expect(events).toEqual(['active-start'])
+
+    releaseActive(antigravityOk(10))
+    await Promise.all([activePromise, inactivePromise])
+    expect(events).toEqual(['active-start', 'active-end', 'inactive-start'])
+  })
+
+  it('obeys R4: holds an account after interactive sign-in stderr until explicit refresh', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness([active, makeAccount('bob')], active.credentials)
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+      kind: 'sign-in-hold',
+      refreshedCredentials: null
+    })
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(MIN_REFETCH_MS + 60_000)
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+      kind: 'ok',
+      limits: antigravityOk(30),
+      refreshedCredentials: null
+    })
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(2)
+  })
+
+  it('obeys R10: CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
+    const active = makeAccount('active')
+    const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
+    const bobRefreshed = fakeCred('bob', 'ref-bob', 'access-new')
+    const carol = makeAccount('carol', fakeCred('carol', 'ref-carol', 'access-c-old'))
+    const carolRefreshed = fakeCred('carol', 'ref-carol', 'access-c-new')
+    const dave = makeAccount('dave', fakeCred('dave', 'ref-dave', 'access-d-old'))
+    const daveWrongRefresh = fakeCred('dave', 'ref-DIFFERENT', 'access-d-new')
+    const harness = createHarness([active, bob, carol, dave], active.credentials)
+
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      if (account.id === 'bob') {
+        return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: bobRefreshed }
+      }
+      if (account.id === 'carol') {
+        harness.setActiveCredential(carol.credentials)
+        return { kind: 'ok', limits: antigravityOk(35), refreshedCredentials: carolRefreshed }
+      }
+      return { kind: 'ok', limits: antigravityOk(50), refreshedCredentials: daveWrongRefresh }
+    })
+
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    const vault = harness.getVault()
+    expect(vault.accounts.find((a) => a.id === 'bob')?.credentials).toBe(bobRefreshed)
+    expect(vault.accounts.find((a) => a.id === 'carol')?.credentials).toBe(carol.credentials)
+    expect(vault.accounts.find((a) => a.id === 'dave')?.credentials).toBe(dave.credentials)
+  })
+
+  it('skips non-host WSL targets unchanged', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness([active, makeAccount('bob')], active.credentials)
+    const wslTarget: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    harness.rateLimits.setAntigravityFetchTarget(wslTarget)
+
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+  })
+})

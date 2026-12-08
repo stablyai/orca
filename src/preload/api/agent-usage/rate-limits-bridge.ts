@@ -29,6 +29,8 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview, force),
   fetchInactiveCodexAccounts: (force?: boolean): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts', force),
+  fetchInactiveAntigravityAccounts: (force?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveAntigravityAccounts', force),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
   refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
   refreshCopilot: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCopilot'),
