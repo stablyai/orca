@@ -49,6 +49,7 @@ function makeReattached(
     attach: (sink: ProviderRelaySink) => ProviderRelayAttachResult
     onWrite?: (data: string, sink: ProviderRelaySink) => void
     freshOwed?: boolean
+    toolLimitOwed?: boolean
     agentExited?: boolean
     onLifecycle?: (e: StructuredAgentSessionLifecycleEvent) => void
     isCurrent?: () => boolean
@@ -100,6 +101,7 @@ function makeReattached(
     agentExited: opts.agentExited ?? false,
     probeDirectory: null,
     freshOwed: opts.freshOwed ?? false,
+    toolLimitOwed: opts.toolLimitOwed ?? false,
     setReplyPrefix: (p) => {
       replyPrefix = p
     }
@@ -202,6 +204,7 @@ describe('Pi relay launch and reattach invariants', () => {
     expect(dumped).toContain(PI_BACKGROUND_WORK_DIR_ENV)
     expect(piRelay.parsePiLaunchNote(dumped.match(/"note":"([^"]+)"/)?.[1])).toEqual({
       key: piRelay.piLaunchKey(launch, true),
+      toolLimit: 'all',
       probeFolder: '8888-abc123'
     })
     fs.mkdirSync(keptDir)
@@ -300,5 +303,22 @@ describe('Pi relay launch and reattach invariants', () => {
     await vi.waitFor(() => expect(st.relayed.child.replayAcked()).toBe(true))
     expect(await piSessionKeptOutgrown(st.session, false, async () => false)).toBe(true)
     await st.session.close()
+  })
+
+  it('holds a send while a kept agent under another tool limit owes work', async () => {
+    const answers: unknown[] = []
+    for (const toolLimitOwed of [true, false]) {
+      const st = makeReattached(`limit-${toolLimitOwed}`, {
+        attach: () => attachOf(),
+        freshOwed: true,
+        toolLimitOwed
+      })
+      st.session.openedLink = prevLink
+      answers.push(await piSessionKeptOutgrown(st.session, false, async () => true))
+    }
+    expect(answers).toEqual(['pending', false])
+    const note = `k=${'a'.repeat(24)} t=worker-readonly p=8888-abc123`
+    expect(piRelay.parsePiLaunchNote(note).toolLimit).toBe('worker-readonly')
+    expect(piRelay.parsePiLaunchNote(`k=${'a'.repeat(24)}`).toolLimit).toBe('all')
   })
 })

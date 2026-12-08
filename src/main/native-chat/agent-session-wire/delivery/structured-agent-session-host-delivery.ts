@@ -162,6 +162,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     },
     retainedWork: owesWork,
     ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
     readiness: input.readiness,
     startFlights,
     deliveryOrder,

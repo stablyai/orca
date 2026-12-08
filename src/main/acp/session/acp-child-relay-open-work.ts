@@ -76,20 +76,22 @@ export async function acpChildKeptLaunchOutgrown(
   owesWork: () => Promise<boolean>
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
+  // Work that keeps a kept agent never lets a send join one spawned under other read-only enforcement.
+  const heldWhileOwed = kept?.readOnlyOwed ? ('pending' as const) : false
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
   // while unconfirmed background work may still be running.
   if (session && ompHasUnknownBackgroundWork(session)) {
-    return kept ? false : undefined
+    return kept ? heldWhileOwed : undefined
   }
   // A kept agent waits for its replay only when a tools refresh could follow (one owing a fresh
   // agent, or the host's tools changed since launch) and it owes no work that would keep it.
   if (kept && (kept.freshOwed || toolsOutdated)) {
     if (await owesWork()) {
-      return false
+      return heldWhileOwed
     }
     await kept.replaySettled()
     if (session && ompHasUnknownBackgroundWork(session)) {
-      return false
+      return heldWhileOwed
     }
   }
   return kept?.launchOutgrown

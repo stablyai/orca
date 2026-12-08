@@ -54,13 +54,17 @@ const WORKER_READONLY_COMMANDS: Record<string, readonly (readonly string[])[]> =
   stat: [[]]
 }
 
-const WORKER_READONLY_REFUSED_ARGUMENTS: Record<string, (word: string) => boolean> = {
+const WORKER_READONLY_REFUSED_ARGUMENTS: Record<
+  string,
+  (word: string, path: readonly string[]) => boolean
+> = {
   orca: (word) =>
     /^--(join|download|out|offer|on|on-client)(?:=|$)/.test(word) ||
     CLI_GLOBAL_VALUE_FLAGS.some((flag) => word === `--${flag}` || word.startsWith(`--${flag}=`)),
-  git: (word) =>
+  // `-o` writes a file for most subcommands; for ls-files it lists untracked files.
+  git: (word, path) =>
     word.startsWith('-c') ||
-    /^-[^-]*o/.test(word) ||
+    (/^-[^-]*o/.test(word) && path[0] !== 'ls-files') ||
     /^--(output|exec|exec-path|ext-diff|textconv|upload-pack|receive-pack|config-env)/.test(word) ||
     word.startsWith(':'),
   rg: (word) => /^--(pre(?:-glob)?|hostname-bin)(?:=|$)/.test(word)
@@ -143,6 +147,11 @@ function workerReadOnlyPartRefusal(part: string, shell: LookAroundShell): string
       'multi-line arguments are only permitted for orchestration reporting commands'
     )
   }
+  if ((program !== 'orca' || shell !== 'bash') && parsed.some((word) => word.spliced)) {
+    return notAllowedInReadOnlyWorker(
+      "'\\'' apostrophes are only permitted in Bash orchestration reporting commands"
+    )
+  }
   const allowed = Object.hasOwn(WORKER_READONLY_COMMANDS, program)
     ? WORKER_READONLY_COMMANDS[program]
     : undefined
@@ -156,7 +165,9 @@ function workerReadOnlyPartRefusal(part: string, shell: LookAroundShell): string
   }
   const name = [rawProgram, ...path].join(' ')
   const args = rest.slice(path.length)
-  const refused = args.find((word) => WORKER_READONLY_REFUSED_ARGUMENTS[program]?.(word) === true)
+  const refused = args.find(
+    (word) => WORKER_READONLY_REFUSED_ARGUMENTS[program]?.(word, path) === true
+  )
   if (refused !== undefined) {
     return notAllowedInReadOnlyWorker(`"${refused}" is not permitted with "${name}"`)
   }

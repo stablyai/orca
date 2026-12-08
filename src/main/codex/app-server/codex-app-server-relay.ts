@@ -15,6 +15,11 @@ import { CODEX_RELAY_ITEM_CONTINUATION } from './codex-relay-item-continuation'
 import type { CodexAppServerConnection } from './codex-app-server-connection-types'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { CODEX_COMMAND_APPROVAL_METHOD } from '../structured/prompts/codex-prompt-registry'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
+import {
+  keptReadOnlyOutgrown,
+  readOnlyLaunchNoteWord
+} from '../../provider-relay/relayed-launch-read-only-note'
 
 /** The launch-note word for the key of the MCP servers the app-server launched with. */
 const TOOLS_NOTE = 'tools='
@@ -104,13 +109,15 @@ export type CodexAppServerRelayAs = Omit<ProviderRelayLaunch, 'markers' | 'passW
   /** Set for a shared server; a chat's own uses Codex's. */
   markers?: ProviderRelayLaunch['markers']
   toolsKey?: () => Promise<string>
+  /** The read-only enforcement this launch's thread config and home carry. */
+  readOnly?: ReadOnlySessionMode | null
 }
 
 export function codexRelayLaunch(
   relayAs: CodexAppServerRelayAs,
   passWhileHeld: (line: string) => boolean
 ): ProviderRelayLaunch {
-  const { toolsKey: _toolsKey, ...rest } = relayAs
+  const { toolsKey: _toolsKey, readOnly: _readOnly, ...rest } = relayAs
   return { ...rest, markers: rest.markers ?? CODEX_RELAY_WORK_MARKERS, passWhileHeld }
 }
 
@@ -181,14 +188,18 @@ export function codexLaunchToolsKey(
   return mcpServerSetKey(identities)
 }
 
-/** The keep spec noting the MCP server set this Codex app-server launched with. */
-export function codexRelayKeepFor(toolsKey?: string): ProviderRelayKeepSpec | undefined {
+/** The keep spec noting the MCP server set and read-only enforcement this Codex app-server
+ *  launched with. */
+export function codexRelayKeepFor(
+  toolsKey?: string,
+  readOnly?: ReadOnlySessionMode | null
+): ProviderRelayKeepSpec | undefined {
   return toolsKey
     ? {
         answers: [LAUNCH_NOTE_KEEP_ANCHOR],
         lines: [],
         outstanding: [],
-        note: TOOLS_NOTE + toolsKey
+        note: `${TOOLS_NOTE}${toolsKey} ${readOnlyLaunchNoteWord(readOnly)}`
       }
     : undefined
 }
@@ -206,15 +217,18 @@ function codexKeptToolsOutgrown(
 export function codexKeptLaunchOutgrown(
   child: RelayedProviderChild,
   currentKey: string,
-  appBound?: true
+  appBound?: true,
+  readOnly?: ReadOnlySessionMode | null
 ): NonNullable<NonNullable<CodexAppServerConnection['relay']>['launchOutgrown']> {
-  const owed = appBound === true || codexKeptToolsOutgrown(child, currentKey)
+  const readOnlyOutgrown = keptReadOnlyOutgrown(child.attachResult?.launchNote, readOnly)
+  const owed = appBound === true || codexKeptToolsOutgrown(child, currentKey) || readOnlyOutgrown
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false
     }
     if (await owesWork()) {
-      return false
+      // A send never joins work in an agent spawned under other read-only enforcement.
+      return readOnlyOutgrown ? 'pending' : false
     }
     await settleRelayedReplay(child)
     if (!child.replayAcked()) {
@@ -235,7 +249,7 @@ export async function openRelayedCodexAppServer(
   requestFloor: () => number
 ): Promise<OpenedCodexRelay | null> {
   const currentToolsKey = relayAs.toolsKey ? await relayAs.toolsKey().catch(() => '') : undefined
-  const keep = relayAs.keep ?? codexRelayKeepFor(currentToolsKey || undefined)
+  const keep = relayAs.keep ?? codexRelayKeepFor(currentToolsKey || undefined, relayAs.readOnly)
   const relayed = await launchRelayedProviderProcess(
     launch,
     codexRelayLaunch({ ...relayAs, ...(keep ? { keep } : {}) }, (line) =>
@@ -250,7 +264,8 @@ export async function openRelayedCodexAppServer(
       ? codexKeptLaunchOutgrown(
           relayed.child,
           currentToolsKey,
-          relayAs.only === 'reattach' ? true : undefined
+          relayAs.only === 'reattach' ? true : undefined,
+          relayAs.readOnly
         )
       : undefined
   return {

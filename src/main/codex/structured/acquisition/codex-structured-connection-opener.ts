@@ -59,6 +59,7 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'readOnly'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -80,7 +81,8 @@ export function codexConnectionOpener(
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(appBound ? { only: 'reattach' as const } : {}),
-    toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
+    toolsKey: () => codexLaunchToolsKey(launch.threadConfig),
+    readOnly: launch.readOnly ?? null
   })
   const own =
     (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
@@ -115,6 +117,16 @@ export function codexConnectionOpener(
   const pooled = wantsShared && initialIneligible === undefined
   if (!pooledRun && !pooled) {
     return own(initialIneligible)
+  }
+  if (launch.readOnly === 'worker-readonly') {
+    // Its rules-free home exists only in its own server; a kept pooled run runs the user's home,
+    // and a second writer never starts beside it, so the start waits for that run to end.
+    return async (connectionLaunch, handlers) => {
+      if ((await providerRelayRunGate(sessionId, 'gone')) !== 'gone') {
+        throw new Error('A --readonly worker cannot rejoin its run kept on a shared Codex server')
+      }
+      return own(initialIneligible)(connectionLaunch, handlers)
+    }
   }
   const systemDefaultHomeSelected = deps.systemDefaultHomeSelected
   // Only a sharing chat's fresh server may refuse a missing ~/.codex, and only while this start and

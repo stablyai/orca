@@ -18,10 +18,17 @@ export type WorkerReadOnlyRemoteHostBaseline = {
   hostId: string
 }
 
+/** Capture failed in a Git repository (or one Git could not rule out): nothing to compare against. */
+export type WorkerReadOnlyUnavailableBaseline = {
+  kind: 'unavailable'
+  reason: string
+}
+
 export type WorkerReadOnlyBaseline =
   | WorkerReadOnlyGitBaseline
   | WorkerReadOnlyNonGitBaseline
   | WorkerReadOnlyRemoteHostBaseline
+  | WorkerReadOnlyUnavailableBaseline
 
 export type WorkerReadOnlySessionPolicyStatus = 'enforced' | 'best_effort' | 'unavailable'
 
@@ -30,6 +37,7 @@ export type WorkerReadOnlyGitSnapshotStatus =
   | 'shared_worktree_unverified'
   | 'non_git'
   | 'remote_host_unverified'
+  | 'unavailable'
 
 export type WorkerReadOnlyEnforcementLevel =
   | 'session_policy_and_git_snapshot'

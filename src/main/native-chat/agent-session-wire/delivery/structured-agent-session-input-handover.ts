@@ -1,6 +1,7 @@
 import {
   accountSwitchRefreshDue,
-  createFreshInputAdmission
+  createFreshInputAdmission,
+  readOnlyRefreshDue
 } from './structured-agent-session-fresh-input-admission'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -50,7 +51,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = async () =>
     (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
+  const readOnlyRefresh = () => readOnlyRefreshDue(deps, sessionId, next.clientMessageId, binding)
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
@@ -126,11 +127,14 @@ export async function beginStructuredAgentSessionInputHandover(
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
           deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+        // Tools and read-only enforcement are fixed at launch; each answers whether a child is due.
+        const refresh =
+          reason === 'tools' ? toolsRefresh : reason === 'read-only' ? readOnlyRefresh : null
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' || reason === 'replaced' || reason === 'account'
+              return refresh || reason === 'replaced' || reason === 'account'
                 ? null
                 : deps.immediatePermission?.(sessionId)
             }),
@@ -158,7 +162,7 @@ export async function beginStructuredAgentSessionInputHandover(
             return restartFailed()
           }
           // Outside the chat's lane, bounded: the kept child's replay acks on its own meanwhile.
-          const held = reason === 'tools' ? await awaitToolsRefresh(toolsRefresh, signal) : null
+          const held = refresh ? await awaitToolsRefresh(refresh, signal) : null
           if (held === 'pending') {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
@@ -179,12 +183,11 @@ export async function beginStructuredAgentSessionInputHandover(
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
-              const acquire =
-                reason === 'tools'
-                  ? await toolsDue()
-                  : reason === 'account'
-                    ? await accountDue(signal)
-                    : reason === 'replaced' || permissionAcquire
+              const acquire = refresh
+                ? (await refresh()) === 'due'
+                : reason === 'account'
+                  ? await accountDue(signal)
+                  : reason === 'replaced' || permissionAcquire
               if (!acquire) {
                 return null
               }

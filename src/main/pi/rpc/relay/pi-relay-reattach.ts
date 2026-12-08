@@ -79,7 +79,8 @@ export async function piSessionKeptOutgrown(
     return r.child.replayAcked() ? undefined : false
   }
   if (await owesWork()) {
-    return false
+    // A send never joins work in an agent spawned under another tool limit.
+    return r.toolLimitOwed ? 'pending' : false
   }
   await settleRelayedReplay(r.child)
   return r.child.replayAcked() ? r.freshOwed || undefined : r.freshOwed ? 'pending' : false

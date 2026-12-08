@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
+import { extractExecError } from '../../../../git/command-runner/process-capture/exec-error'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   WorkerReadOnlyBaseline,
@@ -16,6 +17,7 @@ import {
 } from './worker-readonly-porcelain'
 
 const GIT_SNAPSHOT_TIMEOUT_MS = 15_000
+const NOT_A_GIT_REPOSITORY = /not a git repository/i
 
 function sha256Text(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
@@ -45,8 +47,11 @@ export async function captureReadOnlyGitSnapshot(
       timeout: GIT_SNAPSHOT_TIMEOUT_MS
     })
     insideWorkTree = check.stdout.trim() === 'true'
-  } catch {
-    insideWorkTree = false
+  } catch (error) {
+    // Only Git's own answer proves a folder; a timeout or a missing git binary proves nothing.
+    if (!NOT_A_GIT_REPOSITORY.test(extractExecError(error).stderr)) {
+      throw error
+    }
   }
   if (!insideWorkTree) {
     return { kind: 'non-git' }
@@ -115,21 +120,35 @@ export async function captureReadOnlyGitSnapshot(
     if (hasTrackedDirty) {
       // Use `--no-relative --raw -z` from `repoRoot` so `diff.relative=true` and >10 MiB diffs never break keys or maxBuffer.
       const [worktreeRaw, stagedRaw] = await Promise.all([
-        exec(['--no-optional-locks', 'diff', '--no-relative', '--raw', '-z'], {
+        exec(['--no-optional-locks', 'diff', '--no-relative', '--no-abbrev', '--raw', '-z'], {
           cwd: repoRoot,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
         }).catch(() => ({ stdout: '', stderr: '' })),
-        exec(['--no-optional-locks', 'diff', '--cached', '--no-relative', '--raw', '-z'], {
-          cwd: repoRoot,
-          timeout: GIT_SNAPSHOT_TIMEOUT_MS
-        }).catch(() => ({ stdout: '', stderr: '' }))
+        exec(
+          [
+            '--no-optional-locks',
+            'diff',
+            '--cached',
+            '--no-relative',
+            '--no-abbrev',
+            '--raw',
+            '-z'
+          ],
+          {
+            cwd: repoRoot,
+            timeout: GIT_SNAPSHOT_TIMEOUT_MS
+          }
+        ).catch(() => ({ stdout: '', stderr: '' }))
       ])
       if (stagedRaw.stdout || worktreeRaw.stdout) {
         diffHash = sha256Text(`${stagedRaw.stdout}\0${worktreeRaw.stdout}`)
       }
       stagedFileHashes = parseGitDiffRawStagedHashes(stagedRaw.stdout)
     }
-    dirtyFileHashes = await fingerprintDirtyEntries(repoRoot, entries)
+    dirtyFileHashes = await fingerprintDirtyEntries(repoRoot, entries, async (args, gitCwd) => {
+      const result = await exec(args, { cwd: gitCwd, timeout: GIT_SNAPSHOT_TIMEOUT_MS })
+      return result.stdout
+    })
   }
 
   return {
@@ -192,8 +211,12 @@ export async function captureWorktreeReadOnlyBaseline(
   }
   try {
     return await captureReadOnlyGitSnapshot(target.path, { sharedWorktree })
-  } catch {
-    return { kind: 'non-git' }
+  } catch (error) {
+    // Git's own complaint when it gave one, else the failure, as one short line.
+    const text =
+      extractExecError(error).stderr.trim() ||
+      (error instanceof Error ? error.message : String(error))
+    return { kind: 'unavailable', reason: text.split('\n')[0].slice(0, 200) }
   }
 }
 
@@ -215,6 +238,7 @@ export async function verifyWorktreeReadOnlyOnDone(args: {
     !baseline ||
     baseline.kind === 'non-git' ||
     baseline.kind === 'remote-host' ||
+    baseline.kind === 'unavailable' ||
     baseline.sharedWorktree
   ) {
     return compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy })

@@ -14,7 +14,7 @@ import {
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { codexConnectionOpener } from './codex-structured-connection-opener'
+import { codexConnectionOpener, opensSharedCodexServer } from './codex-structured-connection-opener'
 
 // With no route to a daemon, the sharing setting alone picks how a chat opens, and the proof that
 // its last relayed run is over is asked once, on whichever path that is.
@@ -43,7 +43,8 @@ let gateAsks = 0
 function opener(
   verdicts: ('unknown' | 'gone')[],
   pooled: boolean,
-  platform: NodeJS.Platform = 'linux'
+  platform: NodeJS.Platform = 'linux',
+  launch: Parameters<typeof codexConnectionOpener>[2] = {}
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reads only the record's run placement
   installProviderRelayRecords({ get: () => pooledRun as never, list: () => [] })
@@ -64,7 +65,7 @@ function opener(
   return codexConnectionOpener(
     { sharedServers: () => pooled },
     SESSION,
-    {},
+    launch,
     {},
     platform,
     () => pool
@@ -164,5 +165,28 @@ it.skipIf(process.platform === 'win32')(
     expect(outcome).toMatchObject({ message: POOL_OPENED })
     expect(started).toBe(false)
     expect(gateAsks).toBe(0)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'with a route, a --readonly launch never rejoins a kept pooled run and runs its own once it is gone',
+  async () => {
+    installProviderRelayRoute({
+      current: async () => null,
+      all: async () => [],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+    const open = opener(['unknown', 'gone', 'gone'], false, 'linux', {
+      readOnly: 'worker-readonly',
+      customCommand: true
+    })
+    expect(opensSharedCodexServer(open)).toBe(false)
+    const refused = await openWith(open)
+    expect(refused.outcome).toBeInstanceOf(Error)
+    expect(refused.outcome).not.toMatchObject({ message: POOL_OPENED })
+    expect(refused.started).toBe(false)
+    const opened = await openWith(open)
+    expect(opened.started).toBe(true)
   }
 )

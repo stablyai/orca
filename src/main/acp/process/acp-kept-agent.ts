@@ -1,5 +1,6 @@
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
+import { keptReadOnlyOutgrown } from '../../provider-relay/relayed-launch-read-only-note'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
@@ -35,6 +36,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
   /** Reattached for a launch whose app-bound tools it lacks: the next send goes to a fresh agent. */
   freshOwed?: true
+  /** Spawned under other read-only enforcement than this launch's: no send joins its work. */
+  readOnlyOwed?: true
 }
 
 export function acpLaunchAppBound(
@@ -46,7 +49,13 @@ export function acpLaunchAppBound(
 export function acpKeptLaunchStale(
   launch: Pick<
     AcpStructuredLaunch,
-    'appBoundGrants' | 'toolFree' | 'toolsKey' | 'resume' | 'spec' | 'antigravityChatAuth'
+    | 'appBoundGrants'
+    | 'toolFree'
+    | 'toolsKey'
+    | 'readOnly'
+    | 'resume'
+    | 'spec'
+    | 'antigravityChatAuth'
   >,
   reattached: boolean,
   note: string | undefined
@@ -54,7 +63,8 @@ export function acpKeptLaunchStale(
   return (
     acpLaunchAppBound(launch) ||
     (reattached &&
-      (acpKeptToolsDiffer(note, launch.toolsKey) ||
+      (keptReadOnlyOutgrown(note, launch.readOnly) ||
+        acpKeptToolsDiffer(note, launch.toolsKey) ||
         Boolean(
           launch.resume &&
           launch.spec.conversationBackend?.movedBeforeResume?.(launch.resume.cursor, launch)
@@ -83,6 +93,7 @@ export async function launchRelayedAcpAgent(
     | 'fullAccess'
     | 'toolFree'
     | 'toolsKey'
+    | 'readOnly'
     | 'spec'
     | 'antigravityChatAuth'
     | 'kept'
@@ -111,7 +122,7 @@ export async function launchRelayedAcpAgent(
     markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
     keep: {
       ...acpRelayKeep(spec.dialect),
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey)
+      note: acpLaunchNote(launch.fullAccess, launch.toolsKey, launch.readOnly)
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
@@ -153,10 +164,15 @@ export async function launchRelayedAcpAgent(
     void relayed.managed.close().catch(() => undefined)
   }
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
-  const stale = acpKeptLaunchStale(
-    launch,
-    relayed?.reattached === true,
-    relayed?.child.attachResult?.launchNote
+  const note = relayed?.child.attachResult?.launchNote
+  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, note)
+  const readOnlyOwed = relayed?.reattached === true && keptReadOnlyOutgrown(note, launch.readOnly)
+  return (
+    relayed && {
+      ...relayed,
+      turns,
+      ...(stale ? { freshOwed: true as const } : {}),
+      ...(readOnlyOwed ? { readOnlyOwed: true as const } : {})
+    }
   )
-  return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }

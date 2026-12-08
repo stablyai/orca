@@ -116,9 +116,6 @@ export function piToolLimit(
     launchVersion.status === 'ready' &&
     compareAppVersions(launchVersion.version, PI_LIMITED_TOOLS_MINIMUM_VERSION) < 0
   ) {
-    if (tools === 'worker-readonly') {
-      return null
-    }
     throw AgentCliInstallationError.tooOld('pi', {
       version: launchVersion.version,
       minimumVersion: PI_LIMITED_TOOLS_MINIMUM_VERSION

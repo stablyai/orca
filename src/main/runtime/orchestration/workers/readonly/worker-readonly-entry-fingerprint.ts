@@ -5,9 +5,16 @@ import { lstat, readdir, readFile, readlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
   isDeletedPorcelainStatus,
+  parseGitPorcelainEntries,
   setOwnRecordEntry,
   type GitPorcelainEntry
 } from './worker-readonly-porcelain'
+
+/** Runs a read-only Git command in `cwd` and returns its stdout. */
+export type ReadOnlyGitRunner = (args: string[], cwd: string) => Promise<string>
+
+/** Shared by every directory of one capture, so many nested repos stay bounded. */
+type FingerprintContext = { git: ReadOnlyGitRunner; budget: { remaining: number } }
 
 const MAX_CONTENT_HASH_FILES = 500
 const MAX_STREAM_HASH_BYTES = 16 * 1024 * 1024
@@ -70,28 +77,80 @@ async function readNestedGitState(rootPath: string): Promise<string | null> {
       }
     }
   }
-  let indexPart = ''
-  try {
-    const indexPath = path.join(gitDir, 'index')
-    const info = await lstat(indexPath)
-    indexPart = await fingerprintFile(indexPath, info, info.size <= 4 * 1024 * 1024)
-  } catch {
-    indexPart = ''
-  }
-  return `GITHEAD:${headRaw}|REF:${resolvedRef}|INDEX:${indexPart}`
+  return `GITHEAD:${headRaw}|REF:${resolvedRef}`
 }
 
-/** `remaining` is shared by every directory of one capture, so many nested repos stay bounded. */
+/** Content-hashed files compare by mode and digest, as `entryFingerprintsEqual` does. */
+function stableFingerprint(fp: string): string {
+  const parts = fp.split(':')
+  return parts[0] === 'file' && parts.length >= 6 ? `file:${parts[1]}:${parts[5]}` : fp
+}
+
+/**
+ * A nested repository by its own Git state: HEAD, its `git status` (no optional locks), and the
+ * dirty and untracked entries that status names. Its index, which a read-only `git status`
+ * refreshes, and its Git-ignored files stay out, as they do for the outer repository. Null when
+ * Git can't read it.
+ */
+async function fingerprintNestedRepository(
+  rootPath: string,
+  context: FingerprintContext,
+  depth: number
+): Promise<string | null> {
+  const optional = (args: string[]) =>
+    context.git(['--no-optional-locks', ...args], rootPath).catch(() => '')
+  let porcelain: string
+  try {
+    porcelain = await context.git(
+      ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '-uall'],
+      rootPath
+    )
+  } catch {
+    return null
+  }
+  const [head, headRef] = await Promise.all([
+    optional(['rev-parse', '--verify', '-q', 'HEAD']),
+    optional(['symbolic-ref', '-q', 'HEAD'])
+  ])
+  const hash = createHash('sha256')
+  hash.update(`HEAD:${head.trim()}|REF:${headRef.trim()}\0STATUS:${porcelain}\0`)
+  const entries = [...parseGitPorcelainEntries(porcelain)].sort(([a], [b]) => a.localeCompare(b))
+  const truncated = entries.length > MAX_NESTED_DIR_ENTRIES
+  const kept = new Map(entries.slice(0, MAX_NESTED_DIR_ENTRIES))
+  const fingerprints = (await fingerprintEntries(rootPath, kept, context, depth + 1)) ?? {}
+  for (const [rel] of kept) {
+    const fp = Object.hasOwn(fingerprints, rel) ? fingerprints[rel] : 'absent'
+    hash.update(`E:${rel}:${stableFingerprint(fp)}\0`)
+  }
+  const nestedTruncated = Object.values(fingerprints).some((fp) =>
+    fp.startsWith(TRUNCATED_DIR_FINGERPRINT_PREFIX)
+  )
+  const prefix = truncated || nestedTruncated ? TRUNCATED_DIR_FINGERPRINT_PREFIX : 'dir:'
+  return `${prefix}${hash.digest('hex')}`
+}
+
 async function fingerprintDirectory(
   rootPath: string,
-  budget: { remaining: number }
+  context: FingerprintContext,
+  depth: number
 ): Promise<string> {
+  if (depth > MAX_NESTED_DIR_DEPTH) {
+    return `${TRUNCATED_DIR_FINGERPRINT_PREFIX}depth`
+  }
+  const nested = await lstat(path.join(rootPath, '.git')).then(
+    () => fingerprintNestedRepository(rootPath, context, depth),
+    () => null
+  )
+  if (nested) {
+    return nested
+  }
+  const { budget } = context
   const hash = createHash('sha256')
   let visited = 0
   let truncated = false
 
-  async function walk(dirPath: string, relPrefix: string, depth: number): Promise<void> {
-    if (depth > MAX_NESTED_DIR_DEPTH || visited >= MAX_NESTED_DIR_ENTRIES) {
+  async function walk(dirPath: string, relPrefix: string, level: number): Promise<void> {
+    if (level > MAX_NESTED_DIR_DEPTH || visited >= MAX_NESTED_DIR_ENTRIES) {
       truncated = true
       hash.update('truncated\0')
       return
@@ -127,7 +186,7 @@ async function fingerprintDirectory(
           hash.update(`F:${rel}:${fp}\0`)
         } else if (info.isDirectory()) {
           hash.update(`D:${rel}:${(info.mode & 0o7777).toString(8)}\0`)
-          await walk(fullPath, rel, depth + 1)
+          await walk(fullPath, rel, level + 1)
         }
       } catch {
         hash.update(`E:${rel}\0`)
@@ -183,9 +242,24 @@ export function entryFingerprintsEqual(
  * Fingerprint every non-deleted dirty/untracked entry relative to `repoRoot`.
  * Falls back uniformly to `stat:` when file count or total byte budget is exceeded.
  */
-export async function fingerprintDirtyEntries(
+export function fingerprintDirtyEntries(
   repoRoot: string,
-  entries: Map<string, GitPorcelainEntry>
+  entries: Map<string, GitPorcelainEntry>,
+  git: ReadOnlyGitRunner
+): Promise<Record<string, string> | undefined> {
+  return fingerprintEntries(
+    repoRoot,
+    entries,
+    { git, budget: { remaining: MAX_TOTAL_HASH_BYTES } },
+    0
+  )
+}
+
+async function fingerprintEntries(
+  repoRoot: string,
+  entries: Map<string, GitPorcelainEntry>,
+  context: FingerprintContext,
+  depth: number
 ): Promise<Record<string, string> | undefined> {
   if (entries.size === 0) {
     return undefined
@@ -207,10 +281,14 @@ export async function fingerprintDirtyEntries(
       // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.
     }
   }
+  // The capture's own entries keep their budget; nested repositories share the directories' one.
   const allowContentHash =
-    entries.size <= MAX_CONTENT_HASH_FILES && totalHashBytes <= MAX_TOTAL_HASH_BYTES
+    entries.size <= MAX_CONTENT_HASH_FILES &&
+    totalHashBytes <= (depth === 0 ? MAX_TOTAL_HASH_BYTES : context.budget.remaining)
+  if (allowContentHash && depth > 0) {
+    context.budget.remaining -= totalHashBytes
+  }
   const hashes: Record<string, string> = {}
-  const directoryBudget = { remaining: MAX_TOTAL_HASH_BYTES }
   for (const { relPath, fullPath, info } of stated) {
     try {
       if (info.isSymbolicLink()) {
@@ -218,7 +296,7 @@ export async function fingerprintDirtyEntries(
       } else if (info.isFile()) {
         setOwnRecordEntry(hashes, relPath, await fingerprintFile(fullPath, info, allowContentHash))
       } else if (info.isDirectory()) {
-        setOwnRecordEntry(hashes, relPath, await fingerprintDirectory(fullPath, directoryBudget))
+        setOwnRecordEntry(hashes, relPath, await fingerprintDirectory(fullPath, context, depth))
       }
     } catch {
       // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.

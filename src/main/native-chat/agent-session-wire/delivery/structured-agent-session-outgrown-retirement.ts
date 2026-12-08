@@ -9,7 +9,8 @@ import type {
 import {
   launchedUnderOtherAccount,
   retireOutgrownStructuredAgentSessionChild,
-  structuredAgentSessionChildOwesWork
+  structuredAgentSessionChildOwesWork,
+  structuredAgentSessionChildReadOnlyOutgrown
 } from '../recovery/structured-agent-session-outgrown-child'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
 import {
@@ -120,8 +121,11 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
             mode !== session?.child?.permissionMode),
       readOnlyChanged: () =>
-        session?.child?.readOnly !== undefined &&
-        session.child.readOnly !== Boolean(deps.readOnlySession?.(sessionId)),
+        !!session?.child &&
+        structuredAgentSessionChildReadOnlyOutgrown(
+          session.child,
+          Boolean(deps.readOnlySession?.(sessionId))
+        ),
       stopAgent: (sessionId, onlyIf) => {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf)

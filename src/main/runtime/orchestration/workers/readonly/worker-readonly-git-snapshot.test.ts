@@ -609,17 +609,13 @@ describe('worker-readonly git snapshot comparator', () => {
     ).toMatchObject({ modified: ['__proto__'] })
     rmSync(path.join(repo, '__proto__'))
 
-    // Minor #13: truncated nested directory walk reports `unavailable` instead of `clean` when prefix matches.
-    let deepDir = path.join(repo, 'deep-nested')
-    for (let i = 0; i < 22; i += 1) {
-      deepDir = path.join(deepDir, `d${i}`)
+    // Minor #13: a nested repo past the entry cap reports `unavailable` instead of `clean`.
+    const wideNested = path.join(repo, 'deep-nested')
+    mkdirSync(wideNested, { recursive: true })
+    execFileSync('git', ['init', '-b', 'main'], { cwd: wideNested, stdio: 'ignore' })
+    for (let i = 0; i <= 2000; i += 1) {
+      writeFileSync(path.join(wideNested, `leaf_${i}.txt`), 'v1\n', 'utf8')
     }
-    mkdirSync(deepDir, { recursive: true })
-    execFileSync('git', ['init', '-b', 'main'], {
-      cwd: path.join(repo, 'deep-nested'),
-      stdio: 'ignore'
-    })
-    writeFileSync(path.join(deepDir, 'leaf.txt'), 'v1\n', 'utf8')
     const truncBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
     const truncCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
     expect(

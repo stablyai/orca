@@ -40,8 +40,17 @@ const RemoteHostBaselineSchema = lazyZodSchema(() =>
   z.object({ kind: z.literal('remote-host'), hostId: z.string() })
 )
 
+const UnavailableBaselineSchema = lazyZodSchema(() =>
+  z.object({ kind: z.literal('unavailable'), reason: z.string() })
+)
+
 const ReadOnlyBaselineSchema = lazyZodSchema(() =>
-  z.union([GitBaselineSchema, NonGitBaselineSchema, RemoteHostBaselineSchema])
+  z.union([
+    GitBaselineSchema,
+    NonGitBaselineSchema,
+    RemoteHostBaselineSchema,
+    UnavailableBaselineSchema
+  ])
 )
 
 const ReadOnlySessionPolicySchema = lazyZodSchema(() =>

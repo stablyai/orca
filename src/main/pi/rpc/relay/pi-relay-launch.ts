@@ -15,6 +15,7 @@ import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/ag
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
+import type { PiToolLimit } from '../launch/rpc-launch'
 import {
   PI_BACKGROUND_WORK_DIR_ENV,
   PI_BACKGROUND_WORK_STATUS_KEY
@@ -42,6 +43,8 @@ export type PiRelayedProcess = RelayedProviderProcess & {
   readonly agentExited: boolean
   readonly probeDirectory: string | null
   freshOwed: boolean
+  /** Spawned with another tool limit (read-only enforcement) than this launch's: no send joins its work. */
+  readonly toolLimitOwed?: boolean
   setReplyPrefix: (prefix: string) => void
 }
 
@@ -91,15 +94,20 @@ export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string 
   const raw = JSON.stringify([...data, botTools?.servers, managedExt])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
-const launchNote = (key: string, folder: string | null): string =>
-  folder && PROBE_RE.test(folder) && key.length + folder.length + 5 <= 128
-    ? `k=${key} p=${folder}`
-    : `k=${key}`
+/** A note from a build that wrote no `t=` was spawned without a tool limit. */
+const NO_TOOL_LIMIT = 'all'
+const launchNote = (key: string, tools: PiToolLimit | undefined, folder: string | null): string => {
+  const base = `k=${key} t=${tools ?? NO_TOOL_LIMIT}`
+  return folder && PROBE_RE.test(folder) && base.length + folder.length + 3 <= 128
+    ? `${base} p=${folder}`
+    : base
+}
 export function parsePiLaunchNote(note: string | undefined) {
   const words = note?.split(' ') ?? []
   const k = words.find((w) => w.startsWith('k=') && w.length > 2)?.slice(2) ?? null
+  const t = words.find((w) => w.startsWith('t=') && w.length > 2)?.slice(2) ?? NO_TOOL_LIMIT
   const p = words.find((w) => w.startsWith('p=') && PROBE_RE.test(w.slice(2)))?.slice(2) ?? null
-  return { key: k, probeFolder: p }
+  return { key: k, toolLimit: t, probeFolder: p }
 }
 export function isOwnPiReply(line: string, prefix: string | null): boolean {
   if (!prefix || !line.includes(prefix)) {
@@ -152,7 +160,7 @@ export async function launchRelayedPiAgent(
   const launchKey = piLaunchKey(launch, input.managedExtensionsEnabled === true)
   const bgDir = launch.backgroundWork?.directory ?? null
   let probeDir = bgDir
-  const note = launchNote(launchKey, bgDir ? basename(bgDir) : null)
+  const note = launchNote(launchKey, launch.tools, bgDir ? basename(bgDir) : null)
   const keep: ProviderRelayKeepSpec = { answers: [], lines: [...KEEP_LINES], outstanding: [], note }
   let replyPrefix: string | null = null
   const relay: ProviderRelayLaunch = {
@@ -174,7 +182,7 @@ export async function launchRelayedPiAgent(
         return spec
       }
       probeDir = join(dirname(bgDir), folder)
-      keep.note = launchNote(launchKey, folder)
+      keep.note = launchNote(launchKey, launch.tools, folder)
       return { ...spec, env: { ...spec.env, [PI_BACKGROUND_WORK_DIR_ENV]: probeDir } }
     }
   }
@@ -193,7 +201,7 @@ export async function launchRelayedPiAgent(
     }
     await launch.release?.().catch(() => undefined)
   }
-  const { key, probeFolder } = parsePiLaunchNote(relayed.child.attachResult?.launchNote)
+  const { key, toolLimit, probeFolder } = parsePiLaunchNote(relayed.child.attachResult?.launchNote)
   const probes = bgDir ? dirname(bgDir) : piBackgroundWorkProbesDir()
   const dir = probes && probeFolder ? join(probes, probeFolder) : null
   const probeDirectory = relayed.reattached ? dir : probeDir
@@ -202,7 +210,9 @@ export async function launchRelayedPiAgent(
     throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
   }
   trackPiProbeFolder(probeDirectory, true)
-  const freshOwed = relayed.reattached && (key !== launchKey || launch.forkFile !== undefined)
+  const toolLimitOwed = relayed.reattached && toolLimit !== (launch.tools ?? NO_TOOL_LIMIT)
+  const freshOwed =
+    relayed.reattached && (key !== launchKey || launch.forkFile !== undefined || toolLimitOwed)
   const setReplyPrefix = (p: string) => void (replyPrefix = p)
-  return { ...relayed, agentExited, probeDirectory, freshOwed, setReplyPrefix }
+  return { ...relayed, agentExited, probeDirectory, freshOwed, toolLimitOwed, setReplyPrefix }
 }

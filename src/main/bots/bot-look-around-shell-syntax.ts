@@ -46,12 +46,14 @@ export function trimBlanks(text: string): string {
   return text.replace(/^[ \t]+|[ \t]+$/g, '')
 }
 
-type Word = { text: string; quoted: boolean }
+/** `spliced`: single-quoted runs joined by POSIX `'\''` apostrophes. */
+type Word = { text: string; quoted: boolean; spliced?: true }
 
 export type WordsOptions = {
   /** Allow literal double-quoted strings with no `$`, `` ` ``, `\`, `!` or newlines (used by worker-readonly). */
   allowSafeDoubleQuotes?: boolean
-  /** Allow newlines inside literal single-quoted arguments (used by worker-readonly for reporting commands). */
+  /** Allow newlines inside literal single-quoted arguments, and apostrophes spliced into them as
+   *  `'\''` (used by worker-readonly for reporting commands). */
   allowMultilineSingleQuotes?: boolean
   /** Context label for syntax refusal copy (defaults to `'look-around'`). */
   context?: 'look-around' | 'worker-readonly'
@@ -65,21 +67,23 @@ export type WordsOptions = {
 export function words(command: string, options: WordsOptions = {}): Word[] | null {
   const pattern = options.allowSafeDoubleQuotes
     ? options.allowMultilineSingleQuotes
-      ? /(?<=^|[ \t])(?:'([^']*)'|"([^"\\$`!\n\r]*)"|([^\s'"]+))(?=[ \t]|$)/g
-      : /(?<=^|[ \t])(?:'([^'\n\r]*)'|"([^"\\$`!\n\r]*)"|([^\s'"]+))(?=[ \t]|$)/g
-    : /(?<=^|[ \t])(?:'([^'\n\r]*)'|([^\s']+))(?=[ \t]|$)/g
+      ? /(?<=^|[ \t])(?:'(?<single>[^']*)'(?<splices>(?:\\''[^']*')*)|"(?<double>[^"\\$`!\n\r]*)"|(?<plain>[^\s'"]+))(?=[ \t]|$)/g
+      : /(?<=^|[ \t])(?:'(?<single>[^'\n\r]*)'|"(?<double>[^"\\$`!\n\r]*)"|(?<plain>[^\s'"]+))(?=[ \t]|$)/g
+    : /(?<=^|[ \t])(?:'(?<single>[^'\n\r]*)'|(?<plain>[^\s']+))(?=[ \t]|$)/g
   const out: Word[] = []
   let consumed = ''
   for (const match of command.matchAll(pattern)) {
     const whole = match[0]
-    const single = match[1]
-    const double = options.allowSafeDoubleQuotes ? match[2] : undefined
-    const plain = options.allowSafeDoubleQuotes ? match[3] : match[2]
+    const { single, splices, double, plain } = match.groups ?? {}
     if (plain !== undefined && !isAllowedPlainWord(plain, options)) {
       return null
     }
     if (single !== undefined) {
-      out.push({ text: single, quoted: true })
+      out.push(
+        splices
+          ? { text: single + splices.replace(/\\''([^']*)'/g, "'$1"), quoted: true, spliced: true }
+          : { text: single, quoted: true }
+      )
     } else if (double !== undefined) {
       out.push({ text: double, quoted: true })
     } else {
@@ -106,6 +110,9 @@ export function chainParts(command: string, options: WordsOptions = {}): string[
       if (char === quote) {
         quote = null
       }
+    } else if (char === '\\' && options.allowMultilineSingleQuotes) {
+      // Outside quotes a backslash escapes the next character, as `'\''` escapes its apostrophe.
+      index += 1
     } else if (char === "'" || (options.allowSafeDoubleQuotes && char === '"')) {
       quote = char
     } else if (char === ';' || ('&|'.includes(char) && command[index + 1] === char)) {

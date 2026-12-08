@@ -60,6 +60,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
   launchToolsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  /** Whether the chat now runs under read-only enforcement; a child launched otherwise takes no input. */
+  readOnlySession?: (sessionId: string) => boolean
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity

@@ -2,6 +2,8 @@ import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/per
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
+import { readOnlyLaunchNoteWord } from '../../provider-relay/relayed-launch-read-only-note'
 
 type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>
 
@@ -11,9 +13,14 @@ const ASK_NOTE = 'ask'
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
- *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = ''): string =>
-  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+ *  its read-only enforcement, and the key of the MCP servers Orca gave it
+ *  (`AcpStructuredLaunch.toolsKey`), which stays last. */
+export const acpLaunchNote = (
+  fullAccess: boolean,
+  toolsKey = '',
+  readOnly?: ReadOnlySessionMode | null
+): string =>
+  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE} ${readOnlyLaunchNoteWord(readOnly)}${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -42,7 +49,7 @@ async function keptLaunchFullAccess(
   if (flags.length === 0) {
     return null
   }
-  const access = note?.split(TOOLS_KEY)[0]
+  const access = note?.split(' ')[0]
   if (access === FULL_ACCESS_NOTE || access === ASK_NOTE) {
     return access === FULL_ACCESS_NOTE
   }

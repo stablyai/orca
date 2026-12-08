@@ -64,6 +64,15 @@ export function compareReadOnlyGitSnapshots(args: {
         : 'Folder workspace has no Git repository and no runtime read-only session policy was enforced.'
     }
   }
+  if (baseline.kind === 'unavailable') {
+    return {
+      readonly: true,
+      method: enforced ? 'session_policy_only' : 'unavailable',
+      gitCheck: 'unavailable',
+      status: 'unavailable',
+      reason: `Git snapshot capture failed when this worker started (${baseline.reason}); workspace changes were not verified.`
+    }
+  }
   if (baseline.kind === 'remote-host') {
     return {
       readonly: true,

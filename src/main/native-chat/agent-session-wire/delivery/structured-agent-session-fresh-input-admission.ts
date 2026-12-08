@@ -5,6 +5,7 @@ import type {
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
+import { structuredAgentSessionChildReadOnlyOutgrown } from '../recovery/structured-agent-session-outgrown-child'
 import type {
   StructuredAgentSessionAdmitHostInput,
   StructuredAgentSessionInputAdmission
@@ -36,6 +37,22 @@ export async function accountSwitchRefreshDue(
   }
 }
 
+/** `pending` while a child under other read-only enforcement owes work (it is held, then failed),
+ *  `due` once it can be replaced; never `not-due` while the enforcement differs. */
+export async function readOnlyRefreshDue(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'readOnlySession' | 'retainedWork'>,
+  sessionId: string,
+  continuingId: string,
+  child: StructuredAgentSessionProviderChild
+): Promise<LaunchToolsRefresh> {
+  if (
+    !structuredAgentSessionChildReadOnlyOutgrown(child, Boolean(deps.readOnlySession?.(sessionId)))
+  ) {
+    return 'not-due'
+  }
+  return (await deps.retainedWork?.(sessionId, continuingId)) === true ? 'pending' : 'due'
+}
+
 export function createFreshInputAdmission(
   deps: StructuredAgentSessionDeliveryLoopDeps,
   sessionId: string,
@@ -57,6 +74,15 @@ export function createFreshInputAdmission(
           mode !== getBinding().permissionMode)
       ) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
+      }
+      // Unlike tools, a send that joins owed work never reaches a child with the wrong read-only policy.
+      if (
+        structuredAgentSessionChildReadOnlyOutgrown(
+          getBinding(),
+          Boolean(deps.readOnlySession?.(sessionId))
+        )
+      ) {
+        return { kind: 'acquire' as const, reason: 'read-only' as const }
       }
       // A new turn after Orca changed the bot's tools starts a child that has them; a send that
       // joins work still owed goes to this child with the tools it has.

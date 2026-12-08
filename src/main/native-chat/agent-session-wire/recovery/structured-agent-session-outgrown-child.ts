@@ -90,6 +90,15 @@ export async function launchedUnderOtherAccount(
   return key !== null && key !== child.accountKey
 }
 
+/** Read-only enforcement is fixed at launch; a child launched under other enforcement than the
+ *  chat now asks for must take no input (one that recorded none launched without it). */
+export function structuredAgentSessionChildReadOnlyOutgrown(
+  child: { readonly readOnly?: boolean },
+  readOnlySession: boolean
+): boolean {
+  return (child.readOnly ?? false) !== readOnlySession
+}
+
 /** The bot's tools changed since this child launched; a start reads them again. */
 async function launchedWithOtherTools(
   child: OutgrownChildReading['child'],

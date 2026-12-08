@@ -43,10 +43,17 @@ export class AcpKeptSession {
   private startTaken = false
   private updatesTaken = false
   private owedFresh: boolean
+  /** Spawned under other read-only enforcement than this launch's: no send joins its work. */
+  readonly readOnlyOwed: boolean
   private onRelease?: () => void
 
   constructor(
-    relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
+    relayed: {
+      child: RelayedProviderChild
+      turns: AcpRelayTurns
+      freshOwed?: boolean
+      readOnlyOwed?: boolean
+    },
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
@@ -55,6 +62,7 @@ export class AcpKeptSession {
     const { child, turns } = relayed
     this.child = child
     this.owedFresh = relayed.freshOwed === true
+    this.readOnlyOwed = relayed.readOnlyOwed === true
     this.kept = acpKeptAgent(child, options?.sessionId)
     if (!initializedChildren.has(child)) {
       initializedChildren.add(child)

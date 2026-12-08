@@ -8,7 +8,8 @@ import {
   CodexPromptRegistry
 } from '../codex/structured/prompts/codex-prompt-registry'
 import { acpRunRequests, acpToolFreeRun } from '../acp/session/acp-tool-free-run'
-import { piToolLimit } from '../pi/rpc/launch/rpc-launch'
+import { buildPiRpcLaunch, piToolLimit } from '../pi/rpc/launch/rpc-launch'
+import { AgentCliInstallationError } from '../native-chat/agent-launch/agent-cli-installation-error'
 import { admitCodexTurnPermission } from '../codex/structured/turns/codex-structured-turn-permission'
 import { structuredAgentSessionImmediatePermission } from '../native-chat/agent-session-wire/options/structured-agent-session-launch-permission'
 
@@ -33,6 +34,8 @@ describe('worker-readonly session policy', () => {
     'git show HEAD:package.json',
     'git rev-parse HEAD',
     'git ls-files src/',
+    'git ls-files -o',
+    'git ls-files -o --exclude-standard',
     'git branch',
     'git branch -a',
     'git branch -l',
@@ -44,6 +47,8 @@ describe('worker-readonly session policy', () => {
     'rg "worker-readonly" src/',
     'cat package.json',
     'head -n 20 src/main/bots/bot-look-around-policy.ts',
+    "orca orchestration send --from orca_session_id:abc --type worker_done --subject 'Done' --body 'It doesn'\\''t write.\nNothing left for '\\''worker-readonly'\\''.' --task-id task_1 --dispatch-id ctx_1 --outcome succeeded",
+    "git status && orca orchestration send --from x --type worker_done --body 'It'\\''s clean.' && git log -1",
     'git status && git diff --stat',
     '/bin/zsh -lc \'git status && orca orchestration task-update --from orca_session_id:abc --note "ok"\''
   ])('allows read-only and orchestration reporting command: %s', (command) => {
@@ -63,6 +68,8 @@ describe('worker-readonly session policy', () => {
     'git branch -l -f main',
     'git branch new-branch',
     'git log --output=/tmp/out',
+    'git diff -o foo',
+    'git log -po out.txt',
     'git -c core.editor=sh status',
     'pnpm test',
     'npm run build',
@@ -76,6 +83,12 @@ describe('worker-readonly session policy', () => {
     'orca orchestration send --from x --type worker_done --body "`id`"',
     'orca orchestration send --from x --type worker_done --body "$SECRET"',
     'orca orchestration send --from x --type worker_done; rm -rf /',
+    "orca orchestration send --from x --type worker_done --body 'doesn'; rm -rf /; 't'",
+    "orca orchestration send --from x --type worker_done --body '\\''$(id)'\\''",
+    "orca orchestration send --from x --type worker_done --body 'a'\\'$(id)\\''b'",
+    "orca orchestration send --from x --type worker_done --body 'a'\\''b' | tee out.txt",
+    "orca orchestration send --from x --type worker_done --body 'a'\\''b' > out.txt",
+    "grep 'doesn'\\''t' src/",
     'orca orchestration worker-start --spec "spawn" --worktree current --agent claude',
     'orca worktree create --name evil',
     'orca orchestration send --from x --type worker_done --pairing-code orca://pair?token=secret',
@@ -207,10 +220,18 @@ describe('worker-readonly session policy', () => {
       )
     ).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
 
-    expect(piToolLimit('worker-readonly', { status: 'ready', version: '1.2.0' })).toBe(
-      'worker-readonly'
+    // A Pi that can't turn MCP off is refused, never launched with every tool.
+    expect(() => piToolLimit('worker-readonly', { status: 'ready', version: '1.0.3' })).toThrow(
+      AgentCliInstallationError
     )
-    expect(piToolLimit('worker-readonly', { status: 'ready', version: '0.99.0' })).toBeNull()
+    const tools = piToolLimit('worker-readonly', { status: 'ready', version: '1.0.4' })
+    const { args } = buildPiRpcLaunch({
+      cwd: '/repo',
+      command: 'pi',
+      fullAccess: true,
+      tools: tools!
+    })
+    expect(args.join(' ')).toContain('--tools read,grep,find,ls,bash --no-mcp')
   })
 
   it('refuses cmd.exe metacharacters inside quoted worker-readonly arguments on Windows', () => {

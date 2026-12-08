@@ -183,9 +183,15 @@ export function resolveWorkerReadOnlyGuarantee(args: {
       ? 'non_git'
       : args.baseline.kind === 'remote-host'
         ? 'remote_host_unverified'
-        : args.baseline.sharedWorktree
-          ? 'shared_worktree_unverified'
-          : 'enabled'
+        : args.baseline.kind === 'unavailable'
+          ? 'unavailable'
+          : args.baseline.sharedWorktree
+            ? 'shared_worktree_unverified'
+            : 'enabled'
+  const captureFailure =
+    args.baseline.kind === 'unavailable'
+      ? `Git snapshot capture failed (${args.baseline.reason})`
+      : null
 
   if (sessionPolicy === 'enforced') {
     const enforcement: WorkerReadOnlyEnforcementLevel =
@@ -193,7 +199,9 @@ export function resolveWorkerReadOnlyGuarantee(args: {
     const warning =
       gitSnapshot === 'remote_host_unverified'
         ? 'Git snapshot verification is unavailable for remote host worktrees; relying on runtime read-only session policy.'
-        : undefined
+        : captureFailure
+          ? `${captureFailure}; relying on runtime read-only session policy without verifying workspace changes.`
+          : undefined
     return {
       enabled: true,
       enforcement,
@@ -238,6 +246,8 @@ export function resolveWorkerReadOnlyGuarantee(args: {
     enforcement: 'unavailable',
     sessionPolicy,
     gitSnapshot,
-    warning: `Read-only verification is unavailable: ${limitation}, and this folder workspace has no Git repository for snapshot verification.`
+    warning: captureFailure
+      ? `Read-only verification is unavailable: ${limitation}, and ${captureFailure}.`
+      : `Read-only verification is unavailable: ${limitation}, and this folder workspace has no Git repository for snapshot verification.`
   }
 }
