@@ -20046,11 +20046,14 @@
         "stateStopped": "停止",
         "resumingOne": "再開中：{{name}}…",
         "failedOne": "再開できませんでした：{{name}}",
-        "failedSome_other": "再開できませんでした：{{total}} 件中 {{count}} 件",
+        "failedSome_other": "再開失敗：{{count}}/{{total}}件",
         "resumedOne": "再開済み：{{name}}",
         "resumedMany_other": "再開済み：{{count}} 件の Agent",
         "needYou_other": "{{count}} 件が対応待ち",
-        "resumedCount_other": "再開済み：{{count}} 件"
+        "resumedCount_other": "再開済み：{{count}} 件",
+        "groupNeedsYou_other": "対応が必要 · {{count}}",
+        "groupResuming_other": "再開中 · {{count}}",
+        "groupStopped_other": "停止 · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",
