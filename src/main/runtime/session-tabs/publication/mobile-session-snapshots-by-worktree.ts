@@ -158,20 +158,26 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   override set(key: string, value: RuntimeMobileSessionTabsSnapshot): this {
     const previous = super.get(key)
+    const sameStructureRefs =
+      previous !== undefined &&
+      previous.tabs === value.tabs &&
+      previous.tabGroups === value.tabGroups &&
+      previous.activeTabId === value.activeTabId &&
+      previous.activeGroupId === value.activeGroupId &&
+      previous.activeTabType === value.activeTabType &&
+      previous.tabGroupLayout === value.tabGroupLayout &&
+      previous.publicationEpoch === value.publicationEpoch
+    const isVersionOnlyBump =
+      sameStructureRefs &&
+      previous.worktree === value.worktree &&
+      previous.worktreeInstanceId === value.worktreeInstanceId &&
+      previous.retiredTerminalSurfaces === value.retiredTerminalSurfaces &&
+      previous.browserPageInventory === value.browserPageInventory
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {
         this.owedVersions.delete(key)
       }
-      const sameStructureRefs =
-        previous !== undefined &&
-        previous.tabs === value.tabs &&
-        previous.tabGroups === value.tabGroups &&
-        previous.activeTabId === value.activeTabId &&
-        previous.activeGroupId === value.activeGroupId &&
-        previous.activeTabType === value.activeTabType &&
-        previous.tabGroupLayout === value.tabGroupLayout &&
-        previous.publicationEpoch === value.publicationEpoch
       if (
         !sameStructureRefs &&
         (!previous ||
@@ -197,7 +203,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !isVersionOnlyBump) {
       this.changes.publish(new Set([key]))
     }
     return super.set(key, value)

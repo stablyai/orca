@@ -220,10 +220,11 @@ export function summarizeCpuProfile(profile, { topN = 20, dropIdle = true } = {}
     return loc ? `${fn} (${loc})` : fn
   }
 
-  for (let i = 0; i < samples.length; i += 1) {
+  // Skip timeDeltas[0] (Profiler.start lead-in before samples[0]); attribute deltas[i] to samples[i - 1].
+  for (let i = 1; i < samples.length; i += 1) {
     const dt = Math.max(0, deltas[i] ?? 0)
     totalAllUs += dt
-    const leaf = nodeById.get(samples[i])
+    const leaf = nodeById.get(samples[i - 1])
     if (!leaf) {
       continue
     }

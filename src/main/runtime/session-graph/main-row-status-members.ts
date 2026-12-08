@@ -26,7 +26,7 @@ export type MainRowStatusMembersContext = {
 
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
-  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot['tabs']>()
   private snapshots: MobileSessionSnapshotsByWorktree | null = null
   private heldCursor = -1
   private seeded = false
@@ -119,13 +119,13 @@ export class MainRowStatusMembersCollector {
       visited?.add(worktreeId)
       const changed =
         changedMobileWorktrees.has(worktreeId) ||
-        this.statusMembersFrom.get(worktreeId) !== stored ||
+        this.statusMembersFrom.get(worktreeId) !== stored.tabs ||
         (boundTabIds !== null &&
           stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId)))
       if (!changed) {
         continue
       }
-      this.statusMembersFrom.set(worktreeId, stored)
+      this.statusMembersFrom.set(worktreeId, stored.tabs)
       reconciled.add(worktreeId)
       retained.delete(worktreeId)
       for (const tab of stored.tabs) {
@@ -154,7 +154,7 @@ export class MainRowStatusMembersCollector {
         }
         const wouldChange =
           changedMobileWorktrees.has(worktreeId) ||
-          this.statusMembersFrom.get(worktreeId) !== stored ||
+          this.statusMembersFrom.get(worktreeId) !== stored.tabs ||
           (boundTabIds !== null &&
             stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId)))
         if (wouldChange) {

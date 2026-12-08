@@ -138,6 +138,11 @@ export class MainSurfacePublisher {
 
   /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
   refreshOwnedRows(only?: Iterable<string>, changedOnly = false): boolean {
+    if (only === undefined && !changedOnly) {
+      // An unconditional full refresh supersedes any already-queued row refresh.
+      this.refreshNext = null
+      this.refreshAlso.clear()
+    }
     return this.ownedRows.refresh(only, changedOnly)
   }
 

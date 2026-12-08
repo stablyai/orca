@@ -71,8 +71,9 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     workspaces?: ReadonlySet<string>,
     refs?: ReadonlySet<string>
   ): void {
+    const previousStore = this.titleNameStore
     const nameStore = getStructuredAgentSessionHost()?.deps?.store ?? null
-    const sourceChanged = nameStore !== this.titleNameStore
+    const sourceChanged = nameStore !== previousStore
     this.titleNameStore = nameStore
     const worktrees = ORCA_LAYOUT_OWNER_IS_MAIN ? this.resolvedWorktrees.peek()?.worktrees : null
     const routesDirty =
@@ -86,6 +87,14 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
         const changed = changes.get(workspaceId) ?? new Map<string, string | null>()
         for (const tab of snapshot.tabs) {
           if (tab.type === 'agent-session') {
+            // Initial store attachment adds no title facts for chats absent from the store.
+            if (
+              ORCA_LAYOUT_OWNER_IS_MAIN &&
+              previousStore === null &&
+              !nameStore?.getConversation(tab.sessionId)
+            ) {
+              continue
+            }
             changed.set(tab.sessionId, aliases?.get(tab.sessionId) ?? null)
           }
         }
