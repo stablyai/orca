@@ -1,20 +1,27 @@
-import { expect, it } from 'vitest'
+import { afterAll, expect, it } from 'vitest'
 import { i18n, translate } from '@/i18n/i18n'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 
+const USUAL = 'usual the previous account b@example.com'
+
+afterAll(async () => {
+  await i18n.changeLanguage('en')
+  i18n.removeResourceBundle('xx', 'translation')
+})
+
 it.each([
-  ['next {{to}}', 'next b@example.com'],
-  ['{{to}}'.repeat(1_000), 'b@example.com'.repeat(1_000)],
+  ['a sentence', 'next {{to}}', 'next b@example.com'],
+  ['1,000 placeholders', '{{to}}'.repeat(1_000), 'b@example.com'.repeat(1_000)],
   // i18next would leave the last placeholder raw.
-  ['{{to}}'.repeat(1_001), 'usual the previous account b@example.com'],
-  ['next {{{to}}}', 'usual the previous account b@example.com'],
-  ['next {{to}} {{defaultValue}}', 'usual the previous account b@example.com'],
-  ['next {{to}} $t(x)', 'usual the previous account b@example.com'],
-  ['next', 'usual the previous account b@example.com'],
-  [undefined, 'usual the previous account b@example.com']
+  ['1,001 placeholders', '{{to}}'.repeat(1_001), USUAL],
+  ['overlapping braces', 'next {{{to}}}', USUAL],
+  ['another placeholder', 'next {{to}} {{defaultValue}}', USUAL],
+  ['a nested key', 'next {{to}} $t(x)', USUAL],
+  ['no placeholder', 'next', USUAL],
+  ['no sentence', undefined, USUAL]
 ])(
-  'uses a language’s unnamed-account sentence only if it fills in whole: %.30s',
-  async (value, text) => {
+  'uses a language’s unnamed-account sentence only if it fills in whole: %s',
+  async (_, value, text) => {
     const notices = {
       accountSwitch: 'usual {{from}} {{to}}',
       accountSwitchFromUnknown: value
