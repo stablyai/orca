@@ -132,7 +132,13 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   ) {
     throw new Error('Backend contract is unsupported.')
   }
-  reportStartupProgress('bootstrap')
+  const isRuntimeRole = config.services.includes('runtime')
+  const reportIfRuntime = (stage: string): void => {
+    if (isRuntimeRole) {
+      reportStartupProgress(stage)
+    }
+  }
+  reportIfRuntime('bootstrap')
   await watchDesktopOwner(config.desktopOwner, () => {
     console.error(`[backend ${incarnation}] Desktop process is gone; stopping.`)
     void stop()
@@ -163,7 +169,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
       void stop()
     }
   )
-  reportStartupProgress('service-lock')
+  reportIfRuntime('service-lock')
   const lock = await acquireServiceLock(config.paths.userData)
   // Release only after services and their worker writers have retired.
   lifetime.add(({ failed }) => {
@@ -173,9 +179,11 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   })
   abort.signal.throwIfAborted()
   lifetime.add(() => host.runQuitHandlers())
-  reportStartupProgress('activate')
+  reportIfRuntime('activate')
   await activateBackendServices({
     supervised: true,
+    // Runtime role is supervised via in-flight stall probes + SIGKILL escalation with zero idle timers.
+    watchdog: !isRuntimeRole,
     registerCleanup: (cleanup) => lifetime.add(cleanup),
     activate: async (registerCleanup) => {
       const { createUsageService } = await import('./usage-service')

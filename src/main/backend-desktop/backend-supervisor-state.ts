@@ -1,4 +1,5 @@
 import { app, type BrowserWindow, type WebContents } from 'electron'
+import type { BackendChannelLimits } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
   type BackendConnectionState,
@@ -30,8 +31,7 @@ export class BackendConnectionStateTracker {
   private readonly listeners = new Set<(state: BackendConnectionState) => void>()
   private readonly windowCleanups = new Set<() => void>()
 
-  private readonly onBrowserWindowCreated = (_event: unknown, window: BrowserWindow): void => {
-    const contents = window?.webContents
+  private readonly attachWindow = (contents: WebContents | undefined): void => {
     if (!contents || contents.isDestroyed()) {
       return
     }
@@ -39,7 +39,8 @@ export class BackendConnectionStateTracker {
       if (
         !this.isDesiredRunning() ||
         contents.isDestroyed() ||
-        backendDocumentRole(contents) === null
+        backendDocumentRole(contents) === null ||
+        (!this.state.connected && !this.state.unavailable)
       ) {
         return
       }
@@ -62,10 +63,15 @@ export class BackendConnectionStateTracker {
     contents.once('destroyed', cleanup)
   }
 
+  private readonly onBrowserWindowCreated = (_event: unknown, window: BrowserWindow): void => {
+    this.attachWindow(window?.webContents)
+  }
+
   constructor(
     private readonly role: BackendSupervisorRole,
     private readonly isDesiredRunning: () => boolean,
-    private readonly broadcastToDocuments: (connected: boolean, unavailable: boolean) => void
+    private readonly broadcastToDocuments: (connected: boolean, unavailable: boolean) => void,
+    listExistingWindows?: TrustedWindowProvider
   ) {
     this.state = {
       connected: false,
@@ -75,6 +81,11 @@ export class BackendConnectionStateTracker {
     }
     if (role === 'runtime') {
       app.on('browser-window-created', this.onBrowserWindowCreated)
+      for (const contents of listExistingWindows?.() ?? []) {
+        if (typeof contents.on === 'function' && typeof contents.once === 'function') {
+          this.attachWindow(contents)
+        }
+      }
     }
   }
 
@@ -196,3 +207,18 @@ export function computeDisconnectedConnectionState(args: {
 }
 
 export type TrustedWindowProvider = () => WebContents[]
+
+export type BackendSupervisorOptions = {
+  role?: BackendSupervisorRole
+  rpcLimits?: BackendChannelLimits
+  stallTimeoutMs?: number
+  probeTimeoutMs?: number
+  startupProgressTimeoutMs?: number
+  killExitGraceMs?: number
+  killConfirmMs?: number
+  restartBaseDelayMs?: number
+  maxRestartsInWindow?: number
+  listTrustedWindows?: TrustedWindowProvider
+  isProcessAlive?: (pid: number) => boolean
+  forceKillPid?: (pid: number) => void
+}

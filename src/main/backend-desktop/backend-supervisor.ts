@@ -1,5 +1,5 @@
 import { app, ipcMain, type UtilityProcess, type WebContents } from 'electron'
-import type { BackendChannelLimits, BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   type AutomationUsageClient,
@@ -22,29 +22,18 @@ import {
   backendDisconnectedMessage,
   backendStartFailedMessage,
   computeDisconnectedConnectionState,
-  type TrustedWindowProvider
+  type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
+export type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { capturedBootstrap } from './backend-bootstrap'
 
 /** In-flight RPC stall timeout; no timer runs while the backend is idle. */
 export const BACKEND_RPC_STALL_TIMEOUT_MS = 30_000
 const DEFAULT_RESTART_BASE_DELAY_MS = 250
 const DEFAULT_MAX_RESTARTS_IN_WINDOW = 3
-
-export type BackendSupervisorOptions = {
-  role?: BackendSupervisorRole
-  rpcLimits?: BackendChannelLimits
-  stallTimeoutMs?: number
-  probeTimeoutMs?: number
-  startupProgressTimeoutMs?: number
-  killExitGraceMs?: number
-  restartBaseDelayMs?: number
-  maxRestartsInWindow?: number
-  listTrustedWindows?: TrustedWindowProvider
-}
 
 export class BackendSupervisor {
   readonly role: BackendSupervisorRole
@@ -83,6 +72,10 @@ export class BackendSupervisor {
     this.maxRestartsInWindow = options?.maxRestartsInWindow ?? DEFAULT_MAX_RESTARTS_IN_WINDOW
     this.startupTimeoutMs = options?.startupProgressTimeoutMs ?? ORCAD_SHUTDOWN_DEADLINE_MS * 2
     this.killExitGraceMs = options?.killExitGraceMs ?? ORCAD_SHUTDOWN_DEADLINE_MS
+    const trustedWindows =
+      this.role === 'runtime'
+        ? (options?.listTrustedWindows ?? listTrustedBackendWindows)
+        : undefined
     this.documents = new BackendDocumentPortBroker({
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
@@ -96,15 +89,13 @@ export class BackendSupervisor {
       }),
       getCurrentChild: () => this.child,
       getIncarnation: () => this.incarnation,
-      listBroadcastTargets:
-        this.role === 'runtime'
-          ? (options?.listTrustedWindows ?? listTrustedBackendWindows)
-          : undefined
+      listBroadcastTargets: trustedWindows
     })
     this.connectionTracker = new BackendConnectionStateTracker(
       this.role,
       () => this.desiredRunning,
-      (connected, unavailable) => this.documents.notifyConnectionChanged(connected, unavailable)
+      (connected, unavailable) => this.documents.notifyConnectionChanged(connected, unavailable),
+      trustedWindows
     )
     app.on('render-process-gone', this.retireRenderer)
     ipcMain.handle(BACKEND_PORT_REQUEST, (event, token: unknown, purpose: unknown = 'demand') =>
@@ -261,6 +252,9 @@ export class BackendSupervisor {
       probeTimeoutMs: this.options?.probeTimeoutMs,
       startupTimeoutMs: this.startupTimeoutMs,
       killExitGraceMs: this.killExitGraceMs,
+      killConfirmMs: this.options?.killConfirmMs,
+      isProcessAlive: this.options?.isProcessAlive,
+      forceKillPid: this.options?.forceKillPid,
       isCurrentChild: (candidate) => this.child === candidate,
       isDesiredRunning: () => this.desiredRunning,
       isIdleRetired: (candidate) => this.idleRetired.has(candidate),

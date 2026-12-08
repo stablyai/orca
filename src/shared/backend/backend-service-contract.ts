@@ -105,7 +105,8 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
         .object({
           pid: z.number().int().positive(),
           startTicks: z.string().regex(/^\d{1,20}$/),
-          pidNamespace: z.string().min(1).max(64)
+          pidNamespace: z.string().min(1).max(64),
+          socketPath: z.string().min(1).max(256).optional()
         })
         .optional()
     })

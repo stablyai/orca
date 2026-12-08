@@ -1,5 +1,9 @@
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
-import { readDesktopOwnerIdentity } from '../backend/backend-desktop-owner-watch'
+import {
+  createDesktopOwnerWatchServer,
+  readDesktopOwnerIdentity,
+  type DesktopOwnerWatchHandle
+} from '../backend/backend-desktop-owner-watch'
 import {
   backendBootstrapRequirements,
   type BackendBootstrap,
@@ -32,12 +36,28 @@ export function sendBackendBootstrap(
   port: MessagePortMain,
   isCurrent: () => boolean,
   role?: BackendSupervisorRole
-): void {
-  void readDesktopOwnerIdentity().then((desktopOwner) => {
-    if (!isCurrent()) {
+): () => void {
+  let ownerWatch: DesktopOwnerWatchHandle | undefined
+  let closed = false
+  const closeWatch = (): void => {
+    closed = true
+    ownerWatch?.close()
+    ownerWatch = undefined
+  }
+  void Promise.all([
+    readDesktopOwnerIdentity(),
+    role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
+  ]).then(([desktopOwner, watchHandle]) => {
+    if (closed || !isCurrent()) {
+      watchHandle?.close()
       port.close()
       return
     }
+    ownerWatch = watchHandle
+    const ownerWithSocket =
+      desktopOwner && watchHandle
+        ? { ...desktopOwner, socketPath: watchHandle.socketPath }
+        : desktopOwner
     const requirements = role ? backendBootstrapRequirements(role) : undefined
     child.postMessage(
       {
@@ -45,10 +65,11 @@ export function sendBackendBootstrap(
         config: capturedBootstrap && {
           ...capturedBootstrap,
           ...requirements,
-          desktopOwner
+          desktopOwner: ownerWithSocket
         }
       },
       [port]
     )
   })
+  return closeWatch
 }

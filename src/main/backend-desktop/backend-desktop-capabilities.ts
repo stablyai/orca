@@ -161,12 +161,35 @@ export async function stopBackendUtilityChild(args: {
   const child = args.child
   const deadline = setTimeout(() => {
     if (args.isCurrentChild(child)) {
-      child.kill()
+      try {
+        child.kill()
+      } catch {}
+      if (child.pid !== undefined) {
+        forceKillBackendPid(child.pid)
+      }
     }
   }, args.deadlineMs)
   args.control?.close()
   await args.exited
   clearTimeout(deadline)
+}
+
+export function isBackendProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
+export function forceKillBackendPid(pid: number): void {
+  if (process.platform === 'win32') {
+    return
+  }
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch {}
 }
 
 export function terminateBackendChild(

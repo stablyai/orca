@@ -422,16 +422,24 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopPromise
   })
 
-  it('cleans up and restarts via fallback timer when a killed startup child misses its exit event', async () => {
+  it('escalates SIGKILL and only restarts after confirming death when a killed startup child misses exit', async () => {
+    let alive = true
+    const forceKilled: number[] = []
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
       startupProgressTimeoutMs: 2_000,
       killExitGraceMs: 1_000,
-      restartBaseDelayMs: 250
+      killConfirmMs: 100,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => alive,
+      forceKillPid: (pid) => {
+        forceKilled.push(pid)
+        alive = false
+      }
     })
 
     const wedgedChild = state.children[0]
-    // Simulate a process that ignores kill and never emits 'exit'.
+    // Simulate a process that ignores SIGTERM and never emits 'exit'.
     wedgedChild.kill = vi.fn(() => true)
 
     // No startup progress arrives within 2_000 ms -> kills child and arms exit fallback.
@@ -439,8 +447,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     expect(wedgedChild.kill).toHaveBeenCalledTimes(1)
     expect(state.children).toHaveLength(1)
 
-    // Exit never fires; after killExitGraceMs (1_000 ms), fallback cleans up and schedules restart (500 ms).
+    // Exit never fires; after killExitGraceMs (1_000 ms), fallback escalates SIGKILL, confirms death,
+    // cleans up, and schedules restart (500 ms).
     await vi.advanceTimersByTimeAsync(1_000)
+    expect(forceKilled).toEqual([wedgedChild.pid])
     expect(supervisor.getConnectionState().phase).toBe('reconnecting')
     await vi.advanceTimersByTimeAsync(500)
     expect(state.children).toHaveLength(2)
@@ -459,6 +469,62 @@ describe('BackendSupervisor runtime role state machine', () => {
       phase: 'ready',
       incarnation: 'inc-after-missed-exit'
     })
+
+    const stopPromise = supervisor.stop()
+    await vi.advanceTimersByTimeAsync(20_000)
+    await stopPromise
+  })
+
+  it('retains ownership and does not spawn a duplicate child if a wedged process stays alive after SIGKILL', async () => {
+    const forceKilled: number[] = []
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 2_000,
+      killExitGraceMs: 1_000,
+      killConfirmMs: 100,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => true,
+      forceKillPid: (pid) => {
+        forceKilled.push(pid)
+      }
+    })
+
+    const stuckChild = state.children[0]
+    stuckChild.kill = vi.fn(() => true)
+
+    await vi.advanceTimersByTimeAsync(2_000 + 1_000 + 3_000)
+    expect(forceKilled).toEqual([stuckChild.pid])
+    // Must not spawn a second child while the first PID is still alive.
+    expect(state.children).toHaveLength(1)
+
+    // Once the kernel finally reaps the stuck process and emits exit, recovery proceeds.
+    stuckChild.emit('exit', 9)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
+
+    const stopPromise = supervisor.stop()
+    await vi.advanceTimersByTimeAsync(20_000)
+    await stopPromise
+  })
+
+  it('recovers via fallback when child emits error without exit', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 10_000,
+      killExitGraceMs: 500,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => false
+    })
+
+    const brokenChild = state.children[0]
+    brokenChild.kill = vi.fn(() => true)
+    brokenChild.emit('error', new Error('spawn failed'))
+
+    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(supervisor.getConnectionState().phase).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
 
     const stopPromise = supervisor.stop()
     await vi.advanceTimersByTimeAsync(20_000)
