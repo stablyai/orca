@@ -44,6 +44,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['account add', 'account list', 'account select', 'account rm'],
     load: async () => (await import('../accounts/account.js')).ACCOUNT_HANDLERS
   },
+  {
+    name: 'colab',
+    keys: ['colab run', 'colab recover', 'colab stop'],
+    load: async () => (await import('../colab/commands.js')).COLAB_HANDLERS
+  },
   AUTH_HANDLER_GROUP,
   {
     name: 'artifacts',
