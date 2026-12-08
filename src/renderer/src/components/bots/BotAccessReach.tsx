@@ -163,7 +163,8 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   linear: SquarePen,
   slack: MessageSquare,
   github: GitPullRequest,
-  discord: MessageSquare
+  discord: MessageSquare,
+  lark: MessageSquare
 }
 
 function reachWords(

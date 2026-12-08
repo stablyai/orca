@@ -29880,7 +29880,8 @@
       "add": "Add",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
-      "addAnotherServer": "Add another server"
+      "addAnotherServer": "Add another server",
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30269,6 +30270,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -31853,7 +31855,8 @@
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
-        "discord": "Channels, threads, and direct messages"
+        "discord": "Channels, threads, and direct messages",
+        "lark": "Groups, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -32986,7 +32989,8 @@
       },
       "service": {
         "feishu": "Feishu",
-        "lark": "Lark"
+        "lark": "Lark",
+        "combined": "Feishu / Lark"
       },
       "manual": {
         "step1Open": "Open",
@@ -33013,6 +33017,30 @@
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
         "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+      },
+      "whoCanAsk": {
+        "searchIn": "Search people in {{org}}",
+        "peopleIn": "People in {{org}}",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
+        "outsiders": "Everyone else in {{org}} gets a reply to ask you.",
+        "notYet": "Reconnect {{service}} to add people from {{org}}."
+      },
+      "connection": {
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{name}} from {{place}}?",
+        "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
+        "removeConfirm": "Remove",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "pendingAdmin": "Pending admin approval",
+        "pendingAdminDetail": "An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.",
+        "appSettings": "{{service}} app settings",
+        "exportDiagnostics": "Export diagnostics",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{name}}",
+        "disconnected": "Disconnected",
+        "pairingNeeded": "Pairing needed"
       }
     }
   },

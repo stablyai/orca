@@ -24,6 +24,11 @@ export function connectorDescription(id: BotConnectorId): string {
         'bots.connectors.discord',
         'Chat with the bot from Discord channels, threads, and direct messages.'
       )
+    case 'lark':
+      return translate(
+        'bots.connectors.lark',
+        'Chat with the bot from Feishu or Lark groups and direct messages.'
+      )
     case 'google':
       return translate(
         'bots.connectors.google',

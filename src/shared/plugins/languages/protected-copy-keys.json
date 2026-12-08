@@ -750,6 +750,7 @@
     "bots.access.confirmWarning",
     "bots.access.place",
     "bots.access.reachDiscord",
+    "bots.access.reachLark",
     "bots.access.reachSlack",
     "bots.access.reject",
     "bots.access.titleMany",

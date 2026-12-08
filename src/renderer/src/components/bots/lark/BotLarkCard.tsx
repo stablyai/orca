@@ -1,0 +1,255 @@
+import React, { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { LarkIcon } from '@/components/icons/LarkIcon'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { updateBot } from '@/lib/bot-catalog'
+import { botLarkCalls } from '@/lib/bot-connector-host-calls'
+import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
+import {
+  botLarkApps,
+  botMemberSource,
+  larkMembersOf,
+  type Bot,
+  type BotLarkApp
+} from '../../../../../shared/bot-types'
+import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { AttentionDot } from '../AttentionDot'
+import { BotConnectorSection } from '../bot-connector-people'
+import type { BotConnectorTitle } from '../bot-connector-titles'
+import { BotConnectorRow } from '../BotConnectorRow'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { botErrorMessage } from '../bot-presentation'
+import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
+import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { useBotComputerLabel } from '../use-bot-host-label'
+import { larkCardFace } from './bot-lark-card-face'
+import { larkAppSettingsUrl } from './lark-setup-step'
+
+const LARK = { id: 'lark', Icon: LarkIcon } as const
+
+export function BotLarkCard({
+  bot,
+  app,
+  title,
+  defaultOpen
+}: {
+  bot: Bot
+  app: BotLarkApp
+  title?: BotConnectorTitle
+  defaultOpen?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  const view = useBotLark(bot.hostId)
+  const face = larkCardFace(app, view)
+  const [checkingApproval, setCheckingApproval] = useState(false)
+  const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
+  const hostLabel =
+    useBotComputerLabel(bot.hostId) ?? t('bots.lark.setup.thisComputer', 'this computer')
+  const service =
+    app.region === 'feishu'
+      ? t('bots.lark.service.feishu', 'Feishu')
+      : t('bots.lark.service.lark', 'Lark')
+  const place = face.live?.tenantName ?? app.tenantName ?? app.botName ?? app.appId
+
+  const people = useMemo((): BotWhoCanAskService => {
+    const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
+    const ownerName = face.live?.ownerName ?? app.ownerName ?? null
+    return {
+      listed: (members) => larkMembersOf(members, app.appId),
+      stamp: { source: 'lark', workspaceId: app.appId },
+      max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
+      search: async (query) => {
+        const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
+        if (!res.ok) {
+          return res
+        }
+        return {
+          ok: true,
+          value: {
+            members: res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId })),
+            complete: true
+          }
+        }
+      },
+      errorMessage: (code) => code,
+      searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
+        org: place
+      }),
+      peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
+      addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
+      noMatch: (query) => ({
+        title: t('bots.lark.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
+        detail: t(
+          'bots.lark.whoCanAsk.noMatchDetail',
+          'People {{name}} has seen in {{org}} appear here.',
+          { name: bot.name, org: place }
+        )
+      }),
+      ownerId,
+      ownerName,
+      kind: 'lark',
+      connector: service,
+      workspace: place,
+      outsiders: t(
+        'bots.lark.whoCanAsk.outsiders',
+        'Everyone else in {{org}} gets a reply to ask you.',
+        { org: place }
+      ),
+      notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
+        service,
+        org: place
+      }),
+      accessRequests: null
+    }
+  }, [
+    app.appId,
+    app.ownerName,
+    app.ownerOpenId,
+    bot.hostId,
+    bot.name,
+    face.live,
+    place,
+    service,
+    t
+  ])
+
+  const checkApproval = async (): Promise<void> => {
+    setCheckingApproval(true)
+    const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
+    setCheckingApproval(false)
+    if (!res.ok) {
+      toast.error(botErrorMessage(res.error))
+      return
+    }
+    void refreshBotLark(bot.hostId)
+  }
+
+  const exportDiagnostics = async (): Promise<void> => {
+    const res = await botLarkCalls(bot.hostId).exportDiagnostics({ appId: app.appId })
+    if (!res.ok) {
+      toast.error(botErrorMessage(res.error))
+      return
+    }
+    await navigator.clipboard.writeText(res.value.json).catch(() => undefined)
+    toast.success(t('bots.lark.connection.diagnosticsCopied', 'Diagnostics copied to clipboard'))
+  }
+
+  const remove = async (): Promise<void> => {
+    const ok = await confirm({
+      title: t('bots.lark.connection.removeTitle', 'Remove {{name}} from {{place}}?', {
+        name: bot.name,
+        place
+      }),
+      description: t(
+        'bots.lark.connection.removeNote',
+        'Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.',
+        { service, host: hostLabel }
+      ),
+      confirmLabel: t('bots.lark.connection.removeConfirm', 'Remove'),
+      confirmVariant: 'destructive'
+    })
+    if (!ok) {
+      return
+    }
+    try {
+      await botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: app.appId })
+      await updateBot(bot, {
+        larkApps: botLarkApps(bot).filter((entry) => entry.appId !== app.appId),
+        members: bot.members.filter(
+          (m) => botMemberSource(m) !== 'lark' || m.workspaceId !== app.appId
+        )
+      })
+      void refreshBotLark(bot.hostId)
+    } catch (error: unknown) {
+      toast.error(botErrorMessage(error))
+    }
+  }
+
+  const howToAsk = t(
+    'bots.lark.connection.howToAsk',
+    'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
+    { name: bot.name, ...HOW_TO_ASK_ESCAPED }
+  )
+
+  return (
+    <BotConnectorRow
+      connector={LARK}
+      name={title ?? service}
+      description={face.description}
+      status={face.status}
+      checking={view.status === 'loading'}
+      bot={bot}
+      howToAsk={howToAsk}
+      people={people}
+      defaultOpen={defaultOpen}
+      lead={
+        face.kind === 'pending-admin' ? (
+          <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-border bg-card p-3">
+            <span className="mt-1.5">
+              <AttentionDot />
+            </span>
+            <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="font-medium text-foreground">
+                {t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
+              </p>
+              <p>
+                <BotHowToAsk
+                  text={t(
+                    'bots.lark.connection.pendingAdminDetail',
+                    'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
+                    { org: place, name: bot.name, ...HOW_TO_ASK_ESCAPED }
+                  )}
+                />
+              </p>
+            </div>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={checkingApproval}
+              onClick={() => void checkApproval()}
+            >
+              {t('bots.lark.setup.checkAgain', 'Check again')}
+            </Button>
+          </div>
+        ) : null
+      }
+      link={{
+        label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
+        onClick: () => void window.api.shell.openUrl(larkAppSettingsUrl(app.region, app.appId))
+      }}
+      update={{
+        label: t('bots.lark.connection.exportDiagnostics', 'Export diagnostics'),
+        onClick: () => void exportDiagnostics()
+      }}
+      remove={{
+        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
+        onSelect: () => void remove()
+      }}
+      body={
+        <>
+          <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
+            <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
+              <p>
+                <BotHowToAsk text={howToAsk} />
+              </p>
+              <p>
+                {isLocal
+                  ? t('bots.lark.connection.listensLocal', 'Listens while {{host}} is awake.', {
+                      host: hostLabel
+                    })
+                  : t('bots.lark.connection.listensServer', 'Listens while {{host}} is running.', {
+                      host: hostLabel
+                    })}
+              </p>
+            </div>
+          </BotConnectorSection>
+          <BotWhoCanAskInsetList bot={bot} service={people} />
+        </>
+      }
+    />
+  )
+}
