@@ -26,7 +26,9 @@ const rows = [
   ['s06', 'codex'],
   ['s07', 'antigravity'],
   ['s08', 'claude'],
-  ['s00', 'claude']
+  ['s00', 'claude'],
+  // A newer Antigravity chat moves every Antigravity journal row ahead on ties.
+  ['s09', 'antigravity', 1000]
 ]
 
 function seedDatabase() {
@@ -37,17 +39,18 @@ function seedDatabase() {
     CREATE TABLE journal_items(session_id TEXT, epoch TEXT, hidden INTEGER, root INTEGER, kind TEXT,
       message_role TEXT, sequence INTEGER, sequence_index INTEGER, ordinal INTEGER, payload_json TEXT, context_clear INTEGER NOT NULL DEFAULT 0);
   `)
-  const message = JSON.stringify({
-    itemId: 'journal-message',
-    revision: 1,
-    observedAt: stamp,
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'tied journal row' }] }
-  })
-  for (const [id, provider] of rows) {
+  for (const [id, provider, later = 0] of rows) {
+    const at = stamp + later
+    const message = JSON.stringify({
+      itemId: 'journal-message',
+      revision: 1,
+      observedAt: at,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'tied journal row' }] }
+    })
     const record = {
       provider,
       createdAt: stamp,
-      updatedAt: stamp,
+      updatedAt: at,
       location: { executionHostId: 'local', workspaceId: `repo::${fixture}` }
     }
     db.prepare('INSERT INTO agent_session_records VALUES (?,?,?)').run(
@@ -55,7 +58,7 @@ function seedDatabase() {
       JSON.stringify(record),
       null
     )
-    db.prepare("INSERT INTO journal_chat_state VALUES (?, 'fixture', 1, ?)").run(id, stamp)
+    db.prepare("INSERT INTO journal_chat_state VALUES (?, 'fixture', 1, ?)").run(id, at)
     db.prepare(
       "INSERT INTO journal_items VALUES (?, 'fixture', 0, 1, 'message', 'user', 1, 0, 0, ?, 0)"
     ).run(id, id === 's00' ? 'not json' : message)

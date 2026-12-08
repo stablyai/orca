@@ -266,6 +266,34 @@ pub fn candidate_sort_key(
     )
 }
 
+pub type CandidateOrder = (
+    (Reverse<SystemTime>, usize, Reverse<bool>),
+    Reverse<SystemTime>,
+);
+
+/// `candidate_sort_key` plus Node's journal quirk: Antigravity journal rows share the database
+/// directory, so all of them take the newest one's time.
+pub fn candidate_order<'a>(
+    files: impl Iterator<Item = &'a Transcript> + Clone,
+) -> Box<dyn Fn(&Transcript) -> CandidateOrder> {
+    let aliased = |file: &Transcript| {
+        file.agent == "antigravity"
+            && crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some()
+    };
+    let times = antigravity_candidate_times(files.clone());
+    let journal_time = files
+        .filter(|file| aliased(file))
+        .map(|file| file.modified)
+        .max();
+    Box::new(move |file| {
+        let mut key = candidate_sort_key(file, &times);
+        if let Some(time) = journal_time.filter(|_| aliased(file)) {
+            key.0 = Reverse(time);
+        }
+        (key, Reverse(file.modified))
+    })
+}
+
 #[derive(Default)]
 struct ScanRows {
     rows: Vec<Option<Value>>,
@@ -1043,9 +1071,9 @@ impl ClaudeScanner {
                 global.extend(journal);
             }
         }
-        let antigravity_times = antigravity_candidate_times(global.iter());
-        let candidate_time = |file: &Transcript| candidate_sort_key(file, &antigravity_times).0 .0;
-        global.sort_by_cached_key(|file| candidate_sort_key(file, &antigravity_times));
+        let sort_key = candidate_order(global.iter());
+        let candidate_time = |file: &Transcript| sort_key(file).0 .0 .0;
+        global.sort_by_cached_key(&sort_key);
         global.truncate(cap.saturating_mul(2));
         let mut owned = HashSet::new();
         owned.extend(
