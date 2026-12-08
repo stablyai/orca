@@ -150,6 +150,7 @@ export function toastClaudeSwitchFailure(error: unknown, signIn: () => void): vo
       description: getClaudeAccountErrorDescription(error),
       ...(isClaudeAccountNeedsSignIn(error)
         ? {
+            duration: 10_000,
             classNames: INLINE_ACTION_CLASS_NAMES,
             action: {
               label: translate('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in'),
