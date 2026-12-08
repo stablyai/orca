@@ -18,6 +18,7 @@ import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitc
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { NativeChatOrcaStopContext } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
@@ -31,6 +32,10 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDock'
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import { useStructuredUsageLimitDockBinding } from './native-chat-usage-limit-dock-focus'
+import {
+  isAutomaticAccountSwitchProvider,
+  useLocalSwitchableAccountEvidence
+} from './native-chat-usage-limit-auto-continue-setting'
 import {
   UsageLimitActionsContext,
   useNativeChatUsageLimitActions,
@@ -81,6 +86,16 @@ export function NativeChatUsageLimitActionsProvider({
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
   const hasUsageLimitStop = active || view.usageLimitCut != null
+  const switchProvider = isAutomaticAccountSwitchProvider(pane.agent) ? pane.agent : null
+  const canAutoSwitch = useLocalSwitchableAccountEvidence({
+    enabled:
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      pane.target.kind === 'local' &&
+      !view.wslDistro &&
+      !isWslUncPath(directory?.worktreePath ?? ''),
+    provider: switchProvider
+  })
   const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
     hostId,
@@ -268,6 +283,7 @@ export function NativeChatUsageLimitActionsProvider({
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
+      canAutoSwitch,
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -278,7 +294,16 @@ export function NativeChatUsageLimitActionsProvider({
           }
         : {})
     }),
-    [account, canHandOff, disabled, handOffPreparing, loading, openHandOff, pane.agent]
+    [
+      account,
+      canAutoSwitch,
+      canHandOff,
+      disabled,
+      handOffPreparing,
+      loading,
+      openHandOff,
+      pane.agent
+    ]
   )
   const stopView = useMemo(
     () => ({

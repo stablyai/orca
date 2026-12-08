@@ -24930,6 +24930,7 @@
         "kimiConfigInvalid": "Kimi 的設定無效。請在重試前檢查執行主機上的模型和提供者設定。",
         "kimiContinueSessionConflict": "Kimi 收到衝突的選項：--continue, --session。請在重試前修正產生文字的動作範本或 CLI 引數。",
         "commandTemplateEmptyDictationCleanup": "聽寫整理的命令範本為空。",
+        "claudeCliCannotRunToolFree": "Claude Code 需要更新。",
         "dictationCleanupAgentUnsupported": "請在「設定 -> 語音 -> 整理」中為 AI 整理選擇支援的代理程式。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
         "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。"
       },
@@ -28990,6 +28991,7 @@
           "reply": "馬上處理。"
         },
         "connectAnother": "連線其他 Slack 工作區",
+        "continue": "繼續設定",
         "connect": "連線 Slack",
         "openInSlack": "在 Slack 中傳送訊息給它",
         "cancel": "取消"

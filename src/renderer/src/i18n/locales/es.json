@@ -26330,6 +26330,7 @@
         "kimiConfigInvalid": "La configuración de Kimi no es válida. Revisa la configuración del modelo y del proveedor en el host de ejecución antes de volver a intentarlo.",
         "kimiContinueSessionConflict": "Kimi recibió opciones incompatibles: --continue, --session. Corrige la acción de generación de texto o los argumentos de la CLI antes de volver a intentarlo.",
         "commandTemplateEmptyDictationCleanup": "La plantilla de comando para la corrección del dictado está vacía.",
+        "claudeCliCannotRunToolFree": "Claude Code necesita una actualización.",
         "dictationCleanupAgentUnsupported": "Elige un agente compatible para la corrección con IA en Ajustes -> Voz -> Corrección. Agentes compatibles: {{agents}}, o Comando personalizado.",
         "agentCannotGenerateDictationCleanup": "El agente «{{agent}}» no admite la corrección del dictado. Agentes compatibles: {{agents}}, o Comando personalizado."
       },
@@ -30089,6 +30090,7 @@
           "reply": "Ya me encargo."
         },
         "connectAnother": "Conectar otro espacio de trabajo de Slack",
+        "continue": "Continuar la configuración",
         "connect": "Conectar Slack",
         "openInSlack": "Escríbele en Slack",
         "cancel": "Cancelar"

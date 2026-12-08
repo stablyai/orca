@@ -101,6 +101,15 @@ export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
   return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
 }
 
+/** An item with a live worker or an active linked wait that will wake the bot for it. */
+export function botItemHasLiveWake(item: Pick<BotItem, 'links'>): boolean {
+  return item.links.some(
+    (link) =>
+      (link.kind === 'dispatch' && isLiveBotItemWorker(link.state)) ||
+      (link.kind === 'automation' && link.active)
+  )
+}
+
 export type BotItemPullRequest =
   | {
       shown: true
@@ -345,7 +354,7 @@ export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 /** Planned items wait this many times longer before they are stale. */
 export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
-const DAY_MS = 24 * 60 * 60_000
+export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000
 
 /** Snoozed is derived, never a status: an open item whose wake time hasn't come. */
 export function isBotItemSnoozed(
@@ -367,7 +376,7 @@ export function botItemActivityAt(
 }
 
 /**
- * Stale is derived, never a status: In progress or Waiting with no live linked worker,
+ * Stale is derived, never a status: In progress or Waiting with no live wake (worker or active wait),
  * untouched for the bot's stale days; Planned for three times that. `null` days: never. A snoozed item is not stale.
  */
 export function isBotItemStale(
@@ -379,18 +388,19 @@ export function isBotItemStale(
     return false
   }
   const idle = now - botItemActivityAt(item, now)
-  switch (item.status) {
-    case 'working':
-    case 'waiting':
-      return (
-        idle >= staleDays * DAY_MS &&
-        !item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
-      )
-    case 'planned':
-      return idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * DAY_MS
-    case 'needs_you':
-    case 'done':
-    case 'canceled':
-      return false
-  }
+  return item.status === 'working' || item.status === 'waiting'
+    ? idle >= staleDays * BOT_ITEM_DAY_MS && !botItemHasLiveWake(item)
+    : item.status === 'planned' &&
+        idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+}
+
+/** Whole days since last activity (at least 1) when stale, else null. */
+export function botItemStaleAgeDays(
+  item: Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>,
+  staleDays: number | null,
+  now: number
+): number | null {
+  return isBotItemStale(item, staleDays, now)
+    ? Math.max(1, Math.floor((now - botItemActivityAt(item, now)) / BOT_ITEM_DAY_MS))
+    : null
 }
