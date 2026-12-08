@@ -55,6 +55,8 @@ type Case = {
   /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
   input?: Input
+  /** Typed Agent Permissions settings, over the legacy global mode. */
+  agentPermissions?: Record<string, unknown>
 }
 
 const OWNER_RECORD: BotRequestAsker[] = [{ kind: 'owner' }]
@@ -404,12 +406,49 @@ it.each<Case>([
     caller: 'missing-record'
   },
   {
-    name: 'a coordinator chat whose agent has no permission modes',
+    name: "a coordinator chat whose agent has no permission modes in the owner's turn",
     coordinator: 'unsupported',
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
     input: OWNER_TYPED,
+    expected: 'full-access'
+  },
+  {
+    name: 'a coordinator chat whose agent has no permission modes outside the owner turn',
+    coordinator: 'unsupported',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['teammate-asked'] },
+    expected: 'ask'
+  },
+  {
+    name: "a coordinator chat whose agent has no permission modes in the owner's turn with a Codex Auto override",
+    coordinator: 'unsupported',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    agentPermissions: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    input: OWNER_TYPED,
+    expected: 'auto'
+  },
+  {
+    name: 'a coordinator chat whose agent has no permission modes outside the owner turn with a Codex Auto override',
+    coordinator: 'unsupported',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    agentPermissions: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['teammate-asked'] },
     expected: 'ask'
   },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },
@@ -464,7 +503,8 @@ it.each<Case>([
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
-      nativeChatProviders: { [agent]: true }
+      nativeChatProviders: { [agent]: true },
+      ...scenario.agentPermissions
     })
   } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
@@ -579,7 +619,11 @@ it.each<Case>([
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
       // The policy the Codex thread opens with: Full access only for the owner's exact turn.
       expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
-        scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
+        scenario.expected === 'full-access'
+          ? 'danger-full-access'
+          : scenario.expected === 'auto'
+            ? 'workspace-write'
+            : 'read-only'
       )
     }
     if (
