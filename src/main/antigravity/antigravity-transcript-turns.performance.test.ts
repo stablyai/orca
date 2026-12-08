@@ -18,11 +18,11 @@ vi.mock('node:fs/promises', async (original) => {
     open: vi.fn(async (...args: Parameters<typeof actual.open>) => {
       const handle = await actual.open(...args)
       const origRead = handle.read.bind(handle)
-      handle.read = (async (...r: Parameters<FileHandle['read']>) => {
+      Reflect.set(handle, 'read', async (...r: Parameters<FileHandle['read']>) => {
         const res = await origRead(...r)
         bytesReadByHandle += res.bytesRead
         return res
-      }) as FileHandle['read']
+      })
       return handle
     })
   }
@@ -115,9 +115,9 @@ it.each<[string, (p: string) => Promise<void>]>([
     'equal-size rewrite',
     async (p) => {
       await writeFile(p, prefix.replace('prompt 200', 'prompt 999'))
-      // Bump mtime explicitly so coarse-tick filesystems (NTFS / Linux HZ=250) never flake.
-      const future = new Date(Date.now() + 2000)
-      await utimes(p, future, future)
+      // Set a fixed mtime so coarse-tick filesystems (NTFS / Linux HZ=250) never flake.
+      const fixed = new Date(1_700_000_000_000)
+      await utimes(p, fixed, fixed)
     }
   ],
   [

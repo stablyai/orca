@@ -91,7 +91,7 @@ export async function openTranscriptHandle(
       )
       throw error
     }
-    const code = (error as NodeJS.ErrnoException | null)?.code
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
     if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
       return null
     }
