@@ -5,6 +5,7 @@ import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { registerSettingsLeaveGuard } from '../../../components/settings/page/settings-leave-guard'
 import {
   appendHistoryEntry,
   canGoBackWorktreeHistory,
@@ -153,5 +154,43 @@ describe('app navigation history', () => {
     // When tab-1 is also closed, no live same-workspace step remains.
     setWorkspaceTabs(store, WT, [tab3], 'tab-3')
     expect(canGoBackWorktreeHistory(store.getState())).toBe(false)
+  })
+
+  it('routes Back/Forward in Settings through the leave guard before moving worktreeNavHistoryIndex', async () => {
+    const { store } = historyStore([
+      WT,
+      { kind: 'settings', sectionId: 'general' },
+      { kind: 'settings', sectionId: 'source-control' }
+    ])
+    store.setState({ activeView: 'settings', worktreeNavHistoryIndex: 1 })
+    const activate = vi.fn(() => true)
+    const activateView = vi.fn()
+    setWorktreeNavActivator(activate)
+    setWorktreeNavViewActivator(activateView)
+
+    let allowLeave = false
+    const unregister = registerSettingsLeaveGuard(async () => allowLeave)
+    try {
+      // Vetoing Back (exiting Settings) keeps index and does not activate WT.
+      store.getState().goBackWorktree()
+      await Promise.resolve()
+      expect(store.getState().worktreeNavHistoryIndex).toBe(1)
+      expect(activate).not.toHaveBeenCalled()
+
+      // Vetoing Forward (switching Settings panes) keeps index and does not invoke viewActivator.
+      store.getState().goForwardWorktree()
+      await Promise.resolve()
+      expect(store.getState().worktreeNavHistoryIndex).toBe(1)
+      expect(activateView).not.toHaveBeenCalled()
+
+      // Approving Forward moves index and replays the target Settings pane.
+      allowLeave = true
+      store.getState().goForwardWorktree()
+      await Promise.resolve()
+      expect(store.getState().worktreeNavHistoryIndex).toBe(2)
+      expect(activateView).toHaveBeenCalledWith({ kind: 'settings', sectionId: 'source-control' })
+    } finally {
+      unregister()
+    }
   })
 })

@@ -10,6 +10,7 @@ import {
 import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
 import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 import type { WorktreeNavHistoryTaskDetailEntry } from './task-detail-history-entry'
+import { leaveSettingsThen } from '../../../components/settings/page/settings-leave-guard'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
 const MAX_HISTORY = 50
@@ -292,7 +293,8 @@ export const createWorktreeNavHistorySlice: StateCreator<
 function navigateToIndex(
   get: () => AppState,
   set: (partial: Partial<AppState>) => void,
-  direction: 'back' | 'forward'
+  direction: 'back' | 'forward',
+  leftSettings = false
 ): void {
   const state = get()
   const atBound =
@@ -307,6 +309,12 @@ function navigateToIndex(
       ? findPrevLiveWorktreeHistoryIndex(state)
       : findNextLiveWorktreeHistoryIndex(state)
   if (targetIndex === null) {
+    return
+  }
+  if (state.activeView === 'settings' && !leftSettings) {
+    // Why: confirm discarding unsaved Settings edits before moving the cursor or changing views/panes.
+    const go = (): void => navigateToIndex(get, set, direction, true)
+    void leaveSettingsThen(() => get().activeView === 'settings', go)
     return
   }
   const targetEntry = state.worktreeNavHistory[targetIndex]
