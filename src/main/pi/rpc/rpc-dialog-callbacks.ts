@@ -17,7 +17,6 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
-  'notify',
   'setStatus',
   'setWidget',
   'setTitle',
@@ -32,6 +31,7 @@ export const PI_RPC_MAX_PENDING_DIALOG_BYTES = 512 * 1024
 export class PiRpcDialogCallbacks {
   private readonly pending = new Map<string, Callback>()
   private pendingBytes = 0
+  private notifySeq = 0
   private refusedNoticeScope: string | null = null
   /** Its frames never reach presentation, the pending cap, or cancelAll at turn end. */
   readonly backgroundWork: PiRpcBackgroundWork
@@ -85,6 +85,10 @@ export class PiRpcDialogCallbacks {
       return
     }
     const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
+    if (frame.method === 'notify') {
+      this.receiveNotify(frame, id)
+      return
+    }
     if (id !== null && this.pending.has(String(id))) {
       throw new Error('Pi dialog identity or capacity violation')
     }
@@ -126,6 +130,26 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+  }
+
+  private receiveNotify(frame: JsonlRpcRecord, id: string | number | null): void {
+    const message = typeof frame.message === 'string' ? frame.message.trim() : ''
+    if (!message) {
+      return
+    }
+    const tone =
+      frame.notifyType === 'warning' || frame.notifyType === 'error' ? frame.notifyType : 'info'
+    const text =
+      Buffer.byteLength(message) > PI_RPC_MAX_DIALOG_BYTES
+        ? `${message.slice(0, 64 * 1024)}…`
+        : message
+    this.lane.apply([
+      {
+        type: 'item.close',
+        item: `notify:${id !== null ? String(id) : ++this.notifySeq}`,
+        body: { kind: 'status', tone, text }
+      }
+    ])
   }
 
   private refuseDialog(id: string | number): void {

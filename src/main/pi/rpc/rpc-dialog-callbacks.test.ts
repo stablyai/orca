@@ -152,4 +152,30 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     })
     expect(byBytes.sent).toEqual([{ type: 'extension_ui_response', id: 'b-3', cancelled: true }])
   })
+
+  it('surfaces extension_ui_request notify frames as status items without replying', () => {
+    const h = harness()
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'n-1',
+      method: 'notify',
+      message: 'MCP servers: jira (connected), slack (connected)',
+      notifyType: 'info'
+    })
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'n-2',
+      method: 'notify',
+      message: 'Failed to reconnect jira',
+      notifyType: 'error'
+    })
+
+    expect(h.sent).toEqual([])
+    expect(h.dialogs.hasPending).toBe(false)
+    expect(h.transitions).toHaveLength(2)
+    expect(JSON.stringify(h.transitions[0])).toContain('"kind":"status"')
+    expect(JSON.stringify(h.transitions[0])).toContain('"tone":"info"')
+    expect(JSON.stringify(h.transitions[0])).toContain('MCP servers: jira (connected)')
+    expect(JSON.stringify(h.transitions[1])).toContain('"tone":"error"')
+  })
 })
