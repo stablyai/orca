@@ -10,7 +10,7 @@ it('keeps test sections collapsed when a rebuild reopens them', () => {
   const toggleSection = (index: number): void => {
     sections = sections.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
   }
-  const props = { hide: true, toggleSection }
+  const props = { hide: true, toggleSection, contentKey: 'rebuild-view' }
   const { rerender } = renderHook((p) => useCollapseTestSections(p), {
     initialProps: { ...props, sections, generation: 0 }
   })
