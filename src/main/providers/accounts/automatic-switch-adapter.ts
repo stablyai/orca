@@ -29,7 +29,7 @@ export type HostAutomaticAccountSwitchRequest = {
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
   /** Saves a chat's move to its fallback model or, with `end`, takes it back. False: not saved. */
   markModelFallback?: (
-    cut: AutomaticAccountSwitchCut,
+    cut: Pick<AutomaticAccountSwitchCut, 'id' | 'record'>,
     fallback: ChatModelFallback,
     end?: true
   ) => Promise<boolean>

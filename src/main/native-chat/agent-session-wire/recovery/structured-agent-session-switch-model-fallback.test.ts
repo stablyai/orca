@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   markAgentSessionModelFallback,
   type AgentSessionModelFallbackCommand
@@ -21,11 +20,11 @@ it('takes a saved fallback back once the store accepts writes again', async () =
     }
   }
   const mark = switchModelFallbackMarker(
-    store as never,
+    store,
     () => 7,
     () => {}
   )
-  const cut = { id: 'chat', record } as AutomaticAccountSwitchCut
+  const cut = { id: 'chat', record }
   const fallback = { from: 'fable', to: 'opus', turnItemId: 'turn-1', at: 5 }
 
   expect(await mark(cut, fallback)).toBe(true)

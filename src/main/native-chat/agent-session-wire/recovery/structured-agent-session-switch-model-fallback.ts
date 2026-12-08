@@ -6,7 +6,7 @@ import type {
   HostAutomaticAccountSwitchRequest
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { AgentSessionModelFallbackCommand } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 
@@ -17,7 +17,9 @@ export type SwitchModelFallbackMarker = MarkModelFallback & { settle: () => Prom
  *  was read (a model pick, say) takes no fallback, and a failed write counts as not saved. A
  *  take-back the store refused is kept and tried again by `settle`. */
 export function switchModelFallbackMarker(
-  store: Pick<StructuredAgentSessionHostDeps['store'], 'updateRecord'>,
+  store: {
+    updateRecord: (id: string, command: AgentSessionModelFallbackCommand) => Promise<unknown>
+  },
   now: () => number,
   warn: (error: unknown) => void
 ): SwitchModelFallbackMarker {
