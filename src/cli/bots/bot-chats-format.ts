@@ -1,6 +1,10 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
+import {
+  BOT_CHAT_ID_PREFIX,
+  type BotChatCloseOutcome,
+  type BotChatRow
+} from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
@@ -45,4 +49,16 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
       `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
     ].join('\n')
   ].join('\n\n')
+}
+
+/** `orca bot chats close` as text: one line a chat, closed or why it was left open. */
+export function formatBotChatClose(result: { bot: string; chats: BotChatCloseOutcome[] }): string {
+  return result.chats
+    .map((chat) => {
+      const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${chat.title ? `  ${JSON.stringify(oneLine(chat.title))}` : ''}`
+      return chat.closed
+        ? `${name}  ${chat.already ? 'was already closed' : 'closed'}`
+        : `${name}  left open: ${chat.reason ?? 'unknown'}`
+    })
+    .join('\n')
 }

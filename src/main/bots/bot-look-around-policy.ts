@@ -180,6 +180,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
     return notARead('"orca bot chats open" changes which tabs are open')
   }
+  if (name === 'orca bot chats' && cliPositionalWords(args).includes('close')) {
+    return notARead('"orca bot chats close" closes chats')
+  }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)
   }
