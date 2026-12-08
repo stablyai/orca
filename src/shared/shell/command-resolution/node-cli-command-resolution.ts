@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
-import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
+import { getBaseVersionManagerDirectories } from './base-version-manager-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
@@ -10,6 +10,8 @@ export type ResolveCommandOptions = {
   pathEnv?: string | null
   platform?: NodeJS.Platform
   homePath?: string
+  /** Override Windows APPDATA (`undefined` reads `process.env`; `null` omits redirected APPDATA lookup). */
+  appDataEnv?: string | null
   /** Skip the PATH scan; the caller already established absence there (agent detection batches it). */
   skipPathSearch?: boolean
   /** Reject fallback install directories the caller cannot run, e.g. a Windows mount in WSL. */
@@ -126,47 +128,14 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
-  const directories = [
-    join(homePath, '.volta', 'bin'),
-    join(homePath, '.asdf', 'shims'),
-    ...getFnmDefaultAliasDirectories(platform, homePath),
-    join(homePath, '.local', 'share', 'mise', 'shims')
-  ]
-
-  if (platform === 'win32') {
-    // Native Windows Claude installs here; GUI launches may lack the user PATH entry.
-    directories.push(join(homePath, '.local', 'bin'))
-    // Codex's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'))
-    // Antigravity's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
-    // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
-    directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
-  } else {
-    directories.push(join(homePath, '.local', 'bin'))
-    // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
-    if (platform === 'darwin') {
-      directories.push(join(homePath, 'Library', 'pnpm'))
-    } else {
-      directories.push(join(homePath, '.local', 'share', 'pnpm'))
-    }
-    directories.push(join(homePath, '.yarn', 'bin'))
-  }
-
-  directories.push(join(homePath, '.bun', 'bin'))
-  return directories
-}
-
 function getVersionManagerDirectories(
   platform: NodeJS.Platform,
   homePath: string,
-  executableNames: string[]
+  executableNames: string[],
+  appDataEnv?: string | null
 ): string[] {
-  const directories = getBaseVersionManagerDirectories(platform, homePath)
+  // Why: omit global npm shims from PATH seeding so desktop app installs keep precedence.
+  const directories = getBaseVersionManagerDirectories(platform, homePath, appDataEnv, false)
   const firstNvmMatch = findFirstExecutable(
     platform,
     getNvmVersionDirectories(homePath),
@@ -179,10 +148,14 @@ function getVersionManagerDirectories(
 }
 
 // Share native/WSL ordering: version-manager bins must precede system Homebrew/npm/snap installs.
-function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
+function* cliInstallDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  appDataEnv?: string | null
+): CliFsReads<string[]> {
   return [
     ...(yield* nvmVersionDirectories(homePath)),
-    ...getBaseVersionManagerDirectories(platform, homePath),
+    ...getBaseVersionManagerDirectories(platform, homePath, appDataEnv),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }
@@ -199,9 +172,11 @@ export function* cliCommandLookup(
     (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
-      (yield* cliInstallDirectories(platform, options.homePath ?? homedir())).filter(
-        options.installDirAllowed ?? (() => true)
-      ),
+      (yield* cliInstallDirectories(
+        platform,
+        options.homePath ?? homedir(),
+        options.appDataEnv
+      )).filter(options.installDirAllowed ?? (() => true)),
       names
     )) ??
     commandName
@@ -266,9 +241,11 @@ export function* cliCommandsLookup(
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv, platform)
   const homePath = options.homePath ?? homedir()
-  const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
-    options.installDirAllowed ?? (() => true)
-  )
+  const installDirectories = (yield* cliInstallDirectories(
+    platform,
+    homePath,
+    options.appDataEnv
+  )).filter(options.installDirAllowed ?? (() => true))
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
@@ -356,5 +333,5 @@ export function getVersionManagerBinPaths(options: ResolveCommandOptions = {}): 
   const platform = options.platform ?? process.platform
   const homePath = options.homePath ?? homedir()
   const nodeNames = getExecutableNames(platform, 'node')
-  return getVersionManagerDirectories(platform, homePath, nodeNames)
+  return getVersionManagerDirectories(platform, homePath, nodeNames, options.appDataEnv)
 }

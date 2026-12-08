@@ -8,6 +8,7 @@ import {
   executableCommandLookup,
   type ResolveCommandOptions
 } from './node-cli-command-resolution'
+import { readWindowsAppDataEnv } from './windows-roaming-npm-dirs'
 
 export type AsyncResolveCommandOptions = ResolveCommandOptions &
   AsyncCliFsReadOptions & {
@@ -33,6 +34,17 @@ function abortErrorFor(signal?: AbortSignal): unknown {
   return signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError')
 }
 
+function snapshotAsyncOptions(options: AsyncResolveCommandOptions): AsyncResolveCommandOptions {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32' || options.appDataEnv !== undefined) {
+    return options
+  }
+  return {
+    ...options,
+    appDataEnv: readWindowsAppDataEnv(options.appDataEnv)
+  }
+}
+
 function lookupPassKey(commandName: string, options: AsyncResolveCommandOptions): string | null {
   if (options.installDirAllowed && !options.lookupScope) {
     return null
@@ -40,11 +52,13 @@ function lookupPassKey(commandName: string, options: AsyncResolveCommandOptions)
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const homePath = options.homePath ?? homedir()
+  const appDataEnv = platform === 'win32' ? readWindowsAppDataEnv(options.appDataEnv) : null
   return JSON.stringify([
     commandName,
     platform,
     pathEnv,
     homePath,
+    appDataEnv,
     Boolean(options.skipPathSearch),
     Boolean(options.installDirAllowed),
     Boolean(options.skipWindowsAppExecutionAliases),
@@ -137,13 +151,14 @@ export function resolveCliCommandAsync(
   commandName: string,
   options: AsyncResolveCommandOptions = {}
 ): Promise<string> {
+  const snapshot = snapshotAsyncOptions(options)
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
-    return runWithLookupPass(pass.cliEntries, commandName, options, (signal) =>
-      runCliFsReadsAsync(cliCommandLookup(commandName, options), { ...options, signal })
+    return runWithLookupPass(pass.cliEntries, commandName, snapshot, (signal) =>
+      runCliFsReadsAsync(cliCommandLookup(commandName, snapshot), { ...snapshot, signal })
     )
   }
-  return runCliFsReadsAsync(cliCommandLookup(commandName, options), options)
+  return runCliFsReadsAsync(cliCommandLookup(commandName, snapshot), snapshot)
 }
 
 /** resolveExecutableCommand with every filesystem read off the event loop. */
@@ -151,13 +166,14 @@ export function resolveExecutableCommandAsync(
   command: string,
   options: AsyncResolveCommandOptions = {}
 ): Promise<string | null> {
+  const snapshot = snapshotAsyncOptions(options)
   const pass = activeLookupPass.getStore()
   if (pass?.open) {
-    return runWithLookupPass(pass.executableEntries, command, options, (signal) =>
-      runCliFsReadsAsync(executableCommandLookup(command, options), { ...options, signal })
+    return runWithLookupPass(pass.executableEntries, command, snapshot, (signal) =>
+      runCliFsReadsAsync(executableCommandLookup(command, snapshot), { ...snapshot, signal })
     )
   }
-  return runCliFsReadsAsync(executableCommandLookup(command, options), options)
+  return runCliFsReadsAsync(executableCommandLookup(command, snapshot), snapshot)
 }
 
 /** withCliRuntimeOnPath with every filesystem read off the event loop. */
