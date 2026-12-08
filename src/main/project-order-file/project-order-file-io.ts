@@ -67,6 +67,12 @@ export function getProjectOrderFilePath(homePath: string): string {
   return join(homePath, '.orca', PROJECT_ORDER_FILE_NAME)
 }
 
+type WriteFailureReason = Extract<WriteProjectOrderFileResult, { written: false }>['reason']
+
+function failWrite(reason: WriteFailureReason, error: string): WriteProjectOrderFileResult {
+  return { written: false, reason, error }
+}
+
 function getErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('code' in error)) {
     return undefined
@@ -111,6 +117,10 @@ async function readBoundedUtf8File(
   resolvedPath: string,
   maxBytes: number
 ): Promise<{ ok: true; rawContent: string; info: Stats } | { ok: false; error: string }> {
+  // Reject non-regular files (e.g. POSIX FIFOs) before open() so reading cannot block.
+  if (!(await stat(resolvedPath)).isFile()) {
+    return { ok: false, error: 'Project order path is not a regular file' }
+  }
   const fh = await open(resolvedPath, 'r')
   try {
     const info = await fh.stat()
@@ -229,22 +239,14 @@ async function verifyWritePreconditions(
     }
   }
   if (currentResolvedPath !== expected.resolvedPath) {
-    return {
-      written: false,
-      reason: 'target-changed',
-      error: 'Project order symlink target changed before commit'
-    }
+    return failWrite('target-changed', 'Project order symlink target changed before commit')
   }
   if (
     currentInfo.ino !== expected.ino ||
     currentInfo.mtimeMs !== expected.mtimeMs ||
     currentInfo.size !== expected.size
   ) {
-    return {
-      written: false,
-      reason: 'conflict',
-      error: 'Project order file changed externally before commit'
-    }
+    return failWrite('conflict', 'Project order file changed externally before commit')
   }
   // Check target write permission explicitly so POSIX rename cannot silently replace a read-only file.
   try {
@@ -271,11 +273,10 @@ export async function writeProjectOrderFileAtomic(
 ): Promise<WriteProjectOrderFileResult> {
   const isWriteHeld = options?.isWriteHeld
   if (Buffer.byteLength(content, 'utf8') > PROJECT_ORDER_FILE_MAX_BYTES) {
-    return {
-      written: false,
-      reason: 'size-limit',
-      error: `Project order file would exceed ${PROJECT_ORDER_FILE_MAX_BYTES} bytes`
-    }
+    return failWrite(
+      'size-limit',
+      `Project order file would exceed ${PROJECT_ORDER_FILE_MAX_BYTES} bytes`
+    )
   }
 
   const preconditionFailure = await verifyWritePreconditions(filePath, expected, isWriteHeld)

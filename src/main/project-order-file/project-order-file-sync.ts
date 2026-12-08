@@ -132,6 +132,7 @@ export class ProjectOrderFileSync {
           return
         }
         if (disk.status === 'invalid') {
+          this.lastWrittenContent = null
           this.setStateAndEmit({ status: 'invalid', exists: true, projects: [], error: disk.error })
           result = this.recordResult(false, disk.error)
           return
