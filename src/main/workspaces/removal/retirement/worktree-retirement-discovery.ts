@@ -25,14 +25,12 @@ import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 
 /** A leaf may predate the prefix or arrive already unprefixed, so its whole name counts too. */
 function leafNameReadings(leafName: string, leafPrefix: string): string[] {
-  const leaf = leafName.normalize('NFC')
-  const prefix = leafPrefix.normalize('NFC')
-  // Slice by the unfolded prefix: lowercasing can change length (`İ`).
-  const prefixed =
-    prefix.length > 0 &&
-    leaf.length > prefix.length &&
-    leaf.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase()
-  return prefixed ? [leafName, leaf.slice(prefix.length)] : [leafName]
+  // Fold both sides alike: transcript cwds arrive lowercased, and lowercasing can change length (`İ`).
+  const leaf = leafName.normalize('NFC').toLowerCase()
+  const prefix = leafPrefix.normalize('NFC').toLowerCase()
+  return prefix.length > 0 && leaf.length > prefix.length && leaf.startsWith(prefix)
+    ? [leafName, leaf.slice(prefix.length)]
+    : [leafName]
 }
 
 /** Prefer spending an extra name to reissuing a path whose agent history survives. */
@@ -71,9 +69,12 @@ export function extractBucketLeafCandidates(
     const encodedPrefix = encodedLeafPrefixes.find(
       (prefix) => below.length > prefix.length && below.startsWith(prefix)
     )
-    const remainder = encodedPrefix ? below.slice(encodedPrefix.length) : below
-    const firstSegment = remainder.split('-')[0]
-    return remainder === firstSegment ? [remainder] : [remainder, firstSegment]
+    // A bucket from before the prefix can start with its text, so the whole remainder stays a candidate.
+    const remainders = encodedPrefix ? [below, below.slice(encodedPrefix.length)] : [below]
+    return remainders.flatMap((remainder) => {
+      const firstSegment = remainder.split('-')[0]
+      return remainder === firstSegment ? [remainder] : [remainder, firstSegment]
+    })
   })
 }
 
