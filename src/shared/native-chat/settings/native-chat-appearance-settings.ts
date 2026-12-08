@@ -15,6 +15,12 @@ export type NativeChatAppearanceSettings = {
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+  /** File name of a picked image in this computer's chat background folder; absent = none. */
+  backgroundImage?: string
+  /** How much of the background image shows through the chat canvas, 10–100; absent = 40. */
+  backgroundVisibility?: number
+  /** Frosted, see-through message surfaces for both sides of the chat; absent = false. */
+  glassMessages?: boolean
 }
 
 export type AgentDefaultSurface = 'chat' | 'terminal'
@@ -88,6 +94,15 @@ export const DEFAULT_NATIVE_CHAT_LINE_HEIGHT = 1.5
 export const MIN_NATIVE_CHAT_LINE_HEIGHT = 1.2
 export const MAX_NATIVE_CHAT_LINE_HEIGHT = 2.2
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
+export const DEFAULT_NATIVE_CHAT_BACKGROUND_VISIBILITY = 40
+
+/** Main-generated `<uuid>.<ext>` names only, so a synced setting can never point outside the folder. */
+const NATIVE_CHAT_BACKGROUND_FILE_NAME =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpe?g|gif|webp)$/i
+
+export function isNativeChatBackgroundFileName(value: unknown): value is string {
+  return typeof value === 'string' && NATIVE_CHAT_BACKGROUND_FILE_NAME.test(value)
+}
 
 const APPEARANCE_SETTING_KEYS = new Set([
   'fontFamily',
@@ -96,7 +111,10 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'lineHeight',
   'width',
   'contrast',
-  'matchTerminalInterface'
+  'matchTerminalInterface',
+  'backgroundImage',
+  'backgroundVisibility',
+  'glassMessages'
 ])
 
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
@@ -139,6 +157,17 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const backgroundImage =
+    'backgroundImage' in value && isNativeChatBackgroundFileName(value.backgroundImage)
+      ? value.backgroundImage
+      : undefined
+  const backgroundVisibility = normalizeSize(
+    'backgroundVisibility' in value ? value.backgroundVisibility : undefined,
+    10,
+    100,
+    DEFAULT_NATIVE_CHAT_BACKGROUND_VISIBILITY
+  )
+  const glassMessages = 'glassMessages' in value && value.glassMessages === true
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
@@ -149,7 +178,12 @@ export function normalizeNativeChatAppearanceSettings(
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
-    ...(matchTerminalInterface ? { matchTerminalInterface } : {})
+    ...(matchTerminalInterface ? { matchTerminalInterface } : {}),
+    ...(backgroundImage ? { backgroundImage } : {}),
+    ...(backgroundVisibility !== DEFAULT_NATIVE_CHAT_BACKGROUND_VISIBILITY
+      ? { backgroundVisibility }
+      : {}),
+    ...(glassMessages ? { glassMessages } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
@@ -165,7 +199,11 @@ export function resolveNativeChatAppearanceSettings(
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
-    matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+    matchTerminalInterface: normalized?.matchTerminalInterface ?? false,
+    backgroundImage: normalized?.backgroundImage ?? '',
+    backgroundVisibility:
+      normalized?.backgroundVisibility ?? DEFAULT_NATIVE_CHAT_BACKGROUND_VISIBILITY,
+    glassMessages: normalized?.glassMessages ?? false
   }
 }
 

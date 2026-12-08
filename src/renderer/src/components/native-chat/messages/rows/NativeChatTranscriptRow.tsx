@@ -28,6 +28,10 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import {
+  nativeChatSlotTucksNextRow,
+  type NativeChatAnswerCardEdges
+} from '../../conversation/slots/native-chat-answer-card'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -81,7 +85,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   revealedMember,
   newRowsMarker,
   newRowsMarkerBelow = false,
-  joinsActivityAbove = false
+  joinsActivityAbove = false,
+  answerCard
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
@@ -92,6 +97,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   newRowsMarkerBelow?: boolean
   /** Opens 4 px below the row above's activity row (`nativeChatSlotJoinsActivityAbove`). */
   joinsActivityAbove?: boolean
+  /** This row's part of its answer's glass card (`nativeChatAnswerCardEdges`); painted only when glass is on. */
+  answerCard?: NativeChatAnswerCardEdges
 }): React.JSX.Element {
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
@@ -169,19 +176,25 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     ) : (
       bar
     )
+  const answerStyle: (React.CSSProperties & Record<`--${string}`, number>) | undefined = answerCard
+    ? {
+        '--chat-answer-above-units': answerCard.aboveUnits,
+        '--chat-answer-below-units': answerCard.belowUnits
+      }
+    : undefined
   const row = (
     // The negative margin shortens the measured row, which is what moves the next one up: the
     // agent's next step sits the small gap (8px) below. A row that holds its response's actions
     // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
     // does a row the "New" line follows, so the line sits the same full gap below any row.
     <div
+      data-native-chat-answer={answerCard ? '' : undefined}
+      data-native-chat-answer-joins-above={answerCard?.joinsAbove ? '' : undefined}
+      data-native-chat-answer-joins-below={answerCard?.joinsBelow ? '' : undefined}
+      style={answerStyle}
       className={cn(
         'flex flex-col gap-4',
-        slot.continuesTurn &&
-          !slot.endsBlock &&
-          !(slot.endsResponse && !slot.activeTurnIsWorking) &&
-          !newRowsMarkerBelow &&
-          '-mb-2',
+        nativeChatSlotTucksNextRow(slot, newRowsMarkerBelow) && '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
         joinsActivityAbove && '-mt-2.5'
