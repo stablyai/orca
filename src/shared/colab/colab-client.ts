@@ -1,7 +1,11 @@
 import { spawnProcess } from '@orca/process-host'
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errnoCodeOrUnknown } from '../errors/errno-code'
+import {
+  colabReleaseTarget,
+  saveColabAssignment,
+  withColabDownloadSession
+} from './session-recovery'
 
 export type Colab = (
   args: string[],
@@ -12,31 +16,6 @@ export type Colab = (
     onOutput?: (text: string) => void
   }
 ) => Promise<string>
-
-async function readSessionFile(file: string) {
-  try {
-    return JSON.parse(await readFile(file, 'utf8'))
-  } catch (error) {
-    if (error instanceof SyntaxError || errnoCodeOrUnknown(error) === 'ENOENT') {
-      return undefined
-    }
-    throw error
-  }
-}
-
-async function sessionEndpoint(config: string, session: string): Promise<string | undefined> {
-  const entry = (await readSessionFile(config))?.[session]
-  if (
-    entry?.name === session &&
-    typeof entry.token === 'string' &&
-    typeof entry.url === 'string' &&
-    typeof entry.endpoint === 'string' &&
-    entry.endpoint.length
-  ) {
-    return entry.endpoint
-  }
-  return undefined
-}
 
 export async function withColab<T>(
   credentials: string,
@@ -91,12 +70,16 @@ export async function withColab<T>(
       }),
       { mode: 0o600, flag: 'wx' }
     )
-    const invoke: Colab = (args, { capture = false, input, onOutput, signal } = {}) =>
+    const invoke = (
+      args: string[],
+      { capture = false, input, onOutput, signal }: NonNullable<Parameters<Colab>[1]> = {},
+      sessionConfig = config
+    ): Promise<string> =>
       new Promise((resolve, reject) => {
         signal?.throwIfAborted()
         const child = spawnProcess({
           program: 'colab',
-          args: ['--auth', 'adc', '--config', config, ...args],
+          args: ['--auth', 'adc', '--config', sessionConfig, ...args],
           env: { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: snapshot, PYTHONUNBUFFERED: '1' },
           stdio: [
             input === undefined ? 'ignore' : 'pipe',
@@ -140,45 +123,28 @@ export async function withColab<T>(
         child.stdin?.on('error', reject)
         child.stdin?.end(input)
       })
-    const cli: Colab = async (args, options) => {
-      const sessionIndex = args.findIndex((arg) => arg === '-s' || arg === '--session') + 1
-      const session = sessionIndex ? args[sessionIndex] : undefined
-      const assignmentFile = `${config}.assignment.json`
-      if (args[0] === 'stop' && session) {
-        const current = await sessionEndpoint(config, session)
-        const saved = await readSessionFile(assignmentFile)
-        const endpoint =
-          saved?.session === session && typeof saved.endpoint === 'string' && saved.endpoint.length
-            ? saved.endpoint
-            : undefined
-        if (!current || (endpoint && current !== endpoint)) {
-          if (!endpoint) {
-            throw new Error(
-              'The Colab session mapping and saved assignment endpoint are unavailable.'
-            )
-          }
-          args = [...args]
-          args[sessionIndex] = endpoint
-        }
-      }
-      const result = await invoke(args, options)
-      if (args[0] === 'new' && session) {
-        const endpoint = await sessionEndpoint(config, session)
-        if (!endpoint) {
-          throw new Error('Colab did not save the assigned runtime endpoint; workload not started.')
-        }
-        // The provider rewrites sessions.json in place; persist its release handle before abortable work.
-        await writeFile(assignmentFile, JSON.stringify({ session, endpoint }), {
-          mode: 0o600,
-          flag: 'wx'
-        })
-      }
-      return result
-    }
-    const identity = await cli(['whoami'], { capture: true })
+    const identity = await invoke(['whoami'], { capture: true })
     const email = /^Email:\s*([^\s<>]+@[^\s<>]+)[ \t]*\r?$/m.exec(identity)?.[1]
     if (!email) {
       throw new Error('Colab could not verify the signed-in email.')
+    }
+    const cli: Colab = async (args, options) => {
+      const sessionIndex = args.findIndex((arg) => arg === '-s' || arg === '--session') + 1
+      const session = sessionIndex ? args[sessionIndex] : undefined
+      if (args[0] === 'stop' && session) {
+        args = [...args]
+        args[sessionIndex] = await colabReleaseTarget(config, session, email)
+      }
+      if (args[0] === 'download' && session) {
+        return withColabDownloadSession(config, session, email, privateDir, (sessionConfig) =>
+          invoke(args, options, sessionConfig)
+        )
+      }
+      const result = await invoke(args, options)
+      if (args[0] === 'new' && session) {
+        await saveColabAssignment(config, session, email)
+      }
+      return result
     }
     return await execute(cli, email)
   } finally {
