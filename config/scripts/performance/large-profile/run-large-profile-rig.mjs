@@ -37,6 +37,7 @@ import {
   prepareBulkWorktreeDelete,
   runScenarioBulkWorktreeDelete,
   runScenarioPairedClientSnapshot,
+  runScenarioPairedHostUpdates,
   runScenarioRepoRemoval,
   runScenarioSshAllReconnect,
   runScenarioSystemSleepWake
@@ -63,6 +64,7 @@ const ALL_SCENARIOS = [
   'ssh-all-reconnect',
   'system-sleep-wake',
   'paired-client-snapshot',
+  'paired-host-updates',
   'quit',
   'warm-relaunch',
   'bulk-worktree-delete',
@@ -411,6 +413,11 @@ async function main() {
       'system-sleep-wake': () => runScenarioSystemSleepWake(app),
       'paired-client-snapshot': () =>
         runScenarioPairedClientSnapshot(app, { userDataDir: runCopyDir }),
+      'paired-host-updates': () =>
+        runScenarioPairedHostUpdates(app, {
+          layoutOwner: opts.layoutOwner,
+          userDataDir: runCopyDir
+        }),
       'repo-removal': () => runScenarioRepoRemoval(app)
     })
 

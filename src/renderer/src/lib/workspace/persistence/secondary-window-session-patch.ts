@@ -1,18 +1,28 @@
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isSecondaryAppWindow } from '../ownership/window-ownership-identity'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  isSecondaryAppWindow
+} from '../ownership/window-ownership-client'
+import { claimsForWindowKey } from '../ownership/window-ownership-snapshot-queries'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { HostPersistenceState } from './workspace-session-host-entries-write'
+import type { HostSessionSlices } from './workspace-session-host-split'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   ACTIVE_GLOBAL_TAB_KEYED_FIELD,
@@ -29,17 +39,97 @@ const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
   'clientHostedBrowserPagesByWorktree'
 ])
 
-function hasAnyRuntimePartition(state: HostPersistenceState): boolean {
-  if ((state.hydratedRuntimeSessionHostIds?.length ?? 0) > 0) {
+let cachedOwnedSnapshot: WindowOwnershipSnapshot | null = null
+let cachedOwnedWindowKey = ''
+let cachedOwnedHosts: ReadonlySet<ExecutionHostId> | null = null
+
+function hostIdOfWorkspaceIdentity(identity: string): ExecutionHostId | null {
+  const sep = identity.indexOf('|')
+  return sep > 0 ? normalizeExecutionHostId(identity.slice(0, sep)) : null
+}
+
+function ownedHostsForSecondaryWindow(
+  windowKey: string,
+  snapshot: WindowOwnershipSnapshot
+): ReadonlySet<ExecutionHostId> | null {
+  if (snapshot === cachedOwnedSnapshot && windowKey === cachedOwnedWindowKey) {
+    return cachedOwnedHosts
+  }
+  const hosts = new Set<ExecutionHostId>()
+  for (const claim of claimsForWindowKey(windowKey, snapshot)) {
+    hosts.add(claim.hostId)
+  }
+  for (const [identity, ownerKey] of Object.entries(snapshot.ownerByWorkspace)) {
+    if (ownerKey === windowKey) {
+      const hostId = hostIdOfWorkspaceIdentity(identity)
+      if (hostId) {
+        hosts.add(hostId)
+      }
+    }
+  }
+  for (const [identity, entries] of Object.entries(snapshot.splitByWorkspace ?? {})) {
+    if (entries.some((entry) => entry.windowKey === windowKey)) {
+      const hostId = hostIdOfWorkspaceIdentity(identity)
+      if (hostId) {
+        hosts.add(hostId)
+      }
+    }
+  }
+  // Fail open before ownership hydration (or in tests without a snapshot) so legitimate writes are never dropped.
+  const resolved =
+    hosts.size > 0 ? new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, ...hosts]) : null
+  cachedOwnedSnapshot = snapshot
+  cachedOwnedWindowKey = windowKey
+  cachedOwnedHosts = resolved
+  return resolved
+}
+
+/** True when this window may write `hostId`. Secondary windows skip non-local partitions they own nothing on. */
+export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return true
   }
+  const owned = ownedHostsForSecondaryWindow(currentWindowKey(), getWindowOwnershipSnapshot())
+  return owned === null || owned.has(hostId)
+}
+
+/** Strip non-local slices that this secondary window owns nothing on before diffing or sending IPC. */
+export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): HostSessionSlices {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow()) {
+    return slices
+  }
+  const owned = ownedHostsForSecondaryWindow(currentWindowKey(), getWindowOwnershipSnapshot())
+  if (owned === null) {
+    return slices
+  }
+  let droppedAny = false
+  const kept: HostSessionSlices = {}
+  for (const [key, slice] of Object.entries(slices)) {
+    const hostId = normalizeExecutionHostId(key)
+    if (hostId && hostId !== LOCAL_EXECUTION_HOST_ID && !owned.has(hostId)) {
+      droppedAny = true
+      continue
+    }
+    Reflect.set(kept, key, slice)
+  }
+  return droppedAny ? kept : slices
+}
+
+function hasAnyOwnedRuntimePartition(state: HostPersistenceState): boolean {
+  for (const hostId of state.hydratedRuntimeSessionHostIds ?? []) {
+    if (secondaryWindowOwnsPartition(hostId)) {
+      return true
+    }
+  }
   for (const repo of state.repos) {
-    if (parseExecutionHostId(getRepoExecutionHostId(repo))?.kind === 'runtime') {
+    const hostId = getRepoExecutionHostId(repo)
+    if (parseExecutionHostId(hostId)?.kind === 'runtime' && secondaryWindowOwnsPartition(hostId)) {
       return true
     }
   }
   for (const owner of [...(selectFolderWorkspaces(state) ?? []), ...(state.projectGroups ?? [])]) {
-    if (parseExecutionHostId(owner.executionHostId)?.kind === 'runtime') {
+    const parsed = parseExecutionHostId(owner.executionHostId)
+    if (parsed?.kind === 'runtime' && secondaryWindowOwnsPartition(parsed.id)) {
       return true
     }
   }
@@ -56,7 +146,7 @@ export function isNoopMainOwnedWholePatch(
   return (
     keys.length === 0 ||
     (usesEntriesApi &&
-      !hasAnyRuntimePartition(state) &&
+      !hasAnyOwnedRuntimePartition(state) &&
       keys.every((key) => NON_VIEW_LAYOUT_FIELDS.has(key)))
   )
 }

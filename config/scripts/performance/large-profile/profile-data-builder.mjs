@@ -1,6 +1,8 @@
 // Pure data builders for synthetic large-profile workspaceSession, remote partitions, and snapshots.
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 export function deterministicUuid(seed) {
   const hex = crypto.createHash('sha256').update(seed).digest('hex').slice(0, 32)
@@ -340,4 +342,174 @@ export function buildRemoteLayoutSnapshots(remotePartitions, now) {
     snapshots[envId] = { workspaces }
   }
   return snapshots
+}
+
+/**
+ * Inject legacy spilled local-routed terminal entries into a `runtime:*` session partition
+ * (mirroring older builds that left local or `folder:*` tabs in paired runtime partitions).
+ */
+export function injectLegacySpilledEntries(partitionSession, { hostId, spilledWorktrees, now }) {
+  for (let i = 0; i < spilledWorktrees.length; i += 1) {
+    const wt = spilledWorktrees[i]
+    const wtId = wt.id
+    const groupId = deterministicUuid(`spill-grp:${hostId}:${wtId}`)
+    const tabId = deterministicUuid(`spill-tab:${hostId}:${wtId}`)
+    const leafId = deterministicUuid(`spill-leaf:${hostId}:${wtId}`)
+    const ts = now - (i + 1) * 60_000
+    partitionSession.tabsByWorktree[wtId] = [
+      {
+        id: tabId,
+        ptyId: null,
+        worktreeId: wtId,
+        title: `Legacy Spilled — ${wt.branch}`,
+        defaultTitle: 'Terminal 1',
+        generatedTitle: null,
+        customTitle: null,
+        color: null,
+        viewMode: 'terminal',
+        sortOrder: 0,
+        createdAt: ts
+      }
+    ]
+    partitionSession.terminalLayoutsByTabId[tabId] = {
+      root: { type: 'leaf', leafId },
+      activeLeafId: leafId,
+      expandedLeafId: null,
+      titlesByLeafId: { [leafId]: `zsh — ${wt.branch}` },
+      lastGridsByLeafId: { [leafId]: { cols: 140, rows: 40 } }
+    }
+    partitionSession.unifiedTabs[wtId] = [
+      {
+        id: tabId,
+        entityId: tabId,
+        groupId,
+        worktreeId: wtId,
+        contentType: 'terminal',
+        label: `Legacy Spilled — ${wt.branch}`,
+        generatedLabel: null,
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: ts,
+        lastFocusedAt: ts
+      }
+    ]
+    partitionSession.tabGroups[wtId] = [
+      {
+        id: groupId,
+        worktreeId: wtId,
+        activeTabId: tabId,
+        tabOrder: [tabId],
+        recentTabIds: [tabId]
+      }
+    ]
+    partitionSession.tabGroupLayouts[wtId] = { type: 'leaf', groupId }
+    partitionSession.activeGroupIdByWorktree[wtId] = groupId
+    partitionSession.activeTabIdByWorktree[wtId] = tabId
+    partitionSession.activeTabTypeByWorktree[wtId] = 'terminal'
+    partitionSession.lastVisitedAtByWorktreeId[wtId] = ts
+  }
+}
+
+export function buildRuntimeEnvironments(remotePartitionsData, now) {
+  return remotePartitionsData
+    .filter((part) => part.kind === 'runtime')
+    .map((part, idx) => {
+      const endpointId = `ws-${part.targetId}`
+      return {
+        id: part.targetId,
+        name: `Paired Host ${idx + 1}`,
+        createdAt: now - (idx + 1) * 60_000,
+        updatedAt: now - (idx + 1) * 60_000,
+        pairingRevision: now - (idx + 1) * 60_000,
+        lastUsedAt: null,
+        runtimeId: null,
+        source: 'manual',
+        connectionDependency: 'ssh-tunnel',
+        endpoints: [
+          {
+            id: endpointId,
+            kind: 'websocket',
+            label: 'WebSocket',
+            endpoint: `ws://192.0.2.${20 + idx}:6768`,
+            deviceToken: `rig-token-${part.targetId}`,
+            publicKeyB64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+          }
+        ],
+        preferredEndpointId: endpointId
+      }
+    })
+}
+
+export function populateSqliteScaleData(userDataDir, { orchestrationMb, agentSessionMb }) {
+  const results = {}
+  const orchPath = path.join(userDataDir, 'orchestration.db')
+  if (orchestrationMb > 0 && fs.existsSync(orchPath)) {
+    const db = new DatabaseSync(orchPath)
+    try {
+      const targetBytes = orchestrationMb * 1024 * 1024
+      const currentSize = fs.statSync(orchPath).size
+      const payload = 'x'.repeat(2048)
+      db.exec('BEGIN')
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS _perf_scale_history (id INTEGER PRIMARY KEY AUTOINCREMENT, session_key TEXT NOT NULL, created_at INTEGER NOT NULL, payload TEXT NOT NULL)'
+      )
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS _idx_perf_scale_history_key ON _perf_scale_history (session_key, created_at)'
+      )
+      const stmt = db.prepare(
+        'INSERT INTO _perf_scale_history (session_key, created_at, payload) VALUES (?, ?, ?)'
+      )
+      const neededRows = Math.max(0, Math.ceil((targetBytes - currentSize) / 2400))
+      const now = Date.now()
+      for (let i = 0; i < neededRows; i += 1) {
+        stmt.run(`session-${i % 2000}`, now - i * 1000, `${i}:${payload}`)
+      }
+      db.exec('COMMIT')
+      results.orchestration = {
+        path: orchPath,
+        insertedRows: neededRows,
+        sizeMb: Math.round((fs.statSync(orchPath).size / 1048576) * 10) / 10
+      }
+    } finally {
+      db.close()
+    }
+  }
+
+  const candidates = [
+    path.join(userDataDir, 'agent-session-domain.db'),
+    path.join(userDataDir, 'agent-session-journal.db')
+  ]
+  const sessionDbPath = candidates.find((p) => fs.existsSync(p))
+  if (agentSessionMb > 0 && sessionDbPath) {
+    const db = new DatabaseSync(sessionDbPath)
+    try {
+      const targetBytes = agentSessionMb * 1024 * 1024
+      const currentSize = fs.statSync(sessionDbPath).size
+      const payload = 'assistant turn output chunk — '.repeat(120)
+      db.exec('BEGIN')
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS _perf_scale_turns (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, turn_index INTEGER NOT NULL, body TEXT NOT NULL)'
+      )
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS _idx_perf_scale_turns_chat ON _perf_scale_turns (chat_id, turn_index)'
+      )
+      const stmt = db.prepare(
+        'INSERT INTO _perf_scale_turns (chat_id, turn_index, body) VALUES (?, ?, ?)'
+      )
+      const neededRows = Math.max(0, Math.ceil((targetBytes - currentSize) / 3900))
+      for (let i = 0; i < neededRows; i += 1) {
+        stmt.run(`chat-${i % 3000}`, i, `${i}:${payload}`)
+      }
+      db.exec('COMMIT')
+      results.agentSession = {
+        path: sessionDbPath,
+        insertedRows: neededRows,
+        sizeMb: Math.round((fs.statSync(sessionDbPath).size / 1048576) * 10) / 10
+      }
+    } finally {
+      db.close()
+    }
+  }
+  return results
 }

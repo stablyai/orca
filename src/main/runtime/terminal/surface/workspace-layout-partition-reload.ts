@@ -10,6 +10,7 @@ import {
   workspaceKeys
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import {
+  legacyStoredShareRefs,
   loadedShareRefs,
   sliceWorkspaceSession,
   storedShareRefs,
@@ -60,23 +61,14 @@ export const MAX_RELOADED_WORKSPACES = 64
 const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
   record !== undefined && Object.keys(record).length > 0
 
-const hasRowWithoutLayout = (session: WorkspaceSessionState): boolean =>
-  Object.values(session.tabsByWorktree ?? {}).some((rows) =>
-    rows.some((row) => !session.terminalLayoutsByTabId?.[row.id])
-  )
-
 export function loadWholePartition(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): PartitionLoad {
   const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
-  // Window-owned builds, legacy surface tombstones and rows saved before pane layouts keep whole loads.
-  if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    hasEntries(session.terminalSurfaceTombstonesByPaneKey) ||
-    hasRowWithoutLayout(session)
-  ) {
+  // Window-owned builds and legacy surface tombstones keep whole loads.
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return { loaded }
   }
   const membership = new Map<string, number>()
@@ -89,11 +81,11 @@ export function loadWholePartition(
     transientTabKeys
   }
   for (const key of refs.rank.keys()) {
-    const stored = storedShareRefs(session, key)
     const workspace = loaded.layout.workspaces[key]
-    if (!stored || !workspace) {
+    if (!workspace) {
       return { loaded }
     }
+    const stored = storedShareRefs(session, key) ?? legacyStoredShareRefs(session, key)
     refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
     membership.set(key, workspaceMembership(session, key))
     if (hasTransientContentTab(workspace)) {

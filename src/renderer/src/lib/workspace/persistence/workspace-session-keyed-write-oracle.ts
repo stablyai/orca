@@ -37,6 +37,7 @@ import {
 } from './workspace-session-host-split'
 import {
   completeSecondarySelectionFields,
+  secondaryWindowOwnsPartition,
   withoutNonLocalMainOwnedGlobals,
   withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
@@ -93,11 +94,27 @@ export function verifyKeyedSessionWriteOracle(
   const localDiff = acknowledged.diff(LOCAL_EXECUTION_HOST_ID, localSlice)
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     completeSecondarySelectionFields(localDiff.patch, state)
+    // Switch-on keyed writes skip untouched `local`; ignore empty-container fields splitWorkspaceSessionByHost seeded for remote-only keys.
+    if (!keyedDiffs.some(([hostId]) => hostId === LOCAL_EXECUTION_HOST_ID)) {
+      for (const [field, value] of Object.entries(localDiff.patch.fields)) {
+        if (
+          value &&
+          typeof value === 'object' &&
+          !Array.isArray(value) &&
+          Object.keys(value).length === 0
+        ) {
+          Reflect.deleteProperty(localDiff.patch.fields, field)
+        }
+      }
+    }
   }
   if (!isEmptyEntriesPatch(localDiff.patch)) {
     expectedByHost[LOCAL_EXECUTION_HOST_ID] = localDiff.patch
   }
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
+      continue
+    }
     const adjusted = ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice
     const hostDiff = acknowledged.diff(hostId, adjusted)
     if (!isEmptyEntriesPatch(hostDiff.patch)) {

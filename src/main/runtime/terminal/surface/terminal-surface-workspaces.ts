@@ -16,7 +16,8 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { bindingOf } from './pane-live-facts'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
-import { collectRuntimeSpillCandidates, hasActualRuntimeSpill } from './terminal-surface-routing'
+import { collectRuntimeSpillCandidates } from './terminal-surface-routing'
+import { appendSpilledRuntimeShares, type CachedSurfaceEntry } from './terminal-surface-spill'
 
 export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
 
@@ -113,10 +114,8 @@ function inputsOf(
 }
 
 export class WorkspaceSurfaceCache {
-  private readonly byKey = new Map<
-    string,
-    { inputs: unknown[]; json: string; surfaces: WorkspaceSurfaces }
-  >()
+  private readonly byKey = new Map<string, CachedSurfaceEntry>()
+  private readonly spillByKey = new Map<string, CachedSurfaceEntry>()
 
   /** The workspace's surfaces: the cached object while its inputs are the same, or its projection is unchanged. */
   private surfacesOf(
@@ -157,10 +156,11 @@ export class WorkspaceSurfaceCache {
   /** Clear cached shares when falling back to a whole projection. */
   clear(): void {
     this.byKey.clear()
+    this.spillByKey.clear()
   }
 
-  /** Each owned workspace's share in partition order; null when only the whole projection is exact
-   *  (a server partition's spilled local tabs, or a tab id two workspaces hold). */
+  /** Each owned workspace's share in partition order, followed by any spilled runtime tabs;
+   *  null only when a tab id is held by two owned workspaces and only the whole projection is exact. */
   shares(
     hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
@@ -172,7 +172,7 @@ export class WorkspaceSurfaceCache {
     )
   }
 
-  /** Same as `shares`, plus workspace-key slot and tab-id ownership indexes for incremental updates. */
+  /** Same as `shares`, plus workspace-key slot, tab-id ownership, and spill-candidate indexes for incremental updates. */
   sharesWithIndex(
     hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
@@ -183,7 +183,9 @@ export class WorkspaceSurfaceCache {
     shareIndexByKey: Map<string, number>
     tabOwnerByTabId: Map<string, string>
     worktreeKeyCount: Map<string, number>
-    hasRuntimeSpillCandidates: boolean
+    spillCandidateTabIds: Set<string>
+    spillCandidatePtyIds: Set<string>
+    spillHeldPtyIds: Set<string>
   } | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return null
@@ -193,6 +195,7 @@ export class WorkspaceSurfaceCache {
     const shareIndexByKey = new Map<string, number>()
     const tabOwnerByTabId = new Map<string, string>()
     const worktreeKeyCount = new Map<string, number>()
+    const heldTabIds = candidateSpills.length > 0 ? new Set<string>() : null
     const heldPtyIds = candidateSpills.length > 0 ? new Set<string>() : null
     for (const [at, hostId] of hostIds.entries()) {
       const partition = loaded[at]
@@ -207,14 +210,15 @@ export class WorkspaceSurfaceCache {
         for (const tab of share.tabs) {
           if (tabOwnerByTabId.has(tab.tabId)) {
             // The whole projection answers until the duplicate goes; cached shares would only leak.
-            this.byKey.clear()
+            this.clear()
             return null
           }
           tabOwnerByTabId.set(tab.tabId, key)
+          heldTabIds?.add(tab.tabId)
         }
         if (heldPtyIds) {
           for (const leaf of share.leaves) {
-            if (leaf.ptyId !== null) {
+            if (leaf.ptyId) {
               heldPtyIds.add(leaf.ptyId)
             }
           }
@@ -224,10 +228,19 @@ export class WorkspaceSurfaceCache {
         shares.push(share)
       }
     }
-    if (heldPtyIds && hasActualRuntimeSpill(candidateSpills, tabOwnerByTabId, heldPtyIds)) {
-      this.byKey.clear()
-      return null
-    }
+    const { spillCandidateTabIds, spillCandidatePtyIds, spillHeldPtyIds } =
+      appendSpilledRuntimeShares({
+        candidateSpills,
+        heldTabIds,
+        heldPtyIds,
+        shares,
+        tabOwnerByTabId,
+        worktreeKeyCount,
+        spillByKey: this.spillByKey,
+        generatedTitlesEnabled,
+        sameInputs: sameItems,
+        projectShare: projectWorkspaceSurfaces
+      })
     for (const key of this.byKey.keys()) {
       if (!shareIndexByKey.has(key)) {
         this.byKey.delete(key)
@@ -238,7 +251,9 @@ export class WorkspaceSurfaceCache {
       shareIndexByKey,
       tabOwnerByTabId,
       worktreeKeyCount,
-      hasRuntimeSpillCandidates: candidateSpills.length > 0
+      spillCandidateTabIds,
+      spillCandidatePtyIds,
+      spillHeldPtyIds
     }
   }
 }

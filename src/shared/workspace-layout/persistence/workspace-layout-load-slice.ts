@@ -67,12 +67,47 @@ export function storedShareRefs(
     if (row.ptyId) {
       refs.add(`pty:${row.ptyId}`)
     }
+    const remoteSessionId = session.remoteSessionIdsByTabId?.[row.id]
+    if (remoteSessionId) {
+      refs.add(`pty:${remoteSessionId}`)
+    }
     for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
       refs.add(leafShareRef(leafId))
     }
     for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
       if (ptyId) {
         refs.add(`pty:${ptyId}`)
+      }
+    }
+  }
+  return { refs, worktreeId }
+}
+
+/** Refs for a workspace holding a legacy row without a pane layout, so untouched peers stay incremental. */
+export function legacyStoredShareRefs(
+  session: WorkspaceSessionState,
+  key: string
+): StoredShareRefs {
+  const worktreeId = resolveWorktreeId({ session, key })
+  const refs = new Set([worktreeShareRef(worktreeId)])
+  for (const row of session.tabsByWorktree?.[key] ?? []) {
+    refs.add(rowShareRef(row.id))
+    if (row.ptyId) {
+      refs.add(`pty:${row.ptyId}`)
+    }
+    const remoteSessionId = session.remoteSessionIdsByTabId?.[row.id]
+    if (remoteSessionId) {
+      refs.add(`pty:${remoteSessionId}`)
+    }
+    const layout = session.terminalLayoutsByTabId?.[row.id]
+    if (layout) {
+      for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
+        refs.add(leafShareRef(leafId))
+      }
+      for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
+        if (ptyId) {
+          refs.add(`pty:${ptyId}`)
+        }
       }
     }
   }

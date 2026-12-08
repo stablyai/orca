@@ -10,7 +10,8 @@ import {
   leafShareRef,
   rowShareRef,
   WORKSPACE_FIELDS,
-  workspaceMembership
+  workspaceMembership,
+  worktreeShareRef
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionRefs } from './deferred-partition-merge'
@@ -109,6 +110,8 @@ export function diffChangedPartitionWorkspaces(
   const viewOnlyKeys: string[] = []
   const changedLayoutTabIds: string[] = []
   const changedPaneKeys: string[] = []
+  const changedRemoteSessionRefs: string[] = []
+  const changedClosedWorktreeRefs: string[] = []
   const fields = new Set([...Object.keys(prevRecord), ...Object.keys(nextRecord)])
 
   for (const field of fields) {
@@ -125,7 +128,45 @@ export function diffChangedPartitionWorkspaces(
       if ((prevEmpty && nextEmpty) || structuralValuesEqual(prevValue, nextValue)) {
         continue
       }
-      return null
+      const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
+      const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
+      if (
+        !diffMapKeys(prevValue, nextValue, (tabId) => {
+          changedRemoteSessionRefs.push(rowShareRef(tabId))
+          const prevPty = prevMap?.[tabId]
+          const nextPty = nextMap?.[tabId]
+          if (typeof prevPty === 'string' && prevPty.length > 0) {
+            changedRemoteSessionRefs.push(`pty:${prevPty}`)
+          }
+          if (typeof nextPty === 'string' && nextPty.length > 0) {
+            changedRemoteSessionRefs.push(`pty:${nextPty}`)
+          }
+          return changedRemoteSessionRefs.length <= MAX_DIFFED_WORKSPACES * 3
+        })
+      ) {
+        return null
+      }
+      continue
+    }
+    if (field === 'closedTerminalTabTombstonesByTabId') {
+      const prevMap = isPlainRecord(prevValue) ? prevValue : undefined
+      const nextMap = isPlainRecord(nextValue) ? nextValue : undefined
+      if (
+        !diffMapKeys(prevValue, nextValue, (tabId) => {
+          const prevEntry = prevMap?.[tabId]
+          const nextEntry = nextMap?.[tabId]
+          if (isPlainRecord(prevEntry) && typeof prevEntry.worktreeId === 'string') {
+            changedClosedWorktreeRefs.push(worktreeShareRef(prevEntry.worktreeId))
+          }
+          if (isPlainRecord(nextEntry) && typeof nextEntry.worktreeId === 'string') {
+            changedClosedWorktreeRefs.push(worktreeShareRef(nextEntry.worktreeId))
+          }
+          return changedClosedWorktreeRefs.length <= MAX_DIFFED_WORKSPACES * 2
+        })
+      ) {
+        return null
+      }
+      continue
     }
     if (field === 'terminalLayoutsByTabId') {
       if (
@@ -174,24 +215,28 @@ export function diffChangedPartitionWorkspaces(
     }
   }
 
-  const writtenHasRow = (tabId: string): boolean => {
-    for (const wsKey of written) {
-      if (next.tabsByWorktree?.[wsKey]?.some((row) => row.id === tabId)) {
-        return true
-      }
-    }
-    return false
-  }
-  for (const tabId of changedLayoutTabIds) {
-    const holders = previousRefs.byKey.keysFor(rowShareRef(tabId))
-    for (const key of holders) {
+  for (const ref of changedRemoteSessionRefs) {
+    for (const key of previousRefs.byKey.keysFor(ref)) {
       written.add(key)
       if (written.size > MAX_DIFFED_WORKSPACES) {
         return null
       }
     }
-    if (holders.size === 0 && !writtenHasRow(tabId)) {
-      return null
+  }
+  for (const ref of changedClosedWorktreeRefs) {
+    for (const key of previousRefs.byKey.keysFor(ref)) {
+      written.add(key)
+      if (written.size > MAX_DIFFED_WORKSPACES) {
+        return null
+      }
+    }
+  }
+  for (const tabId of changedLayoutTabIds) {
+    for (const key of previousRefs.byKey.keysFor(rowShareRef(tabId))) {
+      written.add(key)
+      if (written.size > MAX_DIFFED_WORKSPACES) {
+        return null
+      }
     }
   }
   for (const paneKey of changedPaneKeys) {
@@ -201,18 +246,13 @@ export function diffChangedPartitionWorkspaces(
     }
     const tabId = paneKey.slice(0, sep)
     const leafId = paneKey.slice(sep + 1)
-    let matched = false
     for (const ref of [rowShareRef(tabId), leafShareRef(leafId)]) {
       for (const key of previousRefs.byKey.keysFor(ref)) {
-        matched = true
         written.add(key)
         if (written.size > MAX_DIFFED_WORKSPACES) {
           return null
         }
       }
-    }
-    if (!matched && !writtenHasRow(tabId)) {
-      return null
     }
   }
   return { written, viewOnlyKeys }

@@ -574,4 +574,87 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
       ipc.dispose()
     }
   })
+
+  it('ownership:get waits for windowOwnership.ready and beginRestore broadcasts restored claims', async () => {
+    const { WindowOwnershipService } =
+      await import('../../runtime/window-ownership/window-ownership')
+    const { createNoopWindowOwnershipPorts } =
+      await import('../../runtime/window-ownership/window-ownership-validation')
+    const { WINDOW_OWNERSHIP_PAYLOAD_VERSION, projectIdentityOf } =
+      await import('../../../shared/window-ownership/window-claims')
+    const main = makeWindow('main')
+    const wsKey = 'repo-1::/ws/popout'
+    const broadcasts: unknown[] = []
+    const noopPorts = createNoopWindowOwnershipPorts()
+    const ownership = new WindowOwnershipService({
+      windows: {
+        ...noopPorts.windows,
+        broadcastChanged: (snapshot) => {
+          broadcasts.push(snapshot)
+        }
+      },
+      catalog: {
+        ...noopPorts.catalog,
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-1')]),
+          existingFolderWorkspaces: new Set()
+        }),
+        getMembershipInput: () => ({ rows: [] })
+      }
+    })
+    let resolveLoad!: (
+      records: {
+        windowKey: string
+        kind: 'workspace'
+        payload: {
+          v: typeof WINDOW_OWNERSHIP_PAYLOAD_VERSION
+          claims: [
+            { kind: 'workspace'; hostId: typeof LOCAL_EXECUTION_HOST_ID; workspaceKey: string }
+          ]
+          view: { activeWorkspace: null; activeRepoId: null }
+        }
+      }[]
+    ) => void
+    const loadPromise = new Promise<Parameters<typeof resolveLoad>[0]>((resolve) => {
+      resolveLoad = resolve
+    })
+    const restoreRun = ownership.beginRestore(loadPromise)
+
+    const ipc = installDesktopWindowOwnershipIpc({
+      runtime: asRuntime({ windowOwnership: ownership })
+    })
+    try {
+      const getHandler = electron.ipcHandlers.get('ownership:get')!
+      // Renderer calls ownership:get before restore resolves; it must wait and receive the restored claims.
+      const pendingSnapshot = getHandler(invokeEvent(main))
+      resolveLoad([
+        {
+          windowKey: 'win-restored',
+          kind: 'workspace',
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsKey }],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        }
+      ])
+      await restoreRun
+      const snapshot = await pendingSnapshot
+      expect(snapshot).toMatchObject({
+        claims: [
+          {
+            windowKey: 'win-restored',
+            claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsKey }]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsKey)]: 'win-restored'
+        }
+      })
+      expect(broadcasts).toHaveLength(1)
+      expect(broadcasts[0]).toEqual(snapshot)
+    } finally {
+      ipc.dispose()
+    }
+  })
 })

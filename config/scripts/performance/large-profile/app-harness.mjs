@@ -431,6 +431,7 @@ export async function launchHiddenOrca({
       rootPid,
       mainClient,
       rendererClient,
+      rendererTarget,
       launchedAt,
       targetsReadyMs,
       sessionReadyMs,

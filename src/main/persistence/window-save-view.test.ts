@@ -2,7 +2,10 @@
 // window's layout fields loses no focus, selection, title, draft or scrollback.
 
 import { describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../shared/execution-host/execution-host'
 
 vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -13,15 +16,35 @@ import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/
 import { patchStoredSession } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import { windowViewRecordOf } from '../../shared/workspace-layout/persistence/window-view-record'
+import {
+  readLayoutFallbackCounter,
+  resetLayoutFallbackCounters
+} from '../../shared/workspace-layout/layout-fallback-counters'
+import {
+  applyWorkspaceSessionEntriesPatch,
+  type WorkspaceSessionEntriesPatch
+} from '../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import {
+  readSavedPartition,
+  savedPartitionRefHolders
+} from '../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   addTerminal,
   fleet,
   key,
   leaf
 } from './terminal-topology/pane-admission/pane-admission-slice.test-fixture'
-import { isLayoutField, windowViewPatchForMain, windowViewSaveForMain } from './window-save-view'
-import { windowWrittenWorkspacesForFullSave } from './window-session-written-workspaces'
+import {
+  isLayoutField,
+  windowViewPatchForMain,
+  windowViewSaveForMain,
+  windowViewSaveForMainWithTouched
+} from './window-save-view'
+import {
+  windowWrittenWorkspaces,
+  windowWrittenWorkspacesForFullSave
+} from './window-session-written-workspaces'
 
 const host = LOCAL_EXECUTION_HOST_ID
 
@@ -321,5 +344,141 @@ describe('a window view record on a main-owned layout', () => {
       remoteSessionIdsByTabId: { t1: 'remote-1' }
     }
     expect(windowWrittenWorkspacesForFullSave(stored, withRemoteChange, new Map())).toBeUndefined()
+  })
+
+  it('scopes runtime:* partition patches by touched workspaces and reloads incrementally against full-load oracle', () => {
+    const runtimeHost = toRuntimeExecutionHostId('env-paired-1')
+    const base = fleet()
+    // Seed a legacy layoutless row in an untouched workspace to verify peers stay incremental.
+    const legacyWs = key(8)
+    const legacyRow = base.tabsByWorktree[legacyWs]![0]!
+    const { [legacyRow.id]: _droppedLayout, ...layoutsWithoutLegacy } = base.terminalLayoutsByTabId
+    const stored: WorkspaceSessionState = {
+      ...base,
+      terminalLayoutsByTabId: layoutsWithoutLegacy
+    }
+    const cacheOwner = {}
+    const initialRead = readSavedPartition(runtimeHost, stored, cacheOwner)
+    expect(initialRead.source).toBe('whole-load')
+    expect(initialRead.load.refs).toBeDefined()
+
+    resetLayoutFallbackCounters()
+
+    // 1. Entries patch updating 1 workspace's tabs + terminalLayoutsByTabId on runtime:* stays scoped.
+    const targetWs = key(4)
+    const targetTab = stored.tabsByWorktree[targetWs]![0]!
+    const updatedTab = { ...targetTab, title: 'Paired Remote Update' }
+    const updatedLayout = {
+      ...stored.terminalLayoutsByTabId[targetTab.id]!,
+      expandedLeafId: leaf(4)
+    }
+    const entriesPatch: WorkspaceSessionEntriesPatch = {
+      fields: {},
+      entries: {
+        tabsByWorktree: { set: { [targetWs]: [updatedTab] }, remove: [] },
+        terminalLayoutsByTabId: { set: { [targetTab.id]: updatedLayout }, remove: [] }
+      }
+    }
+    const appliedPatch = applyWorkspaceSessionEntriesPatch(stored, entriesPatch)
+    const { patch, touched } = windowViewPatchForMain(
+      stored,
+      appliedPatch,
+      runtimeHost,
+      undefined,
+      undefined,
+      cacheOwner,
+      entriesPatch
+    )
+    expect(touched).not.toBeNull()
+    expect([...(touched!.get('tabsByWorktree') ?? [])]).toEqual([targetWs])
+    expect([...(touched!.get('terminalLayoutsByTabId') ?? [])]).toEqual([targetTab.id])
+
+    const written = windowWrittenWorkspaces(stored, patch, touched!, entriesPatch)
+    expect(written).toBeDefined()
+    expect(written!.workspaces).toEqual(new Set([targetWs]))
+    const resolvedWritten = savedPartitionRefHolders(
+      cacheOwner,
+      runtimeHost,
+      written!.workspaces,
+      written!.refs
+    )
+    expect(resolvedWritten).toEqual(new Set([targetWs]))
+
+    const nextSession: WorkspaceSessionState = { ...stored, ...patch }
+    const reloaded = readSavedPartition(runtimeHost, nextSession, cacheOwner, {
+      expectedPreviousSession: stored,
+      written: resolvedWritten!
+    })
+    expect(reloaded.source).toBe('incremental-reload')
+    expect(reloaded.changedKeys).toEqual([targetWs])
+    expect(readLayoutFallbackCounter('saved_partition.whole_load')).toBe(0)
+    const expected = loadWorkspaceLayoutWithoutReport(
+      runtimeHost,
+      nextSession,
+      nameBasedLoadContext()
+    )
+    expect(reloaded.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
+    expect(reloaded.load.loaded.desktopView).toEqual(expected.desktopView)
+    expect({
+      tabLabels: reloaded.load.loaded.facts.tabLabels,
+      terminalRows: reloaded.load.loaded.facts.terminalRows,
+      scrollback: reloaded.load.loaded.facts.scrollback,
+      browserTabs: reloaded.load.loaded.facts.browserTabs
+    }).toEqual({
+      tabLabels: expected.facts.tabLabels,
+      terminalRows: expected.facts.terminalRows,
+      scrollback: expected.facts.scrollback,
+      browserTabs: expected.facts.browserTabs
+    })
+
+    // 2. Full save with 1 changed workspace on runtime:* (e.g. shutdown staging) also produces exact touched scope.
+    const targetWs2 = key(6)
+    const tab2 = nextSession.tabsByWorktree[targetWs2]![0]!
+    const fullSaveNext: WorkspaceSessionState = {
+      ...nextSession,
+      tabsByWorktree: {
+        ...nextSession.tabsByWorktree,
+        [targetWs2]: [{ ...tab2, title: 'Shutdown Stage Update' }]
+      }
+    }
+    const { touched: fullTouched } = windowViewSaveForMainWithTouched(
+      nextSession,
+      fullSaveNext,
+      runtimeHost,
+      undefined
+    )
+    expect(fullTouched).not.toBeNull()
+    expect(
+      windowWrittenWorkspacesForFullSave(nextSession, fullSaveNext, fullTouched!)?.workspaces
+    ).toEqual(new Set([targetWs2]))
+
+    // 3. Whole-partition legacy tombstone change on runtime:* safely returns touched: null.
+    const tombstonePatch: WorkspaceSessionEntriesPatch = {
+      fields: {},
+      entries: {
+        terminalSurfaceTombstonesByPaneKey: {
+          set: {
+            [`${targetTab.id}:${leaf(4)}`]: {
+              paneKey: `${targetTab.id}:${leaf(4)}`,
+              tabId: targetTab.id,
+              worktreeId: targetWs,
+              closedAt: 100
+            }
+          },
+          remove: []
+        }
+      }
+    }
+    const tombstoneApplied = applyWorkspaceSessionEntriesPatch(nextSession, tombstonePatch)
+    const { touched: tombstoneTouched } = windowViewPatchForMain(
+      nextSession,
+      tombstoneApplied,
+      runtimeHost,
+      undefined,
+      undefined,
+      cacheOwner,
+      tombstonePatch
+    )
+    expect(tombstoneTouched).toBeNull()
   })
 })

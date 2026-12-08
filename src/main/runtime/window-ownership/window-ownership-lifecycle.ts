@@ -65,6 +65,7 @@ export function applyRestoreReserveToState(
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
   state.syncHasClaims()
+  ports.windows.broadcastChanged(state.claimsSnapshot())
 }
 
 function commitImmediateNewProjectWorkspaces(

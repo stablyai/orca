@@ -197,8 +197,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
     ipcMain.handle(channel, handler)
   }
 
-  bindHandler('ownership:get', (event) => {
+  bindHandler('ownership:get', async (event) => {
     assertFullTrust('ownership:get', event.sender)
+    await runtime.windowOwnership.ready
     return runtime.windowOwnership.claimsSnapshot()
   })
 

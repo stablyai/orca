@@ -38,7 +38,10 @@ import {
 } from './main-owned-session-saves'
 import { routingTeammateViews } from './workspace-session-view-routing'
 import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { completeSecondarySelectionFields } from './secondary-window-session-patch'
+import {
+  completeSecondarySelectionFields,
+  secondaryWindowOwnsPartition
+} from './secondary-window-session-patch'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function isContestedWorkspace(
@@ -107,6 +110,9 @@ export function patchWorkspaceSessionEntriesByHost(
     }
     for (const [key, value] of Object.entries(values)) {
       const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
+        continue
+      }
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||
@@ -126,6 +132,9 @@ export function patchWorkspaceSessionEntriesByHost(
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
       const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !secondaryWindowOwnsPartition(hostId)) {
+        continue
+      }
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||

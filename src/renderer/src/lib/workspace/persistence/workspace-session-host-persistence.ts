@@ -63,9 +63,11 @@ import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-sessio
 import {
   completeSecondarySelectionFields,
   isNoopMainOwnedWholePatch,
+  secondaryWindowOwnsPartition,
   withoutNonLocalMainOwnedGlobals,
   withoutNonLocalMainOwnedSnapshotGlobals,
-  withoutSecondaryDiscardedPatchFields
+  withoutSecondaryDiscardedPatchFields,
+  withoutUnownedSecondaryPartitions
 } from './secondary-window-session-patch'
 
 export type { SessionApi, HostPersistenceState }
@@ -153,13 +155,13 @@ export function patchWorkspaceSessionByHost(
   }
   const routing = buildHostSessionRouting(state, Boolean(acknowledged && api.patchEntries))
   recordLayoutFallback('renderer_save.whole_host_split')
-  const slices = splitWorkspaceSessionForWrite(
-    patch as WorkspaceSessionState,
-    state,
-    'patch',
-    routing
+  const slices = withoutUnownedSecondaryPartitions(
+    splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
   )
-  const routed = routedSessionHostIds(state, slices)
+  const rawRouted = routedSessionHostIds(state, slices)
+  const routed = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? new Set([...rawRouted].filter(secondaryWindowOwnsPartition))
+    : rawRouted
   acknowledged?.retainHosts(routed)
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     settleWindowLayoutCopies(patch, slices, routed)
@@ -228,7 +230,9 @@ export function buildWorkspaceSessionHostSnapshots(
 ): { snapshots: WorkspaceSessionHostSnapshot[]; desktopRelays: DesktopRelayWrite | null } {
   recordLayoutFallback('renderer_save.whole_snapshot_persist')
   // Why 'replace': quit snapshots are applied as full partition sets.
-  const slices = splitWorkspaceSessionForWrite(payload, state, 'replace')
+  const slices = withoutUnownedSecondaryPartitions(
+    splitWorkspaceSessionForWrite(payload, state, 'replace')
+  )
   const desktopRelays = relaysSeparate ? replaceDesktopRelays(slices, state) : null
   // They replace main's copy, including when the unload is vetoed and the window stays.
   windowAcknowledgedSessionEntries.forget()

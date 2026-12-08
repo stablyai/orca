@@ -159,21 +159,61 @@ export function removeWorkspaceSurfaces(
   return next
 }
 
-export function removedHeldTabOrPty(
-  oldShare: WorkspaceSurfaces,
-  newShare: WorkspaceSurfaces
+export function shareMatchesHeldTabOrPty(
+  share: WorkspaceSurfaces,
+  tabIds: ReadonlySet<string>,
+  ptyIds: ReadonlySet<string>
 ): boolean {
+  if (tabIds.size === 0 && ptyIds.size === 0) {
+    return false
+  }
+  return (
+    share.tabs.some((tab) => tabIds.has(tab.tabId)) ||
+    share.leaves.some((leaf) => Boolean(leaf.ptyId) && ptyIds.has(leaf.ptyId!))
+  )
+}
+
+export function removedMatchingHeldTabOrPty(
+  oldShare: WorkspaceSurfaces,
+  newShare: WorkspaceSurfaces,
+  tabIds: ReadonlySet<string>,
+  ptyIds: ReadonlySet<string>
+): boolean {
+  if (tabIds.size === 0 && ptyIds.size === 0) {
+    return false
+  }
   const nextTabIds = new Set(newShare.tabs.map((tab) => tab.tabId))
-  if (oldShare.tabs.some((tab) => !nextTabIds.has(tab.tabId))) {
+  if (oldShare.tabs.some((tab) => tabIds.has(tab.tabId) && !nextTabIds.has(tab.tabId))) {
     return true
   }
   const nextPtyIds = new Set<string>()
   for (const leaf of newShare.leaves) {
-    if (leaf.ptyId !== null) {
+    if (leaf.ptyId) {
       nextPtyIds.add(leaf.ptyId)
     }
   }
-  return oldShare.leaves.some((leaf) => leaf.ptyId !== null && !nextPtyIds.has(leaf.ptyId))
+  return oldShare.leaves.some(
+    (leaf) => Boolean(leaf.ptyId) && ptyIds.has(leaf.ptyId!) && !nextPtyIds.has(leaf.ptyId!)
+  )
+}
+
+export function addedMatchingPty(
+  oldShare: WorkspaceSurfaces,
+  newShare: WorkspaceSurfaces,
+  ptyIds: ReadonlySet<string>
+): boolean {
+  if (ptyIds.size === 0) {
+    return false
+  }
+  const prevPtyIds = new Set<string>()
+  for (const leaf of oldShare.leaves) {
+    if (leaf.ptyId) {
+      prevPtyIds.add(leaf.ptyId)
+    }
+  }
+  return newShare.leaves.some(
+    (leaf) => Boolean(leaf.ptyId) && ptyIds.has(leaf.ptyId!) && !prevPtyIds.has(leaf.ptyId!)
+  )
 }
 
 export function buildNextAssembledShares(args: {
@@ -216,6 +256,10 @@ export function buildNextAssembledShares(args: {
     }
     nextShareIndexByKey.set(key, nextShares.length)
     nextShares.push(replacedBySlot.get(oldSlot) ?? assembledFrom[oldSlot]!)
+  }
+  // Preserve trailing spilled runtime shares appended after all owned workspace slots.
+  for (let slot = shareIndexByKey.size; slot < assembledFrom.length; slot++) {
+    nextShares.push(assembledFrom[slot]!)
   }
   const nextCurrent =
     replaced.length === 0
