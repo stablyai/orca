@@ -344,12 +344,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
       </ModalBoundary>
-      <RecoverableRenderErrorBoundary
+      <ModalBoundary
         boundaryId="modal.crash-report"
-        surface="modal"
         reportAsCrash={false}
         resetKey={activeModal}
-        compact
         title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
         description={t(
           'auto.App.acd66311dc',
@@ -357,7 +355,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         )}
       >
         <CrashReportDialog />
-      </RecoverableRenderErrorBoundary>
+      </ModalBoundary>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>
