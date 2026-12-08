@@ -10,6 +10,12 @@ export function isEquivalentPaneKey(a: string, b: string): boolean {
   return Boolean(aLeaf && bLeaf && aLeaf === bLeaf)
 }
 
+/** Two pane keys share this id exactly when they are equivalent, so a Set can hold the relation. */
+export function paneKeyEquivalenceId(paneKey: string): string {
+  const leafId = parsePaneKey(paneKey)?.leafId
+  return leafId ? `\0leaf:${leafId}` : paneKey
+}
+
 export function parseWorkerTerminalPriorOwnerIds(value: string): string[] | null {
   try {
     const parsed: unknown = JSON.parse(value)
