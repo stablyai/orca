@@ -13,6 +13,8 @@ export type ServeRuntimeSelection =
   | { kind: 'orcad'; runtime: string; entry: string; version: string }
   /** `reason` is null when Electron was asked for explicitly, so nothing is printed. */
   | { kind: 'electron'; reason: string | null }
+  /** A profile configuration failure affects both runtimes. */
+  | { kind: 'blocked'; reason: string }
 
 export function formatServeRuntimeSelection(selection: ServeRuntimeSelection): string {
   return `${RESULT_MARKER} ${JSON.stringify(selection)}`
@@ -47,6 +49,9 @@ export function parseServeRuntimeSelection(output: string): ServeRuntimeSelectio
     }
     if (record.kind === 'electron') {
       return { kind: 'electron', reason: typeof record.reason === 'string' ? record.reason : null }
+    }
+    if (record.kind === 'blocked' && typeof record.reason === 'string') {
+      return { kind: 'blocked', reason: record.reason }
     }
     return null
   } catch {

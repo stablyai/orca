@@ -216,9 +216,11 @@ async function serveWithSelectedRuntime(
     )
   }
   if (selection.reason) {
-    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
+    const prefix = selection.kind === 'blocked' ? '' : 'using Electron serve: '
+    process.stderr.write(`[serve] ${prefix}${selection.reason}\n`)
   }
-  return serveWithElectron(executable, args, userDataPath)
+  // EX_CONFIG: changing runtimes cannot repair the profile's storage configuration.
+  return selection.kind === 'blocked' ? 78 : serveWithElectron(executable, args, userDataPath)
 }
 
 /** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */

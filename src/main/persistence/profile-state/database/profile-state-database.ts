@@ -12,7 +12,10 @@ import {
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import '../../../../shared/orca-profiles/profile-state-storage-paths'
-import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import {
+  ProfileStateDatabaseOpenError,
+  profileStateDatabaseOpenFailure
+} from './profile-state-database-errors'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
@@ -55,11 +58,7 @@ export function openProfileStateDatabase(
   try {
     probe = new Database(dbPath, { fileMustExist: hasProfileStateAuthorityMarker(dbPath) })
   } catch (error) {
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
-      `Unable to open profile state database: ${dbPath}`,
-      error
-    )
+    throw profileStateDatabaseOpenFailure(`Unable to open profile state database: ${dbPath}`, error)
   }
 
   let transferred = false
@@ -80,8 +79,7 @@ export function openProfileStateDatabase(
           profileId
         }
       } catch (error) {
-        throw new ProfileStateDatabaseOpenError(
-          'unreadable',
+        throw profileStateDatabaseOpenFailure(
           `Unable to open future profile state database read-only: ${dbPath}`,
           error
         )
@@ -109,8 +107,7 @@ export function openProfileStateDatabase(
     if (error instanceof ProfileStateDatabaseOpenError) {
       throw error
     }
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
+    throw profileStateDatabaseOpenFailure(
       `Unable to initialize profile state database: ${dbPath}`,
       error
     )
@@ -149,8 +146,7 @@ export function openProfileStateDatabaseReadOnly(
       timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
     })
   } catch (error) {
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
+    throw profileStateDatabaseOpenFailure(
       `Unable to open profile state database read-only: ${dbPath}`,
       error
     )
@@ -177,11 +173,7 @@ export function openProfileStateDatabaseReadOnly(
     if (error instanceof ProfileStateDatabaseOpenError) {
       throw error
     }
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
-      `Unable to read profile state database: ${dbPath}`,
-      error
-    )
+    throw profileStateDatabaseOpenFailure(`Unable to read profile state database: ${dbPath}`, error)
   }
 }
 

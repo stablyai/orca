@@ -101,7 +101,8 @@ export function bootstrapProfileStateAuthority(
     authority.close()
     if (
       error instanceof ProfileStateAuthorityBootstrapError ||
-      (error instanceof ProfileStateDatabaseOpenError && error.code === 'newer-schema')
+      (error instanceof ProfileStateDatabaseOpenError &&
+        (error.code === 'newer-schema' || error.code === 'wal-shared-memory-unavailable'))
     ) {
       throw error
     }

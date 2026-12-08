@@ -92,13 +92,23 @@ export async function createLiveProfileStateStore(
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
     if (!workerReady) {
-      if (error instanceof ProfileStateDatabaseOpenError && error.code !== 'newer-schema') {
+      if (
+        error instanceof ProfileStateDatabaseOpenError &&
+        error.code !== 'newer-schema' &&
+        error.code !== 'wal-shared-memory-unavailable'
+      ) {
         throw new ProfileStateRecoveryRequiredError(options, error)
       }
       if (error instanceof ProfileStateWriterError) {
         try {
           openProfileStateDatabaseReadOnly(options.databaseFile, options.profileId).db.close()
         } catch (openError) {
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            openError.code === 'wal-shared-memory-unavailable'
+          ) {
+            throw openError
+          }
           if (
             openError instanceof ProfileStateDatabaseOpenError &&
             openError.code !== 'newer-schema'
