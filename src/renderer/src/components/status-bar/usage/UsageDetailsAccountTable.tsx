@@ -234,8 +234,8 @@ export function UsageDetailsAccountTable({
                 data-usage-details-row={rowKey}
                 className={cn(
                   stackedWindows
-                    ? 'min-h-[38px] px-2.5 py-1.5 hover:bg-accent/60'
-                    : 'grid min-h-[38px] items-center gap-x-2 px-2.5 py-1.5 hover:bg-accent/60',
+                    ? 'min-h-[44px] px-2.5 py-1.5 hover:bg-accent/60'
+                    : 'grid min-h-[44px] items-center gap-x-2 px-2.5 py-1.5 hover:bg-accent/60',
                   accountIdx > 0 && 'border-t border-border/60',
                   highlightedAccountId === account.id && 'bg-accent/60'
                 )}

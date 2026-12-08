@@ -203,6 +203,7 @@ export function PooledUsageRing({
                 fill="none"
                 className={cn(
                   segStroke,
+                  'transition-opacity duration-200',
                   onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
                 )}
                 style={{ opacity }}
@@ -217,6 +218,7 @@ export function PooledUsageRing({
                 fill="none"
                 className={cn(
                   segStroke,
+                  'transition-opacity duration-200',
                   onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
                 )}
                 style={{ opacity }}
