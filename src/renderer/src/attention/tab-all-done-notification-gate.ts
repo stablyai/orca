@@ -3,9 +3,13 @@ import { isFreshNonDoneAgentStatus } from '../../../shared/agent-status/contract
 import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { isAgentNeedsInputAlert } from '../../../shared/notifications/mobile-push-alert'
 import {
+  isTerminalLeafId,
+  makePaneKey,
   parseLegacyNumericPaneKey,
   parsePaneKey
 } from '../../../shared/workspace-layout/stable-pane-id'
+import { collectRuntimePaneLeafIds } from '../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import {
   selectVisibleAgentOrchestration,
   type VisibleOrchestrationState
@@ -35,7 +39,7 @@ export type TabAllDoneNotificationCheck = {
 export function resolveTerminalTabPaneIdentity(
   paneKey: string | null | undefined
 ): { tabId: string; paneId: string } | null {
-  if (!paneKey) {
+  if (!paneKey || chatPaneKeySessionId(paneKey) !== null) {
     return null
   }
   const parsed = parsePaneKey(paneKey)
@@ -83,6 +87,14 @@ export function shouldDeferTabCompletionNotification(
     tabPaneKeys.add(input.paneKey)
   }
   if (terminalPane) {
+    const layoutRoot = state.terminalLayoutsByTabId?.[terminalPane.tabId]?.root
+    if (layoutRoot) {
+      for (const leafId of collectRuntimePaneLeafIds(layoutRoot)) {
+        if (isTerminalLeafId(leafId)) {
+          tabPaneKeys.add(makePaneKey(terminalPane.tabId, leafId))
+        }
+      }
+    }
     for (const siblingKey of state.agentStatusByPaneKey.projection.tabKeys(terminalPane.tabId)) {
       tabPaneKeys.add(siblingKey)
       if (siblingKey === input.paneKey) {

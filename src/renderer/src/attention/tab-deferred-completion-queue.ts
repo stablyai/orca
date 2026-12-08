@@ -1,4 +1,11 @@
 import { useAppStore } from '@/store'
+import { isFreshNonDoneAgentStatus } from '../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
+import {
+  findTabByChatPaneKey,
+  isStructuredTab
+} from '../../../shared/agent-session/view/structured-agent-session-tab'
 import {
   resolveTerminalTabPaneIdentity,
   shouldDeferTabCompletionNotification
@@ -7,6 +14,7 @@ import {
 type DeferredTabCompletion = {
   groupKey: string
   terminalTabId: string | null
+  chatSessionId: string | null
   worktreeId: string
   paneKey: string
   retry: () => boolean
@@ -21,12 +29,17 @@ let flushing = false
 function resolveDeferredGroupKey(paneKey: string): {
   groupKey: string
   terminalTabId: string | null
+  chatSessionId: string | null
 } {
+  const chatSessionId = chatPaneKeySessionId(paneKey)
+  if (chatSessionId !== null) {
+    return { groupKey: `chat:${chatSessionId}`, terminalTabId: null, chatSessionId }
+  }
   const identity = resolveTerminalTabPaneIdentity(paneKey)
   if (identity) {
-    return { groupKey: `tab:${identity.tabId}`, terminalTabId: identity.tabId }
+    return { groupKey: `tab:${identity.tabId}`, terminalTabId: identity.tabId, chatSessionId: null }
   }
-  return { groupKey: `pane:${paneKey}`, terminalTabId: null }
+  return { groupKey: `pane:${paneKey}`, terminalTabId: null, chatSessionId: null }
 }
 
 function ensureStoreSubscription(): void {
@@ -49,17 +62,22 @@ function entrySurfaceStillExists(
   state: ReturnType<typeof useAppStore.getState>,
   entry: DeferredTabCompletion
 ): boolean {
+  if (entry.chatSessionId !== null) {
+    const structuredTabs = (state.unifiedTabsByWorktree?.[entry.worktreeId] ?? []).filter(
+      isStructuredTab
+    )
+    if (findTabByChatPaneKey(structuredTabs, entry.paneKey) !== null) {
+      return true
+    }
+    return state.agentStatusByPaneKey.has(entry.paneKey)
+  }
   if (entry.terminalTabId !== null) {
     return (
       state.tabsByWorktree?.[entry.worktreeId]?.some((tab) => tab.id === entry.terminalTabId) ===
       true
     )
   }
-  if (state.agentStatusByPaneKey.has(entry.paneKey)) {
-    return true
-  }
-  const unifiedTabs = state.unifiedTabsByWorktree?.[entry.worktreeId]
-  return Array.isArray(unifiedTabs) && unifiedTabs.length > 0
+  return state.agentStatusByPaneKey.has(entry.paneKey)
 }
 
 /**
@@ -75,7 +93,7 @@ export function retainDeferredTabCompletion(entry: {
   if (!entry.paneKey) {
     return
   }
-  const { groupKey, terminalTabId } = resolveDeferredGroupKey(entry.paneKey)
+  const { groupKey, terminalTabId, chatSessionId } = resolveDeferredGroupKey(entry.paneKey)
   let candidates = deferredByGroupKey.get(groupKey)
   if (!candidates) {
     candidates = new Map()
@@ -86,11 +104,25 @@ export function retainDeferredTabCompletion(entry: {
   candidates.set(entry.paneKey, {
     groupKey,
     terminalTabId,
+    chatSessionId,
     worktreeId: entry.worktreeId,
     paneKey: entry.paneKey,
     retry: entry.retry
   })
   ensureStoreSubscription()
+}
+
+export function hasDeferredPaneStartedNewTurn(
+  state: ReturnType<typeof useAppStore.getState>,
+  paneKey: string
+): boolean {
+  const row = state.agentStatusByPaneKey.get(paneKey)
+  return (
+    row !== undefined &&
+    row.state === 'working' &&
+    isFreshNonDoneAgentStatus(row) &&
+    !isAgentStatusHeldOpenByChildWork(row)
+  )
 }
 
 export function flushSettledDeferredTabCompletions(): void {
@@ -104,7 +136,10 @@ export function flushSettledDeferredTabCompletions(): void {
       const ordered = [...candidates.values()].toReversed()
       let delivered = false
       for (const entry of ordered) {
-        if (!entrySurfaceStillExists(state, entry)) {
+        if (
+          !entrySurfaceStillExists(state, entry) ||
+          hasDeferredPaneStartedNewTurn(state, entry.paneKey)
+        ) {
           candidates.delete(entry.paneKey)
           continue
         }

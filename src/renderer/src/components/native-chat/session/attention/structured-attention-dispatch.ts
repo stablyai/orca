@@ -42,9 +42,11 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
+import { isAgentNeedsInputAlert } from '../../../../../../shared/notifications/mobile-push-alert'
 import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
 import {
   clearDeferredTabCompletionForPane,
+  hasDeferredPaneStartedNewTurn,
   retainDeferredTabCompletion
 } from '@/attention/tab-deferred-completion-queue'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
@@ -90,7 +92,8 @@ function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
-  readFrontier?: () => StructuredAttentionRead | undefined
+  readFrontier?: () => StructuredAttentionRead | undefined,
+  isDeferredRetry = false
 ): boolean {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
@@ -119,6 +122,13 @@ function dispatchStructuredAttention(
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
   if (
+    isDeferredRetry &&
+    edge.type === 'completion' &&
+    hasDeferredPaneStartedNewTurn(state, paneKey)
+  ) {
+    return false
+  }
+  if (
     shouldDeferTabCompletionNotification(state, {
       worktreeId: tab.worktreeId,
       paneKey,
@@ -129,16 +139,10 @@ function dispatchStructuredAttention(
     retainDeferredTabCompletion({
       worktreeId: tab.worktreeId,
       paneKey,
-      retry: () => dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontier)
+      retry: () => dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontier, true)
     })
-    recordAgentFinishDropped('tab-agents-still-working', {
-      workspaceId: tab.worktreeId,
-      paneKey
-    })
+    recordAgentFinishDropped('tab-agents-still-working', { workspaceId: tab.worktreeId, paneKey })
     return false
-  }
-  if (edge.type === 'completion') {
-    clearDeferredTabCompletionForPane(paneKey)
   }
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
@@ -183,6 +187,12 @@ function dispatchStructuredAttention(
       noteWorktreeAgentActivity(state, tab.worktreeId)
     }
     return false
+  }
+  if (
+    edge.type === 'completion' &&
+    !isAgentNeedsInputAlert('agent-task-complete', news.agentState)
+  ) {
+    clearDeferredTabCompletionForPane(paneKey)
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.

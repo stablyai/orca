@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 import { createAgentCompletionCoordinator } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator'
 import { shouldDeferTabCompletionNotification } from './tab-all-done-notification-gate'
@@ -23,9 +24,9 @@ const TAB_SPLIT_PANE_A = makePaneKey('tab-split', LEAF_A)
 const TAB_SPLIT_PANE_B = makePaneKey('tab-split', LEAF_B)
 const TAB_SPLIT_PANE_C = makePaneKey('tab-split', LEAF_D)
 const OTHER_TAB_PANE = makePaneKey('tab-other', LEAF_C)
-const CHAT_PARENT_PANE = 'chat:parent-session-1'
-const WORKER_CHILD_PANE = 'chat:worker-child-1'
-const WORKER_GRANDCHILD_PANE = 'chat:worker-grandchild-1'
+const CHAT_PARENT_PANE = chatPaneKey('parent-session-1')
+const WORKER_CHILD_PANE = chatPaneKey('worker-child-1')
+const WORKER_GRANDCHILD_PANE = chatPaneKey('worker-grandchild-1')
 
 function makeTab(id: string, title = 'Claude Code', launchAgent: 'claude' | undefined = 'claude') {
   return {
@@ -332,6 +333,47 @@ describe('shouldDeferTabCompletionNotification', () => {
     ).toBe(false)
   })
 
+  it('defers when an orchestrated child worker is parented to a sibling pane with no status row yet', () => {
+    const state = seedTabStore({
+      enabled: true,
+      statuses: [
+        makeStatusEntry(TAB_SPLIT_PANE_A, 'done'),
+        makeStatusEntry(WORKER_CHILD_PANE, 'working', {
+          worktreeId: WORKER_WORKTREE_ID,
+          orchestration: {
+            taskId: 'task-sibling-no-row',
+            dispatchId: 'dispatch-sibling-no-row',
+            parentPaneKey: TAB_SPLIT_PANE_B,
+            dispatchStatus: 'dispatched'
+          }
+        })
+      ],
+      terminalLayoutsByTabId: {
+        'tab-split': {
+          root: {
+            type: 'split',
+            direction: 'horizontal',
+            ratio: 0.5,
+            first: { type: 'leaf', leafId: LEAF_A },
+            second: { type: 'leaf', leafId: LEAF_B }
+          },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
+        }
+      }
+    })
+
+    expect(
+      shouldDeferTabCompletionNotification(state, {
+        worktreeId: WORKTREE_ID,
+        paneKey: TAB_SPLIT_PANE_A,
+        source: 'agent-task-complete',
+        agentState: 'done',
+        now: 10_500
+      })
+    ).toBe(true)
+  })
+
   it('does not affect terminal-bell notifications', () => {
     const state = seedTabStore({
       enabled: true,
@@ -437,6 +479,49 @@ describe('retainDeferredTabCompletion', () => {
         orchestration: {
           taskId: 'task-1',
           dispatchId: 'dispatch-1',
+          parentPaneKey: CHAT_PARENT_PANE,
+          dispatchStatus: 'completed'
+        }
+      })
+    )
+    expect(retryChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains a production chatPaneKey across store updates without a matching terminal tab', () => {
+    seedTabStore({
+      enabled: true,
+      tabs: [],
+      statuses: [
+        makeStatusEntry(CHAT_PARENT_PANE, 'done'),
+        makeStatusEntry(WORKER_CHILD_PANE, 'working', {
+          worktreeId: WORKER_WORKTREE_ID,
+          orchestration: {
+            taskId: 'task-chat-key',
+            dispatchId: 'dispatch-chat-key',
+            parentPaneKey: CHAT_PARENT_PANE,
+            dispatchStatus: 'dispatched'
+          }
+        })
+      ]
+    })
+
+    const retryChat = vi.fn(() => true)
+    retainDeferredTabCompletion({
+      worktreeId: WORKTREE_ID,
+      paneKey: CHAT_PARENT_PANE,
+      retry: retryChat
+    })
+    // Trigger an unrelated store change while child still runs; chat entry must not be pruned as a missing terminal tab.
+    useAppStore.setState({ runtimePaneTitlesByTabId: { unrelated: { 1: 'zsh' } } })
+    expect(retryChat).not.toHaveBeenCalled()
+
+    useAppStore.getState().setAgentStatus(
+      WORKER_CHILD_PANE,
+      makeStatusEntry(WORKER_CHILD_PANE, 'done', {
+        worktreeId: WORKER_WORKTREE_ID,
+        orchestration: {
+          taskId: 'task-chat-key',
+          dispatchId: 'dispatch-chat-key',
           parentPaneKey: CHAT_PARENT_PANE,
           dispatchStatus: 'completed'
         }
