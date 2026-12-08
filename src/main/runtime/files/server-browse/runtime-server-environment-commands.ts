@@ -4,7 +4,11 @@ import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
-import type { HostDirectoryListing } from '../../../../shared/file-listing/host-directory-browse'
+import {
+  filterHostBrowseEntries,
+  type HostDirectoryListing,
+  type HostDirectoryPageRequest
+} from '../../../../shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -38,7 +42,11 @@ async function isBrowseEntryDirectory(dirPath: string, entry: Dirent): Promise<b
   }
 }
 
-export async function browseServerDirectory(pathValue: string): Promise<HostDirectoryListing> {
+/** Without `page` it lists every entry, as hosts did before paging. */
+export async function browseServerDirectory(
+  pathValue: string,
+  page?: HostDirectoryPageRequest
+): Promise<HostDirectoryListing> {
   const { isServerDriveListRequest, listWindowsDrives } = await import('./windows-drive-listing')
   if (isServerDriveListRequest(pathValue)) {
     return listWindowsDrives()
@@ -60,24 +68,32 @@ export async function browseServerDirectory(pathValue: string): Promise<HostDire
   )
   const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
   sortDirEntries(mapped)
-  return {
+  const listing: HostDirectoryListing = {
     resolvedPath: dirPath,
     entries: mapped,
     pathFlavor: process.platform === 'win32' ? 'win32' : 'posix'
   }
+  if (!page) {
+    return listing
+  }
+  const { dirEntryPageAfter } = await import('../../../../shared/file-listing/file-dir-page')
+  const matching = filterHostBrowseEntries(mapped, page.query ?? '', page.hideDotfiles === true)
+  return { ...listing, ...dirEntryPageAfter(matching, page.after, page.limit) }
 }
 
 export class RuntimeServerEnvironmentCommands {
   async browseDirectory(
     pathValue: string,
-    options: { markGitRepos?: boolean } = {}
+    options: { markGitRepos?: boolean; page?: HostDirectoryPageRequest } = {}
   ): Promise<{
     resolvedPath: string
     entries: (DirEntry & { isGitRepo?: true })[]
     pathFlavor: FilesystemPathFlavor
+    total?: number
+    hasMore?: boolean
     isGitRepo?: boolean
   }> {
-    const listing = await browseServerDirectory(pathValue)
+    const listing = await browseServerDirectory(pathValue, options.page)
     const { isServerDriveListRequest } = await import('./windows-drive-listing')
     if (!options.markGitRepos || isServerDriveListRequest(pathValue)) {
       return listing
