@@ -35,6 +35,7 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
   wslHostsAcceptNewWork,
@@ -158,13 +159,13 @@ function createOrchestrator(
         { distro, sleptPanes: await requestSleptPanes() },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
-    start: async (distro, stillWanted, fromPreview) => {
+    start: async (distro, stillWanted, fromPreview, initiator) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
-      return runTrackedWslMove(driverDeps(), (deps) =>
+      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
         moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
       )
     },
@@ -274,6 +275,7 @@ export function registerWslMoveOrchestrator(
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
       publish(created.list(), created.choicesLoaded)
+      followWslMovedHostHealth(app.getPath('userData'))
       onWslMoveReleasedByUser(
         async (distro) => await created.releasedByUser(distro, 'released-here')
       )

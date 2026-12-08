@@ -54,7 +54,23 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
       wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
       /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
-      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional()
+      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional(),
+      /**
+       * Bridge projects (`\\wsl.localhost` paths run from Windows), by their distro's WSL version
+       * and move state, to gate automatic moves. `prompted` is the state the move prompt is offered
+       * in. The move states are omitted while the move orchestrator isn't running. All optional,
+       * so older builds' payloads still validate.
+       */
+      bridge_projects: countBucketSchema.optional(),
+      bridge_projects_wsl1: countBucketSchema.optional(),
+      bridge_projects_wsl2: countBucketSchema.optional(),
+      bridge_projects_move_none: countBucketSchema.optional(),
+      bridge_projects_move_prompted: countBucketSchema.optional(),
+      bridge_projects_move_in_progress: countBucketSchema.optional(),
+      bridge_projects_move_parked: countBucketSchema.optional(),
+      bridge_projects_move_declined: countBucketSchema.optional(),
+      bridge_projects_move_moved: countBucketSchema.optional(),
+      bridge_projects_move_failed: countBucketSchema.optional()
     })
     .strict()
 )

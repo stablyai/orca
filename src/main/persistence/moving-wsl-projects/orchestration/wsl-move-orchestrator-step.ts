@@ -157,7 +157,10 @@ export async function runWslMoveOrchestratorStep(
   const started = record
   // The port re-checks this once it has the window's panes, just before the driver claims the run.
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
-  const result = await settle(() => ports.start(distro, () => !changedUnder(started), fromPreview))
+  const initiator = trigger === 'user' ? 'user' : 'auto'
+  const result = await settle(() =>
+    ports.start(distro, () => !changedUnder(started), fromPreview, initiator)
+  )
   if (!changedUnder(record)) {
     commit(apply(record, result), result)
   }

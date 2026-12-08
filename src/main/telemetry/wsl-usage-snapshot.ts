@@ -7,6 +7,8 @@ import type {
 import type { Repo } from '../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
 import { isDrvfsLinuxPath, parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -19,9 +21,13 @@ export type WslUsageProject = {
   kind: 'git' | 'folder'
   /** Distro name, or null for "the default distro"; only ever counted. */
   distro: string | null
+  /** A `\\wsl$` path run from Windows, which a move takes onto the distro's host. */
+  bridge?: true
 }
 
 export type WslUsageDistro = {
+  /** Only joins bridge projects to their WSL version; never sent. */
+  distro?: string
   version: 1 | 2 | null
   state: 'running' | 'stopped'
 }
@@ -44,6 +50,8 @@ export type WslUsageSnapshotInput = {
   wslHostsPolicy?: WslHostsPolicyState | null
   /** What an applied block asks for moved projects; absent when nothing blocks. */
   wslHostsMovedProjects?: WslHostsMovedProjects | null
+  /** The move orchestrator's records; null or absent while it isn't running. */
+  moveRecords?: readonly WslMoveOrchestratorRecord[] | null
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -76,7 +84,7 @@ export function classifyLocalWslProject(
   const kind = repo.kind === 'folder' ? 'folder' : 'git'
   const unc = parseWslUncPath(repo.path)
   if (unc) {
-    return { location: 'distro_fs', kind, distro: unc.distro }
+    return { location: 'distro_fs', kind, distro: unc.distro, bridge: true }
   }
   const runtime = runtimeWslDistro(resolution)
   return runtime.wsl ? { location: 'windows_drive', kind, distro: runtime.distro } : null
@@ -134,6 +142,11 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.wslHostsPolicy ? { wsl_hosts_policy: input.wslHostsPolicy } : {}),
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
-      : {})
+      : {}),
+    ...countWslBridgeProjects(
+      projects.flatMap((project) => (project.bridge && project.distro ? [project.distro] : [])),
+      new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
+      input.moveRecords ?? null
+    )
   }
 }

@@ -47,12 +47,15 @@ export async function releaseWslMovedProjectHere(
   userDataPath: string,
   ref: WslMoveProjectRef,
   unsavedWorkspaceIdsAsked: readonly string[],
-  createUndoPorts: () => WslMoveUndoPorts
+  createUndoPorts: () => WslMoveUndoPorts,
+  /** Hears the move found, for the undo's telemetry. */
+  onMove?: (move: WslMoveCutover) => void
 ): Promise<WslMoveUseLocallyResult> {
   const found = findWslMovedProjectMove(userDataPath, ref)
   if (!('move' in found)) {
     return found
   }
+  onMove?.(found.move)
   const result = await releaseWslMovesHere(
     userDataPath,
     [found.move],
