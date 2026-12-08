@@ -36,6 +36,7 @@ export const BOT_ITEMS_OPS = [
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',
+  'nextWaitingCheckBackAt',
   'waitingCheckBacks',
   'usageLimitWaitUids',
   'orcaComment',

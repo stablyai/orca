@@ -237,11 +237,11 @@ export class BotItemsWrites extends BotItemsEdits {
   }
 
   /** Note-only Waiting items past 3 days: one Orca check-back comment per Waiting episode. */
-  waitingCheckBacks(now = Date.now(), skipUids: readonly string[] = []) {
+  waitingCheckBacks(now = Date.now(), bots: readonly string[] = [], skip: readonly string[] = []) {
     const tx = <T>(write: () => T) => this.transaction(write)
-    const append = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
+    const add = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
       this.appendEvent(u, 'commented', a, d, true, t)
-    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, append }, now, skipUids)
+    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, add }, now, bots, skip)
   }
 
   private moveToWorking(item: BotItemRecord, actor: BotItemActor, mail: boolean, now: number) {

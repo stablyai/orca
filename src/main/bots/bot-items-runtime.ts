@@ -229,6 +229,7 @@ export class BotItemsHost {
     this.notifyChanged(items)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
+      this.waitingCheckBacks.noteChanged()
     }
   }
 

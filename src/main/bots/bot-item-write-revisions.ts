@@ -33,6 +33,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   viewRows: 'none',
   showRows: 'none',
   closes: 'none',
+  nextWaitingCheckBackAt: 'none',
   usageLimitWaitUids: 'none',
   ownerCommentByRequest: 'none',
   latestEventId: 'none',

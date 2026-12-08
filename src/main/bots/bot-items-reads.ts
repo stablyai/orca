@@ -19,6 +19,7 @@ import {
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
+import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back'
 import { readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {
@@ -80,6 +81,11 @@ export class BotItemsReads extends BotItemsTables {
   /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
   activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
     return readActiveBotItemCleanupHolds(this.db, query)
+  }
+
+  /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
+  nextWaitingCheckBackAt(activeBotIds: readonly string[], skipUids: readonly string[] = []) {
+    return readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
   }
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
