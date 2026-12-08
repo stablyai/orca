@@ -1,3 +1,4 @@
+import { COLAB_SETTINGS_METHOD } from './colab'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
@@ -220,6 +221,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
+  COLAB_SETTINGS_METHOD,
   CLAUDE_RESET_GRANT_METHOD,
   defineMethod({
     name: 'accounts.removeClaude',
