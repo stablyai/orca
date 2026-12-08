@@ -45,6 +45,9 @@ it("keeps a file-less send's key exactly as it was before images joined the key"
   const plain = botRequestSendKey('turn:1', bot, 'chat-a', 'handoff', text)
   const named = botRequestSendKey('turn:1', bot, 'chat-a', 'handoff', text, [])
   expect(named).toBe(plain)
+  expect(plain).toBe(
+    '["turn:1","bot-1","handoff","95f1d31bf112874031d21b7d2cf2300ef49585412a21d34ef520feea09936de8","chat-a"]'
+  )
 })
 
 it('identifies an image by its bytes, not by the store path a copy minted', async () => {
