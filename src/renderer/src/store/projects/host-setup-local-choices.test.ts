@@ -51,6 +51,23 @@ describe('upsertHostSetupProject', () => {
     })
   })
 
+  it('keeps the name of a GitHub-only Orca Cloud project when another sandbox sets it up', () => {
+    const githubOnly = project({ displayName: 'acme/app', sourceRepoIds: ['repo-cloud'] })
+    const secondSandbox: Repo = {
+      ...cloudRepo,
+      id: 'repo-cloud-2',
+      executionHostId: 'runtime:env-2'
+    }
+    const [merged] = upsertHostSetupProject(
+      [githubOnly],
+      project({ displayName: 'project', sourceRepoIds: ['repo-cloud-2'], badgeColor: '#888888' }),
+      [cloudRepo, secondSandbox],
+      { kind: 'runtime' }
+    )
+    expect(merged.displayName).toBe('acme/app')
+    expect(merged.sourceRepoIds).toEqual(['repo-cloud', 'repo-cloud-2'])
+  })
+
   it("takes the local setup's row as upstream does", () => {
     const [merged] = upsertHostSetupProject(
       [existing],

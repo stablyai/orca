@@ -69,6 +69,10 @@ class FakeGuest extends EventEmitter {
   get waiting(): number {
     return this.waiters.length
   }
+  sent: Electron.KeyboardInputEvent[] = []
+  sendInputEvent(event: Electron.KeyboardInputEvent): void {
+    this.sent.push(event)
+  }
   key(input: Partial<Electron.Input>): { prevented: boolean } {
     const event = { prevented: false, preventDefault: () => (event.prevented = true) }
     this.emit('before-input-event', event, {
@@ -97,7 +101,13 @@ const flush = async (): Promise<void> => {
   }
 }
 
-function setup(options: { clipboard?: string; platform?: NodeJS.Platform } = {}) {
+function setup(
+  options: {
+    clipboard?: string
+    platform?: NodeJS.Platform
+    readClipboard?: () => string | Promise<string>
+  } = {}
+) {
   const guest = new FakeGuest()
   const minted: string[] = []
   let next = 1
@@ -121,7 +131,7 @@ function setup(options: { clipboard?: string; platform?: NodeJS.Platform } = {})
     guest: asWebContents(guest),
     platform: options.platform ?? 'darwin',
     notify: (event) => events.push(event),
-    readClipboard: () => options.clipboard ?? '',
+    readClipboard: options.readClipboard ?? (() => options.clipboard ?? ''),
     sleep: async () => {}
   })
   return {
@@ -233,6 +243,37 @@ describe('remote desktop page driver', () => {
     expect(guest.key({ key: 'v', code: 'KeyV', meta: true }).prevented).toBe(true)
     await flush()
     expect(guest.calls.at(-1)).toBe('window.orcaDesktop.paste("hi", {"kind":"mac"})')
+  })
+
+  it("pushes an async clipboard read's text", async () => {
+    const { guest } = setup({ readClipboard: async () => 'async text' })
+    await flush()
+    expect(guest.key({ key: 'v', code: 'KeyV', meta: true }).prevented).toBe(true)
+    await flush()
+    expect(guest.calls.at(-1)).toBe('window.orcaDesktop.paste("async text", {"kind":"mac"})')
+    expect(guest.sent).toEqual([])
+  })
+
+  it.each([
+    ['an empty clipboard', async () => ''],
+    ['text over the paste limit', async () => 'x'.repeat((1 << 20) + 1)],
+    [
+      'a failed read',
+      async () => {
+        throw new Error('no clipboard')
+      }
+    ]
+  ])('hands the held paste key back to the page for %s', async (_case, readClipboard) => {
+    const { guest } = setup({ readClipboard })
+    await flush()
+    expect(guest.key({ key: 'v', code: 'KeyV', meta: true }).prevented).toBe(true)
+    await flush()
+    expect(guest.calls.some((c) => c.includes('paste('))).toBe(false)
+    expect(guest.sent).toEqual([{ type: 'keyDown', keyCode: 'v', modifiers: ['meta'] }])
+    // The replayed key comes back through before-input-event and goes through to the page.
+    expect(guest.key({ key: 'v', code: 'KeyV', meta: true }).prevented).toBe(false)
+    // The next real paste key is held again.
+    expect(guest.key({ key: 'v', code: 'KeyV', meta: true }).prevented).toBe(true)
   })
 
   it('reports keyboard capture and the release chord to the renderer', async () => {

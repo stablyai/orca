@@ -1,3 +1,5 @@
+// @orca-isolated-worker: it counts every fake timer, so async work another file in a shared worker leaves
+// behind (and later schedules timers) makes the count flaky under load.
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { ProviderRelayAckBatch, RELAY_ACK_CADENCE_MS } from './provider-relay-ack-batch'

@@ -87,8 +87,32 @@ function requirePairingOwner(client: RuntimeClient): void {
   }
 }
 
+async function revokePairedDevice(client: RuntimeClient, deviceId: string) {
+  requirePairingOwner(client)
+  return client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, { deviceId })
+}
+
 export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   pair: async ({ client, flags, json }) => {
+    const revoke = getOptionalStringFlag(flags, 'revoke')
+    if (revoke) {
+      // Orca Cloud compatibility: older sandbox images run `pair --revoke <id> --json` and check
+      // `.result.revoked`. Same revoke as `pair revoke`; an unknown ID answers revoked: false.
+      const response = await revokePairedDevice(client, revoke)
+      if (response.result.status === 'cleanup_failed') {
+        throw new RuntimeClientError(
+          'device_revoke_failed',
+          'Could not finish revoking access. Retry the command.'
+        )
+      }
+      const revoked = response.result.status === 'revoked'
+      printResult({ ...response, result: { ...response.result, revoked } }, json, () =>
+        revoked
+          ? `Revoked access for ${escapeTerminalControlCharacters(revoke, true)}.`
+          : `No device or access link ${escapeTerminalControlCharacters(revoke, true)}.`
+      )
+      return
+    }
     const mobile = flags.get('mobile') === true
     if (flags.get('relay') === true && !mobile) {
       throw new RuntimeClientError('invalid_argument', '--relay applies only with --mobile')
@@ -126,10 +150,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (!deviceId) {
       throw new RuntimeClientError('invalid_argument', 'Usage: orca pair revoke <id>')
     }
-    requirePairingOwner(client)
-    const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
-      deviceId
-    })
+    const response = await revokePairedDevice(client, deviceId)
     if (response.result.status === 'not_found') {
       throw new RuntimeClientError(
         'device_not_found',

@@ -8,6 +8,7 @@
 //   chord (remote-desktop-keyboard.ts), telling the renderer so it can show the hint.
 // - pastes this computer's clipboard into the sandbox only on a paste key in the desktop.
 import { clipboard } from 'electron'
+import { createHeldPasteKeys } from './remote-desktop-held-paste-keys'
 import { translateMain } from '../i18n/main-i18n'
 import { remoteDesktopPauseMessage as pauseMessage } from './remote-desktop-pause-copy'
 import { isAgentInjectingInput } from '../browser/cdp/input/agent-input-injection'
@@ -268,6 +269,7 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
     await run(gen, `window.orcaDesktop.paste(${JSON.stringify(text)}, ${JSON.stringify(chord)})`)
   }
 
+  const heldKeys = createHeldPasteKeys(guest, () => Date.now())
   const onInput = (event: Electron.Event, input: Electron.Input): void => {
     if (!session || isAgentInjectingInput(guest)) {
       return
@@ -277,7 +279,8 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
       return
     }
     const chord = remoteDesktopPasteChord(input, platform)
-    if (!chord) {
+    // A key handed back after an empty async read passes through, not held again.
+    if (!chord || heldKeys.takeReplay()) {
       return
     }
     if (input.isAutoRepeat) {
@@ -289,13 +292,13 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
     // Read only on a paste key in the desktop: the sandbox never sees the clipboard otherwise.
     const read = readClipboard()
     if (typeof read !== 'string') {
-      // Electron's clipboard read is async: the key can't wait for it, so hold it and push once read.
+      // Async read: hold the key; push the text, or hand the key back when there's nothing to push.
       event.preventDefault()
-      void read.then((text) => {
-        if (text && text.length <= MAX_PASTE_CHARS) {
-          void pasteInto(generation, text, chord)
-        }
-      })
+      const push = (text: string) => text && text.length <= MAX_PASTE_CHARS
+      void read.then(
+        (text) => (push(text) ? void pasteInto(generation, text, chord) : heldKeys.replay(input)),
+        () => heldKeys.replay(input)
+      )
       return
     }
     if (!read || read.length > MAX_PASTE_CHARS) {

@@ -3,9 +3,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { upsertProjectKeepingLocalName } from '../../../../shared/project/catalog/project-compatibility-merge'
 
 /**
- * Orca Cloud: a remote host's setup (an Orca Cloud sandbox, a runtime server) returns its own project row.
- * Upstream's upsertProjectKeepingLocalName keeps this computer's name for it; the badge colour and the local
- * Windows runtime choice also belong to this computer's project, so a remote setup must not replace them.
+ * Orca Cloud: a remote host's setup (an Orca Cloud sandbox, a runtime server) returns its own project row,
+ * named after the host's checkout folder (e.g. "project"). Upstream's upsertProjectKeepingLocalName keeps the
+ * name only when this computer has a checkout; a GitHub-only Orca Cloud project has none. The name, badge colour
+ * and local Windows runtime choice belong to this computer's project, so a remote setup never replaces them.
  */
 export function keepLocalProjectChoices(
   before: readonly Project[],
@@ -21,7 +22,11 @@ export function keepLocalProjectChoices(
     if (entry.id !== projectId) {
       return entry
     }
-    const kept: Project = { ...entry, badgeColor: existing.badgeColor }
+    const kept: Project = {
+      ...entry,
+      displayName: existing.displayName,
+      badgeColor: existing.badgeColor
+    }
     if (existing.localWindowsRuntimePreference === undefined) {
       delete kept.localWindowsRuntimePreference
     } else {
