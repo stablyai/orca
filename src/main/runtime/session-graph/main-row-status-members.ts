@@ -55,6 +55,71 @@ function buildWorktreeStatusMembers(
   return { members, tabPtyIds }
 }
 
+function verifyMainRowStatusMembersAgainstFullRecompute(
+  oracleEmitted: Map<string, Map<string, RendererStatusMember>>,
+  oracleTabPtyIds: Map<string, Map<string, string | null>>,
+  context: MainRowStatusMembersContext,
+  reconciled: ReadonlySet<string>,
+  rawBindings: ReadonlyMap<string, string | null>
+): void {
+  if (!(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')) {
+    return
+  }
+  const { owned, snapshots, leaves, getLeafKey } = context
+  if (!owned) {
+    return
+  }
+  const diffs: string[] = []
+  for (const worktreeId of oracleEmitted.keys()) {
+    if (!owned.has(worktreeId)) {
+      oracleEmitted.delete(worktreeId)
+      oracleTabPtyIds.delete(worktreeId)
+    } else if (!snapshots.has(worktreeId)) {
+      diffs.push(`stale worktree ${JSON.stringify(worktreeId)} retained after snapshot removal`)
+    }
+  }
+  for (const [worktreeId, stored] of snapshots) {
+    if (!owned.has(worktreeId)) {
+      continue
+    }
+    const actual = oracleEmitted.get(worktreeId)
+    if (!actual) {
+      diffs.push(`missing worktree ${JSON.stringify(worktreeId)}`)
+      continue
+    }
+    const expected = buildWorktreeStatusMembers(worktreeId, stored, leaves, getLeafKey, rawBindings)
+    const prevTabPtys = oracleTabPtyIds.get(worktreeId)
+    for (const [paneKey, exp] of expected.members) {
+      const act = actual.get(paneKey)
+      if (!act) {
+        diffs.push(`missing pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
+        continue
+      }
+      const stickyBinding =
+        !reconciled.has(worktreeId) &&
+        !rawBindings.has(paneKey) &&
+        prevTabPtys?.get(paneKey) === expected.tabPtyIds.get(paneKey)
+      const expectedPty = stickyBinding ? act.rendererPtyId : exp.rendererPtyId
+      if (
+        act.leafId !== exp.leafId ||
+        act.worktreeId !== exp.worktreeId ||
+        act.rendererPtyId !== expectedPty ||
+        act.statusSuppressionTitle !== exp.statusSuppressionTitle
+      ) {
+        diffs.push(
+          `pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)} diverged: actual=${JSON.stringify(act)} expected=${JSON.stringify({ ...exp, rendererPtyId: expectedPty })}`
+        )
+      }
+    }
+    for (const paneKey of actual.keys()) {
+      if (!expected.members.has(paneKey)) {
+        diffs.push(`extra pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
+      }
+    }
+  }
+  verifyMainRowStatusMembersScope(diffs)
+}
+
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
   private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
@@ -88,8 +153,10 @@ export class MainRowStatusMembersCollector {
     this.heldCursor = nextCursor
     if (!owned || owned.size === 0) {
       this.lastOwnership = owned
-      this.oracleEmitted.clear()
-      this.oracleTabPtyIds.clear()
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        this.oracleEmitted.clear()
+        this.oracleTabPtyIds.clear()
+      }
       return
     }
     const boundTabIds =
@@ -135,20 +202,21 @@ export class MainRowStatusMembersCollector {
     }
     this.seeded = true
     this.lastOwnership = owned
-    const oracleActive =
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isMainLayoutCacheOracleEnabled() &&
-      snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-    if (!oracleActive) {
-      this.oracleSeeded = false
-      this.oracleEmitted.clear()
-      this.oracleTabPtyIds.clear()
-    } else if (!sameSnapshots || (!wasSeeded && !this.oracleSeeded)) {
-      this.oracleEmitted.clear()
-      this.oracleTabPtyIds.clear()
-      this.oracleSeeded = true
-    } else if (!this.oracleSeeded && candidates === null) {
-      this.oracleSeeded = true
+    let oracleActive = false
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      oracleActive =
+        isMainLayoutCacheOracleEnabled() && snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+      if (!oracleActive) {
+        this.oracleSeeded = false
+        this.oracleEmitted.clear()
+        this.oracleTabPtyIds.clear()
+      } else if (!sameSnapshots || (!wasSeeded && !this.oracleSeeded)) {
+        this.oracleEmitted.clear()
+        this.oracleTabPtyIds.clear()
+        this.oracleSeeded = true
+      } else if (!this.oracleSeeded && candidates === null) {
+        this.oracleSeeded = true
+      }
     }
     const worktreesToCheck = candidates ?? snapshots.keys()
     for (const worktreeId of worktreesToCheck) {
@@ -158,9 +226,11 @@ export class MainRowStatusMembersCollector {
       const stored = snapshots.get(worktreeId)
       if (!stored) {
         this.statusMembersFrom.delete(worktreeId)
-        if (oracleActive) {
-          this.oracleEmitted.delete(worktreeId)
-          this.oracleTabPtyIds.delete(worktreeId)
+        if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+          if (oracleActive) {
+            this.oracleEmitted.delete(worktreeId)
+            this.oracleTabPtyIds.delete(worktreeId)
+          }
         }
         continue
       }
@@ -179,79 +249,23 @@ export class MainRowStatusMembersCollector {
       for (const [paneKey, member] of built.members) {
         members.set(paneKey, member)
       }
-      if (oracleActive) {
-        this.oracleEmitted.set(worktreeId, built.members)
-        this.oracleTabPtyIds.set(worktreeId, built.tabPtyIds)
-      }
-    }
-    if (oracleActive && this.oracleSeeded) {
-      this.verifyAgainstFullRecompute(context, reconciled, rawBindings)
-    }
-  }
-
-  private verifyAgainstFullRecompute(
-    context: MainRowStatusMembersContext,
-    reconciled: ReadonlySet<string>,
-    rawBindings: ReadonlyMap<string, string | null>
-  ): void {
-    const { owned, snapshots, leaves, getLeafKey } = context
-    if (!owned) {
-      return
-    }
-    const diffs: string[] = []
-    for (const worktreeId of this.oracleEmitted.keys()) {
-      if (!owned.has(worktreeId)) {
-        this.oracleEmitted.delete(worktreeId)
-        this.oracleTabPtyIds.delete(worktreeId)
-      } else if (!snapshots.has(worktreeId)) {
-        diffs.push(`stale worktree ${JSON.stringify(worktreeId)} retained after snapshot removal`)
-      }
-    }
-    for (const [worktreeId, stored] of snapshots) {
-      if (!owned.has(worktreeId)) {
-        continue
-      }
-      const actual = this.oracleEmitted.get(worktreeId)
-      if (!actual) {
-        diffs.push(`missing worktree ${JSON.stringify(worktreeId)}`)
-        continue
-      }
-      const expected = buildWorktreeStatusMembers(
-        worktreeId,
-        stored,
-        leaves,
-        getLeafKey,
-        rawBindings
-      )
-      const prevTabPtys = this.oracleTabPtyIds.get(worktreeId)
-      for (const [paneKey, exp] of expected.members) {
-        const act = actual.get(paneKey)
-        if (!act) {
-          diffs.push(`missing pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
-          continue
-        }
-        const stickyBinding =
-          !reconciled.has(worktreeId) &&
-          !rawBindings.has(paneKey) &&
-          prevTabPtys?.get(paneKey) === expected.tabPtyIds.get(paneKey)
-        const expectedPty = stickyBinding ? act.rendererPtyId : exp.rendererPtyId
-        if (
-          act.leafId !== exp.leafId ||
-          act.worktreeId !== exp.worktreeId ||
-          act.rendererPtyId !== expectedPty ||
-          act.statusSuppressionTitle !== exp.statusSuppressionTitle
-        ) {
-          diffs.push(
-            `pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)} diverged: actual=${JSON.stringify(act)} expected=${JSON.stringify({ ...exp, rendererPtyId: expectedPty })}`
-          )
-        }
-      }
-      for (const paneKey of actual.keys()) {
-        if (!expected.members.has(paneKey)) {
-          diffs.push(`extra pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        if (oracleActive) {
+          this.oracleEmitted.set(worktreeId, built.members)
+          this.oracleTabPtyIds.set(worktreeId, built.tabPtyIds)
         }
       }
     }
-    verifyMainRowStatusMembersScope(diffs)
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      if (oracleActive && this.oracleSeeded) {
+        verifyMainRowStatusMembersAgainstFullRecompute(
+          this.oracleEmitted,
+          this.oracleTabPtyIds,
+          context,
+          reconciled,
+          rawBindings
+        )
+      }
+    }
   }
 }
