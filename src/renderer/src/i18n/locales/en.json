@@ -25373,6 +25373,15 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "claudeAccount": {
+        "label": "Claude account: {{account}}",
+        "startsOn": "This chat will start on {{account}}.",
+        "runsOn": "This chat runs on {{account}}.",
+        "mismatch": "This chat's history is in {{history}}, but it would start on {{account}}. Switch back to {{history}} to continue it.",
+        "systemDefault": "System default",
+        "systemDefaultAs": "System default ({{account}})",
+        "removed": "Removed account"
       }
     },
     "tab": {
