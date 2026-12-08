@@ -134,8 +134,8 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
   const spans: Span[] = []
   let last = 0
   let failedLinkRunEnd = -1
-  INLINE.lastIndex = 0
-  for (let match = INLINE.exec(line); match; match = INLINE.exec(line)) {
+  const matcher = new RegExp(INLINE)
+  for (let match = matcher.exec(line); match; match = matcher.exec(line)) {
     const [whole, escaped, ticks, bold1, bold2, linkText, italic1, italic2] = match
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
@@ -151,7 +151,7 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
           failedLinkRunEnd = matched.failedRunEnd
         }
         // Resume after `[` so escapes or styles inside a failed label still parse.
-        INLINE.lastIndex = match.index + 1
+        matcher.lastIndex = match.index + 1
         continue
       }
       link = matched
@@ -159,7 +159,7 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
     text += line.slice(last, match.index)
     last = codeEnd ?? link?.end ?? match.index + whole.length
     // Resume after a code span or link so nothing inside it is read as a mark.
-    INLINE.lastIndex = last
+    matcher.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
       continue
@@ -174,7 +174,9 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
       spans.push({ start, end: offset + text.length, code: true })
       continue
     }
-    text += decodeInlineText(bold1 ?? bold2 ?? linkText ?? italic1 ?? italic2 ?? '')
+    const label = linkText === undefined ? undefined : inline(linkText, start)
+    text += label?.text ?? decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
+    label?.spans.forEach((span) => spans.push(span))
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
