@@ -16,7 +16,7 @@ import { PooledUsageRing } from './PooledUsageRing'
 import { UsageDetailsViewPicker, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { USAGE_ACCOUNT_CHART_DOT } from './usage-trend-series'
 import type { UsageDetailsAgentSection } from './usage-details-model'
-import { AccountRowBars, RowFactsTooltipContent } from './UsageDetailsRow'
+import { AccountTableWindowCells, RowFactsTooltipContent } from './UsageDetailsRow'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -27,7 +27,8 @@ function AgentRingsRow({
   readings,
   readingsHostId,
   now,
-  highlightedAccountId
+  highlightedAccountId,
+  onHoverAccount
 }: {
   section: UsageDetailsAgentSection
   display: UsagePercentageDisplay
@@ -36,6 +37,7 @@ function AgentRingsRow({
   readingsHostId: string
   now: number
   highlightedAccountId: string | null
+  onHoverAccount: (accountId: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
 
@@ -96,7 +98,7 @@ function AgentRingsRow({
   }
 
   return (
-    <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-3 pb-2 pt-2.5">
+    <div className="flex w-full flex-wrap justify-center gap-x-4 gap-y-3 pb-2 pt-2.5">
       {section.pools.map((wp) => (
         <UsageDetailsWindowCell
           key={wp.key}
@@ -108,6 +110,7 @@ function AgentRingsRow({
           readingsHostId={readingsHostId}
           now={now}
           highlightedAccountId={highlightedAccountId}
+          onHoverAccount={onHoverAccount}
         />
       ))}
     </div>
@@ -239,13 +242,37 @@ export function UsageDetailsSubContentView({
                       readingsHostId={readingsHostId}
                       now={now}
                       highlightedAccountId={highlightedId}
+                      onHoverAccount={(accountId) =>
+                        setHovered(accountId ? { provider: section.provider, accountId } : null)
+                      }
                     />
                     {multi ? (
-                      <div className="max-w-[460px]">
+                      <div
+                        data-usage-account-table={section.provider}
+                        className="mx-auto mt-1 w-full overflow-hidden rounded-lg border border-border/80 bg-background/25"
+                      >
+                        {section.pools.length > 1 ? (
+                          <div
+                            className="grid items-center gap-x-2 border-b border-border/70 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
+                            style={{
+                              gridTemplateColumns: `minmax(0, 1fr) repeat(${section.pools.length}, ${section.pools.length >= 3 ? '86px' : '98px'})`
+                            }}
+                          >
+                            <span />
+                            {section.pools.map((wp) => (
+                              <span key={wp.key} className="text-right">
+                                {wp.label}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                         {section.accounts.map((account, accountIdx) => {
                           const rowKey = `${section.provider}:${account.id}`
                           const dotClass =
                             USAGE_ACCOUNT_CHART_DOT[accountIdx % USAGE_ACCOUNT_CHART_DOT.length]
+                          const hasReading = account.status === 'ok' && account.windows.length > 0
+                          const colCount = Math.max(1, section.pools.length)
+                          const colW = colCount >= 3 ? '86px' : '98px'
                           return (
                             <Tooltip
                               key={account.id}
@@ -259,7 +286,14 @@ export function UsageDetailsSubContentView({
                               <TooltipTrigger asChild>
                                 <div
                                   data-usage-details-row={rowKey}
-                                  className="ml-[14px] flex min-h-[34px] items-center gap-2 rounded-md py-1 pl-1 pr-1.5 hover:bg-accent/60"
+                                  className={cn(
+                                    'grid min-h-[38px] items-center gap-x-2 px-2.5 py-1.5 hover:bg-accent/60',
+                                    accountIdx > 0 && 'border-t border-border/60',
+                                    highlightedId === account.id && 'bg-accent/60'
+                                  )}
+                                  style={{
+                                    gridTemplateColumns: `minmax(0, 1fr) repeat(${colCount}, ${colW})`
+                                  }}
                                   onMouseEnter={() =>
                                     setHovered({
                                       provider: section.provider,
@@ -285,45 +319,54 @@ export function UsageDetailsSubContentView({
                                     }
                                   }}
                                 >
-                                  <span className="flex w-3.5 shrink-0 justify-center">
-                                    {account.active ? <Check className="size-3.5" /> : null}
-                                  </span>
-                                  <span
-                                    aria-hidden
-                                    data-usage-account-dot={account.id}
-                                    className={cn(
-                                      'size-2 shrink-0 rounded-full',
-                                      view === 'trend' ? dotClass : 'invisible'
-                                    )}
-                                  />
-                                  <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate">{account.label}</span>
-                                    {account.sub ? (
-                                      <span className="truncate text-[10px] text-muted-foreground">
-                                        {account.sub}
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      aria-hidden
+                                      data-usage-account-dot={account.id}
+                                      className={cn(
+                                        'size-2 shrink-0 rounded-[2px]',
+                                        hasReading
+                                          ? dotClass
+                                          : 'border border-muted-foreground/50 bg-transparent'
+                                      )}
+                                    />
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                      <span className="flex min-w-0 items-center gap-1">
+                                        <span className="truncate">{account.label}</span>
+                                        {account.active ? (
+                                          <Check
+                                            aria-hidden
+                                            className="size-3 shrink-0 text-muted-foreground"
+                                          />
+                                        ) : null}
+                                      </span>
+                                      {account.sub ? (
+                                        <span className="break-words text-[10px] leading-tight text-muted-foreground">
+                                          {account.sub}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    {account.active && resetAction ? (
+                                      <span
+                                        className="shrink-0"
+                                        onMouseEnter={() => setSuppressedResetKey(rowKey)}
+                                        onMouseLeave={() =>
+                                          setSuppressedResetKey((prev) =>
+                                            prev === rowKey ? null : prev
+                                          )
+                                        }
+                                        onFocus={() => setSuppressedResetKey(rowKey)}
+                                        onBlur={() =>
+                                          setSuppressedResetKey((prev) =>
+                                            prev === rowKey ? null : prev
+                                          )
+                                        }
+                                      >
+                                        {resetAction}
                                       </span>
                                     ) : null}
-                                  </span>
-                                  {account.active && resetAction ? (
-                                    <span
-                                      className="mr-1 shrink-0"
-                                      onMouseEnter={() => setSuppressedResetKey(rowKey)}
-                                      onMouseLeave={() =>
-                                        setSuppressedResetKey((prev) =>
-                                          prev === rowKey ? null : prev
-                                        )
-                                      }
-                                      onFocus={() => setSuppressedResetKey(rowKey)}
-                                      onBlur={() =>
-                                        setSuppressedResetKey((prev) =>
-                                          prev === rowKey ? null : prev
-                                        )
-                                      }
-                                    >
-                                      {resetAction}
-                                    </span>
-                                  ) : null}
-                                  <AccountRowBars
+                                  </div>
+                                  <AccountTableWindowCells
                                     account={account}
                                     ringKeys={ringKeys}
                                     display={display}

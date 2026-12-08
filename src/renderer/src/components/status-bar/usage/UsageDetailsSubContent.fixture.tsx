@@ -211,10 +211,10 @@ function buildSeededSections(
 }
 
 export const usageDetailsNormal = defineFixture({
-  width: 680,
+  width: 520,
   render: () => (
     <TooltipProvider>
-      <div className="flex max-h-[640px] w-[620px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
+      <div className="flex max-h-[640px] w-[460px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl">
         <UsageDetailsSubContentView
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
@@ -368,11 +368,11 @@ function buildSeededReadings(): UsageReadingsSnapshot {
   return { version: 1, series }
 }
 
-function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, width = 620) {
+function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, width = 460) {
   return (
     <TooltipProvider>
       <div
-        className="flex max-h-[680px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+        className="flex max-h-[640px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
         style={{ width }}
       >
         <UsageDetailsSubContentView
@@ -393,17 +393,17 @@ function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, w
 }
 
 export const usageDetailsTrend = defineFixture({
-  width: 680,
+  width: 520,
   render: () => chartFixture('trend', buildSeededReadings())
 })
 
 export const usageDetailsPace = defineFixture({
-  width: 680,
+  width: 520,
   render: () => chartFixture('pace', buildSeededReadings())
 })
 
 export const usageDetailsDayOne = defineFixture({
-  width: 680,
+  width: 520,
   render: () => chartFixture('trend', { version: 1, series: {} })
 })
 

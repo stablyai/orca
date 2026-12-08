@@ -137,7 +137,7 @@ function ViewSwitchFixture() {
       <div className="p-4">
         <div
           data-usage-details-popover
-          className="flex max-h-[min(640px,calc(100vh-4rem))] w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+          className="flex max-h-[min(640px,calc(100vh-4rem))] w-[min(460px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
         >
           <UsageDetailsSubContentView
             sections={[sampleSection]}

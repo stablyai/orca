@@ -20,7 +20,8 @@ import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
 import { UsagePaceChart } from './UsagePaceChart'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
-import { RunOutCaption } from './UsageDetailsRow'
+import { RingSegmentTooltipContent, RunOutCaption } from './UsageDetailsRow'
+import { USAGE_ACCOUNT_CHART_DOT, usageAccountColorIndex } from './usage-trend-series'
 
 export function isUsageViewPickerTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('[data-usage-view-picker]'))
@@ -137,7 +138,8 @@ export function UsageDetailsWindowCell({
   readings,
   readingsHostId,
   now,
-  highlightedAccountId
+  highlightedAccountId,
+  onHoverAccount
 }: {
   section: UsageDetailsAgentSection
   wp: UsageDetailsWindowPool
@@ -147,8 +149,10 @@ export function UsageDetailsWindowCell({
   readingsHostId: string
   now: number
   highlightedAccountId: string | null
+  onHoverAccount?: (accountId: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [ringHoveredId, setRingHoveredId] = useState<string | null>(null)
   const multi = section.accounts.length > 1
   const partial =
     multi && !section.anyLoading && wp.pool !== null && wp.pool.count < wp.totalAccounts
@@ -199,13 +203,39 @@ export function UsageDetailsWindowCell({
     readings
   })
 
+  const accountRowIds = section.accounts.map((a) => a.id)
+  const accountLabelsById = new Map(section.accounts.map((a) => [a.id, a.label]))
+  const handleRingHover = (accountId: string | null): void => {
+    setRingHoveredId(accountId)
+    onHoverAccount?.(accountId)
+  }
+  const hoveredRingAccount =
+    ringHoveredId !== null ? (section.accounts.find((a) => a.id === ringHoveredId) ?? null) : null
+  const hoveredRingDotClass =
+    hoveredRingAccount && multi
+      ? USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(hoveredRingAccount.id, accountRowIds, 0)]
+      : null
+  const ringTooltipNode = hoveredRingAccount ? (
+    <RingSegmentTooltipContent
+      account={hoveredRingAccount}
+      windowKey={wp.key}
+      dotClass={hoveredRingDotClass}
+      display={display}
+      now={now}
+    />
+  ) : (
+    ringTip
+  )
   const ringSvg = (
     <PooledUsageRing
       pool={wp.pool}
       display={display}
       size={120}
       pulse={section.anyLoading && !wp.pool}
+      accountRowIds={accountRowIds}
+      accountLabelsById={accountLabelsById}
       highlightedAccountId={highlightedAccountId}
+      onHoverAccount={wp.pool && wp.pool.segments.length > 0 ? handleRingHover : undefined}
       ariaLabel={`${section.name} ${wp.label}`}
     />
   )
@@ -215,7 +245,7 @@ export function UsageDetailsWindowCell({
       data-usage-window-cell={wp.key}
       className={cn(
         'flex flex-col items-center gap-1.5 text-xs',
-        isSingleWindow ? 'w-full' : 'min-w-[220px] flex-1 basis-[220px]'
+        isSingleWindow ? 'w-full' : 'min-w-[196px] flex-1 basis-[196px]'
       )}
     >
       <span className="whitespace-nowrap font-medium text-foreground">
@@ -236,7 +266,7 @@ export function UsageDetailsWindowCell({
         className="flex h-[120px] w-full items-center justify-center"
       >
         {view === 'ring' ? (
-          ringTip === null ? (
+          ringTooltipNode === null ? (
             ringSvg
           ) : (
             <Tooltip>
@@ -244,7 +274,7 @@ export function UsageDetailsWindowCell({
                 <div className="cursor-default">{ringSvg}</div>
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={8}>
-                {ringTip}
+                {ringTooltipNode}
               </TooltipContent>
             </Tooltip>
           )
@@ -253,7 +283,7 @@ export function UsageDetailsWindowCell({
             trend={trend}
             display={display}
             wide={isSingleWindow}
-            accountRowIds={section.accounts.map((a) => a.id)}
+            accountRowIds={accountRowIds}
             highlightedAccountId={highlightedAccountId}
             ariaLabel={`${section.name} ${wp.label}`}
           />
@@ -261,6 +291,7 @@ export function UsageDetailsWindowCell({
           <UsagePaceChart
             trend={trend}
             wide={isSingleWindow}
+            accountRowIds={accountRowIds}
             highlightedAccountId={highlightedAccountId}
             ariaLabel={`${section.name} ${wp.label}`}
           />

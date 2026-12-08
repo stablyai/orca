@@ -4,7 +4,12 @@ import {
   buildUsageReadingSeriesKey,
   type UsageReadingsSnapshot
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
-import { buildUsageTrendAccountLines } from './usage-trend-series'
+import {
+  buildUsageTrendAccountLines,
+  findRingSegmentAtPoint,
+  USAGE_ACCOUNT_CHART_DOT,
+  USAGE_ACCOUNT_CHART_STROKE
+} from './usage-trend-series'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -64,20 +69,20 @@ describe('buildUsageTrendAccountLines', () => {
     const lines = buildUsageTrendAccountLines(trend, ids)
     expect(lines.map((l) => l.id)).toEqual(ids)
     expect(lines.map((l) => l.strokeClass)).toEqual([
-      'stroke-chart-1',
-      'stroke-chart-2',
-      'stroke-chart-3',
-      'stroke-chart-4',
-      'stroke-chart-5',
-      'stroke-chart-1'
+      USAGE_ACCOUNT_CHART_STROKE[0],
+      USAGE_ACCOUNT_CHART_STROKE[1],
+      USAGE_ACCOUNT_CHART_STROKE[2],
+      USAGE_ACCOUNT_CHART_STROKE[3],
+      USAGE_ACCOUNT_CHART_STROKE[4],
+      USAGE_ACCOUNT_CHART_STROKE[0]
     ])
     expect(lines.map((l) => l.dotClass)).toEqual([
-      'bg-chart-1',
-      'bg-chart-2',
-      'bg-chart-3',
-      'bg-chart-4',
-      'bg-chart-5',
-      'bg-chart-1'
+      USAGE_ACCOUNT_CHART_DOT[0],
+      USAGE_ACCOUNT_CHART_DOT[1],
+      USAGE_ACCOUNT_CHART_DOT[2],
+      USAGE_ACCOUNT_CHART_DOT[3],
+      USAGE_ACCOUNT_CHART_DOT[4],
+      USAGE_ACCOUNT_CHART_DOT[0]
     ])
     for (const line of lines) {
       expect(line.solidPoints.length).toBe(trend.samples.length)
@@ -129,8 +134,8 @@ describe('buildUsageTrendAccountLines', () => {
 
     const lines = buildUsageTrendAccountLines(trend, rowIds)
     expect(lines.map((l) => [l.id, l.strokeClass, l.dotClass])).toEqual([
-      ['ada', 'stroke-chart-2', 'bg-chart-2'],
-      ['cy', 'stroke-chart-3', 'bg-chart-3']
+      ['ada', USAGE_ACCOUNT_CHART_STROKE[1], USAGE_ACCOUNT_CHART_DOT[1]],
+      ['cy', USAGE_ACCOUNT_CHART_STROKE[2], USAGE_ACCOUNT_CHART_DOT[2]]
     ])
 
     const partialTrend = buildUsageWindowTrend({
@@ -162,7 +167,7 @@ describe('buildUsageTrendAccountLines', () => {
     })
     const partialLines = buildUsageTrendAccountLines(partialTrend, ['missing', 'ada'])
     expect(partialLines.map((l) => [l.id, l.strokeClass, l.dotClass])).toEqual([
-      ['ada', 'stroke-chart-2', 'bg-chart-2']
+      ['ada', USAGE_ACCOUNT_CHART_STROKE[1], USAGE_ACCOUNT_CHART_DOT[1]]
     ])
   })
 
@@ -226,5 +231,29 @@ describe('buildUsageTrendAccountLines', () => {
       readings: { version: 1, series: {} }
     })
     expect(buildUsageTrendAccountLines(singleTrend, ['system'])).toEqual([])
+  })
+})
+
+describe('findRingSegmentAtPoint', () => {
+  const segments = [
+    { id: 'ben', startDeg: 0, endDeg: 90 },
+    { id: 'ada', startDeg: 90, endDeg: 210 }
+  ]
+
+  it('maps ring-band angles clockwise from 12 o’clock and returns null for center, outside, or empty track', () => {
+    // 1:30 (45 deg) -> ben
+    expect(findRingSegmentAtPoint(segments, 35, -35, 40, 60)).toBe('ben')
+    // 4:00 (120 deg) -> ada
+    expect(findRingSegmentAtPoint(segments, 43, 25, 40, 60)).toBe('ada')
+    // 9:00 (270 deg) -> empty track past endDeg 210
+    expect(findRingSegmentAtPoint(segments, -50, 0, 40, 60)).toBeNull()
+    // Center hole (dist = 10 < 40)
+    expect(findRingSegmentAtPoint(segments, 10, 0, 40, 60)).toBeNull()
+    // Outside outer radius (dist = 70 > 60)
+    expect(findRingSegmentAtPoint(segments, 70, 0, 40, 60)).toBeNull()
+    // Full 360-degree single segment matches any angle in band
+    expect(findRingSegmentAtPoint([{ id: 'full', startDeg: 0, endDeg: 360 }], -50, 0, 40, 60)).toBe(
+      'full'
+    )
   })
 })
