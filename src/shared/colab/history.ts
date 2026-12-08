@@ -44,6 +44,7 @@ export type RunDetail = ColabRun & { log: string }
 export type MetricResult = { file: string; source: 'workspace' | 'runtime'; value: unknown }
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const limit = 64 * 1024
+const terminalPhases = new Set<RunPhase>(['completed', 'stopped', 'interrupted'])
 
 function recordDir(base: string, id: string) {
   if (!uuid.test(id)) {
@@ -90,16 +91,22 @@ export function runLog(base: string, id: string) {
 }
 
 export async function readRun(base: string, id: string, workspace?: string): Promise<ColabRun> {
-  const run: ColabRun = JSON.parse(
-    await readFile(path.join(recordDir(base, id), 'summary.json'), 'utf8')
-  )
-  if (workspace && run.workspace !== workspace) {
-    throw new Error('Run belongs to another workspace.')
+  const file = path.join(recordDir(base, id), 'summary.json')
+  async function readSummary(): Promise<ColabRun> {
+    const run: ColabRun = JSON.parse(await readFile(file, 'utf8'))
+    if (workspace && run.workspace !== workspace) {
+      throw new Error('Run belongs to another workspace.')
+    }
+    return run
   }
-  if (!['completed', 'stopped', 'interrupted'].includes(run.phase)) {
+  let run = await readSummary()
+  if (!terminalPhases.has(run.phase)) {
     const active = await lockfile.check(path.join(base, id), { realpath: false })
     if (!active) {
-      run.phase = 'interrupted'
+      run = await readSummary()
+      if (!terminalPhases.has(run.phase)) {
+        run.phase = 'interrupted'
+      }
     }
   }
   return run

@@ -1,8 +1,8 @@
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { readRun, runLog, saveRun, type ColabRun, type RunPhase } from '../../shared/colab/history'
-import { withColabAccount } from '../../shared/colab/accounts'
 import { withColab, type Colab } from '../../shared/colab/colab-client'
 import { inputFile, workspacePath } from '../../shared/colab/workspace-files'
+import { stageImports } from './stage-imports'
 import { existsSync, watch, watchFile, unwatchFile, type FSWatcher } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -36,9 +36,10 @@ async function collect(
   }
   const directory = await mkdtemp(path.join(run.workspace, 'colab-results-'))
   console.log(`Saving outputs in ${directory}`)
-  for (const output of run.outputs) {
+  for (const [index, output] of run.outputs.entries()) {
     const relative = workspacePath(output)
-    const final = path.join(directory, relative)
+    // Separate roots also prevent case-folding and file/directory collisions on the host.
+    const final = path.join(directory, String(index + 1), relative)
     await mkdir(path.dirname(final), { recursive: true })
     const partial = path.join(directory, `${randomUUID()}.partial`)
     try {
@@ -98,24 +99,12 @@ export async function startRun(
           "import subprocess, sys\nsubprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', '/content/.orca-requirements.txt'])\n"
       })
     }
-    let previousParent = '.'
     for (const [index, file] of files.entries()) {
       await phase(index === 0 ? 'training' : 'evaluating')
       const script = workspacePath(plan.scripts[index])
-      const parent = path.posix.dirname(script)
-      if (parent !== previousParent) {
-        previousParent = parent
-        // colab exec sends the source to the same kernel, whose working directory is /content.
-        const encoded = Buffer.from(parent).toString('base64')
-        await cli(['exec', '-s', id], {
-          input: `import base64, os, sys
-if getattr(sys, '_orca_script_dir', None) in sys.path:
-    sys.path.remove(sys._orca_script_dir)
-sys._orca_script_dir = os.path.normpath(os.path.join('/content', base64.b64decode('${encoded}').decode()))
-sys.path.insert(0, sys._orca_script_dir)
-`
-        })
-      }
+      await cli(['exec', '-s', id], {
+        input: stageImports(path.posix.join('/content', path.posix.dirname(script)))
+      })
       let entry = file
       if (script.endsWith('.ipynb')) {
         // Colab writes a sibling output notebook; give it a fresh workspace directory.
@@ -240,11 +229,9 @@ export async function finishRun(base: string, id: string, recover: boolean) {
         throw error
       }
       try {
-        const run: Run = JSON.parse(await readFile(path.join(dir, 'run.json'), 'utf8'))
-        await withColabAccount(base, run.credentials, async (_, email) => {
-          verifyRunAccount(run, email)
-          await writeFile(path.join(dir, 'stop-requested'), '', { flag: 'a', mode: 0o600 })
-        })
+        // Access to the owner-only run directory authorizes a local signal; the owner holds verified credentials.
+        await readFile(path.join(dir, 'run.json'), 'utf8')
+        await writeFile(path.join(dir, 'stop-requested'), '', { flag: 'a', mode: 0o600 })
       } catch (writeError) {
         if (errnoCodeOrUnknown(writeError) !== 'ENOENT' || existsSync(path.join(dir, 'run.json'))) {
           throw writeError

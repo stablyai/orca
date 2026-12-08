@@ -40,7 +40,8 @@ const run: CommandHandler = async ({ cwd, flags }) => {
     : getOptionalStringFlag(flags, 'file')
   const selectedPath = chosen ? workspacePath(chosen) : undefined
   const prompts = createInterface({ input: process.stdin, output: process.stdout })
-  const ask = async (label: string) => (await prompts.question(`${label} `)).trim()
+  const ask = (label: string) => prompts.question(`${label} `)
+  const choice = async (label: string) => (await ask(label)).trim()
   async function paths(label: string) {
     const values: string[] = []
     console.log(`${label} Enter one relative path per line, then press Enter on an empty line.`)
@@ -70,9 +71,9 @@ const run: CommandHandler = async ({ cwd, flags }) => {
       accounts.forEach((account, index) =>
         console.log(`${index + 1}. ${account.label} (${account.email})`)
       )
-      const choice = await ask('Saved account number (Enter to use another ADC file):')
-      if (choice) {
-        selected = accounts[Number(choice) - 1]
+      const accountNumber = await choice('Saved account number (Enter to use another ADC file):')
+      if (accountNumber) {
+        selected = accounts[Number(accountNumber) - 1]
         if (!selected) {
           throw new Error('Unknown saved account.')
         }
@@ -87,7 +88,7 @@ const run: CommandHandler = async ({ cwd, flags }) => {
     if (scripts.some((s) => !/\.(py|ipynb)$/.test(s))) {
       throw new Error('Select a .py or .ipynb file.')
     }
-    const gpu = await ask('Accelerator [CPU] or GPU model (e.g. T4):')
+    const gpu = await choice('Accelerator [CPU] or GPU model (e.g. T4):')
     const uploads = await paths('Files to upload.')
     const requirements = await ask('Python requirements file (optional):')
     const outputs = await paths('Files to download from /content.')
@@ -107,7 +108,7 @@ const run: CommandHandler = async ({ cwd, flags }) => {
           throw new Error('The credential file no longer matches the selected account.')
         }
         console.log(`Run ${scripts.join(' then ')} as ${email} on ${gpu || 'CPU'}.`)
-        return (await ask('Start this Colab runtime? [y/N]')).toLowerCase() === 'y'
+        return (await choice('Start this Colab runtime? [y/N]')).toLowerCase() === 'y'
       }
     )
   } finally {

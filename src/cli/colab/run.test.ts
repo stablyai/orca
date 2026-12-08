@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
 import { inputFile, workspacePath } from '../../shared/colab/workspace-files'
 
 it('keeps workspace files inside the selected root across platforms and directory links', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'orca-colab-files-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-colab-files-')))
   try {
     const workspace = path.join(root, 'project')
     await mkdir(workspace)
@@ -28,7 +28,7 @@ it('never redirects a literal POSIX backslash to a different file', async () => 
     expect(workspacePath('nested\\train.py')).toBe('nested/train.py')
     return
   }
-  const root = await mkdtemp(path.join(tmpdir(), 'orca-colab-path-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-colab-path-')))
   try {
     await mkdir(path.join(root, 'nested'))
     await writeFile(path.join(root, 'nested', 'train.py'), 'nested')
@@ -43,7 +43,7 @@ it('never redirects a literal POSIX backslash to a different file', async () => 
 })
 
 it('keeps finished metrics readable after the runtime is removed and scopes them to the workspace', async () => {
-  const base = await mkdtemp(path.join(tmpdir(), 'orca-colab-history-'))
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-colab-history-')))
   const id = randomUUID()
   try {
     const workspace = path.join(base, 'project')
