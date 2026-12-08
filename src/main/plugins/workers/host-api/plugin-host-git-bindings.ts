@@ -50,6 +50,8 @@ type RuntimeStatusAnswer = {
   }[]
   head?: string
   branch?: string
+  /** Present when the status read itself failed; the entries are then no clean answer. */
+  readError?: string
   upstreamStatus?: {
     hasUpstream: boolean
     upstreamName?: string
@@ -65,6 +67,8 @@ type RuntimeDiffAnswer = {
   kind: 'text' | 'binary'
   originalContent: string
   modifiedContent: string
+  /** Present when the diff exceeded the render limit; the contents are then empty by omission. */
+  largeDiffRenderLimit?: unknown
 }
 
 /**
@@ -214,6 +218,10 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       method: 'git.status',
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
+    // A failed read answers empty entries with readError; projecting it would look like a clean checkout.
+    if (answer.readError !== undefined) {
+      throw new PluginHostCallError('action_failed', "this repository's status could not be read")
+    }
     return projectGitStatusAnswer(answer)
   }),
   'git.commitFiles': bind(api['git.commitFiles'], async (params, ctx) => {
@@ -237,6 +245,13 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
   'git.diff': bind(api['git.diff'], async (params, ctx) => {
     const signal = ctx.scope.signal
     const path = requireDiffPath(params.path)
+    /** A render-limited answer carries empty sides; an error tells the plugin why. */
+    const refuseLimitedDiff = (answer: RuntimeDiffAnswer): RuntimeDiffAnswer => {
+      if (answer.largeDiffRenderLimit !== undefined) {
+        throw new PluginHostCallError('action_failed', 'this diff is too large to read')
+      }
+      return answer
+    }
     const oldPath = params.oldPath ? params.oldPath : undefined
     if (params.target === 'WIP') {
       // A staged rename's original lives at `oldPath`; without it the read falls back to HEAD and
@@ -253,10 +268,11 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         },
         ...(signal ? { signal } : {})
       })
+      const wip = refuseLimitedDiff(answer)
       return {
-        kind: answer.kind,
-        originalContent: answer.originalContent,
-        modifiedContent: answer.modifiedContent,
+        kind: wip.kind,
+        originalContent: wip.originalContent,
+        modifiedContent: wip.modifiedContent,
         path
       }
     }
@@ -286,10 +302,11 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       },
       ...(signal ? { signal } : {})
     })
+    const committed = refuseLimitedDiff(answer)
     return {
-      kind: answer.kind,
-      originalContent: answer.originalContent,
-      modifiedContent: answer.modifiedContent,
+      kind: committed.kind,
+      originalContent: committed.originalContent,
+      modifiedContent: committed.modifiedContent,
       path
     }
   }),
