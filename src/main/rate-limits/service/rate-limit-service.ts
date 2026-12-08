@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
@@ -183,44 +182,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
   }
-  attach(mainWindow: BrowserWindow): void {
-    this.detachWindowListeners?.()
-    this.mainWindow = mainWindow
-    const refreshOnResume = (): void => {
-      this.flushDesktopUsage()
-      void this.refreshIfWatched()
-    }
-    // Replacing windows must also detach the old closed listener.
-    const detachWindowListeners = (): void => {
-      mainWindow.removeListener('focus', refreshOnResume)
-      mainWindow.removeListener('show', refreshOnResume)
-      mainWindow.removeListener('restore', refreshOnResume)
-      mainWindow.removeListener('closed', onClosed)
-    }
-    const onClosed = (): void => {
-      detachWindowListeners()
-      if (this.detachWindowListeners === detachWindowListeners) {
-        this.detachWindowListeners = null
-      }
-      if (this.mainWindow === mainWindow) {
-        this.mainWindow = null
-        this.usagePublication.clearDesktop()
-      }
-    }
-    mainWindow.on('focus', refreshOnResume)
-    mainWindow.on('show', refreshOnResume)
-    mainWindow.on('restore', refreshOnResume)
-    mainWindow.on('closed', onClosed)
-    this.detachWindowListeners = detachWindowListeners
-    // Quota probes spawn CLIs/use network; defer past first paint, then show/focus refresh.
-    this.scheduleDeferredStartupRefresh()
-  }
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
     const hadViewer = this.usageViewers > 0
     this.usageViewers += 1
     if (!hadViewer) {
+      this.syncPollTimer()
       // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
       const { sharedReEnabled } = this.reconcileProviderUsageInternal({
         triggerRefresh: false
@@ -247,6 +215,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         released = true
         this.usageViewers -= 1
         if (this.usageViewers === 0) {
+          this.syncPollTimer()
           this.reconcileProviderUsage()
         }
       }
@@ -265,7 +234,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         void this.fetchClaudeOnly({ force: true })
       }
     }
-    this.startTimer()
+    this.pollingStarted = true
+    this.syncPollTimer()
   }
 
   stop(): void {
@@ -277,6 +247,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveCodexFetching.clear()
     this.switchAccountChecks.clear()
     this.resolveAndClearFetchIdleWaiters()
+    this.pollingStarted = false
     this.stopTimer()
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()

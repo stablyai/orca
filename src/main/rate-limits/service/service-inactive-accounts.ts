@@ -1,4 +1,4 @@
-import { RateLimitServicePolling } from './service-polling'
+import { RateLimitServicePollTimer } from './service-poll-timer'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
@@ -10,7 +10,7 @@ import { runSwitchAccountCheck } from './service-switch-account-check'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
+export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePollTimer {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
 
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {

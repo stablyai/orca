@@ -6,7 +6,6 @@ import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   MAX_ACTIVE_FAILURE_REFETCH_MS,
   MIN_REFETCH_MS,
-  normalizePollingInterval,
   type ActiveProviderState,
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan
@@ -14,31 +13,6 @@ import {
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
-  setPollingInterval(ms: number): void {
-    this.pollInterval = normalizePollingInterval(ms)
-    if (this.timer) {
-      this.stopTimer()
-      this.startTimer()
-    }
-  }
-
-  protected startTimer(): void {
-    this.stopTimer()
-    this.timer = setInterval(() => {
-      if (!this.shouldBackgroundPoll()) {
-        return
-      }
-      void this.fetchAll()
-    }, this.pollInterval)
-  }
-
-  protected stopTimer(): void {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
-  }
-
   protected scheduleDeferredStartupRefresh(): void {
     this.clearDeferredStartupRefresh()
     this.deferredStartupRefreshTimer = setTimeout(() => {
