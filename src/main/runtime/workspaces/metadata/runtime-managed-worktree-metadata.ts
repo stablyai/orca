@@ -28,6 +28,7 @@ import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { isHandedOverWorkspace } from './handed-over-workspace'
 
 type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   pushTarget?: GitPushTarget | null
@@ -179,6 +180,9 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
     metadataUpdates.botOwner = { ...handedOverBotOwner, how: 'handed-over' }
+  } else if (lineage?.noParent === true && isHandedOverWorkspace(args.store, worktree)) {
+    // The stamp outranks lineage, so Move to Project must release a hand-over with the parent.
+    metadataUpdates.botOwner = undefined
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
