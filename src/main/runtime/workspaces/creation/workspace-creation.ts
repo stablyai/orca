@@ -214,7 +214,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup),
       warning:
-        [includeCopyWarning, addResult.upstreamWarning].filter(Boolean).join(' ') || undefined
+        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
+          .filter(Boolean)
+          .join(' ') || undefined
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
     let { warning } = preparedSetup

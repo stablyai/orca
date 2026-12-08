@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchOpenAs } from './AgentLaunchSetupFooter'
+import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -33,6 +33,9 @@ import {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
+
+/** Height the effort column needs past the list cap: five levels, Fast and Ultracode without a scroll. */
+const EFFORT_COLUMN_EXTRA_PX = 52
 
 export type AgentLaunchPickerDropdownPick = (
   agent: Agent,
@@ -169,8 +172,10 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           ? undefined
           : {
               height: agentPickerBodyHeight(
+                // Effort sits in its own column; the footer holds permission and Open in.
                 AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                  ((hasPermissions ? 2 : 1) + (hasOpenAs ? 1.25 : 0) + (props.choices?.length ?? 0))
+                  ((hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0) + (props.choices?.length ?? 0)) +
+                  EFFORT_COLUMN_EXTRA_PX
               )
             }
       }
@@ -195,6 +200,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         variant={variant}
         paneRef={railPane.paneRef}
         searchRef={terminalPane && blankTerminal ? undefined : railPane.searchRef}
+        sideRef={isSwitcher || (terminalPane && blankTerminal) ? undefined : railPane.sideRef}
         searching={searching}
         listPx={isSwitcher ? SWITCHER_GEOMETRY.list : undefined}
       />
@@ -220,6 +226,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           onSearchMatches={setMatchingAgents}
           frame={railPane.frame}
           searchSlot={railPane.searchSlot}
+          effortSlot={isSwitcher ? null : railPane.sideSlot}
         />
       )}
       {props.footer}
@@ -248,7 +255,8 @@ function AgentLaunchPickerPane({
   onSearchQueryChange,
   onSearchMatches,
   frame,
-  searchSlot
+  searchSlot,
+  effortSlot
 }: AgentLaunchPickerDropdownProps & {
   leadingChoices?: readonly AgentPickerChoice[]
   entry: AgentPickerEntry
@@ -258,6 +266,7 @@ function AgentLaunchPickerPane({
   onSearchMatches: (agents: readonly string[]) => void
   frame: (search: ReactNode) => ReactNode
   searchSlot: HTMLElement | null
+  effortSlot: HTMLElement | null
 }) {
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
@@ -290,10 +299,12 @@ function AgentLaunchPickerPane({
       onClose()
     }
   }
+  // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
+  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? entry.defaultSurface : undefined)
+    commit(close, close ? openSurface : undefined)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
@@ -311,7 +322,9 @@ function AgentLaunchPickerPane({
       agentPickerDraft(other)
     const edited = applyAgentPickerEdit(other, base, edit)
     if (close) {
-      onPick(other.agent, { ...edited, surface: other.defaultSurface }, other, other.defaultSurface)
+      // Opens the way that agent was set to, as Enter does on its own pane.
+      const surface = offeredSurface(other, base.surface)
+      onPick(other.agent, { ...edited, surface }, other, surface)
       onClose()
     } else {
       onPick(other.agent, edited, other)
@@ -355,6 +368,7 @@ function AgentLaunchPickerPane({
       onSearchQueryChange={onSearchQueryChange}
       frame={frame}
       searchSlot={searchSlot}
+      effortSlot={effortSlot}
       density={variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries,
@@ -383,10 +397,11 @@ function AgentLaunchPickerPane({
       onUse={(draft) => commit(true, draft.surface)}
     >
       {selectAgentOnTab || entry.textGeneration ? null : (
-        <AgentLaunchOpenAs
+        <AgentLaunchOpenIn
           entry={entry}
+          surface={openSurface}
           disabled={disabled}
-          onChoose={(surface) => commit(true, surface)}
+          onChoose={(surface) => commit(false, surface)}
         />
       )}
     </AgentLaunchSetupPanel>

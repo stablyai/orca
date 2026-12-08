@@ -41,12 +41,10 @@ import {
   type WorkspaceCleanupGitEvidencePass
 } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
-  awakeMsOf,
   deferStartupRun,
-  evidencePassOptions,
   reportedWorkspaceCleanupNextRunAt,
   reusesEvidence,
-  scheduledDelayAfterRun,
+  ScheduledCleanupPacer,
   SETTINGS_DEBOUNCE_MS,
   STARTUP_DELAY_MS
 } from './workspace-cleanup-run-schedule'
@@ -62,7 +60,6 @@ export type WorkspaceCleanupRunnerDeps = {
 
 /** Applies the user's cleanup rules to the workspaces this process owns, one run at a time. */
 export class WorkspaceCleanupRunner {
-  private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
   private currentTrigger: WorkspaceCleanupRunTrigger | null = null
   private reportedRunning = false
@@ -76,11 +73,11 @@ export class WorkspaceCleanupRunner {
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
   private readonly evidenceReuse = new WorkspaceCleanupGitEvidenceReuse()
+  private readonly pacer = new ScheduledCleanupPacer()
 
   private readonly chatHistory: ChatHistorySweepSchedule
 
-  constructor(deps: WorkspaceCleanupRunnerDeps) {
-    this.deps = deps
+  constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
   }
 
@@ -204,14 +201,16 @@ export class WorkspaceCleanupRunner {
         this.unsubscribe &&
         (this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now()))
       ) {
-        ranMs = await awakeMsOf(() => this.current ?? this.track(this.execute(trigger), trigger))
+        ranMs = await this.pacer.measureRun(
+          () => this.current ?? this.track(this.execute(trigger), trigger)
+        )
       }
     } catch (error) {
       console.error('[workspace-cleanup] Scheduled run failed', error)
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(scheduledDelayAfterRun(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
+        this.schedule(this.pacer.nextDelayMs(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
       }
     }
   }
@@ -272,7 +271,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const pass = this.evidenceReuse.beginPass(evidencePassOptions(trigger, startedAt))
+      const pass = this.evidenceReuse.beginPass(this.pacer.passOptions(trigger, startedAt))
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0

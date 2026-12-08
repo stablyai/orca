@@ -1,8 +1,17 @@
 import type { ReactNode, Ref } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+
+/** Where an agent opens, as the field and its accessible name say it. */
+export function agentSurfaceName(surface: AgentPickerSurface, t: Translate): string {
+  return surface === 'chat'
+    ? t('agentPicker.surfaceChat', 'Chat')
+    : t('agentPicker.surfaceTerminal', 'Terminal')
+}
 
 /** The agent field's closed face: an icon, the label and its muted detail. `muted` reads the label as
  *  a placeholder, for a choice that names no agent. */
@@ -10,13 +19,17 @@ export function AgentLaunchPickerTriggerLabel({
   icon,
   label,
   detail,
-  muted
+  muted,
+  surface
 }: {
   icon: ReactNode
   label: string
   detail?: string
   muted?: boolean
+  /** Shown right-aligned and muted: where the agent opens. */
+  surface?: AgentPickerSurface
 }) {
+  const t = useTranslate()
   return (
     <>
       {icon}
@@ -24,6 +37,19 @@ export function AgentLaunchPickerTriggerLabel({
         {label}
         {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
       </span>
+      {surface ? (
+        <span
+          className="flex shrink-0 items-center gap-1.5 text-muted-foreground"
+          aria-hidden="true"
+        >
+          {surface === 'chat' ? (
+            <MessageSquare className="size-3.5" />
+          ) : (
+            <SquareTerminal className="size-3.5" />
+          )}
+          {agentSurfaceName(surface, t)}
+        </span>
+      ) : null}
     </>
   )
 }
@@ -39,6 +65,7 @@ export function AgentLaunchPickerTrigger({
   label,
   detail,
   muted,
+  surface,
   onTriggerEnter,
   onTypeahead
 }: {
@@ -52,6 +79,7 @@ export function AgentLaunchPickerTrigger({
   label: string
   detail?: string
   muted?: boolean
+  surface?: AgentPickerSurface
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
 }) {
@@ -90,7 +118,13 @@ export function AgentLaunchPickerTrigger({
           }
         }}
       >
-        <AgentLaunchPickerTriggerLabel icon={icon} label={label} detail={detail} muted={muted} />
+        <AgentLaunchPickerTriggerLabel
+          icon={icon}
+          label={label}
+          detail={detail}
+          muted={muted}
+          surface={surface}
+        />
         <ChevronDown className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'} />
       </Button>
     </DropdownMenuTrigger>

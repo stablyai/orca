@@ -333,6 +333,7 @@
       "failedGeneric": "The update stopped before it finished.",
       "failedManual": "This computer has to be updated by hand.",
       "failedPolicy": "This update is not allowed by your update policy.",
+      "failedServerPolicy": "This server’s administrator policy does not allow this update.",
       "failedVersionMismatch": "The downloaded update changed before installation. Check again before retrying.",
       "failedGone": "The computer no longer offers this update.",
       "failedDownload": "The download was interrupted.",
@@ -1310,6 +1311,13 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "desktopWslHostNotice": {
+      "yourComputer": "your computer",
+      "distroHost": "WSL distro {{distro}}",
+      "stopped": "Projects on {{host}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.",
+      "updateNeeded": "Projects on {{host}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.",
+      "notConnected": "Projects on {{host}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it."
+    },
     "workspaceListSections": {
       "pinned": "Pinned",
       "all": "All",
@@ -1851,7 +1859,10 @@
         "permissionFullAccessDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
-        "clearDescription": "Clear conversation context"
+        "clearDescription": "Clear conversation context",
+        "mcpSkillConnecting": "Connecting… its skills appear once it’s ready.",
+        "mcpSkillNeedsSignIn": "Needs sign-in. Sign in from /mcp to use its skills.",
+        "mcpSkillSignInNotShared": "Chat can’t check this server for skills: Claude Code holds its sign-in."
       },
       "goal": {
         "sentAsGoal": "Sent as goal"
@@ -3313,7 +3324,8 @@
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
-      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent."
+      "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -3627,7 +3639,9 @@
       "sendSteer": "Steer",
       "sendSteerQueued": "Steer queued",
       "sendQueueHint": "Runs after the current turn",
-      "sendSteerHint": "Goes into what the agent is doing now"
+      "sendSteerHint": "Goes into what the agent is doing now",
+      "promptSuggestionHint": "Swipe right to accept suggestion",
+      "acceptPromptSuggestion": "Accept suggestion"
     },
     "contextUsage": {
       "title": "Context",
@@ -3741,12 +3755,16 @@
       "completed": "Completed",
       "inProgress": "In progress",
       "pending": "Pending",
+      "skipped": "Skipped",
+      "failed": "Failed",
       "empty": "No tasks",
       "progress": "{{completed}} of {{total}} tasks completed",
       "added": "Added {{task}}",
       "removed": "Removed {{task}}",
       "started": "Started {{task}}",
       "finished": "Completed {{task}}",
+      "skippedTask": "Skipped {{task}}",
+      "failedTask": "Failed {{task}}",
       "reset": "Marked pending: {{task}}",
       "updated": "Updated {{task}}",
       "unchanged": "Tasks unchanged",
@@ -3830,7 +3848,9 @@
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
       "selectText": "Select text",
-      "rewind": "Rewind to here"
+      "rewind": "Rewind to here",
+      "editAndResend": "Edit & resend",
+      "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
       "stoppedManually": "Stopped manually",
@@ -3850,6 +3870,7 @@
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
       "signIn": "Sign in",
       "signInHint": "Opens a terminal on the computer running this chat",
@@ -4178,6 +4199,15 @@
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
       "accessibleName": "Fork: {{name}}"
+    },
+    "newChat": {
+      "busy": "Another chat or terminal is opening. Wait, then try starting the {{agent}} chat again.",
+      "fullMessageUnavailable": "Couldn't load the full message.",
+      "imageCopyFailed": "Couldn't copy this message's image.",
+      "imagesNotCopied": "Some images couldn't be copied to the new chat.",
+      "terminalImagesNotCopied": "Images couldn't be copied to the terminal.",
+      "draftAdded": "Message added to the new chat.",
+      "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} is offline · as of {{time}}",
@@ -4699,7 +4729,8 @@
       "tooLarge": "This file is too large to preview.",
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
-      "loading": "Loading attachment…"
+      "loading": "Loading attachment…",
+      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
     }
   },
   "sourceControl": {
@@ -5174,6 +5205,7 @@
       "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
       "planThinkingLevelInvalid": "Thinking level \"{{level}}\" is not valid for {{model}}.",
       "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
+      "claudeCliCannotRunToolFree": "Claude Code needs an update.",
       "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
       "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
     },
@@ -6186,6 +6218,8 @@
         "needsYouCount": "{{count}} needs you",
         "workingCount": "{{count}} working"
       },
+      "closeThread": "Close thread",
+      "closedThreads": "Closed threads",
       "newThreadTab": "New thread",
       "newThreadHint": "starts fresh",
       "newThread": "New thread in {{name}}",
@@ -6221,7 +6255,9 @@
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
       "stopValue": "Stop {{value0}}",
-      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version."
+      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
+      "stoppedBeforeReply": "Stopped before replying",
+      "noReply": "Ended without a reply"
     },
     "templates": {
       "title": "Bot templates",

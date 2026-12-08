@@ -24,7 +24,7 @@ import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { AgentInstallOffers } from './AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
+import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
@@ -243,15 +243,22 @@ export const AgentLaunchPicker = memo(
           ? 'terminal'
           : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
+    // A form field shows the surface at its right edge, so the agent name stays plain.
+    const surfaceAside = inline || triggerLabel !== undefined || !agent ? undefined : surface
     const agentLabel = agent
-      ? surface === 'terminal'
-        ? rowLabel({ kind: 'cli', agent }, t)
-        : surface === 'chat'
-          ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
-          : (entry?.label ?? getAgentLabel(agent))
+      ? surfaceAside
+        ? (entry?.label ?? getAgentLabel(agent))
+        : surface === 'terminal'
+          ? rowLabel({ kind: 'cli', agent }, t)
+          : surface === 'chat'
+            ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
+            : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
-    const triggerName = shownLabel === selectLabel ? selectLabel : `${selectLabel}, ${shownLabel}`
+    const triggerName =
+      shownLabel === selectLabel
+        ? selectLabel
+        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     const zeroReady = isAgentMenuZeroReady(model) && !initialQuery.trim()
     const tabbed = model.state === 'settled' && !setupDisabled && !zeroReady
@@ -288,6 +295,7 @@ export const AgentLaunchPicker = memo(
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}
+            surface={surfaceAside}
             onTriggerEnter={onTriggerEnter}
             onTypeahead={(key) => {
               setInitialQuery(key)
@@ -319,8 +327,8 @@ export const AgentLaunchPicker = memo(
             }}
             className={
               tabbed
-                ? // Why 26rem: Codex's widest effort row plus Fast measures 404px; narrow windows cap it.
-                  `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
+                ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
+                  `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
                 : 'min-w-64'
             }
           >
