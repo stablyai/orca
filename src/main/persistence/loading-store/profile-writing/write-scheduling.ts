@@ -36,6 +36,8 @@ export type StateWriteOptions = {
   preservesUnreadState?: boolean
   /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
   preservesWorktreeMetaKeys?: boolean
+  /** Set only when a worktree metadata write leaves every workspace's title fields (`displayName`, host identity) unchanged. */
+  preservesWindowTitleFields?: boolean
 }
 
 type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
