@@ -248,7 +248,8 @@ describe('rich markdown HTML entities', () => {
     ['AT&T', 'AT&T'],
     ['&copycat; stays', '&amp;copycat; stays'],
     ['`&copy;` stays in code', '`&copy;` stays in code'],
-    ['```\n&copy; &nbsp;\n```', '```\n&copy; &nbsp;\n```']
+    ['```\n&copy; &nbsp;\n```', '```\n&copy; &nbsp;\n```'],
+    ['a\n**b**\nc', 'a\n**b**\nc']
   ])('saves %j without changing its meaning', (source, saved) => {
     expect(roundTripMarkdown(source)).toBe(saved)
     expect(roundTripMarkdown(saved)).toBe(saved)
@@ -289,13 +290,48 @@ describe('rich markdown HTML entities', () => {
     ['a&#10;&#10;&#10;b', 'a\n\n\nb'],
     ['a&#10;  &#10;b', 'a\n  \nb'],
     ['a&#10;b', 'a\nb'],
-    ['a\nb', 'a\nb']
+    ['a\nb', 'a\nb'],
+    ['a&#13;&#13;b', 'a\r\rb'],
+    ['a&#13;b', 'a\rb'],
+    ['a&#10;', 'a\n'],
+    ['&#10;a', '\na'],
+    ['a&#13;', 'a\r']
   ])('keeps %j as one paragraph when saved', (source, shown) => {
     expect(textAfterOpening(source)).toBe(shown)
     const saved = roundTripMarkdown(source)
     expect(saved).not.toMatch(/\n[ \t]*\n/)
     expect(textAfterOpening(saved)).toBe(shown)
     expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it.each([
+    'a\r\nb\r\n\r\nc\r\n',
+    '# Title\r\n\r\n- one\r\n- two\r\n\r\ntext\r\nmore\r\n',
+    'a\r\nb&nbsp;c\r\n'
+  ])('saves a CRLF file %j with its line endings after an edit', (source) => {
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(source, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      expect(editor.getMarkdown()).not.toContain('&#13;\n')
+      expect(editor.state.doc.textContent).not.toContain('\r')
+      expect(commitRichMarkdownSerialization(editor, refs, roundTripMarkdown).markdown).toBe(source)
+      editor.view.dispatch(editor.state.tr.insertText('X', editor.state.doc.content.size - 1))
+      const saved = commitRichMarkdownSerialization(editor, refs, roundTripMarkdown).markdown
+      expect(saved).not.toContain('&#13;\r')
+      expect(saved.replace(/X(?=\r\n$)/, '')).toBe(source)
+    } finally {
+      editor.destroy()
+    }
   })
 
   it('keeps the bytes of an unedited entity paragraph when another block is edited', () => {

@@ -9,6 +9,18 @@ const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '
 // Every LF of a run separated only by spaces or tabs would read back as a blank line, which ends the paragraph.
 const BLANK_LINE_LF = /\n(?=[ \t]*\n)|(?<=\n[ \t]*)\n/g
 
+// Marked reads a literal CR as a line ending and drops a literal LF at the start or end of a paragraph.
+function encodeLineBreaks(text: string, node: JSONContent, parentNode?: JSONContent): string {
+  const siblings = parentNode?.content
+  const first = siblings?.[0] === node
+  const last = siblings?.at(-1) === node
+  return text
+    .replace(/^\n/, first ? '&#10;' : '\n')
+    .replace(/\n$/, last ? '&#10;' : '\n')
+    .replace(/\r/g, '&#13;')
+    .replace(BLANK_LINE_LF, '&#10;')
+}
+
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
 export function preserveLiteralProseEntities(editor: Editor): void {
   const manager = editor.markdown!
@@ -36,7 +48,7 @@ export function preserveLiteralProseEntities(editor: Editor): void {
       encoded === text
         ? encoded
         : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
-    return literal.includes('\n') ? literal.replace(BLANK_LINE_LF, '&#10;') : literal
+    return /[\n\r]/.test(literal) ? encodeLineBreaks(literal, node, parentNode) : literal
   }
   const serialize: (doc: JSONContent) => string = manager.serialize.bind(manager)
   manager.serialize = (doc: JSONContent): string => {
