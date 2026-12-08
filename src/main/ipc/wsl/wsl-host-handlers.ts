@@ -28,6 +28,7 @@ import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
@@ -269,7 +270,8 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   )
   const capability = (): WslHostCapability => ({
     serverFiles: wsl.hasServerFiles(),
-    acceptsNewWork: wslHostsAcceptNewWork()
+    acceptsNewWork: wslHostsAcceptNewWork(),
+    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjectsFor(args.store)
   })
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})

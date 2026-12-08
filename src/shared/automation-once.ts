@@ -9,9 +9,10 @@ import { groupedBy } from './collections/grouped-by'
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
 export type AutomationOnce = { by?: number }
 
-export const WAIT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+export const WAIT_EXPIRY_MS = 7 * DAY_MS
 /** The furthest a wait's deadline may be from when it was made. */
-export const WAIT_MAX_DEADLINE_MS = WAIT_EXPIRY_MS * 12
+export const WAIT_MAX_DEADLINE_MS = 360 * DAY_MS
 
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {
