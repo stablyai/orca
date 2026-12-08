@@ -1,3 +1,4 @@
+import { claudeResumesBesideKeptAgent } from './claude-kept-agent-resume'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -257,7 +258,10 @@ export function claudeStructuredLaunchPart(
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
-    const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
+    const { resumesTranscript, freshSpawnRefusal } =
+      resumedWithoutRouter === undefined
+        ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home)
+        : { resumesTranscript: resumedWithoutRouter }
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
@@ -281,6 +285,7 @@ export function claudeStructuredLaunchPart(
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
         ...(kept ? { keptAccountRecipe: kept } : {}),
+        ...(freshSpawnRefusal ? { freshSpawnRefusal } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
