@@ -1929,6 +1929,14 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "开始新聊天",
+        "compactContext": "压缩对话上下文",
+        "mcpManage": "管理 MCP 服务器",
+        "model": "选择模型",
+        "effort": "选择推理强度",
+        "planSwitch": "切换到计划模式"
+      },
       "turnDiff": {
         "partial": "部分差异",
         "changed_one": "{{count}} 个已更改的文件",
@@ -1936,6 +1944,7 @@
         "showMoreFiles": "再显示 {{count}} 个"
       },
       "composer": {
+        "clearDescription": "清除对话上下文",
         "planMode": "计划",
         "exitPlanMode": "退出计划模式",
         "pastedTextLabel": "粘贴的文本",

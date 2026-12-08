@@ -1943,6 +1943,14 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "新しいチャットを開始",
+        "compactContext": "会話のコンテキストを圧縮",
+        "mcpManage": "MCP サーバーを管理",
+        "model": "モデルを選択",
+        "effort": "推論レベルを選択",
+        "planSwitch": "プランモードに切り替え"
+      },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
         "changed_other": "変更されたファイル {{count}} 個",
@@ -1950,6 +1958,7 @@
         "showMoreFiles": "さらに {{count}} 個を表示"
       },
       "composer": {
+        "clearDescription": "会話のコンテキストをクリア",
         "planMode": "プラン",
         "exitPlanMode": "プランモードを終了",
         "pastedTextLabel": "貼り付けたテキスト",

@@ -1974,7 +1974,16 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Iniciar um novo chat",
+        "compactContext": "Compactar o contexto da conversa",
+        "mcpManage": "Gerenciar servidores MCP",
+        "model": "Escolher o modelo",
+        "effort": "Escolher o esforço de raciocínio",
+        "planSwitch": "Mudar para o modo Plan"
+      },
       "composer": {
+        "clearDescription": "Limpar contexto da conversa",
         "planMode": "Plano",
         "exitPlanMode": "Sair do modo de planejamento",
         "pastedTextLabel": "Texto colado",
