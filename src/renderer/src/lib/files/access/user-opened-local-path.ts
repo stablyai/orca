@@ -10,6 +10,7 @@ import type { DirEntry } from '../../../../../shared/file-listing/directory-entr
 
 export type UserOpenedPathStat = {
   isDirectory: boolean
+  isFile?: boolean
   /** The path sits in the project but resolves outside it, e.g. through a symlink. */
   escapesWorktree: boolean
 }
@@ -34,11 +35,19 @@ export async function statUserOpenedPath(
 ): Promise<UserOpenedPathStat> {
   if (!isInsideLocalWorktree(context, filePath)) {
     const stat = await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
-    return { isDirectory: stat.isDirectory, escapesWorktree: false }
+    return {
+      isDirectory: stat.isDirectory,
+      ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      escapesWorktree: false
+    }
   }
   try {
     const stat = await statRuntimePath(context, filePath, undefined, USER_ACT)
-    return { isDirectory: stat.isDirectory, escapesWorktree: false }
+    return {
+      isDirectory: stat.isDirectory,
+      ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      escapesWorktree: false
+    }
   } catch (containedError) {
     // Why only this refusal: a missing file or a dropped connection is not a link out of the project.
     if (!isPathOutsideAllowedDirectoriesError(containedError)) {
@@ -50,7 +59,11 @@ export async function statUserOpenedPath(
     } catch {
       throw containedError
     }
-    return { isDirectory: stat.isDirectory, escapesWorktree: true }
+    return {
+      isDirectory: stat.isDirectory,
+      ...(stat.isFile === undefined ? {} : { isFile: stat.isFile }),
+      escapesWorktree: true
+    }
   }
 }
 

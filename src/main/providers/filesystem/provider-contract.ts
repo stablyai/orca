@@ -14,6 +14,8 @@ import type { WorkspaceSpaceDirectoryScanResult } from '../../../shared/workspac
 export type FileStat = {
   size: number
   type: 'file' | 'directory' | 'symlink'
+  /** Regular-file status; older paired hosts may omit this field. */
+  isFile?: boolean
   mtime: number
   mtimeMs?: number
   /** Local only: SSH hosts do not report it. */

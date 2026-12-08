@@ -1,5 +1,9 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { writeTerminalDropPathsToCapturedTarget as writeTerminalDropPathsToCapturedTargetFn } from './terminal-drop-path-writer'
+import type * as WorkspaceFileDragModule from '@/lib/files/drop/workspace-file-drag'
+import type * as TerminalDropShellModule from './terminal-drop-shell'
 type TerminalDropPathWriterArgs = Parameters<typeof writeTerminalDropPathsToCapturedTargetFn>[0]
 type TerminalDropPathWriterModule = {
   writeTerminalDropPathsToCapturedTarget: typeof writeTerminalDropPathsToCapturedTargetFn
@@ -18,9 +22,18 @@ const mocks = vi.hoisted(() => ({
   resolveInternalTerminalDropPane: vi.fn(),
   resolveTerminalDropTargetShell: vi.fn(),
   openPreview: vi.fn(),
+  openFile: vi.fn(),
+  openMarkdownPreview: vi.fn(),
+  setActiveTabType: vi.fn(),
+  deliverNativeTerminalFileDrop: vi.fn(),
+  importExternalPathsToRuntime: vi.fn(),
+  isWorktreeUsingLocalWslRuntime: vi.fn(),
+  canOpenEditorFileDrop: vi.fn(),
   statUserOpenedPath: vi.fn(),
   toastError: vi.fn(),
-  writeTerminalDropPathsToCapturedTarget: vi.fn()
+  writeTerminalDropPathsToCapturedTarget: vi.fn(),
+  actualWriteTerminalDropPathsToCapturedTarget: vi.fn(),
+  stageClientFilesForAgent: vi.fn()
 }))
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
@@ -28,13 +41,27 @@ vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => f
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionId: mocks.getConnectionId
 }))
-vi.mock('@/lib/files/drop/workspace-file-drag', () => ({
+vi.mock('@/lib/files/drop/workspace-file-drag', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorkspaceFileDragModule>()),
   isResolvedWorkspaceFileDragExecutionHost: () => true,
   readWorkspaceFileDragPaths: mocks.readWorkspaceFileDragPaths,
   readWorkspaceFileDragSource: mocks.readWorkspaceFileDragSource
 }))
 vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
-  resolveAgentStagingWorktreePath: mocks.resolveAgentStagingWorktreePath
+  resolveAgentStagingWorktreePath: mocks.resolveAgentStagingWorktreePath,
+  stageClientFilesForAgent: mocks.stageClientFilesForAgent
+}))
+vi.mock('@/runtime/files/imports/runtime-file-import-client', () => ({
+  importExternalPathsToRuntime: mocks.importExternalPathsToRuntime
+}))
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => ({
+      openFile: mocks.openFile,
+      openMarkdownPreview: mocks.openMarkdownPreview,
+      setActiveTabType: mocks.setActiveTabType
+    })
+  }
 }))
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({
   statUserOpenedPath: mocks.statUserOpenedPath
@@ -48,12 +75,17 @@ vi.mock('./terminal-drop-target', () => ({
 vi.mock('./terminal-drop-transport-owner', () => ({
   captureTerminalDropTransportOwner: mocks.captureTerminalDropTransportOwner
 }))
-vi.mock('./terminal-drop-shell', () => ({
+vi.mock('./terminal-drop-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof TerminalDropShellModule>()),
   resolveTerminalDropTargetShell: mocks.resolveTerminalDropTargetShell
 }))
-vi.mock('./terminal-drop-path-writer', () => ({
-  writeTerminalDropPathsToCapturedTarget: mocks.writeTerminalDropPathsToCapturedTarget
-}))
+vi.mock('./terminal-drop-path-writer', async (importOriginal) => {
+  const actual = await importOriginal<TerminalDropPathWriterModule>()
+  mocks.actualWriteTerminalDropPathsToCapturedTarget.mockImplementation(
+    actual.writeTerminalDropPathsToCapturedTarget
+  )
+  return { writeTerminalDropPathsToCapturedTarget: mocks.writeTerminalDropPathsToCapturedTarget }
+})
 vi.mock('./terminal-drop-pane-resolution', () => ({
   resolveInternalTerminalDropPane: mocks.resolveInternalTerminalDropPane
 }))
@@ -61,15 +93,22 @@ vi.mock('./terminal-drop-write-failure', () => ({ showTerminalDropWriteFailure: 
 vi.mock('./terminal-drop-internal-rejection-message', () => ({
   getTerminalInternalFileDropRejectionMessage: (_reason: string) => 'Rejected'
 }))
-vi.mock('./terminal-native-file-drop-destination', () => ({}))
+vi.mock('./terminal-drop-local-wsl', () => ({
+  isWorktreeUsingLocalWslRuntime: mocks.isWorktreeUsingLocalWslRuntime
+}))
+vi.mock('./terminal-native-file-drop', () => ({
+  deliverNativeTerminalFileDrop: mocks.deliverNativeTerminalFileDrop
+}))
 vi.mock('@/components/editor/file-drop/editor-dropped-file-open', () => ({
   captureEditorFileDropOpen: mocks.captureEditorFileDropOpen
 }))
 vi.mock('@/components/editor/file-drop/editor-file-drop-ownership', () => ({
+  canOpenEditorFileDrop: mocks.canOpenEditorFileDrop,
   captureEditorFileDropContext: mocks.captureEditorFileDropContext,
   showOwnerChangedError: vi.fn()
 }))
 
+import { useTerminalPaneFileDropOwner } from './use-terminal-pane-file-drop-owner'
 import { captureTerminalMarkdownDrop } from './terminal-markdown-drop'
 import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
 
@@ -91,6 +130,7 @@ const destinationOwner = {
   expectedExecutionHostId: 'local' as const,
   assertCurrent: vi.fn()
 }
+
 const terminalTransport = {
   getExecutionHostId: () => 'local',
   getRuntimeEnvironmentId: () => null,
@@ -123,6 +163,10 @@ beforeEach(() => {
     pathsWritten: 1
   })
   mocks.openPreview.mockResolvedValue(undefined)
+  mocks.stageClientFilesForAgent.mockResolvedValue({ staged: [], skipped: [], failed: [] })
+  mocks.deliverNativeTerminalFileDrop.mockResolvedValue(undefined)
+  mocks.isWorktreeUsingLocalWslRuntime.mockReturnValue(false)
+  mocks.canOpenEditorFileDrop.mockReturnValue(true)
   mocks.statUserOpenedPath.mockImplementation(async (_context: unknown, path: string) => {
     if (path.endsWith('/folder.md')) {
       return { isDirectory: true, escapesWorktree: false }
@@ -130,20 +174,83 @@ beforeEach(() => {
     if (path.endsWith('/missing.md')) {
       throw new Error('ENOENT')
     }
-    return { isDirectory: false, escapesWorktree: false }
+    return { isDirectory: false, isFile: true, escapesWorktree: false }
   })
 })
 
 describe('captureTerminalMarkdownDrop', () => {
-  it('classifies internal paths from the stamped workspace and returns failures to the terminal in order', async () => {
+  it('routes recoverable OS paths to the terminal when preparation reports any failure', async () => {
+    const originalApi = window.api
+    const paths = ['C:/source/first.md', 'C:/source/second.md']
+    const prepareDroppedPaths = vi.fn().mockResolvedValue({
+      paths,
+      failures: [
+        {
+          target: 'rejected',
+          reason: 'temp-copy-failed',
+          commonReason: 'copy-failed',
+          pathCount: 1,
+          byteLength: 9
+        }
+      ]
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        fs: {
+          getPathForFile: (file: File) => `C:/source/${file.name}`,
+          prepareDroppedPaths
+        }
+      }
+    })
+    const container = document.createElement('div')
+    document.body.append(container)
+    const managedPane = { id: 1, leafId: '00000000-0000-4000-8000-000000000001', container }
+    const manager = { getPanes: () => [managedPane] }
+    const paneTransports = new Map([[1, { isConnected: () => true } as never]])
+    const mounted = renderHook(() =>
+      useTerminalPaneFileDropOwner({
+        pane: managedPane as never,
+        tabId: 'tab-a',
+        worktreeId: 'workspace-b',
+        cwd: 'C:/target',
+        managerRef: { current: manager } as never,
+        paneTransportsRef: { current: paneTransports } as never
+      })
+    )
+    act(() => mounted.result.current(container))
+    const event = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'isTrusted', { value: true })
+    Object.defineProperty(event, 'altKey', { value: true })
+    Object.defineProperty(event, 'dataTransfer', {
+      value: {
+        types: ['Files'],
+        files: [new File(['first'], 'first.md'), new File(['second'], 'second.md')]
+      }
+    })
+    container.dispatchEvent(event)
+
+    await vi.waitFor(() => expect(mocks.deliverNativeTerminalFileDrop).toHaveBeenCalledTimes(1))
+
+    expect(prepareDroppedPaths).toHaveBeenCalledWith({
+      paths: ['C:/source/first.md', 'C:/source/second.md'],
+      consumer: 'agent'
+    })
+    expect(mocks.deliverNativeTerminalFileDrop.mock.calls[0]?.[0].dataPaths).toEqual(paths)
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalled()
+
+    mounted.unmount()
+    container.remove()
+    Object.defineProperty(window, 'api', { configurable: true, value: originalApi })
+  })
+
+  it.each([
+    { name: 'a .txt path', paths: ['C:/source/first.md', 'C:/source/readme.txt'] },
+    { name: 'an .mdx path', paths: ['C:/source/first.md', 'C:/source/readme.mdx'] }
+  ])('falls back the complete internal batch when it contains $name', async ({ paths }) => {
     const source = { workspaceId: 'workspace-a', executionHostId: 'local' as const }
-    const paths = [
-      'C:/source/first.md',
-      'C:/source/readme.txt',
-      'C:/source/folder.md',
-      'C:/source/missing.md',
-      'C:/source/last.md'
-    ]
 
     const result = await captureTerminalMarkdownDrop({
       worktreeId: 'workspace-b',
@@ -152,30 +259,95 @@ describe('captureTerminalMarkdownDrop', () => {
       isPaneCurrent: () => true
     })(paths)
 
-    expect(mocks.captureEditorFileDropContext).toHaveBeenCalledWith('workspace-a', true)
-    expect(mocks.statUserOpenedPath.mock.calls.map(([context]) => context)).toEqual([
-      sourceContext.fileContext,
-      sourceContext.fileContext,
-      sourceContext.fileContext,
-      sourceContext.fileContext
-    ])
-    expect(result.terminalPaths).toEqual([
-      'C:/source/readme.txt',
-      'C:/source/folder.md',
-      'C:/source/missing.md'
-    ])
-
+    expect(result.terminalPaths).toEqual(paths)
+    expect(mocks.statUserOpenedPath).not.toHaveBeenCalled()
     await result.openPreview()
-    expect(mocks.captureEditorFileDropOpen).toHaveBeenCalledWith(
-      expect.objectContaining({ worktreeId: 'workspace-b' }),
-      source,
-      sourceContext
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('falls back the complete internal batch when a Markdown-looking directory is dropped', async () => {
+    const paths = ['C:/source/first.md', 'C:/source/folder.md', 'C:/source/last.md']
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-b',
+      source: { workspaceId: 'workspace-a', executionHostId: 'local' },
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    expect(result.terminalPaths).toEqual(paths)
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('routes a FIFO-shaped Markdown path and the full mixed batch to the terminal', async () => {
+    const paths = ['C:/source/first.md', 'C:/source/pipe.md', 'C:/source/last.md']
+    mocks.statUserOpenedPath.mockImplementation(async (_context: unknown, path: string) =>
+      path.endsWith('/pipe.md')
+        ? { isDirectory: false, isFile: false, escapesWorktree: false }
+        : { isDirectory: false, isFile: true, escapesWorktree: false }
     )
-    expect(mocks.openPreview).toHaveBeenCalledWith(['C:/source/first.md', 'C:/source/last.md'], {
-      preclassifiedMarkdownFiles: [
-        { filePath: 'C:/source/first.md', escapesWorktree: false },
-        { filePath: 'C:/source/last.md', escapesWorktree: false }
-      ]
+
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-b',
+      source: { workspaceId: 'workspace-a', executionHostId: 'local' },
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(result.terminalPaths).toEqual(paths)
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('routes a Markdown batch to the terminal when an older host omits isFile', async () => {
+    const paths = ['C:/source/first.md', 'C:/source/second.md']
+    mocks.statUserOpenedPath.mockResolvedValue({ isDirectory: false, escapesWorktree: false })
+
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-b',
+      source: { workspaceId: 'workspace-a', executionHostId: 'local' },
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(result.terminalPaths).toEqual(paths)
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('falls back the complete internal batch when a Markdown stat fails', async () => {
+    const paths = ['C:/source/first.md', 'C:/source/missing.md', 'C:/source/last.md']
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-b',
+      source: { workspaceId: 'workspace-a', executionHostId: 'local' },
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths.slice(0, 2))
+    expect(result.terminalPaths).toEqual(paths)
+    await result.openPreview()
+    expect(mocks.openPreview).not.toHaveBeenCalled()
+  })
+
+  it('previews an uppercase internal Markdown batch in original order', async () => {
+    const paths = ['C:/source/first.MD', 'C:/source/second.MD']
+    const source = { workspaceId: 'workspace-a', executionHostId: 'local' as const }
+    const result = await captureTerminalMarkdownDrop({
+      worktreeId: 'workspace-b',
+      source,
+      owner: destinationOwner,
+      isPaneCurrent: () => true
+    })(paths)
+
+    expect(result.terminalPaths).toEqual([])
+    expect(mocks.statUserOpenedPath.mock.calls.map(([, path]) => path)).toEqual(paths)
+    await result.openPreview()
+    expect(mocks.openPreview).toHaveBeenCalledWith(paths, {
+      preclassifiedMarkdownFiles: paths.map((filePath) => ({ filePath, escapesWorktree: false })),
+      onIneligible: expect.any(Function)
     })
   })
 
@@ -259,7 +431,7 @@ describe('captureTerminalMarkdownDrop', () => {
   })
 
   it('cancels the whole batch when the source turns stale after an earlier successful stat', async () => {
-    const paths = ['C:/source/first.md', 'C:/source/second.md', 'C:/source/remaining.txt']
+    const paths = ['C:/source/first.md', 'C:/source/second.md']
     let sourceStale = false
     sourceContext.assertCurrent.mockImplementation(() => {
       if (sourceStale) {
@@ -271,7 +443,7 @@ describe('captureTerminalMarkdownDrop', () => {
       if (path.endsWith('second.md')) {
         sourceStale = true
       }
-      return { isDirectory: false, escapesWorktree: false }
+      return { isDirectory: false, isFile: true, escapesWorktree: false }
     })
 
     const result = await handleInternalTerminalFileDrop({
@@ -311,10 +483,7 @@ describe('captureTerminalMarkdownDrop', () => {
     mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths })
     mocks.writeTerminalDropPathsToCapturedTarget.mockImplementation(
       async (args: TerminalDropPathWriterArgs) => {
-        const actualWriter = await vi.importActual<TerminalDropPathWriterModule>(
-          './terminal-drop-path-writer'
-        )
-        return actualWriter.writeTerminalDropPathsToCapturedTarget(args)
+        return mocks.actualWriteTerminalDropPathsToCapturedTarget(args)
       }
     )
     mocks.captureEditorFileDropOpen.mockImplementation(
@@ -343,7 +512,8 @@ describe('captureTerminalMarkdownDrop', () => {
     const result = await pendingDrop
 
     expect(ptyWrites).toHaveLength(1)
-    expect(ptyWrites[0]).toContain('b.txt')
+    expect(ptyWrites[0]).toContain('a.md')
+    expect(ptyWrites[0]).not.toContain('b.txt')
     expect(ptyWrites[0]).not.toContain('c.txt')
     expect(result).toEqual({ status: 'cancelled', reason: 'target-stale', pathCount: 1 })
     expect(mocks.openPreview).not.toHaveBeenCalled()
@@ -369,11 +539,7 @@ describe('captureTerminalMarkdownDrop', () => {
       }
       return sourceCurrent
     }
-    const actualWriter = await vi.importActual<TerminalDropPathWriterModule>(
-      './terminal-drop-path-writer'
-    )
-
-    const result = await actualWriter.writeTerminalDropPathsToCapturedTarget({
+    const result = await mocks.actualWriteTerminalDropPathsToCapturedTarget({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked target lookup does not inspect manager internals.
       manager: {} as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked writer transport only reads the entry for pane 1.
@@ -395,24 +561,13 @@ describe('captureTerminalMarkdownDrop', () => {
       failureReason: 'target-stale'
     })
   })
-  it('keeps ordinary multi-path drops working without a Markdown freshness callback', async () => {
-    const ptyWrites: string[] = []
-    terminalTransport.sendInputAccepted.mockImplementation((data: string) => {
-      ptyWrites.push(data)
-      return Promise.resolve(true)
-    })
-    mocks.writeTerminalDropPathsToCapturedTarget.mockImplementation(
-      async (args: TerminalDropPathWriterArgs) => {
-        const actualWriter = await vi.importActual<TerminalDropPathWriterModule>(
-          './terminal-drop-path-writer'
-        )
-        return actualWriter.writeTerminalDropPathsToCapturedTarget(args)
-      }
-    )
-    const paths = ['C:/source/readme.txt', 'C:/source/data.json']
+  it.each([
+    { paths: ['C:/source/readme.md', 'C:/source/readme.txt'] },
+    { paths: ['C:/source/readme.md', 'C:/source/readme.mdx'] }
+  ])('writes a mixed internal batch to the terminal in original order', async ({ paths }) => {
     mocks.readWorkspaceFileDragPaths.mockReturnValue({ status: 'ok', paths })
 
-    const result = await handleInternalTerminalFileDrop({
+    await handleInternalTerminalFileDrop({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pane resolution is mocked and never reads the manager.
       manager: {} as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: destination lookup is mocked and never reads the transport map.
@@ -421,12 +576,10 @@ describe('captureTerminalMarkdownDrop', () => {
       tabId: 'tab-a',
       cwd: 'C:/target',
       dataTransfer: { getData: () => '' },
-      altKey: false
+      altKey: true
     })
 
-    expect(result).toEqual({ status: 'pasted', pathCount: 2 })
-    expect(ptyWrites).toHaveLength(2)
-    expect(ptyWrites[0]).toContain('readme.txt')
-    expect(ptyWrites[1]).toContain('data.json')
+    expect(mocks.writeTerminalDropPathsToCapturedTarget.mock.calls[0]?.[0].paths).toEqual(paths)
+    expect(mocks.openPreview).not.toHaveBeenCalled()
   })
 })

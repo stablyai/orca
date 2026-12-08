@@ -34,7 +34,7 @@ export async function statRuntimePath(
   access?: LocalFileAccess,
   /** A user act; may start a stopped WSL distro. Local stats only. */
   options: { wakeWslDistro?: boolean } = {}
-): Promise<{ size: number; isDirectory: boolean; mtime: number }> {
+): Promise<{ size: number; isDirectory: boolean; isFile?: boolean; mtime: number }> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
@@ -45,7 +45,7 @@ export async function statRuntimePath(
       ...(options.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<{ size: number; isDirectory: boolean; mtime: number }>(
+  return callRuntimeRpc<{ size: number; isDirectory: boolean; isFile?: boolean; mtime: number }>(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },

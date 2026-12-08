@@ -11,7 +11,21 @@ import {
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { makePaneKey, type PaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import type { PreparedDroppedPaths } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
+
+type CapturedTerminalFileDrop = ReturnType<typeof captureNativeTerminalFileDrop>
+
+export async function deliverPreparedTerminalPaneFileDrop(
+  prepared: PreparedDroppedPaths,
+  destination: CapturedTerminalFileDrop | undefined
+): Promise<void> {
+  for (const failure of prepared.failures) {
+    const message = getNativeFileDropRejectionMessage(failure)
+    toast.error(message.title, { description: message.description })
+  }
+  await destination?.(prepared.paths, { hadPreparationFailures: prepared.failures.length > 0 })
+}
 
 export type TerminalPaneFileDropOwnerArgs = {
   pane: ManagedPane
@@ -85,11 +99,7 @@ export function useTerminalPaneFileDropOwner(
       })
     },
     onDrop: async (prepared, { destination }) => {
-      for (const failure of prepared.failures) {
-        const message = getNativeFileDropRejectionMessage(failure)
-        toast.error(message.title, { description: message.description })
-      }
-      await destination?.(prepared.paths)
+      await deliverPreparedTerminalPaneFileDrop(prepared, destination)
     }
   })
 }

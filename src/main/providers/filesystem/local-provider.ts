@@ -147,6 +147,7 @@ export function createLocalFilesystemProvider(
       return {
         size: stats.size,
         type: stats.isDirectory() ? 'directory' : 'file',
+        isFile: stats.isFile(),
         mtime: stats.mtimeMs,
         ctimeMs: stats.ctimeMs
       }

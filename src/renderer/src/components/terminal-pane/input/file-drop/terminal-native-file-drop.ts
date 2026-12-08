@@ -26,6 +26,8 @@ import type { captureTerminalDropTransportOwner } from './terminal-drop-transpor
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
+import { isTerminalDropWindowsPathLike } from '../../../../../../shared/terminal/input/image-path-paste'
+import type { ImportItemResult } from '../../../../../../shared/file-import/filesystem-import-result'
 
 export async function deliverNativeTerminalFileDrop(
   args: NativeDropFlowArgs & {
@@ -46,6 +48,11 @@ export async function deliverNativeTerminalFileDrop(
     worktreePath,
     localWslDrop
   } = args
+  if (args.alreadyImportedResults) {
+    await pasteAlreadyImportedDropResults({ ...args, results: args.alreadyImportedResults })
+    return
+  }
+
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
       dataPaths,
@@ -57,6 +64,8 @@ export async function deliverNativeTerminalFileDrop(
       worktreeId,
       worktreePath,
       ...owner,
+      assertCurrent: args.assertCurrent ?? owner.assertCurrent,
+      isCurrent: args.isCurrent,
       runtimeEnvironmentId: owner.runtimeEnvironmentId
     })
     return
@@ -87,7 +96,8 @@ export async function deliverNativeTerminalFileDrop(
       manager,
       paneTransports,
       pane,
-      assertCurrent: owner?.assertCurrent,
+      assertCurrent: args.assertCurrent ?? owner?.assertCurrent,
+      isCurrent: args.isCurrent,
       tabId,
       targetShell: localWslDrop ? 'posix' : targetShell,
       worktreePath
@@ -97,6 +107,8 @@ export async function deliverNativeTerminalFileDrop(
 
   await uploadRemoteDropPaths({
     ...owner,
+    assertCurrent: args.assertCurrent ?? owner?.assertCurrent,
+    isCurrent: args.isCurrent,
     connectionId,
     dataPaths,
     dropTarget,
@@ -121,6 +133,27 @@ export type NativeDropFlowArgs = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertCurrent?: () => void
+  isCurrent?: () => boolean
+  alreadyImportedResults?: readonly ImportItemResult[]
+}
+
+async function pasteAlreadyImportedDropResults(
+  args: NativeDropFlowArgs & { results: readonly ImportItemResult[] }
+): Promise<void> {
+  await pasteResolvedDropPaths({
+    ...args,
+    paths: args.results
+      .filter((result) => result.status === 'imported')
+      .map(({ destPath }) =>
+        isTerminalDropWindowsPathLike(args.worktreePath) ? destPath.replace(/\//g, '\\') : destPath
+      ),
+    uploaded: true,
+    targetShell: getTerminalTargetShellForWorktreePath(args.worktreePath)
+  })
+  reportTerminalDropUploadSkipsAndFailures(
+    args.results.filter((result) => result.status === 'skipped'),
+    args.results.filter((result) => result.status === 'failed')
+  )
 }
 
 async function uploadRuntimeDropPaths(
@@ -251,7 +284,8 @@ async function pasteResolvedDropPaths(
     manager: args.manager,
     paneTransports: args.paneTransports,
     paths: args.paths,
-    targetShell: args.targetShell
+    targetShell: args.targetShell,
+    isCurrent: args.isCurrent
   })
   if (args.uploaded && writeResult.failureReason === 'target-stale') {
     const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null

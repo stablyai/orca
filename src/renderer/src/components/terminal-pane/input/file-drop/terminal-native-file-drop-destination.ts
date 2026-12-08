@@ -11,6 +11,7 @@ import { isWorktreeUsingLocalWslRuntime } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 import { captureTerminalMarkdownDrop } from './terminal-markdown-drop'
+import type { EditorFileDropIneligibleFallback } from '@/components/editor/file-drop/editor-file-drop-routing'
 
 export type NativeTerminalFileDropArgs = {
   manager: PaneManager
@@ -27,7 +28,7 @@ export type NativeTerminalFileDropArgs = {
 /** Capture before preparation so asynchronous work cannot choose a replacement PTY. */
 export function captureNativeTerminalFileDrop(
   args: Omit<NativeTerminalFileDropArgs, 'paths'>
-): (paths: string[]) => Promise<void> {
+): (paths: string[], preparation?: { hadPreparationFailures?: boolean }) => Promise<void> {
   try {
     return captureNativeTerminalFileDropDestination(args)
   } catch (err) {
@@ -44,7 +45,7 @@ export async function handleNativeTerminalFileDrop(
 
 function captureNativeTerminalFileDropDestination(
   args: Omit<NativeTerminalFileDropArgs, 'paths'>
-): (paths: string[]) => Promise<void> {
+): (paths: string[], preparation?: { hadPreparationFailures?: boolean }) => Promise<void> {
   const { manager, paneTransports, worktreeId, tabId, cwd, pane, altKey, isPaneCurrent } = args
   const transport = paneTransports.get(pane.id)
   if (!transport) {
@@ -75,15 +76,23 @@ function captureNativeTerminalFileDropDestination(
   const prepareMarkdown = altKey
     ? captureTerminalMarkdownDrop({ worktreeId, owner, isPaneCurrent: isCurrent })
     : undefined
-  return async (paths) => {
+  return async (paths, preparation) => {
     if (!paths.length || !isCurrent()) {
       return
     }
     try {
       owner?.assertCurrent()
-      const markdown = prepareMarkdown ? await prepareMarkdown(paths) : undefined
-      const terminalPaths = markdown?.terminalPaths ?? paths
-      if (terminalPaths.length && isCurrent()) {
+      const deliverPaths = async (
+        dataPaths: string[],
+        fallback?: EditorFileDropIneligibleFallback
+      ): Promise<void> => {
+        const fallbackIsCurrent = fallback?.isCurrent ?? (() => true)
+        const deliveryIsCurrent = () => isCurrent() && fallbackIsCurrent()
+        const importedResults =
+          fallback?.kind === 'staged-runtime-paths' ? fallback.results : undefined
+        if ((!dataPaths.length && !importedResults?.length) || !deliveryIsCurrent()) {
+          return
+        }
         try {
           owner?.assertCurrent()
           await deliverNativeTerminalFileDrop({
@@ -92,17 +101,43 @@ function captureNativeTerminalFileDropDestination(
             worktreeId,
             tabId,
             pane,
-            dataPaths: terminalPaths,
+            dataPaths,
+            alreadyImportedResults: importedResults,
             dropTarget,
             owner,
             worktreePath,
-            localWslDrop
+            localWslDrop,
+            assertCurrent: () => {
+              owner?.assertCurrent()
+              if (fallback?.kind === 'source-paths' && !fallbackIsCurrent()) {
+                throw new Error('Drop source changed before terminal delivery')
+              }
+            },
+            isCurrent: deliveryIsCurrent
           })
         } catch (err) {
           toast.error(terminalFileDropErrorMessage(err, 'drop'))
         }
       }
-      await markdown?.openPreview()
+      if (preparation?.hadPreparationFailures) {
+        await deliverPaths(paths)
+        return
+      }
+      const markdown = prepareMarkdown ? await prepareMarkdown(paths) : undefined
+      const terminalPaths = markdown?.terminalPaths ?? paths
+      if (terminalPaths.length) {
+        await deliverPaths(terminalPaths)
+      } else if (markdown) {
+        const previewResult = await markdown.openPreview()
+        if (!markdown.isCurrent()) {
+          return
+        }
+        if (previewResult?.kind === 'source-paths') {
+          await deliverPaths([...previewResult.paths], previewResult)
+        } else if (previewResult?.kind === 'staged-runtime-paths') {
+          await deliverPaths([], previewResult)
+        }
+      }
     } catch (err) {
       toast.error(terminalFileDropErrorMessage(err, 'drop'))
     }

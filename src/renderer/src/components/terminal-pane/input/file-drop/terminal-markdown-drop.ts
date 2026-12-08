@@ -1,7 +1,10 @@
 import { toast } from 'sonner'
 import { captureEditorFileDropContext } from '@/components/editor/file-drop/editor-file-drop-ownership'
 import { captureEditorFileDropOpen } from '@/components/editor/file-drop/editor-dropped-file-open'
-import type { ClassifiedMarkdownDropFile } from '@/components/editor/file-drop/editor-file-drop-routing'
+import type {
+  ClassifiedMarkdownDropFile,
+  EditorFileDropIneligibleFallback
+} from '@/components/editor/file-drop/editor-file-drop-routing'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -131,66 +134,79 @@ export function captureTerminalMarkdownDrop({
   }
 
   return async (paths: string[]) => {
-    const terminalPaths: string[] = []
-    const previewPaths: string[] = []
+    const cancelled = () => ({
+      isCurrent,
+      terminalPaths: [],
+      openPreview: async () => undefined
+    })
+    const terminalFallback = () => ({
+      isCurrent,
+      terminalPaths: [...paths],
+      openPreview: async () => undefined
+    })
+
+    if (!isCurrent()) {
+      return cancelled()
+    }
+    if (paths.some((path) => !isTerminalMarkdownDropPath(path))) {
+      return isCurrent() ? terminalFallback() : cancelled()
+    }
+
     const preclassifiedMarkdownFiles: ClassifiedMarkdownDropFile[] = []
     for (const path of paths) {
-      if (!isTerminalMarkdownDropPath(path)) {
-        terminalPaths.push(path)
-        continue
-      }
       if (!isCurrent()) {
-        break
-      }
-      if (source !== undefined) {
-        if (!source || !sourceContext || !canClassifySource) {
-          break
-        }
-        try {
-          const stat = await statUserOpenedPath(sourceContext.fileContext, path)
-          if (!isCurrent()) {
-            break
-          }
-          if (stat.isDirectory) {
-            terminalPaths.push(path)
-          } else {
-            previewPaths.push(path)
-            preclassifiedMarkdownFiles.push({
-              filePath: path,
-              escapesWorktree: stat.escapesWorktree
-            })
-          }
-        } catch (error) {
-          if (!isCurrent()) {
-            break
-          }
-          toast.error(terminalFileDropErrorMessage(error, 'drop'))
-          terminalPaths.push(path)
-        }
-        continue
+        return cancelled()
       }
       try {
-        // A directory named like a Markdown file still belongs to the terminal.
-        const stat = await statUserOpenedPath(statContext, path)
-        if (stat.isDirectory) {
-          terminalPaths.push(path)
-        } else {
-          previewPaths.push(path)
+        const context = sourceContext?.fileContext ?? statContext
+        const stat = await statUserOpenedPath(context, path)
+        if (!isCurrent()) {
+          return cancelled()
         }
+        if (stat.isDirectory || stat.isFile !== true) {
+          return terminalFallback()
+        }
+        preclassifiedMarkdownFiles.push({
+          filePath: path,
+          escapesWorktree: stat.escapesWorktree
+        })
       } catch (error) {
+        if (!isCurrent()) {
+          return cancelled()
+        }
         toast.error(terminalFileDropErrorMessage(error, 'drop'))
+        return terminalFallback()
       }
     }
+
+    if (!isCurrent()) {
+      return cancelled()
+    }
+    if (!open) {
+      return terminalFallback()
+    }
+
     return {
       isCurrent,
-      terminalPaths,
+      terminalPaths: [],
       openPreview: async () => {
-        if (open) {
-          await open(
-            previewPaths,
-            preclassifiedMarkdownFiles.length ? { preclassifiedMarkdownFiles } : undefined
-          )
+        if (!isCurrent()) {
+          return
         }
+        let fallback: EditorFileDropIneligibleFallback | undefined
+        await open([...paths], {
+          ...(source !== undefined ? { preclassifiedMarkdownFiles } : {}),
+          onIneligible: (result) => {
+            fallback =
+              result ??
+              ({
+                kind: 'source-paths',
+                paths: [...paths],
+                isCurrent
+              } satisfies EditorFileDropIneligibleFallback)
+          }
+        })
+        return fallback
       }
     }
   }
