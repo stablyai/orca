@@ -22,6 +22,7 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
 import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import { botOwnerOf } from '../../bots/bot-workspace-place'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
@@ -143,6 +144,11 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       }
       if (clearBotOwner) {
         this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+        const folderKey = folderWorkspaceKey(folder.id)
+        // A folder the bot still owns through its parent leaves that parent too.
+        if (botOwnerOf(this.store, { workspaceId: folderKey })) {
+          this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+        }
       } else if (handedOverBotOwner) {
         this.store.updateFolderWorkspace?.(folder.id, {
           botOwner: {
