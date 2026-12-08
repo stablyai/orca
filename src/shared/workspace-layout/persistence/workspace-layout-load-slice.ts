@@ -6,6 +6,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, type WorkspaceLayout } from '../workspace-layout-model'
 import { CARRIED_SESSION_FIELDS, FACT_SESSION_FIELDS } from './workspace-layout-beside'
+import { setSafeProp } from './stored-record-fields'
 import { resolveWorktreeId } from './workspace-layout-load-records'
 
 /** The workspace-keyed maps, in the order that sets partition order (workspaceKeys). */
@@ -107,12 +108,7 @@ function pick<T>(
   const picked: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
-      Object.defineProperty(picked, key, {
-        value: record[key],
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setSafeProp(picked, key, record[key]!)
     }
   }
   return picked
