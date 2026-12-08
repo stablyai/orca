@@ -100,7 +100,12 @@ export class StructuredConversationLabelChanges {
     // either their route claim in `writtenHost` or their `unifiedTabs` in that partition.
     // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
     let scopedWorkspaceIds: Set<string> | null = null
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && writtenHost !== null && writtenWorkspaces !== undefined) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      writtenHost !== null &&
+      writtenWorkspaces !== undefined &&
+      allHosts.has(writtenHost)
+    ) {
       scopedWorkspaceIds = new Set<string>()
       for (const rawKey of writtenWorkspaces) {
         const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
@@ -109,8 +114,7 @@ export class StructuredConversationLabelChanges {
         scopedWorkspaceIds.add(worktreeWorkspaceKey(normalized))
       }
     }
-    const scopedCandidates =
-      scopedWorkspaceIds && !routesDirty && allHosts.has(writtenHost!) ? scopedWorkspaceIds : null
+    const scopedCandidates = scopedWorkspaceIds && !routesDirty ? scopedWorkspaceIds : null
     let entries: Iterable<[string, LabelBaseline]>
     if (scopedCandidates) {
       const list: [string, LabelBaseline][] = []

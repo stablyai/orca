@@ -19,8 +19,6 @@ const composedLeaves = new WeakMap<
   { holds: boolean; shown: MountedLeaf | undefined; leaf: ComposedLeaf }
 >()
 
-const parkedUnboundLeaves = new WeakMap<BoundLeaf, ComposedLeaf>()
-
 const nonMainTabsCache = new WeakMap<
   readonly RuntimeSyncWindowGraph['tabs'][number][],
   { worktreeIds: ReadonlySet<string>; filtered: RuntimeSyncWindowGraph['tabs'] }
@@ -115,24 +113,6 @@ export function composeMainTerminalSurfaces(
     main.leaves.length <= 256 &&
     isMainLayoutCacheOracleEnabled()
   const mainComposedLeaves = main.leaves.map((bound) => {
-    // Fast path for >99% of fleet leaves: unbound and unmounted (no template string or map lookup).
-    if (bound.ptyId === null && (mountedTabIds === null || !mountedTabIds.has(bound.tabId))) {
-      let cached = parkedUnboundLeaves.get(bound)
-      if (!cached) {
-        cached = composedLeaf(bound, false, undefined)
-        parkedUnboundLeaves.set(bound, cached)
-      } else if (
-        verifyOracle &&
-        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')
-      ) {
-        verifyComposedLeafCache(
-          cached,
-          composedLeaf(bound, false, undefined),
-          `${bound.tabId}::${bound.leafId}`
-        )
-      }
-      return cached
-    }
     let holds = false
     if (bound.ptyId !== null && !exited(bound.ptyId)) {
       if (pairedRuntimeHostOfBinding(bound.ptyId) !== null) {

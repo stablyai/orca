@@ -251,7 +251,12 @@ export function removeWorkspaceSessionOwnersInPartition(
   if (!session) {
     // A lone chooser has no saved record: the save still tells the layout its workspace went.
     return forgot
-      ? scheduleSave(scheduling, domains, resolved, { workspaces: ownerKeys })
+      ? scheduleSave(
+          scheduling,
+          domains,
+          resolved,
+          ORCA_LAYOUT_OWNER_IS_MAIN ? { workspaces: ownerKeys } : undefined
+        )
       : undefined
   }
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {

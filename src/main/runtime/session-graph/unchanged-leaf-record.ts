@@ -158,60 +158,14 @@ export class LeafRecordReuse {
   /** This sync's records to tie to the leaf each was built or kept from, once its map is final. */
   private pending: [string, RuntimeLeafRecord, RuntimeSyncedLeaf][] = []
 
-  /** O(1) fast path for parked unbound leaves built from the exact same RuntimeSyncedLeaf object. */
-  reuseUnchangedUnbound(
-    existing: RuntimeLeafRecord | undefined,
-    leaf: RuntimeSyncedLeaf
-  ): RuntimeLeafRecord | null {
-    if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
-      !existing ||
-      leaf.ptyId !== null ||
-      existing.ptyId !== null ||
-      existing.connected ||
-      existing.writable ||
-      existing.leafId !== leaf.leafId ||
-      'tailWaitState' in existing ||
-      this.builtFrom.get(existing) !== leaf
-    ) {
-      return null
-    }
-    if (
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isMainLayoutCacheOracleEnabled()
-    ) {
-      verifyLeafRecordReuse(
-        existing,
-        buildSyncedLeafRecord({
-          leaf,
-          existing,
-          existingPty: undefined,
-          ptyId: null,
-          ptyGeneration: existing.ptyGeneration,
-          connected: false,
-          writable: false,
-          graphSyncedAt: 0
-        }),
-        `${leaf.tabId}::${leaf.leafId}`
-      )
-    }
-    return existing
-  }
-
-  /** Fast-path copy for unchanged parked unbound leaves; returns 1 if reused and inserted, 0 if newly deduped, -1 if slow path is needed. */
-  tryCopyUnchangedUnbound(
-    leafKey: string,
-    existing: RuntimeLeafRecord | undefined,
-    leaf: RuntimeSyncedLeaf,
-    nextLeaves: Map<string, RuntimeLeafRecord>
-  ): number {
-    const fast = this.reuseUnchangedUnbound(existing, leaf)
-    if (fast === null) {
-      return -1
-    }
-    const delta = nextLeaves.has(leafKey) ? 0 : 1
-    nextLeaves.set(leafKey, fast)
-    return delta
+  /** True when an unbound leaf matches the exact `RuntimeSyncedLeaf` object `existing` was built from. */
+  isUnchangedUnbound(existing: RuntimeLeafRecord | undefined, leaf: RuntimeSyncedLeaf): boolean {
+    return (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      leaf.ptyId === null &&
+      existing?.ptyId === null &&
+      this.builtFrom.get(existing) === leaf
+    )
   }
 
   /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */

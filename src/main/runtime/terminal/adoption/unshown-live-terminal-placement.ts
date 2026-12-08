@@ -96,12 +96,21 @@ export async function placeUnshownLiveTerminals(
   })
   // An unanswered census proves nothing unshown.
   if (inventory) {
-    // Reuse bound-PTY snapshot across synchronous skips; refresh after any await that could bind panes.
-    const cache: { bound: Set<string> | null } = { bound: null }
+    // Reuse bound-PTY snapshot only within a synchronous run; cleared before any await so it cannot go stale.
+    let bound: Set<string> | null = null
     // Snapshot records: inventory and concurrent spawns can change them across awaits.
     for (const pty of Array.from(ports.ptys())) {
       try {
-        await placeOne(ports, pty, inventory, placement, cache)
+        if (!isPlacementCandidate(pty, inventory) || ports.isStillBinding(pty)) {
+          continue
+        }
+        bound ??= paneBoundPtyIds(ports)
+        if (bound.has(pty.ptyId)) {
+          continue
+        }
+        const recordedPaneKey = recordedPaneKeyOf(ports, pty)
+        bound = null
+        await applyPlacement(ports, pty, recordedPaneKey, placement)
       } catch (error) {
         placement.declined.push(pty.ptyId)
         failures.push(`${pty.ptyId}: ${reasonOf(error)}`)
@@ -114,23 +123,12 @@ export async function placeUnshownLiveTerminals(
   return placement
 }
 
-async function placeOne(
+async function applyPlacement(
   ports: LiveTerminalPlacementPorts,
   pty: PlacementPty,
-  inventory: Parameters<typeof isPlacementCandidate>[1],
-  placement: LiveTerminalPlacement,
-  cache: { bound: Set<string> | null }
+  recordedPaneKey: string | undefined,
+  placement: LiveTerminalPlacement
 ): Promise<void> {
-  if (!isPlacementCandidate(pty, inventory) || ports.isStillBinding(pty)) {
-    return
-  }
-  cache.bound ??= paneBoundPtyIds(ports)
-  if (cache.bound.has(pty.ptyId)) {
-    return
-  }
-  const recordedPaneKey = recordedPaneKeyOf(ports, pty)
-  // Re-read after awaiting: an earlier placement or concurrent spawn may have bound panes.
-  cache.bound = null
   const reply = await ports.apply({
     type: 'createTerminalTab',
     workspace: pty.worktreeId,

@@ -12,6 +12,7 @@ import {
 } from '../fleet-gate/fleet-gate-copies.mjs'
 import { CdpClient, waitForTarget } from './cdp-client.mjs'
 import { prepareIsolatedAppEnv } from './rig-safety.mjs'
+import { installMainTelemetryProbe, installRendererTelemetryProbe } from './telemetry-probes.mjs'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
 
@@ -127,15 +128,18 @@ export async function launchHiddenOrca({
   pidLog,
   label = 'large-profile',
   extraEnv = {},
+  appRoot = REPO_ROOT,
+  captureBootProfile = false,
   bootTimeoutMs = 120_000
 }) {
-  const outMain = path.join(REPO_ROOT, 'out', 'main', 'index.js')
+  const resolvedAppRoot = path.resolve(appRoot)
+  const outMain = path.join(resolvedAppRoot, 'out', 'main', 'index.js')
   if (!fs.existsSync(outMain)) {
     throw new Error(`Missing built app at ${outMain}. Build with electron-vite --mode e2e first.`)
   }
   // Fail before spawning Electron if env isolation would touch real user hooks or profile.
   const launchEnv = prepareIsolatedAppEnv(userDataDir, extraEnv, { sandboxHome })
-  const executablePath = createRequire(path.join(REPO_ROOT, 'package.json'))('electron')
+  const executablePath = createRequire(path.join(resolvedAppRoot, 'package.json'))('electron')
   const cdpPort = await findFreePort()
   const inspectPort = await findFreePort()
   const args = [
@@ -146,14 +150,14 @@ export async function launchHiddenOrca({
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
     '--disable-features=MacWebContentsOcclusion',
-    REPO_ROOT,
+    resolvedAppRoot,
     ...(process.platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : [])
   ]
 
   const launchedAt = Date.now()
   // stdio:'ignore' prevents crashpad-handler/daemon inherited pipes from keeping Node alive.
   const child = spawn(executablePath, args, {
-    cwd: REPO_ROOT,
+    cwd: resolvedAppRoot,
     env: launchEnv,
     stdio: 'ignore',
     detached: false
@@ -224,25 +228,158 @@ export async function launchHiddenOrca({
     }
   }
 
+  const closeWithQuitCapture = async ({
+    outDir,
+    captureProfile = true,
+    quitTimeoutMs = 25_000
+  }) => {
+    if (closed) {
+      return { durationMs: 0, mainMetrics: null, mainProfilePath: null, quitTimedOut: false }
+    }
+    closed = true
+    snapshotTreeIdentities()
+    const metricsFile = path.join(outDir, 'quit-metrics.json')
+    const profileFile = path.join(outDir, 'profiles', 'quit-main.cpuprofile')
+    fs.mkdirSync(path.dirname(profileFile), { recursive: true })
+    fs.rmSync(metricsFile, { force: true })
+    fs.rmSync(profileFile, { force: true })
+
+    let triggered = false
+    const quitStartedAt = Date.now()
+    if (mainClient) {
+      try {
+        triggered = await mainClient.evalJson(
+          `(() => {
+            const electron = process.mainModule?.require?.('electron') ?? require('electron');
+            const fs = process.getBuiltinModule('node:fs');
+            const inspector = process.getBuiltinModule('node:inspector');
+            const metricsPath = ${JSON.stringify(metricsFile)};
+            const profilePath = ${JSON.stringify(profileFile)};
+            const wantProfile = ${JSON.stringify(Boolean(captureProfile))};
+            let sess = null;
+            if (wantProfile) {
+              try {
+                sess = new inspector.Session();
+                sess.connect();
+                sess.post('Profiler.enable');
+                sess.post('Profiler.setSamplingInterval', { interval: 500 });
+                sess.post('Profiler.start');
+              } catch { sess = null; }
+            }
+            // Reset after Profiler.start so V8 profiler init does not count as a quit stall.
+            globalThis.__largeProfileMainProbe?.reset?.();
+            let willQuitPasses = 0;
+            let captured = false;
+            const captureNow = () => {
+              if (captured) return;
+              captured = true;
+              try {
+                const snap = globalThis.__largeProfileMainProbe?.snapshot?.() ?? null;
+                fs.writeFileSync(metricsPath, JSON.stringify({ capturedAt: Date.now(), snap }));
+              } catch {}
+              if (sess) {
+                try {
+                  sess.post('Profiler.stop', (err, res) => {
+                    if (!err && res?.profile) {
+                      try { fs.writeFileSync(profilePath, JSON.stringify(res.profile)); } catch {}
+                    }
+                  });
+                  sess.disconnect();
+                } catch {}
+              }
+            };
+            electron.app.on('will-quit', () => {
+              willQuitPasses += 1;
+              if (willQuitPasses >= 2) {
+                captureNow();
+              }
+            });
+            process.once('exit', captureNow);
+            setImmediate(() => {
+              try { electron.app.quit(); } catch {}
+            });
+            return true;
+          })()`,
+          { timeoutMs: 8_000 }
+        )
+      } catch {}
+    }
+    mainClient?.close()
+    rendererClient?.close()
+
+    const deadline = Date.now() + quitTimeoutMs
+    while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    const durationMs = Date.now() - quitStartedAt
+    const quitTimedOut = child.exitCode === null && child.signalCode === null
+
+    snapshotTreeIdentities()
+    for (const [pid, identity] of [...trackedIdentities.entries()].toReversed()) {
+      if (killIfSameIdentity(pid, identity, 'SIGTERM')) {
+        recordPid(pidLog, { label, kind: 'sigterm', pid })
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    for (const [pid, identity] of [...trackedIdentities.entries()].toReversed()) {
+      if (killIfSameIdentity(pid, identity, 'SIGKILL')) {
+        recordPid(pidLog, { label, kind: 'sigkill', pid })
+      }
+    }
+    const daemons = readDaemonPids(userDataDir)
+    if (daemons.length > 0) {
+      await stopCopyDaemons(userDataDir).catch(() => {})
+      recordPid(pidLog, { label, kind: 'daemons-stopped', pids: daemons })
+    }
+
+    let mainMetrics = null
+    if (fs.existsSync(metricsFile)) {
+      try {
+        mainMetrics = JSON.parse(fs.readFileSync(metricsFile, 'utf8'))?.snap ?? null
+      } catch {}
+      fs.rmSync(metricsFile, { force: true })
+    }
+    return {
+      triggered: Boolean(triggered),
+      durationMs,
+      exitCode: child.exitCode,
+      quitTimedOut,
+      mainMetrics,
+      mainProfilePath: fs.existsSync(profileFile) ? profileFile : null
+    }
+  }
+
   try {
-    const [inspectTarget, rendererTarget] = await Promise.all([
-      waitForTarget(inspectPort, (t) => t.type === 'node', { timeoutMs: bootTimeoutMs }),
-      waitForTarget(
-        cdpPort,
-        (t) =>
-          t.type === 'page' &&
-          typeof t.url === 'string' &&
-          !t.url.startsWith('devtools://') &&
-          (t.url.includes('index.html') ||
-            t.url.includes('localhost') ||
-            t.url.startsWith('file://')),
-        { timeoutMs: bootTimeoutMs }
-      )
-    ])
+    const inspectTarget = await waitForTarget(inspectPort, (t) => t.type === 'node', {
+      timeoutMs: bootTimeoutMs
+    })
+    mainClient = await CdpClient.connect(inspectTarget.webSocketDebuggerUrl)
+    // Start CPU profiler before installing telemetry probe so Profiler.start is excluded from boot stalls.
+    let bootProfileStarted = false
+    if (captureBootProfile) {
+      await mainClient
+        .startCpuProfile(500)
+        .then(() => {
+          bootProfileStarted = true
+        })
+        .catch(() => {})
+    }
+    await installMainTelemetryProbe(mainClient).catch(() => {})
+
+    const rendererTarget = await waitForTarget(
+      cdpPort,
+      (t) =>
+        t.type === 'page' &&
+        typeof t.url === 'string' &&
+        !t.url.startsWith('devtools://') &&
+        (t.url.includes('index.html') ||
+          t.url.includes('localhost') ||
+          t.url.startsWith('file://')),
+      { timeoutMs: bootTimeoutMs }
+    )
     const targetsReadyMs = Date.now() - launchedAt
     snapshotTreeIdentities()
 
-    mainClient = await CdpClient.connect(inspectTarget.webSocketDebuggerUrl)
     rendererClient = await CdpClient.connect(rendererTarget.webSocketDebuggerUrl)
 
     // Wait for renderer store hydration + first paint.
@@ -279,6 +416,13 @@ export async function launchHiddenOrca({
     if (sessionReadyMs === null) {
       throw new Error(`Renderer store did not become ready within ${bootTimeoutMs}ms`)
     }
+    // Snapshot main metrics before Profiler.stop so V8 serialization does not register as a boot stall.
+    const bootMainMetrics = await mainClient
+      .evalJson('globalThis.__largeProfileMainProbe.snapshot()')
+      .catch(() => null)
+    const bootMainProfile = bootProfileStarted
+      ? await mainClient.stopCpuProfile().catch(() => null)
+      : null
     snapshotTreeIdentities()
 
     return {
@@ -290,8 +434,11 @@ export async function launchHiddenOrca({
       launchedAt,
       targetsReadyMs,
       sessionReadyMs,
+      bootMainMetrics,
+      bootMainProfile,
       snapshotTreeIdentities,
-      close
+      close,
+      closeWithQuitCapture
     }
   } catch (error) {
     await close({ graceful: false })
@@ -299,279 +446,7 @@ export async function launchHiddenOrca({
   }
 }
 
-/** Installs a lightweight main-process telemetry probe via the Node inspector. */
-export async function installMainTelemetryProbe(mainClient) {
-  return mainClient.evalJson(`(() => {
-    if (globalThis.__largeProfileMainProbe) return 'already-installed';
-    const perfHooks = process.getBuiltinModule('node:perf_hooks');
-    const v8 = process.getBuiltinModule('node:v8');
-    const fs = process.getBuiltinModule('node:fs');
-    const state = {
-      delay: perfHooks.monitorEventLoopDelay({ resolution: 10 }),
-      stalls50: 0,
-      stalls100: 0,
-      stalls500: 0,
-      maxGapMs: 0,
-      totalStalledMs: 0,
-      cpuStart: process.cpuUsage(),
-      wallStart: performance.now(),
-      ipcOut: new Map(),
-      ipcIn: new Map(),
-      fsWriteBytes: 0,
-      fsWriteCalls: 0,
-      layoutCommits: 0,
-      fallbackBaseline: null
-    };
-    state.delay.enable();
-    const TICK = 50;
-    let expected = performance.now() + TICK;
-    const ticker = setInterval(() => {
-      const now = performance.now();
-      const late = now - expected;
-      expected = now + TICK;
-      if (late > 50) {
-        state.stalls50 += 1;
-        state.totalStalledMs += late;
-      }
-      if (late > 100) state.stalls100 += 1;
-      if (late > 500) state.stalls500 += 1;
-      if (late > state.maxGapMs) state.maxGapMs = late;
-    }, TICK);
-    ticker.unref?.();
-
-    const bump = (map, ch, bytes) => {
-      const row = map.get(ch) ?? { n: 0, bytes: 0 };
-      row.n += 1;
-      row.bytes += bytes;
-      map.set(ch, row);
-    };
-
-    try {
-      const electron = process.mainModule?.require?.('electron') ?? require('electron');
-      const { app, ipcMain, webContents } = electron;
-      const wrapContents = (wc) => {
-        if (!wc || wc.__lpWrapped) return;
-        wc.__lpWrapped = true;
-        const origSend = wc.send.bind(wc);
-        wc.send = (ch, ...args) => {
-          let bytes = 0;
-          try { bytes = JSON.stringify(args)?.length ?? 0 } catch {}
-          bump(state.ipcOut, ch, bytes);
-          return origSend(ch, ...args);
-        };
-        const onIn = (_ev, ch, ...args) => {
-          let bytes = 0;
-          try { bytes = JSON.stringify(args)?.length ?? 0 } catch {}
-          bump(state.ipcIn, ch, bytes);
-        };
-        wc.on('ipc-message', onIn);
-        wc.on('ipc-message-sync', onIn);
-      };
-      for (const wc of webContents.getAllWebContents()) wrapContents(wc);
-      app.on('web-contents-created', (_ev, wc) => wrapContents(wc));
-      const handlers = ipcMain._invokeHandlers;
-      if (handlers instanceof Map) {
-        const wrapH = (ch, fn) => {
-          if (fn.__lpWrapped) return fn;
-          const wrapped = (ev, ...args) => {
-            let bytes = 0;
-            try { bytes = JSON.stringify(args)?.length ?? 0 } catch {}
-            bump(state.ipcIn, ch, bytes);
-            return fn(ev, ...args);
-          };
-          wrapped.__lpWrapped = true;
-          return wrapped;
-        };
-        for (const [ch, fn] of handlers) handlers.set(ch, wrapH(ch, fn));
-        const origSet = handlers.set.bind(handlers);
-        handlers.set = (ch, fn) => origSet(ch, wrapH(ch, fn));
-      }
-    } catch {}
-
-    globalThis.__largeProfileMainProbe = {
-      reset() {
-        state.stalls50 = 0;
-        state.stalls100 = 0;
-        state.stalls500 = 0;
-        state.maxGapMs = 0;
-        state.totalStalledMs = 0;
-        state.delay.reset();
-        state.cpuStart = process.cpuUsage();
-        state.wallStart = performance.now();
-        state.ipcOut.clear();
-        state.ipcIn.clear();
-        state.fallbackBaseline = globalThis.__orcaLayoutFallbacks?.snapshot?.() ?? null;
-      },
-      snapshot() {
-        const wallMs = Math.max(1, performance.now() - state.wallStart);
-        const cpu = process.cpuUsage(state.cpuStart);
-        const cpuMs = (cpu.user + cpu.system) / 1000;
-        const mem = process.memoryUsage();
-        const heapStats = v8.getHeapStatistics();
-        const spaces = Object.fromEntries(
-          v8.getHeapSpaceStatistics().map((s) => [s.space_name, Math.round(s.space_used_size / 1048576)])
-        );
-        const top = (m) => Object.fromEntries([...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 15));
-        const sum = (m, k) => [...m.values()].reduce((a, r) => a + r[k], 0);
-        const fb = globalThis.__orcaLayoutFallbacks;
-        const layoutFallbacks = fb ? fb.diff(state.fallbackBaseline) : {};
-        const layoutFallbackTotal = Object.values(layoutFallbacks).reduce((a, n) => a + n, 0);
-        return {
-          wallMs: Math.round(wallMs),
-          mainCpuMs: Math.round(cpuMs),
-          mainCpuPct: Math.round((cpuMs / wallMs) * 1000) / 10,
-          stalls50: state.stalls50,
-          stalls100: state.stalls100,
-          stalls500: state.stalls500,
-          maxGapMs: Math.round(state.maxGapMs),
-          totalStalledMs: Math.round(state.totalStalledMs),
-          loopDelayP50Ms: Math.round(state.delay.percentile(50) / 1e6),
-          loopDelayP99Ms: Math.round(state.delay.percentile(99) / 1e6),
-          heapUsedMb: Math.round(mem.heapUsed / 1048576),
-          heapTotalMb: Math.round(mem.heapTotal / 1048576),
-          externalMb: Math.round(mem.external / 1048576),
-          rssMb: Math.round(mem.rss / 1048576),
-          oldSpaceMb: spaces.old_space ?? null,
-          largeObjectMb: spaces.large_object_space ?? null,
-          heapLimitMb: Math.round(heapStats.heap_size_limit / 1048576),
-          ipcOutCount: sum(state.ipcOut, 'n'),
-          ipcOutBytes: sum(state.ipcOut, 'bytes'),
-          ipcInCount: sum(state.ipcIn, 'n'),
-          ipcInBytes: sum(state.ipcIn, 'bytes'),
-          topIpcOut: top(state.ipcOut),
-          topIpcIn: top(state.ipcIn),
-          layoutFallbackTotal,
-          layoutFallbacks
-        };
-      }
-    };
-    return 'installed';
-  })()`)
-}
-
-/** Installs renderer long-task, long-frame, and Performance.getMetrics probes over CDP. */
-export async function installRendererTelemetryProbe(rendererClient) {
-  await rendererClient.send('Performance.enable')
-  await rendererClient.evalJson(`(() => {
-    if (globalThis.__largeProfileRendererProbe) return 'already-installed';
-    const state = {
-      longTasks: 0,
-      longTaskMs: 0,
-      longTaskMaxMs: 0,
-      longFrames50: 0,
-      longFrames100: 0,
-      maxFrameMs: 0,
-      frameCount: 0,
-      rafId: null,
-      lastFrameAt: 0,
-      fallbackBaseline: null
-    };
-    const ltObs = new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) {
-        state.longTasks += 1;
-        state.longTaskMs += e.duration;
-        if (e.duration > state.longTaskMaxMs) state.longTaskMaxMs = e.duration;
-      }
-    });
-    ltObs.observe({ type: 'longtask', buffered: false });
-
-    const tick = (ts) => {
-      if (state.lastFrameAt > 0) {
-        const dt = ts - state.lastFrameAt;
-        if (dt > 50) state.longFrames50 += 1;
-        if (dt > 100) state.longFrames100 += 1;
-        if (dt > state.maxFrameMs) state.maxFrameMs = dt;
-      }
-      state.lastFrameAt = ts;
-      state.frameCount += 1;
-      state.rafId = requestAnimationFrame(tick);
-    };
-    state.rafId = requestAnimationFrame(tick);
-
-    globalThis.__largeProfileRendererProbe = {
-      reset() {
-        state.longTasks = 0;
-        state.longTaskMs = 0;
-        state.longTaskMaxMs = 0;
-        state.longFrames50 = 0;
-        state.longFrames100 = 0;
-        state.maxFrameMs = 0;
-        state.frameCount = 0;
-        state.lastFrameAt = 0;
-        state.fallbackBaseline = globalThis.__orcaLayoutFallbacks?.snapshot?.() ?? null;
-      },
-      snapshot() {
-        const fb = globalThis.__orcaLayoutFallbacks;
-        const layoutFallbacks = fb ? fb.diff(state.fallbackBaseline) : {};
-        const layoutFallbackTotal = Object.values(layoutFallbacks).reduce((a, n) => a + n, 0);
-        return {
-          longTasks: state.longTasks,
-          longTaskMs: Math.round(state.longTaskMs),
-          longTaskMaxMs: Math.round(state.longTaskMaxMs),
-          longFrames50: state.longFrames50,
-          longFrames100: state.longFrames100,
-          maxFrameMs: Math.round(state.maxFrameMs),
-          frameCount: state.frameCount,
-          layoutFallbackTotal,
-          layoutFallbacks
-        };
-      }
-    };
-    return 'installed';
-  })()`)
-
-  const readMetrics = async () => {
-    const [{ metrics }, heap] = await Promise.all([
-      rendererClient.send('Performance.getMetrics'),
-      rendererClient.send('Runtime.getHeapUsage')
-    ])
-    const map = new Map(metrics.map((m) => [m.name, m.value]))
-    return {
-      taskDurationMs: (map.get('TaskDuration') ?? 0) * 1000,
-      scriptDurationMs: (map.get('ScriptDuration') ?? 0) * 1000,
-      layoutDurationMs: (map.get('LayoutDuration') ?? 0) * 1000,
-      recalcStyleDurationMs: (map.get('RecalcStyleDuration') ?? 0) * 1000,
-      nodes: map.get('Nodes') ?? 0,
-      jsEventListeners: map.get('JSEventListeners') ?? 0,
-      heapUsedMb: Math.round((heap.usedSize ?? 0) / 1048576),
-      heapTotalMb: Math.round((heap.totalSize ?? 0) / 1048576)
-    }
-  }
-
-  let base = await readMetrics()
-  let wallStart = Date.now()
-  return {
-    async reset() {
-      await rendererClient.evalJson('globalThis.__largeProfileRendererProbe.reset()')
-      base = await readMetrics()
-      wallStart = Date.now()
-    },
-    async snapshot() {
-      const [counters, now] = await Promise.all([
-        rendererClient.evalJson('globalThis.__largeProfileRendererProbe.snapshot()'),
-        readMetrics()
-      ])
-      const wallMs = Math.max(1, Date.now() - wallStart)
-      const taskDurationMs = Math.max(0, Math.round(now.taskDurationMs - base.taskDurationMs))
-      return {
-        ...counters,
-        wallMs,
-        taskDurationMs,
-        rendererBusyPct: Math.round((taskDurationMs / wallMs) * 1000) / 10,
-        scriptDurationMs: Math.max(0, Math.round(now.scriptDurationMs - base.scriptDurationMs)),
-        layoutDurationMs: Math.max(0, Math.round(now.layoutDurationMs - base.layoutDurationMs)),
-        recalcStyleDurationMs: Math.max(
-          0,
-          Math.round(now.recalcStyleDurationMs - base.recalcStyleDurationMs)
-        ),
-        domNodes: now.nodes,
-        jsEventListeners: now.jsEventListeners,
-        heapUsedMb: now.heapUsedMb,
-        heapTotalMb: now.heapTotalMb
-      }
-    }
-  }
-}
+export { installMainTelemetryProbe, installRendererTelemetryProbe }
 
 /** Kills a process by verified PID & identity if still alive (used for cleanup). */
 export function verifyNoStrayPids(pidLog) {
