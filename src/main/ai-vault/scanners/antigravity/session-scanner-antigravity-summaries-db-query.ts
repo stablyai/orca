@@ -6,7 +6,11 @@ import {
   openOpenCodeDatabaseReadonly,
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { soleWorkspacePath } from './session-scanner-antigravity-metadata'
+import {
+  antigravityHomePathsForScanRoot,
+  createAntigravityWorkspaceSelector,
+  type AntigravityWorkspaceSelector
+} from './session-scanner-antigravity-metadata'
 
 const SUMMARY_TABLE = 'conversation_summaries'
 const MAX_ID_LENGTH = 512
@@ -20,6 +24,8 @@ export type OpenedAntigravitySummaryDb = {
   db: SyncDatabase
   hasParent: boolean
   ancestorCache: Map<string, string | null>
+  /** Pre-normalized selector for this install's home/temp roots. */
+  selectWorkspace: AntigravityWorkspaceSelector
   close: () => void
 }
 
@@ -44,6 +50,7 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
       db,
       hasParent,
       ancestorCache: new Map(),
+      selectWorkspace: createAntigravityWorkspaceSelector(antigravityHomePathsForScanRoot(dbPath)),
       close: () => {
         try {
           db.close()
@@ -68,7 +75,10 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
  * resolved ancestors on the open handle so shared parents are read once across chunked batches.
  */
 export function queryAntigravitySummaryWorkspaces(
-  opened: Pick<OpenedAntigravitySummaryDb, 'db' | 'hasParent' | 'ancestorCache'>,
+  opened: Pick<
+    OpenedAntigravitySummaryDb,
+    'db' | 'hasParent' | 'ancestorCache' | 'selectWorkspace'
+  >,
   conversationIds: readonly string[]
 ): [string, string][] {
   const requested = new Set<string>()
@@ -126,7 +136,7 @@ export function queryAntigravitySummaryWorkspaces(
         const parsed =
           record.workspace_uris_invalid === 1
             ? ({ kind: 'explicit-unresolved' } as const)
-            : parseWorkspaceUrisColumn(record.workspace_uris)
+            : parseWorkspaceUrisColumn(record.workspace_uris, opened.selectWorkspace)
         if (parsed.kind === 'resolved' && parsed.path.length <= MAX_PATH_LENGTH) {
           workspaceById.set(id, parsed.path)
         } else if (parsed.kind === 'empty' && hasParent) {
@@ -202,7 +212,14 @@ export function readAntigravitySummaryWorkspacesByIds(
       }
       const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
       return queryAntigravitySummaryWorkspaces(
-        { db, hasParent, ancestorCache: new Map() },
+        {
+          db,
+          hasParent,
+          ancestorCache: new Map(),
+          selectWorkspace: createAntigravityWorkspaceSelector(
+            antigravityHomePathsForScanRoot(dbPath)
+          )
+        },
         conversationIds
       )
     }
@@ -214,7 +231,10 @@ type ParsedWorkspaceUris =
   | { kind: 'resolved'; path: string }
   | { kind: 'explicit-unresolved' }
 
-function parseWorkspaceUrisColumn(raw: unknown): ParsedWorkspaceUris {
+function parseWorkspaceUrisColumn(
+  raw: unknown,
+  selectWorkspace: AntigravityWorkspaceSelector
+): ParsedWorkspaceUris {
   if (typeof raw !== 'string' || !raw.trim()) {
     return { kind: 'empty' }
   }
@@ -230,7 +250,7 @@ function parseWorkspaceUrisColumn(raw: unknown): ParsedWorkspaceUris {
   if (Array.isArray(parsed) && parsed.length === 0) {
     return { kind: 'empty' }
   }
-  const uriPath = soleWorkspacePath(parsed)
+  const uriPath = selectWorkspace(parsed)
   return uriPath ? { kind: 'resolved', path: uriPath } : { kind: 'explicit-unresolved' }
 }
 

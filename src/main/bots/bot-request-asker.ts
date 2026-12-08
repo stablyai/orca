@@ -48,6 +48,8 @@ export type BotWakingPlace = {
 export type BotActingTurn = {
   /** The message this turn answers: the person's, or the bot request it was woken by. */
   rootItemId: string | null
+  /** The turn record that was newest when this was read: the turn running a send, never a later one. */
+  turnItemId?: string
   askers: BotRequestAsker[]
   /** Who asked this turn: its stamped people, or the owner for a message typed in Orca. Labels and
    *  answer routes read this; every check reads askers. */

@@ -211,7 +211,8 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const launchArgs = await deps.resolveLaunchArgs()
-    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = await launchFlags
+    const flags = await launchFlags
+    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
@@ -228,16 +229,16 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    const { hasTranscript } = deps
+    const resumeCheck = { router, recordHome: accountHome.path, cwd, hasTranscript }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
       (head !== null || active.pendingClear) &&
       (await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        ephemeral: basis.toolFree
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter = router ? undefined : await resumes(accountHome.path)
@@ -271,13 +272,10 @@ export function claudeStructuredLaunchPart(
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
-        claudeConfigDir: launchHome,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        claudeConfigDir: launchHome
       })
     }
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
@@ -296,7 +294,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, refused)),
+          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,

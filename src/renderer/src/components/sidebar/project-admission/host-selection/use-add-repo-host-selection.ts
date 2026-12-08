@@ -42,6 +42,8 @@ export function useAddRepoHostSelection({
 }): {
   hostOptions: ReturnType<typeof useSidebarHostScopeOptions>['hostOptions']
   selectedHostId: ExecutionHostId | null
+  /** The host asked for (on open or by the user); unlike `selectedHostId` it never moves while hosts settle. */
+  requestedHostId: ExecutionHostId
   /** The host the picker shows: the chosen one, even while it is still coming up. */
   displayedHostId: ExecutionHostId | null
   selectedParsedHost: ReturnType<typeof parseExecutionHostId>
@@ -247,6 +249,7 @@ export function useAddRepoHostSelection({
   return {
     hostOptions: selectableHostOptions,
     selectedHostId,
+    requestedHostId: selectedAddProjectHostId,
     displayedHostId,
     selectedParsedHost,
     selectedHostLabel:

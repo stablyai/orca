@@ -81,6 +81,7 @@ function subscribe(listener: () => void): () => void {
   }
   return unsubscribe
 }
+export { subscribe as subscribeToBotCatalog }
 
 const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 

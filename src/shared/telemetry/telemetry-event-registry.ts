@@ -50,6 +50,7 @@ import {
 } from './schemas/telemetry-daemon-event-schemas'
 import {
   codexServerLaunchedSchema,
+  codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
@@ -133,6 +134,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -195,10 +197,12 @@ export const eventSchemas = {
 
   codex_trust_grant: codexTrustGrantSchema,
   codex_server_launched: codexServerLaunchedSchema,
+  codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,

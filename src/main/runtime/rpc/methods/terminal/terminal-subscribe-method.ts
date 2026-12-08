@@ -1,3 +1,4 @@
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
 import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
@@ -47,11 +48,15 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         ? (runtime.getRendererTerminalSerializerGenerationForHandle?.(params.terminal) ?? 0)
         : 0
       let rendererMountRequestedBeforePty = false
-      const clientId = params.client?.id
+      const rawClientId = params.client?.id
+      const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
+      const clientId = canonicalClient?.id
+      const canonicalParams =
+        canonicalClient === params.client ? params : { ...params, client: canonicalClient }
       // Register before PTY wait so unsubscribe, replacement and socket close cancel it; client-scoped keys allow sibling watchers.
       const registration = registerTerminalSubscription({
         runtime,
-        subscriptionId: clientId ? `${params.terminal}:${clientId}` : params.terminal,
+        subscriptionId: rawClientId ? `${params.terminal}:${rawClientId}` : params.terminal,
         connectionId,
         requestId,
         requestSignal: signal,
@@ -95,7 +100,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           isMobile &&
           (rendererMountRequestedBeforePty || runtime.hasHeadlessTerminalState?.(ptyId) === false)
         const args: TerminalSubscriptionArgs = {
-          params,
+          params: canonicalParams,
           runtime,
           registration,
           sendBinary,

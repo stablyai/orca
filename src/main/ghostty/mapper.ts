@@ -178,6 +178,16 @@ export function mapGhosttyToOrca(
     'background-blur': (v) => mapGhosttyBackgroundBlur(v),
     'background-blur-radius': (v) => mapGhosttyBackgroundBlur(v),
 
+    'split-divider-color': (v) => {
+      if (!HEX_COLOR_RE.test(v)) {
+        return null
+      }
+      return [
+        { key: 'terminalDividerColorDark', value: normalizeHex(v) },
+        { key: 'terminalDividerColorLight', value: normalizeHex(v) }
+      ]
+    },
+
     'unfocused-split-opacity': (v) => {
       const num = Number(v)
       if (!Number.isFinite(num) || num < 0 || num > 1) {

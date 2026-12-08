@@ -6,7 +6,7 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
-import { classifyListFetchError } from '../requests/glab-error-classification'
+import { classifyListFetchError, isRejectedGlabToken } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -26,14 +26,9 @@ const SIGN_IN_REQUIRED_MESSAGE =
 
 class GitLabSignInRequiredError extends Error {}
 
-// A bare "401" would also match a port or host in the request URL of a network failure.
-const SIGNED_OUT_LOOKUP_FAILURE =
-  /\b401 unauthorized\b|http 401\b|not logged|not authenticated|no token/
-
 function isSignedOutLookupFailure(err: unknown): boolean {
-  return SIGNED_OUT_LOOKUP_FAILURE.test(
-    (err instanceof Error ? err.message : String(err)).toLowerCase()
-  )
+  const message = err instanceof Error ? err.message : String(err)
+  return isRejectedGlabToken(message) || /not logged|not authenticated|no token/i.test(message)
 }
 
 async function involvementFilterParam(
@@ -156,7 +151,7 @@ export async function listMergeRequests(
         perPage,
         totalCount: 0,
         totalPages: 0,
-        error: classifyListFetchError(err)
+        error: classifyListFetchError(err, 'merge requests')
       }
     } finally {
       release()
@@ -208,7 +203,7 @@ export async function listMergeRequests(
       error:
         err instanceof GitLabSignInRequiredError
           ? { type: 'permission_denied', message: SIGN_IN_REQUIRED_MESSAGE }
-          : classifyListFetchError(err)
+          : classifyListFetchError(err, 'merge requests')
     }
   } finally {
     release()

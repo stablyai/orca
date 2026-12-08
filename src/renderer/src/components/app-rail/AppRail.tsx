@@ -1,14 +1,32 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Blocks, BookOpen, CalendarClock, Files, Layers, List, Smartphone } from 'lucide-react'
+import {
+  Blocks,
+  BookOpen,
+  CalendarClock,
+  Files,
+  Layers,
+  List,
+  PanelLeftDashed,
+  Smartphone
+} from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
+import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { AppRailFrame } from './AppRailFrame'
+import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
-import { decodeRailListState, selectRailListState } from './app-rail-list-state'
+import {
+  decodeRailListState,
+  selectRailListState,
+  selectRevealCurrentShown
+} from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
+import { RevealCurrentRailButton } from './RevealCurrentRailButton'
+import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -45,9 +63,12 @@ export function AppRail({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
+  const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
-    decodeRailListState(useAppStore(selectRailListState))
+    decodeRailListState(railListState)
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
+  const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
+  const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
   const listRegionPresent = useWorkspaceListRegionPresent()
@@ -81,10 +102,18 @@ export function AppRail({
   useLayoutEffect(
     () =>
       useAppStore.subscribe((state, prev) => {
-        if (
+        // Leaving or entering Workspaces adds or frees Reveal current's slot, which can swap More and Customize
+        // (e.g. picking a folded page from More), so it is sampled like a Customize change.
+        const shownChanged =
           state.settings !== prev.settings &&
-          toolbarRef.current &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
+        // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
+        // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
+        if (
+          toolbarRef.current &&
+          (shownChanged ||
+            selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev) ||
+            selectRailListState(state) !== selectRailListState(prev))
         ) {
           // A second change before the commit must not drop the owner the first one sampled.
           transitionOwnerRef.current =
@@ -95,10 +124,16 @@ export function AppRail({
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
-  // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
+  // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
+  // scrolls to). Like Activity, it never folds, so each takes one slot before partitioning.
+  const revealCurrentShown = workspacesActive && listVisible
+  // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
+  const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
+  const fixedExtraSlots =
+    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    activityInbox ? Math.max(0, capacity - 1) : capacity
+    Math.max(0, capacity - fixedExtraSlots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -109,6 +144,8 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
+    ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
   ]
   const shownCurrentDestination =
@@ -165,8 +202,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set is a dep so a sample taken for a change that moved nothing on the rail is consumed, not kept.
-  }, [renderedKey, shownDestinationsKey])
+    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
+    // consumed, not kept for a later unrelated transition.
+  }, [renderedKey, shownDestinationsKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -242,6 +280,18 @@ export function AppRail({
     shown: shownDestinationSet.has(id),
     onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
   }))
+  // The Dock's "Turn Hiding On": a rail setting, so it sits below the page rows in the same menu.
+  customizeRows.push({
+    id: 'autoHide',
+    label: t('appRail.autoHide', 'Auto-hide rail'),
+    icon: <PanelLeftDashed className="size-3.5" aria-hidden />,
+    shown: autoHide,
+    separatorBefore: true,
+    onToggle: () => {
+      trackAppRailAutoHideToggled(!autoHide, 'customize_menu')
+      void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
+    }
+  })
   const openSettings = (): void => useAppStore.getState().openSettingsPage()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -280,11 +330,7 @@ export function AppRail({
   }
 
   return (
-    <nav
-      aria-label={navigationLabel}
-      className="flex min-h-0 w-10 flex-1 shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
-      style={style}
-    >
+    <AppRailFrame autoHide={autoHide} label={navigationLabel} style={style}>
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}
@@ -295,7 +341,7 @@ export function AppRail({
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
       >
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3.5">
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
@@ -360,7 +406,13 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3.5">
+          {revealCurrentShown ? (
+            <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
+          ) : null}
+          {workspaceBoardShown ? (
+            <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
+          ) : null}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
@@ -372,6 +424,6 @@ export function AppRail({
         {/* Rendered outside the account menu so Send Feedback's dialog survives the menu closing. */}
         {help.dialog}
       </div>
-    </nav>
+    </AppRailFrame>
   )
 }

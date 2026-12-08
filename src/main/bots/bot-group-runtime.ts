@@ -12,7 +12,7 @@ import type {
   StructuredMailOwner
 } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
@@ -57,6 +57,31 @@ const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 /** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
 export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
   return runtimes.get(runtime)?.homeFolderIds() ?? []
+}
+/** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
+ *  else the room's reply bot, else its first member. */
+export function groupHomeMemberBot(
+  runtime: OrcaRuntimeService,
+  workspaceKey: string,
+  sessionId: string | undefined
+): { botId: string; folderWorkspaceId: string } | undefined {
+  const groups = runtimes.get(runtime)
+  if (!groups?.homeFolderIds().some((id) => folderWorkspaceKey(id) === workspaceKey)) {
+    return undefined
+  }
+  const group = groups.store
+    .list()
+    .find((g) => folderWorkspaceKey(g.folderWorkspaceId) === workspaceKey)
+  if (!group) {
+    return undefined
+  }
+  const members = botGroupRoomMembers(group).flat()
+  const botId =
+    members.find((member) => member.sessionId === sessionId)?.botId ??
+    (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
+    members[0]?.botId
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
 }
 /** `homeChat`, also finding the group rooms a bot is a member of, where its automations may run. */
 export function withGroupRoomChats(
@@ -249,8 +274,11 @@ export class BotGroupRuntime {
   resumePending = () => resumePendingGroupDeliveries(this)
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
-  peerScope = (sessionId: string, targetBotId: string, rootItemId: string | null) =>
-    groupPeerScope(this, sessionId, targetBotId, rootItemId)
+  peerScope = (
+    sessionId: string,
+    targetBotId: string,
+    sending: Parameters<typeof groupPeerScope>[3]
+  ) => groupPeerScope(this, sessionId, targetBotId, sending)
   assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
     if (scope) {
       assertGroupPeerScope(this, scope)

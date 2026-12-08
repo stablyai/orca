@@ -1,12 +1,16 @@
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
+import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
+  botGroupLatestOperation,
+  botGroupOrcaContinue,
   botGroupOperationAdmitted,
+  botGroupSendOperation,
   botGroupTurnItems,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
@@ -136,7 +140,7 @@ export function botGroupCompletedReply(
   }
   const completedAt = turn.body.completedAt
   const { botProse: full } = structuredAgentSessionTurnReply(items, turn.itemId)
-  return full ? { text: full.slice(-16_000), full, completedAt } : null
+  return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept

@@ -8,6 +8,7 @@ import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../shared/agent-accounts/managed-account-display-names'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 import {
@@ -73,6 +74,16 @@ function isAccount(value: unknown): value is StoredAntigravityAccount {
 }
 
 const nullableString = (value: unknown): boolean => value === null || typeof value === 'string'
+
+function sanitizeStoredDisplayName(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 && trimmed.length <= MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH
+    ? trimmed
+    : undefined
+}
 
 function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
@@ -171,9 +182,18 @@ export function createEncryptedAntigravityAccountStore(
           }
           return {
             accounts: value.accounts.map(
-              ({ usage, ...account }: StoredAntigravityAccount & { usage?: unknown }) => {
+              ({
+                usage,
+                displayName,
+                ...account
+              }: StoredAntigravityAccount & { usage?: unknown; displayName?: unknown }) => {
                 const validUsage = sanitizeStoredAntigravityUsage(usage)
-                return validUsage ? { ...account, usage: validUsage } : account
+                const validDisplayName = sanitizeStoredDisplayName(displayName)
+                return {
+                  ...account,
+                  ...(validDisplayName ? { displayName: validDisplayName } : {}),
+                  ...(validUsage ? { usage: validUsage } : {})
+                }
               }
             ),
             selectedAccountId: value.selectedAccountId,

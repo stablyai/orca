@@ -90,6 +90,8 @@ export type WslOrcadConnectIntent = {
   pastLiveTerminals?: WslHostPastLiveTerminals
   /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
+  /** #49559: the launch connect never installs a server the distro lacks. */
+  requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */
   requireRunning?: (distro: string) => Promise<boolean>
   /** Ends the connect's deploy and its wsl.exe calls (a migration trial's cap). */
@@ -104,7 +106,17 @@ export function wslConnectFailedStatus(
   if (!deferral) {
     return { state: 'failed', reason, terminals: 'unverifiable' }
   }
+  // Keep every row hint (incumbent pin, counted chats, stopped server); dropping them re-defers Update (#52171).
   const { candidateVersion, code, reason: why, forceable } = deferral
-  const deferredUpdate = { candidateVersion, code, reason: why, forceable }
+  const { incumbentVersion, countedNoChats, incumbentStopped } = deferral
+  const deferredUpdate: WslHostDeferredUpdate = {
+    candidateVersion,
+    code,
+    reason: why,
+    forceable,
+    ...(incumbentVersion !== undefined ? { incumbentVersion } : {}),
+    ...(countedNoChats ? { countedNoChats } : {}),
+    ...(incumbentStopped ? { incumbentStopped } : {})
+  }
   return { state: 'failed', reason, terminals: 'unverifiable', deferredUpdate }
 }
