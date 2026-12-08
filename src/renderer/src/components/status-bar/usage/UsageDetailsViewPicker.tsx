@@ -266,7 +266,7 @@ export function UsageDetailsWindowCell({
         className="flex h-[120px] w-full items-center justify-center"
       >
         {view === 'ring' ? (
-          <Tooltip open={ringTooltipNode === null ? false : undefined}>
+          <Tooltip>
             <TooltipTrigger asChild>
               <div className="cursor-default">{ringSvg}</div>
             </TooltipTrigger>
