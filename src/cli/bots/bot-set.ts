@@ -13,7 +13,10 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const edit = getBotAgentSetupEdit(flags)
     const accountQuery = getOptionalStringFlag(flags, 'claude-account')
     if (flags.has('claude-account') && !accountQuery) {
-      throw new RuntimeClientError('invalid_argument', 'Missing --claude-account <id|email|none>')
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Missing --claude-account <id|email|label|none>'
+      )
     }
     // An empty --model or --effort parses as no launch edit; refuse it rather than write the account alone.
     const emptyLaunchChoice = edit === undefined && (flags.has('model') || flags.has('effort'))
@@ -71,6 +74,6 @@ function launchLine(updated: Bot): string {
 
 function accountLine(updated: Bot, claudeAccountId: string | null, query?: string): string {
   return claudeAccountId
-    ? `${updated.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat. Running chats move to it on their next message once any work in progress has finished; a chat whose history that account cannot read refuses to continue, so start a new chat there.`
+    ? `${updated.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat; a chat started with --account keeps that account. Its other running chats move to it on their next message once any work in progress has finished; a chat whose history that account cannot read refuses to continue, so start a new chat there.`
     : `${updated.name}'s chats follow this computer's Claude account selection again.`
 }

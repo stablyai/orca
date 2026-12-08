@@ -43,7 +43,9 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
   return [
     // Quoted, so a label with a newline cannot pass for a chat row of its own.
     ...(result.claudeAccount
-      ? [`Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)}`]
+      ? [
+          `Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)} (a chat started with --account keeps that account)`
+        ]
       : []),
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [

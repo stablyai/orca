@@ -63,7 +63,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       'Pass --model, --effort, --claude-account or any of them together. A choice you leave out keeps its current value.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
-      "With --claude-account, its Home Chat, its other chats and its automation runs start Claude on that account, except a WSL chat, which keeps its distro's selection; `none` makes them follow this computer's selection again.",
+      "With --claude-account, its Home Chat, its other chats and its automation runs start Claude on that account, except a WSL chat, which keeps its distro's selection, and a chat started with --account, which keeps that account; `none` makes them follow this computer's selection again.",
       'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
       'Anyone who runs orca on this computer can change it, as with `orca account select`; a teammate the bot is shared with cannot.'
     ],

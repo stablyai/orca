@@ -21,7 +21,7 @@ export function botClaudeAccountLabel(
   }
   const account = settings.claudeManagedAccounts?.find((entry) => entry.id === id)
   if (!account) {
-    return `removed account ${id} (its chats will not start)`
+    return `removed account ${id} (chats using it will not start)`
   }
   return getManagedAccountInlineLabel({
     email: account.email,
