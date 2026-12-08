@@ -767,6 +767,7 @@
     "bots.groups.reorder",
     "bots.groups.send",
     "bots.groups.stop",
+    "bots.groups.turnRows",
     "bots.groups.update",
     "bots.import.done",
     "bots.import.plan",
