@@ -70,16 +70,18 @@ export function readGeminiErrorMessage(data: GeminiResponse, apiKey: string): st
 function readGeminiTranscript(data: GeminiResponse, label: string): string {
   const candidate = data.candidates?.[0]
   const parts = candidate?.content?.parts
-  if (Array.isArray(parts)) {
+  const finished = candidate?.finishReason === 'STOP'
+  // Only a STOP finish is a whole transcript; silence ends the same way with no parts.
+  if (Array.isArray(parts) && (finished || candidate?.finishReason === undefined)) {
     return parts
       .map((part) => (typeof part.text === 'string' ? part.text : ''))
       .join('')
       .trim()
   }
-  // Silence finishes normally with nothing to say; any other ending is a refusal or a fault.
-  if (candidate?.finishReason === 'STOP') {
+  if (finished) {
     return ''
   }
+  // A cut-off (MAX_TOKENS) or refused answer must not land as if it were complete.
   const reason = candidate?.finishReason ?? data.promptFeedback?.blockReason
   throw new Error(
     typeof reason === 'string'
