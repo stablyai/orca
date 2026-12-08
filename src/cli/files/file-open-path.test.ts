@@ -67,8 +67,15 @@ it.each([
     expected: 'README.md'
   }
 ])('resolves $input against the selected remote root $root', async ({ root, input, expected }) => {
-  const ctx = createContext(true, '//wsl.localhost/Ubuntu/home/me/elsewhere', root)
-  expect(await resolveFilePath(ctx, 'id:wt-1', input)).toBe(expected)
+  // An inherited distro would hide the UNC-cwd fallback this row locks.
+  vi.stubEnv('ORCA_CLI_WSL_DISTRO', '')
+  vi.stubEnv('WSL_DISTRO_NAME', '')
+  try {
+    const ctx = createContext(true, '//wsl.localhost/Ubuntu/home/me/elsewhere', root)
+    expect(await resolveFilePath(ctx, 'id:wt-1', input)).toBe(expected)
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 it('maps a Linux path into a UNC worktree when the WSL caller stands on a drive path', async () => {
