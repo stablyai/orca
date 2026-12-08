@@ -45,6 +45,11 @@ export function createFloatingTerminalPanelDragActions({
     if (!drag || drag.pointerId !== event.pointerId) {
       return
     }
+    // A release while the panel was closed never reached this frame; end that drag instead of following the pointer.
+    if (event.buttons === 0) {
+      handleDragEnd(event)
+      return
+    }
     const dx = event.clientX - drag.startX
     const dy = event.clientY - drag.startY
     if (dx === 0 && dy === 0) {
