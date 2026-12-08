@@ -17,7 +17,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { sessionSearchScopeCatalogFromStore } from '../../ai-vault-search/scope/session-search-store-scope-catalog'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { getLocalPtyLifecycleProvider } from '../../ipc/pty/provider/registry'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
@@ -82,7 +81,6 @@ export function initializeMainProcessRuntime(
     workspaceSleepPlatform: desktopWorkspaceSleepPlatform(store, () => userDataPath),
     desktopHost: deps.desktopHost,
     ptyHost: {
-      getLocalProvider: () => getLocalPtyLifecycleProvider(),
       onPtyStopped: clearProviderPtyState,
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
     },

@@ -204,7 +204,6 @@ export async function activateBackendRuntime(
     },
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     ptyHost: {
-      getLocalProvider: () => getLocalPtyLifecycleProvider(),
       // Read current daemon ownership; failed/degraded launch cannot claim fresh PTY persistence.
       canRecoverPersistentLocalPtys: () => daemonOwnsFreshPersistentPtys(),
       // No renderer reveals from this model; it keeps the daemon's live window, which deeper snapshot reads ask first.
