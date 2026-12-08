@@ -61,6 +61,7 @@ export function getLocalProjectExecutionRuntimeContext(
     return undefined
   }
   const worktree = resolvedTarget?.worktree ?? getLocalProjectRuntimeWorkspace(state, worktreeId)
+  // A multi-repo folder has no project; its path and the global default still pick a runtime.
   const folder =
     !worktree && parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
       ? getLocalFolderRuntimeWorkspace(state, worktreeId)

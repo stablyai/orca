@@ -6,7 +6,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import {
   findLocalFolderWorkspaceRuntimeRepo,
-  resolveFolderWorkspaceHost,
+  resolveFolderWorkspaceRowHost,
   resolveQualifiedFolderWorkspace
 } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -227,16 +227,14 @@ export function resolveLocalLaunchScopeRuntime(
   if (scope.connectionId) {
     return undefined
   }
-  const folderState = scope.folderWorkspace
-    ? {
-        folderWorkspaces: store.getFolderWorkspaces?.() ?? [scope.folderWorkspace],
-        projectGroups: store.getProjectGroups?.() ?? [],
-        repos: store.getRepos?.() ?? []
-      }
-    : undefined
+  const folderState = {
+    folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
+    projectGroups: store.getProjectGroups?.() ?? [],
+    repos: store.getRepos?.() ?? []
+  }
   const repo =
     scope.repo ??
-    (scope.folderWorkspace && folderState
+    (scope.folderWorkspace
       ? findLocalFolderWorkspaceRuntimeRepo(
           folderState,
           scope.folderWorkspace.id,
@@ -246,10 +244,9 @@ export function resolveLocalLaunchScopeRuntime(
   if (repo) {
     return resolveLocalWorkspaceRuntime(store, repo, scope.path)
   }
-  if (!scope.folderWorkspace || !folderState) {
-    return undefined
-  }
-  return resolveFolderWorkspaceHost(folderState, scope.folderWorkspace.id).kind === 'local'
+  // Multi-repo folders have no project, but their path and the global default still pick a runtime.
+  return scope.folderWorkspace &&
+    resolveFolderWorkspaceRowHost(folderState, scope.folderWorkspace).kind === 'local'
     ? resolveLocalWorkspaceRuntime(store, undefined, scope.path)
     : undefined
 }
