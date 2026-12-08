@@ -22,7 +22,7 @@ function Settings(): React.JSX.Element {
   const terminal = useSettingsTerminalModel(model, navigation)
   useSettingsRepoScrollEffects(model, interactions, navigation, terminal)
   const actions = useSettingsNavigationActions(model, interactions)
-  useSettingsHistory(model.activeSectionId, actions.scrollToSection)
+  useSettingsHistory(model.activeSectionId, actions.scrollToSection, navigation.visibleNavSections)
 
   if (!model.settings) {
     return renderSettingsLoading(interactions, t)

@@ -4,12 +4,14 @@ import { useAppStore } from '@/store'
 /** Records each Settings pane in the app's Back/Forward history and applies a replayed pane. */
 export function useSettingsHistory(
   activeSectionId: string,
-  selectSection: (sectionId: string) => Promise<boolean>
+  selectSection: (sectionId: string) => Promise<boolean>,
+  visibleNavSections: readonly { id: string }[]
 ): void {
   const request = useAppStore((s) => s.settingsHistorySectionRequest)
   const activeSectionIdRef = useRef(activeSectionId)
   const requestRef = useRef(request)
   const selectSectionRef = useRef(selectSection)
+  const visibleNavSectionsRef = useRef(visibleNavSections)
   // The section a Back/Forward replay is switching to, until activeSectionId settles.
   const replaySectionRef = useRef<string | null>(null)
   // Why: capture on mount before useSettingsPageEffects clears settingsNavigationTarget; keep the
@@ -23,6 +25,7 @@ export function useSettingsHistory(
     activeSectionIdRef.current = activeSectionId
     requestRef.current = request
     selectSectionRef.current = selectSection
+    visibleNavSectionsRef.current = visibleNavSections
   })
 
   useEffect(() => {
@@ -64,7 +67,11 @@ export function useSettingsHistory(
     if (replaySectionRef.current !== null) {
       // Why: ignore stale/replayed section updates until the requested section settles so forward history isn't truncated.
       if (activeSectionId === replaySectionRef.current) {
-        replaySectionRef.current = null
+        const sections = visibleNavSectionsRef.current
+        // Why: a removed pane falls back next render; that switch is part of the replay, not a new visit.
+        replaySectionRef.current = sections.some((section) => section.id === activeSectionId)
+          ? null
+          : (sections.at(0)?.id ?? null)
       }
       return
     }
