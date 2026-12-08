@@ -122,6 +122,25 @@ describe('runtime Git bulk writes with repoPath', () => {
     await expect(git(subPath, 'status', '--porcelain')).resolves.toBe(' M tracked.txt\n')
   })
 
+  it('TC-009-5 waits for a concurrent index lock instead of failing the write', async () => {
+    const { worktreePath, commands } = await createWorkspace()
+    await writeFile(join(worktreePath, 'root.txt'), 'root v2\n')
+    // A concurrent read (Orca's own status refresh) holds the index briefly; the write must wait
+    // for it rather than surface Git's "index.lock: File exists" to the user.
+    const lockPath = join(worktreePath, '.git', 'index.lock')
+    await writeFile(lockPath, '')
+    const release = setTimeout(() => {
+      void rm(lockPath, { force: true })
+    }, 150)
+    try {
+      await commands.bulkStageRuntimeGitPaths('id:ws-1', ['root.txt'])
+    } finally {
+      clearTimeout(release)
+      await rm(lockPath, { force: true })
+    }
+    await expect(git(worktreePath, 'status', '--porcelain')).resolves.toBe('M  root.txt\n')
+  })
+
   it('TC-009-4 refuses a repository path that only reaches outside the worktree through a symlink', async () => {
     const { worktreePath, commands } = await createWorkspace()
     // An independent checkout outside the workspace, reachable from inside it only through a link.

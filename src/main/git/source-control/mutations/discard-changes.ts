@@ -12,6 +12,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
+import { waitForIndexLockRelease } from '../status/status-index-lock-wait'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import {
@@ -27,6 +28,8 @@ export async function discardChanges(
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // A restore refreshes the index too, so it defers to a read that holds the lock right now.
+  await waitForIndexLockRelease(worktreePath, options)
   invalidateGitReadCaches()
   const resolvedWorktree = path.resolve(worktreePath)
   const resolvedTarget = path.resolve(worktreePath, filePath)
@@ -94,6 +97,7 @@ export async function bulkDiscardChanges(
     return
   }
 
+  await waitForIndexLockRelease(worktreePath, options)
   try {
     const resolvedWorktree = path.resolve(worktreePath)
     for (const filePath of filePaths) {
