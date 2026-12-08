@@ -5,7 +5,7 @@ import { multiRepoFolder, multiRepoFolderState } from './multi-repo-folder.test-
 const windows = { kind: 'windows-host' } as const
 const project = (
   id: string,
-  pref?: { kind: 'windows-host' } | { kind: 'wsl'; distro: string }
+  pref?: { kind: 'windows-host' } | { kind: 'wsl'; distro: string; git?: 'windows-host' }
 ) => ({
   id,
   sourceRepoIds: [id],
@@ -24,4 +24,11 @@ it('keeps a runtime every repo of a multi-repo folder chose, and otherwise inher
 
 it('leaves a folder with no repos to its cwd, as before', () => {
   expect(preference([], { ...multiRepoFolderState, repos: [] })).toBeNull()
+})
+
+it('treats repos on the same WSL distro as agreeing even when only one runs Git on Windows', () => {
+  const ubuntu = { kind: 'wsl', distro: 'Ubuntu' } as const
+  expect(
+    preference([project('a', ubuntu), project('b', { ...ubuntu, git: 'windows-host' })])
+  ).toEqual(ubuntu)
 })

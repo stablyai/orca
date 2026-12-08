@@ -62,14 +62,14 @@ export function resolveLocalMultiRepoFolderRuntime(
     folderWorkspaceId,
     selectedFolder
   )
-  // 'local-project' is the renderer's id for a runtime resolved without a project.
+  // 'local-project' is the renderer's id for a runtime resolved without a project. As for a repo,
+  // a WSL-share distro ignores possibly stale discovery caches.
   return folder
     ? resolveLocalProjectRuntime(
         { getSettings: () => store.getSettings?.() ?? {} },
-        {
-          id: 'local-project',
-          localWindowsRuntimePreference: folder.preference
-        }
+        { id: 'local-project', localWindowsRuntimePreference: folder.preference },
+        undefined,
+        folder.projectChosen || folder.preference.kind !== 'wsl'
       )
     : undefined
 }

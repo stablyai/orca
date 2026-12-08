@@ -22,7 +22,12 @@ export function localMultiRepoFolderRuntimePreference(
   projects: readonly RuntimeProject[],
   folderWorkspaceId: string,
   selectedFolder?: FolderWorkspace
-): { folderPath: string; preference: LocalWindowsRuntimePreference } | null {
+): {
+  folderPath: string
+  preference: LocalWindowsRuntimePreference
+  /** False when the path or the global default picked the runtime. */
+  projectChosen: boolean
+} | null {
   const scoped = {
     ...state,
     folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces
@@ -47,12 +52,25 @@ export function localMultiRepoFolderRuntimePreference(
         ?.localWindowsRuntimePreference
     )
   )
-  const first = JSON.stringify(preferences[0])
-  const shared =
-    preferences[0].kind !== 'inherit-global' &&
-    preferences.every((preference) => JSON.stringify(preference) === first)
-      ? preferences[0]
-      : undefined
+  const [first] = preferences
+  // Repos agree on where they run; Orca's own Git placement is kept only when they agree on it too.
+  const runsWith = (p: LocalWindowsRuntimePreference) =>
+    p.kind === 'wsl' ? `wsl:${p.distro}` : p.kind
+  const agreed =
+    first.kind !== 'inherit-global' &&
+    preferences.every((preference) => runsWith(preference) === runsWith(first))
+  const sameGit = preferences.every(
+    (p) => p.kind !== 'wsl' || first.kind !== 'wsl' || p.git === first.git
+  )
+  const shared = !agreed
+    ? undefined
+    : sameGit || first.kind !== 'wsl'
+      ? first
+      : { kind: 'wsl' as const, distro: first.distro }
   const folderPath = result.value.workspace.folderPath
-  return { folderPath, preference: getWorkspaceRuntimePreference(shared, folderPath) }
+  return {
+    folderPath,
+    preference: getWorkspaceRuntimePreference(shared, folderPath),
+    projectChosen: Boolean(shared)
+  }
 }
