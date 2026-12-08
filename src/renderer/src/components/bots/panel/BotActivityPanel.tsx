@@ -70,6 +70,7 @@ import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
+import { revealOpenBotItem } from '../items/comments/bot-item-comment-reveal'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
@@ -263,6 +264,10 @@ function BotActivityTab({
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
   const openItem = useItemChatFollow(openUid, (uid) => {
+    // Already open: a link to it shows it landed.
+    if (walk.uid === uid) {
+      revealOpenBotItem()
+    }
     setReturnTo(null)
     walk.open(uid)
   })

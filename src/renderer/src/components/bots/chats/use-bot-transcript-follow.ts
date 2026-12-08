@@ -18,6 +18,9 @@ import {
 import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
 import type { BotGroupTranscriptRows } from '../groups/bot-group-transcript-rows'
 
+/** Dispatched on the scroller by a jump made outside React, so new rows don't pull the reader back. */
+export const BOT_TRANSCRIPT_LEAVE_END_EVENT = 'orca:bot-transcript-leave-end'
+
 function noop(): void {}
 
 function noCopyText(): null {
@@ -162,6 +165,12 @@ export function useBotTranscriptFollow({
     () => rows?.subscribe(() => announceNativeChatMessagesChanged(scrollRef.current)),
     [rows]
   )
+  const leaveEnd = scroll.readerLeavesEnd
+  useEffect(() => {
+    const scroller = scrollRef.current
+    scroller?.addEventListener(BOT_TRANSCRIPT_LEAVE_END_EVENT, leaveEnd)
+    return () => scroller?.removeEventListener(BOT_TRANSCRIPT_LEAVE_END_EVENT, leaveEnd)
+  }, [leaveEnd])
   const transcriptRef = useMemo(
     () => ({
       current: {
@@ -182,7 +191,7 @@ export function useBotTranscriptFollow({
     repinIfFollowing: scroll.repinIfFollowing,
     isFollowingEnd: scroll.isFollowingEnd,
     readerAtEnd: scroll.readerAtEnd,
-    leaveEnd: scroll.readerLeavesEnd,
+    leaveEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
     scrollMessageToTop,
