@@ -5,14 +5,16 @@ import { getSystem32ExePath } from '../../windows/windows-command-paths'
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000
 const LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS = 30_000
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function assertLocalOpenClawGateway(content: string): void {
   let local = false
   try {
-    const status = JSON.parse(content) as {
-      gateway?: { mode?: unknown; url?: unknown; urlSource?: unknown; misconfigured?: unknown }
-    } | null
-    const gateway = status?.gateway
-    if (typeof gateway?.url === 'string') {
+    const status: unknown = JSON.parse(content)
+    const gateway = isRecord(status) ? status.gateway : undefined
+    if (isRecord(gateway) && typeof gateway.url === 'string') {
       const url = new URL(gateway.url)
       // A remote configuration can use a loopback SSH tunnel. Require the CLI's local default.
       local =
