@@ -1,3 +1,4 @@
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -5,7 +6,10 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import {
+  filterSupportedSwitchOptions,
+  providerDisplayName
+} from '../operations/structured-agent-session-provider-handoff'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
@@ -62,7 +66,8 @@ export function queuedSendPickRefusal(
 ): string | null {
   const agent = row.targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
-    return `This device can't use ${agent}. Send this message from a device that can.`
+    const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
+    return `This device can't use ${label}. Send this message from a device that can.`
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   return row.state === 'returned' && busy
