@@ -1,13 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   CALM_STATUS_IDLE,
   CALM_STATUS_REVEAL_DELAY_MS
 } from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
 import { stepCalmConnectionState } from './calm-connection-state'
-
-vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) }
-}))
 
 describe('stepCalmConnectionState background handling', () => {
   it('does not exhaust the calm reveal window during background suspension before foreground return', () => {
