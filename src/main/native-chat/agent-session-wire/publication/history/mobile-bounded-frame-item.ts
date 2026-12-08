@@ -12,6 +12,7 @@ import type {
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { EDIT_TOOL_NAMES } from '../../../../../shared/native-chat/tools/native-chat-diff'
 import { isEditToolName } from '../../../../../shared/native-chat/tools/native-chat-edit-normalize'
+import { unwrapLoginShellCommand } from '../../../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
 import {
   CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND,
   CODEX_PLAN_UPDATED_FRAME_KIND,
@@ -167,10 +168,18 @@ function trimBulkInputValue(
         continue
       }
       if (COMMAND_INPUT_KEYS.has(key) && typeof entry === 'string') {
-        const result = entry.includes(BEGIN_PATCH_MARKER)
-          ? { value: entry, trimmed: false }
-          : trimBulkString(entry, MOBILE_BOUNDED_COMMAND_BYTES)
-        if (result.trimmed) {
+        if (entry.includes(BEGIN_PATCH_MARKER)) {
+          next[key] = entry
+          continue
+        }
+        // Unwrap login-shell wrappers before clipping so removing the closing quote never hides the real command.
+        const exceedsBudget =
+          entry.length * 3 > MOBILE_BOUNDED_COMMAND_BYTES &&
+          Buffer.byteLength(entry, 'utf8') > MOBILE_BOUNDED_COMMAND_BYTES
+        const result = exceedsBudget
+          ? trimBulkString(unwrapLoginShellCommand(entry), MOBILE_BOUNDED_COMMAND_BYTES)
+          : { value: entry, trimmed: false }
+        if (result.trimmed || result.value !== entry) {
           trimmed = true
         }
         next[key] = result.value

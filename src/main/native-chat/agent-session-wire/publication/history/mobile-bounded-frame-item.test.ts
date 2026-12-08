@@ -208,9 +208,9 @@ describe('mobileCompactBoundedItem and boundedFrameItem', () => {
       compactedShell.body.input !== null &&
       'command' in compactedShell.body.input
     ) {
-      expect(
-        Buffer.byteLength(String(compactedShell.body.input.command), 'utf8')
-      ).toBeLessThanOrEqual(520)
+      const cmd = String(compactedShell.body.input.command)
+      expect(cmd.startsWith('echo hello;')).toBe(true)
+      expect(Buffer.byteLength(cmd, 'utf8')).toBeLessThanOrEqual(520)
     }
 
     const patchShell = makeToolCallItem({

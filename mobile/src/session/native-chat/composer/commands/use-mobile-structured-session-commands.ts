@@ -79,15 +79,19 @@ export function useMobileStructuredSessionCommands(args: {
 } {
   const { client, hostId, sessionId, enabled, commandsOnRequest = false } = args
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuOpenRef = useRef(menuOpen)
+  menuOpenRef.current = menuOpen
   const query = useRef<ReturnType<typeof startAgentSessionCommandMenuQuery> | null>(null)
   const [reported, setReported] = useState<Reported | null>(null)
-  // Reuse settled commands across clean menu reopens until invalidated by commandsChanged or refresh.
+  // Reuse settled commands across clean menu reopens until invalidated by commandsChanged.
   const settledRef = useRef<{
     client: RpcClient
     hostId: string
     sessionId: string
     dirty: boolean
   } | null>(null)
+  const generationRef = useRef(0)
+  const [invalidationTick, setInvalidationTick] = useState(0)
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const reads = !!hostId && !!sessionId && enabled && !commandsOnRequest
   const queryClient = useQueryClient()
@@ -123,8 +127,10 @@ export function useMobileStructuredSessionCommands(args: {
     ) {
       return
     }
+    let readGeneration = generationRef.current
     const owned = startAgentSessionCommandMenuQuery(
       async () => {
+        readGeneration = generationRef.current
         const reply = await sessionCommandsRead.request(
           client,
           { sessionId },
@@ -141,16 +147,17 @@ export function useMobileStructuredSessionCommands(args: {
         return result.value
       },
       (result) => {
+        const current = readGeneration === generationRef.current
         if (result.commands !== undefined) {
           setReported({ client, hostId, sessionId, commands: result.commands })
           settledRef.current = {
             client,
             hostId,
             sessionId,
-            dirty: result.commandsPending === true
+            dirty: result.commandsPending === true || !current
           }
         } else if (!result.commandsPending) {
-          settledRef.current = { client, hostId, sessionId, dirty: false }
+          settledRef.current = { client, hostId, sessionId, dirty: !current }
           setReported((previous) =>
             previous?.client === client &&
             previous.hostId === hostId &&
@@ -166,18 +173,21 @@ export function useMobileStructuredSessionCommands(args: {
       query.current = null
       owned.dispose()
     }
-  }, [client, commandsOnRequest, enabled, hostId, menuOpen, sessionId])
+  }, [client, commandsOnRequest, enabled, hostId, invalidationTick, menuOpen, sessionId])
   const invalidate = useCallback(() => {
+    generationRef.current += 1
     if (settledRef.current) {
       settledRef.current.dirty = true
     }
-    query.current?.invalidate()
+    if (query.current) {
+      query.current.invalidate()
+    } else if (menuOpenRef.current) {
+      // Wake an already-open menu that reused the clean cache when commandsChanged arrives.
+      setInvalidationTick((count) => count + 1)
+    }
   }, [])
   const refresh = useCallback(() => {
-    if (settledRef.current) {
-      settledRef.current.dirty = true
-    }
-    query.current?.invalidate()
+    // Legacy non-commandsOnRequest hosts refetch through TanStack; modern hosts invalidate via commandsChanged.
     // Read state from the client: reading it off the result would re-render the chat on every fetch.
     // A disabled query is skipped, so a read queued behind one in flight never runs against a gone host.
     const filters = { queryKey: commandsKey, exact: true }
