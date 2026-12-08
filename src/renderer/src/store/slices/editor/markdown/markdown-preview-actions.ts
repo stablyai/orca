@@ -217,7 +217,11 @@ export function createMarkdownPreviewActions(
           `${previewRelativePath} (preview)`,
           'editor',
           false,
-          targetGroupId
+          targetGroupId,
+          'focus',
+          undefined,
+          // Why: a link's chosen group (beside its source) is placement intent, never redirected.
+          placement?.kind === 'group' || placement?.kind === 'split'
         )
       )
       if (linkIntent && targetGroupId) {
