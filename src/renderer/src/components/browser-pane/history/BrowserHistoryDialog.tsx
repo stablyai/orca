@@ -252,7 +252,15 @@ function BrowserHistoryDialogContent({
                   event.stopPropagation()
                 }
               }}
-              onClick={() => setVisibleLimit((limit) => limit + HISTORY_ROWS_PAGE_SIZE)}
+              onClick={(event) => {
+                if (remainingCount <= HISTORY_ROWS_PAGE_SIZE) {
+                  event.currentTarget
+                    .closest('[cmdk-root]')
+                    ?.querySelector<HTMLInputElement>('[cmdk-input]')
+                    ?.focus()
+                }
+                setVisibleLimit((limit) => limit + HISTORY_ROWS_PAGE_SIZE)
+              }}
             >
               {t('browser.history.showMore', 'Show more ({{count}} remaining)', {
                 count: remainingCount
