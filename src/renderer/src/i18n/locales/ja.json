@@ -31079,7 +31079,7 @@
       "showAgents": "Agent を表示",
       "toCheck_other": "要確認：{{count}} 件",
       "wslHosts": "WSL ホスト",
-      "wslUpdatesDeferred_other": "{{count}} 件のアップデートを延期",
+      "wslUpdatesDeferred_other": "{{count}} 件のアップデートが延期中",
       "wslUpdatesDeferredTooltip": "「WSL ホスト」を開いて、延期の理由を確認し、アップデートしてください。"
     }
   },
