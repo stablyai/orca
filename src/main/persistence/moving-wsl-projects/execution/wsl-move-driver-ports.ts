@@ -87,12 +87,14 @@ export type WslMoveDriverDeps = {
   exportManifest: WslMoveManifestExporter
   /** What drive letters map to; absent off Windows, where no drive is mapped. */
   driveShares?: WslMoveDriveShares
-  /** Whether the host's Git can take a mapped-drive repo, read through its share path. */
+  /** Whether the host's Git can take a mapped-drive or share-path repo, read through the share. */
   windowsGitVerdict?: (
     readablePath: string,
     distro: string,
     signal?: AbortSignal
   ) => Promise<WslMoveWindowsGitVerdict>
+  /** A fresh running check: the verdict's share reads would boot a stopped distro. */
+  isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
   gateInputs: (scope: WslMoveTerminalScope) => Promise<WslMoveGateInputs>
   /** The panes the scope's live terminals belong to; read before Sleep ends their sessions. */
