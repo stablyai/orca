@@ -65,7 +65,6 @@ async function routedProxies(
     proxySession: () => null
   })
   const usage = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     ...options,
     authPreparation: { configDir, envPatch: {}, provenance: 'system', runtime }
   })
