@@ -152,7 +152,9 @@ export function RepositoryWorkspaceCleanupSection({
         next === 'off'
           ? { mode: 'off' }
           : next === 'custom'
-            ? { mode: 'custom', rules: p?.mode === 'off' ? withEveryRuleOff(g) : g }
+            ? p?.mode === 'custom'
+              ? undefined
+              : { mode: 'custom', rules: p?.mode === 'off' ? withEveryRuleOff(g) : g }
             : null,
       request: ({ currentPolicy: p, globalRules: g }) =>
         next !== 'global'
