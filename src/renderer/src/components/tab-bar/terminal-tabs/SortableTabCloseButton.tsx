@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { KEEPS_FOCUS_ATTRIBUTE } from '@/lib/overlay-interaction/focus-keeping-press'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 
 export function SortableTabCloseButton({
@@ -28,15 +28,14 @@ export function SortableTabCloseButton({
       })}
       type="button"
       data-tab-close-button="true"
-      {...{ [KEEPS_FOCUS_ATTRIBUTE]: '' }}
+      {...keepFocusPressProps}
       onPointerDown={(e) => {
         if (e.button === 0) {
           e.stopPropagation()
         }
       }}
       onMouseDown={(e) => {
-        // Why: as keepFocusPressProps, a prevented press leaves focus in the pane the user is typing in.
-        e.preventDefault()
+        keepFocusPressProps.onMouseDown(e)
         if (e.button === 0) {
           e.stopPropagation()
         }
