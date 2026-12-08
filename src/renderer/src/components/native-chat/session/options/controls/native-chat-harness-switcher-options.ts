@@ -5,6 +5,7 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -99,11 +100,72 @@ export function liveHarnessPick(
     })
 }
 
+function mergeLiveActiveCatalog(
+  entry: AgentPickerEntry,
+  liveModel?: SessionOptionDescriptor,
+  liveEffortOption?: SessionOptionDescriptor
+): AgentPickerEntry {
+  if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
+    return entry
+  }
+  const liveEfforts =
+    liveEffortOption?.kind.type === 'select'
+      ? liveEffortOption.kind.choices.map((choice) => ({
+          value: choice.value,
+          label: choice.label,
+          ...(choice.description ? { description: choice.description } : {})
+        }))
+      : []
+  const defaultEffort =
+    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
+      ? liveEffortOption.kind.currentValue
+      : undefined
+  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
+  const toLiveModel = (
+    choice: (typeof liveModel.kind.choices)[number]
+  ): AgentSessionModelOption => ({
+    id: choice.value,
+    label: choice.label,
+    ...(choice.description ? { description: choice.description } : {}),
+    isDefault: choice.value === currentValue,
+    ...(defaultEffort ? { defaultEffort } : {}),
+    efforts: liveEfforts
+  })
+  if (entry.catalog.origin === 'unknown') {
+    return {
+      ...entry,
+      catalog: {
+        origin: 'live-session',
+        fetchedAt: 0,
+        models: liveModel.kind.choices.map(toLiveModel)
+      },
+      catalogRead: 'settled'
+    }
+  }
+  const existingIds = new Set(entry.catalog.models.map((item) => item.id))
+  const missing = liveModel.kind.choices
+    .filter((choice) => !existingIds.has(choice.value))
+    .map(toLiveModel)
+  if (missing.length === 0) {
+    return entry
+  }
+  return {
+    ...entry,
+    catalog: {
+      ...entry.catalog,
+      models: [...entry.catalog.models, ...missing]
+    },
+    ...(entry.catalog.models.length === 0 ? { catalogRead: 'settled' as const } : {})
+  }
+}
+
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
   selectedAgent: string,
-  liveEffort?: string
+  liveEffort?: string,
+  liveModel?: SessionOptionDescriptor,
+  liveEffortOption?: SessionOptionDescriptor
 ): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
@@ -129,17 +191,21 @@ export function buildHarnessSwitcherChatEntries(
         ]
       : filtered
   // A Default level can't be set on a running session, so its level stands in as the default.
-  return listed.map((entry) =>
-    entry.agent === activeAgent && liveEffort
+  return listed.map((entry) => {
+    if (entry.agent !== activeAgent) {
+      return entry
+    }
+    const merged = mergeLiveActiveCatalog(entry, liveModel, liveEffortOption)
+    return liveEffort
       ? {
-          ...entry,
+          ...merged,
           structured: {
-            ...entry.structured,
-            options: { ...entry.structured.options, effort: liveEffort }
+            ...merged.structured,
+            options: { ...merged.structured.options, effort: liveEffort }
           }
         }
-      : entry
-  )
+      : merged
+  })
 }
 
 /** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
