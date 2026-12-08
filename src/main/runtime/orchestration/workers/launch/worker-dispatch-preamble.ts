@@ -160,7 +160,7 @@ ${
   canInspectTaskLocally
     ? `
   # Inspect the Dispatch for this Task:
-  ${cli} orchestration dispatch-show --task ${params.taskId}
+  ${cli} orchestration dispatch-show --environment local --task ${params.taskId}
 `
     : ''
 }\`\`\`

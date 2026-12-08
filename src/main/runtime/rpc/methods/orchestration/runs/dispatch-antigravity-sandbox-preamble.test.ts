@@ -156,6 +156,9 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     expect(delivered).toHaveLength(1)
     expect(receipt.preamble).toBe(delivered[0])
+    expect(receipt.preamble).toContain(
+      `orca-dev orchestration dispatch-show --environment local --task ${task.id}`
+    )
     const bypassSection = receipt.preamble.slice(
       receipt.preamble.indexOf('=== CLI COMMANDS ==='),
       receipt.preamble.indexOf('```sh')
