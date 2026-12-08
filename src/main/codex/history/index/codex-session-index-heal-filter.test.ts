@@ -510,4 +510,35 @@ describe('Codex session index heal filtering and batching', () => {
 
     expect(launched).toBe(1)
   })
+
+  it('ignores host CODEX_SQLITE_HOME when querying indexed threads for a WSL home', async () => {
+    const prevSqliteHome = process.env.CODEX_SQLITE_HOME
+    process.env.CODEX_SQLITE_HOME = 'C:\\Users\\me\\codex-sqlite'
+    try {
+      const seen: { codexHomePath: string; sqliteHomeEnv: string | null }[] = []
+      offMainInternals.setDependenciesForTests({
+        isDistroBlocked: async () => false,
+        readIndexedThreadsWorker: async (request) => {
+          seen.push({
+            codexHomePath: request.codexHomePath,
+            sqliteHomeEnv: request.sqliteHomeEnv
+          })
+          return { kind: 'ok', indexedIds: [] }
+        }
+      })
+      const wslHome = '\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex'
+      await readCodexStateDbIndexedThreadsOffMain(wslHome, [makeThreadId(1)])
+      await readCodexStateDbIndexedThreadsOffMain('/Users/me/.codex', [makeThreadId(1)])
+      expect(seen).toEqual([
+        { codexHomePath: wslHome, sqliteHomeEnv: null },
+        { codexHomePath: '/Users/me/.codex', sqliteHomeEnv: 'C:\\Users\\me\\codex-sqlite' }
+      ])
+    } finally {
+      if (prevSqliteHome === undefined) {
+        delete process.env.CODEX_SQLITE_HOME
+      } else {
+        process.env.CODEX_SQLITE_HOME = prevSqliteHome
+      }
+    }
+  })
 })

@@ -156,10 +156,12 @@ export async function readCodexStateDbIndexedThreadsOffMain(
   codexHomePath: string,
   threadIds: readonly string[]
 ): Promise<CodexStateDbIndexedThreadsResult> {
-  if (parseWslUncPath(codexHomePath) && (await dependencies.isDistroBlocked(codexHomePath))) {
+  const isWslHome = Boolean(parseWslUncPath(codexHomePath))
+  if (isWslHome && (await dependencies.isDistroBlocked(codexHomePath))) {
     return { kind: 'unreadable', error: 'WSL distro is not running' }
   }
-  const sqliteHomeEnv = process.env.CODEX_SQLITE_HOME ?? null
+  // Host CODEX_SQLITE_HOME is not forwarded into WSL guest invocations.
+  const sqliteHomeEnv = isWslHome ? null : (process.env.CODEX_SQLITE_HOME ?? null)
   const result = await dependencies.readIndexedThreadsWorker({
     codexHomePath,
     sqliteHomeEnv,
