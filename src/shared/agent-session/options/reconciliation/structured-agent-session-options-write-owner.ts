@@ -153,8 +153,11 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       if (!admitsStructuredAgentSessionOption(context, id, value) || encoded === null) {
         return false
       }
-      if (id === 'model' && scope?.thisChatOnly === false && controller.thisChatOnlyModel()) {
+      if (
+        id === 'model' &&
+        scope?.thisChatOnly === false &&
         controller.adoptThisChatOnlyModel(encoded)
+      ) {
         return true
       }
       const issuedAttachment = attachment

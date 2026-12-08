@@ -43,7 +43,6 @@ export function createStructuredSessionSelectionController(
   let sequence = 0
   let revision = 0
   let adopted = 0
-  const chatOnlyModel = createStructuredSessionChatOnlyModel()
   const inFlight = new Set<Promise<SelectionOutcome>>()
   const operations = new Map<number, SelectionOperation>()
   const latest = new Map<string, number>()
@@ -61,6 +60,11 @@ export function createStructuredSessionSelectionController(
       listener()
     }
   }
+  const chatOnlyModel = createStructuredSessionChatOnlyModel((model) => {
+    adopted = sequence
+    notify()
+    remember([{ modelId: model, optionId: 'model', value: model }])
+  })
   const settle = (operation: SelectionOperation, outcome: SelectionOutcome): void => {
     if (operation.outcome) {
       return
@@ -83,12 +87,12 @@ export function createStructuredSessionSelectionController(
     operation.previousPending = undefined
     operation.nextPending = undefined
     operation.resolve(outcome)
+    chatOnlyModel.settled(operation, outcome)
     if (outcome.kind === 'accepted' || outcome.kind === 'unknown') {
       terminal.add(operation.identity)
       terminalRevision = revision + 1
     }
     if (outcome.kind === 'accepted') {
-      chatOnlyModel.accepted(operation)
       const model =
         operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
       const value = decodeStructuredAgentSessionOptionValue(
@@ -224,16 +228,11 @@ export function createStructuredSessionSelectionController(
       )
     },
     current: (key: string) => operations.get(latest.get(key) ?? -1),
-    /** True while this chat runs a model picked for this chat only. */
+    /** True while this chat runs, or is switching to, a model picked for this chat only. */
     thisChatOnlyModel: chatOnlyModel.active,
-    /** Makes that model the new-chat model too, without asking the agent to switch again. */
-    adoptThisChatOnlyModel(model: string): void {
-      if (chatOnlyModel.take()) {
-        adopted = sequence
-        notify()
-        remember([{ modelId: model, optionId: 'model', value: model }])
-      }
-    },
+    /** Once the chat runs that model, makes it the new-chat model too without asking the agent to
+     * switch again. False while the switch is unanswered: the caller sends a plain pick instead. */
+    adoptThisChatOnlyModel: chatOnlyModel.adopt,
     transmit,
     pending(): SelectionOperation[] {
       return [...operations.values()].filter((op) => !op.outcome)
@@ -301,7 +300,7 @@ export function createStructuredSessionSelectionController(
       operations.clear()
       latest.clear()
       remembered.clear()
-      chatOnlyModel.take()
+      chatOnlyModel.clear()
       terminal.clear()
       pendingCounts.clear()
       notify()
