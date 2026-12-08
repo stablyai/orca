@@ -53,14 +53,16 @@ function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): strin
   return refs
 }
 
-/** The sliced load, or null whenever only a whole-partition load is exact. */
-export function loadPaneCommandSlice(
+/** The sliced load for a batch of command targets, or null whenever only a whole-partition load is exact. */
+export function loadBatchCommandSlice(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  ids: PaneCommandIds,
+  items: readonly PaneCommandIds[],
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const tied = tieWorkspaces([session], [ids.workspace], commandRefs(session, ids))
+  const workspaces = [...new Set(items.map((item) => item.workspace))]
+  const refs = items.flatMap((item) => commandRefs(session, item))
+  const tied = tieWorkspaces([session], workspaces, refs)
   if (!tied) {
     return null
   }
@@ -68,6 +70,16 @@ export function loadPaneCommandSlice(
     verifyCachedSessionRefsIndex(session, tied.refs, () => buildFreshSessionRefsForSession(session))
   }
   return loadTiedSlice(hostId, session, tied, context)
+}
+
+/** The sliced load, or null whenever only a whole-partition load is exact. */
+export function loadPaneCommandSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  ids: PaneCommandIds,
+  context: WorkspaceLayoutLoadContext
+): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
+  return loadBatchCommandSlice(hostId, session, [ids], context)
 }
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */

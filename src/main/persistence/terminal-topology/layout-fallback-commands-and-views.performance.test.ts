@@ -26,10 +26,10 @@ import { collectPartitionedTabAndLeafIds } from '../../runtime/window-ownership/
 import { fenceSplitWorkspaceViews } from '../../runtime/window-ownership/window-view-split-fence'
 import { windowViewPatchForMain } from '../window-save-view'
 import { applyChatTabBatchToSession } from './pane-admission/chat-tab-batch-admission'
+import { applyRenamesToSession } from './pane-admission/pane-admission-renames'
 import {
   admitPaneToSession,
   applyCommandToSession,
-  applyRenamesToSession,
   withdrawPaneFromSession
 } from './pane-admission/terminal-pane-admission'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
@@ -250,10 +250,14 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       })
       expect(readLayoutFallbackCounter('pane_admission.slice_fallback')).toBe(1)
 
-      // 4. applyRenamesToSession -> 1 batch_rename.whole_partition_load
+      // 4. applyRenamesToSession -> 0 on clean session (sliced), 1 on tombstone fallback
       resetLayoutFallbackCounters()
       applyRenamesToSession(LOCAL_EXECUTION_HOST_ID, localSession, [
         { type: 'renameTab', workspace: ws, tabId, kind: 'custom', title: 'Batch Renamed' }
+      ])
+      expect(readLayoutFallbackCounter('batch_rename.whole_partition_load')).toBe(0)
+      applyRenamesToSession(LOCAL_EXECUTION_HOST_ID, tombstoneSession, [
+        { type: 'renameTab', workspace: ws, tabId, kind: 'custom', title: 'Batch Renamed Tomb' }
       ])
       expect(readLayoutFallbackCounter('batch_rename.whole_partition_load')).toBe(1)
 
