@@ -30,6 +30,7 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  beforeNormalTurnEndMove?: (paneKey: string) => Promise<void>
   now: () => number
 }
 
@@ -181,6 +182,13 @@ export class TerminalUsageLimit {
         ? { outcome: 'moved' }
         : UNMOVED
     if (limit === null) {
+      if (
+        !paneMoved() &&
+        terminal.hostAccount() !== account &&
+        isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
+      ) {
+        await this.deps.beforeNormalTurnEndMove?.(paneKey)
+      }
       return moveIfSpent(false)
     }
     mover.noteLimitedPane(adapter.provider, paneKey)
@@ -235,6 +243,7 @@ export class TerminalUsageLimit {
                   ...(pane.session?.transcriptPath && {
                     transcriptPath: pane.session.transcriptPath
                   }),
+                  ...(row.model && { model: row.model }),
                   resumes: terminal.resumes && !pane.cannotFollow
                 },
                 cut: {
@@ -263,7 +272,7 @@ export class TerminalUsageLimit {
       }
       if (result && !('reasons' in result)) {
         await mover.whenIdle(adapter.provider)
-        return paneMoved() ? { outcome: 'moved' } : UNMOVED
+        return paneMoved() ? { outcome: 'moved' } : moveIfSpent(true)
       }
       if (result && 'reasons' in result) {
         const reason = result.reasons[0]?.reason

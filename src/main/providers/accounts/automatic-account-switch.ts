@@ -186,7 +186,8 @@ export async function switchAccountAfterLimit(
       } else if (entry.subject?.kind === 'terminal' && entry.subject.resumes) {
         affectedChats.push({
           accountHome: entry.home,
-          transcriptPath: entry.subject.transcriptPath
+          transcriptPath: entry.subject.transcriptPath,
+          ...(entry.subject.model ? { model: entry.subject.model } : {})
         })
       }
     }

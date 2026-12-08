@@ -75,7 +75,11 @@ function latestAccountReading(
 }
 
 const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some(({ record }) => /^(?:claude-)?fable(?:-|$)/i.test(record?.options?.model ?? ''))
+  chats.some((entry) =>
+    /^(?:claude-)?fable(?:-|$)/i.test(
+      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
+    )
+  )
     ? 'fableWeekly'
     : undefined
 

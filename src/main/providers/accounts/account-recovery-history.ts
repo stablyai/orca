@@ -18,7 +18,12 @@ export async function canonicalPath(path: string): Promise<string | null> {
 
 export type RecoveryHistorySubject =
   | { record: AgentSessionRecord; transcriptPath?: string }
-  | { record?: undefined; accountHome: AgentSessionAccountHome; transcriptPath?: string }
+  | {
+      record?: undefined
+      accountHome: AgentSessionAccountHome
+      transcriptPath?: string
+      model?: string
+    }
 
 export async function readRecoveryHistory(
   provider: OrderedAccountProvider,

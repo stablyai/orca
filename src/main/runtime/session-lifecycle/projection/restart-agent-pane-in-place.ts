@@ -226,7 +226,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(session.followupPrompt
-              ? { startupFollowup: { agent: session.agent, prompt: session.followupPrompt } }
+              ? {
+                  startupFollowup: {
+                    agent: session.agent,
+                    prompt: session.followupPrompt,
+                    onFailed: () => {
+                      this.terminalWorkerRestartResume.reportRestingPane(ownPaneKey)
+                    }
+                  }
+                }
               : {}),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,

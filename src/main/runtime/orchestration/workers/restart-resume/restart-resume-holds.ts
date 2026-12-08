@@ -90,6 +90,10 @@ export abstract class RestartResumeHolds {
       }
     }
   }
+
+  reportRestingPane(paneKey: string): void {
+    void this.deps.reportResting(paneKey)
+  }
   private reopensRunning = 0
   private readonly reopenQueue: (() => void)[] = []
 
@@ -247,6 +251,9 @@ export abstract class RestartResumeHolds {
     }
     worker.settled?.(true)
     if (worker.skipContinue) {
+      if (worker.claim.presence !== 'working') {
+        this.deps.decideHeldRest(dispatchId)
+      }
       return true
     }
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.

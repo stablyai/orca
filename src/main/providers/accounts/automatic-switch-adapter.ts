@@ -14,6 +14,7 @@ export type AutomaticAccountSwitchTerminalSubject = {
   paneKey: string
   ptyId: string
   transcriptPath?: string
+  model?: string
   resumes: boolean
 }
 
