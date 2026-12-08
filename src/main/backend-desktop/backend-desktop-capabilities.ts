@@ -62,6 +62,19 @@ export function listTrustedBackendWindows(): WebContents[] {
   return windows
 }
 
+export function listAllBackendWindowContents(): WebContents[] {
+  if (typeof BrowserWindow.getAllWindows !== 'function') {
+    return []
+  }
+  const windows: WebContents[] = []
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      windows.push(win.webContents)
+    }
+  }
+  return windows
+}
+
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost()

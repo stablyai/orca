@@ -2,11 +2,15 @@ import { ipcRenderer } from 'electron'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_STALL_REPORT,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
+
+const RENDERER_BACKEND_STALL_TIMEOUT_MS = 30_000
+const RENDERER_BACKEND_PROBE_TIMEOUT_MS = 5_000
 
 let connection: BackendPortRpc | undefined
 let connecting:
@@ -93,7 +97,14 @@ function runAttempt(
             publishConnection(false)
           }
         },
-        incarnation
+        incarnation,
+        {
+          stallTimeoutMs: RENDERER_BACKEND_STALL_TIMEOUT_MS,
+          probeTimeoutMs: RENDERER_BACKEND_PROBE_TIMEOUT_MS,
+          onStall: () => {
+            ipcRenderer.send(BACKEND_STALL_REPORT)
+          }
+        }
       )
       connection = client
       connecting = undefined

@@ -222,3 +222,16 @@ export type BackendSupervisorOptions = {
   isProcessAlive?: (pid: number) => boolean
   forceKillPid?: (pid: number) => void
 }
+
+export function resolveSupervisorTimings(
+  options: BackendSupervisorOptions | undefined,
+  defaultStartupTimeoutMs: number,
+  defaultKillExitGraceMs: number
+) {
+  return {
+    restartBaseDelayMs: options?.restartBaseDelayMs ?? 250,
+    maxRestartsInWindow: options?.maxRestartsInWindow ?? 3,
+    startupTimeoutMs: options?.startupProgressTimeoutMs ?? defaultStartupTimeoutMs,
+    killExitGraceMs: options?.killExitGraceMs ?? defaultKillExitGraceMs
+  }
+}

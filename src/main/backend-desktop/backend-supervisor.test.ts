@@ -5,6 +5,7 @@ const state = await vi.hoisted(async () => {
   const { EventEmitter: NodeEventEmitter } = await import('node:events')
   const children: FakeChild[] = []
   const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
   const appEmitter = new NodeEventEmitter()
   const breadcrumbs: { name: string; data: unknown }[] = []
 
@@ -60,7 +61,15 @@ const state = await vi.hoisted(async () => {
     }
   }
 
-  return { children, ipcHandlers, appEmitter, breadcrumbs, FakeChild, FakeMessageChannelMain }
+  return {
+    children,
+    ipcHandlers,
+    ipcListeners,
+    appEmitter,
+    breadcrumbs,
+    FakeChild,
+    FakeMessageChannelMain
+  }
 })
 
 vi.mock('electron', () => ({
@@ -76,6 +85,17 @@ vi.mock('electron', () => ({
     }),
     removeHandler: vi.fn((channel: string) => {
       state.ipcHandlers.delete(channel)
+    }),
+    on: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      let set = state.ipcListeners.get(channel)
+      if (!set) {
+        set = new Set()
+        state.ipcListeners.set(channel, set)
+      }
+      set.add(listener)
+    }),
+    off: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      state.ipcListeners.get(channel)?.delete(listener)
     })
   },
   MessageChannelMain: state.FakeMessageChannelMain,
@@ -119,6 +139,7 @@ import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_STALL_REPORT,
   type BackendConnectionState
 } from '../../shared/backend/backend-service-contract'
 import { readDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
@@ -149,6 +170,7 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
     vi.useFakeTimers()
     state.children.length = 0
     state.ipcHandlers.clear()
+    state.ipcListeners.clear()
     state.breadcrumbs.length = 0
   })
 
@@ -254,6 +276,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     vi.useFakeTimers()
     state.children.length = 0
     state.ipcHandlers.clear()
+    state.ipcListeners.clear()
     state.breadcrumbs.length = 0
   })
 
@@ -497,6 +520,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     // Must not spawn a second child while the first PID is still alive.
     expect(state.children).toHaveLength(1)
 
+    // Explicit restart must also refuse to spawn a duplicate while the original PID is alive.
+    await expect(supervisor.restart()).rejects.toThrow(/still shutting down/i)
+    expect(state.children).toHaveLength(1)
+
     // Once the kernel finally reaps the stuck process and emits exit, recovery proceeds.
     stuckChild.emit('exit', 9)
     await vi.advanceTimersByTimeAsync(500)
@@ -505,6 +532,47 @@ describe('BackendSupervisor runtime role state machine', () => {
     const stopPromise = supervisor.stop()
     await vi.advanceTimersByTimeAsync(20_000)
     await stopPromise
+  })
+
+  it('probes and kills a wedged backend when a trusted renderer reports a document RPC stall', async () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
+    try {
+      const supervisor = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        stallTimeoutMs: 30_000,
+        probeTimeoutMs: 500
+      })
+      const child = state.children[0]
+      child.emit('message', {
+        type: 'ready',
+        protocol: 1,
+        capabilities: ['usage', 'runtime'],
+        incarnation: 'inc-renderer-stall'
+      })
+
+      // Trusted window reports a hung renderer RPC; main immediately probes and kills after probeTimeoutMs.
+      const listeners = state.ipcListeners.get(BACKEND_STALL_REPORT)
+      expect(listeners?.size).toBe(1)
+      const trustedSender = {
+        id: 501,
+        isDestroyed: () => false,
+        getType: () => 'window',
+        getURL: () => 'http://127.0.0.1:5173/index.html'
+      }
+      for (const listener of listeners ?? []) {
+        listener({ sender: trustedSender })
+      }
+      await vi.advanceTimersByTimeAsync(499)
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(child.kill).toHaveBeenCalledTimes(1)
+
+      const stopPromise = supervisor.stop()
+      await vi.advanceTimersByTimeAsync(20_000)
+      await stopPromise
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('recovers via fallback when child emits error without exit', async () => {

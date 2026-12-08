@@ -49,7 +49,7 @@ export type SpawnBackendChildArgs = {
   onRegisterFailedStartupDisposer: (
     child: UtilityProcess,
     ready: Promise<void>,
-    dispose: () => void
+    dispose: () => boolean
   ) => void
   onReady: (child: UtilityProcess, incarnation: string) => void
   onChildExited: (child: UtilityProcess) => void
@@ -178,12 +178,21 @@ export function spawnBackendChild(args: SpawnBackendChildArgs): SpawnedBackendCh
       settled = true
       startupTimer.clear()
       args.onRegisterFailedStartupDisposer(child, ready, () => {
+        if (childPid !== undefined && isAlive(childPid)) {
+          forceKill(childPid)
+          terminateBackendChild(child, control)
+          if (isAlive(childPid)) {
+            killConfirmTimer.arm()
+            return false
+          }
+        }
         disposed = true
         startupTimer.clear()
         exitFallback.clear()
         killConfirmTimer.clear()
         closeOwnerWatch?.()
         terminateBackendChild(child, control)
+        return true
       })
       reject(error)
     }
