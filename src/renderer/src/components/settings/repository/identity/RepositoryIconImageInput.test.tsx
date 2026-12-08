@@ -39,10 +39,16 @@ const uploadIcon = (): RepoIcon => ({
   src: 'data:image/png;base64,AAAA'
 })
 
-function renderInput(onImage: (icon: RepoIcon) => Promise<boolean>) {
+const favicon = (domain: string): RepoIcon => ({
+  type: 'image',
+  source: 'favicon',
+  src: `https://www.google.com/s2/favicons?domain=${domain}&sz=64`
+})
+
+function renderInput(onImage: (icon: RepoIcon) => Promise<boolean>, icon: RepoIcon | null = null) {
   return render(
     <div data-project-icon-paste="">
-      <RepositoryIconImageInput iconRevision={repoIconChoiceKey(null)} onImage={onImage} />
+      <RepositoryIconImageInput iconRevision={repoIconChoiceKey(icon)} onImage={onImage} />
     </div>
   )
 }
@@ -67,16 +73,15 @@ async function settle(
   })
 }
 
-it('an upload finishing after a newer icon choice never saves the stale image', async () => {
+it('an upload finishing after a same-length favicon change never saves the stale image', async () => {
   const onImage = vi.fn<(icon: RepoIcon) => Promise<boolean>>(async () => true)
-  const { rerender } = renderInput(onImage)
+  const { rerender } = renderInput(onImage, favicon('example.com'))
   await pasteImage()
   expect(pendingConversions).toHaveLength(1)
-  // Reset or picking another icon lands while the conversion is still running.
   rerender(
     <div data-project-icon-paste="">
       <RepositoryIconImageInput
-        iconRevision={repoIconChoiceKey({ type: 'emoji', emoji: '🦊' })}
+        iconRevision={repoIconChoiceKey(favicon('example.org'))}
         onImage={onImage}
       />
     </div>
