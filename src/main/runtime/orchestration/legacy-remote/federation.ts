@@ -147,7 +147,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),
             setupSource,
             effects,
-            onSetup: (created) => void (setup = created),
+            onSetup: (created, setupWarning) => ((setup = created), (warning = setupWarning)),
             onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
@@ -295,7 +295,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           failedStage,
           error,
           setup,
-          launch: launch.receipt
+          launch: launch.receipt,
+          warning
         })
       } finally {
         releaseTerminalClaim()

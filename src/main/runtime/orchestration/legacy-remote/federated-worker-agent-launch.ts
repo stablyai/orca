@@ -39,7 +39,7 @@ export async function launchFederatedWorkerAgent(args: {
   setupSource: string
   effects: FederationEffect[]
   /** The created worktree's setup receipt, as soon as it exists, so a later failure reports it. */
-  onSetup: (setup: WorkerSetupReceipt) => void
+  onSetup: (setup: WorkerSetupReceipt, warning?: string) => void
   onStage: (stage: 'worktree_create' | 'terminal_create') => void
 }): Promise<{
   worktree: { id: string }
@@ -169,7 +169,7 @@ export async function launchFederatedWorkerAgent(args: {
             skippedUnapprovedSharedHooks: setupLaunch.skippedUnapprovedSharedHooks
           })
         )
-        args.onSetup(setup)
+        args.onSetup(setup, createWarning)
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
         }
