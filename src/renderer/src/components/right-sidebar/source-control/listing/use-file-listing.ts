@@ -95,6 +95,7 @@ export function useSourceControlFileListing({
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
     hiddenBranchTestCount,
+    scopedBranchEntries,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
@@ -122,11 +123,12 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
+  // Only what the current scope lists: commit view shows no uncommitted entries, uncommitted scope no branch ones.
   const hasTestFiles = useMemo(
     () =>
-      entries.some((entry) => isHideableTestPath(entry.path)) ||
-      branchEntries.some((entry) => isHideableTestPath(entry.path)),
-    [entries, branchEntries]
+      (changeScope.kind !== 'commit' && entries.some((entry) => isHideableTestPath(entry.path))) ||
+      scopedBranchEntries.some((entry) => isHideableTestPath(entry.path)),
+    [changeScope.kind, entries, scopedBranchEntries]
   )
   const { gitHistoryContextKey, gitHistoryState, refreshGitHistory, refreshGitHistoryRef } =
     useSourceControlGitHistory({
