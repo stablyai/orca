@@ -2,6 +2,9 @@ import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 
 export function workspacePath(value: string): string {
+  if (process.platform !== 'win32' && value.includes('\\')) {
+    throw new Error('Colab workspace paths on this host cannot contain a literal backslash.')
+  }
   const parts = value.replaceAll('\\', '/').split('/')
   if (
     parts.some(
