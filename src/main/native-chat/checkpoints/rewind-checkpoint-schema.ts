@@ -22,11 +22,7 @@ export type RewindCheckpointRead =
   | { kind: 'latest-ready'; sessionId: string; cwd: string; wslDistro: string | null }
   | { kind: 'list-session'; sessionId: string }
   | { kind: 'count-session'; sessionId: string }
-  | {
-      kind: 'list-deleting'
-      limit: number
-      exclude?: readonly { cwd: string; wslDistro: string | null }[]
-    }
+  | { kind: 'list-deleting'; limit: number }
   | { kind: 'filter-deleting'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'select-for-prune'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'list-excess'; sessionId: string; maxReady: number; maxTotal: number }

@@ -19,7 +19,6 @@ import {
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
-import { NoRepositoryWorkspaceCache } from './rewind-checkpoint-no-repository-cache'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -313,12 +312,12 @@ describe('RewindCheckpointService', () => {
           capturedAt
         }
       })
-    // Older non-git debt fills the whole 64-row drain window ahead of the real debt.
-    for (let index = 0; index < 64; index++) {
+    // Older non-git debt fills the whole 64-row drain page ahead of the real debt, with one row beyond it.
+    for (let index = 0; index < 65; index++) {
       await seed('sess-ng', `orca:send:d${index}`, folder, 'deleting', index)
     }
-    await seed('sess-ng', 'orca:send:e1', folder, 'error', 64)
-    await seed('sess-ng', 'orca:send:m1', folder, 'missing', 65)
+    await seed('sess-ng', 'orca:send:e1', folder, 'error', 65)
+    await seed('sess-ng', 'orca:send:m1', folder, 'missing', 66)
     const realRef = turnCheckpointRef('sess-real', 'orca:send:r1')
     await git(repo, ['update-ref', realRef, 'HEAD'])
     await seed('sess-real', 'orca:send:r1', repo, 'deleting', 100)
@@ -327,56 +326,42 @@ describe('RewindCheckpointService', () => {
       (await storage.read({ kind: 'list-session', sessionId })).sort((a, b) =>
         a.itemId.localeCompare(b.itemId)
       )
-    const nonGitRows = await listSession('sess-ng')
 
+    // One pass reads one page: those 64 rows move behind newer debt without running Git.
+    await service.drainDeletingCheckpoints()
+    const afterFirstPass = await listSession('sess-ng')
+    expect(warnings).toEqual([])
+    expect(afterFirstPass.filter((row) => row.capturedAt === now)).toHaveLength(64)
+    expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(true)
+
+    // The next pass gets past them to the real debt.
+    await service.drainDeletingCheckpoints()
+    expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(false)
+    expect(await listSession('sess-real')).toEqual([])
+
+    // While the chat backs off, later passes neither run Git nor rewrite its rows.
+    now += 30_000
     await service.drainDeletingCheckpoints()
     await service.drainDeletingCheckpoints()
+    expect(await listSession('sess-ng')).toEqual(afterFirstPass)
+
+    // After the backoff, rows that may own a ref stay as `deleting` debt; the ref-less `missing` row goes.
+    now += 30_000
     await service.deleteSessionCheckpoints('sess-ng')
-
-    // Rows that may own a ref are kept as `deleting` and requeued behind newer debt; ref-less `missing` rows go.
-    const keptRows = await listSession('sess-ng')
-    expect(keptRows).toEqual(
-      nonGitRows
+    expect(await listSession('sess-ng')).toEqual(
+      afterFirstPass
         .filter((row) => row.status !== 'missing')
         .map((row) => ({ ...row, status: 'deleting', capturedAt: now }))
     )
     expect(warnings).toEqual([])
-    expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(false)
-    expect(await listSession('sess-real')).toEqual([])
-
-    // Later passes neither run Git nor rewrite the kept rows, and newer real debt is not starved.
-    now += 60_000
-    const laterRef = turnCheckpointRef('sess-real', 'orca:send:r2')
-    await git(repo, ['update-ref', laterRef, 'HEAD'])
-    await seed('sess-real', 'orca:send:r2', repo, 'deleting', now)
-    await service.drainDeletingCheckpoints()
-    await service.deleteSessionCheckpoints('sess-ng')
-    expect(await listSession('sess-ng')).toEqual(keptRows)
-    expect(await hasGitCheckpointRef({ cwd: repo }, laterRef)).toBe(false)
-    expect(warnings).toEqual([])
-
-    // Another spelling of the same folder is skipped too once seen, so it cannot hold the window either.
-    for (let index = 0; index < 64; index++) {
-      await seed('sess-slash', `orca:send:s${index}`, `${folder}${path.sep}`, 'deleting', index)
-    }
-    const slashRows = await listSession('sess-slash')
-    const slashRef = turnCheckpointRef('sess-real', 'orca:send:r3')
-    await git(repo, ['update-ref', slashRef, 'HEAD'])
-    await seed('sess-real', 'orca:send:r3', repo, 'deleting', 100)
-    await service.drainDeletingCheckpoints()
-    await service.drainDeletingCheckpoints()
-    expect(await listSession('sess-slash')).toEqual(slashRows)
-    expect(await hasGitCheckpointRef({ cwd: repo }, slashRef)).toBe(false)
-    expect(warnings).toEqual([])
 
     // Once the folder is a repository, the drain alone finishes the cleanup.
     await git(folder, ['init', '-b', 'main'])
-    now += 11 * 60_000
-    for (let pass = 0; pass < 3; pass++) {
-      await service.drainDeletingCheckpoints()
-    }
+    now += 60_000
+    await service.drainDeletingCheckpoints()
+    await service.drainDeletingCheckpoints()
     expect(await listSession('sess-ng')).toEqual([])
-    expect(await listSession('sess-slash')).toEqual([])
+    expect(warnings).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
@@ -420,37 +405,6 @@ describe('RewindCheckpointService', () => {
       ).toHaveLength(1)
     }
   )
-
-  it('bounds no-repo drain exclusions so the query still runs and other debt stays reachable', async () => {
-    const cache = new NoRepositoryWorkspaceCache(() => 0)
-    for (let workspace = 0; workspace < 200; workspace++) {
-      const spellings = Array.from({ length: 10 }, (_, s) => `/nongit/${workspace}${'/'.repeat(s)}`)
-      cache.note(`key-${workspace}`, null, spellings.slice(0, 5))
-      cache.matches(`key-${workspace}`, spellings.slice(5))
-    }
-    // A spelling that no longer fits is not reported as skipped, so cleanup re-probes and requeues its rows.
-    expect(cache.matches('key-199', ['/nongit/199/////////////'])).toBe(false)
-    const { storage } = createSqliteStorage()
-    await storage.write({
-      kind: 'upsert',
-      row: {
-        sessionId: 'sess-real',
-        itemId: 'orca:send:r1',
-        checkpointRef: turnCheckpointRef('sess-real', 'orca:send:r1'),
-        cwd: '/real',
-        wslDistro: null,
-        gitCommonDir: null,
-        status: 'deleting',
-        capturedAt: 1
-      }
-    })
-    const pending = await storage.read({
-      kind: 'list-deleting',
-      limit: 64,
-      exclude: cache.exclusions()
-    })
-    expect(pending.map((row) => row.cwd)).toEqual(['/real'])
-  })
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()

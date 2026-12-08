@@ -206,21 +206,14 @@ export function readRewindCheckpointStorage(
         .get(operation.sessionId)
       return Number(row?.count ?? 0)
     }
-    case 'list-deleting': {
-      // Skipped workspaces must not occupy the drain window ahead of debt that can be cleaned.
-      const exclude = operation.exclude ?? []
+    case 'list-deleting':
       return db
         .prepare(
           `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
-           WHERE status='deleting'${' AND NOT (cwd=? AND wsl_distro IS ?)'.repeat(exclude.length)}
-           ORDER BY captured_at ASC LIMIT ?`
+           WHERE status='deleting' ORDER BY captured_at ASC LIMIT ?`
         )
-        .all(
-          ...exclude.flatMap((workspace) => [workspace.cwd, workspace.wslDistro]),
-          operation.limit
-        )
+        .all(operation.limit)
         .map(decodeRow)
-    }
     case 'filter-deleting': {
       const checkStmt = db.prepare(
         `SELECT 1 FROM journal_rewind_checkpoints WHERE session_id=? AND item_id=? AND status='deleting'`

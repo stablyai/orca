@@ -11,17 +11,16 @@ import {
   workspaceLockKey,
   type WorkspaceLockMap
 } from './rewind-checkpoint-budget'
-import { NoRepositoryWorkspaceCache } from './rewind-checkpoint-no-repository-cache'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
+
 /** Coalesced, durable ref/metadata cleanup that keeps cleanup debt in SQLite whenever Git deletion fails. */
 export class RewindCheckpointCleaner {
   private readonly pendingPrunes = new Set<string>()
   private readonly retryAfter = new Map<string, number>()
-  private readonly noRepository: NoRepositoryWorkspaceCache
   private drainingDeleting = false
 
   constructor(
@@ -29,9 +28,7 @@ export class RewindCheckpointCleaner {
     private readonly workspaceLocks: WorkspaceLockMap,
     private readonly logger: StructuredAgentSessionLogger,
     private readonly now: () => number = () => Date.now()
-  ) {
-    this.noRepository = new NoRepositoryWorkspaceCache(now)
-  }
+  ) {}
 
   private isBackedOff(key: string): boolean {
     const until = this.retryAfter.get(key)
@@ -58,24 +55,16 @@ export class RewindCheckpointCleaner {
     this.retryAfter.set(key, until)
   }
 
-  /**
-   * Without a repo, delete ref-less `missing` rows and keep the rest as `deleting` debt. After a fresh probe
-   * (`requeue`), kept rows also move behind newer debt, so the drain still advances if the skip cache evicts them.
-   */
+  /** Without a repo, drop ref-less `missing` rows and requeue the rest as `deleting` debt behind newer debt. */
   private async retainWithoutRepository(
     sessionId: string,
     itemIds: readonly string[],
     rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>,
-    requeue: { onlyDeleting: boolean } | null
+    onlyDeleting: boolean
   ): Promise<void> {
-    const statusOf = (itemId: string) => rowsByItemId.get(itemId)?.status
-    const refless = itemIds.filter((itemId) => statusOf(itemId) === 'missing')
-    const kept = itemIds.filter((itemId) => {
-      const status = statusOf(itemId)
-      return (
-        status !== undefined && status !== 'missing' && (requeue !== null || status !== 'deleting')
-      )
-    })
+    const isRefless = (itemId: string) => rowsByItemId.get(itemId)?.status === 'missing'
+    const refless = itemIds.filter(isRefless)
+    const kept = itemIds.filter((itemId) => !isRefless(itemId))
     if (refless.length > 0) {
       await this.storage
         .write({ kind: 'delete-exact', sessionId, itemIds: refless })
@@ -88,7 +77,7 @@ export class RewindCheckpointCleaner {
           sessionId,
           itemIds: kept,
           capturedAt: this.now(),
-          ...(requeue?.onlyDeleting ? { onlyDeleting: true } : {})
+          ...(onlyDeleting ? { onlyDeleting: true } : {})
         })
         .catch(() => {})
     }
@@ -128,7 +117,7 @@ export class RewindCheckpointCleaner {
     this.drainingDeleting = true
     try {
       const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64, exclude: this.noRepository.exclusions() })
+        .read({ kind: 'list-deleting', limit: 64 })
         .catch(() => EMPTY_CHECKPOINT_ROWS)
       if (pending.length === 0) {
         return
@@ -188,11 +177,6 @@ export class RewindCheckpointCleaner {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
       const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
-      const groupCwds = group.itemIds.flatMap((itemId) => rowsByItemId.get(itemId)?.cwd ?? [])
-      if (this.noRepository.matches(wsKey, groupCwds)) {
-        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId, null)
-        continue
-      }
       if (this.isBackedOff(wsKey)) {
         await this.storage
           .write({
@@ -271,10 +255,14 @@ export class RewindCheckpointCleaner {
         budget.cleanup()
       }
       if (noRepository) {
-        this.noRepository.note(wsKey, group.wslDistro, groupCwds)
-        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId, {
-          onlyDeleting: options.onlyDeleting === true
-        })
+        // Back off this chat only; a folder-wide backoff would make other chats there rewrite their rows every turn.
+        this.noteRetryBackoff(sessionId)
+        await this.retainWithoutRepository(
+          sessionId,
+          group.itemIds,
+          rowsByItemId,
+          options.onlyDeleting === true
+        )
         continue
       }
       if (cleaned) {
