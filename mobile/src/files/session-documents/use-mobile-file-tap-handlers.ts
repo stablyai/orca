@@ -9,6 +9,8 @@ import { triggerSelection } from '../../platform/haptics/haptics'
 import { openMobileFileTap, type FileTapSessionTab } from './mobile-file-tap-open'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { openMobileNativeChatFileTap } from '../../session/native-chat/visual/mobile-native-chat-open-file'
+import { resolveMobileNativeChatShareableFile } from '../../session/native-chat/links/mobile-native-chat-shareable-file'
+import type { ShareableFile } from '../../platform/file-sharing/file-sharer-contract'
 import { createClientAuthorityEpoch } from '../../transport/connection/client-authority-epoch'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
@@ -38,6 +40,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
 ): {
   handleFileTap: (handle: string, candidates: readonly ParsedFileLinkLocation[]) => void
   handleNativeChatFileTap: (pathText: string, cwd?: string) => void
+  resolveNativeChatShareableFile: (pathText: string, cwd?: string) => Promise<ShareableFile>
 } {
   const {
     activeHandleRef,
@@ -226,5 +229,26 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
     })
   }, [])
 
-  return { handleFileTap, handleNativeChatFileTap }
+  // Names the tapped link's file as handleNativeChatFileTap resolves it, for the phone's share sheet.
+  const resolveNativeChatShareableFile = useCallback((pathText: string, cwd?: string) => {
+    const current = optionsRef.current
+    if (!current.client) {
+      return Promise.reject(new Error('no host connection'))
+    }
+    const nativeChatSessionId = current.nativeChatSessionId
+    const nativeChatTabId = current.getActiveSessionTabId()
+    return resolveMobileNativeChatShareableFile({
+      client: current.client,
+      worktreeId: current.worktreeId,
+      pathText,
+      ...(cwd ? { cwd } : {}),
+      nativeChatContext:
+        nativeChatSessionId && nativeChatTabId
+          ? { tabId: nativeChatTabId, sessionId: nativeChatSessionId }
+          : null,
+      structuredAttachments: current.structuredAttachments === true
+    })
+  }, [])
+
+  return { handleFileTap, handleNativeChatFileTap, resolveNativeChatShareableFile }
 }

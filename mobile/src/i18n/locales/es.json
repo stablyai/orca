@@ -1452,6 +1452,12 @@
       "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
       "allow": "Permitir",
       "notNow": "Ahora no"
+    },
+    "fileLinkActions": {
+      "download": "Descargar",
+      "downloadFailed": "No se pudo descargar {{name}}",
+      "missing": "Este archivo ya no existe",
+      "folder": "Las carpetas no se pueden descargar"
     }
   },
   "common": {
@@ -2440,7 +2446,8 @@
       "shareHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para compartir archivos",
       "uploadHere": "Subir aquí",
       "uploadFiles": "Subir archivos",
-      "noFreeCopyName": "No hay un nombre libre para una copia de {{name}}"
+      "noFreeCopyName": "No hay un nombre libre para una copia de {{name}}",
+      "shareNeedsAppUpdate": "Actualiza Orca Mobile para descargar este archivo"
     },
     "fileExplorerUpload": {
       "waiting": "En espera",

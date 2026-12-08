@@ -18,14 +18,23 @@ export function useFileSharer(): FileSharer | null {
       return null
     }
     return {
-      share: async ({ worktreeId, relativePath }) => {
+      share: async (file) => {
         try {
-          await verbs.shareFile({
-            worktreeId,
-            relativePath,
-            ...(executionHost ? { executionHost } : {})
-          })
+          await verbs.shareFile({ ...file, ...(executionHost ? { executionHost } : {}) })
         } catch (error) {
+          // A shell from before attachment and outside-workspace shares refuses their params; only an app update helps.
+          if (
+            !('relativePath' in file) &&
+            error instanceof NativeVerbError &&
+            error.reason === 'native_verb_params'
+          ) {
+            throw new FileShareRefusedError(
+              translate(
+                'files.fileExplorerRowActions.shareNeedsAppUpdate',
+                'Update Orca Mobile to download this file'
+              )
+            )
+          }
           if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
             throw new FileShareRefusedError(
               translate(

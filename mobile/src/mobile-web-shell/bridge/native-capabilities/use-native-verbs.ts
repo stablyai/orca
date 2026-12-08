@@ -1,3 +1,4 @@
+import { fileShareResultSchema, type BridgeFileShareParams } from './bridge-file-share-verb'
 import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
@@ -24,9 +25,7 @@ import {
   clipboardWriteResultSchema,
   pdfViewResultSchema,
   documentViewResultSchema,
-  fileShareResultSchema,
   type BridgeDocumentOpenParams,
-  type BridgeFileShareParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
   type BridgePdfOpenParams

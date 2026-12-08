@@ -9,6 +9,7 @@ import {
   normalizeFilePath
 } from '../links/markdown-file-path-detection'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
+import { textLongPressProps } from '../../../platform/text-long-press/text-long-press'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { inlineLabel } from './mobile-markdown-plain-text'
@@ -17,6 +18,8 @@ import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
   onOpenFile?: (pathText: string) => void
+  // A held file target calls this where the surface offers more than opening it.
+  onLongPressFile?: (pathText: string) => void
   // `item:<n>` links call this in a bot's chat; omit to keep them words.
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
@@ -56,13 +59,31 @@ export function openMarkdownHref(
   }
 }
 
+// A file target's press props: a tap opens it, a hold offers the surface's other actions.
+function filePressProps(pathText: string, ctx: MarkdownInlineContext) {
+  const { onLongPressFile } = ctx
+  return textLongPressProps(
+    () => ctx.onOpenFile?.(pathText),
+    onLongPressFile ? () => onLongPressFile(pathText) : undefined
+  )
+}
+
+// As filePressProps for a link, whose href may name a file.
+function hrefPressProps(href: string, ctx: MarkdownInlineContext) {
+  const route = routeMarkdownHref(href)
+  return route.kind === 'file' && ctx.onOpenFile
+    ? filePressProps(route.pathText, ctx)
+    : { onPress: () => openMarkdownHref(href, ctx) }
+}
+
 // A plain text run, with tappable file paths split out when onOpenFile is provided.
 function renderTextRun(
   text: string,
   key: string,
-  { onOpenFile, filePathsLinkedInTree, tone, styles }: MarkdownInlineContext,
+  ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  const { onOpenFile, filePathsLinkedInTree, tone, styles } = ctx
   if (!onOpenFile || filePathsLinkedInTree) {
     return text
   }
@@ -75,7 +96,7 @@ function renderTextRun(
       <MarkdownText
         key={`${key}:${segmentIndex}`}
         style={[outer, styles.link, tone.link]}
-        onPress={() => onOpenFile(segment.path)}
+        {...filePressProps(segment.path, ctx)}
       >
         {segment.value}
       </MarkdownText>
@@ -96,7 +117,7 @@ function renderLink(
     <MarkdownText
       key={key}
       style={[outer, ctx.styles.link, ctx.tone.link]}
-      onPress={() => openMarkdownHref(url, ctx)}
+      {...hrefPressProps(url, ctx)}
     >
       {label}
     </MarkdownText>
@@ -109,17 +130,13 @@ function renderInlineCode(
   code: string,
   ctx: MarkdownInlineContext,
   outer: SpanStyle,
-  onPress?: () => void
+  press?: Pick<TextProps, 'onPress'>
 ): ReactNode {
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
   const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
-  return onPress ? (
-    <MarkdownText
-      key={key}
-      style={[...style, ctx.styles.inlineCodeLink, ctx.tone.link]}
-      onPress={onPress}
-    >
+  return press ? (
+    <MarkdownText key={key} style={[...style, ctx.styles.inlineCodeLink, ctx.tone.link]} {...press}>
       {code}
     </MarkdownText>
   ) : (
@@ -159,8 +176,12 @@ function renderPhrasing(
     }
     case 'inlineCode':
       return ctx.onOpenFile && !ctx.filePathsLinkedInTree && isFilePathCodeSpan(node.value)
-        ? renderInlineCode(key, node.value, ctx, outer, () =>
-            ctx.onOpenFile?.(normalizeFilePath(node.value.trim()))
+        ? renderInlineCode(
+            key,
+            node.value,
+            ctx,
+            outer,
+            filePressProps(normalizeFilePath(node.value.trim()), ctx)
           )
         : renderInlineCode(key, node.value, ctx, outer)
     case 'link': {
@@ -173,7 +194,7 @@ function renderPhrasing(
           only.value,
           ctx,
           outer,
-          inert ? undefined : () => openMarkdownHref(node.url, ctx)
+          inert ? undefined : hrefPressProps(node.url, ctx)
         )
       }
       return inert ? (

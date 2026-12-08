@@ -1,12 +1,12 @@
 import { shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
-import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-file-share-verb'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 
 // Android's share intent needs a type; iOS reads it from the file's extension.
 const UNKNOWN_FILE_MIME = 'application/octet-stream'
 
-// Serves native.file.share: the system share sheet (Save to Files on iOS) for any workspace file up to the download cap.
+// Serves native.file.share: the system share sheet (Save to Files on iOS) for any host file up to the download cap.
 export function createNativeFileSharer(
   readClient: () => RpcClient | null,
   isFocused: () => boolean
