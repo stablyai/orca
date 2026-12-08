@@ -29,19 +29,23 @@ import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdo
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
-  windowViewRecordFromLoaded,
   windowViewRecordOf,
   withWindowViewRecord,
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
-import { mergeKeptViewRecords, narrowLoadedViewRecord } from './window-save-view-post-load'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import {
   loadTiedSlice,
   tieWorkspaces
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { workspaceMembership } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { hasAnyNewVisitedOwner, narrowWindowViewRecordFromLoaded } from './window-save-view-narrow'
 import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
+import {
+  readSavedPartitionLayout,
+  type SavedPartitionCacheOwner
+} from '../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   shouldCheckSlicedSession,
   verifySlicedWindowViewMerge
@@ -117,78 +121,29 @@ function storedWithViewRecord(
     recordLayoutFallback('window_view_save.whole_partition_load')
   }
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
-  let session: WorkspaceSessionState = stored
-  let kept: WindowViewRecord | undefined
-  let narrowedUsed = false
-
-  if (!slice && presentMaps.length > 0) {
-    const keptMaps = computeKept ? presentMaps : []
-    const narrowed = narrowLoadedViewRecord(
-      loaded,
-      effectiveRecord,
-      saved.lastVisitedAtByWorktreeId,
-      keptMaps
-    )
-    if (narrowed && narrowed.changedWorkspaces.length === 0) {
-      session = stored
-      kept = computeKept
-        ? windowViewRecordFromLoaded(loaded, effectiveRecord.workspaces, presentMaps)
-        : undefined
-      narrowedUsed = true
-    } else if (narrowed) {
-      const subTied = tieWorkspaces([stored], narrowed.changedWorkspaces, [], { adaptiveCap: true })
-      const subSlice = subTied ? loadTiedSlice(partition, stored, subTied, context) : null
-      if (subSlice) {
-        const subJoined = saveWorkspaceLayout({
-          ...withWindowViewRecord(subSlice.loaded, narrowed.subRecord, subSlice.slice),
-          layout: withVisitedRowOwners(subSlice.loaded.layout, saved.lastVisitedAtByWorktreeId)
+  // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
+  const joined = saveWorkspaceLayout({
+    ...withWindowViewRecord(loaded, effectiveRecord, slice ? slice.slice : saved),
+    layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
+  })
+  const before = saveWorkspaceLayout(loaded)
+  const session = slice
+    ? patchSlicedSession(stored, before, joined, touched)
+    : patchStoredSession(stored, before, joined, touched)
+  const kept =
+    computeKept && presentMaps.length > 0
+      ? windowViewRecordOf(partition, joined, effectiveRecord.workspaces, null, {
+          skipSlice: true,
+          maps: presentMaps
         })
-        const subBefore = saveWorkspaceLayout(subSlice.loaded)
-        session = patchSlicedSession(stored, subBefore, subJoined, touched)
-        if (computeKept) {
-          const baseKept = windowViewRecordFromLoaded(
-            loaded,
-            narrowed.unchangedWorkspaces,
-            presentMaps
-          )
-          const subKept = windowViewRecordOf(
-            partition,
-            subJoined,
-            narrowed.changedWorkspaces,
-            null,
-            { skipSlice: true, maps: presentMaps }
-          )
-          kept = mergeKeptViewRecords(effectiveRecord.workspaces, baseKept, subKept, presentMaps)
-        }
-        narrowedUsed = true
-      }
-    }
-  }
-
-  if (!narrowedUsed) {
-    // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
-    const joined = saveWorkspaceLayout({
-      ...withWindowViewRecord(loaded, effectiveRecord, slice ? slice.slice : saved),
-      layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
-    })
-    const before = saveWorkspaceLayout(loaded)
-    session = slice
-      ? patchSlicedSession(stored, before, joined, touched)
-      : patchStoredSession(stored, before, joined, touched)
-    kept =
-      computeKept && presentMaps.length > 0
-        ? windowViewRecordOf(partition, joined, effectiveRecord.workspaces, null, {
-            skipSlice: true,
-            maps: presentMaps
-          })
-        : undefined
-  }
-
+      : undefined
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    (slice || narrowedUsed) &&
+    slice &&
     isMainLayoutCacheOracleEnabled() &&
-    shouldCheckSlicedSession(stored)
+    (shouldCheckSlicedSession(stored) ||
+      tied!.tied.size > MAX_SLICED_WORKSPACES ||
+      record.workspaces.length > MAX_SLICED_WORKSPACES)
   ) {
     const fullLoaded = loadWorkspaceLayoutWithoutReport(partition, stored, context)
     const fullJoined = saveWorkspaceLayout({
@@ -233,19 +188,72 @@ export function windowViewSaveForMain(
   save: WorkspaceSessionState,
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
-  reconnectFacts?: ReconnectFactsFor
+  reconnectFacts?: ReconnectFactsFor,
+  cacheOwner?: SavedPartitionCacheOwner | null
 ): WorkspaceSessionState {
+  return windowViewSaveForMainWithTouched(stored, save, hostId, record, reconnectFacts, cacheOwner)
+    .session
+}
+
+/**
+ * Same as `windowViewSaveForMain`, plus `touched` (layout keys written, or `null` for pass-through
+ * runtime partitions) so callers can derive the exact write scope via `windowWrittenWorkspacesForFullSave`.
+ */
+export function windowViewSaveForMainWithTouched(
+  stored: WorkspaceSessionState,
+  save: WorkspaceSessionState,
+  hostId: string | null | undefined,
+  record: WindowViewRecord | undefined,
+  reconnectFacts?: ReconnectFactsFor,
+  cacheOwner?: SavedPartitionCacheOwner | null
+): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return save
+    return { session: save, touched: null }
   }
   const own = withoutLayoutSessionFields(save)
-  const written = record ? storedWithViewRecord(partition, stored, own, record).session : stored
-  const result = withMainLayoutFields(own, written, Object.keys(written))
+  const narrowed =
+    record && record.workspaces.length > MAX_SLICED_WORKSPACES
+      ? narrowWindowViewRecordFromLoaded(
+          readSavedPartitionLayout(partition, stored, cacheOwner),
+          stored,
+          own,
+          record
+        )
+      : record
+  const savedVisited = Object.hasOwn(own, 'lastVisitedAtByWorktreeId')
+    ? own.lastVisitedAtByWorktreeId
+    : stored.lastVisitedAtByWorktreeId
+  const emptyNoop =
+    narrowed !== undefined &&
+    narrowed.workspaces.length === 0 &&
+    (narrowed !== record ||
+      (Object.keys(narrowed).length === 1 && !hasAnyNewVisitedOwner(stored, savedVisited)))
+  const touched: TouchedSessionRecords = new Map()
+  const merged =
+    narrowed && !emptyNoop ? storedWithViewRecord(partition, stored, own, narrowed, touched) : null
+  const writtenSession = merged ? merged.session : stored
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    record &&
+    narrowed &&
+    narrowed !== record &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    const fullTouched: TouchedSessionRecords = new Map()
+    const fullWritten = storedWithViewRecord(partition, stored, own, record, fullTouched).session
+    verifySlicedWindowViewMerge(
+      `narrowed-save host=${partition} workspaces=${narrowed.workspaces.length}/${record.workspaces.length}`,
+      { session: writtenSession, touched },
+      { session: fullWritten, touched: fullTouched }
+    )
+  }
+  const result = withMainLayoutFields(own, writtenSession, Object.keys(writtenSession))
   // Recompute reconnect evidence in main rather than trusting renderer snapshots.
-  return reconnectFacts
+  const session = reconnectFacts
     ? withReconnectFacts(result, reconnectFacts(result, partition), RECONNECT_FACT_FIELDS)
     : result
+  return { session, touched }
 }
 
 export type ReconnectFactsFor = (

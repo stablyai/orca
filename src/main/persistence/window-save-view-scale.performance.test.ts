@@ -44,13 +44,22 @@ import {
   type WorkspaceOwnerLookup
 } from '../runtime/window-ownership/window-view-record-fence'
 import { addStoredTabsAndLeaves } from '../runtime/window-ownership/window-view-record-tab-leaf-partition'
+import type * as OracleGate from '../runtime/terminal/surface/layout-cache-oracle-gate'
 import { windowViewPatchForMain } from './window-save-view'
 
-const work = vi.hoisted(() => ({ loads: 0 }))
+const work = vi.hoisted(() => ({ loads: 0, oracleEnabled: false }))
 
 vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
+
+vi.mock('../runtime/terminal/surface/layout-cache-oracle-gate', async (importOriginal) => {
+  const actual = await importOriginal<typeof OracleGate>()
+  return {
+    ...actual,
+    isMainLayoutCacheOracleEnabled: () => work.oracleEnabled
+  }
+})
 
 vi.mock(
   '../../shared/workspace-layout/persistence/workspace-layout-load-workspace',
@@ -177,40 +186,24 @@ describe('windowViewPatchForMain & fenceWindowViewRecordByWorkspace scale contra
 
     // 3) windowViewPatchForMain on 100 workspaces out of 2,000 must stay sliced (<= 250 total loads
     //    across merge + unkept readback, NOT 4,000 full-partition loads!).
+    work.oracleEnabled = false
     work.loads = 0
     const patched = windowViewPatchForMain(stored, {}, LOCAL_EXECUTION_HOST_ID, fencedPanes)
     expect(patched.unkept).toBeUndefined()
     expect(work.loads).toBeLessThanOrEqual(250)
 
-    // 4) Full-partition (2,000-workspace) record with 0 or 2 changed workspaces must NOT reload the
-    //    full partition a second time for `unkept` (<= 2,010 workspace loads, NOT 4,000!).
-    const allKeys = Array.from({ length: 2_000 }, (_, i) => key(i))
-    const fullRecord = windowViewRecordOf(LOCAL_EXECUTION_HOST_ID, stored, allKeys)
+    // 4) With ORCA_LAYOUT_CACHE_ORACLE enabled, adaptive slices above 64 workspaces must run the
+    //    production full-partition merge oracle (>= 2,000 loads) and match the sliced result.
+    work.oracleEnabled = true
     work.loads = 0
-    const unchangedFull = windowViewPatchForMain(stored, {}, LOCAL_EXECUTION_HOST_ID, fullRecord)
-    expect(unchangedFull.unkept).toBeUndefined()
-    expect(work.loads).toBe(2_000)
-
-    const twoChangedRecord: WindowViewRecord = {
-      ...fullRecord,
-      groups: {
-        ...fullRecord.groups,
-        [key(3)]: { g3: { activeTabId: null } },
-        [key(7)]: { g7: { activeTabId: null } }
-      }
-    }
-    work.loads = 0
-    const twoChangedFull = windowViewPatchForMain(
-      stored,
-      {},
-      LOCAL_EXECUTION_HOST_ID,
-      twoChangedRecord
-    )
-    expect(twoChangedFull.unkept).toBeUndefined()
-    expect(work.loads).toBeLessThanOrEqual(2_010)
+    const oraclePatched = windowViewPatchForMain(stored, {}, LOCAL_EXECUTION_HOST_ID, fencedPanes)
+    work.oracleEnabled = false
+    expect(work.loads).toBeGreaterThanOrEqual(2_000)
+    expect(oraclePatched).toEqual(patched)
 
     // 5) Visit-only full-partition record (no view/fact maps): 0 workspace loads when all visited
     //    workspaces already exist in `tabsByWorktree`.
+    const allKeys = Array.from({ length: 2_000 }, (_, i) => key(i))
     work.loads = 0
     const visitOnly = windowViewPatchForMain(
       stored,

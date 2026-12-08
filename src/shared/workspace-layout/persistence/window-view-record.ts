@@ -90,7 +90,7 @@ export function presentViewRecordMaps(record: WindowViewRecord): WindowViewRecor
   return RECORD_MAPS.filter((map) => record[map] !== undefined)
 }
 
-export function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
+function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const out: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
@@ -120,7 +120,7 @@ function loadWindowWorkspaces(
 }
 
 /** Extract `maps` for `covered` workspaces directly from an already-loaded layout. */
-export function windowViewRecordFromLoaded(
+function windowViewRecordFromLoaded(
   loaded: LoadedWorkspaceLayout,
   covered: readonly string[],
   maps: readonly WindowViewRecordMapName[] = RECORD_MAPS

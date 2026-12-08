@@ -1,4 +1,4 @@
-// Differential oracle covering adaptive slice (>64 workspaces), hint-seeded fence, and post-load narrowing
+// Differential oracle covering adaptive slice (>64 workspaces), hint-seeded fence, and visit-only fast path
 // against an independent full-partition reference recompute (where ORCA_LAYOUT_CACHE_ORACLE skips >64).
 
 import { describe, expect, it, vi } from 'vitest'
@@ -201,7 +201,7 @@ function referenceFence(
   }
 }
 
-/** Independent full-partition reference for `windowViewPatchForMain` (no slicing or post-load narrowing). */
+/** Independent full-partition reference for `windowViewPatchForMain` (no slicing). */
 function referencePatch(
   stored: WorkspaceSessionState,
   patch: WorkspaceSessionPatch,
@@ -284,7 +284,7 @@ describe('window-save-view & fence differential oracle (>64 workspaces)', () => 
   it('matches full-partition reference across 300-workspace fleets with adaptive slicing, hinted fencing, reminted leaves, and shared rows', () => {
     let sawRemintedLeaf = false
     let sawAdaptiveSlice = false
-    let sawPostLoadNarrow = false
+    let sawOverAdaptiveCap = false
 
     for (let seed = 1; seed <= 40; seed++) {
       const rand = createRng(seed)
@@ -357,7 +357,7 @@ describe('window-save-view & fence differential oracle (>64 workspaces)', () => 
       if (actualFenced.workspaces.length > 64 && actualFenced.workspaces.length <= 75) {
         sawAdaptiveSlice = true
       } else if (actualFenced.workspaces.length > 75) {
-        sawPostLoadNarrow = true
+        sawOverAdaptiveCap = true
       }
 
       const actualPatched = windowViewPatchForMain(
@@ -376,7 +376,7 @@ describe('window-save-view & fence differential oracle (>64 workspaces)', () => 
 
     expect(sawRemintedLeaf).toBe(true)
     expect(sawAdaptiveSlice).toBe(true)
-    expect(sawPostLoadNarrow).toBe(true)
+    expect(sawOverAdaptiveCap).toBe(true)
   })
 
   it('matches full-partition reference for whole-partition records with 0, partial, and edge-case diffs', () => {
