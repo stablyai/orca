@@ -15,19 +15,11 @@ import {
   wakeChatWorkerAfterBackgroundExit
 } from './chat-worker-background-wake'
 import { observeWorker } from './worker-presence-report'
-import type {
-  WorkerTurnStop,
-  WorkerTurnStopDispatch,
-  WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+import type { WorkerTurnStopDispatch, WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
-export type RecordedBackgroundWait = {
-  since: number
-  paneKey?: string
-  chat?: true
-  fallbackPending?: true
-  commands?: string[]
-}
+import { parseRecordedBackgroundWait, type RecordedBackgroundWait } from './stored-rest-words'
+
+export type { RecordedBackgroundWait }
 
 export type FallbackPaneWorker = {
   db: OrchestrationDb
@@ -297,27 +289,5 @@ export function recordedBackgroundWait(
   dispatchId: string
 ): RecordedBackgroundWait | null {
   const row = readWorkerPresence(db, dispatchId)
-  if (!row?.report || row.presence !== 'resting') {
-    return null
-  }
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only observeWorker writes this column, from a stored rest; every field is checked below.
-    const rest = JSON.parse(row.report) as Partial<WorkerTurnStop> | null
-    const wait = rest?.reason === 'background-wait' ? rest.backgroundWait : undefined
-    const commands = Array.isArray(wait?.commands)
-      ? wait.commands.filter((command): command is string => typeof command === 'string')
-      : undefined
-    return typeof wait?.since === 'number'
-      ? {
-          since: wait.since,
-          ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
-          ...(wait.chat === true ? { chat: true as const } : {}),
-          ...(wait.fallbackPending === true ? { fallbackPending: true as const } : {}),
-          ...(commands?.length ? { commands } : {})
-        }
-      : null
-  } catch {
-    // An unreadable rest is decided by the presence report itself.
-    return null
-  }
+  return row?.report && row.presence === 'resting' ? parseRecordedBackgroundWait(row.report) : null
 }

@@ -11,6 +11,7 @@ import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS
 } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
+import { evaluateCommandDeadline } from '../../orchestration/workers/turn-stops/worker-command-deadline-owner'
 import {
   clearWorkerModelWaitStall,
   readWorkerModelWaitStall
@@ -32,8 +33,12 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
   async observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
-    if (!handle || !ptyId || !this.modelWaitTarget(handle, paneKey)) {
+    const initialTarget = handle && ptyId ? this.modelWaitTarget(handle, paneKey) : null
+    if (!handle || !ptyId || !initialTarget) {
       return false
+    }
+    if (wait.commandWait) {
+      return this.observeTerminalCommandWait(handle, initialTarget, wait)
     }
     // Streaming only if both looks saw the reply grow: one redraw (Claude restarting a stalled
     // request redraws its status) changes the screen once, a reply keeps changing it.
@@ -94,6 +99,49 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         recordStall,
         normalizedReplyContent(after)
       )
+    }
+    return true
+  }
+
+  private async observeTerminalCommandWait(
+    handle: string,
+    target: WorkerTurnStopDispatch,
+    wait: TerminalModelWait
+  ): Promise<boolean> {
+    const cmd = wait.commandWait
+    const db = this._orchestrationDb
+    if (!cmd || !db || !wait.stillWaiting()) {
+      return true
+    }
+    const dispatchId = workerTurnStopDispatchId(target)
+    if (this.workerTurnStopReportDeps.isWaitingForMail(`dispatch:${dispatchId}`)) {
+      return true
+    }
+    const outcome = await evaluateCommandDeadline({
+      db,
+      target,
+      from: handle,
+      waitKey: cmd.waitKey,
+      turn: 'open',
+      commands: cmd.commands,
+      waitStartedAt: cmd.waitStartedAt,
+      deadlineMs: cmd.deadlineMs,
+      awakeElapsedMs: cmd.awakeElapsedMs,
+      sleptNowMs: cmd.sleptNowMs,
+      firstDeadline: cmd.firstDeadline,
+      now: Date.now(),
+      isStillValid: () => wait.stillWaiting(),
+      deps: this.workerTurnStopReportDeps
+    })
+    if (!wait.stillWaiting()) {
+      return true
+    }
+    if (outcome.status === 'armed-second') {
+      cmd.onFirstDeadline(outcome.firstDeadline)
+    } else if (outcome.status === 'wait' && outcome.firstDeadline) {
+      cmd.onFirstDeadline(outcome.firstDeadline)
+    } else if (outcome.status === 'done') {
+      cmd.onDone()
     }
     return true
   }
