@@ -27,6 +27,7 @@ import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupUnaskedLine, unaskedOwnerPostIds } from './BotGroupUnaskedLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
@@ -112,6 +113,7 @@ export function BotGroupChat({
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
+  const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useMemo(() => {
     if (!group) {
       return []
@@ -366,6 +368,11 @@ export function BotGroupChat({
                         {message.remoteAsks?.map((ask) => (
                           <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
                         ))}
+                        {message.author.kind === 'owner' &&
+                        !message.detached &&
+                        unaskedOwnerIds.has(message.id) ? (
+                          <BotGroupUnaskedLine />
+                        ) : null}
                       </div>
                     ))
                   )}
