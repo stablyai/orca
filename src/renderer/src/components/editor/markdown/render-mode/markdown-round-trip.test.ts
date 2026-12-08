@@ -263,9 +263,52 @@ describe('rich markdown multi-line setext heading', () => {
     'Foo\nbar\n---',
     '*Foo\nbar* baz #\n===',
     'Foo  \nbar\n===',
-    '\\- Foo\n\\---\n==='
+    '\\- Foo\n\\---\n===',
+    'Foo\n2\\. bar\n===',
+    'Foo\n10\\) bar\n---',
+    'Foo\n0\\. bar\n===',
+    'Foo\n2.\n===',
+    '<span title="a\n- b">x</span>\nc\n==='
   ])('saves %j unchanged', (markdown) => {
     expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it('leaves a numbered second line of a paragraph unescaped', () => {
+    expect(roundTripMarkdown('Foo\n2. bar')).toBe('Foo\n2. bar')
+  })
+
+  const markdownOfBlock = (block: JSONContent): string => {
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: { type: 'doc', content: [block] }
+    })
+    try {
+      return editor.getMarkdown().trimEnd()
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  it('keeps a raw tag attribute line unescaped when the heading ends with a line break', () => {
+    const rawTag = (value: string): JSONContent => ({
+      type: 'rawMarkdownHtmlInline',
+      attrs: { value }
+    })
+    expect(
+      markdownOfBlock({
+        type: 'heading',
+        attrs: { level: 1 },
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'hardBreak' },
+          rawTag('<span title="a\n- b">'),
+          { type: 'text', text: 'x' },
+          rawTag('</span>'),
+          { type: 'hardBreak' }
+        ]
+      })
+    ).toBe('a  \n<span title="a\n- b">x</span>\n===')
   })
 
   const twoLineHeading = (level: number): JSONContent => ({
@@ -303,15 +346,6 @@ describe('rich markdown multi-line setext heading', () => {
       '- [ ] ## Foo  \n  bar'
     ]
   ])('keeps the ATX output for a %s', (_name, list, expected) => {
-    const editor = new Editor({
-      element: null,
-      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
-      content: { type: 'doc', content: [list] }
-    })
-    try {
-      expect(editor.getMarkdown().trimEnd()).toBe(expected)
-    } finally {
-      editor.destroy()
-    }
+    expect(markdownOfBlock(list)).toBe(expected)
   })
 })

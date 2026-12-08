@@ -26,16 +26,18 @@ const CONTINUATION_BULLET = /^( {0,3})([-+])(?=[ \t])/
 const ATX_HEADING = /^( {0,3})(#{1,6})(?=\s|$)/
 const FIRST_LINE_ORDERED = /^( {0,3}\d+)([.)])(?=\s|$)/
 const CONTINUATION_ORDERED = /^( {0,3}0*1)([.)])(?=[ \t])/
+const SETEXT_CONTINUATION_ORDERED = /^( {0,3}\d+)([.)])(?=[ \t])/
 const FIRST_LINE_THEMATIC_BREAK = /^( {0,3})((?:-[ \t]*){3,})$/
 const CONTINUATION_UNDERLINE_OR_BREAK =
   /^( {0,3})((?:-[ \t]*){3,}|=+[ \t]*|(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?)$/
 
-function escapeBlockStartLine(line: string, first: boolean): string {
+function escapeBlockStartLine(line: string, first: boolean, setext: boolean): string {
+  const continuationOrdered = setext ? SETEXT_CONTINUATION_ORDERED : CONTINUATION_ORDERED
   // Trailing spaces are kept inside capture groups so hard-break markers survive escaping.
   return line
     .replace(first ? FIRST_LINE_BULLET : CONTINUATION_BULLET, '$1\\$2')
     .replace(ATX_HEADING, '$1\\$2')
-    .replace(first ? FIRST_LINE_ORDERED : CONTINUATION_ORDERED, '$1\\$2')
+    .replace(first ? FIRST_LINE_ORDERED : continuationOrdered, '$1\\$2')
     .replace(first ? FIRST_LINE_THEMATIC_BREAK : CONTINUATION_UNDERLINE_OR_BREAK, '$1\\$2')
 }
 
@@ -95,23 +97,25 @@ function getEscapableLines(
   return hasNonEscapable && escapable.length === lineCount ? escapable : null
 }
 
-// Setext heading text follows paragraph rules, so its renderer reuses this escaping.
+// Setext heading text follows paragraph rules, so its renderer reuses this escaping. Marked ends a setext heading
+// at any numbered marker line, not only `1.`, so `setext` escapes every number.
 export function escapeParagraphBlockStarts(
   markdown: string,
   content: JSONContent[] | undefined,
-  helpers: MarkdownRendererHelpers
+  helpers: MarkdownRendererHelpers,
+  { setext = false }: { setext?: boolean } = {}
 ): string {
   if (!MAY_START_BLOCK.test(markdown)) {
     return markdown
   }
   if (!markdown.includes('\n')) {
-    return escapeBlockStartLine(markdown, true)
+    return escapeBlockStartLine(markdown, true, setext)
   }
   const lines = markdown.split('\n')
   const escapable = getEscapableLines(content, helpers, lines.length)
   return lines
     .map((line, index) =>
-      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0)
+      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0, setext)
     )
     .join('\n')
 }
