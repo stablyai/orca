@@ -19,9 +19,27 @@ const records = {
       hash: '0123456789abcdef',
       kind: 'page',
       type: 'project'
+    },
+    {
+      id: 'garden-season',
+      title: 'Season planning',
+      path: 'wiki/planning/season.md',
+      revision: 1,
+      hash: '0123456789abcdef',
+      kind: 'page',
+      type: 'analysis'
+    },
+    {
+      id: 'garden-preference',
+      title: 'The Seedling demo uses short answers',
+      path: 'claims/seedling-preference.md',
+      revision: 1,
+      hash: '0123456789abcdef',
+      kind: 'claim',
+      type: 'preference'
     }
   ],
-  total: 1,
+  total: 3,
   nextOffset: null,
   snapshot: '0'.repeat(64),
   coverage: { complete: true }

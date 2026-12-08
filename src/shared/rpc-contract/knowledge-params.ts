@@ -1,3 +1,4 @@
+import { knowledgeOpenRecordSchema } from '../knowledge/knowledge-record-location'
 import { knowledgeUploadSchema, knowledgeAttachFileSchema } from '../knowledge/knowledge-attachment'
 import {
   knowledgeRemoteChunkSchema,
@@ -67,4 +68,8 @@ export const KnowledgeSessionAttachParams = lazyZodSchema(() =>
 
 export const KnowledgeSessionAttachFileParams = lazyZodSchema(() =>
   z.strictObject({ input: knowledgeAttachFileSchema })
+)
+
+export const KnowledgeOpenRecordParams = lazyZodSchema(() =>
+  z.strictObject({ workspaceId: z.string().min(1).max(4096), input: knowledgeOpenRecordSchema })
 )

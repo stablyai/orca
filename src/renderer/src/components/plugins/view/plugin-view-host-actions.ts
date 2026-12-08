@@ -93,3 +93,30 @@ export function runBuiltInAction(
     ? { requestId: request.requestId, ok: true }
     : fail(request.requestId, 'action_unavailable', `${request.action} cannot run in this view.`)
 }
+
+/** The host resolved this private record, never a path supplied by the sandboxed panel. */
+export function openKnowledgeFile(
+  request: Extract<PluginViewRequest, { kind: 'open-knowledge-file' }>
+): PluginViewReply {
+  const workspace = resolveWorkspace(request.worktreeId)
+  if (!workspace) {
+    return fail(
+      request.requestId,
+      'workspace_not_found',
+      'The bot workspace is no longer available.'
+    )
+  }
+  useAppStore.getState().openFile(
+    {
+      filePath: request.filePath,
+      relativePath: request.filePath,
+      worktreeId: workspace.id,
+      runtimeEnvironmentId: null,
+      language: detectLanguage(request.filePath),
+      mode: 'markdown-preview',
+      readOnly: true
+    },
+    { preview: request.preview, forceContentReload: true, suppressActiveRuntimeFallback: true }
+  )
+  return { requestId: request.requestId, ok: true }
+}

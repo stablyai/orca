@@ -32,6 +32,7 @@ export type KnowledgeWorkerCall = { registryDirectory: string } & (
   | { operation: 'attachPinned'; input: KnowledgeUpload; access: KnowledgeAccessStamp }
   | { operation: 'fileAuthorization' }
   | { operation: 'query'; input: KnowledgeQuery }
+  | { operation: 'recordLocation'; input: { id: string; expectedHash: string } }
   | { operation: 'memoryContext'; input: KnowledgeMemoryContextInput }
   | { operation: 'remember'; input: KnowledgeRememberInput }
   | { operation: 'mutate'; input: KnowledgeMutation }

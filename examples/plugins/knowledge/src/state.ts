@@ -13,23 +13,9 @@ export type KnowledgeContext = {
 }
 export type FileRow = {
   id: string
-  revision: number
   hash: string
-  title: string
   path: string
-  kind: string
-  type: string
 }
-export type RecordView = {
-  offset: number
-  id: string
-  title: string
-  path: string
-  body: string
-  revision: number
-  hash: string
-}
-
 export const context = atom<KnowledgeContext | null>(null)
 export const folder = atom('')
 export const create = atom(false)
@@ -39,11 +25,11 @@ export const section = atom('section', 'browse', { persist: 'workspace' })
 export const error = atom<string | null>(null)
 export const busy = atom(false)
 export const files = atom<FileRow[]>([])
-export const record = atom<RecordView | null>(null)
+export const selectedFile = atom('')
+export const expandedFolders = atom<string[]>([])
 export const nextOffset = atom<number | null>(null)
 export const snapshot = atom<string | null>(null)
 export const total = atom(0)
-export const nextBodyOffset = atom<number | null>(null)
 let sequence = 0
 let requestSequence = 0
 let pendingConfiguration: { key: string; requestId: string } | null = null
@@ -82,7 +68,7 @@ export async function refresh(): Promise<void> {
   ++requestSequence
   set(context, null)
   set(files, [])
-  set(record, null)
+  set(selectedFile, '')
   set(error, null)
   set(busy, true)
   try {
@@ -100,6 +86,7 @@ export async function refresh(): Promise<void> {
     set(writes, result.binding?.writesEnabled ?? true)
     set(create, false)
     set(query, '')
+    set(expandedFolders, [])
     set(snapshot, null)
     set(nextOffset, null)
     set(total, 0)
@@ -192,20 +179,25 @@ export async function browse(append = false, current = sequence): Promise<void> 
       const item = object(value)
       return {
         id: text(item.id),
-        revision: number(item.revision),
         hash: text(item.hash),
-        title: text(item.title),
-        path: text(item.path),
-        kind: text(item.kind),
-        type: text(item.type)
+        path: text(item.path)
       }
     })
     set(files, append ? [...read(files), ...rows] : rows)
+    if (!append) {
+      set(expandedFolders, [
+        ...new Set(
+          rows.flatMap((item) =>
+            item.path.includes('/') ? [`folder:/${item.path.split('/')[0]}`] : []
+          )
+        )
+      ])
+    }
     set(nextOffset, result.nextOffset === null ? null : number(result.nextOffset))
     set(snapshot, text(result.snapshot))
     set(total, number(result.total))
     if (!append) {
-      set(record, null)
+      set(selectedFile, '')
     }
     if (object(result.coverage).complete !== true) {
       set(
@@ -224,42 +216,26 @@ export async function browse(append = false, current = sequence): Promise<void> 
   }
 }
 
-export async function openRecord(item: FileRow, offset = 0): Promise<void> {
+export async function openRecord(item: FileRow, preview = true): Promise<void> {
   const selected = read(context)
   if (!selected?.bot) {
     return
   }
   const current = sequence
   const request = ++requestSequence
+  set(selectedFile, item.id)
   set(busy, true)
   set(error, null)
   try {
-    const result = object(
-      await host.call('knowledge.query', {
-        botId: selected.bot.id,
-        query: {
-          operation: 'record',
-          id: item.id,
-          expectedHash: item.hash,
-          offset,
-          maxChars: 4000
-        }
-      })
-    )
-    if (current !== sequence || request !== requestSequence) {
-      return
+    if (!host.has('knowledge.openRecord')) {
+      throw new Error('Restart Orca from this worktree to open Knowledge files in the main pane.')
     }
-    const value = object(result.record)
-    set(record, {
-      offset: number(result.offset),
-      id: text(value.id),
-      title: text(value.title),
-      path: text(value.path),
-      revision: number(value.revision),
-      hash: text(value.hash),
-      body: text(value.body)
+    await host.call('knowledge.openRecord', {
+      botId: selected.bot.id,
+      id: item.id,
+      expectedHash: item.hash,
+      preview
     })
-    set(nextBodyOffset, result.nextOffset === null ? null : number(result.nextOffset))
   } catch (reason) {
     if (current === sequence && request === requestSequence) {
       fail(reason)
@@ -269,4 +245,21 @@ export async function openRecord(item: FileRow, offset = 0): Promise<void> {
       set(busy, false)
     }
   }
+}
+
+export function selectFile(key: string, preview = true): void {
+  const item = read(files).find((file) => file.id === key)
+  if (item) {
+    void openRecord(item, preview)
+  }
+}
+
+export function toggleFolder(key: string, expanded: boolean): void {
+  const next = new Set(read(expandedFolders))
+  if (expanded) {
+    next.add(key)
+  } else {
+    next.delete(key)
+  }
+  set(expandedFolders, [...next])
 }

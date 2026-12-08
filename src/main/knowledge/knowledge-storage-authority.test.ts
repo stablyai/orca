@@ -99,6 +99,21 @@ it('fences retained storage authority at the worker boundary after grant, bindin
     if (!item) {
       throw new Error('Fixture publication has no saved item')
     }
+    const location = {
+      operation: 'recordLocation' as const,
+      registryDirectory,
+      input: { id: item.id, expectedHash: item.hash }
+    }
+    expect(await target.worker.call(location, operator)).toEqual({
+      filePath: join(folder, 'private', 'projects', 'private-project.md')
+    })
+    await expect(target.worker.call(location, owner)).rejects.toThrow('owner’s Orca view')
+    await expect(
+      target.worker.call(
+        { ...location, input: { ...location.input, expectedHash: '0'.repeat(64) } },
+        operator
+      )
+    ).rejects.toThrow('changed or is unavailable')
     const flushOwner = {
       ...owner,
       memoryFlush: { flushId: '123e4567-e89b-42d3-a456-426614174099' }
@@ -195,6 +210,7 @@ it('fences retained storage authority at the worker boundary after grant, bindin
       )
     ).toMatchObject({ record: { body: 'PRIVATE_ACCESS_SENTINEL' } })
     expect(await target.worker.call(status, pinned)).not.toHaveProperty('folder')
+    await expect(target.worker.call(location, pinned)).rejects.toThrow('owner’s Orca view')
     grants.prepare('DELETE FROM conversation_grants WHERE vault_id=?').run(binding.vaultId)
     expect(await target.worker.call(status, conversation)).not.toHaveProperty('folder')
     await expect(

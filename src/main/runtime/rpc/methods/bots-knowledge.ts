@@ -1,7 +1,8 @@
 import {
   KnowledgeContextParams,
   KnowledgeConfigureParams,
-  KnowledgeQueryParams
+  KnowledgeQueryParams,
+  KnowledgeOpenRecordParams
 } from '../../../../shared/rpc-contract/knowledge-params'
 import { knowledgeBindingSchema } from '../../../../shared/knowledge/knowledge-binding'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
@@ -62,6 +63,22 @@ function operator(
 }
 
 export const BOT_KNOWLEDGE_METHODS = [
+  defineMethod({
+    name: 'bots.knowledge.recordLocation',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: KnowledgeOpenRecordParams,
+    handler: async ({ workspaceId, input }, context) => {
+      const target = operator(context, workspaceId, 'knowledge:read')
+      if (input.botId !== target.bot.id) {
+        throw new InvalidArgumentError('The selected bot changed; refresh Knowledge before opening')
+      }
+      return target.worker.call(
+        { operation: 'recordLocation', registryDirectory: target.registryDirectory, input },
+        target.authority
+      )
+    }
+  }),
   defineMethod({
     name: 'bots.knowledge.context',
     permission: 'workspace',

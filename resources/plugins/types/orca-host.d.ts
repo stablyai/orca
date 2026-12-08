@@ -124,6 +124,12 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
+    /** Opens an observed Knowledge record in Orca’s main editor, read-only. No arbitrary paths; owner views only. Since host API 1.11. */
+    "knowledge.openRecord": {
+      params: { botId: string; id: string; expectedHash: string; preview?: boolean }
+      result: { opened: true }
+      surfaces: "panel" | "editor"
+    }
     /** Reads the focused bot and its configured Knowledge folder, without creating storage. Owner views only. Since host API 1.11. */
     "knowledge.context": {
       params: Record<string, never> | undefined
@@ -139,7 +145,7 @@ declare module 'orca/host' {
     /** Browses the selected bot’s private Knowledge through bounded read-only status, ontology, inventory, lookup, search and record queries. Owner views only. Since host API 1.11. */
     "knowledge.query": {
       params: { botId: string; query: JsonValue }
-      result: string | number | boolean | null | JsonValue[] | Record<string, JsonValue>
+      result: JsonValue
       surfaces: "panel" | "editor"
     }
     /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. Since host API 1.2. */

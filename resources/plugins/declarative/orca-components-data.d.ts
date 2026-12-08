@@ -58,6 +58,8 @@ declare module 'orca' {
   }
   /** Arrow keys move, expand and collapse; Enter calls `onAction`. Keys are unique across levels. */
   export type TreeProps = Leaf & {
+    /** File-explorer rows and file-type icons, without filesystem or mutation authority. */
+    appearance?: 'default' | 'files'
     label: string
     items: readonly TreeItem[]
     selected?: string

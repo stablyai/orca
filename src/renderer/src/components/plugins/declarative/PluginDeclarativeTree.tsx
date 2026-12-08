@@ -1,3 +1,8 @@
+import {
+  FILE_EXPLORER_ROW_CLASS,
+  FileExplorerEntry
+} from '@/components/right-sidebar/file-explorer/panel/FileExplorerEntry'
+import { cn } from '@/lib/class-names'
 import { useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -20,6 +25,7 @@ export function PluginDeclarativeTree({
   emit: PluginDeclarativeEmit
 }): React.JSX.Element {
   const t = useTranslate()
+  const fileAppearance = props.appearance === 'files'
   // `expanded` is the plugin's record; a toggle shows at once and a changed list replaces it.
   const controlled = props.expanded?.join('\u0000')
   const [openItems, setOpenItems] = useState(() => ({
@@ -75,7 +81,7 @@ export function PluginDeclarativeTree({
     }
   }
   const select = (row: ItemRow): void => {
-    if (!row.item.disabled && selection.value !== row.item.key) {
+    if (!row.item.disabled && (fileAppearance || selection.value !== row.item.key)) {
       selection.change(row.item.key)
     }
   }
@@ -95,7 +101,7 @@ export function PluginDeclarativeTree({
       ArrowRight: () => (row.expanded ? focus(items[index + 1]) : toggle(row, true)),
       ArrowLeft: () =>
         row.expanded ? toggle(row, false) : focus(items.find((r) => r.item.key === row.parent)),
-      Enter: () => act(row),
+      Enter: () => (fileAppearance && row.expandable ? toggle(row, !row.expanded) : act(row)),
       ' ': () => select(row)
     }
     const handler = handlers[event.key]
@@ -141,37 +147,63 @@ export function PluginDeclarativeTree({
             aria-disabled={row.item.disabled || undefined}
             tabIndex={row === tabStop ? 0 : -1}
             data-current={selection.value === row.item.key}
-            className="flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-md pr-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 data-[current=true]:bg-accent"
-            style={{ paddingLeft: `${(row.level - 1) * 12 + 4}px` }}
+            className={cn(
+              fileAppearance
+                ? FILE_EXPLORER_ROW_CLASS
+                : 'flex h-7 items-center gap-1 rounded-md pr-2',
+              'min-w-0 cursor-pointer outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 data-[current=true]:bg-accent'
+            )}
+            style={{
+              paddingLeft: `${(row.level - 1) * (fileAppearance ? 16 : 12) + (fileAppearance ? 8 : 4)}px`
+            }}
             onFocus={() => setFocused(row.item.key)}
             onKeyDown={(event) => onKeyDown(event, row)}
-            onClick={() => select(row)}
+            onClick={(event) => {
+              if (fileAppearance && event.detail > 1) {
+                return
+              }
+              if (fileAppearance && row.expandable) {
+                toggle(row, !row.expanded)
+              } else {
+                select(row)
+              }
+            }}
             onDoubleClick={() => act(row)}
           >
-            <span
-              aria-hidden
-              className="flex size-5 shrink-0 items-center justify-center text-muted-foreground"
-              onClick={(event) => {
-                if (row.expandable) {
-                  event.stopPropagation()
-                  toggle(row, !row.expanded)
-                }
-              }}
-            >
-              {row.expandable ? (
-                <ChevronRight
-                  data-expanded={row.expanded}
-                  className="size-4 transition-transform data-[expanded=true]:rotate-90 motion-reduce:transition-none"
-                />
-              ) : null}
-            </span>
-            {row.item.icon ? (
-              <PluginDeclarativeIconGlyph
-                name={row.item.icon}
-                className="size-4 shrink-0 text-muted-foreground"
+            {fileAppearance ? (
+              <FileExplorerEntry
+                name={row.item.label}
+                directory={row.expandable}
+                expanded={row.expanded}
               />
-            ) : null}
-            <span className="truncate text-foreground">{row.item.label}</span>
+            ) : (
+              <>
+                <span
+                  aria-hidden
+                  className="flex size-5 shrink-0 items-center justify-center text-muted-foreground"
+                  onClick={(event) => {
+                    if (row.expandable) {
+                      event.stopPropagation()
+                      toggle(row, !row.expanded)
+                    }
+                  }}
+                >
+                  {row.expandable ? (
+                    <ChevronRight
+                      data-expanded={row.expanded}
+                      className="size-4 transition-transform data-[expanded=true]:rotate-90 motion-reduce:transition-none"
+                    />
+                  ) : null}
+                </span>
+                {row.item.icon ? (
+                  <PluginDeclarativeIconGlyph
+                    name={row.item.icon}
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                ) : null}
+                <span className="truncate text-foreground">{row.item.label}</span>
+              </>
+            )}
             {row.item.description ? (
               <span className="truncate text-xs text-muted-foreground">{row.item.description}</span>
             ) : null}

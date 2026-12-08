@@ -6,7 +6,9 @@ host facade (provisional engine floor `1.4.292`; not a release availability clai
 
 The **Knowledge** tab appears beside the bot's existing tabs. **Configure**
 accepts an absolute folder path; **Browse** provides paged file inventory,
-keyword search, and read-only Markdown previews.
+keyword search, and a folder tree using Orca’s shared file-explorer rows. Select
+a file to open it read-only in the main editor pane; double-click or Enter keeps
+the tab open. Configuration stays in the Knowledge tab.
 
 The plugin requests explicit Knowledge read/configuration permissions.
 The host owns bot bindings, scope enforcement, storage workers, and journaled
@@ -103,7 +105,7 @@ workspace chat is not granted access just because it can see the same folder.
 
 **Not an arbitrary-folder importer:** connecting an existing Git folder does
 not turn arbitrary Markdown/PDF files into indexed records. This first testing
-path uses records saved by the bot. Browser previews are read-only, and local
+path uses records saved by the bot. Files open through Orca’s existing read-only editor, and local
 Git commits do not push anything to a remote. Remote hosts, automated workers,
 large file ingestion and the full specification are outside this first pass.
 

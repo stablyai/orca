@@ -373,29 +373,66 @@
                       "muted": true,
                       "size": "xs"
                     },
-                    "children": ["1", " current ", "record"]
+                    "children": ["3", " of ", "3", " records · opens read-only in the main pane"]
                   },
                   {
-                    "type": "List",
+                    "type": "Tree",
                     "key": "#2",
                     "props": {
-                      "label": "Knowledge files"
-                    },
-                    "children": [
-                      {
-                        "type": "ListItem",
-                        "key": "garden-project",
-                        "props": {
-                          "icon": "file-text",
-                          "title": "Community garden",
-                          "description": "projects/community-garden.md · project",
-                          "onPress": {
-                            "$callback": "c61gj281yyjdys"
-                          }
+                      "label": "Knowledge files",
+                      "appearance": "files",
+                      "items": [
+                        {
+                          "key": "folder:/claims",
+                          "label": "claims",
+                          "children": [
+                            {
+                              "key": "garden-preference",
+                              "label": "seedling-preference.md"
+                            }
+                          ]
                         },
-                        "children": []
-                      }
-                    ]
+                        {
+                          "key": "folder:/projects",
+                          "label": "projects",
+                          "children": [
+                            {
+                              "key": "garden-project",
+                              "label": "community-garden.md"
+                            }
+                          ]
+                        },
+                        {
+                          "key": "folder:/wiki",
+                          "label": "wiki",
+                          "children": [
+                            {
+                              "key": "folder:/wiki/planning",
+                              "label": "planning",
+                              "children": [
+                                {
+                                  "key": "garden-season",
+                                  "label": "season.md"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ],
+                      "selected": "",
+                      "expanded": ["folder:/projects", "folder:/wiki", "folder:/claims"],
+                      "onToggle": {
+                        "$callback": "cxl3bht1lg66q5"
+                      },
+                      "onSelect": {
+                        "$callback": "cezqrmx1gukx2j"
+                      },
+                      "onAction": {
+                        "$callback": "cyzzi5f153qgnh"
+                      },
+                      "$edit": 0
+                    },
+                    "children": []
                   }
                 ]
               }

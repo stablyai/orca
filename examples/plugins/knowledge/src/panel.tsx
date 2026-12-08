@@ -1,14 +1,11 @@
+import { knowledgeFileTree } from './file-tree'
 import {
   Button,
   Callout,
-  Code,
   EmptyState,
   Heading,
   IconButton,
   Input,
-  List,
-  ListItem,
-  Markdown,
   on,
   read,
   Row,
@@ -18,6 +15,7 @@ import {
   Tab,
   Tabs,
   Text,
+  Tree,
   type PanelContext
 } from 'orca'
 import {
@@ -29,11 +27,12 @@ import {
   error,
   files,
   folder,
-  nextBodyOffset,
   nextOffset,
-  openRecord,
   query,
-  record,
+  selectedFile,
+  expandedFolders,
+  selectFile,
+  toggleFolder,
   refresh,
   section,
   total,
@@ -95,7 +94,6 @@ function Configure() {
 
 function Browse() {
   const selected = read(context)
-  const detail = read(record)
   if (!selected?.binding) {
     return (
       <Stack gap="md">
@@ -117,44 +115,6 @@ function Browse() {
       />
     )
   }
-  if (detail) {
-    const selectedRow = read(files).find((item) => item.id === detail.id)
-    return (
-      <Stack gap="md">
-        <Button variant="ghost" icon="collapse" onPress={() => set(record, null)}>
-          Back to files
-        </Button>
-        <Heading level={3}>{detail.title}</Heading>
-        <Code>{detail.path}</Code>
-        <Text muted size="xs">
-          Revision {detail.revision} · characters {detail.offset + 1}–
-          {detail.offset + detail.body.length} · read-only
-        </Text>
-        <Markdown content={detail.body} />
-        {detail.offset > 0 && selectedRow ? (
-          <Button
-            variant="outline"
-            onPress={() => void openRecord(selectedRow, Math.max(0, detail.offset - 4000))}
-            disabled={read(busy)}
-          >
-            Previous passage
-          </Button>
-        ) : null}
-        {read(nextBodyOffset) !== null && selectedRow ? (
-          <Button
-            variant="outline"
-            onPress={() => void openRecord(selectedRow, read(nextBodyOffset) ?? 0)}
-            disabled={read(busy)}
-          >
-            Next passage
-          </Button>
-        ) : null}
-        <Text muted size="xs">
-          Ask the bot in chat to update this record. Files are inspected here, not edited.
-        </Text>
-      </Stack>
-    )
-  }
   return (
     <Stack gap="md">
       <Row gap="xs">
@@ -174,20 +134,19 @@ function Browse() {
         />
       </Row>
       <Text muted size="xs">
-        {read(total)} current {read(total) === 1 ? 'record' : 'records'}
+        {read(files).length} of {read(total)} records · opens read-only in the main pane
       </Text>
       {read(files).length ? (
-        <List label="Knowledge files">
-          {read(files).map((item) => (
-            <ListItem
-              key={item.id}
-              icon={item.kind === 'page' ? 'file-text' : 'link'}
-              title={item.title}
-              description={`${item.path} · ${item.type}`}
-              onPress={() => void openRecord(item)}
-            />
-          ))}
-        </List>
+        <Tree
+          label="Knowledge files"
+          appearance="files"
+          items={knowledgeFileTree(read(files))}
+          selected={read(selectedFile)}
+          expanded={read(expandedFolders)}
+          onToggle={({ key, expanded }) => toggleFolder(key, expanded)}
+          onSelect={({ key }) => selectFile(key)}
+          onAction={({ key }) => selectFile(key, false)}
+        />
       ) : (
         <EmptyState
           icon="book"

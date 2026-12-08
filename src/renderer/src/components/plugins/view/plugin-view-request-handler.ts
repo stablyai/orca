@@ -37,6 +37,7 @@ import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-edito
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
+  openKnowledgeFile,
   openFolderWorkspace,
   openWorkspaceFile,
   runBuiltInAction
@@ -234,6 +235,8 @@ export async function handlePluginViewRequest(
         return await replayPluginPanel(request)
       case 'capture-chrome':
         return await captureChrome(request)
+      case 'open-knowledge-file':
+        return openKnowledgeFile(request)
       case 'open-file':
         return openWorkspaceFile(request)
       case 'run-action':

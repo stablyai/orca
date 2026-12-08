@@ -167,6 +167,7 @@ const treeProps = lazyZodSchema(() =>
   z
     .object({
       label: requiredLabel,
+      appearance: z.enum(['default', 'files']).optional(),
       items: treeItems,
       /** `''` selects nothing. */
       selected: label.optional(),

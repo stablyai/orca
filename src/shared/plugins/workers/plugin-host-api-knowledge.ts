@@ -1,3 +1,4 @@
+import { knowledgeOpenRecordSchema } from '../../knowledge/knowledge-record-location'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { z } from 'zod'
 import { spec, FRAMES_ONLY } from './plugin-host-method-spec'
@@ -8,6 +9,17 @@ import { knowledgeQuerySchema } from '../../knowledge/knowledge-query'
 export const PLUGIN_KNOWLEDGE_SINCE = '1.4.292'
 
 export const PLUGIN_KNOWLEDGE_API = {
+  'knowledge.openRecord': spec({
+    summary:
+      'Opens an observed Knowledge record in Orca’s main editor, read-only. No arbitrary paths; owner views only.',
+    since: 11,
+    scope: 'active-workspace',
+    capability: 'knowledge:read',
+    mutation: true,
+    surfaces: FRAMES_ONLY,
+    params: knowledgeOpenRecordSchema,
+    result: lazyZodSchema(() => z.strictObject({ opened: z.literal(true) }))
+  }),
   'knowledge.context': spec({
     summary:
       'Reads the focused bot and its configured Knowledge folder, without creating storage. Owner views only.',

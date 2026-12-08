@@ -173,6 +173,18 @@ export class KnowledgeWorkerService {
       access.assertCurrent()
       return knowledgeAccessStampSchema.parse(stamp)
     }
+    if (request.operation === 'recordLocation') {
+      if (audience.kind !== 'operator') {
+        throw new Error('Only the owner’s Orca view opens Knowledge files')
+      }
+      const catalog = await store.read(access)
+      const record = catalog.current.find((item) => item.metadata.id === request.input.id)
+      if (!record || !record.hash.startsWith(request.input.expectedHash)) {
+        throw new Error('Knowledge record changed or is unavailable; refresh before opening')
+      }
+      access.assertCurrent()
+      return { filePath: join(binding.folder, 'private', record.path) }
+    }
     const result =
       request.operation === 'attach' || request.operation === 'attachPinned'
         ? await store.attach(request.input, access)

@@ -669,6 +669,7 @@ import { JiraSavedFilterMutationParam } from './jira/jira-saved-filter-params'
 import {
   KnowledgeConfigureParams,
   KnowledgeContextParams,
+  KnowledgeOpenRecordParams,
   KnowledgePreCompactParams,
   KnowledgeQueryParams,
   KnowledgeRemoteReadCallParams,
@@ -1496,6 +1497,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.knowledge.context': KnowledgeContextParams,
   'bots.knowledge.preCompact': KnowledgePreCompactParams,
   'bots.knowledge.query': KnowledgeQueryParams,
+  'bots.knowledge.recordLocation': KnowledgeOpenRecordParams,
   'bots.knowledge.sessionAttach': KnowledgeSessionAttachParams,
   'bots.knowledge.sessionAttachFile': KnowledgeSessionAttachFileParams,
   'bots.knowledge.sessionMutation': KnowledgeSessionMutationParams,
