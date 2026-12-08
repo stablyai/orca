@@ -6,6 +6,7 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
   OPENCODE_MODEL_LISTING_ARGS,
@@ -47,6 +48,7 @@ import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -195,14 +197,25 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
-  DSH_LAUNCH_SPEC
+  DSH_LAUNCH_SPEC,
+  QODER_CN_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
 }
 
-/** Whether Auto may be absent from this agent's session selector on some accounts or hosts. */
-export function acpAutoPermissionDependsOnSession(agent: string): boolean {
-  return acpLaunchSpecFor(agent)?.permissionModeConfig?.checkAutoOffered === true
+/** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
+export function acpAutoVersionFallbackAllowed(
+  agent: string,
+  installed: string,
+  minimum: string
+): boolean {
+  const spec = acpLaunchSpecFor(agent)
+  const autoMinimum = spec?.permissionModeConfig?.minimumVersion
+  if (!autoMinimum || minimum !== autoMinimum) {
+    return false
+  }
+  const launchMinimum = agentCliMinimumVersion(installed, spec.minimumVersions ?? [])
+  return launchMinimum === null || compareAppVersions(installed, launchMinimum) >= 0
 }

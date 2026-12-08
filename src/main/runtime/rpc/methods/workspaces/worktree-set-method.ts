@@ -9,7 +9,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: WorktreeSet,
-  handler: async (params, { runtime, callerScope }) => {
+  handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
         ? await runtime
@@ -18,6 +18,14 @@ export const WORKTREE_SET_METHOD = defineMethod({
               console.warn('[notifications] Could not capture workspace read boundary', error)
               return undefined
             })
+        : undefined
+    const handedOverBotOwner =
+      pairedDeviceId &&
+      callerScope?.kind !== 'bot-share' &&
+      params.botOwner?.how === 'handed-over' &&
+      params.botOwner.installationId !==
+        (await runtime.readStoreInstallationId().catch(() => undefined))
+        ? params.botOwner
         : undefined
     const worktree = await runtime.updateManagedWorktreeMeta(
       params.worktree,
@@ -76,6 +84,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
             ? undefined
             : normalizeWorkspaceAgentTaskGroups(params.agentTaskGroups),
         ...(params.agentTaskGroupsUnlessSet === true ? { agentTaskGroupsUnlessSet: true } : {}),
+        ...(handedOverBotOwner ? { handedOverBotOwner } : {}),
         lineage:
           params.parentWorktree || params.crossStoreParent || params.noParent === true
             ? {

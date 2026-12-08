@@ -142,7 +142,8 @@ export function createClaudeCodeProcessSpawn(
                 await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
               ),
               inheritedEnv,
-              only: 'spawn'
+              only: 'spawn',
+              exclusive: true
             })
           : null
         relayed = kept !== null

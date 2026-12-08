@@ -12,7 +12,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { isStructuredAgentSessionCommandTurnId } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import {
   buildAntigravityJournalTurns,
   type CompactRootJournalItem
@@ -24,7 +24,6 @@ import {
 import {
   captureOptimisticJournalSnapshot,
   classifyAntigravityTurnOwnership,
-  isAntigravityTurnUnsettled,
   isForeignAntigravityMessage,
   maxJournalPosition,
   positionOfJournalItem,
@@ -45,7 +44,7 @@ export type AntigravityJournalView = {
   hasPriorConversation: boolean
   conversationFloorPosition: PositionedJournalItem | null
   queuedSubmissionIds: ReadonlySet<string>
-  journalTurns: AntigravityJournalTurn[]
+  journalTurns: readonly AntigravityJournalTurn[]
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
 }
 
@@ -115,7 +114,8 @@ export async function readAntigravityJournalView(input: {
       const visitSignal = AbortSignal.any([input.signal, stop.signal])
       try {
         await input.history.reads.visitItems(
-          { kinds: ['message', 'turn', 'status'], outputs: 'preview', signal: visitSignal },
+          // Whole items: transcript matching compares full message text and body digests.
+          { kinds: ['message', 'turn', 'status'], signal: visitSignal },
           (_key, sequence, body, linkage, item) => {
             if (++visitedRows > MAX_RECONCILE_JOURNAL_ROWS) {
               tooLarge = true
@@ -142,7 +142,8 @@ export async function readAntigravityJournalView(input: {
             const ownLegacyStep =
               parsedId?.provider === 'legacy' &&
               parsedId.agent === 'antigravity' &&
-              parsedId.sessionId === input.providerSessionId
+              parsedId.sessionId === input.providerSessionId &&
+              parsedId.recordId.startsWith('step:')
             if (ownLegacyStep && body.kind === 'message') {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
@@ -158,7 +159,6 @@ export async function readAntigravityJournalView(input: {
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
-                unsettled: isAntigravityTurnUnsettled(turn),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })

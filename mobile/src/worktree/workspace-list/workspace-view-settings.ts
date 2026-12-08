@@ -87,6 +87,11 @@ function isGroupBy(value: string | undefined): value is PersistedUIState['groupB
   return value !== undefined && GROUP_BY_VALUES.includes(value)
 }
 
+/** A view remembered by an older build may hold a retired grouping (Host); draw it by project. */
+export function withSupportedGroupBy(view: MobileViewState): MobileViewState {
+  return isGroupBy(view.groupBy) ? view : { ...view, groupBy: INITIAL_MOBILE_VIEW.groupBy }
+}
+
 function isSortBy(value: string | undefined): value is PersistedUIState['sortBy'] {
   return value !== undefined && SORT_BY_VALUES.includes(value)
 }

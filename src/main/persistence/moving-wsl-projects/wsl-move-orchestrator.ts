@@ -86,6 +86,11 @@ export class WslMoveOrchestrator {
     return [...this.records.values()]
   }
 
+  /** False while the sidecar is unread or its set-aside distros unlisted: a missing record proves no choice. */
+  get choicesLoaded(): boolean {
+    return this.sidecar.isLoaded && !this.sidecar.isAwaitingDistroList
+  }
+
   /**
    * Runs the distro's next step for a trigger. A wake that arrives mid-step runs once after it;
    * a timer or user trigger then is absorbed (the step it would repeat is under way).
@@ -242,13 +247,14 @@ export class WslMoveOrchestrator {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
-    if (this.busy.has(key)) {
+    // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
+    if (this.busy.has(key) && action !== 'not-now' && action !== 'decline') {
       return { record: current }
     }
     if (action !== 'restore') {
       const act = (record: WslMoveOrchestratorRecord) => this.userActionRecord(record, action)
       this.commit(key, 'user', act(current), undefined, act)
-      if (action !== 'not-now') {
+      if (action === 'retry') {
         // The reply carries the new state; the move itself reports through status events.
         void this.trigger(distro, 'user')
       }
@@ -299,8 +305,7 @@ export class WslMoveOrchestrator {
    * the step's view is stale and must not overwrite the user's choice.
    */
   private changedUnder(key: string, seen: WslMoveOrchestratorRecord): boolean {
-    const current = this.records.get(key)
-    return current !== undefined && current !== seen
+    return (this.records.get(key) ?? seen) !== seen
   }
 
   private step(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
@@ -344,7 +349,7 @@ export class WslMoveOrchestrator {
 
   private saveAndPublish(): void {
     this.sidecar.save(this.records)
-    this.ports.publish(this.list())
+    this.ports.publish(this.list(), this.choicesLoaded)
   }
 
   private scheduleFor(key: string, record: WslMoveOrchestratorRecord): void {

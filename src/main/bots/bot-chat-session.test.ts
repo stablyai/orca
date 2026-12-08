@@ -41,7 +41,9 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
+import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
+import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const ALICE = { accountId: 'acct-alice' }
@@ -128,6 +130,12 @@ describe('a Home Chat for each person', () => {
     }
     const created: { sessionId: string; of: BotHomeOf }[] = []
     const showTab = vi.fn(async () => {})
+    // The chat whose tab is the bot's home's active one; closing it makes another tab active.
+    let activeTab: string | null = null
+    const activateTab = vi.fn(async (_bot: Bot, sessionId: string) => {
+      activeTab = sessionId
+    })
+    let createFails = false
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
@@ -138,12 +146,20 @@ describe('a Home Chat for each person', () => {
       },
       host: async () => host,
       createChat: async (_bot, sessionId, of) => {
+        if (createFails) {
+          throw new Error('agent_unavailable')
+        }
         created.push({ sessionId, of })
         await attach(sessionId)
       },
       showTab,
+      isTabActive: (_bot, sessionId) => activeTab === sessionId,
+      activateTab,
       closeChat: async (sessionId) => {
         await current.host.close(sessionId, 'user-close')
+        if (activeTab === sessionId) {
+          activeTab = 'side-chat'
+        }
         return { stopped: true }
       },
       dropUnreadMail: async () => {}
@@ -153,6 +169,14 @@ describe('a Home Chat for each person', () => {
       host,
       created,
       showTab,
+      activateTab,
+      makeActive: (sessionId: string) => {
+        activeTab = sessionId
+      },
+      activeTab: () => activeTab,
+      failCreates: () => {
+        createFails = true
+      },
       retitled,
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
@@ -322,6 +346,40 @@ describe('a Home Chat for each person', () => {
     expect(raw(ALICE_HOME)).toBe(stored)
   })
 
+  it('keeps an unnamed teammate’s email out of the agent prompt recent-chats block', async () => {
+    const { bot, bots } = await setup('alice@example.com’s Home')
+    await unnamed(bots)
+    const host = hostOf(bot)
+    const recentSection = () => {
+      const rows = listBotChats(
+        conversationRecordReader(rig!.store),
+        host.db(),
+        bot(),
+        HOST_TEST_SESSION,
+        host.backgroundRuns
+      )
+      const now = rows.reduce((max, row) => Math.max(max, row.lastActivityAt), 0)
+      const candidates = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        lastActivityAt: row.lastActivityAt,
+        lastSaid: row.lastSaid,
+        workers: [],
+        self: row.self
+      }))
+      return botRecentChatsSection(bot().name, visibleBotRecentChats(candidates, now), now)
+    }
+
+    const unnamedSection = recentSection()
+    expect(unnamedSection?.text).toContain('Teammate’s Home')
+    expect(unnamedSection?.text).not.toContain('alice@example.com')
+
+    await nameArrives(bots, 'Alice Lee')
+    const namedSection = recentSection()
+    expect(namedSection?.text).toContain('Alice Lee’s Home')
+    expect(namedSection?.text).not.toContain('alice@example.com')
+  })
+
   it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {
     const { bot, bots, host, retitled } = await setup()
     expect(await shown(bot)).toEqual(everywhere('Alice’s Home'))
@@ -434,6 +492,38 @@ describe('a Home Chat for each person', () => {
     }
     isTheirHomeTab(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId))
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
+  })
+
+  it('makes the new Home active only where the old Home was the active tab', async () => {
+    const { chats, activateTab, makeActive, activeTab } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    const next = await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe(next)
+
+    makeActive('side-chat')
+    await chats.reset('bot-1', 'owner')
+    expect(activateTab).toHaveBeenCalledTimes(1)
+    expect(activeTab()).toBe('side-chat')
+  })
+
+  it('makes the old Home active again when its replacement cannot be made', async () => {
+    const { chats, makeActive, activeTab, failCreates } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    failCreates()
+    await expect(chats.reset('bot-1', 'owner')).rejects.toThrow('agent_unavailable')
+    expect(activeTab()).toBe(HOST_TEST_SESSION)
+  })
+
+  it('still resets when the new Home cannot be made active', async () => {
+    const { chats, activateTab, makeActive, bot } = await setup()
+    makeActive(HOST_TEST_SESSION)
+    activateTab.mockRejectedValueOnce(new Error('window_gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const next = await chats.reset('bot-1', 'owner')
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    expect(bot().chatSessionId).toBe(next)
   })
 
   it('makes no chat for a removed teammate', async () => {

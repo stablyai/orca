@@ -5,10 +5,11 @@ import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
 
 export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
-// Keep in sync with --tab-contrast-mix in main.css.
+// Plugin themes' ceiling: the pre-frame depth, so a theme's active pill over --tab-bar (else --card) looks as before.
+// main.css paints built-in strips deeper (--tab-contrast-mix), over the frame.
 export const TAB_CONTRAST_MIX = { light: 10, dark: 14 } as const
 // Keep in sync with --pill-active-unfocused-mix and --strip-bg-unfocused-group in main.css.
-const UNFOCUSED_ACTIVE_PILL_MIX = { light: 65, dark: 40 } as const
+const UNFOCUSED_ACTIVE_PILL_MIX = { light: 35, dark: 30 } as const
 const LIGHT_UNFOCUSED_STRIP_DARKEN = 4
 const DARK_UNFOCUSED_STRIP_CARD_MIX = 55
 // Keep in sync with --color-pill-active-fg-unfocused-group in main.css (82% foreground = 18% fill).
@@ -98,6 +99,7 @@ export function tabContrastTokens(
 ): Record<string, string> {
   const effective = paintedThemeColors(tokens, base, builtIns, probe)
   const foreground = effective('--foreground')
+  // Plugin themes mix the pill into --tab-bar, else --card (--tab-active-base from document-theme.ts).
   const bar = effective('--tab-bar')
   const page = effective('--background')
   const inactiveTab = effective('--tab-inactive')

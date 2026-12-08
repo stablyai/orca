@@ -24,6 +24,7 @@ import {
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { TerminalCreateOptions } from './terminal-create-options'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
@@ -182,6 +183,20 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     }
   }
 
+  protected deliverTerminalStartupFollowup(
+    terminal: RuntimeTerminalCreate,
+    opts: TerminalCreateOptions,
+    adoptedStablePane: boolean
+  ): RuntimeTerminalCreate {
+    if (opts.startupFollowup && !adoptedStablePane) {
+      void this.deliverStartupFollowup(terminal.handle, opts.startupFollowup, {
+        terminalCreation: terminal,
+        ...(opts.signal ? { signal: opts.signal } : {})
+      })
+    }
+    return terminal
+  }
+
   async launchAgentTerminal(
     worktreeSelector: string,
     opts: {
@@ -197,6 +212,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       surfaceOwner?: false
       /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
       signal?: AbortSignal
+      /** Reports whether `prompt` rode the launch line; when given, the caller delivers an uncarried prompt. */
+      onStartupPromptCarry?: (carried: boolean) => void
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -220,7 +237,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.sessionOptions !== undefined ? { sessionOptions: opts.sessionOptions } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        ...(prompt && commandPrompt ? { startupPrompt: prompt } : {}),
+        ...(prompt && commandPrompt
+          ? {
+              startupPrompt: prompt,
+              ...(opts.onStartupPromptCarry
+                ? { onStartupPromptCarry: opts.onStartupPromptCarry }
+                : {})
+            }
+          : {}),
         startupPromptCarry: 'force-line',
         startupPromptDelivery: 'auto-submit',
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
