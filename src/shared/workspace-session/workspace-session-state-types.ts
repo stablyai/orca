@@ -108,6 +108,8 @@ export type WorkspaceSessionState = {
   lastVisitedAtByWorktreeId?: Record<string, number>
   /** Persist default-tab admission so reopening a workspace after closing all tabs does not recreate its template. */
   defaultTerminalTabsAppliedByWorktreeId?: Record<string, true>
+  /** When each teammate's own tab list last changed; the host stamps it on its teammates' partition only. */
+  tabListChangedAtByWorktree?: Record<string, number>
   /** Provider-session resume records captured when workspaces sleep. */
   sleepingAgentSessionsByPaneKey?: Record<string, SleepingAgentSessionRecord>
   /** Host-issued process incarnation for each durable terminal surface. */

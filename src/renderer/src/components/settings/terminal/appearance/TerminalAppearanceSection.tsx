@@ -32,7 +32,13 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
+import { ServerTerminalThemeSection } from '../themes/ServerTerminalThemeSection'
 import { ClaudeCodeThemeSyncSetting } from '../themes/ClaudeCodeThemeSyncSetting'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../../host-scope/settings-host-scope'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { TerminalWindowSection } from './TerminalWindowSection'
 import { TerminalCursorAppearanceSection } from './TerminalCursorAppearanceSection'
 import { TerminalPaneAppearanceSection } from './TerminalPaneAppearanceSection'
@@ -54,6 +60,7 @@ type TerminalAppearanceSectionProps = {
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
   forceVisiblePrimary?: boolean
+  hostScope?: SettingsHostScope
 }
 
 function scoreThemeTargetIntent(searchQuery: string, entries: SettingsSearchEntry[]): number {
@@ -82,7 +89,8 @@ export function TerminalAppearanceSection({
   onRequestFontSuggestions,
   terminalConfigImport,
   warpThemes,
-  forceVisiblePrimary = false
+  forceVisiblePrimary = false,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: TerminalAppearanceSectionProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
@@ -115,7 +123,9 @@ export function TerminalAppearanceSection({
   const windowMatches = matchesSettingsSearch(searchQuery, getTerminalWindowSearchEntries())
   const themeCatalogMatches = matchesSettingsSearch(searchQuery, themeCatalogSearchEntries)
   const previewAdvancedMatches = cursorMatches || paneMatches || windowMatches
-  const showThemeCatalog = !isSearching || themeCatalogMatches || previewAdvancedMatches
+  const onServer = hostScope.target.kind === 'environment'
+  const showThemeCatalog =
+    !isSearching || themeCatalogMatches || (!onServer && previewAdvancedMatches)
   const primaryTypographyMatches = matchesSettingsSearch(
     searchQuery,
     terminalTypographyEntries.slice(0, 2)
@@ -260,19 +270,38 @@ export function TerminalAppearanceSection({
       ) : null}
 
       {showThemeCatalog ? (
-        <TerminalThemeCatalogSection
-          key={`theme-catalog-${preferredThemeTarget ?? 'manual'}`}
-          settings={settings}
-          systemPrefersDark={systemPrefersDark}
-          updateSettings={updateSettings}
-          previewFontFamily={previewFontFamily}
-          importedHighlightSignal={warpThemes.importSignal}
-          warpThemes={warpThemes}
-          showThemeImport={showDesktopThemeImports}
-          preferredTarget={preferredThemeTarget}
-          renderAdvancedContent={renderPreviewAdvancedContent}
-        />
+        onServer ? (
+          <ServerTerminalThemeSection
+            key={`server-theme-${runtimeTargetEnvironmentId(hostScope.target) ?? 'remote'}-${preferredThemeTarget ?? 'manual'}`}
+            hostScope={hostScope}
+            settings={settings}
+            systemPrefersDark={systemPrefersDark}
+            previewFontFamily={previewFontFamily}
+            preferredTarget={preferredThemeTarget}
+          />
+        ) : (
+          <TerminalThemeCatalogSection
+            key={`theme-catalog-${preferredThemeTarget ?? 'manual'}`}
+            settings={settings}
+            systemPrefersDark={systemPrefersDark}
+            updateSettings={updateSettings}
+            previewFontFamily={previewFontFamily}
+            importedHighlightSignal={warpThemes.importSignal}
+            warpThemes={warpThemes}
+            showThemeImport={showDesktopThemeImports}
+            preferredTarget={preferredThemeTarget}
+            renderAdvancedContent={renderPreviewAdvancedContent}
+          />
+        )
       ) : null}
+
+      {onServer && showAdvancedDisclosure
+        ? renderPreviewAdvancedContent(
+            settings.theme === 'light' || (settings.theme === 'system' && !systemPrefersDark)
+              ? 'light'
+              : 'dark'
+          )
+        : null}
 
       {showDesktopThemeImports ? (
         <ClaudeCodeThemeSyncSetting settings={settings} updateSettings={updateSettings} />

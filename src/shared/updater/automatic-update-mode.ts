@@ -1,0 +1,53 @@
+export const AUTOMATIC_UPDATE_MODES = ['off', 'notify', 'auto'] as const
+
+export type AutomaticUpdateMode = (typeof AUTOMATIC_UPDATE_MODES)[number]
+
+export type UpdateGlobalSettings = {
+  /** Days a release must be public before Orca offers it; absent/0 offers releases immediately. */
+  updateDelayDays?: number
+  automaticUpdateMode?: AutomaticUpdateMode
+  automaticUpdates?: boolean
+  /** Whether Orca checks for updates to installed agent CLIs; absent/true enables checks. */
+  checkAgentCliUpdates?: boolean
+}
+
+function isAutomaticUpdateMode(value: unknown): value is AutomaticUpdateMode {
+  return value === 'off' || value === 'notify' || value === 'auto'
+}
+
+export function normalizeAutomaticUpdateMode(
+  mode: unknown,
+  legacyAutomaticUpdates?: boolean
+): AutomaticUpdateMode {
+  const explicitMode = isAutomaticUpdateMode(mode) ? mode : null
+  if (!explicitMode) {
+    return legacyAutomaticUpdates === true ? 'auto' : 'notify'
+  }
+  if (
+    typeof legacyAutomaticUpdates === 'boolean' &&
+    legacyAutomaticUpdates !== (explicitMode === 'auto')
+  ) {
+    // Older builds only write the legacy boolean, so disagreement means it was written later.
+    return legacyAutomaticUpdates ? 'auto' : 'notify'
+  }
+  return explicitMode
+}
+
+export function resolveAutomaticUpdateMode(
+  settings?: {
+    automaticUpdateMode?: unknown
+    automaticUpdates?: boolean
+  } | null
+): AutomaticUpdateMode {
+  return normalizeAutomaticUpdateMode(settings?.automaticUpdateMode, settings?.automaticUpdates)
+}
+
+export function automaticUpdateSettingsForMode(mode: AutomaticUpdateMode): {
+  automaticUpdateMode: AutomaticUpdateMode
+  automaticUpdates: boolean
+} {
+  return {
+    automaticUpdateMode: mode,
+    automaticUpdates: mode === 'auto'
+  }
+}

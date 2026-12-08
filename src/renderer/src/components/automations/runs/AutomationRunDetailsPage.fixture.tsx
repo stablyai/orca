@@ -209,6 +209,17 @@ export const shortNameWide = defineFixture({
   width: 1280,
   render: () => renderRunPage('run-23', scenarios.shortName)
 })
+export const shortNameWideLargeText = defineFixture({
+  width: 1280,
+  setup: () => {
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, nativeChatAppearance: { fontSize: 22, codeFontSize: 20 } }
+        : state.settings
+    }))
+  },
+  render: () => renderRunPage('run-23', scenarios.shortName)
+})
 export const shortNameNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.shortName)

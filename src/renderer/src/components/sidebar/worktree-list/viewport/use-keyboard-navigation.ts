@@ -1,6 +1,12 @@
+import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
 import { resolveSidebarWorkspaceDeleteIntent } from '../navigation/sidebar-workspace-delete'
+import {
+  handleSidebarListBlur,
+  handleSidebarListFocus,
+  handleSidebarListPointerDownCapture
+} from '../navigation/list-pointer-focus'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 
 export function useWorktreeViewportKeyboardNavigation(args: {
@@ -9,7 +15,7 @@ export function useWorktreeViewportKeyboardNavigation(args: {
   markDirectScrollInput: () => void
 }) {
   const { props, scrollRef, markDirectScrollInput } = args
-  return useWorktreeListKeyboardNavigation({
+  const navigation = useWorktreeListKeyboardNavigation({
     rows: props.rows,
     activeWorktreeId: props.activeWorktreeId,
     activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
@@ -27,4 +33,30 @@ export function useWorktreeViewportKeyboardNavigation(args: {
         repoMap: props.repoMap
       })
   })
+  const {
+    handleContainerKeyDown,
+    handleContainerKeyUp,
+    handleContainerBlur: resetDeleteOnBlur
+  } = navigation
+  const handleContainerBlur = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      resetDeleteOnBlur()
+      handleSidebarListBlur(event)
+    },
+    [resetDeleteOnBlur]
+  )
+  const containerProps = useMemo(
+    () => ({
+      onKeyDown: handleContainerKeyDown,
+      onKeyUp: handleContainerKeyUp,
+      onFocus: handleSidebarListFocus,
+      onBlur: handleContainerBlur,
+      onPointerDownCapture: handleSidebarListPointerDownCapture
+    }),
+    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+  )
+  return {
+    containerProps,
+    keyboardPreview: navigation.keyboardPreview
+  }
 }

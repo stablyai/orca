@@ -10,12 +10,13 @@ function isPathSeparatorCharCode(charCode: number): boolean {
   return charCode === SLASH_CHAR_CODE || charCode === BACKSLASH_CHAR_CODE
 }
 
+function startsWithTwoPathSeparators(path: string): boolean {
+  return isPathSeparatorCharCode(path.charCodeAt(0)) && isPathSeparatorCharCode(path.charCodeAt(1))
+}
+
 export function parseWslUncPath(path: string): WslUncPathInfo | null {
   // Skip normalization/regex for non-UNC paths on the FS-event hot path.
-  if (
-    !isPathSeparatorCharCode(path.charCodeAt(0)) ||
-    !isPathSeparatorCharCode(path.charCodeAt(1))
-  ) {
+  if (!startsWithTwoPathSeparators(path)) {
     return null
   }
   const normalized = path.includes('\\') ? path.replace(/\\/g, '/') : path
@@ -167,7 +168,11 @@ export function getWslFilesystemBoundaryDistro(args: {
 
 /** Queue dead-share subdirectories by host. Local disks need no lane because they do not block comparably. */
 export function uncRouteKey(cwd: string): string | null {
-  if (!cwd.startsWith('\\\\')) {
+  // Windows git lists UNC worktrees as //host/share; on POSIX //x is a local path.
+  if (
+    !startsWithTwoPathSeparators(cwd) ||
+    (process.platform !== 'win32' && !cwd.startsWith('\\\\'))
+  ) {
     return null
   }
   const wslInfo = parseWslUncPath(cwd)
@@ -196,4 +201,22 @@ export function wslUncDrivePathToWindows(path: string, distro: string): string |
   }
   const tail = (match[2] ?? '').replace(/\/+$/, '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
+}
+
+/** Normalize Windows hook transcript paths so `/C:/...` and `\\?\UNC\wsl...` / `\\.\UNC\wsl...` hit the normal gates. */
+export function normalizeWindowsTranscriptPath(
+  path: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const trimmed = path.trim()
+  if (platform !== 'win32' || !trimmed) {
+    return trimmed
+  }
+  if (/^\/[A-Za-z]:(\/|$)/.test(trimmed)) {
+    return trimmed.slice(1)
+  }
+  if (/^[\\/]{2}[?.][\\/]UNC[\\/](wsl\.localhost|wsl\$)[\\/]/i.test(trimmed)) {
+    return `\\\\${trimmed.slice('\\\\?\\UNC\\'.length)}`
+  }
+  return trimmed
 }

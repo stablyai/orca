@@ -3,14 +3,14 @@ import { openExternalLink } from '../../platform/external-links/external-link'
 import { leaveHostRoute } from '../../host-route-exit'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { Platform, Pressable, Text, View } from 'react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { CompatVerdict } from '../../transport/connection/protocol-compat'
 import type { MobileWebBundleCompatVerdict } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import type { PageRouteRefusalVerdict } from '../../mobile-web-shell/routing/page-route-policy'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RELEASES_URL = 'https://github.com/stablyai/orca/releases'
 const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'
@@ -72,12 +72,10 @@ function mobileUpdateChannelTarget(t: Translate): { label: string; url: string }
   }
 }
 
-function blockTitle(remedy: BlockRemedy, t: Translate): string {
+function blockTitle(remedy: Exclude<BlockRemedy, 'update-desktop'>, t: Translate): string {
   switch (remedy) {
     case 'update-mobile':
       return t('components.protocolBlockScreen.updateMobileTitle', 'Update Orca Mobile')
-    case 'update-desktop':
-      return t('components.protocolBlockScreen.updateDesktopTitle', 'Update Orca on this host')
     case 'refresh-bundle':
       return t(
         'components.protocolBlockScreen.refreshWorkspaceTitle',
@@ -86,7 +84,11 @@ function blockTitle(remedy: BlockRemedy, t: Translate): string {
   }
 }
 
-function blockBody(verdict: BlockedVerdict, remedy: BlockRemedy, t: Translate): string {
+function blockBody(
+  verdict: BlockedVerdict,
+  remedy: Exclude<BlockRemedy, 'update-desktop'>,
+  t: Translate
+): string {
   if (remedy === 'refresh-bundle') {
     return t(
       'components.protocolBlockScreen.refreshWorkspaceBody',
@@ -112,29 +114,23 @@ function blockBody(verdict: BlockedVerdict, remedy: BlockRemedy, t: Translate): 
         )
     }
   }
-  if (remedy === 'update-mobile') {
-    switch (mobileUpdateChannel()) {
-      case 'app-store':
-        return t(
-          'components.protocolBlockScreen.workspaceNeedsUpdateAppStore',
-          "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again."
-        )
-      case 'google-play':
-        return t(
-          'components.protocolBlockScreen.workspaceNeedsUpdateGooglePlay',
-          "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again."
-        )
-      case 'github-releases':
-        return t(
-          'components.protocolBlockScreen.workspaceNeedsUpdateGitHubReleases',
-          "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again."
-        )
-    }
+  switch (mobileUpdateChannel()) {
+    case 'app-store':
+      return t(
+        'components.protocolBlockScreen.workspaceNeedsUpdateAppStore',
+        "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from the App Store, then try this host again."
+      )
+    case 'google-play':
+      return t(
+        'components.protocolBlockScreen.workspaceNeedsUpdateGooglePlay',
+        "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from Google Play, then try this host again."
+      )
+    case 'github-releases':
+      return t(
+        'components.protocolBlockScreen.workspaceNeedsUpdateGitHubReleases',
+        "This host's mobile workspace needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again."
+      )
   }
-  return t(
-    'components.protocolBlockScreen.desktopTooOldBody',
-    'Orca on this host is too old for your current Orca Mobile app. Update Orca there, then try this host again.'
-  )
 }
 
 /** Where this phone gets a newer Orca Mobile: the known update, else its store. */
@@ -152,21 +148,53 @@ export function useMobileUpdateLink(): { label: string; url: string } {
 }
 
 export function ProtocolBlockScreen({ verdict }: Props) {
-  useMobileColorScheme()
+  const remedy = blockRemedy(verdict)
+  return remedy === 'update-desktop' ? (
+    <DesktopUpdateWall reachable={verdict.reason !== 'desktop-too-old'} />
+  ) : (
+    <PhoneSideWall verdict={verdict} remedy={remedy} />
+  )
+}
+
+// The computer is behind: the shared update notice, naming the computer even in a server workspace.
+// `reachable`: only the page's build is behind (Edit computer still opens), so Update shows with Back
+// beside it; a refused connection puts Edit computer behind this wall too, so Back stands in for it.
+function DesktopUpdateWall({ reachable }: { reachable: boolean }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
-  const remedy = blockRemedy(verdict)
+  const back = {
+    label: t('components.protocolBlockScreen.backToHosts', 'Back to hosts'),
+    onPress: () => leaveHostRoute(router)
+  }
+  return (
+    <View style={styles.notice}>
+      <HostUpdateNotice
+        variant="screen"
+        computer
+        feature={t(
+          'components.protocolBlockScreen.desktopUpdateFeature',
+          'This phone needs a newer Orca there. On the computer, open Orca and check for updates.'
+        )}
+        {...(reachable ? { recheck: back } : { unreachable: back })}
+      />
+    </View>
+  )
+}
+
+function PhoneSideWall({
+  verdict,
+  remedy
+}: {
+  verdict: BlockedVerdict
+  remedy: Exclude<BlockRemedy, 'update-desktop'>
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const router = useRouteHandoff()
   const mobileAction = useMobileUpdateLink()
   // No download to offer when the fix is a refetch: reconnecting is what this screen leaves you to do.
-  const primaryAction =
-    remedy === 'refresh-bundle'
-      ? null
-      : remedy === 'update-mobile'
-        ? mobileAction
-        : {
-            label: t('components.protocolBlockScreen.openGitHubReleases', 'Open GitHub Releases'),
-            url: RELEASES_URL
-          }
+  const primaryAction = remedy === 'refresh-bundle' ? null : mobileAction
 
   const title = blockTitle(remedy, t)
   const body = blockBody(verdict, remedy, t)
@@ -214,7 +242,11 @@ export function ProtocolBlockScreen({ verdict }: Props) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  notice: {
+    flex: 1,
+    backgroundColor: colors.bgBase
+  },
   container: {
     flex: 1,
     backgroundColor: colors.bgBase,

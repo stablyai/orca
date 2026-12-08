@@ -6,6 +6,11 @@ import {
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
+import {
+  firstSizeFor,
+  type FirstSize,
+  type FirstSizePane
+} from '../../../ipc/pty/delivery/pty-first-size'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
   async resolveAgentTerminalCreateOptions(
@@ -24,5 +29,13 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       sessionOptions
     )
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
+  }
+
+  /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
+  protected firstPaneSize(pane: FirstSizePane): FirstSize {
+    return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
+      byGroupId: this.terminalGroupGridSizes,
+      singleGroup: this.singleGroupWorkspaceGridSize
+    })
   }
 }

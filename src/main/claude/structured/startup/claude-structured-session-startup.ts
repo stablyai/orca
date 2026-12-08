@@ -13,6 +13,7 @@ import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-co
 import {
   claudeAuthDiagnostic,
   claudeInitializationAuthError,
+  claudeNoLoginStartFailure,
   readClaudeCapabilities,
   readClaudeReportedPermissionMode,
   readClaudeModels,
@@ -78,7 +79,7 @@ export async function readClaudeStartupFacts(input: {
   const control = input.connection.initializationResult().then((result) => {
     const authError = claudeInitializationAuthError(result, input.account)
     if (authError) {
-      throw authError
+      throw claudeNoLoginStartFailure(authError)
     }
     return result
   })

@@ -1,0 +1,104 @@
+// Each desktop's own WSL hosts' agents and workspace counts on Home, listed under that desktop and labelled with the host.
+import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import {
+  homeAgentEntries,
+  type HomeAgentEntry,
+  type HostWorktreeInfo
+} from '../worktree/catalog/home-worktree-info'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
+
+/** Only the desktop's own WSL hosts that are up and announce row changes; no other relayed server. */
+export function homeWslHosts(hosts: readonly MobileRelayHost[]): MobileRelayHost[] {
+  return hosts.filter(
+    (host) =>
+      host.wsl !== undefined &&
+      host.health === 'available' &&
+      host.rowChanges === true &&
+      host.relay === 'ready'
+  )
+}
+
+/** One WSL host Home reads, and the one desktop it reads it through. */
+export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
+
+/** Each WSL host once, through the first live desktop in Home's order that lists it. */
+export function pickHomeWslHosts(
+  hostIds: readonly string[],
+  reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
+): HomeWslHostPick[] {
+  const picked = new Set<string>()
+  const picks: HomeWslHostPick[] = []
+  for (const desktopHostId of hostIds) {
+    for (const host of reads[desktopHostId] ?? []) {
+      const identity = host.installationId ?? `${desktopHostId}\n${host.hostId}`
+      if (!picked.has(identity)) {
+        picked.add(identity)
+        picks.push({ desktopHostId, host })
+      }
+    }
+  }
+  return picks
+}
+
+type Projected = { hostId: string; label: string; entries: readonly HomeAgentEntry[] }
+const projected = new WeakMap<readonly Worktree[], Projected>()
+
+// Cached per rows array: a delta that changed nothing keeps the array, and so the entries.
+function wslHostAgentEntries(
+  rows: readonly Worktree[],
+  host: Pick<MobileRelayHost, 'hostId' | 'label'>
+): readonly HomeAgentEntry[] {
+  const cached = projected.get(rows)
+  if (cached && cached.hostId === host.hostId && cached.label === host.label) {
+    return cached.entries
+  }
+  const active = rows.filter((row) => row.isArchived !== true)
+  const executionHost = { id: host.hostId, label: host.label }
+  const entries =
+    active.length > 0 ? homeAgentEntries(active).map((entry) => ({ ...entry, executionHost })) : []
+  projected.set(rows, { hostId: host.hostId, label: host.label, entries })
+  return entries
+}
+
+type Added = { agents: HomeAgentEntry[]; totalWorktrees: number; activeCount: number }
+
+/** Each desktop's live agents and workspace counts with its WSL hosts' added; unchanged when none. */
+export function withWslHostAgents(
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
+  picks: readonly HomeWslHostPick[],
+  rows: readonly (readonly Worktree[] | undefined)[]
+): Readonly<Record<string, HostWorktreeInfo>> {
+  const added = new Map<string, Added>()
+  for (const [at, { desktopHostId, host }] of picks.entries()) {
+    const info = worktreeInfo[desktopHostId]
+    const hostRows = rows[at]
+    // Only beside the desktop's own live list: an offline desktop shows what it last counted.
+    if (!info?.agents || !hostRows?.length) {
+      continue
+    }
+    const sum = added.get(desktopHostId) ?? {
+      agents: [...info.agents],
+      totalWorktrees: info.totalWorktrees,
+      activeCount: info.activeCount
+    }
+    sum.agents.push(...wslHostAgentEntries(hostRows, host))
+    // After the WSL move the host owns the desktop's projects, so its card must count them too.
+    // Bot homes are listed as bots, so like the desktop's own count this leaves them out.
+    const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
+    sum.totalWorktrees += listed.length
+    sum.activeCount += listed.filter(isWorktreeActive).length
+    added.set(desktopHostId, sum)
+  }
+  if (added.size === 0) {
+    return worktreeInfo
+  }
+  const merged: Record<string, HostWorktreeInfo> = { ...worktreeInfo }
+  for (const [desktopHostId, sum] of added) {
+    const info = worktreeInfo[desktopHostId]
+    if (info) {
+      merged[desktopHostId] = { ...info, ...sum }
+    }
+  }
+  return merged
+}

@@ -8,9 +8,14 @@ import {
 import {
   pluginGitCloneArgs,
   pluginGitConfigArgs,
-  pluginGitFetchCommitArgs
+  pluginGitFetchBlobsUpToArgs,
+  pluginGitFetchCommitArgs,
+  pluginGitFetchObjectsArgs,
+  pluginGitResolveUrlArgs,
+  pluginGitSupportsBlobFetch
 } from '../../../shared/plugins/installation/plugin-git-arguments'
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 import { materializePluginGitTree, type PluginGitBytesRunner } from './plugin-git-tree'
 import { PLUGIN_GIT_CLONE_TEMP_PREFIX } from './plugin-git-temp-sweep'
@@ -124,38 +129,107 @@ async function runBoundedDownload(
   }
 }
 
-/** Downloads one ref without a checkout, hands the exact commit to `read`, then deletes it. */
+let blobFetchSupport: Promise<boolean> | undefined
+function gitSupportsBlobFetch(): Promise<boolean> {
+  blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
+    pluginGitSupportsBlobFetch,
+    () => false
+  )
+  return blobFetchSupport
+}
+
+/** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
+export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
+  const resolved = await runPluginGit(pluginGitResolveUrlArgs(url), tmpdir())
+  return URL.parse(resolved)?.protocol === 'https:'
+}
+
+export type PluginGitObjectFetcher = {
+  fetchObjects: (objects: readonly string[]) => Promise<void>
+  /** Fetches every blob of the commit up to `maxBytes` and returns which of `objects` are now present;
+   *  one still missing is known to be larger. */
+  fetchBlobsUpTo: (objects: readonly string[], maxBytes: number) => Promise<ReadonlySet<string>>
+}
+
+/** Thrown from a blobless read, or for a blob download the server refuses, to redo the read from a full download. */
+export class PluginGitFullDownloadRequired extends Error {
+  constructor(options?: ErrorOptions) {
+    super('plugin Git read needs a full download', options)
+  }
+}
+
+type PluginGitCommitReader<T> = (
+  repository: string,
+  commit: string,
+  blobFetcher: PluginGitObjectFetcher | undefined
+) => Promise<T>
+
+/** Downloads one ref without a checkout, hands the exact commit to `read`, then deletes it.
+ *  `blobless` leaves blobs on the remote until `read` asks for them through `blobFetcher`,
+ *  which is absent when the download is not blobless (also when Git is too old for blob fetches). */
 export async function readPluginGitCommit<T>(
-  input: { url: string; ref: string; workingDirectory: string; maxDownloadBytes: number },
-  read: (repository: string, commit: string) => Promise<T>
+  input: {
+    url: string
+    ref: string
+    workingDirectory: string
+    maxDownloadBytes: number
+    blobless?: boolean
+  },
+  read: PluginGitCommitReader<T>
 ): Promise<{ commit: string; value: T }> {
   if (!isAllowedPluginGitUrl(input.url)) {
     throw new Error('plugin Git URL must use HTTPS or SSH')
   }
   const ref = input.ref.trim()
-  const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
-  if (exactCommit && !SHA1_COMMIT_PATTERN.test(ref)) {
+  if (PLUGIN_COMMIT_PATTERN.test(ref) && !SHA1_COMMIT_PATTERN.test(ref)) {
     throw new Error('SHA-256 plugin repositories are not supported')
   }
+  if (input.blobless && (await gitSupportsBlobFetch())) {
+    try {
+      return await readPluginGitCommitOnce({ ...input, ref }, read, true)
+    } catch (error) {
+      // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
+      // and a read can need more blobs than it may fetch one round at a time.
+      if (!(error instanceof PluginGitFullDownloadRequired)) {
+        throw error
+      }
+    }
+  }
+  return readPluginGitCommitOnce({ ...input, ref }, read, false)
+}
+
+async function readPluginGitCommitOnce<T>(
+  input: { url: string; ref: string; workingDirectory: string; maxDownloadBytes: number },
+  read: PluginGitCommitReader<T>,
+  blobless: boolean
+): Promise<{ commit: string; value: T }> {
+  const { ref } = input
+  const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_CLONE_TEMP_PREFIX))
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
   const config = pluginGitConfigArgs(hooks)
+  // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
+  const download = (args: string[], cwd = repository): Promise<void> =>
+    runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes)
+  // Why only refused blob downloads: a transport, auth, timeout or size failure would fail a full
+  // download too, and retrying it would repeat credential prompts and timeouts.
+  const downloadBlobs = (args: string[]): Promise<void> =>
+    download(args).catch((error: unknown) => {
+      throw isBlobFetchRefusal(error) ? new PluginGitFullDownloadRequired({ cause: error }) : error
+    })
   try {
     await mkdir(hooks)
     await mkdir(repository)
     if (exactCommit) {
       await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
       await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
-      await runBoundedDownload(
-        [...config, ...pluginGitFetchCommitArgs(ref)],
-        repository,
-        repository,
-        input.maxDownloadBytes
-      )
+      await download(pluginGitFetchCommitArgs(ref, blobless))
     } else {
-      const args = [...config, ...pluginGitCloneArgs(input.url, ref, repository)]
-      await runBoundedDownload(args, input.workingDirectory, repository, input.maxDownloadBytes)
+      await download(
+        pluginGitCloneArgs(input.url, ref, repository, blobless),
+        input.workingDirectory
+      )
     }
     const commit = await runPluginGit(
       ['rev-parse', '--verify', `${exactCommit ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
@@ -171,9 +245,67 @@ export async function readPluginGitCommit<T>(
     if (exactCommit && commit !== ref) {
       throw new Error('Git fetched a different commit than requested')
     }
-    return { commit, value: await read(repository, commit) }
+    const blobFetcher = blobless ? createBlobFetcher(repository, commit, downloadBlobs) : undefined
+    const value = await read(repository, commit, blobFetcher)
+    return { commit, value }
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })
+  }
+}
+
+/** A server refusing a blob fetch by id or by size; Git's English wording, like Orca's other Git classifiers. */
+const BLOB_FETCH_REFUSAL =
+  /Server does not allow request for unadvertised object|upload-pack: not our ref|filter '[^']*' not supported|did not send all necessary objects/
+
+function isBlobFetchRefusal(error: unknown): boolean {
+  return BLOB_FETCH_REFUSAL.test(readGitCommandFailureText(error))
+}
+
+function createBlobFetcher(
+  repository: string,
+  commit: string,
+  download: (args: string[]) => Promise<void>
+): PluginGitObjectFetcher {
+  // Listed from local packs, which never lazily fetches; a server that ignored the filter sent every blob.
+  const listLocal = async (): Promise<Set<string>> =>
+    new Set(
+      (
+        await runPluginGit(
+          ['cat-file', '--batch-check=%(objectname)', '--batch-all-objects'],
+          repository
+        )
+      ).split('\n')
+    )
+  let local: Set<string> | undefined
+  let fetchedUpTo = 0
+  const readMissing = async (
+    objects: readonly string[]
+  ): Promise<{ present: Set<string>; missing: string[] }> => {
+    const present = (local ??= await listLocal())
+    return { present, missing: [...new Set(objects)].filter((object) => !present.has(object)) }
+  }
+  const presentAmong = (objects: readonly string[], present: ReadonlySet<string>): Set<string> =>
+    new Set(objects.filter((object) => present.has(object)))
+  return {
+    fetchObjects: async (objects) => {
+      const { present, missing } = await readMissing(objects)
+      if (missing.length > 0) {
+        await download(pluginGitFetchObjectsArgs(missing))
+        for (const object of missing) {
+          present.add(object)
+        }
+      }
+    },
+    fetchBlobsUpTo: async (objects, maxBytes) => {
+      const { present, missing } = await readMissing(objects)
+      if (missing.length === 0 || maxBytes <= fetchedUpTo) {
+        return presentAmong(objects, present)
+      }
+      await download(pluginGitFetchBlobsUpToArgs(commit, maxBytes))
+      fetchedUpTo = maxBytes
+      local = await listLocal()
+      return presentAmong(objects, local)
+    }
   }
 }
 

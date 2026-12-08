@@ -59,7 +59,8 @@ function returnToComposer(
       entry.clientMessageId,
       entry.body,
       entry.imageConnectionIds,
-      expiredUploadIds
+      expiredUploadIds,
+      entry.replyCustody?.()
     )
     return true
   } catch (error) {

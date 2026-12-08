@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  type BotItemOwner
+} from '../../../../../../shared/bots/bot-item-owner'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,
@@ -18,7 +24,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   unnamedSenderLabel,
-  useAgentMessageSenderLabel
+  useAgentMessageSenderName
 } from './native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from './native-chat-agent-message-sender-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -26,23 +32,52 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 /** Link a sender only where its one resolution can open something; otherwise a plain name. */
 export function NativeChatAgentMessageSenders({
   from,
+  itemOwner,
   chatWorktreeId,
   target,
   queued = false,
   dispatchId,
   compact = false
 }: {
-  from: AgentMessageSource
+  from?: AgentMessageSource
+  itemOwner?: BotItemOwner
   chatWorktreeId: string | null
   target?: RuntimeClientTarget
   compact?: boolean
   queued?: boolean
   dispatchId?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const { shown, more } = agentMessageSendersShown(from)
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? chatWorktreeId
+  const isItemMail = isBotItemMailSource(from)
+  const resolvedOwner = isItemMail ? botItemMailOwner(from) : from ? null : (itemOwner ?? null)
+  const itemOwnerName = useBotItemOwnerName(resolvedOwner, owner?.target ?? target)
+  if (isItemMail || (!from && itemOwner)) {
+    if (!isItemMail && !itemOwnerName) {
+      return null
+    }
+    return (
+      <div
+        className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center gap-1 ${queued ? 'text-xs text-chat-foreground-faint' : 'text-sm text-foreground'}`}
+      >
+        {itemOwnerName ? (
+          <>
+            <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
+            <span className="min-w-0 truncate font-medium text-foreground" title={itemOwnerName}>
+              {itemOwnerName}
+            </span>
+          </>
+        ) : (
+          <span className="min-w-0 truncate">{t('bots.items.chat.itemUpdate', 'Item update')}</span>
+        )}
+      </div>
+    )
+  }
+  if (!from) {
+    return null
+  }
+  const { shown, more } = agentMessageSendersShown(from)
   return (
     <div
       className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center ${queued ? 'text-xs text-chat-foreground-faint' : compact ? 'text-sm text-foreground' : '-ml-2.5 text-sm text-foreground'}`}
@@ -99,7 +134,8 @@ function SenderName({
   compact: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = useAgentMessageSenderLabel(sender, chatWorktreeId, target, dispatchId)
+  const name = useAgentMessageSenderName(sender, chatWorktreeId, target, dispatchId)
+  const label = name ?? unnamedSenderLabel(t)
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   if (!opens || !chatWorktreeId) {
     return (
@@ -123,7 +159,7 @@ function SenderName({
           : t('components.native-chat.agentMessage.goToAgent', 'Go to agent')
       }
       onClick={() =>
-        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, label)
+        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
       }
     >
       <span className="min-w-0 truncate">{label}</span>
@@ -142,7 +178,10 @@ export function NativeChatAgentMessageSenderNames({
   chatWorktreeId,
   target,
   dispatchId,
-  spoken
+  spoken,
+  name,
+  label,
+  title
 }: {
   from: AgentMessageSource
   shown: readonly AgentMessageSender[]
@@ -151,8 +190,11 @@ export function NativeChatAgentMessageSenderNames({
   target?: RuntimeClientTarget
   dispatchId?: string
   spoken: boolean
+  name: string | null
+  label: string
+  /** The name where it stands alone on hover; a recipient's reads "an Eule" in German. */
+  title: string
 }): React.JSX.Element {
-  const t = useTranslate()
   // The message's Dispatch is its one sender's; mail from several opens its first by its own address.
   const senderDispatchId = shown.length > 1 ? undefined : dispatchId
   // One line has room for one name: the rest count as +N.
@@ -162,7 +204,7 @@ export function NativeChatAgentMessageSenderNames({
     <>
       {shown.length === 0 ? (
         <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE}>
-          {unnamedSenderLabel(t)}
+          {label}
         </span>
       ) : null}
       {first ? (
@@ -174,6 +216,9 @@ export function NativeChatAgentMessageSenderNames({
             target={target}
             dispatchId={senderDispatchId}
             spoken={spoken}
+            name={name}
+            label={label}
+            title={title}
           />
           {first.host ? (
             <WorktreeHostContextBadge label={first.host} className="inline-flex shrink-0" />
@@ -195,7 +240,10 @@ function RowSenderName({
   chatWorktreeId,
   target,
   dispatchId,
-  spoken
+  spoken,
+  name,
+  label,
+  title
 }: {
   from: AgentMessageSource
   sender: AgentMessageSender
@@ -203,13 +251,16 @@ function RowSenderName({
   target?: RuntimeClientTarget
   dispatchId?: string
   spoken: boolean
+  name: string | null
+  label: string
+  /** The name where it stands alone on hover; a recipient's reads "an Eule" in German. */
+  title: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = useAgentMessageSenderLabel(sender, chatWorktreeId, target, dispatchId)
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   if (!opens || !chatWorktreeId) {
     return (
-      <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE} title={label}>
+      <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE} title={title}>
         {label}
       </span>
     )
@@ -217,11 +268,13 @@ function RowSenderName({
   return (
     <button
       type="button"
-      aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', { name: label })}
-      title={label}
+      aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
+        name: name ?? unnamedSenderLabel(t)
+      })}
+      title={title}
       className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
       onClick={() =>
-        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, label)
+        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
       }
     >
       {label}
@@ -244,7 +297,8 @@ export function SenderChip({
   dispatchId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = useAgentMessageSenderLabel(sender, chatWorktreeId, target, dispatchId)
+  const name = useAgentMessageSenderName(sender, chatWorktreeId, target, dispatchId)
+  const label = name ?? unnamedSenderLabel(t)
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
   if (!opens || !chatWorktreeId) {
     return (
@@ -260,7 +314,7 @@ export function SenderChip({
         aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', { name: label })}
         className={NATIVE_CHAT_INLINE_CHIP}
         onClick={() =>
-          void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, label)
+          void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
         }
       >
         <span className="min-w-0 truncate">{label}</span>

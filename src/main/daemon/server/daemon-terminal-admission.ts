@@ -122,6 +122,9 @@ export class DaemonTerminalAdmission {
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(typeof payload.startupNotice === 'string'
+          ? { startupNotice: payload.startupNotice }
+          : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
@@ -131,6 +134,9 @@ export class DaemonTerminalAdmission {
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
+        ...(process.platform !== 'win32' && payload.historySeedAfterContent === true
+          ? { historySeedAfterContent: true }
+          : {}),
         startupIngress: parsePtyStartupIngressIntent(payload.startupIngress),
         ...(payload.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
@@ -189,13 +195,21 @@ export class DaemonTerminalAdmission {
       ...(result.launchNote !== undefined ? { launchNote: result.launchNote } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
+      ...(result.historySeedShellPosition
+        ? { historySeedShellPosition: result.historySeedShellPosition }
+        : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(result.cwdReadableByDaemon !== undefined
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
-      ...(result.isNew ? { hostTerminalUsage: this.options.hostTerminalUsage() } : {})
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 

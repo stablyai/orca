@@ -14,7 +14,8 @@ const RIGHT_SIDEBAR_SUPPRESSED_VIEWS = new Set<ActiveView>([
   'space',
   'skills',
   'artifacts',
-  'mobile'
+  'mobile',
+  'plugins'
 ])
 
 export function canShowRightSidebarForView(activeView: ActiveView): boolean {
@@ -60,7 +61,10 @@ export function rightSidebarShowsPullRequestData(
   const activeRepo = activeWorktree
     ? getIndexedRepoMap(state.repos).get(activeWorktree.repoId)
     : null
-  if (!activeRepo || isFolderRepo(activeRepo)) {
+  const hasMultiRepoGitMembers =
+    Boolean(activeWorktree?.taskFolderRoot) &&
+    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  if (!activeRepo || (isFolderRepo(activeRepo) && !hasMultiRepoGitMembers)) {
     return false
   }
 

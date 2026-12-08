@@ -7,6 +7,8 @@ import { runProcessSync } from '@orca/process-host'
 import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+// Orca Cloud carried patch; its only caller is config/scripts/cloud-integration/premerge-check.sh (desktop syncs).
+import { withoutUpstreamIdenticalFiles } from '../../cloud-integration/upstream-identical-files.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import {
   JS_PLUGINS_CONFIG,
@@ -186,7 +188,7 @@ export function collectAddedLineRanges(
   )
   const rangesByFile = new Map()
 
-  for (const file of changedFiles) {
+  for (const file of withoutUpstreamIdenticalFiles(root, changedFiles)) {
     if (!includePath(file) || !existsSync(path.join(root, file))) {
       continue
     }

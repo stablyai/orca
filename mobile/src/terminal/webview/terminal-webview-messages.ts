@@ -7,11 +7,20 @@ export type TerminalFrame = { width: number; height: number }
 // Desktop terminal settings the phone follows; scrollback is capped for phone memory.
 export type TerminalHostSettings = { scrollbackRows: number; wordSeparator: string }
 
+// The app's own colours for chrome drawn inside the terminal (the selection menu and handles).
+export type TerminalChromeColors = {
+  surface: string
+  text: string
+  line: string
+  pressed: string
+  accent: string
+}
+
 export type TerminalWebViewCommand =
   | { type: 'set-interaction-active'; active: boolean }
   | { type: 'ping'; id?: number }
-  // `onParsed` survives only an in-process post; a native bridge drops it.
-  | { type: 'write'; id?: number; data: string; onParsed?: () => void }
+  // `onParsed` survives an in-process post; native WebViews report parse completion back via `ackId`.
+  | { type: 'write'; id?: number; data: string; onParsed?: () => void; ackId?: number }
   | ({
       type: 'init'
       id?: number
@@ -37,4 +46,5 @@ export type TerminalWebViewCommand =
   | { type: 'cancel-select'; id?: number }
   | { type: 'do-select-all'; id?: number }
   | { type: 'set-theme'; id?: number; terminalTheme?: RuntimeMobileTerminalTheme }
+  | { type: 'set-chrome'; id?: number; chrome: TerminalChromeColors }
   | ({ type: 'set-host-settings'; id?: number } & TerminalHostSettings)

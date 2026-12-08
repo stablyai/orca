@@ -8,6 +8,7 @@ import {
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
 } from '../../shared/file-write/windows-retry-file-operations'
+import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 export type DurableFilePayload =
   | string
@@ -31,12 +32,14 @@ export async function syncDirectory(directory: string): Promise<void> {
 /** Best-effort directory fsync after synchronous publication. */
 export function syncDirectoryDurablySync(directory: string): void {
   let fd: number | null = null
+  const call = enterSyncCall('fsync', directory)
   try {
     fd = openSync(directory, 'r')
     fsyncSync(fd)
   } catch {
     // Directory fsync may be unsupported.
   } finally {
+    exitSyncCall(call, 'fsync', directory)
     if (fd !== null) {
       try {
         closeSync(fd)
@@ -96,7 +99,7 @@ export async function writeFileDurableIfCurrent(
   tmpPath: string,
   finalPath: string,
   payload: DurableFilePayload,
-  isCurrent: () => boolean,
+  isCurrent: () => boolean | Promise<boolean>,
   /** Creation mode for the new temp file, e.g. 0o600 for state other users must not read. */
   mode?: number
 ): Promise<boolean> {
@@ -170,12 +173,17 @@ export function writeFileDurableSync(
 ): void {
   let renamed = false
   try {
-    writeFileSync(tmpPath, payload, mode === undefined ? undefined : { mode })
-    const fd = openSync(tmpPath, 'r+')
+    const call = enterSyncCall('fsync', finalPath)
     try {
-      fsyncSync(fd)
+      writeFileSync(tmpPath, payload, mode === undefined ? undefined : { mode })
+      const fd = openSync(tmpPath, 'r+')
+      try {
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
     } finally {
-      closeSync(fd)
+      exitSyncCall(call, 'fsync', finalPath)
     }
     renameDurableSync(tmpPath, finalPath)
     renamed = true

@@ -1,5 +1,6 @@
 import type { TerminalDocumentScope } from '../document-scope'
 import { C1_CSI, ESC } from '../surface-input/escape-introducers'
+import { resetKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 
 // Force Claude’s status dot to text presentation on iOS WebKit.
 const CLAUDE_STATUS_DOT = '\u23fa'
@@ -88,6 +89,7 @@ export function nextQueuedWrite(scope: TerminalDocumentScope) {
 }
 
 export function disposeTermObservers(scope: TerminalDocumentScope) {
+  resetKeyboardAvoidanceMetrics(scope)
   const disposables = scope.termObserverDisposables
   scope.termObserverDisposables = []
   for (let i = 0; i < disposables.length; i++) {

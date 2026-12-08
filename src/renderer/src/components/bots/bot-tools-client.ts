@@ -16,8 +16,10 @@ import type {
   BotToolSignInProgress
 } from '../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
+import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isMcpServerTypedFailureCode } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   begin,
   botToolSignInFailure,
@@ -55,7 +57,9 @@ export function botToolErrorMessage(error: unknown): string {
   if (coded) {
     return coded
   }
-  return error instanceof RuntimeRpcCallError && error.code === 'runtime_error' && error.message
+  return error instanceof RuntimeRpcCallError &&
+    (error.code === 'runtime_error' || isMcpServerTypedFailureCode(error.code)) &&
+    error.message
     ? error.message
     : botErrorMessage(error)
 }
@@ -107,17 +111,20 @@ type ConnectAnswer =
 export async function connectBotTool(
   bot: BotRef,
   name: string,
-  owned = false
+  owned = false,
+  destination?: ConnectorBrowser
 ): Promise<string | null> {
   const key = startedKey(bot, name)
   begin(key)
   // The web client has no Orca browser and signs in by pasting; a desktop opens a server bot's
-  // page in that server's own session, so the app returns to the server's listener.
+  // page in that server's own session, or in the regular browser with paste.
   if (owned && isPairedWebClientWindow()) {
     return signInOnHost(bot, name, 'paste')
   }
-  if (owned && bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
-    return signInOnHost(bot, name, 'routed')
+  if (owned) {
+    const mode =
+      bot.hostId !== LOCAL_EXECUTION_HOST_ID && destination === 'regular' ? 'paste' : 'routed'
+    return signInOnHost(bot, name, mode, destination)
   }
   const answer = await callBotRpc<ConnectAnswer>(bot, 'bots.tools.connect', {
     botId: bot.id,
@@ -138,7 +145,8 @@ export async function connectBotTool(
     return null
   }
   if (answer.authorizationUrl) {
-    openBotHostPageOrSay(bot.hostId, answer.authorizationUrl, { bot, local: 'system' })
+    const target = destination ?? connectorBrowserChoices('loopback', { hostId: bot.hostId })[0]
+    void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal)
   }
   return answer.authorizationUrl
 }

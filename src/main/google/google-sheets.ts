@@ -11,6 +11,7 @@ import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/go
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
+import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -149,7 +150,7 @@ export async function readSheet(
     origin: { row: where.row, column: where.column },
     ...(kept < rows.length
       ? {
-          nextRange: `${columnLetters(where.column)}${nextRow}:${end?.[1] || columnLetters(where.column + Math.max(...rows.map((row) => row.length)) - 1)}${end?.[2] ?? ''}`
+          nextRange: `${columnLetters(where.column)}${nextRow}:${end?.[1] || columnLetters(where.column + rows.reduce((max, row) => Math.max(max, row.length), 0) - 1)}${end?.[2] ?? ''}`
         }
       : {})
   }
@@ -256,13 +257,12 @@ export async function upsertSheet(
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
+  const keys = rows.map((row) => asText(row[keyIndex]).trim())
+  requireUniqueUpsertKeys(keys, args.key)
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
-  for (const row of rows) {
-    const key = asText(row[keyIndex]).trim()
-    if (!key) {
-      throw new GoogleToolError(`A row has no value in the key column ${args.key}.`)
-    }
+  for (const [rowIndex, row] of rows.entries()) {
+    const key = keys[rowIndex]
     const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
     if (at === -1) {
       additions.push(row)

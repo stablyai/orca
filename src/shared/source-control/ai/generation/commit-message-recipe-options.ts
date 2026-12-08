@@ -1,8 +1,21 @@
 import { generationOptionTokens, type GenerationArgument } from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
+import { stripAntigravityPolicyArgs } from './antigravity-recipe-options'
 import { compactRecipeOptions, findRecipeOption } from './commit-message-generation-options'
 
-export function taskPolicyRecipeArgs(agent: string, args: string[]): string[] {
+export function taskPolicyRecipeArgs(
+  agent: string,
+  args: string[],
+  options: { toolFree?: boolean; isPrefix?: boolean; binary?: string } = {}
+): string[] {
+  if (agent === 'antigravity') {
+    return stripAntigravityPolicyArgs(
+      args,
+      options.toolFree === true,
+      options.isPrefix === true,
+      options.binary
+    )
+  }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
   }

@@ -93,8 +93,27 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
     }
   }
 
+  function buildScopedFrameSelector(frame) {
+    var parts = [];
+    for (var current = frame; current; ) {
+      parts.unshift(buildSelector(current));
+      var root = current.getRootNode ? current.getRootNode() : null;
+      current = root && root.nodeType === 11 && root.host ? root.host : null;
+    }
+    return parts.join(' → ');
+  }
+
   function extractPayload(el) {
-    var rect = el.getBoundingClientRect();
+    var rect = pickerFrameDom.rect(el, document);
+    if (!rect) throw new Error('Element is outside the picker viewport');
+    var doc = pickerFrameDom.ownerDocument(el) || document;
+    var frames = pickerFrameDom.framesTo(doc, document) || [];
+    var outerFrame = frames[frames.length - 1];
+    var framePath = frames.slice().reverse().map(buildScopedFrameSelector);
+    var readablePath = buildReadablePath(el);
+    var rawFullPath = buildFullPath(el);
+    var elementPath = (readablePath ? framePath.concat(readablePath) : framePath).join(' → ');
+    var fullPath = (rawFullPath ? framePath.concat(rawFullPath) : framePath).join(' → ');
     var react = getReactMetadata(el);
     return {
       page: {
@@ -110,14 +129,14 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
       target: {
         tagName: el.tagName.toLowerCase(),
         selector: buildSelector(el),
-        elementPath: buildReadablePath(el),
-        fullPath: buildFullPath(el),
+        elementPath: clampStr(elementPath, BUDGET.pathMaxLength),
+        fullPath: clampStr(fullPath, BUDGET.pathMaxLength),
         cssClasses: containsSecret(el.getAttribute('class') || '')
           ? '[redacted]'
           : clampStr(el.getAttribute('class') || '', BUDGET.cssClassesMaxLength),
         nearbyElements: getNearbyElements(el),
-        selectedText: getSelectedText() || null,
-        isFixed: isElementFixed(el),
+        selectedText: getSelectedText(doc) || null,
+        isFixed: isElementFixed(outerFrame || el),
         reactComponents: react.reactComponents,
         sourceFile: react.sourceFile,
         textSnippet: getTextSnippet(el),

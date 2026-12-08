@@ -4,6 +4,8 @@ export type PendingEditorReveal = {
   line: number
   column: number
   matchLength: number
+  /** Line and column come from ripgrep, which breaks lines at LF only. */
+  lfPosition?: boolean
   viewStateId?: string
   canApply?: () => boolean
   onApplied?: () => void

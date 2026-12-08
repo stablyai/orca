@@ -6,6 +6,7 @@ import type { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../tunnel
 import type { LoopbackOnlyRoute } from './workspace-loopback-host'
 
 export type PairedRuntimeBrowserNetworkRouteOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
   lease: BrowserHostLeaseAuthority
   executionHostRevision: number

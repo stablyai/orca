@@ -2,7 +2,7 @@
 // with up to three leading spaces/trailing horizontal whitespace or CR. Attributes use lowercase keys and unescaped quoted values
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
-import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-contract'
+import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -30,7 +30,8 @@ export type NativeChatVisualDirective = {
 
 export type NativeChatWebhookDirective = { hookId: string }
 
-const FILE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.html$/
+// Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
+const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i

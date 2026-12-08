@@ -15,6 +15,7 @@ import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-s
 import { applyJournalSqlItemCommand } from './journal-sql-item-command'
 
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { admitJournalQueueBatch } from './journal-domain-queue-batch'
 
 import { applyJournalDomainDispatchCommand } from './journal-domain-dispatch-command'
 
@@ -89,17 +90,23 @@ export async function runJournalSqlCommand(
     case 'item':
     case 'item-claiming':
       return applyJournalSqlItemCommand(db, stateDirectory, { ...command, operation }, savedAt)
+    case 'queue-batch':
     case 'submission': {
       if (!command.facts) {
         throw new Error('journal submission omitted its identity facts')
       }
+      const batch =
+        operation.kind === 'queue-batch'
+          ? admitJournalQueueBatch(db, target, operation, command.facts, savedAt)
+          : undefined
       const result = applyJournalDomainSubmission(
         db,
         stateDirectory,
         target,
-        operation,
+        operation.kind === 'submission' ? operation : { kind: 'submission', input: batch!.input },
         command.facts,
-        savedAt
+        savedAt,
+        batch?.rows
       )
       return finishJournalSqlCommand(
         db,

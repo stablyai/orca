@@ -1,4 +1,5 @@
 import { ownRetainedString } from '../text/own-retained-string'
+import { clampUtf8TextPrefix } from '../text/utf8-byte-limits'
 
 export const NDJSON_MAX_LINE_BYTES = 16 * 1024 * 1024
 
@@ -37,25 +38,10 @@ export type IncrementalNdjsonFramer = {
 export type IncrementalNdjsonFramerOptions = {
   maxLineBytes?: number
   shouldPause?: () => boolean
+  /** Read before each new line, unparsed; true pauses ahead of it, as `shouldPause` does after. */
+  beforeLine?: (input: string, lineStart: number) => boolean
   /** Skips parsing lines the consumer can rule out from their text. */
   acceptLine?: (line: string) => boolean
-}
-
-function boundedUtf8Prefix(value: string, maxBytes: number): string {
-  if (Buffer.byteLength(value, 'utf8') <= maxBytes) {
-    return value
-  }
-  let low = 0
-  let high = Math.min(value.length, maxBytes)
-  while (low < high) {
-    const midpoint = Math.ceil((low + high) / 2)
-    if (Buffer.byteLength(value.slice(0, midpoint), 'utf8') <= maxBytes) {
-      low = midpoint
-    } else {
-      high = midpoint - 1
-    }
-  }
-  return value.slice(0, low)
 }
 
 // Why: a strict slice is a V8 SlicedString that pins all of `source`; the whole string needs no copy.
@@ -100,10 +86,14 @@ export function createIncrementalNdjsonFramer(
     if (remainingBytes <= 0 || segment.length === 0) {
       return
     }
-    const prefix =
-      segmentBytes <= remainingBytes ? segment : boundedUtf8Prefix(segment, remainingBytes)
-    prefixSegments.push(prefix)
-    prefixBytes += prefix === segment ? segmentBytes : Buffer.byteLength(prefix, 'utf8')
+    if (segmentBytes <= remainingBytes) {
+      prefixSegments.push(segment)
+      prefixBytes += segmentBytes
+      return
+    }
+    // Once a segment is cut, stop: later chunks would splice past the cut text.
+    prefixSegments.push(clampUtf8TextPrefix(segment, remainingBytes))
+    prefixBytes = REJECTED_LINE_PREFIX_MAX_BYTES
   }
 
   const queuePausedCompleteInput = (complete: string, source: string): void => {
@@ -118,7 +108,7 @@ export function createIncrementalNdjsonFramer(
         maxLineBytes: maxQueuedCompleteInputBytes,
         observedBytes: pausedCompleteInputBytes + completeBytes,
         droppedCompleteRecords: true,
-        prefix: ownRetainedString(boundedUtf8Prefix(complete, REJECTED_LINE_PREFIX_MAX_BYTES))
+        prefix: ownRetainedString(clampUtf8TextPrefix(complete, REJECTED_LINE_PREFIX_MAX_BYTES))
       })
       return
     }
@@ -139,7 +129,7 @@ export function createIncrementalNdjsonFramer(
         kind: 'line-too-long',
         maxLineBytes: maxPendingInputBytes,
         observedBytes: suffixBytes,
-        prefix: ownRetainedString(boundedUtf8Prefix(suffix, REJECTED_LINE_PREFIX_MAX_BYTES))
+        prefix: ownRetainedString(clampUtf8TextPrefix(suffix, REJECTED_LINE_PREFIX_MAX_BYTES))
       })
       return
     }
@@ -155,6 +145,14 @@ export function createIncrementalNdjsonFramer(
   const process = (input: string): void => {
     let cursor = 0
     while (cursor < input.length) {
+      if (
+        lineSegments.length === 0 &&
+        !discardingOversizedLine &&
+        options.beforeLine?.(input, cursor)
+      ) {
+        retainPausedInput(input.slice(cursor), input)
+        return
+      }
       const newlineIndex = input.indexOf('\n', cursor)
       const hasNewline = newlineIndex !== -1
       const end = hasNewline ? newlineIndex : input.length

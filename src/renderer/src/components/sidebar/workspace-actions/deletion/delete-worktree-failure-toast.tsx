@@ -1,9 +1,10 @@
 // @protected-copy
+import React from 'react'
 import { toast } from 'sonner'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '../../../ui/button'
 import { getDeleteWorktreeToastCopy } from './delete-worktree-toast'
 import { useTranslate } from '@/i18n/use-translate'
-import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
 import * as cloudToast from './delete-worktree-failure-toast-cloud'
@@ -11,10 +12,19 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLockedWorktreeRemovalError,
+  isStructuredSessionForceDeleteReason,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
+
+const LazyDeleteNestedWorktreesDialog = lazyWithRetry(
+  () =>
+    import('./DeleteNestedWorktreesDialog').then((module) => ({
+      default: module.DeleteNestedWorktreesDialog
+    })),
+  { reloadKey: 'delete-nested-worktrees-dialog' }
+)
 
 type DeleteWorktreeFailureToastOptions = {
   error: string
@@ -98,12 +108,14 @@ function DeleteWorktreeFailureToastBody({
           </Button>
         ) : null}
         {nestedRemovalTarget ? (
-          <DeleteNestedWorktreesDialog
-            target={nestedRemovalTarget}
-            worktreeName={worktreeName}
-            onDeleted={onNestedDeleted}
-            dismissToast={() => toast.dismiss(toastId)}
-          />
+          <React.Suspense fallback={null}>
+            <LazyDeleteNestedWorktreesDialog
+              target={nestedRemovalTarget}
+              worktreeName={worktreeName}
+              onDeleted={onNestedDeleted}
+              dismissToast={() => toast.dismiss(toastId)}
+            />
+          </React.Suspense>
         ) : null}
         {canForceDelete ? (
           <WorktreeForceDeleteButton
@@ -149,7 +161,10 @@ export function showDeleteWorktreeFailureToast({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
-  const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
+  const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
+  const nestedTarget =
+    !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
   const retryable = cloudToast.getCloudDeleteRetry(onRetry, error)
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
@@ -162,7 +177,7 @@ export function showDeleteWorktreeFailureToast({
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={
           !(
-            isLockedWorktreeRemovalError(error) ||
+            (!sessionRefusal && isLockedWorktreeRemovalError(error)) ||
             (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
           ) || hasKnownChanges === true
         }

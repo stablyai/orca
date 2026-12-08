@@ -33,7 +33,7 @@ export const AUGGIE_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
-    sessionFolderArgs: (folder) => ['--session-dir', folder]
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
   skillRoots: loadAuggieSkillRoots,
   // Its ACP server ignores `session/new` mcpServers (1.2.2).

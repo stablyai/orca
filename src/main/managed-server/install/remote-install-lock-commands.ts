@@ -7,6 +7,12 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import * as exitedOwnerSteal from './remote-install-lock-exited-owner'
 import {
+  isLocalInstallOwner,
+  localInstallGateStatement,
+  posixLocalTakeoverEligibility,
+  posixPublishLocalLock
+} from './remote-install-local-gate'
+import {
   posixCurrentBootIdentityAssignment,
   posixReadBootIdentity,
   posixWriteBootIdentity,
@@ -40,6 +46,18 @@ export function tryCreateInstallLockCommand(
   owner?: InstallLockOwnerFile
 ): string {
   if (!isWindowsRemoteHost(host)) {
+    if (isLocalInstallOwner(owner)) {
+      return [
+        'local_gate_held=0;',
+        localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+          required: true,
+          afterLock: 'local_gate_held=1;'
+        }),
+        posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
+        posixPublishLocalLock(lockDir, owner),
+        'echo OK'
+      ].join(' ')
+    }
     return [
       `if mkdir ${quotePosixShell(lockDir)} 2>/dev/null; then`,
       posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
@@ -138,12 +156,29 @@ function posixStealInstallLockCommand(
   const escapedLockDir = quotePosixShell(lockDir)
   const holder = posixHolderStealParts(lockDir, owner, exitedHolder)
   const escapedStealLockPrefix = quotePosixShell(`${lockDir}.steal`)
+  const localOwner = isLocalInstallOwner(owner) ? owner : undefined
+  const localOwnership = localOwner
+    ? posixLocalTakeoverEligibility(lockDir, localOwner, staleAfterSeconds)
+    : ''
+  const replaced = `if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK;${holder.reason} else echo OK; fi;`
   return [
+    ...(localOwner
+      ? [
+          'local_gate_held=0;',
+          localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0', {
+            required: true,
+            afterLock: 'local_gate_held=1;'
+          })
+        ]
+      : []),
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     `${posixReadBootIdentity(lockDir, 'recorded_boot_id')}`,
     'rebooted=0;',
     'if [ -n "$recorded_boot_id" ] && [ -n "$current_boot_id" ] && [ "$recorded_boot_id" != "$current_boot_id" ]; then rebooted=1; fi;',
     `${posixLockIdentityAssignment(lockDir, 'lock_key')} && mtime=\${lock_key%%:*} && now=$(date +%s) && age=$((now - mtime)) || age=0;`,
+    // Snapshot the generation before checking its owner. A later generation must fail the recheck.
+    localOwner ? '' : localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
+    localOwnership,
     exitedOwnerSteal.posixCheck(lockDir, exitedOwner, 'age', 'exited'),
     ...(holder.check ? [holder.check] : []),
     `if [ "\${age:-0}" -le ${staleAfterSeconds} ] 2>/dev/null && [ "$rebooted" != 1 ] && [ "$exited" != 1 ]${holder.gate}; then echo BUSY; else`,
@@ -170,11 +205,16 @@ function posixStealInstallLockCommand(
     `if [ "$current_key" = "$lock_key" ] && { [ "\${current_age:-0}" -gt ${staleAfterSeconds} ] 2>/dev/null || [ "$current_rebooted" = 1 ] || [ "$current_exited" = 1 ]${holder.claim}; }; then`,
     `lock_tombstone=${escapedLockDir}.tombstone.$$.$(date +%s);`,
     `if [ ! -e "$lock_tombstone" ] && mv ${escapedLockDir} "$lock_tombstone" 2>/dev/null; then`,
-    `if mkdir ${escapedLockDir} 2>/dev/null; then`,
-    posixWriteBootIdentity(lockDir, 'current_boot_id'),
-    ...posixWriteOwner(lockDir, owner),
-    `if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK;${holder.reason} else echo OK; fi;`,
-    'else echo BUSY; fi; else echo BUSY; fi;',
+    ...(localOwner
+      ? [posixPublishLocalLock(lockDir, localOwner), replaced]
+      : [
+          `if mkdir ${escapedLockDir} 2>/dev/null; then`,
+          posixWriteBootIdentity(lockDir, 'current_boot_id'),
+          ...posixWriteOwner(lockDir, owner),
+          replaced,
+          'else echo BUSY; fi;'
+        ]),
+    'else echo BUSY; fi;',
     'else echo BUSY; fi;',
     'else echo BUSY; fi; fi'
   ].join(' ')
@@ -252,7 +292,7 @@ function windowsStealInstallLockCommand(
   )
 }
 
-function posixLockAgeSecondsAssignment(lockDir: string): string {
+export function posixLockAgeSecondsAssignment(lockDir: string): string {
   return `${posixLockMtimeSecondsAssignment(lockDir, 'mtime')} && now=$(date +%s) && age=$((now - mtime))`
 }
 

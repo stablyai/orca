@@ -137,6 +137,7 @@ export function LinkStatusBubble({
         ref={bubbleRef}
         aria-hidden
         data-browser-link-status={side}
+        data-browser-link-status-visible={status.visible || showLoadStatus ? '' : undefined}
         className={cn(
           'pointer-events-none absolute bottom-1 z-30 flex rounded-md border border-border bg-popover/95 px-2 py-0.5 text-xs text-popover-foreground shadow-xs transition-opacity ease-out',
           side === 'left' ? 'left-1' : 'right-1',

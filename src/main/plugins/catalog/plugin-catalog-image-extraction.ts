@@ -20,7 +20,11 @@ const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
 
 type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
-export type CatalogBlobReader = (path: string, maxBytes: number) => Promise<Buffer | null>
+export type CatalogBlobReader = (
+  path: string,
+  maxBytes: number,
+  expectedSha256?: string
+) => Promise<Buffer | null>
 
 /** What one fetch learned about buffers its reader hands out again, so repeated extraction passes
  *  hash, scan and parse each one once. */
@@ -37,7 +41,8 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
 /** Gives an entry images before they are checked, with a reader for the bytes it already read. */
 export type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
-  readBlob: CatalogBlobReader
+  readBlob: CatalogBlobReader,
+  remainingBudget: number
 ) => Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }>
 
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
@@ -63,7 +68,8 @@ export async function extractCatalogImages(
       return false
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
-    const bytes = maxBytes > 0 ? await read(image.path, maxBytes).catch(() => null) : null
+    const bytes =
+      maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
     const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
     const ok =
       bytes !== null &&
@@ -101,9 +107,8 @@ export async function extractCatalogImages(
   }
   const plugins: PluginMarketplace['plugins'] = []
   for (const listed of marketplace.plugins) {
-    const { entry, readBlob: read } = fill
-      ? await fill(listed, readBlob)
-      : { entry: listed, readBlob }
+    const { entry, readBlob: read } =
+      fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
     if (!entry.releases) {
       plugins.push(entry)
       continue

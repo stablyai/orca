@@ -11,7 +11,8 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
 import {
   claimHostCatalogFence,
-  isHostCatalogFenceCurrent
+  isHostCatalogFenceCurrent,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
 import {
@@ -79,8 +80,14 @@ export function createRuntimeRepoCatalogActions(
           finalizedHostRepos = finalizedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             repos: finalizedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             ...(visibilityDefaults === undefined
               ? {}
               : {

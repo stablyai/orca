@@ -1,4 +1,3 @@
-import React from 'react'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -9,10 +8,8 @@ import {
   seedWorkspaces,
   type WorkspaceSeed
 } from '../../worktree-card-slot-fixture-seeds'
-import { buildLineageRowProjection } from '../listing/lineage-row-projection'
-import type { RenderRow } from '../listing/render-row'
-import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
-import { LineageGuides } from './lineage-guides'
+import type { WorktreeItemRow } from '../listing/renderable-rows'
+import { LineageGuidesFixturePreview } from './lineage-guides-fixture-preview'
 
 // A nested family like the one users struggle to read: a child that has children of its own.
 const TREE: { seed: WorkspaceSeed; depth: number }[] = [
@@ -65,7 +62,7 @@ function childIds(index: number): string[] {
   return ids
 }
 
-const rows: RenderRow[] = TREE.map(({ seed, depth }, index) => {
+const rows: WorktreeItemRow[] = TREE.map(({ seed, depth }, index) => {
   const children = childIds(index)
   return {
     type: 'item',
@@ -82,69 +79,6 @@ const rows: RenderRow[] = TREE.map(({ seed, depth }, index) => {
     lineageCollapsed: false
   }
 })
-
-const noop = (): void => {}
-const ctx: WorktreeItemRowContext = {
-  settings: getDefaultSettings('/home/fixture'),
-  groupBy: 'repo',
-  groupKeyByRowKey: new Map(),
-  groupIndexByRowKey: new Map(),
-  agentSendTargetWorktreeId: null,
-  worktreeDragState: {
-    draggingWorktreeId: null,
-    sourceGroupKey: null,
-    dropIndex: null,
-    dropIndicatorY: null,
-    previewOffsetsByWorktreeId: new Map(),
-    pointerY: null,
-    lineageDropTargetIdentity: null
-  },
-  nativeLineageDropTargetIdentity: null,
-  activeWorktreeId: null,
-  activeWorkspaceExecutionHostId: null,
-  currentWorktreeId: null,
-  highlightedRevealRowKey: null,
-  selectedWorktreeIds: new Set(),
-  selectedWorktrees: [],
-  getActiveSurfaceVariant: () => 'primary',
-  getLineageToggleHandler: () => noop,
-  onSelectionGesture: () => false,
-  onContextMenuSelect: () => [],
-  onImmediateActivate: noop,
-  onRowClickCapture: noop,
-  onRowPointerDown: noop,
-  onCardDragStart: noop,
-  onCardDragEnd: noop
-}
-
-function Tree({ newCardStyle }: { newCardStyle: boolean }): React.JSX.Element {
-  const projection = buildLineageRowProjection(rows, 'repo', newCardStyle)
-  return (
-    <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
-      {rows.map((row, index) => {
-        const frame = projection.frames[index]
-        return (
-          <div
-            key={row.type === 'item' ? row.rowKey : undefined}
-            className="relative"
-            data-worktree-lineage-row={frame.guides ? '' : undefined}
-            style={{
-              paddingTop: frame.before,
-              paddingBottom: frame.closing + frame.after
-            }}
-          >
-            {frame.guides && (
-              <LineageGuides guides={frame.guides} before={frame.before} hidden={false} />
-            )}
-            <div className="relative">
-              {row.type === 'item' && renderWorktreeItemRow(ctx, row, frame)}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 
 function setup(newCardStyle: boolean) {
   return () => {
@@ -165,11 +99,11 @@ function setup(newCardStyle: boolean) {
 export const newCardStyle = defineFixture({
   width: 300,
   setup: setup(true),
-  render: () => <Tree newCardStyle />
+  render: () => <LineageGuidesFixturePreview rows={rows} newCardStyle />
 })
 
 export const legacyCardStyle = defineFixture({
   width: 300,
   setup: setup(false),
-  render: () => <Tree newCardStyle={false} />
+  render: () => <LineageGuidesFixturePreview rows={rows} newCardStyle={false} />
 })

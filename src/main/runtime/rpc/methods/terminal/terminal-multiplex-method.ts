@@ -21,12 +21,14 @@ export const TERMINAL_MULTIPLEX_METHODS = [
   defineStreamingMethod({
     name: 'terminal.multiplex',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalMultiplex,
     handler: async (
       _params,
       {
         runtime,
         connectionId,
+        pairedDeviceId,
         sendBinary,
         registerBinaryStreamHandler,
         signal,
@@ -48,6 +50,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
       const state = {
         runtime,
         connectionId,
+        pairedDeviceId,
         viewer: remoteTerminalViewer(clientId, clientCapabilities),
         // The transport-attested person, for git as the sender (never the client-supplied id).
         typingDeviceId: caller?.kind === 'paired-device' ? caller.deviceId : undefined,

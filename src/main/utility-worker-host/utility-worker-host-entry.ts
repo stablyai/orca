@@ -123,6 +123,9 @@ function host(
     return
   }
   const { id } = request
+  if (request.relayBudgetBytes !== undefined) {
+    budget.setWorkerLimit(id, request.relayBudgetBytes)
+  }
   ports.set(id, port)
   // Everything but replies waits behind this worker's own held replies, never another worker's.
   worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
@@ -169,7 +172,11 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   if (data.type === 'ack') {
-    budget.ack(data.seq)
+    if ('seqs' in data) {
+      budget.ackBatch(data.seqs)
+    } else {
+      budget.ack(data.seq)
+    }
     return
   }
   const port = transferred[0]

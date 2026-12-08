@@ -168,9 +168,14 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
       hosts: z.array(
         z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
       ),
-      worktrees: z.array(storedWorktreeRow)
+      worktrees: z.array(storedWorktreeRow),
+      hiddenHostIds: z.array(z.string()).optional()
     }),
-    strip: (data) => ({ hosts: data.hosts, worktrees: data.worktrees.map(withoutAgentState) })
+    strip: (data) => ({
+      hosts: data.hosts,
+      worktrees: data.worktrees.map(withoutAgentState),
+      ...(data.hiddenHostIds?.length ? { hiddenHostIds: data.hiddenHostIds } : {})
+    })
   }
 })
 

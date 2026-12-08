@@ -1,8 +1,18 @@
+import {
+  loadableRelayedWslHostIds,
+  refreshRelayedWslHosts
+} from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import type { AppState } from '../types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { isRemovedRuntimeHostId } from './removed-runtime-host-rows'
 import { getEnvironmentSshStateGeneration } from '../slices/ssh/runtime-environment-ssh'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
+import {
+  readSharedBotHosts,
+  sharedBotHostsAnswered
+} from '../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { HostIdentityFence } from '../../runtime/rpc/environment-revisions/host-identity-fence'
 import {
   captureHostIdentityFence,
@@ -74,6 +84,21 @@ export function isHostCatalogIdentityCurrent(
   )
 }
 
+export function withHostCatalogIdentity(
+  catalogs: Partial<Record<ExecutionHostId, HostCatalogIdentity>>,
+  hostId: ExecutionHostId,
+  fence: HostCatalogFence
+): Partial<Record<ExecutionHostId, HostCatalogIdentity>> {
+  const next: HostCatalogIdentity = {
+    target: fence.target,
+    identity: fence.identity,
+    sshStateGeneration: fence.sshStateGeneration
+  }
+  return structuralValuesEqualIgnoringUndefined(catalogs[hostId], next)
+    ? catalogs
+    : { ...catalogs, [hostId]: next }
+}
+
 async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[] | null> {
   try {
     return (await window.api.runtimeEnvironments.list()) ?? []
@@ -81,6 +106,10 @@ async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[]
     console.warn('Failed to list runtime environments for all-host load:', err)
     return null
   }
+}
+
+function sharedBotHostEnvironmentIds(): string[] {
+  return readSharedBotHosts().map((host) => host.environmentId)
 }
 
 /** Claim each runtime fence before listing; stale loads claim none and callers own settlement. */
@@ -95,18 +124,36 @@ export async function loadRuntimeHostCatalogs(
   /** Called only when the environment list itself answered, so absence from it is authoritative. */
   onListed?: (environmentIds: readonly string[]) => void
 ): Promise<void> {
-  const listed = await listRuntimeEnvironmentsForAllHostLoad()
+  // Relayed WSL hosts list on their own, so no other host's load waits on their machines.
+  const relayedRefresh = refreshRelayedWslHosts()
+  // A shared agent's host lists its agent's workspaces here (its repos load for worker pages and
+  // stay out of Projects). Its shares are awaited, so a load at startup does not read them as gone.
+  const [listed] = await Promise.all([
+    listRuntimeEnvironmentsForAllHostLoad(),
+    sharedBotHostsAnswered()
+  ])
   if (!isCurrentLoad()) {
     return
   }
-  const environments = listed ?? []
-  if (listed) {
-    onListed?.(listed.map((environment) => environment.id))
+  const shared = sharedBotHostEnvironmentIds()
+  const environmentIds = [
+    ...new Set([...(listed ?? []).map((environment) => environment.id), ...shared])
+  ]
+  const loadHost = (environmentId: string): Promise<void> => {
+    const target = { kind: 'environment' as const, environmentId }
+    return load(target, claimHostCatalogFence(get, kind, target))
   }
-  await Promise.all(
-    environments.map((environment) => {
-      const target = { kind: 'environment' as const, environmentId: environment.id }
-      return load(target, claimHostCatalogFence(get, kind, target))
+  await Promise.all([
+    ...environmentIds.map(loadHost),
+    relayedRefresh.then(async (relayed) => {
+      if (!isCurrentLoad()) {
+        return
+      }
+      // A listed stopped host is never read; before its machine verifies, its restored owners still clear.
+      if (listed) {
+        onListed?.([...environmentIds, ...relayed.map((host) => host.environmentId)])
+      }
+      await Promise.all(loadableRelayedWslHostIds(relayed).map(loadHost))
     })
-  )
+  ])
 }

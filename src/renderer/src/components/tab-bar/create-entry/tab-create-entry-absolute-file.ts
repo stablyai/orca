@@ -5,6 +5,7 @@ import {
 } from './tab-create-entry-copy'
 import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   validateNewTabEntryAbsolutePath,
@@ -38,7 +39,10 @@ export async function openAbsoluteTabEntryFile(args: {
   let stat: UserOpenedPathStat
   try {
     stat = await args.operations.statUserOpenedPath(args.context, filePath)
-  } catch {
+  } catch (error) {
+    if (isUncHostAccessCancelledError(error)) {
+      return
+    }
     throw new Error(getTabEntryFileNotFoundMessage(filePath))
   }
   if (stat.isDirectory) {

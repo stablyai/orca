@@ -1,0 +1,250 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
+import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
+import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
+import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+
+const MAIL: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'mail-notice', mailbox: 'term_sender', dispatchId: null, messages: [] }
+}
+const PROMPT = 'session/prompt'
+const CANCEL = 'session/cancel'
+const SESSION = 'native-session'
+const MAIL_TEXT = 'Follow the coordinator instructions.'
+const disposals: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const dispose of disposals.splice(0)) {
+    await dispose()
+  }
+})
+
+async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
+  const base = acpLaunchSpecFor('antigravity')!
+  const spec = {
+    ...base,
+    account: { ...base.account, prepare: undefined },
+    resumePreference: 'resume' as const
+  }
+  const modeOptions = [
+    { value: 'default', name: 'Ask' },
+    { value: 'accept-edits', name: 'Accept Edits' }
+  ]
+  const modeConfig = (currentValue: string) => [
+    {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue,
+      options: modeOptions
+    }
+  ]
+  const agent = new AcpScriptedAgent()
+  agent.on('initialize', (request) =>
+    agent.reply(request, {
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { resume: {} } }
+    })
+  )
+  agent.on('session/new', (request) =>
+    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+  )
+  agent.on('session/resume', (request) =>
+    agent.reply(request, { sessionId: SESSION, configOptions: modeConfig('default') })
+  )
+  agent.on('session/set_config_option', (request) => {
+    const value =
+      typeof request.params === 'object' &&
+      request.params !== null &&
+      'value' in request.params &&
+      typeof request.params.value === 'string'
+        ? request.params.value
+        : 'default'
+    agent.reply(request, { configOptions: modeConfig(value) })
+  })
+  const launch = async () => ({
+    spec,
+    command: spec.command,
+    prefixArgs: [],
+    args: [],
+    cwd: tmpdir(),
+    env: {},
+    envToDelete: [],
+    fullAccess: false,
+    resume: null
+  })
+  let host: StructuredAgentSessionHost | undefined
+  const adapter = new AcpStructuredSessionAdapter({
+    spec,
+    resolveLaunch: launch,
+    readLaunch: () => launch(),
+    dataDirectory: tmpdir(),
+    readProcessStartTime: async () => 1,
+    stopGraceMs: options.stopGraceMs ?? 4_000,
+    connect: (input, connectOptions) => new FakeAcpChild(input, connectOptions, agent),
+    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onEvent: (event) => host?.handleAdapterEvent(event)
+  })
+  const agents = new StructuredAgentRegistry([
+    { definition: acpStructuredAgentDefinition(spec), adapter }
+  ])
+  const router = new StructuredAgentSessionAdapterRouter(agents, () => adapter.closeAll())
+  const rig = await createQueuedMessageTestRig({
+    attach: {
+      provider: 'antigravity',
+      agent: 'antigravity',
+      providerHandle: undefined,
+      accountHome: { variable: 'GEMINI_HOME', path: join(tmpdir(), 'agent-account') }
+    },
+    hostDeps: { agents, adapter: router }
+  })
+  host = rig.host
+  disposals.push(async () => {
+    await router.closeAll()
+    await rig.dispose()
+    agent.close()
+  })
+  const request = async (method: string, index = 0) => {
+    const frames = () => agent.frames.filter((frame) => frame.method === method)
+    await vi.waitFor(() => expect(frames(), JSON.stringify(agent.frames)).toHaveLength(index + 1))
+    return frames()[index]!
+  }
+  const send = rig.send('Keep working.')
+  expect(await send.result).toMatchObject({ ok: true })
+  const first = await request(PROMPT)
+  await eventually(async () => {
+    expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
+  })
+  const finish = async (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
+    agent.reply(first, { stopReason })
+    await eventually(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(history).toMatchObject({
+        ok: true,
+        page: {
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              body: expect.objectContaining({
+                kind: 'turn',
+                userItemId: agentJournalSubmissionKey(send.id),
+                state: stopReason === 'end_turn' ? 'completed' : 'interrupted'
+              })
+            })
+          ])
+        }
+      })
+    })
+  }
+  const mail = async (text = MAIL_TEXT) => {
+    const result = await rig.send(text, 'queue-if-active', { internal: true, from: MAIL }).result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error(`Expected a mail card: ${JSON.stringify(result)}`)
+    }
+    return result.value.queued.messageId
+  }
+  const submissions = async (draft: string) => {
+    await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
+    return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
+  }
+  const methods = () =>
+    agent.frames
+      .map(({ method }) => method)
+      .filter((method) => method === PROMPT || method === CANCEL)
+  return { rig, agent, adapter, request, finish, mail, submissions, methods }
+}
+
+describe('ACP concurrent session/prompt steering', () => {
+  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {
+    const chat = await openAntigravityChat()
+    const firstMail = await chat.mail()
+    const steer1 = await chat.request(PROMPT, 1)
+    expect(steer1.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: MAIL_TEXT }]
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+
+    // A second mail waits in the host queue while the first concurrent steer is still in flight.
+    const secondMailText = 'Follow-up coordinator instructions.'
+    const secondMail = await chat.mail(secondMailText)
+    expect(await chat.submissions(secondMail)).toEqual([])
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+
+    // When the first turn yields, steer 1 promotes and the host immediately injects steer 2.
+    await chat.finish()
+    const steer2 = await chat.request(PROMPT, 2)
+    expect(steer2.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: secondMailText }]
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+
+    chat.agent.reply(steer1, { stopReason: 'end_turn' })
+    chat.agent.reply(steer2, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(firstMail)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(secondMail)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+  })
+
+  it('steers a queued Antigravity user message via concurrent session/prompt without cancel', async () => {
+    const chat = await openAntigravityChat()
+    const queued = await chat.rig.send('Switch to step 2.', 'queue-if-active').result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(queued)}`)
+    }
+    const messageId = queued.value.queued.messageId
+    expect(chat.methods()).toEqual([PROMPT])
+
+    expect(await chat.rig.sendNow(messageId)).toMatchObject({ ok: true })
+    const steer = await chat.request(PROMPT, 1)
+    expect(steer.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Switch to step 2.' }]
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+
+    await chat.finish()
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(messageId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+  })
+
+  it('refuses to switch permissions while an Antigravity child still holds an in-flight concurrent steer', async () => {
+    const chat = await openAntigravityChat({ stopGraceMs: 1 })
+    const draft = await chat.mail()
+    const steer = await chat.request(PROMPT, 1)
+
+    expect(
+      await chat.adapter.settlePermissionTransition({
+        sessionId: HOST_TEST_SESSION,
+        fence: 1,
+        mode: 'full-access'
+      })
+    ).toBe(false)
+
+    await chat.finish('cancelled')
+    chat.agent.reply(steer, { stopReason: 'cancelled' })
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+  })
+})

@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { AgentTokenUsageReporter } from '../reporting/token-usage/agent-token-usage-reporter'
 import { join, parse } from 'node:path'
 import type { UsageStoreHost } from '../usage-store-host'
@@ -17,7 +17,7 @@ import type {
 } from './usage-provider-store-contract'
 
 const STALE_MS = 5 * 60_000
-// Keep large cache parsing on the worker; small reports retain synchronous reads.
+// Keep large cache parsing on the worker; small reports use async reads on the caller thread.
 const MAIN_THREAD_PARSE_MAX_BYTES = 8 * 1024 * 1024
 
 export abstract class UsageProviderStoreLifecycle<
@@ -27,7 +27,7 @@ export abstract class UsageProviderStoreLifecycle<
 > {
   // Per-source records belong to the worker and are excluded from report state.
   protected state: State
-  private readonly loaded: Promise<void>
+  private loadPromise: Promise<void> | null = null
   private readonly schemaVersion: number
   private scanPromise: Promise<void> | null = null
   private stopping = false
@@ -43,12 +43,19 @@ export abstract class UsageProviderStoreLifecycle<
     const defaults = config.createDefaultState()
     this.schemaVersion = defaults.schemaVersion
     this.state = defaults
-    this.loaded = this.load()
+  }
+
+  /** Lazily loads persisted state once; unqueried providers never read disk. */
+  protected ensureLoaded(): Promise<void> {
+    if (!this.loadPromise) {
+      this.loadPromise = this.load()
+    }
+    return this.loadPromise
   }
 
   /** Resolves once persisted state is in memory; synchronous readers must wait for it first. */
   whenLoaded(): Promise<void> {
-    return this.loaded
+    return this.ensureLoaded()
   }
 
   getScanState(): PublicUsageProviderScanState<DataPresenceKey> {
@@ -70,21 +77,26 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   async flush(): Promise<void> {
-    await this.loaded
+    if (this.loadPromise) {
+      await this.loadPromise
+    }
     await this.inlineCache.settle()
     await this.tokenReporter?.flush()
     await this.writer.flush()
   }
 
   async setEnabled(enabled: boolean): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
-    await this.loaded
+    await this.ensureLoaded()
+    if (this.stopping) {
+      throw new Error(`${this.config.logTag} Usage store is stopping`)
+    }
     this.state.scanState.enabled = enabled
     await this.writeToDisk()
     return this.getScanState()
   }
 
   async refresh(force = false): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
-    await this.loaded
+    await this.ensureLoaded()
     if (this.stopping || !this.state.scanState.enabled) {
       return this.getScanState()
     }
@@ -133,35 +145,37 @@ export abstract class UsageProviderStoreLifecycle<
     this.state = this.normalizeReport(report)
   }
 
-  private load(): Promise<void> {
+  private async load(): Promise<void> {
     const cacheFile = this.config.resolveCacheFile()
     try {
-      if (statSync(cacheFile).size > MAIN_THREAD_PARSE_MAX_BYTES) {
-        return this.loadOnWorker(cacheFile)
+      if (this.stopping) {
+        return
       }
-      const text = readFileSync(cacheFile, 'utf-8')
+      if ((await stat(cacheFile)).size > MAIN_THREAD_PARSE_MAX_BYTES) {
+        await this.loadOnWorker(cacheFile)
+        return
+      }
+      const text = await readFile(cacheFile, 'utf-8')
       const parsed: State = JSON.parse(text)
       if (
         Array.isArray(parsed[this.config.sourceKey]) &&
         parsed[this.config.sourceKey].length > 0
       ) {
-        return this.loadOnWorker(cacheFile)
+        await this.loadOnWorker(cacheFile)
+        return
       }
-      const applied = this.applyReport(text, parsed)
-      if (applied) {
-        return applied.catch((error: unknown) => {
-          console.error(`${this.config.logTag} Failed to load persisted state:`, error)
-        })
-      }
+      await this.applyReport(text, parsed)
     } catch (error) {
       if (!isMissingFileError(error)) {
         console.error(`${this.config.logTag} Failed to load persisted state:`, error)
       }
     }
-    return Promise.resolve()
   }
 
   private async loadOnWorker(cacheFile: string): Promise<void> {
+    if (this.stopping) {
+      return
+    }
     try {
       let fallback = false
       let fallbackState: State | null = null
@@ -174,6 +188,10 @@ export abstract class UsageProviderStoreLifecycle<
           })
         )
         .catch(async (error: unknown) => {
+          // Stopping cancels the worker on purpose; reading the whole cache here would be wasted.
+          if (this.stopping) {
+            return { reportText: null, migrated: false, reportIntegrityVerified: false }
+          }
           // Preserve usage history when the worker cannot start.
           console.warn(`${this.config.logTag} Reading the usage cache on the main thread:`, error)
           fallback = true
@@ -201,7 +219,7 @@ export abstract class UsageProviderStoreLifecycle<
         parsed[this.config.sourceKey].length > 0
       await this.applyReport(reportText, parsed, reportIntegrityVerified === true)
       if (migrated) {
-        // Future launches can read the compact report synchronously.
+        // Future launches can read the compact report without the worker.
         await this.writeToDisk().catch(() => {})
       }
     } catch (error) {

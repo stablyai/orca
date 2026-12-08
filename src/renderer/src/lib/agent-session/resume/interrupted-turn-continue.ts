@@ -23,6 +23,7 @@ import {
   paneHadUserInputSince,
   workspaceHadUserInputSince
 } from '@/components/terminal-pane/input/wake-input-buffer'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type ArmedTurn = {
   workspaceId: string
@@ -101,7 +102,7 @@ function paneWorkspaceId(entry: StatusEntry, tabWorkspace: Map<string, string>):
 export function armInterruptedTurnsForHostRestart(workspaceId: string, now = Date.now()): number {
   const state = useAppStore.getState()
   const tabWorkspace = new Map<string, string>()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree ?? {})) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
     for (const tab of tabs ?? []) {
       tabWorkspace.set(tab.id, worktreeId)
     }

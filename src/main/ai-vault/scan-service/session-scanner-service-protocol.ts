@@ -1,5 +1,6 @@
 import type {
   AiVaultListResult,
+  AiVaultSession,
   AiVaultSubagentListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-file-reader'
@@ -20,7 +21,10 @@ import type { SessionParseCachePersistenceOptions } from '../parse-cache/session
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 
-export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 1
+export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
+
+// Why pages: one message for a whole history is one string the size of every session in main's heap.
+export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
 export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal'>
 
@@ -56,6 +60,8 @@ export type AiVaultSessionSearchInit = {
   databasePath: string
   settings: AiVaultSearchSettings
   roots: SessionSearchScanRoots
+  /** Monotonic parent epoch so stale child searchState updates are ignored after reconfig/respawn. */
+  epoch?: number
 }
 
 export type AiVaultServiceInit = {
@@ -63,6 +69,7 @@ export type AiVaultServiceInit = {
   protocol: typeof AI_VAULT_SERVICE_PROTOCOL_VERSION
   sessionParseCache: SessionParseCachePersistenceOptions | null
   sessionSearch: AiVaultSessionSearchInit | null
+  pendingInvalidations?: string[]
 }
 
 export type AiVaultServiceRequestBody =
@@ -141,6 +148,10 @@ export type AiVaultServiceChildMessage =
   | { type: 'error'; id: number; message: string; retryable: boolean }
   | { type: 'invalidated'; generation: number }
   | { type: 'progress'; id: number; work: AiVaultScanWork }
+  // A scan's sessions arrive in pages before its result, which then carries none.
+  | { type: 'sessions'; id: number; sessions: AiVaultSession[] }
+  // Reports whether background search indexing has settled so the parent can retire an idle child.
+  | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
 
 /** Keep interactive requests from queueing behind scans and title reads. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {
@@ -163,7 +174,7 @@ export function isAiVaultServiceRequest(value: unknown): value is AiVaultService
 }
 
 export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultServiceChildMessage {
-  if (!value || typeof value !== 'object') {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }
   const message = value as Record<string, unknown>
@@ -181,16 +192,45 @@ export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultSe
   }
   if (message.type === 'progress') {
     return (
-      Number.isSafeInteger(message.id) && typeof message.work === 'object' && message.work !== null
+      Number.isSafeInteger(message.id) &&
+      typeof message.work === 'object' &&
+      message.work !== null &&
+      !Array.isArray(message.work)
+    )
+  }
+  if (message.type === 'sessions') {
+    return Number.isSafeInteger(message.id) && Array.isArray(message.sessions)
+  }
+  if (message.type === 'searchState') {
+    return (
+      typeof message.idle === 'boolean' &&
+      Number.isSafeInteger(message.epoch) &&
+      isAiVaultSearchStatusPayload(message.status)
     )
   }
   return (message.type === 'result' || message.type === 'error') && Number.isSafeInteger(message.id)
 }
 
+function isAiVaultSearchStatusPayload(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const status = value as Record<string, unknown>
+  return (
+    typeof status.enabled === 'boolean' &&
+    typeof status.phase === 'string' &&
+    typeof status.filesIndexed === 'number' &&
+    typeof status.filesDue === 'number' &&
+    typeof status.filesFailed === 'number' &&
+    Array.isArray(status.degradedRoots) &&
+    typeof status.generation === 'number'
+  )
+}
+
 export function cacheServiceTitle(
   titleIndex: Map<string, CachedAiVaultSessionTitle>,
   title: CachedAiVaultSessionTitle,
-  maxEntries = 4_096
+  maxEntries = 1_024
 ): void {
   const key = `${title.agent}\0${title.sessionId}`
   titleIndex.delete(key)

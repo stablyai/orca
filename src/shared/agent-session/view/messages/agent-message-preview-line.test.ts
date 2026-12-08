@@ -27,6 +27,7 @@ describe('agentMessagePreviewLine', () => {
       more: true
     })
     expect(agentMessagePreviewLine('***Done***').line).toBe('Done')
+    expect(agentMessagePreviewLine('___tri___').line).toBe('tri')
     expect(agentMessagePreviewLine('See [PR](https://x.test/(a)b) now').line).toBe('See PR now')
     expect(agentMessagePreviewLine('5 * 3 is 15')).toEqual({ line: '5 * 3 is 15', more: false })
   })
@@ -42,6 +43,10 @@ describe('agentMessagePreviewLine', () => {
       'Reply to term_0 when done'
     )
     expect(agentMessagePreviewLine('Set snake_case_name').line).toBe('Set snake_case_name')
+    expect(agentMessagePreviewLine('Set APP__DATABASE__URL first').line).toBe(
+      'Set APP__DATABASE__URL first'
+    )
+    expect(agentMessagePreviewLine('__foo__bar __baz__').line).toBe('__foo__bar baz')
   })
 
   it('drops single underscore emphasis and counts the marks as more', () => {

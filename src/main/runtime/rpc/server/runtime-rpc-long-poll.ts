@@ -6,6 +6,8 @@ export const KEEPALIVE_INTERVAL_MS = 10_000
 
 // Reserve half the 32 connections for short RPCs; overflow returns runtime_busy (design §7).
 export const LONG_POLL_CAP = 16
+// Agent waits keep their own bounded pool so waiting on chats cannot starve terminal/ask/browser-host polls.
+export const AGENT_WAIT_LONG_POLL_CAP = 16
 
 // Ask may block for minutes; reserve half the long-poll budget so waiting workers cannot starve other clients.
 export const ASK_LONG_POLL_SHARE = 0.5
@@ -14,8 +16,8 @@ export const BROWSER_HOST_LONG_POLL_SHARE = 0.5
 // Asks plus permanent hosts leave the prior quarter-budget reservation for waits.
 export const SPECIALIZED_LONG_POLL_SHARE = 0.75
 
-// Ask shares abort/keepalive wiring but has a separate admission sub-cap.
-export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait'
+// Ask shares abort/keepalive wiring with a sub-cap; agent-wait has its own pool and skips local keepalives.
+export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait'
 
 // One long-poll classifier owns admission, abort and keepalive (design §3.1).
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
@@ -66,6 +68,9 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   }
   if (request.method === 'terminal.wait') {
     return 'wait'
+  }
+  if (request.method === 'agent.wait') {
+    return 'agent-wait'
   }
   // Prompt submission waits for lifecycle verification; keep the socket alive.
   if (

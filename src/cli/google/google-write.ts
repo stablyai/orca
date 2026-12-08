@@ -14,6 +14,7 @@ import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -53,7 +54,7 @@ async function eventFields(flags: Flags, cwd: string) {
   const body = await readTextOrFileFlag(flags, cwd, 'body', false)
   return {
     ...googleCallParams(flags),
-    ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz', 'where']),
+    ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
     with: list(flags, 'with'),
     ...(on(flags, 'meet') ? { meet: true } : {}),
@@ -133,7 +134,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['repeat']),
+      ...optional(flags, ['where', 'repeat']),
       ...(on(flags, 'all-day') ? { allDay: true } : {})
     })
     printResult(result, json, formatCalendarWrite)
@@ -141,6 +142,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar update': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.update', {
       ...(await eventFields(flags, cwd)),
+      where: getOptionalStringFlagAllowingEmpty(flags, 'where'),
       ref: getRequiredStringFlag(flags, 'ref'),
       without: list(flags, 'without'),
       ...(on(flags, 'series') ? { series: true } : {})

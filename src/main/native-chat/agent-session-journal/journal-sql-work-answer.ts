@@ -42,10 +42,20 @@ export function journalSqlWorkAnswerIsCurrent(
 export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']>(
   journal: WorkAnswerJournal,
   capture: () => JournalCurrentWorkAuthority,
-  operation: Extract<JournalWorkRead, { kind: K }>
+  operation: Extract<JournalWorkRead, { kind: K }>,
+  signal?: AbortSignal
 ): Promise<JournalWorkAnswer<K>> {
   for (;;) {
-    const answer = await readJournalSqlWorkAnswerOnce(journal, capture, operation)
+    if (signal?.aborted) {
+      throw signal.reason ?? new Error('journal work read aborted')
+    }
+    const answer = await readJournalSqlWorkAnswerOnce(
+      journal,
+      capture,
+      operation,
+      undefined,
+      signal
+    )
     if (answer) {
       return answer
     }
@@ -59,8 +69,12 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
   journal: WorkAnswerJournal,
   capture: () => JournalCurrentWorkAuthority,
   operation: Extract<JournalWorkRead, { kind: K }>,
-  at?: JournalCurrentWorkAuthority
+  at?: JournalCurrentWorkAuthority,
+  signal?: AbortSignal
 ): Promise<JournalWorkAnswer<K> | null> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('journal work read aborted')
+  }
   if (journal.isClosed) {
     throw new AgentSessionJournalError(
       'journal_closed',
@@ -84,7 +98,10 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
     }
     answer = queue.work
   } else {
-    answer = await journal.reads.work({ authority, operation: requested })
+    answer = await journal.reads.work(
+      { authority, operation: requested },
+      signal ? { signal } : undefined
+    )
   }
   if (!journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer)) {
     return null

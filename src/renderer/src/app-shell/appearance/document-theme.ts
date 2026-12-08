@@ -11,9 +11,12 @@ import {
   type ColorProbe
 } from './plugin-theme-tokens'
 import { CHAT_SELECTION_MIX_TOKEN, chatSelectionMix } from './chat-selection-mix'
+import { chromeSeamBorderTokens } from './chrome-seam-borders'
+import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
+import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color-value-policy'
 
 export type DocumentThemePreference = GlobalSettings['theme']
 
@@ -113,6 +116,7 @@ export function applyDocumentTheme(
 
 type PluginThemeRoot = {
   style: Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>
+  toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
 export type CachedPluginAppTheme = {
@@ -151,6 +155,8 @@ function setPluginTokens(root: PluginThemeRoot, tokens: Record<string, string>):
     root.style.setProperty(token, value)
   }
   appliedPluginTokens.set(root, Object.keys(tokens))
+  // Why: main.css keeps pane-matched tab strips off plugin themes, whose tab contrast is checked over --tab-bar/--card.
+  root.toggleAttribute?.('data-plugin-app-theme', Object.keys(tokens).length > 0)
 }
 
 function documentBuiltIns(): Record<string, string> {
@@ -174,9 +180,32 @@ function withFloatingSurfaces(tokens: Record<string, string>): Record<string, st
     : tokens
 }
 
+const MAX_WARNED_TOKENS = 8
+let lastUnpaintableWarning = ''
+
+/** One dev warning per theme that sets colors Orca won't paint; names only, values are the
+ *  plugin's own text. */
+function warnUnpaintableTokens(themeId: string, tokens: Readonly<Record<string, string>>): void {
+  const names = Object.keys(tokens).filter((token) => !isPaintableThemeColorValue(tokens[token]))
+  const key = `${themeId}:${names.join(',')}`
+  if (key === lastUnpaintableWarning) {
+    return
+  }
+  // Why also for a clean theme: switching back to a flagged one must warn again.
+  lastUnpaintableWarning = key
+  if (names.length === 0) {
+    return
+  }
+  const shown = names.slice(0, MAX_WARNED_TOKENS).join(', ')
+  const more = names.length > MAX_WARNED_TOKENS ? ` +${names.length - MAX_WARNED_TOKENS}` : ''
+  console.warn(
+    `[plugin-theme] ${names.length} token(s) keep Orca's colors because their values change with the color scheme or are not plain colors: ${shown}${more}`
+  )
+}
+
 /** Paints tokens that stay readable over this mode's built-ins; returns what was painted. */
 function paintPluginTokens(
-  { tokens, base }: Pick<CachedPluginAppTheme, 'tokens' | 'base'>,
+  { id, tokens, base }: Pick<CachedPluginAppTheme, 'id' | 'tokens' | 'base'>,
   options: PluginThemePaintOptions
 ): Record<string, string> {
   const root = options.root ?? document.documentElement
@@ -185,13 +214,22 @@ function paintPluginTokens(
   const builtIns = (options.builtIns ?? documentBuiltIns)()
   const probe = options.probe ?? browserColorProbe
   const safe = safePluginThemeTokens(tokens, base, builtIns, probe)
+  if (import.meta.env.DEV) {
+    warnUnpaintableTokens(id, tokens)
+  }
   setPluginTokens(root, {
+    // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
+    '--app-canvas': 'var(--tab-bar, var(--card))',
+    // Why: the theme contrast check judges tab text over --card, so the pill keeps mixing into it, not the frame.
+    '--tab-active-base': 'var(--tab-bar, var(--card))',
     ...withFloatingSurfaces(safe),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
+    [CHAT_HINT_MIX_TOKEN]: `${chatHintMix(safe, base, builtIns, probe)}%`,
     ...tabContrastTokens(safe, base, builtIns, probe),
     ...noticeSurfaceTokens(safe, base, builtIns, probe),
-    ...themeAccentButtonTokens(safe, builtIns, probe)
+    ...themeAccentButtonTokens(safe, builtIns, probe),
+    ...chromeSeamBorderTokens(safe, base, builtIns, probe)
   })
   return safe
 }
@@ -216,6 +254,7 @@ export function applyPluginAppTheme(
 ): Record<string, string> {
   const storage = options.storage === undefined ? globalThis.localStorage : options.storage
   if (!theme) {
+    lastUnpaintableWarning = ''
     setPluginTokens(options.root ?? document.documentElement, {})
     writeCache(storage, null)
     return {}

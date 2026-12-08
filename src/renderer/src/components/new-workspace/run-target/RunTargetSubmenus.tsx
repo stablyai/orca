@@ -12,7 +12,10 @@ import {
   RUN_TARGET_ADD_SSH_HOST_ITEM,
   type EphemeralVmRecipeOption
 } from './run-target-options'
-import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
+import {
+  COMBOBOX_MENU_ROW,
+  COMBOBOX_POPOVER_SURFACE
+} from '../type-ahead/type-ahead-combobox-styles'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   useWslHostsAcceptNewWork,
@@ -217,14 +220,14 @@ export function AddHostSubmenuRow({
           onMouseMove={onArm}
           onClick={() => onOpenChange(true)}
           className={cn(
-            'flex h-9 shrink-0 cursor-default items-center gap-2 border-t border-border px-3 text-sm',
+            COMBOBOX_MENU_ROW,
             armed &&
               (armedInSubmenu
                 ? 'bg-accent/30 ring-1 ring-inset ring-border'
                 : 'bg-accent text-accent-foreground')
           )}
         >
-          <span className="flex w-4 shrink-0 items-center justify-center">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
             <Plus className="size-3.5 text-muted-foreground" />
           </span>
           <span className="truncate">{addHostLabel}</span>
@@ -275,11 +278,10 @@ export function AddHostSubmenuRow({
               label={t('auto.components.NewWorkspaceComposerCard.addSshHost', 'Add SSH host')}
               detail={t(
                 'auto.components.NewWorkspaceComposerCard.addSshHostHint',
-                'Use an existing machine over SSH'
+                'Connect over SSH'
               )}
               armed={submenuArm.armedItemKey === RUN_TARGET_ADD_SSH_HOST_ITEM}
               current={false}
-              stacked
               optionId={submenuArm.optionIdFor(RUN_TARGET_ADD_SSH_HOST_ITEM)}
               onArm={() => armOther(RUN_TARGET_ADD_SSH_HOST_ITEM)}
               onCommit={onAddSshHost}
@@ -293,12 +295,11 @@ export function AddHostSubmenuRow({
                 'Add remote Orca server'
               )}
               detail={t(
-                'auto.components.NewWorkspaceComposerCard.connectOrcaOnAnotherComputer',
-                'Connect to Orca on another computer'
+                'auto.components.NewWorkspaceComposerCard.addRemoteOrcaServerHint',
+                'Orca on another computer'
               )}
               armed={submenuArm.armedItemKey === RUN_TARGET_ADD_REMOTE_SERVER_ITEM}
               current={false}
-              stacked
               optionId={submenuArm.optionIdFor(RUN_TARGET_ADD_REMOTE_SERVER_ITEM)}
               onArm={() => armOther(RUN_TARGET_ADD_REMOTE_SERVER_ITEM)}
               onCommit={onAddRemoteServer}

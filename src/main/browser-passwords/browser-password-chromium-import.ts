@@ -168,6 +168,7 @@ function needsKey(logins: readonly RawLogin[]): boolean {
 export async function readChromiumBrowserPasswords(input: {
   browserFamily: ChromiumBrowserDef['family']
   profileDirectory: string
+  getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
   const root = def ? browserRootPath(def) : null
@@ -207,7 +208,9 @@ export async function readChromiumBrowserPasswords(input: {
 
   const keyNeeded = needsKey(logins)
   const key = keyNeeded
-    ? await getEncryptionKey(def.keychainService, def.keychainAccount, { family: def.family })
+    ? await (input.getKey
+        ? input.getKey()
+        : getEncryptionKey(def.keychainService, def.keychainAccount, { family: def.family }))
     : null
   if (keyNeeded && !key) {
     return {

@@ -9,6 +9,12 @@ import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { assertWslHostRunAllowed } from './wsl-host-gate'
 import { admitConnectToPendingHost } from './wsl-host-removal'
+import { connectAsPairedWslAccount, findPairedWslAccount } from './wsl-host-account-migration'
+import {
+  WslHostAccountChangedError,
+  WslHostPairedAccountMissingError
+} from '../orcad/wsl-orcad-account-facts'
+import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 export type WslHostUserConnectPort = {
   deps: WslHostServiceDependencies
@@ -31,11 +37,27 @@ export async function connectWslHostForUser(
   await admitConnectToPendingHost(port.deps.userDataPath(), record, withdrawPendingRemoval)
   port.connector.forgetPairingFailures?.(environmentId)
   port.parked.delete(environmentId)
-  const { intent, pastUncountedTerminals } = options
+  const { intent, pastLiveTerminals } = options
   if (intent !== 'restart-as-wsl-host') {
-    await port.connector.connect(distro, {
-      ...(intent ? { intent } : {}),
-      ...(pastUncountedTerminals ? { pastUncountedTerminals } : {})
+    const connect = (signal?: AbortSignal) =>
+      port.connector.connect(distro, {
+        ...(intent ? { intent } : {}),
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
+        ...(signal ? { signal } : {})
+      })
+    await connect().catch(async (error: unknown) => {
+      // #49180: an unpinned host's paired server may run under another Linux user of the distro.
+      const mismatch =
+        error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
+      if (!mismatch || record.linuxUser) {
+        throw error
+      }
+      const found = await findPairedWslAccount(port.deps.userDataPath(), record)
+      if (!found) {
+        throw new WslHostPairedAccountMissingError(distro)
+      }
+      port.connector.forgetPairingFailures?.(environmentId)
+      await connectAsPairedWslAccount(port.deps.userDataPath(), record, found, connect)
     })
     return
   }

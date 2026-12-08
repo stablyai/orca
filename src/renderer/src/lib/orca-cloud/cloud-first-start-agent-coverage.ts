@@ -2,6 +2,7 @@
 // Enum-only, once per install; the composer's Agent row notes what it showed, the start reports it.
 import { track } from '@/diagnostics/telemetry/telemetry'
 import type { OrcaCloudAgentSetupRowModel } from './orca-cloud-agent-setup-row'
+import { ORCA_CLOUD_RECIPE_ID } from '../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 
 const REPORTED_KEY = 'orca.cloud.firstStartAgentCoverageReported'
 
@@ -50,4 +51,14 @@ export function reportCloudStartAgentCoverage(agent: string | null): void {
 /** Test seam. */
 export function resetCloudStartAgentCoverage(): void {
   latest = null
+}
+
+/** As reportCloudStartAgentCoverage, for a create whose VM recipe is Orca Cloud's. */
+export function reportCloudStartAgentCoverageForRecipe(
+  recipeId: string | null,
+  agent: string | null
+): void {
+  if (recipeId === ORCA_CLOUD_RECIPE_ID) {
+    reportCloudStartAgentCoverage(agent)
+  }
 }

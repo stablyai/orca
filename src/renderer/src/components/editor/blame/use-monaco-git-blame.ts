@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
+import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
@@ -17,8 +18,9 @@ import { openFileById, resolveGitBlameTarget, type GitBlameTarget } from './git-
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
 
-// monaco.editor.CursorChangeReason.Explicit: arrow keys, clicks, go-to; typing is NotSet.
-const CURSOR_CHANGE_EXPLICIT = 3
+// The gap is part of the injected text, not a CSS margin, so the caret at the start of it stays
+// flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
+const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
 
 function commitIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
@@ -155,8 +157,10 @@ export function useMonacoGitBlame(params: {
             options: {
               showIfCollapsed: true,
               after: {
-                content: formatLineBlameSummary(line),
-                inlineClassName: 'orca-git-blame-inline'
+                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
+                inlineClassName: 'orca-git-blame-inline',
+                // End and clicks past the line end would otherwise put the caret after the blame.
+                cursorStops: monaco.editor.InjectedTextCursorStops.Left
               },
               ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
             }
@@ -246,7 +250,10 @@ export function useMonacoGitBlame(params: {
         update()
       }),
       ed.onDidChangeCursorPosition((event) => {
-        if (event.reason === CURSOR_CHANGE_EXPLICIT || event.source === 'mouse') {
+        if (
+          event.reason === monaco.editor.CursorChangeReason.Explicit ||
+          event.source === 'mouse'
+        ) {
           typing = false
         }
         update()

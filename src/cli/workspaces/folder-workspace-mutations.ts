@@ -11,7 +11,8 @@ import {
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  type ArchiveHookOverride
+  type ArchiveHookOverride,
+  type ArchiveHookSkipped
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   folderIdOfSelector,
@@ -25,6 +26,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
 
 type Flags = Map<string, string | boolean>
 
@@ -101,7 +103,14 @@ async function setFolderWorkspace(
       `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
     ])
   ])
-  const displayName = getOptionalStringFlag(flags, 'display-name')
+  const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
+  // A folder workspace has no automatic name, so a blank name would be a silent no-op.
+  if (displayName !== undefined && displayName.trim() === '') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--display-name cannot be blank for a folder workspace: it has no automatic name to return to. Pass the name to show.'
+    )
+  }
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
   const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
@@ -169,9 +178,11 @@ async function removeFolderWorkspace(
       )
     }
   }
+  await refuseRemovalFromOwnTerminal(client, { id: folderWorkspaceKey(folderId) })
   const removal = await client.call<{
     deleted: boolean
     archiveHookOverride?: ArchiveHookOverride
+    archiveHookSkipped?: ArchiveHookSkipped
   }>(
     'folderWorkspace.delete',
     {
@@ -190,6 +201,9 @@ async function removeFolderWorkspace(
       removed: true,
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
+        : {}),
+      ...(removal.result.archiveHookSkipped
+        ? { archiveHookSkipped: removal.result.archiveHookSkipped }
         : {})
     }
   }

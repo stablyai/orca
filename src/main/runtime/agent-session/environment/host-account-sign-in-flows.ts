@@ -2,18 +2,21 @@ import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/e
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
+  HOST_ACCOUNT_SIGN_IN_OWNER_SILENCE_MS,
   isHostAccountSignInPage,
   type HostAccountSignInChannel,
   type HostAccountSignInPrompt,
   type HostAccountSignInProvider,
   type HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
-import {
-  CallerOwnedSignInFlows,
-  type CallerOwnedSignInStatus
-} from '../../caller-owned-sign-in-flows'
+import { CallerOwnedSignInFlows } from '../../caller-owned-sign-in-flows'
+import type { CallerOwnedSignInStatus } from '../../caller-owned-sign-in-contract'
 
 const MAX_ERROR_CHARS = 600
+// Claude and Codex print their link within seconds; silence past this means the link went unrecognized or the login hung.
+const PROMPT_DEADLINE_MS = 60_000
+// Why above a minute: a client following its flow asks at least every 35 s.
+const OWNER_TAKE_OVER_MS = 60_000
 const LOGIN_CANCELLED_MESSAGES = new Set([
   'Claude sign-in was cancelled.',
   CODEX_LOGIN_CANCELLED_MESSAGE
@@ -26,6 +29,11 @@ export type HostAccountSignInRunner = (
   channel: HostAccountSignInChannel,
   accountId: string | undefined
 ) => Promise<HostAccountSignInResult>
+
+/** Whether a client elsewhere can sign accounts in on a host running `platform`. */
+export function hostAccountSignInRunsOn(platform: NodeJS.Platform): boolean {
+  return platform !== 'win32'
+}
 
 /** One start's ask: re-authenticate a saved account, and/or (Orca Cloud) run the login's browser
  *  flow whose localhost callback the client forwards here. A bare string is an account id. */
@@ -73,7 +81,7 @@ export class HostAccountSignInFlows extends CallerOwnedSignInFlows<
       },
       {
         refuseStart: (input) =>
-          platform !== 'win32'
+          hostAccountSignInRunsOn(platform)
             ? null
             : input?.accountId
               ? 'Signing in again from another device is not available on Windows hosts yet. Sign in again on that host.'
@@ -86,6 +94,9 @@ export class HostAccountSignInFlows extends CallerOwnedSignInFlows<
         acceptsPrompt: (provider, prompt) => isHostAccountSignInPage(provider, prompt.url),
         acceptsCode: (prompt) => prompt?.needsCode === true,
         describeFailure,
+        promptDeadlineMs: PROMPT_DEADLINE_MS,
+        ownerSilenceMs: HOST_ACCOUNT_SIGN_IN_OWNER_SILENCE_MS,
+        ownerTakesOverAfterMs: OWNER_TAKE_OVER_MS,
         busyMessage:
           'Another account sign-in is already running on this host. Finish or cancel it first.'
       }

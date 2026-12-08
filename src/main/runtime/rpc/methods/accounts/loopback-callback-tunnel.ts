@@ -1,5 +1,5 @@
 import { LoopbackCallbackTunnelParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { defineStreamingMethod } from '../../core'
+import { defineStreamingMethod, notShared } from '../../core'
 import { requireCallbackTunnelClient, serveCallbackTunnel } from './auth-callback-tunnel'
 import { loopbackListenerPids } from './loopback-callback-listener'
 
@@ -66,7 +66,7 @@ export async function grantLoopbackCallbackPort(
  * live non-orcad listener owned by this host user, and the tunnel closes once the callback is served. */
 export const loopbackCallbackTunnelMethod = defineStreamingMethod({
   name: 'network.loopbackCallbackTunnel',
-  permission: 'accounts-admin',
+  ...notShared('accounts-admin'),
   params: LoopbackCallbackTunnelParams,
   handler: async (params, ctx, emit) => {
     requireCallbackTunnelClient(ctx)

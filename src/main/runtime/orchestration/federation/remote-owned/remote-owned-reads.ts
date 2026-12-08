@@ -5,6 +5,7 @@ import {
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../../db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 import {
@@ -12,7 +13,7 @@ import {
   CLOUD_DELEGATION_SERVER_NAME
 } from '../../../../cloud-bots/delegation/cloud-delegation-ids'
 
-type ReadsRuntime = Pick<
+export type ReadsRuntime = Pick<
   OrcaRuntimeService,
   'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
 >
@@ -65,6 +66,7 @@ export async function remoteServerName(
  * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
+  const progress = remoteDispatchProgress(record)
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
   const server = await remoteWorkerServer(
     record,
@@ -87,6 +89,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       task_id: record.task_id,
       status: record.status,
       lastFailure: record.last_failure,
+      progressNote: progress?.note ?? null,
+      progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
       followUpOf: null
     },
     worker: {

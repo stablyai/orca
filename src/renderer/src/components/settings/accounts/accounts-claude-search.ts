@@ -29,7 +29,7 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'accounts.claude.switchSessions.settingDescription',
-      'Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.'
+      'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.e14049e1a8', 'claude'),

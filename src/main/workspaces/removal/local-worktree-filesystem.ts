@@ -274,7 +274,7 @@ export async function removeLocalWorktreePath(
   if (!distro) {
     await (markerLast
       ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
-      : removeHostTree(targetPath, { signal }))
+      : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
     return
   }
 

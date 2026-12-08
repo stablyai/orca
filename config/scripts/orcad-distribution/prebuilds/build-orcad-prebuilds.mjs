@@ -4,7 +4,15 @@ import { buildJournalFileLock } from '../../native-build/build-journal-file-lock
 // Require repo patch: GLIBC symbol pins plus no-as-needed retain libutil/libpthread and prevent #9902.
 // Use pinned, hash-verified Node headers at N-API 8; glibc slots target 2.28, optional compat 2.17, musl stays separate.
 // CI merges per-slot outputs; --slot overrides detection. Options: --require-slots [a,b], --smoke, --print-slot, --print-runtime.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -312,7 +320,10 @@ async function build() {
       files
     }
   })
-  writeFileSync(join(PREBUILDS_DIR, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+  // Rename into place: parallel template target builds read this manifest while the host slot is written.
+  const manifestPath = join(PREBUILDS_DIR, 'manifest.json')
+  writeFileSync(`${manifestPath}.${process.pid}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`)
+  renameSync(`${manifestPath}.${process.pid}.tmp`, manifestPath)
   console.log(
     `[orcad-prebuilds] manifest: node-pty ${manifest.version}, N-API ${manifest.napi}, ` +
       `slots ${Object.keys(manifest.slots).join(', ')}`

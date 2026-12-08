@@ -67,6 +67,8 @@ export function DocPreviewToolbar({
       addressSlot={
         <DocPreviewAddressEdit identity={identity} previewId={previewId} worktreeId={worktreeId} />
       }
+      reloadLabel={reloadLabel}
+      includeReloadInOverflow={false}
       reloadControl={
         <BrowserReloadControl
           menuOpen={reloadMenuOpen}

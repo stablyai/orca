@@ -3,7 +3,7 @@ import type * as ShikiTextmate from 'shiki/textmate'
 import { loadOniguruma, type Oniguruma } from './oniguruma'
 
 // Why: one regex scan over a line cannot be interrupted, and its cost grows with the square of the line's length.
-const MAX_TOKENIZED_LINE_LENGTH = 1000
+export const MAX_TOKENIZED_LINE_LENGTH = 1000
 // Why: TextMate checks this between regex scans, so a pathological line ends instead of freezing the window.
 const LINE_TIME_LIMIT_MS = 50
 const LINE_ATTEMPTS = 3
@@ -49,7 +49,7 @@ export async function createTextMateCore(themes: ThemeInput[]): Promise<TextMate
 
 /**
  * Runs `tokenize` on `line` under the per-line limits. Null when the line is
- * too long or keeps running out of time; its end state is then unknown.
+ * too long or keeps running out of time.
  */
 export function tokenizeLineWithinLimits<Result extends { stoppedEarly: boolean }>(
   line: string,

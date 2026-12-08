@@ -1,11 +1,17 @@
 import { defineMethod } from '../../core'
+import { ownerOnly } from '../bots-caller-gates'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
+import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
 import {
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
   ProjectHostSetupUpdate,
+  ProjectSecretBindingDelete,
+  ProjectSecretBindingSet,
+  ProjectSecretBindingsList,
+  ProjectSecretsReadinessCheck,
   ProjectUpdate
 } from '../../../../../shared/rpc-contract/projects/project-runtime-params'
 
@@ -13,6 +19,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => {
       runtime.enrichMissingRepoGitRemoteIdentities?.()
@@ -22,14 +29,19 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.update',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectUpdate,
-    handler: (params, { runtime }) => ({
-      project: runtime.updateProject(params.projectId, params.updates)
-    })
+    handler: (params, context) => {
+      ownerOnly(context, 'Only the host owner can update project configuration.')
+      return {
+        project: context.runtime.updateProject(params.projectId, params.updates)
+      }
+    }
   }),
   defineMethod({
     name: 'projectHostSetup.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => {
       runtime.enrichMissingRepoGitRemoteIdentities?.()
@@ -39,6 +51,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'projectHostSetup.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectHostSetupCreate,
     handler: (params, { runtime }) => ({
       result: runtime.createProjectHostSetup(params)
@@ -47,6 +60,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'projectHostSetup.setupExistingFolder',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectHostSetupExistingFolder,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -58,6 +72,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'projectHostSetup.clone',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectHostSetupClone,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -69,6 +84,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'projectHostSetup.update',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectHostSetupUpdate,
     handler: async (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -80,6 +96,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'projectHostSetup.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectHostSetupDelete,
     handler: (params, context) => ({
       result: projectRepoResultVisibilityForClient(
@@ -87,5 +104,64 @@ export const PROJECT_RUNTIME_METHODS = [
         context
       )
     })
+  }),
+  defineMethod({
+    name: 'project.listSecretBindings',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectSecretBindingsList,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can inspect project secret bindings.')
+      return {
+        bindings: await getHostProjectSecretBindingStore().listSummaries(params.projectId)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'project.setSecretBinding',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectSecretBindingSet,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can modify project secret bindings.')
+      const project = context.runtime.listProjects().find((entry) => entry.id === params.projectId)
+      return {
+        binding: await getHostProjectSecretBindingStore().setBinding(
+          params,
+          project?.config?.secretConnectors ?? {}
+        )
+      }
+    }
+  }),
+  defineMethod({
+    name: 'project.deleteSecretBinding',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectSecretBindingDelete,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can delete project secret bindings.')
+      return {
+        deleted: await getHostProjectSecretBindingStore().deleteBinding(
+          params.projectId,
+          params.name
+        )
+      }
+    }
+  }),
+  defineMethod({
+    name: 'project.checkSecretsReadiness',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProjectSecretsReadinessCheck,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can check project secret readiness.')
+      const project = context.runtime.listProjects().find((entry) => entry.id === params.projectId)
+      return getHostProjectSecretBindingStore().checkReadiness({
+        projectId: params.projectId,
+        declarations: params.declarations,
+        connectors: project?.config?.secretConnectors,
+        fresh: params.fresh
+      })
+    }
   })
 ]

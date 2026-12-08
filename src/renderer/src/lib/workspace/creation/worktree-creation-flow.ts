@@ -18,10 +18,7 @@ import {
   getInitialWorktreeCreationPhase,
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 
 /** A cancel's cleanup toast waits for an Orca Cloud create run. */
 function trackOrcaCloudCreate(
@@ -52,8 +49,7 @@ function startWorktreeCreation(creationId: string, request: WorktreeCreationRequ
     if (!store.pendingWorktreeCreations[creationId]) {
       return
     }
-    const message = getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error))
-    showWorktreeCreationError(store, creationId, originView, message)
+    showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
   })
 }
 
@@ -155,6 +151,7 @@ export function continueBackgroundWorktreeCreation(
     startedAt: Date.now(),
     error: undefined,
     errorCode: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     provisioningLogStamps: undefined,
     checkoutProgress: undefined,
@@ -189,7 +186,8 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'creating',
       error: undefined,
-      errorCode: undefined
+      errorCode: undefined,
+      errorHelp: undefined
     })
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
@@ -203,6 +201,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     phase: getInitialWorktreeCreationPhase(entry.request),
     error: undefined,
     errorCode: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     provisioningLogStamps: undefined,
     environmentCheck: undefined,
@@ -224,7 +223,8 @@ async function retryCreatedWorktreeChat(
   worktreeId: string,
   request: WorktreeCreationRequest
 ): Promise<void> {
-  const { launchStructuredWorktreeSession } = await import('./worktree-creation-structured-session')
+  const { launchStructuredWorktreeSession } =
+    await import('./worktree-creation-structured-session-cloud')
   const result = await launchStructuredWorktreeSession({
     creationId,
     worktreeId,

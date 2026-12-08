@@ -37,6 +37,7 @@ export function hasWorkspaceCleanupRiskEscalated(
   return (
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
+    (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
     WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
       (blocker) =>
         candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)

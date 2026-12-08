@@ -1,0 +1,171 @@
+import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
+import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import {
+  BACKEND_UTILITY_PROCESS_NAME,
+  type BackendSupervisorRole
+} from '../../shared/backend/backend-service-contract'
+import { backendMessagePort } from '../backend/backend-message-port'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../worker-threads/worker-thread-entry-path'
+import {
+  createBackendDesktopCapabilities,
+  forceKillBackendPid,
+  isBackendProcessAlive,
+  isBackendReadyMessage,
+  isBackendStartupProgressMessage,
+  terminateBackendChild,
+  type BackendChildMessage
+} from './backend-desktop-capabilities'
+import { sendBackendBootstrap } from './backend-bootstrap'
+import {
+  backendRoleMessages,
+  createChildExitWatcher,
+  createResettableTimer,
+  type BackendSupervisorOptions
+} from './backend-supervisor-state'
+import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+
+export function spawnBackendChild(args: {
+  role: BackendSupervisorRole
+  store: UsageWorktreeSource
+  options?: BackendSupervisorOptions
+  stallTimeoutMs: number
+  startupTimeoutMs: number
+  killExitGraceMs: number
+  isCurrent: (child: UtilityProcess) => boolean
+  isDesiredRunning: () => boolean
+  isIdleRetired: (child: UtilityProcess) => boolean
+  onDisposer: (child: UtilityProcess, ready: Promise<void>, dispose: () => boolean) => void
+  onReady: (child: UtilityProcess, incarnation: string) => void
+  onExited: (child: UtilityProcess) => void
+}) {
+  const msg = backendRoleMessages(args.role)
+  const { port1, port2 } = new MessageChannelMain()
+  const entry = resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    'backend-entry.js'
+  )
+  const child = utilityProcess.fork(entry, [], {
+    serviceName: BACKEND_UTILITY_PROCESS_NAME,
+    stdio: ['ignore', 'ignore', 'pipe']
+  })
+  let isReady = false,
+    settled = false,
+    disposed = false,
+    exitHandled = false
+  let incarnation: string | undefined
+  let childPid = child.pid
+  let closeOwnerWatch: (() => void) | undefined
+  let settleExit!: () => void
+  let failed!: (error: Error) => void
+  const exited = new Promise<void>((resolve) => {
+    settleExit = resolve
+  })
+  const exitWatcher = createChildExitWatcher({
+    getPid: () => childPid,
+    isCurrent: () => args.isCurrent(child),
+    isAlive: args.options?.isProcessAlive ?? isBackendProcessAlive,
+    forceKill: args.options?.forceKillPid ?? forceKillBackendPid,
+    killChild: () => terminateBackendChild(child, control),
+    killExitGraceMs: args.killExitGraceMs,
+    killConfirmMs: args.options?.killConfirmMs ?? 250,
+    onConfirmedDead: () => finalizeExit(null)
+  })
+  const killAndWatch = (): void => {
+    if (args.isCurrent(child)) {
+      terminateBackendChild(child, control)
+      exitWatcher.armFallback()
+    }
+  }
+  const clearAll = (): void => (startupTimer.clear(), exitWatcher.clear(), closeOwnerWatch?.())
+  const startupTimer = createResettableTimer(
+    args.startupTimeoutMs,
+    () => (failed(new Error(msg.unavailableTimeout)), killAndWatch())
+  )
+  const control = new BackendPortRpc(
+    backendMessagePort(port1),
+    'desktop',
+    createBackendDesktopCapabilities(args.store),
+    undefined,
+    undefined,
+    {
+      limits: args.options?.rpcLimits,
+      stallTimeoutMs: args.stallTimeoutMs,
+      probeTimeoutMs: args.options?.probeTimeoutMs,
+      onStall: () => {
+        if (args.isDesiredRunning() && (args.role !== 'runtime' || isReady)) {
+          killAndWatch()
+        }
+      }
+    }
+  )
+  child.once('spawn', () => {
+    childPid = child.pid
+    if (!args.isCurrent(child) || !args.isDesiredRunning()) {
+      child.kill()
+    }
+  })
+  const finalizeExit = (code: number | null): void => {
+    if (exitHandled) {
+      return
+    }
+    exitHandled = true
+    clearAll()
+    recordDurableCrashBreadcrumb('backend_process_exited', {
+      pid: childPid ?? null,
+      incarnation: incarnation ?? null,
+      exitCode: code,
+      expected: disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+    })
+    failed(new Error(msg.disconnected))
+    args.onExited(child)
+    settleExit()
+  }
+  const requiredCaps = args.role === 'runtime' ? ['usage', 'runtime'] : ['usage']
+  const ready = new Promise<void>((resolve, reject) => {
+    failed = (error) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      startupTimer.clear()
+      args.onDisposer(child, ready, () =>
+        exitWatcher.ensureDeadForRetry()
+          ? ((disposed = true), clearAll(), terminateBackendChild(child, control), true)
+          : false
+      )
+      reject(error)
+    }
+    child.on('message', (message: BackendChildMessage) => {
+      if (!args.isCurrent(child) || settled || !args.isDesiredRunning()) {
+        return
+      }
+      if (args.role === 'runtime' && isBackendStartupProgressMessage(message)) {
+        incarnation = message.incarnation
+        startupTimer.arm()
+      } else if (isBackendReadyMessage(message, requiredCaps)) {
+        isReady = true
+        incarnation = message.incarnation
+        settled = true
+        startupTimer.clear()
+        control.notePeerActivity()
+        args.onReady(child, incarnation)
+        resolve()
+      } else if (message.type === 'failed') {
+        failed(new Error(msg.startFailed))
+        killAndWatch()
+      }
+    })
+  })
+  startupTimer.arm()
+  child.stderr?.on('data', (chunk: Buffer) =>
+    console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
+  )
+  child.on('error', () => (failed(new Error(msg.startFailed)), killAndWatch()))
+  child.once('exit', (code) => finalizeExit(code))
+  closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
+  return { child, control, ready, exited }
+}

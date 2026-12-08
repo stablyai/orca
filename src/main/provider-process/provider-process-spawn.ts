@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import type { PipedProcessSpec, ProcessSpec } from '@orca/process-host/process-spec'
 import type { ProviderChild } from './provider-child'
 import { supervisedPosixLaunch, type ProviderSpawnSpec } from './provider-process-supervisor'
@@ -93,14 +94,15 @@ function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpe
   const legacy = supervisedPosixLaunch(
     { command: spec.command, args: spec.args.slice(7), cwd: spec.cwd },
     spec.env,
-    spec
+    { ...spec, ownerDeathFd: 4 }
   )
   return {
     program: legacy.command,
     args: legacy.args,
     env: legacy.env,
-    cwd: spec.cwd,
+    // Keep the supervisor itself out of untrusted repo cwds (it forwards spec.cwd to the provider).
+    cwd: dirname(process.execPath),
     detached: true,
-    stdio: ['pipe', 'pipe', 'pipe', 'ipc']
+    stdio: ['pipe', 'pipe', 'pipe', 'ipc', 'pipe']
   }
 }

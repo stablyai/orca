@@ -222,7 +222,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
-      : this.historyReader?.probeRestorableHistory(sessionId)
+      : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
     if (historyProbe && historyProbe.status !== 'none') {
       if ((await this.getAppliedSize(sessionId)) !== null) {
         restoreSkippedForLiveSession = true

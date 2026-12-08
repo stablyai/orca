@@ -181,6 +181,8 @@ export async function buildWorktreeStartupForAgent(
     ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
     /** Caller delivers any uncarried prompt; report typed-line carry. Absent preserves CLI behavior. */
     onPromptCarry?: (carried: boolean) => void
+    /** Plan the full line at any size; onPromptCarry still reports a prompt the plan moved after startup. */
+    forceLine?: true
   }
 ): Promise<{
   agent: TuiAgent
@@ -213,7 +215,7 @@ export async function buildWorktreeStartupForAgent(
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
-  if (environment.onPromptCarry) {
+  if (environment.onPromptCarry && !environment.forceLine) {
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {
       shellName: nameLocalTypedLineShell({
         isRemote: repoIsRemote(repo),
@@ -232,6 +234,9 @@ export async function buildWorktreeStartupForAgent(
     }
   } else {
     startupPlan = buildAgentStartupPlan({ ...planInputs, prompt, allowEmptyPromptLaunch: true })
+    if (startupPlan && prompt.trim()) {
+      environment.onPromptCarry?.(startupPlan.followupPrompt === null)
+    }
   }
   if (!startupPlan) {
     throw new Error(`Could not build launch command for ${agent}.`)
@@ -248,7 +253,8 @@ export async function buildWorktreeStartupForAgent(
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,
-    ...(startupPlan.followupPrompt
+    // A carry-reporting caller delivers the uncarried prompt itself and observes the result.
+    ...(startupPlan.followupPrompt && !environment.onPromptCarry
       ? {
           followup: { agent, prompt: startupPlan.followupPrompt }
         }
@@ -269,6 +275,7 @@ export async function resolveWorktreeCreateAgentStartup(
       suppressStartupUpdatePrompt?: boolean
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
+      forceLine?: true
     }
   ) =>
     | Promise<{
@@ -293,7 +300,8 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
-    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {})
+    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
+    ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
   })
   return args.startupAccountEnv
     ? {

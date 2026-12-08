@@ -52,10 +52,8 @@ export function parseClaudeResumeArgs(
 
 /** Forks avoid a second writer unless --session-id explicitly chooses the output conversation. */
 function isClaudeForkInvocation(args: readonly string[]): boolean {
-  const terminatorIndex = args.indexOf('--')
-  const options = terminatorIndex === -1 ? args : args.slice(0, terminatorIndex)
   return (
-    options.includes('--fork-session') &&
-    !options.some((token) => token === '--session-id' || token.startsWith('--session-id='))
+    args.includes('--fork-session') &&
+    !args.some((token) => token === '--session-id' || token.startsWith('--session-id='))
   )
 }

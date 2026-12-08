@@ -11,6 +11,7 @@ export type OrcaAccountStorage =
 /** The host's one Orca account as it reports it to a client. */
 export type OrcaAccountServerStatus = {
   state: 'signed-in' | 'signed-out' | 'reconnect-required' | 'unconfigured'
+  userId?: string
   email?: string
   displayName?: string
   orgId?: string

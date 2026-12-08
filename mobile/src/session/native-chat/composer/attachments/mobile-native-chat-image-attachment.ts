@@ -1,3 +1,5 @@
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
 import type { MobileClipboardImageRpcSender } from '../../../../files/attachments/mobile-clipboard-image-operations'
 // Keep picker dependencies type-only so this upload module stays free of Expo/React Native at runtime.
@@ -27,6 +29,13 @@ export function appendPendingNativeChatImages(
   ]
 }
 
+export type ImageSlotHold = {
+  /** Re-checks capacity after saving a tile (e.g. if the draft moved) before publishing it. */
+  readonly confirmTile: () => boolean
+  /** Releases any held slots from this batch that were not confirmed. */
+  readonly releaseUnconfirmed: () => void
+}
+
 export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
@@ -38,10 +47,24 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
     | AsyncIterable<PickedMobileImage>
     | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
   readonly onUploadStart?: () => void
-  // Injected so this module stays free of the page's canvas.
+  /** Injected so this module stays free of Expo/React Native at runtime. */
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
-  /** Retains each completed upload if a later image in the same selection fails. */
-  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => void
+  /** Splits a tall screenshot into the tiles an agent can still read; falls back to `fitImage`. */
+  readonly fitImages?: (
+    image: PickedMobileImage,
+    maxImages: number,
+    canContinue?: () => boolean
+  ) => Promise<PickedMobileImage[]>
+  /**
+   * Read the current draft again after uploading in case another picker finished first.
+   * `buffered` counts this selection's tiles that a caller publishes only after the run.
+   */
+  readonly remainingImageSlots?: (buffered: number) => number
+  /** Atomically reserves slots for a fitted photo's tiles across overlapping picks. */
+  readonly reserveImageSlots?: (count: number) => ImageSlotHold | null
+  /** Retains each completed upload, tile by tile, if a later image in the same selection fails.
+   *  Return false when the caller has not published the tile to the draft yet. */
+  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => boolean | void
 }
 
 // Upload without pasting: chat holds composer chips until submit so visible attachments cannot diverge from agent input.
@@ -54,12 +77,29 @@ export async function uploadMobileNativeChatImages<S>(
     pickImages,
     onUploadStart,
     fitImage,
+    fitImages,
+    remainingImageSlots,
+    reserveImageSlots,
     onImageUploaded
   }: UploadNativeChatImagesDeps<S>
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
-  const picked = await pickImages(source)
   const uploaded: Omit<PendingNativeChatImage, 'id'>[] = []
+  // Tiles a caller holds back from the draft until the whole selection lands are still ours to spend.
+  let buffered = 0
+  const slots = (): number =>
+    Math.min(
+      AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - uploaded.length,
+      remainingImageSlots?.(buffered) ?? Infinity
+    )
   let connectionId: string | null = null
+  let uploadStarted = false
+  if (canContinue?.() === false) {
+    return uploaded
+  }
+  if (slots() < 1) {
+    throw new MobileImageCountError()
+  }
+  const picked = await pickImages(source)
   if (canContinue?.() === false) {
     return uploaded
   }
@@ -67,24 +107,69 @@ export async function uploadMobileNativeChatImages<S>(
     if (canContinue?.() === false) {
       break
     }
-    if (uploaded.length === 0) {
+    if (!uploadStarted) {
+      uploadStarted = true
       onUploadStart?.()
       connectionId = await getConnectionId()
     }
     if (canContinue?.() === false) {
       break
     }
-    const image = fitImage ? await fitImage(pickedImage) : pickedImage
-    const path = await saveMobileClipboardImageAsTempFile(client, image.base64, { connectionId })
-    const previewUri = image.uri ?? `data:image/png;base64,${image.base64}`
-    const result = {
-      path,
-      previewUri
+    if (slots() < 1) {
+      throw new MobileImageCountError()
     }
-    uploaded.push(result)
-    onImageUploaded?.(result)
+    const fitted =
+      fitImages !== undefined
+        ? await fitImages(pickedImage, slots(), canContinue)
+        : [fitImage ? await fitImage(pickedImage) : pickedImage]
+    if (canContinue?.() === false || fitted.length === 0) {
+      break
+    }
+    if (fitted.length > slots()) {
+      throw new MobileImageCountError()
+    }
+    const hold = reserveImageSlots ? reserveImageSlots(fitted.length) : null
+    if (reserveImageSlots && hold === null) {
+      throw new MobileImageCountError()
+    }
+    try {
+      for (const image of fitted) {
+        if (canContinue?.() === false) {
+          return uploaded
+        }
+        if (!hold && slots() < 1) {
+          throw new MobileImageCountError()
+        }
+        const path = await saveMobileClipboardImageAsTempFile(client, image.base64, {
+          connectionId
+        })
+        if (canContinue?.() === false) {
+          return uploaded
+        }
+        const previewUri = image.uri ?? `data:${image.mime ?? 'image/png'};base64,${image.base64}`
+        // Another picker or destination redirect can fill the last slot while saving; recheck before publishing.
+        if (hold ? !hold.confirmTile() : slots() < 1) {
+          throw new MobileImageCountError()
+        }
+        const result = {
+          path,
+          previewUri
+        }
+        uploaded.push(result)
+        // Per tile, not per pick: a tall screenshot's tiles must reach the draft one by one so a
+        // later failure still keeps the tiles already uploaded. A caller that publishes later counts it.
+        if (onImageUploaded?.(result) === false) {
+          buffered += 1
+        }
+      }
+    } finally {
+      hold?.releaseUnconfirmed()
+    }
     if (canContinue?.() === false) {
       break
+    }
+    if (pickedImage.hasMore && slots() < 1) {
+      throw new MobileImageCountError()
     }
   }
   return uploaded

@@ -7,7 +7,10 @@ import {
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 import { resolve } from 'node:path'
-import { listRepoWorktreeGraph } from '../../../workspaces/catalog/repo-worktrees'
+import {
+  isLocalPathInCurrentWorktreeCatalog,
+  listRepoWorktreeGraph
+} from '../../../workspaces/catalog/repo-worktrees'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
@@ -76,6 +79,13 @@ async function localRepoOwnsWorktree(
     return true
   }
   if (hasRegisteredWorktreeMetaForRepo(store, repo.id, candidatePaths)) {
+    return true
+  }
+  if (
+    isLocalPathInCurrentWorktreeCatalog(store, repo, (path) =>
+      candidatePaths.has(comparableLocalPath(path))
+    )
+  ) {
     return true
   }
   try {

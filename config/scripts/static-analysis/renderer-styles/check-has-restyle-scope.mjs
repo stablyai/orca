@@ -1,5 +1,13 @@
-// Rejects `:has()` rules that make Blink restyle the anchor's whole subtree on any mutation
-// (#34312). Checks Tailwind's compiled output plus plain and listed package stylesheets.
+// Rejects CSS selectors that trigger Blink broad/whole-subtree style invalidations:
+// 1. `:has()` rules that make Blink restyle the anchor's whole subtree on any mutation (#34312).
+// 2. `:has()` anchored on document-root or app-shell containers (`:root`, `html`, `body`, `#root`,
+//    `.app-layout`, `.app-shell-frame`, `[data-shell-card]`, `[data-workspace-shell-content]`,
+//    `[data-app-page-column]`, `[data-app-left-column]`): DOM edits inside panes/composers walk
+//    up into these containers and pay shell-wide `:has()` invalidation (#59904).
+// 3. Universal sibling combinators (`* + *`, `* ~ *`, `tag + *`, `* + tag`) that register in
+//    Blink's universal sibling invalidation set and invalidate siblings (or BODY's entire subtree
+//    for `* + *` / `* ~ *`) on document.body insertions/removals (e.g. Radix FocusGuards).
+// Checks Tailwind's compiled output plus plain and listed package stylesheets.
 // Not covered: `?inline` imports, template-literal imports, `.js` files, relative node_modules paths.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -34,7 +42,17 @@ const GREP_CSS = ['grep', '-lz', '--untracked', '-F', '.css', '--']
 // Whole-line comments only: stripping mid-line `//` would eat imports after a URL string.
 const COMMENT = /^\s*\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm
 const SPECIFIC = new Set(['class', 'id', 'attribute'])
+const SIBLING_SCOPED = new Set([...SPECIFIC, 'type'])
 const SIBLING = new Set(['next-sibling', 'later-sibling'])
+const ROOT_SHELL_TYPES = new Set(['html', 'body'])
+const ROOT_SHELL_IDS = new Set(['root'])
+const ROOT_SHELL_CLASSES = new Set(['app-layout', 'app-shell-frame'])
+const ROOT_SHELL_ATTRIBUTES = new Set([
+  'data-shell-card',
+  'data-workspace-shell-content',
+  'data-app-page-column',
+  'data-app-left-column'
+])
 
 // Tailwind's own packages, resolved through the direct @tailwindcss/vite dependency.
 function loadToolchain(root) {
@@ -49,16 +67,22 @@ function loadToolchain(root) {
   }
 }
 
-function compounds(selector) {
-  const result = [[]]
+function splitSelector(selector) {
+  const parts = [[]]
+  const combinators = []
   for (const component of selector) {
     if (component.type === 'combinator') {
-      result.push([])
+      combinators.push(component.value)
+      parts.push([])
     } else {
-      result.at(-1).push(component)
+      parts.at(-1).push(component)
     }
   }
-  return result.filter((compound) => compound.length > 0)
+  return { parts, combinators }
+}
+
+function compounds(selector) {
+  return splitSelector(selector).parts.filter((compound) => compound.length > 0)
 }
 
 // Blink's descendant invalidation set keys on the subject's class/id/attribute; without one it is the whole subtree.
@@ -71,6 +95,30 @@ function isBroad(compound) {
   )
 }
 
+// A compound with no tag, class, id, or attribute (e.g. `*`, `::before`, `:not(...)`).
+function isUniversal(compound) {
+  return !compound.some(
+    (component) =>
+      SIBLING_SCOPED.has(component.type) ||
+      (['is', 'where'].includes(component.kind) &&
+        component.selectors.every((branch) => !isUniversal(compounds(branch).at(-1) ?? [])))
+  )
+}
+
+// Relative `:has(+ ...)` / `:has(~ ...)` selectors normalize to `:scope + ...`, anchored on `:has()`'s host.
+function hasScope(compound) {
+  return compound.some(
+    (component) => component.type === 'pseudo-class' && component.kind === 'scope'
+  )
+}
+
+function isUniversalSiblingPair(left, right) {
+  if (hasScope(left)) {
+    return false
+  }
+  return (isUniversal(left) && isBroad(right)) || (isBroad(left) && isUniversal(right))
+}
+
 // Only `:has(+ x)` / `:has(~ x)` (a leading :scope) stay among siblings; `:has(.a + .b)` starts with a descendant.
 function isSiblingOnly(relativeSelectors) {
   return relativeSelectors.every(
@@ -81,26 +129,57 @@ function isSiblingOnly(relativeSelectors) {
   )
 }
 
+// Root/shell containers wrap the whole document, workspace, or sidebar; drive their state via data attributes.
+function isRootShellAnchor(compound) {
+  return compound.some(
+    (component) =>
+      (component.type === 'pseudo-class' && component.kind === 'root') ||
+      (component.type === 'type' && ROOT_SHELL_TYPES.has(component.name.toLowerCase())) ||
+      (component.type === 'id' && ROOT_SHELL_IDS.has(component.name)) ||
+      (component.type === 'class' && ROOT_SHELL_CLASSES.has(component.name)) ||
+      (component.type === 'attribute' && ROOT_SHELL_ATTRIBUTES.has(component.name.toLowerCase())) ||
+      (component.type === 'pseudo-class' &&
+        ['is', 'where'].includes(component.kind) &&
+        component.selectors.some((branch) => isRootShellAnchor(compounds(branch).at(-1) ?? [])))
+  )
+}
+
 // `outerSubject` is the rule's final subject when this selector sits inside a non-subject compound, else null.
-function visitSelector(selector, outerSubject, report) {
-  const parts = compounds(selector)
+function visitSelector(selector, outerSubject, outerRootShellAnchor, report) {
+  const { parts: rawParts, combinators } = splitSelector(selector)
+  for (let index = 0; index < combinators.length; index++) {
+    if (!SIBLING.has(combinators[index])) {
+      continue
+    }
+    const left = rawParts[index]
+    const right = rawParts[index + 1]
+    if (left.length > 0 && right.length > 0 && isUniversalSiblingPair(left, right)) {
+      report()
+    }
+  }
+  const parts = rawParts.filter((compound) => compound.length > 0)
   parts.forEach((compound, index) => {
-    const subject = index === parts.length - 1 ? outerSubject : (outerSubject ?? parts.at(-1))
+    const isLast = index === parts.length - 1
+    const subject = isLast ? outerSubject : (outerSubject ?? parts.at(-1))
+    const rootShellAnchor = isRootShellAnchor(compound) || (isLast && outerRootShellAnchor)
     for (const component of compound) {
       // `:host(<selector>)` holds one selector, not a list, and is outside the light DOM.
       if (component.type !== 'pseudo-class' || component.kind === 'host') {
         continue
       }
       if (component.kind === 'has') {
-        if (subject && isBroad(subject) && !isSiblingOnly(component.selectors)) {
+        if (
+          rootShellAnchor ||
+          (subject && isBroad(subject) && !isSiblingOnly(component.selectors))
+        ) {
           report()
         }
-        component.selectors.forEach((nested) => visitSelector(nested, null, report))
+        component.selectors.forEach((nested) => visitSelector(nested, null, false, report))
         continue
       }
       // :is()/:where()/:not()/:nth-child(of) arguments match this same element, so they keep its context.
       for (const nested of [...(component.selectors ?? []), ...(component.of ?? [])]) {
-        visitSelector(nested, subject, report)
+        visitSelector(nested, subject, rootShellAnchor, report)
       }
     }
   })
@@ -127,7 +206,7 @@ function splitSelectorList(text) {
   return parts.map((part) => part.trim().replace(/\s+/g, ' '))
 }
 
-/** Selectors whose non-subject `:has()` invalidates a whole subtree; nesting is lowered first. */
+/** Selectors that cause whole-subtree restyles (`:has()` or universal sibling); nesting is lowered first. */
 export function findHasRestyleProblems(css, { lightningcss } = loadToolchain(process.cwd())) {
   const lowered = lightningcss.transform({
     filename: 'input.css',
@@ -146,7 +225,7 @@ export function findHasRestyleProblems(css, { lightningcss } = loadToolchain(pro
       Rule: {
         style(rule) {
           rule.value.selectors.forEach((selector, index) =>
-            visitSelector(selector, null, () => {
+            visitSelector(selector, null, false, () => {
               // Selector text only for findings: slicing the sheet per rule dominated the runtime.
               const { line, column } = rule.value.loc
               const tail = lines.slice(line).join('\n')
@@ -237,18 +316,23 @@ export async function main(root = process.cwd()) {
   }
   const findings = all.filter((finding) => !VENDOR_BASELINE.has(finding))
   if (findings.length > 0) {
-    console.error(`:has() restyle-scope check failed with ${findings.length} finding(s):`)
+    console.error(`Renderer restyle-scope check failed with ${findings.length} finding(s):`)
     for (const finding of findings) {
       console.error(`- ${finding}`)
     }
     console.error(
-      'A :has() followed by a combinator into a subject with no class, id or attribute makes ' +
-        'Blink restyle the whole subtree on any mutation (#34312). Give the subject a class, e.g. ' +
-        "[[class~='group/x']:has(…)_&]:… instead of group-has-*."
+      'Avoid (1) `:has()` followed by a combinator into a subject with no class, id or attribute ' +
+        "(#34312 — give the subject a class, e.g. [[class~='group/x']:has(…)_&]:… instead of group-has-*), " +
+        '(2) `:has()` anchored on root or app-shell containers (`:root`, `html`, `body`, `#root`, ' +
+        '`.app-layout`, `.app-shell-frame`, `[data-shell-card]`, `[data-workspace-shell-content]`, ' +
+        '`[data-app-page-column]`, `[data-app-left-column]` — expose React data attributes instead), ' +
+        'and (3) universal sibling combinators (`* + *`, `* ~ *`, `tag + *`, `* + tag`), which ' +
+        "register in Blink's universal sibling invalidation set and trigger sibling/BODY-subtree " +
+        'restyles on document.body insertions (scope siblings with a class or data attribute).'
     )
     return 1
   }
-  console.log(`:has() restyle-scope check passed (${sources.length} stylesheets).`)
+  console.log(`Renderer restyle-scope check passed (${sources.length} stylesheets).`)
   return 0
 }
 

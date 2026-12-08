@@ -9,20 +9,32 @@ import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobil
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import { styles as messageStyles } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { groupStyles as styles } from './mobile-bot-group-styles'
+import {
+  scaledType,
+  stylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { typography } from '../theme/mobile-theme'
+import { groupStylesSheet } from './mobile-bot-group-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 
-export function MobileBotGroupRemoteAsk({ ask }: { ask: BotGroupRemoteAsk }) {
-  useMobileColorScheme()
+export function MobileBotGroupRemoteAsk({
+  ask,
+  fontScale
+}: {
+  ask: BotGroupRemoteAsk
+  fontScale: number
+}) {
+  const messageStyles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const { answer, status, detail, shortened } = botGroupRemoteAskLines(ask, t)
+  const metaScale = scaledType(typography.metaSize, fontScale, 4)
   const conversation = useMemo(
     () => ({ surfaceId: ask.requestId, sessionId: null }),
     [ask.requestId]
@@ -42,9 +54,9 @@ export function MobileBotGroupRemoteAsk({ ask }: { ask: BotGroupRemoteAsk }) {
         <MobileNativeChatEventRow
           icon={<MobileBotAvatar avatar={identity.avatar} size={14} />}
           label={`${ask.name} · ${status}`}
-          details={detail ? <Text style={styles.label}>{detail}</Text> : null}
+          details={detail ? <Text style={[styles.label, metaScale]}>{detail}</Text> : null}
           disclosureKey={`group-remote-ask:${ask.requestId}`}
-          fontScale={1}
+          fontScale={fontScale}
           wordsLines={2}
         >
           <MobileNativeChatEventName>{ask.name}</MobileNativeChatEventName> · {status}
@@ -55,7 +67,7 @@ export function MobileBotGroupRemoteAsk({ ask }: { ask: BotGroupRemoteAsk }) {
   return (
     <MobileNativeChatBotIdentityContext.Provider value={identity}>
       <View style={styles.turn}>
-        <MobileNativeChatTurnStatus pendingLabel={status} startedAt={null} />
+        <MobileNativeChatTurnStatus pendingLabel={status} startedAt={null} fontScale={fontScale} />
         {/* No image source: a path in the answer is on that computer, not the group's. */}
         <MobileNativeChatRowOverlaysHost conversation={conversation} linkOpenMode="ask">
           <MobileNativeChatMessage
@@ -66,10 +78,13 @@ export function MobileBotGroupRemoteAsk({ ask }: { ask: BotGroupRemoteAsk }) {
               timestamp: null,
               source: 'transcript'
             }}
+            fontScale={fontScale}
             withoutMeta
           />
         </MobileNativeChatRowOverlaysHost>
-        {shortened ? <Text style={[styles.notice, styles.turnNotice]}>{shortened}</Text> : null}
+        {shortened ? (
+          <Text style={[styles.notice, styles.turnNotice, metaScale]}>{shortened}</Text>
+        ) : null}
       </View>
     </MobileNativeChatBotIdentityContext.Provider>
   )

@@ -10,6 +10,7 @@ import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-brow
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import { isBotChatTab } from '@/components/bots/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,
@@ -51,7 +52,14 @@ export function createWorkspaceTabCloseCommands({
     const whenEmptied = opts?.whenEmptied ?? null
     if (item.contentType === 'agent-session') {
       const close = () => {
-        if (useAppStore.getState().closeUnifiedTab(item.id)) {
+        const state = useAppStore.getState()
+        // Checked when the close runs, not only when it was asked for: a hostless Home locks once this
+        // app's records arrive, which can land while admission or a confirmation is still pending.
+        const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)
+        if (isBotChatTab(live ?? item, state)) {
+          return
+        }
+        if (state.closeUnifiedTab(item.id)) {
           whenEmptied?.()
         }
       }

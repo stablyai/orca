@@ -12,6 +12,7 @@ export function isBulkReadRuntimeMethod(method: string): boolean {
     method === 'files.archiveRead' ||
     method === 'files.readDocPreviewChunk' ||
     method === 'files.readTerminalArtifactChunk' ||
-    method === 'agentSessionAttachment.readTextChunk'
+    method === 'agentSessionAttachment.readTextChunk' ||
+    method === 'agentSession.readVisualImage'
   )
 }

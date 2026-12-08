@@ -18,6 +18,8 @@ import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
+import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
+import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
@@ -31,21 +33,35 @@ export async function gitPush(
   pushTarget?: GitPushTarget,
   options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
 ): Promise<void> {
+  // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    throw new Error('Finish or abort the git am in progress before pushing.')
+  }
   try {
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
     // Honor configured fork push targets; use origin/HEAD only for first publication.
-    const target = pushTarget
-      ? explicitPushTarget(pushTarget)
+    const resolution = pushTarget
+      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
       : await resolveConfiguredGitPushTarget((args) =>
           gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
         )
+    if (resolution.kind === 'rejected') {
+      throw new Error(resolution.message)
+    }
+    const forceWithLeaseArg = options.forceWithLease
+      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : '--force-with-lease'
+      : null
     const args = [
       'push',
-      ...(options.forceWithLease ? ['--force-with-lease'] : []),
+      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
-      ...(target ? [target.remote, target.refspec] : ['origin', 'HEAD'])
+      ...(resolution.kind === 'target'
+        ? [resolution.remote, resolution.refspec]
+        : [resolution.remote ?? 'origin', 'HEAD'])
     ]
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {
@@ -59,6 +75,11 @@ async function gitPullWithArgs(
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
+  const operation = await readOperationInProgress(worktreePath, options)
+  if (operation) {
+    throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
+  }
   const runPull = async (effectiveArgs: string[]): Promise<void> => {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
@@ -145,6 +166,7 @@ export async function gitFetch(
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
+  invalidateGitUpstreamStatusReads()
   try {
     await withRepoRefMaintenancePaused(
       'git-fetch',
@@ -172,5 +194,8 @@ export async function gitFetch(
     )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
+  } finally {
+    // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
+    invalidateGitUpstreamStatusReads()
   }
 }

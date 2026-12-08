@@ -45,6 +45,23 @@ describe('CSV text mutations', () => {
     expect(parseCsv(result).rows).toEqual([['']])
   })
 
+  it('keeps a blank LF record that a row edit places after a CR ending', () => {
+    const deleted = mutateCsvTextDocument(
+      parseCsvTextDocument('Name\rremove me\n\nKeep me\n', ','),
+      {
+        kind: 'delete-rows',
+        rows: [1]
+      }
+    )
+    expect(deleted).toBe('Name\r""\nKeep me\n')
+    const inserted = mutateCsvTextDocument(parseCsvTextDocument('H\rA\n\nKeep\n', ','), {
+      kind: 'insert-rows',
+      at: 2,
+      rows: [['new']]
+    })
+    expect(parseCsv(inserted).rows).toEqual([['H'], ['A'], ['new'], [''], ['Keep']])
+  })
+
   it('closes a permissive unterminated field before adding a following row', () => {
     const result = mutateCsvTextDocument(parseCsvTextDocument('a\n"open', ','), {
       kind: 'insert-rows',

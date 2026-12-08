@@ -1,3 +1,5 @@
+import { escapeWindowsDeviceName } from '../../../../shared/browser/downloads/browser-download-filename'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import {
   containsEmoji,
   replaceKnownEmojiWithShortcodes,
@@ -21,22 +23,50 @@ function sanitizeNameSegment(input: string): string {
     .replace(/[^\p{L}\p{M}\p{N}._-]+|(?=\p{M})\p{Default_Ignorable_Code_Point}/gu, '-')
     .replace(/(^|[._-])\p{M}+/gu, '$1')
     .replace(/-+/g, '-')
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[.-]+|[.-]+$/g, '')
 }
 
-export function sanitizeWorktreeBranchName(input: string): string {
+/** Makes one already-sanitized folder or ref segment acceptable to Git and, on Windows, to the filesystem. */
+export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.Platform): string {
+  // Why: Git rejects `..` and edge dots in a ref, Windows drops a folder's trailing dot, and Git for
+  // Windows cannot create a folder or ref file named like a device. The lookbehind keeps the trailing
+  // strip linear on long inner dot/hyphen runs.
+  return escapeWindowsDeviceName(
+    segment.replace(/\.{2,}/g, '.').replace(/^[.-]+|(?<![.-])[.-]+$/g, ''),
+    gitPlatform
+  )
+}
+
+/** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */
+export function getWorktreeNameGitPlatform(
+  repoPath: string,
+  localWorktreeGitOptions: { wslDistro?: string }
+): NodeJS.Platform {
+  return wslDistroForCommand(repoPath, localWorktreeGitOptions.wslDistro)
+    ? 'linux'
+    : process.platform
+}
+
+export function sanitizeWorktreeBranchName(
+  input: string,
+  gitPlatform: NodeJS.Platform = process.platform
+): string {
   const sanitized = replaceKnownEmojiWithShortcodes(input)
     .split('/')
-    .map(sanitizeNameSegment)
+    .map((segment) => finishWorktreeNameSegment(sanitizeNameSegment(segment), gitPlatform))
     .filter(Boolean)
     .join('/')
-  return sanitized || sanitizeWorktreeName(input)
+  return sanitized || sanitizeWorktreeName(input, gitPlatform)
 }
 
-export function sanitizeWorktreeName(input: string): string {
+export function sanitizeWorktreeName(
+  input: string,
+  gitPlatform: NodeJS.Platform = process.platform
+): string {
   // Preserve Unicode letters/numbers: Git permits them and workspace names must support users' languages.
-  const sanitized = sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input))
+  const sanitized = finishWorktreeNameSegment(
+    sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input)),
+    gitPlatform
+  )
 
   if (!sanitized && containsEmoji(input)) {
     return 'workspace'

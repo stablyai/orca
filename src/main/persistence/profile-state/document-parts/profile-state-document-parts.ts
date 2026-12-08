@@ -31,7 +31,10 @@ export const PROFILE_STATE_SPLIT_DOMAIN_DEPTHS: ReadonlyMap<string, number> = ne
   ['remoteLayoutSnapshots', 3],
   ['worktreeMeta', 1],
   ['worktreeMetaByIdentity', 1],
-  ['worktreeIdentityAliases', 1]
+  ['worktreeIdentityAliases', 1],
+  ['worktreeLineageById', 1],
+  ['workspaceLineageByChildKey', 1],
+  ['crossStoreLineageByChildKey', 1]
 ])
 
 export function isProfileStateSplitDomain(domain: string): boolean {
@@ -44,12 +47,16 @@ export type ProfileStateDocumentPart = {
   payload: string
 }
 
-/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
-export function splitProfileStateDomainValue(
+export type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
+  readonly path: readonly string[]
+}
+
+/** Depth-first parts with parsed paths whose concatenation reproduces JSON.stringify(value) exactly. */
+export function splitProfileStateDomainPathParts(
   value: unknown,
   depth: number
-): ProfileStateDocumentPart[] {
-  const parts: ProfileStateDocumentPart[] = []
+): ProfileStateDocumentSplitPart[] {
+  const parts: ProfileStateDocumentSplitPart[] = []
   const visit = (current: unknown, path: string[], remaining: number): void => {
     if (remaining > 0 && isRecord(current) && typeof current.toJSON !== 'function') {
       // JSON.stringify drops undefined/function/symbol members; the parts must match it.
@@ -66,11 +73,22 @@ export function splitProfileStateDomainValue(
     }
     const payload = JSON.stringify(current)
     if (payload !== undefined) {
-      parts.push({ key: JSON.stringify(path), payload })
+      parts.push({ path, key: JSON.stringify(path), payload })
     }
   }
   visit(value, [], depth)
   return parts
+}
+
+/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
+export function splitProfileStateDomainValue(
+  value: unknown,
+  depth: number
+): ProfileStateDocumentPart[] {
+  return splitProfileStateDomainPathParts(value, depth).map(({ key, payload }) => ({
+    key,
+    payload
+  }))
 }
 
 /** A stored part with its key already parsed into the object path it sits at. */
@@ -126,6 +144,37 @@ export function emitProfileStateDomainPayload(
   } else {
     write('}'.repeat(opened + 1))
   }
+}
+
+/**
+ * Streaming equivalent of `assembleProfileStateDomainPayload(parts) === expected`: verifies
+ * byte-for-byte round-trip equality without allocating a second copy of the whole document.
+ */
+export function matchesProfileStateDomainPayload(
+  parts: Iterable<ProfileStateDocumentPathPart>,
+  expected: string
+): boolean {
+  let offset = 0
+  let matched = true
+  function* boundedParts(): Generator<ProfileStateDocumentPathPart> {
+    for (const part of parts) {
+      if (!matched) {
+        return
+      }
+      yield part
+    }
+  }
+  emitProfileStateDomainPayload(boundedParts(), (piece) => {
+    if (!matched) {
+      return
+    }
+    if (offset + piece.length > expected.length || !expected.startsWith(piece, offset)) {
+      matched = false
+      return
+    }
+    offset += piece.length
+  })
+  return matched && offset === expected.length
 }
 
 /** Inverse of split: rebuild the document text from depth-first ordered parts. */

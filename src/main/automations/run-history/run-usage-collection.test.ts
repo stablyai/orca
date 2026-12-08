@@ -1,0 +1,115 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { resolveAutomationRunUsage } from '../../claude-usage/claude-usage-automation-attribution'
+import {
+  BOT_CLAUDE_SESSION_ID,
+  BOT_FOLDER_WORKSPACE_ID,
+  BOT_RUN_COMPLETED_AT,
+  BOT_RUN_STARTED_AT,
+  botRunClaudeUsageState,
+  claudeUsageStateAccess
+} from '../../claude-usage/claude-usage-automation-attribution.test-fixture'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { collectAutomationRunUsage } from './run-usage-collection'
+
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  () => ({
+    readAgentSessionRecordStore: vi.fn()
+  })
+)
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const AUTOMATION: Automation = {
+  id: 'a-1',
+  name: 'Scout',
+  prompt: 'Look around',
+  precheck: null,
+  agentId: 'claude',
+  runContext: null,
+  projectId: 'repo-1',
+  executionTargetType: 'local',
+  executionTargetId: 'local',
+  schedulerOwner: 'local_host_service',
+  workspaceMode: 'existing',
+  workspaceId: BOT_FOLDER_WORKSPACE_ID,
+  baseBranch: null,
+  reuseSession: false,
+  timezone: 'UTC',
+  rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+  dtstart: 1,
+  enabled: true,
+  nextRunAt: 2,
+  missedRunPolicy: 'run_once_within_grace',
+  missedRunGraceMinutes: 720,
+  createdAt: 1,
+  updatedAt: 1
+}
+
+const CHAT_RUN: AutomationRun = {
+  id: 'run-1',
+  automationId: 'a-1',
+  title: 'Scout #1',
+  scheduledFor: 10,
+  status: 'completed',
+  trigger: 'scheduled',
+  workspaceId: BOT_FOLDER_WORKSPACE_ID,
+  sessionKind: 'chat',
+  chatSessionId: 'session-alpha-1',
+  terminalSessionId: null,
+  terminalPaneKey: null,
+  terminalPtyId: null,
+  outputSnapshot: null,
+  precheckResult: null,
+  usage: null,
+  error: null,
+  startedAt: BOT_RUN_STARTED_AT,
+  dispatchedAt: BOT_RUN_STARTED_AT,
+  createdAt: 10
+}
+
+it("matches a chat run's Claude usage by the head of its record's provider handle chain", async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const record = agentSessionRecordFixture()
+  const view = agentSessionConversationView({
+    ...record,
+    providerHandleChain: [
+      ...record.providerHandleChain,
+      {
+        linkId: 'link-2',
+        origin: 'resumed',
+        mintedAtFence: record.lease.runtimeFence,
+        observedAt: 2_000,
+        handle: claudeProviderHandle(BOT_CLAUDE_SESSION_ID, null)
+      }
+    ]
+  })
+  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+    listRecords: () => [view]
+  })
+  const state = botRunClaudeUsageState()
+
+  const usage = await collectAutomationRunUsage({
+    automation: AUTOMATION,
+    run: CHAT_RUN,
+    claudeUsage: {
+      getAutomationRunUsage: (input) =>
+        resolveAutomationRunUsage(input, claudeUsageStateAccess(state))
+    },
+    codexUsage: null
+  })
+
+  expect(usage).toMatchObject({
+    status: 'known',
+    providerSessionId: BOT_CLAUDE_SESSION_ID,
+    totalTokens: 1500
+  })
+})

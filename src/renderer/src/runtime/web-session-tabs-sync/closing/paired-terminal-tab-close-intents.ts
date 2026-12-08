@@ -45,14 +45,14 @@ export function clearPairedTerminalTabCloseIntents(
   })
 }
 
-/** Only the closes owed to a server the catalog still lists; the rest can never be sent. */
+/** Only the closes owed to a host still known (`knownRuntimeHostIds`); the rest can never be sent.
+ *  Unknown (null) keeps them all. */
 export function retainPairedTerminalTabCloseIntentsForCatalog(
   intents: PairedTerminalTabCloseIntentsByEnvironment,
-  catalog: { hydrated: boolean; environmentIds: readonly string[] }
+  known: ReadonlySet<string> | null
 ): PairedTerminalTabCloseIntentsByEnvironment {
-  if (!catalog.hydrated) {
+  if (!known) {
     return intents
   }
-  const listed = new Set(catalog.environmentIds)
-  return Object.fromEntries(Object.entries(intents).filter(([id]) => listed.has(id)))
+  return Object.fromEntries(Object.entries(intents).filter(([id]) => known.has(id)))
 }

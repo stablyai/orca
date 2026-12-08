@@ -2,12 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
-import {
-  driveRootOf,
-  isDrivePath,
-  joinDrivePath,
-  parentOfDrivePath
-} from './remote-file-browser-drive-paths'
+import { driveRootOf, isDrivePath } from '../../../../../shared/file-access/host-browse-paths'
 
 export type DirEntry = {
   name: string
@@ -58,32 +53,6 @@ export function decideEscAction(filter: string): EscAction {
   return filter.length > 0 ? { type: 'clearFilter' } : { type: 'cancel' }
 }
 
-export function joinPath(
-  resolvedPath: string,
-  name: string,
-  pathFlavor: FilesystemPathFlavor = 'posix'
-): string {
-  // Drive rows in a Windows host-root listing are already absolute (`M:\`).
-  if (pathFlavor === 'win32' && resolvedPath === '/' && isDrivePath(name)) {
-    return driveRootOf(name)
-  }
-  if (pathFlavor === 'win32' && isDrivePath(resolvedPath)) {
-    return joinDrivePath(resolvedPath, name)
-  }
-  return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
-}
-
-export function parentPath(p: string, pathFlavor: FilesystemPathFlavor = 'posix'): string {
-  if (pathFlavor === 'win32' && isDrivePath(p)) {
-    return parentOfDrivePath(p)
-  }
-  if (p === '/' || p === '') {
-    return '/'
-  }
-  const parent = p.replace(/\/[^/]+\/?$/, '')
-  return parent || '/'
-}
-
 export type ParsedInput =
   | { mode: 'filter'; filter: string }
   | {
@@ -104,7 +73,7 @@ export function isPathMode(raw: string, pathFlavor: FilesystemPathFlavor = 'posi
   if (raw.includes('/')) {
     return true
   }
-  if (pathFlavor === 'win32' && isDrivePath(raw)) {
+  if (pathFlavor === 'win32' && (raw.includes('\\') || isDrivePath(raw))) {
     return true
   }
   return raw === '~' || raw === '.' || raw === '..'
@@ -133,28 +102,28 @@ export function parsePathInput(
     return { mode: 'path', base: 'cwd', committedSegments: ['..'], trailingFilter: '' }
   }
 
+  // Windows hosts separate on either slash; POSIX hosts keep backslash as a filename character.
+  const path = pathFlavor === 'win32' ? raw.replaceAll('\\', '/') : raw
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
-  if (pathFlavor === 'win32' && isDrivePath(raw)) {
+  if (pathFlavor === 'win32' && isDrivePath(path)) {
     base = 'drive'
-    driveRoot = driveRootOf(raw)
-    remainder = raw.slice(2).replace(/^[\\/]/, '')
-  } else if (raw.startsWith('/')) {
+    driveRoot = driveRootOf(path)
+    remainder = path.slice(2).replace(/^\//, '')
+  } else if (path.startsWith('/')) {
     base = 'root'
-    remainder = raw.slice(1)
-  } else if (raw.startsWith('~/')) {
+    remainder = path.slice(1)
+  } else if (path.startsWith('~/')) {
     base = 'home'
-    remainder = raw.slice(2)
+    remainder = path.slice(2)
   } else {
     base = 'cwd'
-    remainder = raw
+    remainder = path
   }
 
   // Reject repeated separators so the resolved path agrees with the visible input.
-  const hasRepeatedSeparators =
-    base === 'drive' ? /[\\/]{2,}/.test(remainder) : remainder.includes('//')
-  if (hasRepeatedSeparators) {
+  if (path.includes('//')) {
     return {
       mode: 'path',
       base,
@@ -185,8 +154,7 @@ export function parsePathInput(
   }
 
   // A trailing separator is the only legal empty segment and means no trailing filter.
-  const parts =
-    remainder === '' ? [''] : base === 'drive' ? remainder.split(/[\\/]/) : remainder.split('/')
+  const parts = remainder === '' ? [''] : remainder.split('/')
   const trailingFilter = parts.at(-1) ?? ''
   const committedSegments = parts.slice(0, -1)
 

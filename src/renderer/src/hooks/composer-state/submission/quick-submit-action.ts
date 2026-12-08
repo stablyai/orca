@@ -12,6 +12,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { getComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 
@@ -148,6 +149,18 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
 
       setCreateError(null)
 
+      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
+      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null) ??
+        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
+          ?.projectId ??
+        null
+      const snapshottedMemberBaseBranches = getComposerMemberBaseBranches(activeProjectId)
+
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
@@ -191,7 +204,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           workspaceRunContext,
           repoId,
           options,
-          handoff
+          handoff,
+          snapshottedMemberBaseBranches
         )
       } catch (error) {
         if (isSubmissionCancelled()) {

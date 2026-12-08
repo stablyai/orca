@@ -1,5 +1,5 @@
 import type { LinearClient, LinearClientOptions, LinearError } from '@linear/sdk'
-import { createRequire } from 'node:module'
+import { installSiblingRequire } from '../../../shared/runtime/install-sibling-require'
 import { recoverLinearQuery } from './linear-request-recovery'
 
 // Keep a structural loader type without import-type expressions or eager SDK initialization.
@@ -11,7 +11,7 @@ export type LinearSdkModule = {
 }
 
 // Lazy synchronous loading keeps SDK parsing off startup; a separate module lets tests mock createRequire access.
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 let cached: LinearSdkModule | null = null
 
 export function loadLinearSdk(): LinearSdkModule {

@@ -67,6 +67,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Remove a Google account from this computer, and optionally revoke it at Google',
     usage: 'orca google disconnect [--account <email>] [--revoke] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'account', 'revoke'],
+    booleanFlags: ['revoke'],
     notes: [
       'Without --revoke the sign-in is deleted here only; Google still lists the app under your account’s third-party access. --revoke cancels it at Google too.',
       '--account is needed when more than one account is connected. Removing the default makes the oldest account left the default.',
@@ -92,6 +93,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     summary: "Turn a bot's use of Google on or off, or choose its accounts",
     usage: 'orca google bot <bot> --on|--off|--accounts <emails> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'on', 'off', 'accounts'],
+    booleanFlags: ['on', 'off'],
     positionalArgs: ['bot'],
     notes: [
       'Off for every bot until you turn it on. A bot then uses Google as you, like gh and orca linear: for whoever its Who can ask lets ask it, and in its automations. Turning it on says who else can ask that bot.',

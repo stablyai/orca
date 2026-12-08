@@ -1,4 +1,6 @@
+import { basename } from 'node:path'
 import type { BrowserWindow } from 'electron'
+import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
 import {
   createWorktreeHeadIdentityCache,
@@ -8,6 +10,7 @@ import {
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
+  headIdentityEntryKey,
   isEmptyHeadIdentityScope,
   mergeHeadIdentityScopes,
   type WorktreeHeadIdentityScope
@@ -21,7 +24,20 @@ type HeadIdentityWatchHost = {
 }
 
 // Keys stay with the callback: merging into a full scope drops entry names.
-type UnverifiedHeadFallback = { entryKeys: ReadonlySet<string>; run: () => void }
+type UnverifiedHeadFallback = {
+  entryKeys: ReadonlySet<string>
+  primary: boolean
+  /** A packed-refs pass can evict any cached entry, not only named ones. */
+  anyEntry: boolean
+  run: () => void
+  /** `fresh` holds this pass's re-read heads for the callback's own entries, moved or not. */
+  onVerified?: (
+    changed: readonly WorktreeHeadIdentity[],
+    fresh: readonly WorktreeHeadIdentity[]
+  ) => void
+  /** Changes already committed to `state.baseline` by an overlapping earlier pass while this callback waited. */
+  absorbedChanged?: Map<string, WorktreeHeadIdentity>
+}
 
 export type WorktreeHeadIdentityRefreshState = {
   /** worktreePath → `${head} ${branch}` from the last metadata-file read. */
@@ -35,6 +51,8 @@ export type WorktreeHeadIdentityRefreshState = {
   queuedUnverified: UnverifiedHeadFallback[]
   /** One-shot catch-up armed only by a scoped pass; see `scheduleRebaseline`. */
   rebaselineTimer: ReturnType<typeof setTimeout> | null
+  /** A pass dropped a cached entry and no re-list has followed; the next packed-refs request owes one. */
+  evictedSinceRelist: boolean
 }
 
 // External update-ref can bypass scoped watcher events; full rereads bound missed heads and scoping mistakes.
@@ -49,7 +67,8 @@ export function createWorktreeHeadIdentityRefreshState(): WorktreeHeadIdentityRe
     queuedScope: null,
     queuedEmit: false,
     queuedUnverified: [],
-    rebaselineTimer: null
+    rebaselineTimer: null,
+    evictedSinceRelist: false
   }
 }
 
@@ -86,6 +105,28 @@ function headIdentitySignature(identity: { head: string; branch: string | null }
   return `${identity.head} ${identity.branch ?? ''}`
 }
 
+// An earlier callback-less pass (commit reflog, rebaseline) can absorb this callback's move into the
+// baseline, so a diff alone could leave that row stale in the catalog; patch from the heads re-read now.
+function freshIdentitiesFor(
+  state: WorktreeHeadIdentityRefreshState,
+  fallback: UnverifiedHeadFallback,
+  identities: readonly WorktreeHeadIdentity[],
+  fullPass: boolean
+): WorktreeHeadIdentity[] {
+  // A full pass re-reads every entry; a scoped pass re-reads at least the callback's entries.
+  if (fullPass) {
+    return [...identities]
+  }
+  const fresh: WorktreeHeadIdentity[] =
+    fallback.primary && state.cache.primary ? [state.cache.primary] : []
+  for (const [name, identity] of state.cache.entries) {
+    if (fallback.entryKeys.has(headIdentityEntryKey(name))) {
+      fresh.push(identity)
+    }
+  }
+  return fresh
+}
+
 function resolveScope(
   state: WorktreeHeadIdentityRefreshState,
   scope: WorktreeHeadIdentityScope
@@ -105,13 +146,20 @@ export async function refreshWorktreeHeadIdentities(
   state: WorktreeHeadIdentityRefreshState,
   emit: boolean,
   scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE,
-  onUnverified?: () => void
+  onUnverified?: () => void,
+  onVerified?: UnverifiedHeadFallback['onVerified']
 ): Promise<void> {
   if (host.disposed || host.mainWindow.isDestroyed()) {
     return
   }
   if (onUnverified) {
-    state.queuedUnverified.push({ entryKeys: scope.entryNames, run: onUnverified })
+    state.queuedUnverified.push({
+      entryKeys: scope.entryNames,
+      primary: scope.primary || scope.all,
+      anyEntry: scope.packedRefs === true,
+      run: onUnverified,
+      onVerified
+    })
   }
   if (state.inFlight) {
     state.queuedScope = mergeHeadIdentityScopes(
@@ -130,7 +178,15 @@ export async function refreshWorktreeHeadIdentities(
   state.queuedScope = null
   state.queuedEmit = false
   state.queuedUnverified = []
-  let read: { complete: boolean; headlessEntryKeys: ReadonlySet<string> } | null = null
+  let read: {
+    complete: boolean
+    headlessEntryKeys: ReadonlySet<string>
+    evictedEntryKeys: ReadonlySet<string>
+    primaryHeadless: boolean
+    changed: readonly WorktreeHeadIdentity[]
+    identities: readonly WorktreeHeadIdentity[]
+  } | null = null
+  let evictedNow = false
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
   const effectiveScope = resolveScope(state, requestedScope)
   // Empty scopes prove no head moved; promoted structural passes stay silent because catalog notification covers every repo.
@@ -139,11 +195,9 @@ export async function refreshWorktreeHeadIdentities(
   }
   state.inFlight = true
   try {
-    const { identities, complete, headlessEntryKeys } = await readGitCommonHeadIdentities(
-      host.path,
-      state.cache,
-      effectiveScope
-    )
+    const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
+      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+    evictedNow = evictedEntryKeys.size > 0
     if (host.disposed || host.mainWindow.isDestroyed()) {
       return
     }
@@ -171,27 +225,63 @@ export async function refreshWorktreeHeadIdentities(
     if (baseline === null) {
       // This first baseline absorbs moves queued mid-read, so their next pass cannot publish them either.
       unverifiedCallbacks.push(...state.queuedUnverified.splice(0))
+    } else if (changed.length > 0 && state.queuedUnverified.length > 0) {
+      // Carry moves committed to `state.baseline` by this pass into callbacks queued mid-pass so
+      // their follow-up pass does not observe `changed = []` and drop the catalog patch.
+      for (const queued of state.queuedUnverified) {
+        queued.absorbedChanged ??= new Map()
+        for (const identity of changed) {
+          queued.absorbedChanged.set(identity.worktreePath, identity)
+        }
+      }
     }
     // Commit baseline after notification so a partial send failure retries instead of burying the move.
     state.baseline = nextBaseline
     // Without a prior baseline nothing was diffed, so no move could have been published.
-    read = baseline === null ? null : { complete, headlessEntryKeys }
+    const primaryHeadless = basename(host.path) === '.git' && state.cache.primary === null
+    read =
+      baseline === null
+        ? null
+        : { complete, headlessEntryKeys, evictedEntryKeys, primaryHeadless, changed, identities }
   } catch (error) {
     console.warn(`[worktree-base-watcher] head identity read failed for ${host.path}:`, error)
     // Failed reads invalidate partial memo state; force a full refresh next time.
     state.cache = createWorktreeHeadIdentityCache()
     state.lastFullReadAtMs = 0
+    evictedNow = true
   } finally {
     state.inFlight = false
+    // A silent pass's structural re-list settles earlier debt, but may predate what this pass itself dropped.
+    state.evictedSinceRelist = (requestedEmit && state.evictedSinceRelist) || evictedNow
     if (!host.disposed && !host.mainWindow.isDestroyed()) {
+      let relisted = false
       for (const fallback of unverifiedCallbacks) {
-        // A headless entry (orphan branch) has no identity to publish.
+        // A headless entry or unborn primary checkout has no identity to publish.
         if (
           !read?.complete ||
+          (fallback.primary && read.primaryHeadless) ||
+          (fallback.anyEntry && state.evictedSinceRelist) ||
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()
+          relisted = true
+        } else {
+          let verifiedChanged = read.changed
+          if (fallback.absorbedChanged && fallback.absorbedChanged.size > 0) {
+            const merged = new Map(fallback.absorbedChanged)
+            for (const identity of read.changed) {
+              merged.set(identity.worktreePath, identity)
+            }
+            verifiedChanged = [...merged.values()]
+          }
+          fallback.onVerified?.(
+            verifiedChanged,
+            freshIdentitiesFor(state, fallback, read.identities, effectiveScope.all)
+          )
         }
+      }
+      if (relisted) {
+        state.evictedSinceRelist = false
       }
     }
     if (state.queuedScope && !host.disposed) {

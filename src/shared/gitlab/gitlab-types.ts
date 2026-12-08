@@ -54,6 +54,8 @@ export type MRInfo = {
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
   conflictSummary?: PRConflictSummary
+  /** Project the merge request was read from. */
+  projectRef?: GitLabProjectRef
 }
 
 // Why: GitLab emoji awards are open-ended, so we carry the raw award name and let the renderer decide.
@@ -207,6 +209,7 @@ export type GitLabMRInlineCommentInput = {
   path: string
   oldPath?: string
   line: number
+  oldLine?: number
   baseSha: string
   startSha: string
   headSha: string
@@ -245,6 +248,8 @@ export type GitLabTodo = {
 export type GitLabPipelineJob = {
   id: number
   pipelineId?: number
+  /** Project that owns the job; absent means the MR project. */
+  projectRef?: GitLabProjectRef
   name: string
   /** GitLab stage name, e.g. 'build' / 'test' / 'deploy'. */
   stage: string

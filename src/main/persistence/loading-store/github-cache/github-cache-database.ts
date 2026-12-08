@@ -2,7 +2,6 @@ import { dirname, join } from 'node:path'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
   KeyedJsonRowCache,
-  parseKeyedJsonRows,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { getGithubCacheFile } from '../user-data-path'
@@ -54,7 +53,24 @@ export type StoredGitHubCache = {
  * saves nothing this session, so neither the rows nor an unread sidecar are lost.
  */
 export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
-  const loaded = openGitHubCacheRows(dataFile).load(parseGitHubCacheSidecar)
+  const cache: GitHubCache = { pr: {}, issue: {} }
+  const loaded = openGitHubCacheRows(dataFile).loadStreamed(parseGitHubCacheSidecar, (row) => {
+    const separator = row.key.indexOf('\u0000')
+    if (separator === -1) {
+      return
+    }
+    const kind = KINDS.find((candidate) => candidate === row.key.slice(0, separator))
+    if (!kind) {
+      return
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(row.json)
+    } catch {
+      return
+    }
+    Object.assign(cache[kind], { [row.key.slice(separator + 1)]: value })
+  })
   if (loaded.kind === 'unavailable') {
     return { cache: null, fromSidecar: false, sidecarHash: null, unavailable: true }
   }
@@ -66,15 +82,8 @@ export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
       unavailable: false
     }
   }
-  const cache: GitHubCache = { pr: {}, issue: {} }
-  for (const { key: id, value } of parseKeyedJsonRows(loaded.rows)) {
-    const separator = id.indexOf('\u0000')
-    const kind = KINDS.find((candidate) => candidate === id.slice(0, separator))
-    if (kind) {
-      Object.assign(cache[kind], { [id.slice(separator + 1)]: value })
-    }
-  }
-  const hasRows = Object.keys(cache.pr).length + Object.keys(cache.issue).length > 0
+  const hasRows =
+    !loaded.rebuilt && Object.keys(cache.pr).length + Object.keys(cache.issue).length > 0
   return {
     cache: hasRows ? cache : null,
     fromSidecar: false,

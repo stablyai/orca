@@ -5,7 +5,7 @@ import {
   type OrcaCloudEnrollDeviceParams,
   type OrcaCloudEnrollDeviceResult
 } from '../../../../../shared/orca-cloud-device-enrollment-contract'
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 
 export type OrcaCloudDeviceEnroller = {
   enroll: (
@@ -31,7 +31,7 @@ export const ORCA_CLOUD_DEVICE_ENROLLMENT_METHODS = [
   defineMethod({
     name: ORCA_CLOUD_ENROLL_DEVICE_METHOD,
     // A paired phone already acts as this desktop's user; this lends it the same user's Cloud access.
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: OrcaCloudEnrollDeviceParamsSchema,
     handler: async (params, ctx) => {
       // Only a phone paired directly to this desktop: never a paired runtime client or the CLI.

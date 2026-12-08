@@ -8,6 +8,30 @@ import { normalizeWorkspaceCreatorProvenance } from '../workspace/identity/works
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { WorkspaceBotOwner } from '../worktree/types'
+
+function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefined {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('installationId' in value) ||
+    !('botId' in value) ||
+    !('how' in value)
+  ) {
+    return undefined
+  }
+  const { installationId, botId, how } = value
+  if (
+    typeof installationId !== 'string' ||
+    installationId.trim().length === 0 ||
+    typeof botId !== 'string' ||
+    botId.trim().length === 0 ||
+    (how !== 'created' && how !== 'handed-over')
+  ) {
+    return undefined
+  }
+  return { installationId, botId, how }
+}
 
 export function normalizeFolderWorkspaceName(
   name: string | null | undefined,
@@ -42,13 +66,17 @@ export function normalizeFolderWorkspaces(
       continue
     }
     const group = groupsById.get(raw.projectGroupId)
-    if (!group) {
+    const projectId =
+      typeof raw.projectId === 'string' && raw.projectId.trim().length > 0
+        ? raw.projectId
+        : undefined
+    if (!group && !projectId) {
       continue
     }
     const folderPath =
       typeof raw.folderPath === 'string' && raw.folderPath.trim().length > 0
         ? raw.folderPath
-        : group.parentPath
+        : group?.parentPath
     if (!folderPath) {
       continue
     }
@@ -56,6 +84,7 @@ export function normalizeFolderWorkspaces(
     const linkedTask = normalizeWorkspaceLinkedItem(raw.linkedTask)
     const linkedTaskSourceContext = normalizeStoredTaskSourceContext(raw.linkedTaskSourceContext)
     const creatorProvenance = normalizeWorkspaceCreatorProvenance(raw.creatorProvenance)
+    const botOwner = normalizeWorkspaceBotOwner(raw.botOwner)
     const orcadRetained = normalizeOrcadRetainedMarker(raw.orcadRetained)
     seen.add(raw.id)
     // Do not persist fetch-time executionHostId: it may name an unowned runtime authority and lacks a generation fence.
@@ -63,6 +92,11 @@ export function normalizeFolderWorkspaces(
     workspaces.push({
       id: raw.id,
       projectGroupId: raw.projectGroupId,
+      ...(projectId ? { projectId } : {}),
+      ...(Array.isArray(raw.taskFolderMembers) ? { taskFolderMembers: raw.taskFolderMembers } : {}),
+      ...(Array.isArray(raw.taskFolderExtraRoots)
+        ? { taskFolderExtraRoots: raw.taskFolderExtraRoots }
+        : {}),
       name: normalizeFolderWorkspaceName(raw.name),
       folderPath,
       connectionId:
@@ -70,8 +104,9 @@ export function normalizeFolderWorkspaces(
           ? raw.connectionId
           : raw.connectionId === null
             ? null
-            : (group.connectionId ?? null),
+            : (group?.connectionId ?? null),
       ...(creatorProvenance ? { creatorProvenance } : {}),
+      ...(botOwner ? { botOwner } : {}),
       linkedTask,
       ...(raw.linkedItems !== undefined
         ? {

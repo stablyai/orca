@@ -121,6 +121,22 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
 
+  it.each([
+    [String.raw`[C:\Users\ada\proj\](https://e.test/x)`, String.raw`[proj\](https://e.test/x)`],
+    [String.raw`![C:\Users\ada\p\](https://e.test/x.png)`, String.raw`![p\](https://e.test/x.png)`],
+    [String.raw`[see /tmp/a\](https://e.test/x)`, String.raw`[see a\](https://e.test/x)`],
+    [String.raw`[see /tmp/a\](docs/x.md)`, String.raw`[see a\](docs/x.md)`],
+    [String.raw`![/tmp/a\](c.png)`, String.raw`![a\](c.png)`],
+    [String.raw`see C:\Users\ada\proj\) now`, String.raw`see proj\) now`],
+    [String.raw`[at /tmp/a\*b](https://x.test)`, String.raw`[at a\*b](https://x.test)`]
+  ])(
+    'keeps an escape of the closing bracket or delimiter after a local path %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
   it('preserves bracketed remote URL targets beside a local report path', () => {
     expect(redactLocalPaths('https://[2001:db8::1]/Users/ada/report.html /Users/ada/a.md')).toBe(
       'https://[2001:db8::1]/Users/ada/report.html a.md'
@@ -381,6 +397,21 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('![](</Users/ada/My Shots/a.png>)')).toBe('a.png')
     expect(redactLocalPaths('[deck](/Users/ada/My Docs/deck.pdf)')).toBe('deck')
     expect(redactLocalPaths('in /tmp. Then /tmp.d')).toBe('in tmp. Then /tmp.d')
+  })
+
+  it.each([
+    '근무는 월~금/주말 제외입니다',
+    '서울~부산/대구 노선',
+    '東京~大阪/京都',
+    'Пн~Пт/выходные'
+  ])('keeps a ~ that joins two words in any script %#', (text) => {
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+
+  it('still reduces a home path that non-ASCII text touches', () => {
+    expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
+    expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
+    expect(redactLocalPaths('/Users/홍길동/문서/회의록.md')).toBe('회의록.md')
   })
 
   it.each([

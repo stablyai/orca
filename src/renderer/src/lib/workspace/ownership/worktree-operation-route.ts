@@ -5,9 +5,9 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
+import { teammateViewOperationRoute } from './fixed-workspace-operation-route'
 import {
   findIndexedDetectedWorktrees,
   findIndexedWorktrees,
@@ -28,15 +28,6 @@ import {
 export type WorktreeOperationRoute = {
   executionHostId: ExecutionHostId | null
   runtimeEnvironmentId: string | null
-}
-
-/** The floating workspace has no host record; its files always live on this machine. */
-export function getFloatingWorkspaceOperationRoute(
-  worktreeId: string
-): WorktreeOperationRoute | null {
-  return worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    ? { executionHostId: LOCAL_EXECUTION_HOST_ID, runtimeEnvironmentId: null }
-    : null
 }
 
 export type WorktreeOperationRouteResolution =
@@ -79,6 +70,10 @@ export function resolveWorktreeOperationRouteResultForHost(
   worktreeId: string,
   executionHostId: ExecutionHostId
 ): WorktreeOperationRouteResolution {
+  const view = teammateViewOperationRoute(worktreeId)
+  if (view) {
+    return { kind: 'resolved', route: view }
+  }
   const host = parseExecutionHostId(executionHostId)
   // Why: an unparseable qualifier is not evidence of an owner — fail closed.
   return host ? resolveSelectedHostRoute(state, worktreeId, host) : { kind: 'missing' }
@@ -261,6 +256,10 @@ function resolveOwnerRouteResult(
   state: WorktreeOperationRouteState,
   worktreeId: string
 ): WorktreeOperationRouteResolution {
+  const view = teammateViewOperationRoute(worktreeId)
+  if (view) {
+    return { kind: 'resolved', route: view }
+  }
   const activeResolution = resolveActiveWorkspaceRouteResult(state, worktreeId)
   if (activeResolution) {
     return activeResolution

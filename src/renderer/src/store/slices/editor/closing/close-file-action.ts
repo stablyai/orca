@@ -310,7 +310,8 @@ export function createCloseFileAction(
           get,
           unifiedTabIdsToClose,
           { worktreeId: preClose?.worktreeId ?? '', fileId },
-          cleanUp
+          cleanUp,
+          opts?.captureRecentlyClosed === false ? 'cleanup' : undefined
         )
         return
       }

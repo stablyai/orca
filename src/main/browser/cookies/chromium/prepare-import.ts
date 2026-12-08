@@ -82,7 +82,9 @@ export async function prepareChromiumCookieImport(
       )
     })
     const sourceKey = needsSourceKey
-      ? await getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser)
+      ? await (options.getEncryptionKey
+          ? options.getEncryptionKey()
+          : getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser))
       : null
     if (needsSourceKey && !sourceKey) {
       return {

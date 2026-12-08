@@ -1,4 +1,7 @@
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { dispatchWasWithdrawn } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -19,6 +22,16 @@ import {
   orchestrationMailNotice,
   readAgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
+
+/** A dispatch still pending: held (its handover never recorded) or handed over with no provider
+ *  answer. Only the second is `handingOver`; neither proves the agent received it. */
+export function pendingMailAnswer(
+  submission: Pick<AgentJournalSubmission, 'handedOverAt'>
+): StructuredSendAnswer {
+  return submission.handedOverAt === undefined
+    ? { kind: 'waiting' }
+    : { kind: 'waiting', handingOver: true }
+}
 
 /** Outcome, immutable accepted source and deletion cause share the reader's one WAL snapshot. */
 export function readJournalDomainMailObservation(
@@ -63,7 +76,7 @@ export function readJournalDomainMailObservation(
         return { kind: 'accepted' }
       }
       if (submission.dispatchState === 'pending') {
-        return { kind: 'waiting' }
+        return pendingMailAnswer(submission)
       }
       if (submission.dispatchState === 'unknown') {
         return { kind: 'unknown' }

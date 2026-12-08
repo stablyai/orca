@@ -24,3 +24,13 @@ describe('git path decoration for decomposed names', () => {
     expect(getPathDecoration(statuses, decomposed)).toBe('untracked')
   })
 })
+
+describe('git path decoration for backslash names', () => {
+  it('keeps a backslash as part of a POSIX file name', () => {
+    const entries: { path: string; status: GitFileStatus }[] = [
+      { path: 'docs\\guide.md', status: 'untracked' }
+    ]
+    expect(getPathDecoration(buildStatusMap(entries), 'docs\\guide.md')).toBe('untracked')
+    expect(getPathDecoration(buildFolderStatusMap(entries), 'docs')).toBeNull()
+  })
+})

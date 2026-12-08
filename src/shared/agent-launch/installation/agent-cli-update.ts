@@ -1,7 +1,9 @@
 // The host answers agentCliUpdate.check and agentCliUpdate.run.
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
+// The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
+export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
 
-/** Every agent whose own CLI a native chat runs; Antigravity runs Orca's fixed-version copy. */
+/** Every agent whose own CLI a native chat runs. */
 export const AGENT_CLI_UPDATE_AGENTS = [
   'claude',
   'codex',
@@ -19,7 +21,9 @@ export const AGENT_CLI_UPDATE_AGENTS = [
   'mimo-code',
   'qwen-code',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'antigravity',
+  'dsh'
 ] as const
 export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
 
@@ -43,14 +47,32 @@ export type AgentCliUpdate = {
   agent: AgentCliUpdateAgent
   installedVersion: string
   latestVersion: string
-  /** What Update runs, or, when `runnable` is false, what the user runs themselves. */
+  /** What Update runs; when `runnable` is false, what the user runs themselves, or a bare http(s) URL naming the page they update from. */
   command: string
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
 }
 
+/** What the user does for an update Orca can't run: run a command, or open a page. */
+export type AgentCliManualUpdate = { command: string } | { url: string }
+
+export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpdate | null {
+  if (update.runnable) {
+    return null
+  }
+  return /^https?:\/\/\S+$/i.test(update.command)
+    ? { url: update.command }
+    : { command: update.command }
+}
+
 export type AgentCliUpdateRunResult =
   | { ok: true }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
   | { ok: false; output: string; command?: string }
+
+/** `agentCliUpdate.check`'s answer; `current` (absent from older hosts) names agents read at their latest release. */
+export type AgentCliUpdateCheckResult = {
+  updates: AgentCliUpdate[]
+  current?: AgentCliUpdateAgent[]
+}

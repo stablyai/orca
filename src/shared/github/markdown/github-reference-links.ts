@@ -1,8 +1,4 @@
-import type { Repo } from '../../repository/repo-types'
-import {
-  githubHostFromIdentityKey,
-  repoUpstreamIdentityKey
-} from '../repositories/repository-identity-key'
+import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
   owner: string
@@ -20,18 +16,11 @@ type MarkdownNode = {
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 
-/** Where bare `#123` points: upstream unless the repo prefers origin. github.com only. */
-export function githubReferenceRepo(
-  repo: Pick<Repo, 'upstream' | 'issueSourcePreference'>,
-  originIdentityKey: string
-): GitHubRepoReference | null {
-  const upstreamKey = repoUpstreamIdentityKey(repo, originIdentityKey)
-  const key =
-    upstreamKey && repo.issueSourcePreference !== 'origin' ? upstreamKey : originIdentityKey
-  if (githubHostFromIdentityKey(key)) {
+export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
+  if (!identityKey || githubHostFromIdentityKey(identityKey)) {
     return null
   }
-  const [owner, name] = key.split('/')
+  const [owner, name] = identityKey.split('/')
   return owner && name ? { owner, repo: name } : null
 }
 
@@ -46,7 +35,10 @@ function isEmbeddedGitHubReference(value: string, index: number): boolean {
   return /[A-Za-z0-9_./-]/.test(value[index - 1] ?? '')
 }
 
-function splitGitHubReferenceText(value: string, defaultRepo: GitHubRepoReference): MarkdownNode[] {
+function splitGitHubReferenceText(
+  value: string,
+  defaultRepo: GitHubRepoReference | null
+): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
 
@@ -57,10 +49,10 @@ function splitGitHubReferenceText(value: string, defaultRepo: GitHubRepoReferenc
       continue
     }
 
-    const owner = match[1] ?? defaultRepo.owner
-    const repo = match[2] ?? defaultRepo.repo
+    const owner = match[1] ?? defaultRepo?.owner
+    const repo = match[2] ?? defaultRepo?.repo
     const number = match[3]
-    if (!number) {
+    if (!owner || !repo || !number) {
       continue
     }
 
@@ -86,8 +78,16 @@ function splitGitHubReferenceText(value: string, defaultRepo: GitHubRepoReferenc
 }
 
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place. */
-export function linkGitHubReferences(node: MarkdownNode, defaultRepo: GitHubRepoReference): void {
-  if (!node.children || node.type === 'link' || node.type === 'image') {
+export function linkGitHubReferences(
+  node: MarkdownNode,
+  defaultRepo: GitHubRepoReference | null
+): void {
+  if (
+    !node.children ||
+    node.type === 'link' ||
+    node.type === 'linkReference' ||
+    node.type === 'image'
+  ) {
     return
   }
 

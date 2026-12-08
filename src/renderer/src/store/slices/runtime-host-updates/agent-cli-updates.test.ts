@@ -198,7 +198,11 @@ describe('runAgentCliUpdate', () => {
 
     answer()
     await vi.waitFor(() =>
-      expect(store.getState().agentCliUpdates.get('')).toEqual({ updates: [], runs: {} })
+      expect(store.getState().agentCliUpdates.get('')).toEqual({
+        updates: [],
+        runs: {},
+        updated: { claude: true }
+      })
     )
   })
 
@@ -228,5 +232,27 @@ describe('runAgentCliUpdate', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(4))
     answers[3]()
     expect(await Promise.all(runs)).toEqual([true, true, true, true])
+  })
+
+  it('drops a failed run once a later check reads the CLI at its latest release', async () => {
+    callRuntimeRpc.mockReset()
+    callRuntimeRpc.mockResolvedValueOnce({ ok: false, output: 'still 1.0.0' })
+    // A host no other test asked, so no earlier check time or answer in flight applies.
+    const target = agentCliUpdateHostTarget('settled')
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'settled' })])
+    store.setState({
+      agentCliUpdates: new Map([['settled', listed]]),
+      runtimeStatusByEnvironmentId: new Map([['settled', hostStatus()]])
+    })
+    await store.getState().runAgentCliUpdate(target, 'claude')
+    expect(store.getState().agentCliUpdates.get('settled')?.runs.claude?.phase).toBe('failed')
+
+    // The user fixed the CLI in a terminal; the host now reads it at its latest release.
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [], current: ['claude'] })
+    await store.getState().checkAgentCliUpdates(target)
+
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+    expect(store.getState().agentCliUpdates.get('settled')).toEqual({ updates: [], runs: {} })
   })
 })

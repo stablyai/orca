@@ -29,6 +29,7 @@ import { stopCodexGoal } from '../turns/codex-structured-goal-stop'
 import { CODEX_STOP_GRACE_MS } from '../turns/codex-request-end-wait'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
+type InterruptTurnInput = Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
 type AnswerInput = Parameters<StructuredAgentSessionAdapter['answerPrompt']>[0]
 
 /** Map command-owned journal turns to the provider turn Stop must interrupt. */
@@ -92,6 +93,31 @@ async function cancelCodexConversation(
       stoppedAt + CODEX_STOP_GRACE_MS
     ),
     journalTurnId
+  )
+}
+
+/** Turn-only interrupt: sends threadId/turnId via turn/interrupt without retiring the process. */
+export async function interruptCodexStructuredTurn(
+  request: InterruptTurnInput,
+  sessions: Map<string, CodexSession>,
+  requestTimeoutMs?: number
+): Promise<AgentSessionCancelOutcome> {
+  const session = sessions.get(request.sessionId)
+  if (!session || session.ended || session.fence !== request.fence) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const turnId = providerTurnId(session, request.turnId)
+  if (!turnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  return stoppedTurn(
+    await interruptCodexTurn({
+      session,
+      threadId: session.threadId,
+      turnId,
+      requestTimeoutMs: requestTimeoutMs ?? CODEX_STOP_GRACE_MS
+    }),
+    request.turnId
   )
 }
 

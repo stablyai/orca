@@ -62,6 +62,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     removesProgramStatusRow?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
+    /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
+    lapsesProgramStatusChildHold?: true
   }): void {
     const physicalPaneKey = event.paneKey.trim()
     let paneKey = this.resolvePaneKeyAlias(physicalPaneKey)
@@ -88,22 +90,31 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       return
     }
     const tabId = paneKey !== physicalPaneKey ? parsedPaneKey?.tabId : reportedTabId
-    const worktreeId = event.worktreeId?.trim() || undefined
     const connectionId =
       typeof event.connectionId === 'string' && event.connectionId.trim().length > 0
         ? event.connectionId.trim()
         : null
+    const worktreeId = this.filedHookWorkspace(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      connectionId
+    )
+    if (worktreeId === null) {
+      return
+    }
     const retainedLaunchTokenHash = this.retainedOwnerLaunchTokenHash(paneKey, {
       worktreeId,
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
+    const allowRetainedOwner =
+      this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
     // Process-lifetime working proves a new run, like a hook turn boundary.
     const disposition = this.getAgentStatusDisposition(
       paneKey,
       newRun
-        ? { processNewTurn: true }
-        : this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner
+        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
+        : allowRetainedOwner
           ? { retainedLaunchTokenHash }
           : undefined
     )
@@ -180,7 +191,13 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const helpersIdleAt = this.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt
     const yieldEndsAt =
       event.fromProgramStatus === true
-        ? programStatusHookYieldEndsAt(previous, payload, workingSince, helpersIdleAt)
+        ? programStatusHookYieldEndsAt(
+            previous,
+            payload,
+            workingSince,
+            helpersIdleAt,
+            event.lapsesProgramStatusChildHold
+          )
         : undefined
     const hookOwnsAgent = yieldEndsAt !== undefined && now < yieldEndsAt
     if (event.fromProgramStatus === true) {

@@ -7,6 +7,7 @@ import type { WorkspaceCreationsSnapshot } from '../../../../shared/sidebar-list
 import {
   WORKSPACE_DELETED_ERROR,
   attemptLifecycleCommand,
+  boundToSubmitter,
   type LifecycleAttempt,
   type LifecycleCommand,
   type LifecycleMembership
@@ -177,7 +178,7 @@ export class WorkspaceLifecycleQueue {
       settle = (result) => (result.threw ? reject(result.error) : resolve(result.value))
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widened only to be stored; run's result is handed back to this command's own caller.
-    const stored = command as LifecycleCommand<unknown>
+    const stored = boundToSubmitter(command) as LifecycleCommand<unknown>
     const entry: Entry = {
       kind: command.kind,
       seq,

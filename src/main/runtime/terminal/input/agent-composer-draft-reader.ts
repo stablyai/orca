@@ -1,0 +1,230 @@
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
+import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
+import {
+  detectTerminalComposerDraft,
+  readTerminalComposerTypedText,
+  type TerminalCursorContext
+} from '../../../../shared/terminal/input/terminal-composer-draft'
+import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
+
+export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
+
+// Kept in sync with src/shared/terminal/input/antigravity-composer.ts without modifying it.
+const OFFICIAL_MODE_PLACEHOLDER_BODY_RE =
+  /^(?:auto mode: edits & safe commands auto-\s?approved|accept-edits mode: file edits auto-\s?approved|plan mode: research & plan only|best-of-n mode: parallel arms, \/model to pick models)\s+\(shift\+tab to cycle\)$/i
+const MAX_COMPOSER_FOOTER_LINES = 12
+const OPENCODE_BOX_GUTTER = '┃'
+
+function isAntigravityComposerRule(row: string | undefined): boolean {
+  const trimmed = row?.trim() ?? ''
+  if (trimmed.length < 8) {
+    return false
+  }
+  for (let index = 0; index < trimmed.length; index += 1) {
+    if (trimmed[index] !== '\u2500') {
+      return false
+    }
+  }
+  return true
+}
+
+function hasAntigravityCaret(row: string | undefined): boolean {
+  const trimmed = row?.trimStart() ?? ''
+  return trimmed === '>' || trimmed.startsWith('> ') || trimmed.startsWith('>\t')
+}
+
+function stripAntigravityCaret(row: string): string {
+  const trimmed = row.trimStart()
+  return hasAntigravityCaret(trimmed) ? trimmed.slice(1).trim() : trimmed.trim()
+}
+
+/** Antigravity's cursor-anchored framed `>` composer text: '' when empty, null outside the composer. */
+export function readAntigravityComposerDraft(
+  context: TerminalCursorContext | null | undefined
+): string | null {
+  if (!context || context.rows.length === 0) {
+    return null
+  }
+  const cursorIndex = context.rows.length - 1
+  let top = cursorIndex
+  while (top >= 0 && !isAntigravityComposerRule(context.rows[top])) {
+    top -= 1
+  }
+  const bottom = context.rowsBelow.findIndex(isAntigravityComposerRule)
+  if (
+    top === -1 ||
+    top === cursorIndex ||
+    bottom === -1 ||
+    !hasAntigravityCaret(context.rows[top + 1])
+  ) {
+    return null
+  }
+  const first = stripAntigravityCaret(context.typedRows[top + 1] ?? '')
+  const middle = context.typedRows.slice(top + 2).map((row) => row.trim())
+  const below = context.typedRowsBelow.slice(0, bottom).map((row) => row.trim())
+  return [first, ...middle, ...below].filter((line) => line.length > 0).join('\n')
+}
+
+/** Bottom-most framed `>` composer text from projected screen lines (for provider snapshots without cursor context). */
+export function readAntigravityComposerDraftFromLines(lines: readonly string[]): string | null {
+  const ruleIndices: number[] = []
+  for (let index = 0; index < lines.length; index += 1) {
+    if (isAntigravityComposerRule(lines[index])) {
+      ruleIndices.push(index)
+    }
+  }
+  for (let i = ruleIndices.length - 2; i >= 0; i -= 1) {
+    const top = ruleIndices[i]
+    const bottom = ruleIndices[i + 1]
+    if (lines.length - 1 - bottom > MAX_COMPOSER_FOOTER_LINES) {
+      return null
+    }
+    if (bottom > top + 1 && hasAntigravityCaret(lines[top + 1])) {
+      const first = stripAntigravityCaret(lines[top + 1] ?? '')
+      const rest = lines.slice(top + 2, bottom).map((line) => line.trim())
+      return [first, ...rest].filter((line) => line.length > 0).join('\n')
+    }
+  }
+  return null
+}
+
+function isInsideOpenCodeComposerBox(context: TerminalCursorContext): boolean {
+  const cursorIndex = context.rows.length - 1
+  const column = (context.rows[cursorIndex] ?? '').indexOf(OPENCODE_BOX_GUTTER)
+  const inBox = (row: string | undefined): boolean =>
+    column !== -1 &&
+    !!row &&
+    row.startsWith(OPENCODE_BOX_GUTTER, column) &&
+    !row.slice(0, column).trim()
+  if (context.cursorHidden || !inBox(context.rows[cursorIndex])) {
+    return false
+  }
+  let top = cursorIndex
+  while (inBox(context.rows[top - 1])) {
+    top -= 1
+  }
+  let below = 0
+  while (inBox(context.rowsBelow[below])) {
+    below += 1
+  }
+  const rows = [
+    ...context.typedRows.slice(top, cursorIndex + 1),
+    ...context.typedRowsBelow.slice(0, below)
+  ].map((row) => row.slice(column + OPENCODE_BOX_GUTTER.length).trim())
+  const cursorLine = cursorIndex - top
+  const spacer = rows.findLastIndex((row) => !row)
+  return cursorLine > 0 && !rows[0] && spacer > cursorLine && spacer < rows.length - 1
+}
+
+/** Tri-state composer draft from a caught-up cursor context: non-empty text, '' when recognised
+ *  empty/placeholder, or null when no known composer is recognised on screen. */
+export function readRecognizedAgentComposerDraftFromContext(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null,
+  isAntigravity: boolean
+): string | null {
+  if (!context) {
+    return null
+  }
+  if (isAntigravity) {
+    return readAntigravityComposerDraft(context)
+  }
+  if (agent === 'pi') {
+    const piDraft = readPiComposerDraft(context)
+    if (piDraft !== null) {
+      return piDraft
+    }
+    return detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
+  }
+  if (agent === 'opencode' || agent === 'opencode2') {
+    const draft = readOpenCodeComposerDraft(context)
+    if (draft !== null) {
+      return draft
+    }
+    return isInsideOpenCodeComposerBox(context) ? '' : null
+  }
+  const standard =
+    detectTerminalComposerDraft(context)?.text ?? readTerminalComposerTypedText(context)
+  if (standard !== null) {
+    return standard
+  }
+  return agent === 'copilot' ? readCopilotBarPasteDraft(context) : null
+}
+
+/** Reads the composer's current draft from a projected screen, preferring cursor context when available. */
+export function readAgentComposerDraftFromScreen(
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'>,
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null,
+  isAntigravity: boolean
+): string | undefined {
+  if (isAntigravity) {
+    return (
+      (context
+        ? readAntigravityComposerDraft(context)
+        : readAntigravityComposerDraftFromLines(screen.lines)) || undefined
+    )
+  }
+  if (agent === 'pi') {
+    const piDraft = readPiComposerDraft(context)
+    return piDraft === null ? screen.draft : piDraft || undefined
+  }
+  if (agent === 'opencode' || agent === 'opencode2') {
+    return (context && readOpenCodeComposerDraft(context)) ?? undefined
+  }
+  if (screen.draft !== undefined || agent !== 'copilot') {
+    return screen.draft
+  }
+  return readCopilotBarPasteDraft(context) ?? undefined
+}
+
+/** Classifies a deferred pointer on a provider-preferred snapshot (no live cursor context). */
+export function verifyDeferredPointerOnProviderScreen(
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
+  pointer: string,
+  agent: TerminalAgent | null,
+  isAntigravity: boolean
+): DeferredPointerComposerState {
+  if (!screen || !screen.lines.some((line) => line.trim() !== '')) {
+    return 'unreadable'
+  }
+  if (isAntigravity) {
+    const agyDraft = readAntigravityComposerDraftFromLines(screen.lines)
+    if (agyDraft === null) {
+      return 'unreadable'
+    }
+    return isHeldAgentPromptDraft(agyDraft || undefined, pointer, 0) ? 'matched' : 'missing'
+  }
+  if (agent === 'opencode' || agent === 'opencode2' || agent === 'pi' || agent === 'copilot') {
+    return screen.draft && isHeldAgentPromptDraft(screen.draft, pointer, 0)
+      ? 'matched'
+      : 'unreadable'
+  }
+  if (agent === 'claude' || agent === 'codex' || agent === 'dsh') {
+    return isHeldAgentPromptDraft(screen.draft, pointer, 0) ? 'matched' : 'missing'
+  }
+  return 'matched'
+}
+
+/** True when a provider snapshot (without a live whole-screen model) shows a user draft in the composer. */
+export function providerVisibleScreenHasComposerDraft(
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
+  isAntigravity: boolean,
+  allowProjectedDraft: boolean
+): boolean {
+  if (!screen) {
+    return false
+  }
+  if (isAntigravity) {
+    const draft = readAntigravityComposerDraftFromLines(screen.lines)
+    return Boolean(
+      draft && !OFFICIAL_MODE_PLACEHOLDER_BODY_RE.test(draft.replace(/\s+/g, ' ').trim())
+    )
+  }
+  // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a
+  // Claude dim suggestion on an untouched reattached pane (#38015).
+  return allowProjectedDraft && Boolean(screen.draft)
+}

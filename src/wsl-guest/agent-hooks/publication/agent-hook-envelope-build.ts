@@ -53,6 +53,7 @@ export function buildRelayHookEnvelope(
     claudeRunningNonAgentTask: event.claudeRunningNonAgentTask,
     ...(event.providerSession ? { providerSession: event.providerSession } : {}),
     ...(event.providerSessionOnly ? { providerSessionOnly: true } : {}),
+    ...(event.restatesClientRow ? { restatesClientRow: true } : {}),
     isReplay: options.isReplay === true ? true : undefined,
     ...pickHostTurnEnd(event),
     env,

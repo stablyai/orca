@@ -133,17 +133,24 @@ export function FacetNumberField({
   suffix?: string
   onChange: (next: number | null) => void
 }): React.JSX.Element {
+  // Why: while focused, show the raw text so drafts like "1." or ".5" that don't
+  // round-trip through the parsed value aren't erased mid-typing.
+  const [draft, setDraft] = React.useState<string | null>(null)
   return (
     <FacetField label={label}>
       <div className="flex items-center gap-1.5">
         {/* Text avoids Chromium wheel-changing numeric thresholds without blocking panel scrolling (#14629). */}
         <Input
           type="text"
-          inputMode="numeric"
+          inputMode="decimal"
           aria-label={label}
-          value={value === null ? '' : String(value)}
+          value={draft ?? (value === null ? '' : String(value))}
           placeholder={placeholder}
-          onChange={(event) => onChange(parseWorkspaceCleanupFacetNumber(event.target.value))}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            onChange(parseWorkspaceCleanupFacetNumber(event.target.value))
+          }}
+          onBlur={() => setDraft(null)}
           className="h-7 w-24 text-xs"
         />
         {suffix ? <span className="text-[11px] text-muted-foreground">{suffix}</span> : null}

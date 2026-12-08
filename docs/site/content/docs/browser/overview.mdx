@@ -1,5 +1,6 @@
 ---
 title: Per-worktree browser
+description: Every Orca worktree includes a real Chromium browser with scoped tabs, devtools, profiles, extensions, password manager, and agent automation.
 ---
 
 import { ImagePlaceholder } from '@/components/docs/prose'
@@ -7,22 +8,38 @@ import { ImagePlaceholder } from '@/components/docs/prose'
 Every Orca worktree has its own browser. It's a real Chromium window — address bar, history, devtools — embedded in a pane. Tabs are scoped to the worktree, so the app you're building against stays out of the way of your other work.
 
 <ImagePlaceholder
-  src="/docs/orca-design-mode.gif"
+  src="/docs/videos/orca-design-mode.mp4"
   caption="Per-worktree browser pane with address bar and tab strip"
 />
 
 ## Controls
 
-- Address bar with history and fuzzy URL completion. Non-URL text searches with your [Default Search Engine](/docs/settings) — the same engine the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox) uses. Prefix a query with `?` in the **+** field to force search.
+- Address bar with history and fuzzy URL completion. Non-URL text searches with your [Default Search Engine](/docs/settings) — the same engine the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox) uses. Prefix a query with `?` in the **+** field to force search. Double-click a word to select it, like other browsers.
 - Back / forward / reload / stop. Hover the reload control for the normal-reload shortcut; right-click (or long-press) for **Reload** and **Hard Reload** with their shortcuts — hard reload bypasses the cache when you're iterating on local frontend assets.
 - `Cmd-F` — find in page.
-- `Cmd-T` — new tab, scoped to this worktree.
+- Open **⋯ → Open browser devtools** to inspect the current page. You can dock the tools to a side of the pane, resize them, or pop them out when you need more room for the page.
+- A tab that is playing sound shows a speaker indicator; select it to mute or unmute that tab. When you hover or focus a link, Orca shows its destination at the bottom of the page.
+- Use **Annotate** and its arrow menu to annotate or grab a page element or draw on a screenshot. The **⋯** menu contains browser actions, including zoom, viewport size, profiles, and extensions. Non-default zoom and viewport sizes appear in the address field; select a chip to reset it. See [Design Mode](/docs/browser/design-mode).
+- `Cmd-T` — new tab, scoped to this worktree. On macOS, `Cmd-Option-B` opens a browser tab in a split to the right; you can change this shortcut in Settings → Keyboard.
 - `Cmd-Shift-T` — reopen last closed tab.
-- Page links that use `target=_blank` and ordinary unnamed popups open in new Orca tabs in a visible browser pane when available, using the opener tab's browser profile. Named or OAuth-style popups can still open in a separate window.
+- Links and `window.open` follow Chrome's routing: a page link or script-opened tab that would open a new tab in Chrome opens a new Orca tab in a visible browser pane when available, using the opener tab's browser profile. Named or OAuth-style popups can still open in a separate window.
+- New tabs load in the background even when they are not active, so their URL, title, and navigation state are ready when you switch to them. Restored inactive tabs may still load lazily.
+- HTML previews expose their document path in the address bar. Enter a web URL to convert the preview into a browser tab in place; enter a workspace HTML path in a browser tab to convert it back to a preview. **Back** crosses the conversion when the tab has no intervening history.
+
+Orca shortcuts, split focus, and mouse back/forward buttons continue to work while a page has focus. Links opened from a terminal or chat open beside the pane that supplied them. When an agent uses the browser, its cursor and activity badge appear on the page; select the browser link in chat to jump to that page.
 
 ## Worktree scoping
 
 Tabs are filtered per worktree. Switching worktrees restores that worktree's browser tabs and scroll positions.
+
+<ImagePlaceholder
+  src="/docs/videos/browser-2-demo.mp4"
+  caption="Per-worktree browser tabs with persistent sessions — one click imports cookies from Chrome, Edge, or Vivaldi. Google logins are not imported; sign in to Google directly in Orca."
+/>
+
+## Memory Saver
+
+Memory Saver frees eligible browser pages after four hours out of view by default. The tab stays open and reloads when you return; its title, history, cookies, and saved site data remain, but scroll position and page-only state can reset. Desktop pages with unsaved edits, or whose edits cannot be safely assessed, stay loaded. Change the idle interval or turn Memory Saver off in **Settings → Browser**. It also applies to eligible tabs on an updated `orca serve` host and to hidden **This device** tabs of paired servers; those tabs also reload when an agent needs them.
 
 ## Remote workspaces
 
@@ -45,13 +62,25 @@ A nested **Hold Shift…** toggle inverts that default for one click with the pl
 
 A capability-verified paired runtime can offer the same Orca/system-browser choice for its terminal links; links from older runtimes remain system-browser only. SSH links whose host is routed follow link routing. When the host's SSH browsing is set to **This device**, they open in an Orca tab that browses from this device only while links open in Orca; otherwise they stay system-browser only. See [Terminal → Link actions](/docs/terminal#link-actions).
 
+## Password manager
+
+Enable the password manager in **Settings → Browser** to save and fill logins in Orca's browser. After signing in, you can save the login from the password offer in the address bar; select a saved login in a sign-in field to fill it. Use **Manage** in browser settings to edit logins or import passwords from Chrome and other supported browsers or a CSV file.
+
+Each browser profile has its own vault, encrypted using your operating system's secure storage. The vault is unavailable if secure storage is unavailable. It works for local and SSH workspace pages in the desktop browser; streamed paired-server pages and the web client do not have a vault. See [Browser profiles](/docs/browser/profiles).
+
+## Chrome extensions
+
+To install an extension, turn on **Settings → Experimental → Browser extensions** and restart Orca. Open the Chrome Web Store in an Orca browser tab and choose **Add to Orca**. Extensions also run in SSH workspace tabs using the desktop profile, and in **This device** tabs using a paired server's Default profile and the desktop's Default profile extensions. Other paired-server profiles and **Server (streamed)** pages do not run those extensions. Ad blockers can be installed but do not block yet, and some extensions, such as Tampermonkey, do not work.
+
+In local workspaces, extensions that use side panels can open a resizable panel beside the page. Side panels are not available on SSH or **This device** tabs. Select the extension's toolbar button to open its panel. Extension popups also support Paste, Copy, and Select All.
+
 ## Downloads
 
 Browser downloads appear in a shelf under the toolbar while they are active or recently completed, with actions to cancel an in-progress download, open a finished file, show it in its folder, or dismiss the row.
 
 ## Share as artifact
 
-Local HTML files opened in the worktree browser can use **Share as artifact** in the toolbar to mint a public view link through your signed-in Orca account (same publishing gate and management surface as Markdown). Relative HTML assets are not uploaded — share a self-contained file or use absolute asset URLs. See [Settings → Artifacts](/docs/settings#artifacts) and [CLI reference → Artifacts](/docs/cli/reference#artifacts).
+Local HTML files opened in the worktree browser can use **Share as artifact** in the address field to mint a public view link through your signed-in Orca account (same publishing gate and management surface as Markdown). Shared content is limited to **10 MiB** per file. Relative HTML assets are not uploaded — share a self-contained file or use absolute asset URLs. See [Settings → Artifacts](/docs/settings#artifacts) and [CLI reference → Artifacts](/docs/cli/reference#artifacts).
 
 ## Viewport-size emulation
 
@@ -61,7 +90,12 @@ Set a custom viewport size on a browser tab to test responsive layouts without r
 
 The browser is also scriptable by agents via the [Orca CLI](/docs/cli/overview) — `orca snapshot`, `orca click`, `orca fill`, and so on. Same browser you interact with, same tabs.
 
+<ImagePlaceholder
+  src="/docs/videos/orca-browser-use.mp4"
+  caption="Agent driving Orca's built-in browser via the CLI — same tabs, same session"
+/>
+
 ## Next steps
 
 - [Design Mode](/docs/browser/design-mode) — turn the browser into a pointer-to-code feedback loop.
-- [Browser-use profiles](/docs/browser/profiles) — run the browser with a specific login or cookie jar.
+- [Browser-use profiles](/docs/browser/profiles) — run the browser with a specific login, cookie jar, or browser identity.

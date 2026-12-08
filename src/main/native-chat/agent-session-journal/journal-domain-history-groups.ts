@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   historyContentBytes,
+  INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem,
   submissionBytesByItemId,
   type HistoryReader,
@@ -19,7 +20,12 @@ import { readJournalDomainClientItems } from './journal-domain-item-presentation
 import { readJournalDomainStopStates } from './journal-domain-item-display'
 import { itemSubmissions } from './journal-domain-history-after'
 import type { JournalDomainHistoryHead } from './journal-domain-history-page'
-import type { JournalDomainHistoryHeader } from './journal-domain-history-window'
+import {
+  admitJournalDomainHistoryGroups,
+  journalDomainSequenceGroups,
+  readJournalDomainHistoryEnvelope,
+  type JournalDomainHistoryHeader
+} from './journal-domain-history-window'
 
 type HistoryReaderForm = Pick<HistoryReader, 'form' | 'budgetBytes'> & {
   presentSubmission?: (send: AgentJournalSubmission) => AgentJournalSubmission
@@ -31,7 +37,8 @@ export function formJournalDomainHistoryGroups(
   head: JournalDomainHistoryHead,
   groups: readonly JournalDomainHistoryHeader[][],
   reader: HistoryReaderForm,
-  forms: Map<string, HistoryItemForm>
+  forms: Map<string, HistoryItemForm>,
+  maxItemBytes = reader.budgetBytes
 ): { groups: AgentJournalRenderItem[][]; submissions: AgentJournalSubmission[] } {
   const kept: AgentJournalRenderItem[][] = []
   const submissions: AgentJournalSubmission[] = []
@@ -91,9 +98,7 @@ export function formJournalDomainHistoryGroups(
     if (kept.length > 0 && total + bytes > reader.budgetBytes) {
       break
     }
-    kept.push(
-      formed.map(({ item }) => (bytes > reader.budgetBytes ? oversizedHistoryItem(item) : item))
-    )
+    kept.push(formed.map(({ item }) => (bytes > maxItemBytes ? oversizedHistoryItem(item) : item)))
     submissions.push(...sends)
     total += bytes
     if (bytes > reader.budgetBytes) {
@@ -106,4 +111,41 @@ export function formJournalDomainHistoryGroups(
       ordinals.get(a.clientMessageId)! - ordinals.get(b.clientMessageId)!
   )
   return { groups: kept, submissions }
+}
+
+/** Admit sequence groups under the page budget and form them while preserving single-item limits. */
+export function materializeJournalDomainHistoryGroups(
+  db: Database.Database,
+  head: JournalDomainHistoryHead,
+  window: readonly JournalDomainHistoryHeader[],
+  reader: HistoryReaderForm,
+  options: { tailBudget: boolean; queuedImages: boolean }
+): { groups: AgentJournalRenderItem[][]; submissions: AgentJournalSubmission[] } {
+  const budget = options.tailBudget
+    ? Math.min(reader.budgetBytes, INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES)
+    : reader.budgetBytes
+  const pageReader: HistoryReaderForm =
+    budget === reader.budgetBytes ? reader : { ...reader, budgetBytes: budget }
+  const forms = new Map<string, HistoryItemForm>()
+  const admitted = options.queuedImages
+    ? { groups: [...journalDomainSequenceGroups(window)], oversized: false }
+    : admitJournalDomainHistoryGroups(window, budget, db, head, forms, reader.budgetBytes)
+  if (admitted.oversized) {
+    const prefix = [head.sessionId, head.epoch] as const
+    const firstIds = admitted.groups[0]!.map((header) => header.itemId)
+    return {
+      groups: [
+        firstIds.map((id) => oversizedHistoryItem(readJournalDomainHistoryEnvelope(db, prefix, id)))
+      ],
+      submissions: itemSubmissions(db, head, firstIds)
+    }
+  }
+  return formJournalDomainHistoryGroups(
+    db,
+    head,
+    admitted.groups,
+    pageReader,
+    forms,
+    reader.budgetBytes
+  )
 }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { readClaudeProfileObject } from '../claude-profile-paths'
+import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -16,6 +16,34 @@ function digestSettings(value: Record<string, unknown>): Record<string, string> 
       createHash('sha256').update(JSON.stringify(entry)).digest('hex')
     ])
   )
+}
+
+function mergeSettings(
+  defaults: Record<string, unknown>,
+  digests: Record<string, string>,
+  current: ClaudeProfileRead<Record<string, unknown>>,
+  lastSync: ClaudeProfileRead<Record<string, unknown>>
+): Record<string, unknown> {
+  if (current.kind !== 'present') {
+    return { ...defaults }
+  }
+  // Without a record the default home wins whole, as every sync did before records.
+  let settings = { ...defaults }
+  if (lastSync.kind === 'present') {
+    const last = lastSync.value
+    settings = { ...current.value }
+    for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
+      if (last[key] === digests[key]) {
+        continue
+      }
+      if (Object.hasOwn(defaults, key)) {
+        settings[key] = defaults[key]
+      } else {
+        delete settings[key]
+      }
+    }
+  }
+  return settings
 }
 
 /**
@@ -35,39 +63,42 @@ export function syncClaudeProfileSettings(
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
   const defaults = input.kind === 'present' ? input.value : {}
-  const current = readClaudeProfileObject(target)
-  // Replace a copy that does not parse, but never one that could not be read.
-  if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
-    throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
-  }
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
-  // Without a record the default home wins whole, as every sync did before records.
-  let settings = { ...defaults }
-  if (current.kind === 'present' && lastSync.kind === 'present') {
-    const last = lastSync.value
-    settings = { ...current.value }
-    for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
-      if (last[key] === digests[key]) {
-        continue
-      }
-      if (Object.hasOwn(defaults, key)) {
-        settings[key] = defaults[key]
-      } else {
-        delete settings[key]
-      }
+  let outcome: ClaudeProfileSurfaceOutcome | undefined
+  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
+  for (let reads = 0; reads < 4 && !outcome; reads++) {
+    const current = readClaudeProfileObject(target)
+    // Replace a copy that does not parse, but never one that could not be read.
+    if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
+      throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
     }
+    const read =
+      current.kind === 'present'
+        ? JSON.stringify(current.value)
+        : current.kind === 'absent'
+          ? ''
+          : `unparsed:${current.text}`
+    if (planned?.read === read) {
+      writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
+        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+      })
+      outcome = 'synced'
+      continue
+    }
+    const settings = mergeSettings(defaults, digests, current, lastSync)
+    const unchanged =
+      current.kind === 'present'
+        ? JSON.stringify(settings) === read
+        : current.kind === 'absent' && input.kind === 'absent'
+    if (unchanged) {
+      outcome = 'unchanged'
+    }
+    planned = { read, settings }
   }
-  const unchanged =
-    current.kind === 'present'
-      ? JSON.stringify(settings) === JSON.stringify(current.value)
-      : current.kind === 'absent' && input.kind === 'absent'
-  let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
-  if (!unchanged) {
-    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, {
-      mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
-    })
-    outcome = 'synced'
+  if (!outcome) {
+    throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
   if (
     JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)

@@ -4,6 +4,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
+import { sameJson } from './workspace-layout-load-report'
 
 type Json = Record<string, unknown>
 
@@ -30,16 +31,30 @@ const MAP_RECORD_DEPTH = 2
 /** Field → the keys of its map the patch wrote; null when it wrote the field whole. */
 export type TouchedSessionRecords = Map<string, Set<string> | null>
 
+const foldedAdoptedSessions = new WeakSet<WorkspaceSessionState>()
+
+/** True when patchStoredSession rewrote folded legacy rows into the returned session. */
+export function wasFoldedRowAdopted(session: WorkspaceSessionState): boolean {
+  return foldedAdoptedSessions.has(session)
+}
+
 /** Write touched records as after has them, including whole records supplied by load and touched folded legacy rows in loaded form. Preserve untouched stored records and return stored for a no-op. `touched` collects what it wrote. */
 export function patchStoredSession(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
   after: WorkspaceSessionState,
-  touched?: TouchedSessionRecords
+  touched?: TouchedSessionRecords,
+  /** The only workspaces the edit can touch; absent means any. */
+  workspaces?: readonly string[]
 ): WorkspaceSessionState {
   const patched = patchRecords(stored, before, after, touched)
-  const adopted = adoptTouchedFoldedRows(stored, patched, before)
-  return adopted === stored ? patched : patchRecords(adopted, before, after, touched)
+  const adopted = adoptTouchedFoldedRows(stored, patched, before, workspaces)
+  if (adopted === stored) {
+    return patched
+  }
+  const result = patchRecords(adopted, before, after, touched)
+  foldedAdoptedSessions.add(result)
+  return result
 }
 
 function patchRecords(
@@ -223,26 +238,6 @@ function changedKeys(before: Json, after: Json): string[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (key) => !sameJson(before[key], after[key])
   )
-}
-
-/** Deep equality where key order and undefined-valued keys do not count, as stableJson. */
-function sameJson(left: unknown, right: unknown): boolean {
-  if (left === right) {
-    return true
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => sameJson(value, right[index]))
-    )
-  }
-  if (!isRecord(left) || !isRecord(right)) {
-    return false
-  }
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  return [...keys].every((key) => sameJson(left[key], right[key]))
 }
 
 function isRecord(value: unknown): value is Json {

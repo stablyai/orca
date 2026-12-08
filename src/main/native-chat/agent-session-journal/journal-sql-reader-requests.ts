@@ -121,8 +121,23 @@ export function describeJournalReaderOperation(
   }
 }
 
+const CHAT_HASH_CACHE_LIMIT = 4096
+const chatHashCache = new Map<string, string>()
+
 function chatHash(sessionId: string): string {
-  return createHash('sha256').update(sessionId).digest('hex').slice(0, 8)
+  const cached = chatHashCache.get(sessionId)
+  if (cached !== undefined) {
+    return cached
+  }
+  const hash = createHash('sha256').update(sessionId).digest('hex').slice(0, 8)
+  if (chatHashCache.size >= CHAT_HASH_CACHE_LIMIT) {
+    const oldest = chatHashCache.keys().next().value
+    if (oldest !== undefined) {
+      chatHashCache.delete(oldest)
+    }
+  }
+  chatHashCache.set(sessionId, hash)
+  return hash
 }
 
 /** A thread's id, including a hosted reader moved in-process; null inside the utility process. */

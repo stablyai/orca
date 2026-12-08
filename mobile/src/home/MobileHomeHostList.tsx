@@ -1,9 +1,9 @@
 import { Plus } from 'lucide-react-native'
 import { Fragment, memo, useCallback } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { View } from 'react-native'
+import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
@@ -11,9 +11,10 @@ import {
   classifyHomeHostConnection,
   type HomeHostConnections
 } from './home-host-connection-projection'
-import { homeListStyles } from './home-list-styles'
+import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeDesktopRow } from './MobileHomeDesktopRow'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
+import { useThemedStyles } from '../theme/themed-styles'
 
 type MobileHomeHostListProps = {
   autoConnectHostIds: string[]
@@ -31,18 +32,19 @@ type MobileHomeHostListProps = {
   onPairDesktop: () => void
 }
 
-/** Home's Desktops section: one row per paired desktop, then "Pair a desktop". */
+/** Home's Computers section: one row per paired computer, then "Pair a computer". */
 export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const homeListStyles = useThemedStyles(homeListStylesSheet)
   return (
     <>
       <MobileHomeSectionHeading
-        title={t('home.listHeader.desktopsHeading', 'Desktops')}
+        title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />
       <View style={homeListStyles.group}>
-        {props.hosts.map((host, index) => (
+        {props.hosts.map((host) => (
           <Fragment key={host.id}>
             <MobileHomeHostRow
               item={host}
@@ -56,25 +58,15 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
               onOpen={props.onOpen}
               onOpenActions={props.onOpenActions}
             />
-            <View
-              style={[
-                homeListStyles.separator,
-                homeListStyles.tileSeparator,
-                index === props.hosts.length - 1 && homeListStyles.fullSeparator
-              ]}
-            />
+            <View style={homeListStyles.separator} />
           </Fragment>
         ))}
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [homeListStyles.actionRow, pressed && homeListStyles.rowPressed]}
+        <ListRow
+          title={t('home.computers.pairComputer', 'Pair a computer')}
+          accent
+          leading={<Plus size={18} color={colors.accentBlue} />}
           onPress={props.onPairDesktop}
-        >
-          <Plus size={18} color={colors.accentBlue} />
-          <Text style={homeListStyles.actionLabel}>
-            {t('home.desktops.pairDesktop', 'Pair a desktop')}
-          </Text>
-        </Pressable>
+        />
       </View>
     </>
   )
@@ -94,7 +86,8 @@ type MobileHomeHostRowProps = Pick<
 
 const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostRowProps) {
   const { item, onOpen, onOpenActions } = props
-  const { state, verdict } = classifyHomeHostConnection(item, props)
+  const t = useMobileTranslation()
+  const { state, verdict } = classifyHomeHostConnection(item, props, t)
   const connection = props.hostConnections[item.id]
   const open = useCallback(() => onOpen(item), [item, onOpen])
   const openActions = useCallback(() => onOpenActions(item), [item, onOpenActions])

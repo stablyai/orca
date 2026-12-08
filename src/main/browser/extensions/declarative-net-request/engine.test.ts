@@ -153,6 +153,22 @@ describe('conditions', () => {
     ])
   })
 
+  it('treats hosts under one name on an unlisted TLD as first-party, like Chrome', () => {
+    const engine = engineWith({
+      [OLD]: ruleset(
+        { condition: { urlFilter: 'first', domainType: 'firstParty' } },
+        { condition: { urlFilter: 'third', domainType: 'thirdParty' } }
+      )
+    })
+    const page = { initiator: 'https://www.myapp.test' }
+    expect(outcome(engine, request('https://cdn.myapp.test/first', page))).toEqual(['block:a1'])
+    expect(outcome(engine, request('https://cdn.myapp.test/third', page))).toEqual([])
+    expect(outcome(engine, request('https://other.test/third', page))).toEqual(['block:a2'])
+    // Hosts that only share a dotted TLD stay third-party.
+    const dotted = { initiator: 'https://www.site.com.' }
+    expect(outcome(engine, request('https://ads.tracker.com./third', dotted))).toEqual(['block:a2'])
+  })
+
   it('matches tab ids on session rules and top domains against the outermost frame', () => {
     const engine = engineWith({
       [OLD]: [

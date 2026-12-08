@@ -14,7 +14,8 @@ export function CloudBotPageMount(): React.JSX.Element | null {
   const access = useCloudBotsAccess()
   useEffect(
     () =>
-      window.api.cloudBots?.onTakeoverEnded(() =>
+      // Optional like the preload itself: web and test shells have no cloudBots bridge.
+      window.api?.cloudBots?.onTakeoverEnded(() =>
         toast.info(
           translate('cloudBots.takeover.ended', 'Your takeover ended, so its workspace closed.')
         )

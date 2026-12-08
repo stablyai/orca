@@ -23,7 +23,7 @@ export function CloudBotRunsOn({
     <>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
         <div className="min-w-0 space-y-1">
-          <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+          <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
           <BotComputerPicker
             hostChoice={hostChoice}
             onAddHost={onAddHost}

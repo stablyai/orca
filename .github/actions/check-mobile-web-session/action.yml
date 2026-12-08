@@ -1,0 +1,15 @@
+name: Check the mobile web session
+description: Opens a workspace in the built out/mobile-web page in WebKit and fails if it faults.
+
+runs:
+  using: composite
+  steps:
+    - name: Install WebKit
+      uses: nick-fields/retry@v4
+      with:
+        timeout_minutes: 5
+        max_attempts: 3
+        command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+    - name: Open a workspace in the built page
+      shell: bash
+      run: node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs

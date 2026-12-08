@@ -1,6 +1,6 @@
 // What a bot's create offer card shows: its title and line, the note and buttons while it's open, and
 // Open once the bot exists. Each platform draws it and passes its translations.
-import type { Bot } from '../bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '../bot-types'
 import type { BotCardSay } from '../native-chat/bot-cards/bot-card-copy'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '../workspace/identity/workspace-scope'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -37,7 +37,11 @@ export const BOT_CREATE_OFFER_COPY = {
   reports: 'Reports',
   willPropose: 'Will propose',
   takesOver: 'Takes over',
-  template: 'Template'
+  template: 'Template',
+  runsOn: 'Runs on {{agent}}',
+  runsOnLike: 'Runs on {{agent}}, like {{bot}}',
+  asksFor: 'Asks for {{agent}}',
+  agentUnavailable: 'Asks for {{agent}} · {{reason}}. Edit to pick an agent.'
 } as const
 
 export type BotCreateOfferSay = BotCardSay<keyof typeof BOT_CREATE_OFFER_COPY>
@@ -190,4 +194,62 @@ export function botProposalDetails(
     template ? { label: 'template', text: shown(template.name) } : null
   ]
   return details.filter((detail) => detail !== null)
+}
+
+/** Where the computer that would run the bot stands on the agent a card asks for: still checking,
+ *  able to run it, or not (and why, in the platform's words). */
+export type BotOfferAgentCheck =
+  | { kind: 'checking' }
+  | { kind: 'ready' }
+  | { kind: 'unavailable'; reason: string }
+
+export type BotCreateOfferAgent = {
+  agent: BotAgent
+  /** The card named it; absent, it is the proposer's own, as every card was before cards named one. */
+  requested: boolean
+  /** What Create bot does: makes it on `agent`, waits for the check, or is off (Edit picks one). */
+  create: 'ready' | 'checking' | 'unavailable'
+  /** The icon's spoken name and tooltip. */
+  label: string
+  /** The warning beside the buttons when this computer can't run the agent asked for. */
+  warning: string | null
+}
+
+/** The agent an open card makes its bot on: the one it asks for, which is never swapped for another,
+ *  else its proposer's. Null when the proposer's is one this build doesn't know. Only a requested
+ *  agent is checked, so an older card creates exactly as it always has. */
+export function botCreateOfferAgent(
+  proposal: Pick<BotProposal, 'agent'>,
+  proposer: { name: string; agent: string },
+  check: BotOfferAgentCheck,
+  agentName: (agent: BotAgent) => string,
+  say: BotCreateOfferSay
+): BotCreateOfferAgent | null {
+  if (proposal.agent) {
+    const agent = proposal.agent
+    const name = agentName(agent)
+    return {
+      agent,
+      requested: true,
+      create: check.kind,
+      label:
+        check.kind === 'unavailable'
+          ? say('asksFor', { agent: name })
+          : say('runsOn', { agent: name }),
+      warning:
+        check.kind === 'unavailable'
+          ? say('agentUnavailable', { agent: name, reason: check.reason })
+          : null
+    }
+  }
+  if (!isBotAgent(proposer.agent)) {
+    return null
+  }
+  return {
+    agent: proposer.agent,
+    requested: false,
+    create: 'ready',
+    label: say('runsOnLike', { agent: agentName(proposer.agent), bot: proposer.name }),
+    warning: null
+  }
 }

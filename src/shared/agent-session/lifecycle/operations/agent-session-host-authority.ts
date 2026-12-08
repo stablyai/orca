@@ -10,6 +10,7 @@ import { isTerminalLeafId } from '../../../workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
+import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
 export const AGENT_SESSION_RPC_ERROR_CODES = [
   'agent_session_identity_required',
@@ -122,6 +123,10 @@ export type RuntimeEnsureAgentSessionRequest =
       accountEnv?: Record<string, string>
       /** API keys the desktop carries for this launch only. */
       keyEnv?: Record<string, string>
+      /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
+      terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+      /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
+      terminalViewAttributes?: unknown
     }
 
 export type RuntimeEnsureAgentSessionResult = {
@@ -150,6 +155,10 @@ export type RuntimeCreateAgentSessionRequest = {
   accountEnv?: Record<string, string>
   /** API keys the desktop carries for this launch only. */
   keyEnv?: Record<string, string>
+  /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
+  terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+  /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
+  terminalViewAttributes?: unknown
 }
 
 export type RuntimeCreateAgentSessionResult = {
@@ -162,6 +171,8 @@ export type RuntimeAgentSessionRpcCaller = {
   clientId?: string
   clientKind?: 'mobile' | 'runtime'
   signal?: AbortSignal
+  /** A teammate's own tab list in their agent's Home: the terminal is listed there. */
+  holder?: `teammate:${string}`
 }
 
 export function isAgentSessionExecutionClaim(value: unknown): value is AgentSessionExecutionClaim {

@@ -1,8 +1,15 @@
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type {
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
+import { botHomeFolder } from '../../bots/bot-home'
+import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
@@ -18,6 +25,9 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   allowFailedArchiveHook?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
+  /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
+  allowBotHome?: boolean
+  assertNoLiveChildWorker?: (targetId: string) => void
 }
 
 function hasUnsavedDraft(
@@ -46,7 +56,11 @@ export async function deleteFolderWorkspaceRow(
   deps: RuntimeProjectGroupDependencies,
   folderWorkspaceId: string,
   options: FolderWorkspaceDeleteOptions
-): Promise<{ deleted: boolean; archiveHookOverride?: ArchiveHookOverride }> {
+): Promise<{
+  deleted: boolean
+  archiveHookOverride?: ArchiveHookOverride
+  archiveHookSkipped?: ArchiveHookSkipped
+}> {
   const store = deps.getStore()
   if (!store?.removeFolderWorkspace) {
     throw new Error('runtime_unavailable')
@@ -56,7 +70,25 @@ export async function deleteFolderWorkspaceRow(
   if (options.requireUniqueId && !workspace) {
     return { deleted: false }
   }
-  if (workspace && isLocalWslMoveRow(workspace)) {
+  const local = workspace && isLocalWslMoveRow(workspace)
+  if (workspace && !options.allowBotHome) {
+    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
+    if (
+      bots?.some(
+        (bot) =>
+          bot.folderWorkspaceId === folderWorkspaceId ||
+          (local && bot.folderWorkspaceId === bot.id && botHomeFolder(bot) === workspace.folderPath)
+      )
+    ) {
+      throw new Error('Cannot delete a bot home folder workspace directly. Delete the bot instead.')
+    }
+    if (await deps.isBotGroupHome?.(folderWorkspaceId)) {
+      throw new Error(
+        'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
+      )
+    }
+  }
+  if (local) {
     assertWslMoveProjectWritable(store, { folderWorkspaceId })
   }
   // The purge drops the session's unsaved editor text, which lives nowhere else; desktop blocks first.
@@ -76,9 +108,13 @@ export async function deleteFolderWorkspaceRow(
     | undefined
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookSkipped: ArchiveHookSkipped | undefined
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
+      if (!options.allowBotHome) {
+        options.assertNoLiveChildWorker?.(worktreeId)
+      }
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)
@@ -93,6 +129,15 @@ export async function deleteFolderWorkspaceRow(
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined
         })
+        if (
+          options.runHooks !== true &&
+          isRepoOnCatalogHost(owner) &&
+          (await hasEffectiveArchiveScriptAsync(owner, undefined, {
+            canReadFilesystem: async () => !(await blockedWslDistroForPath(owner.path))
+          }))
+        ) {
+          archiveHookSkipped = { reason: 'skipped' }
+        }
       }
       // Mixed-host groups have no single PTY target; skip the sweep so forgetting still succeeds.
       let connectionId: string | null | undefined
@@ -133,7 +178,11 @@ export async function deleteFolderWorkspaceRow(
       }
     }
     await cleanupState
-    return { deleted, ...(archiveHookOverride ? { archiveHookOverride } : {}) }
+    return {
+      deleted,
+      ...(archiveHookOverride ? { archiveHookOverride } : {}),
+      ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+    }
   } finally {
     await gate?.finish(false)
   }

@@ -21,6 +21,7 @@ export type DiffSection = {
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
   diffResult: GitDiffResult | null
+  encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>
   largeDiffRenderLimit: LargeDiffRenderLimit | null
   // Bump on refetch so path-owned retained Monaco models cannot replay old content.

@@ -1,7 +1,7 @@
 import { pbkdf2Sync } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
 import { unprotectWindowsDpapiCurrentUser } from '../../../windows-dpapi/current-user-unprotect'
 import { diag } from '../browser-cookie-import-diagnostics'
 import {
@@ -40,10 +40,16 @@ export async function getEncryptionKey(
     return getMacEncryptionKey(keychainService, keychainAccount)
   }
   if (process.platform === 'linux') {
-    const application = CHROMIUM_BROWSERS.find(
-      (b) => b.family === browser?.family
-    )?.linuxKeyringApplication
-    return getLinuxEncryptionKey(keychainService, keychainAccount, application)
+    const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser?.family)
+    const applications = browserDef?.linuxKeyringApplications ?? [
+      browserDef?.linuxKeyringApplication ?? keychainAccount.toLowerCase().replaceAll(' ', '')
+    ]
+    return getLinuxEncryptionKey(
+      keychainService,
+      keychainAccount,
+      applications,
+      browserDef?.linuxKwalletEntry
+    )
   }
   if (process.platform === 'win32' && browser) {
     return getWindowsEncryptionKey(browser)
@@ -72,36 +78,70 @@ export async function getMacEncryptionKey(
   }
 }
 
+function isKdeDesktopSession(): boolean {
+  const desktop = `${process.env.XDG_CURRENT_DESKTOP ?? ''} ${process.env.DESKTOP_SESSION ?? ''}`
+  return process.env.KDE_FULL_SESSION === 'true' || /\bkde\b|\bplasma\b/i.test(desktop)
+}
+
 export async function getLinuxEncryptionKey(
   keychainService: string,
   keychainAccount: string,
-  application = keychainAccount.toLowerCase().replaceAll(' ', '')
+  applications: string | readonly string[] = keychainAccount.toLowerCase().replaceAll(' ', ''),
+  kwalletEntry?: { service: string; folder: string }
 ): Promise<EncryptionKeyResult | null> {
   // Linux v10 uses "peanuts"; v11 requires OS key storage, and CBC cannot authenticate a wrong key.
   const v10Key = pbkdf2Sync('peanuts', PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
+  const appNames = typeof applications === 'string' ? [applications] : applications
 
   let keyringPassword = ''
   let keyringFailure: LinuxCookieKeyFailure = 'key-unavailable'
-  for (const args of [
+  const secretToolLookups: string[][] = [
     ['lookup', 'service', keychainService, 'account', keychainAccount],
-    ['lookup', 'application', application]
-  ]) {
-    try {
-      keyringPassword = await runKeychainCommand('secret-tool', args, 5_000)
+    ...appNames.map((app) => ['lookup', 'application', app])
+  ]
+  // Bound total secret-tool wait across all fallbacks while still trying later application names on a timeout.
+  const deadline = Date.now() + 8_000
+  for (const args of secretToolLookups) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
       break
+    }
+    try {
+      keyringPassword = await runKeychainCommand('secret-tool', args, Math.min(5_000, remainingMs))
+      if (keyringPassword) {
+        break
+      }
     } catch (error) {
       if (typeof error === 'object' && error !== null) {
         if ('code' in error && error.code === 'ENOENT') {
           keyringFailure = 'secret-tool-missing'
-        } else if (
-          keyringFailure !== 'secret-tool-missing' &&
+          break
+        }
+        if (
           'stderr' in error &&
           typeof error.stderr === 'string' &&
           /dismissed|cancel|denied|locked/i.test(error.stderr)
         ) {
           keyringFailure = 'keyring-locked'
+          break
         }
       }
+    }
+  }
+
+  // Only probe KWallet inside a KDE session so non-KDE desktops never spawn kwalletd dialogs.
+  if (!keyringPassword && kwalletEntry && isKdeDesktopSession()) {
+    try {
+      const candidate = await runKeychainCommand(
+        'kwallet-query',
+        ['-r', kwalletEntry.service, '-f', kwalletEntry.folder, 'kdewallet'],
+        15_000
+      )
+      if (candidate && !/^Failed to read/i.test(candidate)) {
+        keyringPassword = candidate
+      }
+    } catch {
+      /* KWallet unavailable or locked */
     }
   }
 
@@ -131,28 +171,13 @@ export async function getWindowsEncryptionKey(
     return null
   }
 
-  const localStatePath = join(root, 'Local State')
-  if (!existsSync(localStatePath)) {
-    return null
-  }
-
   try {
-    const raw = readFileSync(localStatePath, 'utf-8')
-    const localState = JSON.parse(raw)
-    const encryptedKeyB64 = localState?.os_crypt?.encrypted_key
-    if (typeof encryptedKeyB64 !== 'string') {
+    const localStateKey = await readChromiumLocalStateDpapiKey(join(root, 'Local State'))
+    if (localStateKey.status !== 'ok') {
       return null
     }
 
-    const encryptedKey = Buffer.from(encryptedKeyB64, 'base64')
-    const dpapiPrefix = Buffer.from('DPAPI', 'utf-8')
-    if (!encryptedKey.subarray(0, dpapiPrefix.length).equals(dpapiPrefix)) {
-      return null
-    }
-
-    const key = await unprotectWindowsDpapiCurrentUser(
-      encryptedKey.subarray(dpapiPrefix.length).toString('base64')
-    )
+    const key = await unprotectWindowsDpapiCurrentUser(localStateKey.wrappedKey)
     if (!key) {
       diag('  Windows DPAPI key extraction failed: PowerShell exited non-zero')
       return null

@@ -1,4 +1,3 @@
-import { countLooseRefs } from './loose-ref-count'
 import { PackedRefsLockGate } from './packed-refs-lock-gate'
 import { RepoMaintenanceSchedule } from './repo-maintenance-schedule'
 import {
@@ -6,14 +5,10 @@ import {
   REF_MAINTENANCE_LIMITS,
   type TrackedRepo,
   REF_MAINTENANCE_ATTEMPT_DEADLINE_MS,
-  REF_MAINTENANCE_CLEAN_COOLDOWN_MS,
   REF_MAINTENANCE_FAILURE_COOLDOWN_MS,
-  REF_MAINTENANCE_PACKED_COOLDOWN_MS,
   REF_MAINTENANCE_QUIET_PERIOD_MS,
   PACKED_REFS_LOCK_WAIT_MS,
-  REF_MAINTENANCE_LOCKED_COOLDOWN_MS,
   RefMaintenanceInterrupted,
-  RefMaintenanceRepoLocked,
   type RefMaintenanceOutcome,
   type RefMaintenanceSpan,
   type RepoRefMaintenanceOptions,
@@ -27,6 +22,7 @@ export class RepoRefMaintenance {
   private readonly phases: RepoMaintenanceSchedule
   private readonly now: () => number
   private readonly isAppBusy: () => boolean
+  private readonly isAppPackIndexBusy: () => boolean
   private readonly observe: NonNullable<RepoRefMaintenanceOptions['observe']>
   private readonly quietPeriodMs: number
   private readonly looseRefThreshold: number
@@ -45,6 +41,7 @@ export class RepoRefMaintenance {
     this.now = options.now ?? Date.now
     this.phases = new RepoMaintenanceSchedule(this.now)
     this.isAppBusy = options.isBusy ?? (() => false)
+    this.isAppPackIndexBusy = options.isPackIndexBusy ?? this.isAppBusy
     this.observe = options.observe ?? ((attempt) => attempt(noopSpan))
     this.quietPeriodMs = options.quietPeriodMs ?? REF_MAINTENANCE_QUIET_PERIOD_MS
     this.looseRefThreshold = options.looseRefThreshold ?? LOOSE_REF_PACK_THRESHOLD
@@ -145,6 +142,10 @@ export class RepoRefMaintenance {
     return tracked.superseded || this.isAppBusy() || (tracked.target.isBusy?.() ?? false)
   }
 
+  private isPackIndexBusy(tracked: TrackedRepo): boolean {
+    return tracked.superseded || this.isAppPackIndexBusy() || (tracked.target.isBusy?.() ?? false)
+  }
+
   private schedule(key: string, tracked: TrackedRepo, delayMs = this.quietPeriodMs): void {
     const timer = setTimeout(() => {
       tracked.timer = null
@@ -182,19 +183,24 @@ export class RepoRefMaintenance {
       return
     }
     this.tracked.delete(key)
+    const now = this.now()
     const refDueAt = this.phases.refDueAt(key)
     const indexDueAt = tracked.target.maintainPackIndex ? this.phases.indexDueAt(key) : refDueAt
     const nextDueAt = Math.min(refDueAt, indexDueAt)
-    if (this.now() < nextDueAt) {
+    if (now < nextDueAt) {
       this.tracked.set(key, tracked)
-      this.schedule(key, tracked, nextDueAt - this.now())
+      this.schedule(key, tracked, nextDueAt - now)
       return
     }
     if (this.inFlight !== null) {
       this.defer(key, tracked, 'waiting')
       return
     }
-    if (this.suspensions > 0 || this.isBusy(tracked)) {
+    const indexDue = Boolean(tracked.target.maintainPackIndex) && now >= indexDueAt
+    const refDue = now >= refDueAt
+    const canRunRefs = refDue && this.suspensions === 0 && !this.isBusy(tracked)
+    const canRunIndex = indexDue && this.suspensions === 0 && !this.isPackIndexBusy(tracked)
+    if (!canRunRefs && !canRunIndex) {
       this.defer(key, tracked, 'activity')
       return
     }
@@ -228,8 +234,15 @@ export class RepoRefMaintenance {
   ): Promise<void> {
     span.setAttribute('repo.maintenance_key', key)
     const canWrite = () => !signal.aborted && this.suspensions === 0 && !this.isBusy(tracked)
+    const canWritePackIndex = () =>
+      !signal.aborted && this.suspensions === 0 && !this.isPackIndexBusy(tracked)
+    const canWriteAny = () =>
+      canWrite() ||
+      (Boolean(tracked.target.maintainPackIndex) &&
+        this.now() >= this.phases.indexDueAt(key) &&
+        canWritePackIndex())
     // Probes are cancellable; admitted index and ref writers finish before releasing the slot.
-    const optedOut = await this.phases.probeOptOut(tracked.target, signal, span, canWrite)
+    const optedOut = await this.phases.probeOptOut(tracked.target, signal, span, canWriteAny)
     if (signal.aborted) {
       return this.yieldTo(key, tracked, span, signal)
     }
@@ -240,11 +253,11 @@ export class RepoRefMaintenance {
     if (optedOut) {
       return
     }
-    if (this.suspensions > 0 || this.isBusy(tracked)) {
+    if (!canWriteAny()) {
       return this.yieldTo(key, tracked, span, signal)
     }
-    const indexOutcome = await this.phases.maintain(tracked.target, signal, span, canWrite)
-    if (indexOutcome === 'deferred' || !canWrite()) {
+    const indexOutcome = await this.phases.maintain(tracked.target, signal, span, canWritePackIndex)
+    if (indexOutcome === 'deferred' || signal.aborted) {
       return this.yieldTo(key, tracked, span, signal)
     }
     if (this.now() < this.phases.refDueAt(key)) {
@@ -256,60 +269,30 @@ export class RepoRefMaintenance {
       }
       return
     }
-    const refsDirectory = await tracked.target.resolveRefsDirectory(signal)
     if (!canWrite()) {
-      return this.yieldTo(key, tracked, span, signal)
-    }
-    if (!refsDirectory) {
-      this.phases.settleRefs(key, span, 'unresolved', REF_MAINTENANCE_CLEAN_COOLDOWN_MS)
-      return
-    }
-    const budget = this.looseRefThreshold + 1
-    const before = await countLooseRefs(refsDirectory, budget, signal)
-    if (!canWrite()) {
-      return this.yieldTo(key, tracked, span, signal)
-    }
-    span.setAttribute('git.loose_ref_count', before.count)
-    span.setAttribute('git.loose_ref_threshold', this.looseRefThreshold)
-    // A saturated walk stopped early, so `count` is a floor -- never read it as "clean".
-    if (!before.saturated && before.count < this.looseRefThreshold) {
-      this.phases.settleRefs(key, span, 'below_threshold', REF_MAINTENANCE_CLEAN_COOLDOWN_MS)
-      return
-    }
-    const startedAt = this.now()
-    let partial = false
-    try {
-      // Only admission cancels; pause waits out the rewrite instead of killing the writer.
-      await tracked.target.packRefs(this.lockGate, signal, canWrite)
-    } catch (error) {
-      span.setAttribute('repo.maintenance_error', String(error))
-      if (!canWrite()) {
-        return this.yieldTo(key, tracked, span, signal)
-      }
-      if (error instanceof RefMaintenanceRepoLocked) {
-        this.phases.settleRefs(key, span, 'locked', REF_MAINTENANCE_LOCKED_COOLDOWN_MS)
+      if (
+        indexOutcome !== undefined &&
+        this.suspensions === 0 &&
+        !signal.aborted &&
+        !tracked.superseded
+      ) {
+        span.setAttribute('repo.maintenance_outcome', 'index_only' satisfies RefMaintenanceOutcome)
+        this.defer(key, tracked, 'activity')
         return
       }
-      partial = true
-    } finally {
-      this.lockGate.setHeld(false)
-    }
-    span.setAttribute('git.pack_refs_ms', this.now() - startedAt)
-    if (!canWrite()) {
       return this.yieldTo(key, tracked, span, signal)
     }
-    // Judge the remaining backlog: concurrent ref movement may report failure after packing almost everything.
-    const after = await countLooseRefs(refsDirectory, budget, signal)
-    if (!canWrite()) {
+    const refResult = await this.phases.packRefs(
+      tracked.target,
+      this.lockGate,
+      this.looseRefThreshold,
+      signal,
+      span,
+      canWrite
+    )
+    if (refResult === 'yield') {
       return this.yieldTo(key, tracked, span, signal)
     }
-    span.setAttribute('git.loose_ref_count_after', after.count)
-    if (partial && (after.saturated || after.count >= this.looseRefThreshold)) {
-      this.phases.settleRefs(key, span, 'failed', REF_MAINTENANCE_FAILURE_COOLDOWN_MS)
-      return
-    }
-    span.setAttribute('git.pack_refs_partial', partial)
-    this.phases.settleRefs(key, span, 'packed', REF_MAINTENANCE_PACKED_COOLDOWN_MS)
   }
 
   /** Retry ineligible work; back off only for activity or deadlines. */

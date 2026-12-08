@@ -9,7 +9,7 @@ export type DaemonServerOptions = {
   pidPath?: string
   launchNonce?: string
   startedAtMs?: number
-  publishEndpointOwnership?: () => void
+  publishEndpointOwnership?: (targetPidPath?: string) => void
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string

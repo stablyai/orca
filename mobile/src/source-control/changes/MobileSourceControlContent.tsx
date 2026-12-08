@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, Text, View } from 'react-native'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { ListGroup } from '../../components/list/ListGroup'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { hostUpdateRefusal } from '../../host-update-notice/host-update-refusals'
+import { ActivityIndicator, Animated, Easing, ScrollView, Text, View } from 'react-native'
+import { spacing } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
+import { CircleCheck } from 'lucide-react-native'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { styles } from '../mobile-source-control-styles'
-import { hubStyles } from '../panel/mobile-source-control-hub-styles'
+import { stylesSheet } from '../mobile-source-control-styles'
+import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 const CLEAN_FADE_MS = 240
 const REDUCED_CLEAN_FADE_MS = 150
 
 // The clean state settles in when a commit empties the list; on load it is simply there.
 function CleanStateFade({ animate, children }: { animate: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(hubStylesSheet)
   const reducedMotion = useReducedMotionEnabled() === true
   const shown = useRef(new Animated.Value(animate ? 0 : 1)).current
   useEffect(() => {
@@ -34,7 +41,7 @@ function CleanStateFade({ animate, children }: { animate: boolean; children: Rea
     ? 1
     : shown.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] })
   return (
-    <Animated.View style={[styles.state, { opacity: shown, transform: [{ scale }] }]}>
+    <Animated.View style={[styles.tabBody, { opacity: shown, transform: [{ scale }] }]}>
       {children}
     </Animated.View>
   )
@@ -43,6 +50,8 @@ function CleanStateFade({ animate, children }: { animate: boolean; children: Rea
 type Props = {
   state: Omit<MobileSourceControlState, 'primaryActionArgs'>
   stageAllInBar: boolean
+  /** False while the PR tab covers it; a hidden list skips row motion. */
+  visible: boolean
   /** Clears the next-step bar the panel floats over the list. */
   bottomInset: number
   onOpenCommits: () => void
@@ -51,10 +60,13 @@ type Props = {
 export function MobileSourceControlContent({
   state,
   stageAllInBar,
+  visible,
   bottomInset,
   onOpenCommits
 }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const hubStyles = useThemedStyles(hubStylesSheet)
   const t = useMobileTranslation()
   const { busyAction, hasVisibleChanges } = state
   // Commit runners keep busyAction set ('commit…') until the refreshed status has landed.
@@ -74,7 +86,6 @@ export function MobileSourceControlContent({
     commitFailureRecovery,
     commitFailureRecoveryAction,
     openBranchPicker,
-    abortConflictOperation,
     sections,
     shouldShowBranchCompareSection,
     branchEntries,
@@ -96,21 +107,12 @@ export function MobileSourceControlContent({
           branchLabel,
           branchCompareResult,
           busyAction,
-          openBranchPicker,
-          abortConflictOperation
+          openBranchPicker
         }}
         onOpenCommits={onOpenCommits}
       />
     ),
-    [
-      abortConflictOperation,
-      branchCompareResult,
-      branchLabel,
-      busyAction,
-      onOpenCommits,
-      openBranchPicker,
-      status
-    ]
+    [branchCompareResult, branchLabel, busyAction, onOpenCommits, openBranchPicker, status]
   )
   const list = useMemo(
     () => (
@@ -135,9 +137,11 @@ export function MobileSourceControlContent({
         header={header}
         bottomInset={bottomInset + spacing.lg}
         stageAllInBar={stageAllInBar}
+        animateMoves={visible}
       />
     ),
     [
+      visible,
       bottomInset,
       branchCompareResult,
       branchCompareState,
@@ -163,11 +167,11 @@ export function MobileSourceControlContent({
     connState !== 'connected' || commitFailureRecovery || actionError ? (
       <View style={hubStyles.changesControls}>
         {connState !== 'connected' ? (
-          // Retained rows look actionable offline; show reconnect state beside them.
-          <View style={styles.reconnectBanner}>
-            <ActivityIndicator size="small" color={colors.statusAmber} />
-            <Text style={styles.reconnectBannerText}>
-              {t('sourceControl.content.reconnecting', 'Reconnecting to desktop...')}
+          // Retained rows look actionable offline; say so in one quiet line above them.
+          <View style={styles.feedbackLine}>
+            <ActivityIndicator size="small" color={colors.textSecondary} />
+            <Text style={styles.feedbackText}>
+              {t('sourceControl.content.reconnectingToComputer', 'Reconnecting…')}
             </Text>
           </View>
         ) : null}
@@ -176,12 +180,23 @@ export function MobileSourceControlContent({
             failure={commitFailureRecovery}
             action={commitFailureRecoveryAction}
           />
+        ) : hostUpdateRefusal(actionError) === 'stage-all' ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'sourceControl.content.stageAllNeedsNewerOrca',
+                'Staging all changes needs a newer version. Nothing was staged.'
+              )}
+            />
+          </ListGroup>
         ) : actionError ? (
-          <View style={styles.actionError}>
-            <Text style={styles.actionErrorText} numberOfLines={2}>
+          // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
+          <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
+            <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
               {actionError}
             </Text>
-          </View>
+          </ScrollView>
         ) : null}
       </View>
     ) : null
@@ -191,12 +206,11 @@ export function MobileSourceControlContent({
         {feedback}
         <View style={hubStyles.changesControls}>{header}</View>
         <CleanStateFade animate={cleanedByCommit}>
-          <Text style={styles.stateTitle}>
-            {t('sourceControl.content.emptyTitle', 'No local changes')}
-          </Text>
-          <Text style={styles.stateText}>
-            {t('sourceControl.content.emptyMessage', 'Working tree is clean.')}
-          </Text>
+          <MobileStateView
+            icon={CircleCheck}
+            title={t('sourceControl.content.noChanges', 'No changes')}
+            bottomInset={bottomInset}
+          />
         </CleanStateFade>
       </View>
     )

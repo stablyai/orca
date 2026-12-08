@@ -1,6 +1,15 @@
 import type { z } from 'zod'
+import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import {
+  BOT_REQUEST_UNREAD_NOTE_PAIRED,
+  sentRequestAwaitsWord
+} from '../../../../../bots/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { prepareGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -28,20 +37,23 @@ import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
+import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { clientAskCard } from './client-ask-card'
+import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
 /** `send --on-client`: an agent here messages an agent on a paired computer, which pulls the mail
  *  while it is connected and decides there whether its agent takes it. Its replies come back here. */
-export function sendClientAsk(args: {
+export async function sendClientAsk(args: {
   params: z.infer<typeof SendParams> & { onClient: string }
   runtime: OrcaRuntimeService
   orchestrationCaller: OrchestrationEntryCaller | undefined
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): unknown {
+}): Promise<unknown> {
   const { params, runtime } = args
   const to = params.to
   if (params.on !== undefined) {
@@ -74,17 +86,34 @@ export function sendClientAsk(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
-  const cardFor = (computer: { installationId: string; computer: string }) =>
+  const bindGroupPeerMail = prepareGroupPeerMailBinding(
+    runtime,
+    sessionCallerOf(args.orchestrationCaller)?.sessionId
+  )
+  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const cardFor = (
+    computer: { installationId: string; computer: string },
+    bots?: readonly { id: string; name: string }[]
+  ) =>
     clientAskCard({
       asker: caller.address,
       to,
       type: params.type,
       subject: params.subject,
-      client: computer
+      client: computer,
+      bots
     })
   let client: ReturnType<typeof requireListeningClient>
   try {
-    client = requireListeningClient(runtime, params.onClient, 'Nothing was sent.')
+    const asking = parseOrcaSessionAddress(
+      clientAskRootSession(runtime.getOrchestrationDb(), caller.address)
+    )
+    client = requireListeningClient(
+      runtime,
+      params.onClient,
+      'Nothing was sent.',
+      (asking && botOfSession(runtime.bots, asking)?.id) ?? null
+    )
   } catch (error) {
     // Offline: the asking chat's card says it wasn't sent, naming the computer if it pulled here before.
     cardFor({
@@ -93,7 +122,10 @@ export function sendClientAsk(args: {
     }).refused(error)
     throw error
   }
-  const card = cardFor({ installationId: client.installationId, computer: client.name })
+  const card = cardFor(
+    { installationId: client.installationId, computer: client.name },
+    client.bots
+  )
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.openHomePeerMailConversation({
@@ -112,8 +144,10 @@ export function sendClientAsk(args: {
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
     sender: peerMailSender(runtime, caller.address),
+    ...(askers ? { askers } : {}),
     rootSession: clientAskRootSession(db, caller.address)
   }
+  await bindGroupPeerMail(id)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
@@ -151,7 +185,14 @@ export function sendClientAsk(args: {
     : []
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
-    { message: { id, to }, client: client.name, ...(warnings.length > 0 ? { warnings } : {}) },
+    {
+      message: { id, to },
+      client: client.name,
+      ...(parseBotAddress(to) !== null && sentRequestAwaitsWord(type.data)
+        ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED }
+        : {}),
+      ...(warnings.length > 0 ? { warnings } : {})
+    },
     () => notifyPeerMailQueued(db.db),
     { kind: 'messages', targets: [] }
   )

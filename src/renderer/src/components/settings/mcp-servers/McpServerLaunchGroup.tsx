@@ -1,15 +1,17 @@
-// A server page's own details, edited in place like an agent's launch fields: Launch (command, its
-// arguments and environment) for a command server, Connection (URL and headers) for an HTTP one
-// Orca doesn't sign in to. A change saves when focus leaves the card.
-import React, { useEffect, useId, useState } from 'react'
+// A server page's own details: Launch (name, command, arguments and environment) for a command
+// server, Connection (name, URL and headers) for an HTTP server. Edits stay unsaved until saved
+// explicitly or submitted with Enter, and never get clobbered by background refreshes while dirty.
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolSecretRows } from '@/components/bots/BotToolSecretRows'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { BOT_TOOL_NAME_PATTERN } from '../../../../../shared/bot-tools'
 import {
   botToolDraftError,
   botToolDraftInput,
@@ -18,16 +20,15 @@ import {
 } from '../../../../../shared/bots/bot-tool-draft'
 import {
   readMcpServerDetails,
-  setMcpServerSharedProcess,
   updateMcpServer,
   type McpServerDetails,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { formatMcpLaunchArgs, parseMcpLaunchArgs } from './mcp-server-launch-args'
 import { mcpServerTitle } from './mcp-server-words'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
+import { McpServerSharedProcessDisclosure } from './McpServerSharedProcessDisclosure'
 
 function Field({
   label,
@@ -51,88 +52,196 @@ export function McpServerLaunchGroup({
   target,
   server,
   platform,
-  readOnly
+  readOnly,
+  onSaved
 }: {
   target: RuntimeClientTarget
   server: McpServerView
   platform: NodeJS.Platform
   /** A plugin's server: its details are the plugin's. */
   readOnly: boolean
-}): React.JSX.Element | null {
+  /** Called after a successful save (e.g. so the page can update its title after a rename). */
+  onSaved?: (updated: McpServerView) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const [details, setDetails] = useState<McpServerDetails | null>(null)
   const [draft, setDraft] = useState<BotToolDraft | null>(null)
   const [argsLine, setArgsLine] = useState('')
   const [revision, setRevision] = useState(0)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const dirtyRef = useRef(false)
+  const lastRevisionLoadedRef = useRef(-1)
   const { id } = server
+
   useEffect(() => {
+    const explicitReload = revision !== lastRevisionLoadedRef.current
+    if (!explicitReload && dirtyRef.current) {
+      return
+    }
     let live = true
+    setLoadError(null)
     void readMcpServerDetails(target, id).then(
       (read) => {
-        if (live) {
-          setDetails(read)
-          const next = draftFromServer(read.server)
-          setDraft(next)
-          setArgsLine(
-            formatMcpLaunchArgs(
-              next.args.map((arg) => arg.value),
-              platform
-            ) ?? ''
-          )
+        if (!live || (!explicitReload && dirtyRef.current)) {
+          return
         }
+        lastRevisionLoadedRef.current = revision
+        setDetails(read)
+        const next = draftFromServer(read.server)
+        setDraft(next)
+        setArgsLine(
+          formatMcpLaunchArgs(
+            next.args.map((arg) => arg.value),
+            platform
+          ) ?? ''
+        )
+        setLoadError(null)
+        setLoading(false)
       },
-      (error: unknown) => toast.error(botToolErrorMessage(error))
+      (error: unknown) => {
+        if (!live) {
+          return
+        }
+        setLoadError(botToolErrorMessage(error))
+        setLoading(false)
+      }
     )
     return () => {
       live = false
     }
-    // A save elsewhere changes the row; read the details again with it.
-  }, [target, id, platform, revision, server.detail])
+  }, [target, id, platform, revision, server.detail, server.name])
 
-  if (!details || !draft) {
-    return null
-  }
-  const command = draft.mode === 'command'
-  const args = command ? parseMcpLaunchArgs(argsLine, platform) : []
-  // Arguments that one line can't show stay as they are; the line is read-only then.
-  const argsFixed =
+  const groupTitle =
+    server.transport === 'command'
+      ? t('settings.mcpServers.launch.title', 'Launch')
+      : t('settings.mcpServers.connection.title', 'Connection')
+
+  const savedSnapshot = useMemo(() => {
+    if (!details) {
+      return null
+    }
+    const savedDraft = draftFromServer(details.server)
+    const savedArgs =
+      savedDraft.mode === 'command'
+        ? (formatMcpLaunchArgs(
+            savedDraft.args.map((arg) => arg.value),
+            platform
+          ) ?? '')
+        : ''
+    return { inputJson: JSON.stringify(botToolDraftInput(savedDraft)), argsLine: savedArgs }
+  }, [details, platform])
+
+  const command = draft?.mode === 'command'
+  const args = useMemo(
+    () => (draft && command ? parseMcpLaunchArgs(argsLine, platform) : []),
+    [argsLine, command, draft, platform]
+  )
+  const argsFixed = Boolean(
+    draft &&
     command &&
     formatMcpLaunchArgs(
       draft.args.map((arg) => arg.value),
       platform
     ) === null
-  const withArgs = (base: BotToolDraft): BotToolDraft =>
-    command && args && !argsFixed
-      ? { ...base, args: args.map((value, index) => ({ id: String(index), value })) }
-      : base
-  const save = (base: BotToolDraft = draft): void => {
-    const next = withArgs(base)
-    const input = botToolDraftInput(next)
-    const saved = botToolDraftInput(draftFromServer(details.server))
-    if (saving || (command && !args) || JSON.stringify(input) === JSON.stringify(saved)) {
+  )
+  const argsInvalid = Boolean(draft && command && !argsFixed && args === null)
+  const nextDraft = useMemo(() => {
+    if (!draft) {
+      return null
+    }
+    if (command && args && !argsFixed) {
+      return { ...draft, args: args.map((value, index) => ({ id: String(index), value })) }
+    }
+    return draft
+  }, [args, argsFixed, command, draft])
+
+  const dirty = useMemo(() => {
+    if (readOnly || !draft || !nextDraft || !savedSnapshot) {
+      return false
+    }
+    if (command && !argsFixed && argsLine !== savedSnapshot.argsLine) {
+      return true
+    }
+    return JSON.stringify(botToolDraftInput(nextDraft)) !== savedSnapshot.inputJson
+  }, [argsFixed, argsLine, command, draft, nextDraft, readOnly, savedSnapshot])
+  useEffect(() => {
+    dirtyRef.current = dirty
+  }, [dirty])
+
+  if (!details || !draft || !nextDraft || !savedSnapshot) {
+    return (
+      <SettingsGroup title={groupTitle}>
+        {loadError ? (
+          <div
+            data-settings-row=""
+            className="flex flex-wrap items-center justify-between gap-3 py-3"
+          >
+            <p className="min-w-0 flex-1 text-sm text-destructive" role="alert">
+              {loadError}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>
+              <RefreshCw />
+              {t('settings.mcpServers.retry', 'Retry')}
+            </Button>
+          </div>
+        ) : loading ? (
+          <div
+            data-settings-row=""
+            className="flex items-center gap-2 py-3 text-sm text-muted-foreground"
+            role="status"
+          >
+            <Loader2 className="size-4 animate-spin" />
+            <span>{t('settings.mcpServers.launch.loading', 'Reading server details…')}</span>
+          </div>
+        ) : null}
+      </SettingsGroup>
+    )
+  }
+
+  const validationError =
+    dirty && !argsInvalid ? botToolDraftError(nextDraft, platform, t, details) : null
+  const argsFixedHint = t(
+    'settings.mcpServers.launch.argsFixedHint',
+    'These arguments contain special characters or line breaks and can’t be edited inline.'
+  )
+
+  const discard = (): void => {
+    const restored = draftFromServer(details.server)
+    setDraft(restored)
+    setArgsLine(
+      formatMcpLaunchArgs(
+        restored.args.map((arg) => arg.value),
+        platform
+      ) ?? ''
+    )
+  }
+
+  const save = (): void => {
+    if (readOnly || saving || !dirty || argsInvalid) {
       return
     }
-    const invalid = botToolDraftError(next, platform, t, details)
+    const invalid = botToolDraftError(nextDraft, platform, t, details)
     if (invalid) {
       toast.error(invalid)
       return
     }
     setSaving(true)
-    void updateMcpServer(target, id, details.version, input)
-      .then(() => {
+    void updateMcpServer(target, id, details.version, botToolDraftInput(nextDraft))
+      .then((updated) => {
+        onSaved?.(updated)
         // Read the saved details back: saved values come back masked.
         setRevision((value) => value + 1)
         return showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.saved', '{{name}} saved', {
-            name: mcpServerTitle(server.name)
+            name: mcpServerTitle(updated.name)
           })
         )
       })
       .catch((error: unknown) => {
         const stale = error instanceof RuntimeRpcCallError && error.code === 'mcp_server_stale'
-        // Only a stale edit is replaced by the server as it is now; any other failure keeps the typing.
         if (stale) {
           setRevision((value) => value + 1)
         }
@@ -148,136 +257,132 @@ export function McpServerLaunchGroup({
       .finally(() => setSaving(false))
   }
 
-  // A removed row saves at once: its Remove button goes with it, so focus never leaves the card.
-  const change = (next: BotToolDraft, removed: boolean): void => {
-    setDraft(next)
-    if (removed) {
-      save(next)
-    }
-  }
-
   return (
-    <SettingsGroup
-      title={
-        command
-          ? t('settings.mcpServers.launch.title', 'Launch')
-          : t('settings.mcpServers.connection.title', 'Connection')
-      }
-    >
-      <fieldset
-        disabled={readOnly || saving}
-        className="space-y-3 py-4"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            save()
-          }
+    <SettingsGroup title={groupTitle}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
         }}
       >
-        {command ? (
-          <>
-            <Field label={t('settings.mcpServers.launch.command', 'Command')}>
-              {(fieldId) => (
-                <Input
-                  id={fieldId}
-                  variant="code"
-                  className="h-7"
-                  value={draft.command}
-                  onChange={(event) => setDraft({ ...draft, command: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field label={t('settings.mcpServers.launch.args', 'Arguments')}>
-              {(fieldId) => (
-                <Input
-                  id={fieldId}
-                  variant="code"
-                  className="h-7"
-                  readOnly={argsFixed}
-                  aria-invalid={args === null}
-                  value={argsFixed ? draft.args.map((arg) => arg.value).join(' ') : argsLine}
-                  onChange={(event) => setArgsLine(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t('settings.mcpServers.launch.env', 'Environment')}>
-              {() => (
-                <BotToolSecretRows
-                  kind="variable"
-                  dense
-                  locked
-                  rows={draft.env}
-                  onChange={(env) => change({ ...draft, env }, env.length < draft.env.length)}
-                />
-              )}
-            </Field>
-          </>
-        ) : (
-          <>
-            <Field label={t('settings.mcpServers.connection.url', 'URL')}>
-              {(fieldId) => (
-                <Input
-                  id={fieldId}
-                  variant="code"
-                  className="h-7"
-                  value={draft.url}
-                  onChange={(event) => setDraft({ ...draft, url: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field label={t('settings.mcpServers.connection.headers', 'Headers')}>
-              {() => (
-                <BotToolSecretRows
-                  kind="header"
-                  dense
-                  locked
-                  rows={draft.headers}
-                  onChange={(headers) =>
-                    change({ ...draft, headers }, headers.length < draft.headers.length)
-                  }
-                />
-              )}
-            </Field>
-          </>
-        )}
-      </fieldset>
-      {command ? (
-        <SettingsGroupDisclosure flush>
-          <div data-settings-row="" className="flex items-center gap-4 py-2.5">
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm">
-                {t('settings.mcpServers.shared.title', 'Share one process across agents')}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {t(
-                  'settings.mcpServers.shared.line',
-                  'Uses less memory. The server runs outside the workspace folder.'
+        <fieldset disabled={readOnly || saving} className="space-y-3 py-4">
+          <Field label={t('settings.mcpServers.launch.name', 'Name')}>
+            {(fieldId) => (
+              <Input
+                id={fieldId}
+                className="h-7"
+                maxLength={64}
+                aria-invalid={draft.name !== '' && !BOT_TOOL_NAME_PATTERN.test(draft.name)}
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
+            )}
+          </Field>
+          {command ? (
+            <>
+              <Field label={t('settings.mcpServers.launch.command', 'Command')}>
+                {(fieldId) => (
+                  <Input
+                    id={fieldId}
+                    variant="code"
+                    className="h-7"
+                    title={draft.command}
+                    value={draft.command}
+                    onChange={(event) => setDraft({ ...draft, command: event.target.value })}
+                  />
                 )}
-              </span>
-            </span>
-            <Switch
-              checked={server.sharedProcess}
-              aria-label={t('settings.mcpServers.shared.title', 'Share one process across agents')}
-              onCheckedChange={(enabled) =>
-                void setMcpServerSharedProcess(target, id, enabled).then(
-                  () =>
-                    showMcpServerChangeToast(
-                      target,
-                      enabled
-                        ? t('settings.mcpServers.toast.sharedOn', '{{name}} shares one process', {
-                            name: mcpServerTitle(server.name)
-                          })
-                        : t(
-                            'settings.mcpServers.toast.sharedOff',
-                            '{{name}} runs once per session',
-                            { name: mcpServerTitle(server.name) }
-                          )
-                    ),
-                  (error: unknown) => toast.error(botToolErrorMessage(error))
-                )
-              }
-            />
-          </div>
-        </SettingsGroupDisclosure>
+              </Field>
+              <Field label={t('settings.mcpServers.launch.args', 'Arguments')}>
+                {(fieldId) => (
+                  <div className="space-y-1">
+                    <Input
+                      id={fieldId}
+                      variant="code"
+                      className="h-7"
+                      readOnly={argsFixed}
+                      aria-invalid={argsInvalid}
+                      title={argsFixed ? argsFixedHint : argsLine}
+                      value={argsFixed ? draft.args.map((arg) => arg.value).join(' ') : argsLine}
+                      onChange={(event) => setArgsLine(event.target.value)}
+                    />
+                    {argsInvalid ? (
+                      <p className="text-xs text-destructive" role="alert">
+                        {t(
+                          'settings.mcpServers.launch.argsInvalid',
+                          'Check for unclosed quotes or unsupported shell operators.'
+                        )}
+                      </p>
+                    ) : null}
+                    {argsFixed ? (
+                      <p className="text-xs text-muted-foreground">{argsFixedHint}</p>
+                    ) : null}
+                  </div>
+                )}
+              </Field>
+              <Field label={t('settings.mcpServers.launch.env', 'Environment')}>
+                {() => (
+                  <BotToolSecretRows
+                    kind="variable"
+                    dense
+                    locked
+                    rows={draft.env}
+                    onChange={(env) => setDraft({ ...draft, env })}
+                  />
+                )}
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label={t('settings.mcpServers.connection.url', 'URL')}>
+                {(fieldId) => (
+                  <Input
+                    id={fieldId}
+                    variant="code"
+                    className="h-7"
+                    title={draft.url}
+                    value={draft.url}
+                    onChange={(event) => setDraft({ ...draft, url: event.target.value })}
+                  />
+                )}
+              </Field>
+              <Field label={t('settings.mcpServers.connection.headers', 'Headers')}>
+                {() => (
+                  <BotToolSecretRows
+                    kind="header"
+                    dense
+                    locked
+                    rows={draft.headers}
+                    onChange={(headers) => setDraft({ ...draft, headers })}
+                  />
+                )}
+              </Field>
+            </>
+          )}
+          {validationError ? (
+            <p className="text-xs text-destructive" role="alert">
+              {validationError}
+            </p>
+          ) : null}
+          {dirty && !readOnly ? (
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+              <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={discard}>
+                {t('settings.bots.tools.details.cancel', 'Cancel')}
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={saving || argsInvalid || Boolean(validationError)}
+              >
+                {saving
+                  ? t('settings.bots.tools.details.saving', 'Saving…')
+                  : t('settings.bots.tools.details.save', 'Save changes')}
+              </Button>
+            </div>
+          ) : null}
+        </fieldset>
+      </form>
+      {command ? (
+        <McpServerSharedProcessDisclosure target={target} server={server} readOnly={readOnly} />
       ) : null}
     </SettingsGroup>
   )

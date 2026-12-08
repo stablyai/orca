@@ -7,11 +7,11 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaCloudAgentsStatus } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 
 const SESSION_ID = 'sess-1'
 const TAB_ID = `agent-session:${SESSION_ID}`
-const STATUS_KEY = structuredAgentSessionPaneKey(TAB_ID, SESSION_ID)
+const STATUS_KEY = chatPaneKey(SESSION_ID)
 const HINT = 'Renew Claude sign-in above to send'
 
 const world = vi.hoisted(() => {

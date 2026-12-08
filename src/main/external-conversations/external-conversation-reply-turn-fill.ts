@@ -54,6 +54,7 @@ export async function fillRecoveredTurn(
       stamps,
       ...(opener ? { openerItemId: opener.itemId } : {}),
       outcome,
+      ...(record?.steered ? { steered: true as const } : {}),
       ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
       ...turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId)),

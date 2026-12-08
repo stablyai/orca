@@ -177,6 +177,10 @@ export function RemoteStep({
               size="sm"
               className="h-8 px-2 shrink-0"
               onClick={() => setBrowsing(true)}
+              aria-label={t(
+                'auto.components.sidebar.AddRepoRemoteStep.dd3ff65486',
+                'Browse remote filesystem'
+              )}
               disabled={!selectedTargetId || !selectedTargetConnected || isAddingRemote}
             >
               <FolderOpen className="size-3.5" />

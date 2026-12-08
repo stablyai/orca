@@ -26,6 +26,7 @@ const choice: BotCreateHostChoice = {
     finish: () => {}
   },
   busy: false,
+  defaultUnavailable: null,
   reset: () => {}
 }
 

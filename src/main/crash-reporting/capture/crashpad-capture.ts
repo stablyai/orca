@@ -6,11 +6,7 @@ import { open, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app, crashReporter } from 'electron'
 import { installAppImageCrashpadHandlerExit } from './appimage-crashpad-handler-exit'
-import { createMinidumpFileSource, observeMinidumpExtent } from '../minidumps/minidump-file-source'
-import {
-  parseMinidumpCrashSignature,
-  type MinidumpCrashSignature
-} from '../minidumps/minidump-crash-signature'
+import type { MinidumpCrashSignature } from '../minidumps/minidump-crash-signature'
 
 // Crashpad writes asynchronously after process-gone; poll briefly to avoid missing its dump.
 const DUMP_WAIT_TIMEOUT_MS = 8_000
@@ -260,6 +256,13 @@ export async function captureMinidumpSignature(
             rejectedDumpPaths.add(dump.filePath)
             return null
           }
+          const [
+            { createMinidumpFileSource, observeMinidumpExtent },
+            { parseMinidumpCrashSignature }
+          ] = await Promise.all([
+            import('../minidumps/minidump-file-source'),
+            import('../minidumps/minidump-crash-signature')
+          ])
           sizeBytes = await observeMinidumpExtent(handle, stats.size, {
             deadlineMs,
             now: options.now

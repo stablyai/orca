@@ -48,7 +48,10 @@ export function startPane(
   }
   // A running agent’s resume record does not make a live terminal asleep.
   const live = leaf?.ptyId && (context.isBindingLive?.(command.paneKey, leaf.ptyId) ?? true)
-  if (live || context.isStarting?.(pane.leafId)) {
+  // A settled start's exited terminal stays exited: a view's miss never runs its startup again.
+  const consumed =
+    !hasResumeRecord(leaf) && context.isStartConsumed?.(command.paneKey, leaf?.ptyId) === true
+  if (live || consumed || context.isStarting?.(pane.leafId)) {
     return applied(model)
   }
   return applied(model, {}, { startPaneKeys: [command.paneKey] }, { [pane.leafId]: null })

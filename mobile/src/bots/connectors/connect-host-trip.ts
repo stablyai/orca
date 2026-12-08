@@ -7,6 +7,7 @@ import {
   connectCancel,
   connectStart,
   connectWait,
+  googleFinishSignIn,
   googleSignInCancel,
   googleSignInStart,
   googleSignInWait,
@@ -19,7 +20,8 @@ export type ConnectSignInPage = { url: string; browserPageId: string | null }
 
 export type PhoneConnectTrip =
   | { status: 'idle' }
-  | { status: 'waiting'; since: number; page: ConnectSignInPage | null }
+  /** `here`: the page this phone's own browser opened, as nothing could show it in Orca's browser. */
+  | { status: 'waiting'; since: number; page: ConnectSignInPage | null; here?: string }
   /** Google's link is null: its page reads the accounts again. */
   | { status: 'linked'; link: PhoneConnectLink }
   | { status: 'failed'; error: string }
@@ -46,6 +48,8 @@ export type HostTripCancel = { cancel: () => void; own: boolean }
 export type HostTrip = HostTripCancel & {
   url: string
   wait: () => Promise<PhoneConnectTrip | null>
+  /** Google's: the address this phone's browser ended on, which the host checks and finishes with. */
+  finish?: (address: string) => Promise<void>
 }
 export type HostTripStart = { ok: true; trip: HostTrip } | { ok: false; error: string }
 
@@ -182,6 +186,11 @@ export async function beginGoogle(
           url,
           cancel,
           own: true,
+          finish: async (address) => {
+            googleFinishSignIn.interpret(
+              await googleFinishSignIn.request(client, { flowId, address: address.trim() })
+            )
+          },
           wait: async () => {
             const read = await next()
             return read && 'flowId' in read ? googleEnd(read) : read

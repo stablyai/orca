@@ -42,9 +42,20 @@ export function wslMoveOrchestratorLine(
         )
       }
     case 'declined':
-      // A removed host has no row to show this on; re-adding it clears the decline.
-      return state.cause === 'removed'
-        ? null
+      // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
+      // again" is a choice the user just made, and the row's own Move still offers the move.
+      if (state.cause === 'removed' || state.cause === 'not-asked') {
+        return null
+      }
+      return state.stateLost
+        ? {
+            kind: 'declined',
+            text: t(
+              'wslMove.orchestrator.stateLost',
+              "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
+              { distro: record.distro }
+            )
+          }
         : {
             kind: 'declined',
             text: t(

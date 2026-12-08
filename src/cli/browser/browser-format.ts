@@ -24,7 +24,9 @@ export function formatSnapshot(result: BrowserSnapshotResult): string {
     ...(location ? [location] : []),
     ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
   ].join('\n')
-  return `${header}\n${formatSnapshotBody(result.snapshot)}`
+  const body = formatSnapshotBody(result.snapshot)
+  const fallback = result.domFallback ? `\n\n${result.domFallback}` : ''
+  return `${header}\n${body}${fallback}`
 }
 
 function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {

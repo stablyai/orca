@@ -173,15 +173,24 @@ export class SessionSearchOrphanCleanup {
   private draining = false
   private recoveryRequested = false
   private readonly orphanedSessions = new Set<number>()
+  private readonly restAbort = new AbortController()
+  private readonly rest: (workMs: number) => Promise<void>
 
   constructor(
     private readonly db: SyncDatabase,
     private readonly closed: () => boolean,
     private readonly onMessagesChanged: (delta: number) => void,
     private readonly onError: (error: unknown) => void,
-    private readonly rest: (workMs: number) => Promise<void> = (workMs) =>
-      delay(workMs * COMPACTION_REST_PER_WORK)
-  ) {}
+    rest?: (workMs: number) => Promise<void>
+  ) {
+    this.rest =
+      rest ??
+      ((workMs) =>
+        delay(workMs * COMPACTION_REST_PER_WORK, undefined, {
+          signal: this.restAbort.signal,
+          ref: false
+        }).catch(() => undefined))
+  }
 
   request(sessionRowId?: number): void {
     if (this.closed()) {
@@ -272,6 +281,7 @@ export class SessionSearchOrphanCleanup {
   }
 
   close(): void {
+    this.restAbort.abort()
     this.orphanedSessions.clear()
   }
 }

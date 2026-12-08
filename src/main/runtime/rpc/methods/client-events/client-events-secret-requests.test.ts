@@ -63,6 +63,8 @@ it('sends no secret requests from a desktop runtime', async () => {
     { runtime, connectionId: 'conn-0', clientKind: 'runtime' },
     (event) => seen.push(event)
   )
+  // The handler awaits once before it subscribes (upstream's teammate tracker), so wait for it.
+  await vi.waitFor(() => expect(cleanups).toHaveLength(1))
   expect(secretEvents(seen)).toEqual([])
   cleanups.forEach((cleanup) => cleanup())
   await done
@@ -104,6 +106,7 @@ it('replays pending secret requests on attach, streams new ones, and gives phone
     subscribeMethod.handler({}, desktopCtx, (event) => desktop.push(event)),
     subscribeMethod.handler({}, phoneCtx, (event) => phone.push(event))
   ]
+  await vi.waitFor(() => expect(cleanups).toHaveLength(2))
 
   expect(secretEvents(desktop)).toEqual([
     expect.objectContaining({

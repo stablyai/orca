@@ -8,16 +8,24 @@ import type { DetectedWorktreeListResult } from '../../../../../../shared/worktr
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   dropRuntimeHostedCatalogRows,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
+import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
-import { buildFullWorktreePurgeState } from './worktree-purge-state'
+import { retireRemovedHostStamps } from './worktree-purge-state'
+import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
+import { workspaceSurvivingHosts } from './host-twin-purge-scopes'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from './removed-workspace-unsaved-files'
@@ -108,43 +116,6 @@ export function createPurgeStaleRuntimeHostState(
 
           const removedWorktreeTargets: WorktreePurgeTarget[] = []
           const seenRemovedWorktreeTargets = new Set<string>()
-          const sessionWorktreeIdsOwnedByRemovedHosts = new Set<string>()
-          let survivingRestoredSessionOwners = s.restoredRuntimeHostIdByWorkspaceSessionKey
-          for (const [workspaceKey, hostId] of Object.entries(
-            s.restoredRuntimeHostIdByWorkspaceSessionKey
-          )) {
-            const scope = parseWorkspaceKey(workspaceKey)
-            if (scope?.type === 'folder') {
-              continue
-            }
-            const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
-            const repoId = getRepoIdFromWorktreeId(worktreeId)
-            if (!isRemovedRuntimeHostId(hostId, removed)) {
-              // Why: restored sessions can be the only surviving-owner evidence before catalogs load.
-              repoIdsWithSurvivingOwners.add(repoId)
-              continue
-            }
-            sessionWorktreeIdsOwnedByRemovedHosts.add(worktreeId)
-            // Restored session ownership is authoritative even before catalog rows hydrate.
-            const identity = `${hostId}\u0000${worktreeId}`
-            if (!seenRemovedWorktreeTargets.has(identity)) {
-              seenRemovedWorktreeTargets.add(identity)
-              removedWorktreeTargets.push({ id: worktreeId, hostId })
-            }
-            repoIdsWithRemovedOwners.add(repoId)
-            if (survivingRestoredSessionOwners === s.restoredRuntimeHostIdByWorkspaceSessionKey) {
-              survivingRestoredSessionOwners = { ...survivingRestoredSessionOwners }
-            }
-            delete survivingRestoredSessionOwners[workspaceKey]
-          }
-
-          // Why: legacy rows predate host stamps; every owner record must agree no host survives before an unhosted row is retired.
-          const repoIdsWithoutSurvivingOwners = new Set(repoIdsWithRemovedOwners)
-          for (const repoId of repoIdsWithSurvivingOwners) {
-            repoIdsWithoutSurvivingOwners.delete(repoId)
-          }
-
-          // Preserve host-qualified visit recency for surviving twins even though other bulk maps use bare IDs.
           const addRemovedWorktreeTarget = (
             worktreeId: string,
             hostId: ExecutionHostId | undefined
@@ -156,6 +127,65 @@ export function createPurgeStaleRuntimeHostState(
             seenRemovedWorktreeTargets.add(identity)
             removedWorktreeTargets.push(hostId ? { id: worktreeId, hostId } : { id: worktreeId })
           }
+          for (const folder of selectFolderWorkspaces(s)) {
+            if (isRemovedRuntimeHostId(folder.executionHostId, removed)) {
+              const hostId = parseExecutionHostId(folder.executionHostId)?.id
+              if (hostId) {
+                addRemovedWorktreeTarget(folderWorkspaceKey(folder.id), hostId)
+              }
+            }
+          }
+          let survivingRestoredSessionOwners = s.restoredRuntimeHostIdByWorkspaceSessionKey
+          for (const [workspaceKey, hostId] of Object.entries(
+            s.restoredRuntimeHostIdByWorkspaceSessionKey
+          )) {
+            const scope = parseWorkspaceKey(workspaceKey)
+            const targetId = scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
+            const isFolder = scope?.type === 'folder'
+            if (!isRemovedRuntimeHostId(hostId, removed)) {
+              if (!isFolder) {
+                // Why: restored sessions can be the only surviving-owner evidence before catalogs load.
+                repoIdsWithSurvivingOwners.add(getRepoIdFromWorktreeId(targetId))
+              }
+              continue
+            }
+            // Restored session ownership is authoritative even before catalog rows hydrate.
+            addRemovedWorktreeTarget(targetId, hostId)
+            if (!isFolder) {
+              repoIdsWithRemovedOwners.add(getRepoIdFromWorktreeId(targetId))
+            }
+            if (survivingRestoredSessionOwners === s.restoredRuntimeHostIdByWorkspaceSessionKey) {
+              survivingRestoredSessionOwners = { ...survivingRestoredSessionOwners }
+            }
+            delete survivingRestoredSessionOwners[workspaceKey]
+          }
+
+          // Why: a survivor whose folder row has not hydrated would otherwise save its kept surfaces into the local partition.
+          const removedHostIds = new Set([...removed].map(toRuntimeExecutionHostId))
+          for (const { id, hostId } of removedWorktreeTargets) {
+            if (
+              !hostId ||
+              parseWorkspaceKey(id)?.type !== 'folder' ||
+              survivingRestoredSessionOwners[id] ||
+              folderWorkspaces.some((folder) => folderWorkspaceKey(folder.id) === id)
+            ) {
+              continue
+            }
+            const survivors = workspaceSurvivingHosts(s, id, removedHostIds)
+            if (survivors.length === 1 && parseExecutionHostId(survivors[0])?.kind === 'runtime') {
+              survivingRestoredSessionOwners = {
+                ...survivingRestoredSessionOwners,
+                [id]: survivors[0]
+              }
+            }
+          }
+
+          // Why: legacy rows predate host stamps; every owner record must agree no host survives before an unhosted row is retired.
+          const repoIdsWithoutSurvivingOwners = new Set(repoIdsWithRemovedOwners)
+          for (const repoId of repoIdsWithSurvivingOwners) {
+            repoIdsWithoutSurvivingOwners.delete(repoId)
+          }
+
           const worktreeDrop = dropWorktreeRowsForRemovedRuntimeEnvironments(
             s.worktreesByRepo,
             removed,
@@ -172,20 +202,12 @@ export function createPurgeStaleRuntimeHostState(
 
           const removedRows = [...worktreeDrop.removedRows, ...detectedDrop.removedRows]
           for (const row of removedRows) {
-            // A row's execution host is the recency owner. Runtime ownership
-            // is the only host evidence available for legacy rows without it.
-            addRemovedWorktreeTarget(
-              row.id,
-              row.hostId ??
-                (row.runtimeOwnerEnvironmentId
-                  ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
-                  : undefined)
-            )
+            const runtimeHostId =
+              row.runtimeOwnerEnvironmentId && removed.has(row.runtimeOwnerEnvironmentId)
+                ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
+                : undefined
+            addRemovedWorktreeTarget(row.id, runtimeHostId ?? row.hostId)
           }
-          const removedWorktreeIds = new Set([
-            ...removedRows.map((row) => row.id),
-            ...sessionWorktreeIdsOwnedByRemovedHosts
-          ])
           // Why: terminal tabs hydrate before worktree metadata, so session-only ids for owner-less repos still need purging.
           if (repoIdsWithoutSurvivingOwners.size > 0) {
             for (const worktreeId of Object.keys(s.tabsByWorktree)) {
@@ -195,63 +217,32 @@ export function createPurgeStaleRuntimeHostState(
                 scope?.type !== 'folder' &&
                 repoIdsWithoutSurvivingOwners.has(getRepoIdFromWorktreeId(rawWorktreeId))
               ) {
-                removedWorktreeIds.add(rawWorktreeId)
+                addRemovedWorktreeTarget(rawWorktreeId, undefined)
               }
             }
           }
-          // Why: bare-id state follows an exact survivor unless the restored-session partition proves it belonged to the removed host.
-          for (const rows of [
-            ...Object.values(worktreeDrop.rowsByRepo),
-            ...Object.values(detectedDrop.rowsByRepo)
-          ]) {
-            for (const row of rows) {
-              if (!sessionWorktreeIdsOwnedByRemovedHosts.has(row.id)) {
-                removedWorktreeIds.delete(row.id)
-              }
-            }
-          }
-          const purgeTargets = [...removedWorktreeIds].flatMap((worktreeId) => {
-            const targets = removedWorktreeTargets.filter((target) => target.id === worktreeId)
-            return targets.length > 0 ? targets : [{ id: worktreeId }]
-          })
-          // Why full: survivor ids were dropped above unless the session partition proves the bare-id state is the removed host's.
-          const purgeState =
-            purgeTargets.length > 0
-              ? buildFullWorktreePurgeState(s, purgeTargets, changedPaneKeys)
-              : {}
-          const visitPurgeTargets = [
-            ...removedWorktreeTargets,
-            ...purgeTargets.filter(
-              (target) => !removedWorktreeTargets.some((candidate) => candidate.id === target.id)
-            )
-          ]
-          const nextLastVisitedAtByWorktreeId = removeWorktreeVisitEntriesForTargets(
-            s.lastVisitedAtByWorktreeId,
-            visitPurgeTargets
+          const targetPurge = purgeRemovedRuntimeTargets(
+            s,
+            removedWorktreeTargets,
+            removed,
+            changedPaneKeys
           )
-          if (nextLastVisitedAtByWorktreeId !== s.lastVisitedAtByWorktreeId) {
-            purgeState.lastVisitedAtByWorktreeId = nextLastVisitedAtByWorktreeId
+          let purgeState = targetPurge.patch
+          const currentLastVisited =
+            purgeState.lastVisitedAtByWorktreeId ?? s.lastVisitedAtByWorktreeId
+          const nextLastVisitedAtByWorktreeId = removeWorktreeVisitEntriesForTargets(
+            currentLastVisited,
+            removedWorktreeTargets
+          )
+          if (nextLastVisitedAtByWorktreeId !== currentLastVisited) {
+            purgeState = { ...purgeState, lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId }
           }
 
           const restoredSessionOwnersChanged =
             survivingRestoredSessionOwners !== s.restoredRuntimeHostIdByWorkspaceSessionKey
-          let survivingVisibilityDefaults = s.worktreeVisibilityDefaultsByHost
-          for (const environmentId of removed) {
-            const hostId = toRuntimeExecutionHostId(environmentId)
-            if (hostId in survivingVisibilityDefaults) {
-              if (survivingVisibilityDefaults === s.worktreeVisibilityDefaultsByHost) {
-                survivingVisibilityDefaults = { ...survivingVisibilityDefaults }
-              }
-              delete survivingVisibilityDefaults[hostId]
-            }
-          }
-          const visibilityDefaultsChanged =
-            survivingVisibilityDefaults !== s.worktreeVisibilityDefaultsByHost
-          const visibilitySupportChanged = removed.has(
-            s.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ?? ''
-          )
-          const visibilitySourceSupportChanged = removed.has(
-            s.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId ?? ''
+          const hostMetadataPatch = pruneRemovedRuntimeHostMetadata(
+            { ...s, ...purgeState },
+            removed
           )
           if (
             !reposChanged &&
@@ -260,10 +251,8 @@ export function createPurgeStaleRuntimeHostState(
             !worktreesChanged &&
             !detectedChanged &&
             !restoredSessionOwnersChanged &&
-            !visibilityDefaultsChanged &&
-            !visibilitySupportChanged &&
-            !visibilitySourceSupportChanged &&
-            removedWorktreeIds.size === 0
+            !hostMetadataPatch &&
+            !targetPurge.changed
           ) {
             return s
           }
@@ -277,9 +266,14 @@ export function createPurgeStaleRuntimeHostState(
               )
             : s.detectedWorktreesByRepo
 
-          const rowsChanged = worktreesChanged || detectedChanged
           return {
             ...purgeState,
+            ...retireRemovedHostStamps(
+              { ...s, ...purgeState },
+              removedWorktreeTargets,
+              folderWorkspaces
+            ),
+            ...hostMetadataPatch,
             ...(reposChanged ? { repos: survivingRepos } : {}),
             ...(setupsChanged ? { projectHostSetups: survivingSetups } : {}),
             ...(groupsChanged ? { projectGroups, folderWorkspaces } : {}),
@@ -288,16 +282,7 @@ export function createPurgeStaleRuntimeHostState(
             ...(restoredSessionOwnersChanged
               ? { restoredRuntimeHostIdByWorkspaceSessionKey: survivingRestoredSessionOwners }
               : {}),
-            ...(visibilityDefaultsChanged
-              ? { worktreeVisibilityDefaultsByHost: survivingVisibilityDefaults }
-              : {}),
-            ...(visibilitySupportChanged
-              ? { worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null }
-              : {}),
-            ...(visibilitySourceSupportChanged
-              ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
-              : {}),
-            ...(rowsChanged ? { sortEpoch: s.sortEpoch + 1 } : {}),
+            ...(worktreesChanged || detectedChanged ? { sortEpoch: s.sortEpoch + 1 } : {}),
             // Why: mirror validateRepoScopedUi so a filtered/active sidebar can't reference a purged repo id.
             ...(reposChanged
               ? {

@@ -7,7 +7,8 @@ export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupB
     groupBy === 'none' ||
     groupBy === 'workspace-status' ||
     groupBy === 'repo' ||
-    groupBy === 'pr-status'
+    groupBy === 'pr-status' ||
+    groupBy === 'host'
   ) {
     return groupBy
   }
@@ -83,7 +84,8 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'bot-activity' ||
     tab === 'bot-automations' ||
     tab === 'bot-connectors' ||
-    tab === 'bot-chats'
+    tab === 'bot-chats' ||
+    tab === 'bot-people'
   ) {
     return tab
   }

@@ -71,6 +71,8 @@ export type PluginFrameHostOptions = {
   /** False once the frame document/session has been replaced. */
   isActive?: () => boolean
   onPong?: (pingId: number) => void
+  /** False while the frame is hidden: its messages then never carry user activation. */
+  allowsActivation?: () => boolean
   editor?: PluginFrameEditorChannel
   /** Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
@@ -117,7 +119,8 @@ export function createPluginFrameMessageHandler(
     // Activation in a child frame also activates this window; good enough for save chords, but
     // typing anywhere in Orca sets it too, so user-gesture methods never trust it.
     handle(event.data, {
-      userActivation: navigator.userActivation?.isActive === true,
+      userActivation:
+        options.allowsActivation?.() !== false && navigator.userActivation?.isActive === true,
       transport: 'iframe'
     })
   }

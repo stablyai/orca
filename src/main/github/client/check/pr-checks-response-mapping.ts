@@ -6,7 +6,9 @@ import {
   mapCheckRunRESTStatus,
   mapCheckRunRESTConclusion,
   mapCommitStatusRESTStatus,
-  mapCommitStatusRESTConclusion
+  mapCommitStatusRESTConclusion,
+  mapCheckStatus,
+  mapCheckConclusion
 } from '../../api/github-read-response'
 import {
   isPendingApprovalSuiteWithoutRuns,
@@ -16,6 +18,10 @@ import {
 } from './pr-check-rollup'
 import type { RestCheckRun, RestCommitStatus } from './rest-pr-check-pages'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
+import {
+  CHECK_OUTCOME_RANK,
+  classifyCheckOutcome
+} from '../../../../shared/source-control/checks/provider-check-summary'
 import {
   checkRunTimes,
   commitStatusTimes
@@ -51,11 +57,11 @@ function mapGraphQLStatusContext(
   }
   const url = nullableString(context.targetUrl)
   const workflowRunId = parseActionsRunId(url)
-  const status = mapCommitStatusRESTStatus(context.state ?? '')
+  const status = mapCheckStatus(context.state ?? '')
   return {
     name,
     status,
-    conclusion: mapCommitStatusRESTConclusion(context.state ?? ''),
+    conclusion: mapCheckConclusion(context.state ?? ''),
     url,
     ...commitStatusTimes(status, context.createdAt),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
@@ -92,6 +98,23 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
   }
 }
 
+/** Drops a status that mirrors a same-name check run, keeping the run's richer metadata; a status
+ *  reporting something worse than every such run stays, since the PR summary counts it. */
+export function withoutShadowedStatuses(
+  checkRuns: readonly PRCheckDetail[],
+  statuses: readonly PRCheckDetail[]
+): PRCheckDetail[] {
+  const worstRunRank = new Map<string, number>()
+  for (const run of checkRuns) {
+    const rank = CHECK_OUTCOME_RANK[classifyCheckOutcome(run)]
+    worstRunRank.set(run.name, Math.max(worstRunRank.get(run.name) ?? -1, rank))
+  }
+  return statuses.filter(
+    (status) =>
+      CHECK_OUTCOME_RANK[classifyCheckOutcome(status)] > (worstRunRank.get(status.name) ?? -1)
+  )
+}
+
 function mapGraphQLPendingApprovalCheckSuite(
   ownerRepo: GitHubApiRepository,
   suite: PRCheckSuite,
@@ -117,15 +140,16 @@ export function mapGraphQLPRCheckPages(
   const checkRuns = checkRunContexts
     .map(mapGraphQLCheckRunContext)
     .filter((check): check is PRCheckDetail => check !== null)
-  const checkRunNames = new Set(checkRuns.map((check) => check.name))
   const checkSuiteIdsWithRuns = new Set(
     checkRunContexts.map((context) => context.checkSuite.databaseId)
   )
-  // Include legacy statuses, but preserve richer check-run metadata on name collisions.
-  const legacyStatuses = contexts
-    .filter((context) => context.__typename === 'StatusContext')
-    .map(mapGraphQLStatusContext)
-    .filter((check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name))
+  const legacyStatuses = withoutShadowedStatuses(
+    checkRuns,
+    contexts
+      .filter((context) => context.__typename === 'StatusContext')
+      .map(mapGraphQLStatusContext)
+      .filter((check): check is PRCheckDetail => check !== null)
+  )
   const pendingApprovalChecks = suites
     .filter((suite) =>
       isPendingApprovalSuiteWithoutRuns(

@@ -140,14 +140,25 @@ async function run(ctx) {
     pidFile: path.join(runDir, 'marker.pid'),
     heartbeatFile
   })
-  check('desktop terminal heartbeat advancing', await probeHeartbeatAdvancing(heartbeatFile))
+  const heartbeatOk = await probeHeartbeatAdvancing(heartbeatFile)
+  const initialScreen = await readTerminalTextBestEffort(ctx.session.page)
+  if (!heartbeatOk) {
+    await captureFailureDiagnostics(ctx.session.page, 'artifacts/diag', 'heartbeat-fail').catch(
+      () => {}
+    )
+  }
+  check(
+    'desktop terminal heartbeat advancing',
+    heartbeatOk,
+    heartbeatOk ? '' : `screen=${JSON.stringify(initialScreen.slice(-240))}`
+  )
   // Best effort, as in run.mjs: the text read can be empty under the WebGL renderer.
-  const canaryReadable = (await readTerminalTextBestEffort(ctx.session.page)).includes(canary)
+  const canaryReadable = initialScreen.includes(canary)
   const before = scopedDaemon(userDataDir)
   ctx.daemonPid = before.pid
   check(
     'desktop daemon runs from the relocated daemon-host',
-    /\\Orca\\daemon-host(?:-profiles)?\\/i.test(before.commandLine),
+    /\\Orca\\(?:rust-)?daemon-host(?:-profiles)?\\/i.test(before.commandLine),
     before.commandLine.slice(0, 160)
   )
   await closeApp(ctx.session.app, 45_000, { allowForceKill: false })
@@ -157,11 +168,17 @@ async function run(ctx) {
   const serve = await startOrcaServe(installed.exePath, userDataDir)
   ctx.serve = serve
   const daemon = serve.readiness.health?.terminalDaemon
-  check(
-    'orcad adopted the relocated daemon',
-    daemon?.state === 'live' && daemon.pid === before.pid,
-    `${daemon?.state} pid ${daemon?.pid}`
-  )
+  const adoptedOk = daemon?.state === 'live' && daemon.pid === before.pid
+  check('orcad adopted the relocated daemon', adoptedOk, `${daemon?.state} pid ${daemon?.pid}`)
+  if (!adoptedOk) {
+    log('orcad-stderr', serve.stderr().slice(-1500))
+    try {
+      const daemonLog = readFileSync(path.join(userDataDir, 'logs', 'daemon.log'), 'utf8')
+      log('daemon-log', daemonLog.slice(-1500))
+    } catch {
+      /* no daemon log */
+    }
+  }
   check('terminal keeps running under orcad', await probeHeartbeatAdvancing(heartbeatFile))
   log('acl', execFileSync('icacls', [userDataDir], { encoding: 'utf8' }).trim())
   stopOrcaServe(serve, userDataDir)
@@ -209,6 +226,12 @@ async function main() {
     }
     // The daemon's tree holds the marker loop the terminal ran.
     killPid(ctx.daemonPid, { tree: true })
+    if (ctx.userDataDir) {
+      const currentDaemonPid = scopedDaemon(ctx.userDataDir).pid
+      if (currentDaemonPid && currentDaemonPid !== ctx.daemonPid) {
+        killPid(currentDaemonPid, { tree: true })
+      }
+    }
     if (ctx.installDir) {
       try {
         silentUninstall(ctx.installDir, { allowDefaultLocation: true })
@@ -222,4 +245,4 @@ async function main() {
   return passed ? 0 : 1
 }
 
-process.exitCode = await main()
+process.exit(await main())

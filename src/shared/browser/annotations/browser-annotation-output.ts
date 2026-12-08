@@ -1,7 +1,8 @@
-import type {
-  BrowserGrabComputedStyles,
-  BrowserGrabPayload,
-  BrowserPageAnnotation
+import {
+  getBrowserAnnotationPayloads,
+  type BrowserGrabComputedStyles,
+  type BrowserGrabPayload,
+  type BrowserPageAnnotation
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 
@@ -196,26 +197,55 @@ export function formatBrowserAnnotationsAsMarkdown(
       lines.push('', `**URL:** ${inlineCode(inlineText(url))}`, '')
     }
     entries.forEach(({ annotation, index }) => {
+      const payloads = getBrowserAnnotationPayloads(annotation)
       const { payload } = annotation
-      const { target } = payload
 
-      lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
-      if (mixedPages && includeDiagnostics) {
-        lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
-        lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
-      }
-      lines.push(`**Intent:** ${annotation.intent}`)
-      lines.push(`**Selector:** ${inlineCode(target.selector)}`)
-      if (target.sourceFile) {
-        lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
-      }
-      if (target.selectedText) {
-        lines.push(`**Selected text:** "${inlineText(target.selectedText)}"`)
-      } else if (target.textSnippet) {
-        lines.push(`**Text:** "${inlineText(target.textSnippet)}"`)
-      }
-      if (includeDiagnostics) {
-        lines.push(...formatDiagnostics(payload))
+      if (payloads.length === 1) {
+        const { target } = payload
+        lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
+        if (mixedPages && includeDiagnostics) {
+          lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
+          lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
+        }
+        lines.push(`**Intent:** ${annotation.intent}`)
+        lines.push(`**Selector:** ${inlineCode(target.selector)}`)
+        if (target.sourceFile) {
+          lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
+        }
+        if (target.selectedText) {
+          lines.push(`**Selected text:** "${inlineText(target.selectedText)}"`)
+        } else if (target.textSnippet) {
+          lines.push(`**Text:** "${inlineText(target.textSnippet)}"`)
+        }
+        if (includeDiagnostics) {
+          lines.push(...formatDiagnostics(payload))
+        }
+      } else {
+        lines.push(`### ${index + 1}. ${payloads.length} selected elements`)
+        if (mixedPages && includeDiagnostics) {
+          lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
+          lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
+        }
+        lines.push(`**Intent:** ${annotation.intent}`)
+        lines.push('**Elements:**')
+        payloads.forEach((item, itemIndex) => {
+          const { target } = item
+          const details: string[] = [`Selector: ${inlineCode(target.selector)}`]
+          if (target.sourceFile) {
+            details.push(`Source: ${inlineText(target.sourceFile)}`)
+          }
+          if (target.selectedText) {
+            details.push(`Selected text: "${inlineText(target.selectedText)}"`)
+          } else if (target.textSnippet) {
+            details.push(`Text: "${inlineText(target.textSnippet)}"`)
+          }
+          lines.push(
+            `- **[${itemIndex + 1}]** ${annotationElementLabel(item)} — ${details.join(' | ')}`
+          )
+          if (includeDiagnostics) {
+            lines.push(...formatDiagnostics(item))
+          }
+        })
       }
       lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
       if (annotation.imagePaths?.length) {

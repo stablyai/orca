@@ -10,16 +10,22 @@ afterEach(() => {
 
 // Natural item heights at each fit level, as the CSS for that level would lay them out.
 const QUEUE = [124, 28, 28, 28, 28, 28]
-const CARD = [272, 272, 272, 272, 160, 160]
+const CARD = [272, 272, 272, 160, 160, 160]
 const COMPOSER = [150, 150, 60, 60, 60, 60]
-const FLOOR = [80, 80, 80, 0, 0, 0]
-const LEVELS = ['', 'queue', 'queue composer', 'queue composer transcript']
+const FLOOR = [80, 80, 80, 80, 0, 0]
+const LEVELS = [
+  '',
+  'queue',
+  'queue composer',
+  'queue composer card',
+  'queue composer card transcript'
+]
 
 function dockOf(paneHeight: () => number): { root: HTMLElement; dock: HTMLElement } {
   document.body.innerHTML = `<div data-native-chat-root><div data-native-chat-dock>
-    <div id="queue"><div data-native-chat-dock-pinned id="queue-header"></div></div>
-    <div id="card" data-native-chat-dock-clip><div data-native-chat-dock-pinned id="footer"></div></div>
-    <div id="composer"><div data-native-chat-dock-pinned id="box"></div></div>
+    <div id="queue" data-native-chat-queue><div data-native-chat-dock-pinned id="queue-header"></div></div>
+    <div id="card" data-native-chat-question-card data-native-chat-dock-clip><div data-native-chat-dock-pinned id="footer"></div></div>
+    <div id="composer" data-composer-field><div data-native-chat-dock-pinned id="box"></div></div>
   </div></div>`
   const root = document.querySelector<HTMLElement>('[data-native-chat-root]')!
   const dock = document.querySelector<HTMLElement>('[data-native-chat-dock]')!
@@ -68,10 +74,13 @@ it('steps up one fallback at a time and back down when the pane has room again',
   expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue')
   pane = 470
   expect(runNativeChatDockFit(root, dock)).toBe(2)
-  pane = 390
+  // Card scrolls before giving up the transcript floor.
+  pane = 340
   expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
   pane = 260
   expect(runNativeChatDockFit(root, dock)).toBe(4)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card transcript')
   pane = 700
   expect(runNativeChatDockFit(root, dock)).toBe(0)
   expect(root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(false)
@@ -81,7 +90,7 @@ it('ends at the scrolling dock without measuring it when even the pinned parts c
   const { root, dock } = dockOf(() => 120)
   expect(runNativeChatDockFit(root, dock)).toBe(5)
   expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(
-    'queue composer transcript card dock'
+    'queue composer card transcript dock'
   )
 })
 

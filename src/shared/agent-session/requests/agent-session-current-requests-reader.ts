@@ -10,6 +10,36 @@ import type {
   AgentSessionCurrentRequestsRead
 } from './agent-session-current-requests-wire'
 
+function readRpcErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined
+  }
+  if ('code' in error && typeof error.code === 'string') {
+    return error.code
+  }
+  if (
+    'response' in error &&
+    typeof error.response === 'object' &&
+    error.response !== null &&
+    'error' in error.response &&
+    typeof error.response.error === 'object' &&
+    error.response.error !== null &&
+    'code' in error.response.error &&
+    typeof error.response.error.code === 'string'
+  ) {
+    return error.response.error.code
+  }
+  return undefined
+}
+
+function isPermanentCurrentRequestsReadRefusal(error: unknown): boolean {
+  if (isFinalAgentSessionReadRefusal(readAgentSessionErrorRefusal(error))) {
+    return true
+  }
+  const code = readRpcErrorCode(error)
+  return code === 'method_not_found' || code === 'method_not_supported'
+}
+
 /** One in-flight piece per owner, including replacement subscriptions awaiting an old reply. */
 export function createAgentSessionCurrentRequestsReader(args: {
   read: (request: AgentSessionCurrentRequestsRead) => Promise<AgentSessionCurrentRequestsPiece>
@@ -106,7 +136,7 @@ export function createAgentSessionCurrentRequestsReader(args: {
       if (!current()) {
         return
       }
-      if (reading && !isFinalAgentSessionReadRefusal(readAgentSessionErrorRefusal(error))) {
+      if (reading && !isPermanentCurrentRequestsReadRefusal(error)) {
         failedVersion = marker.version
         retry.schedule()
       } else {

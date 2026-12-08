@@ -1,29 +1,29 @@
 import type {
   WslHostConnectIntent,
-  WslHostPastUncountedTerminals
+  WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 export type WslHostConnectRequest = {
   intent?: WslHostConnectIntent
-  /** Update anyway over an uncounted census, pinned to the build the user confirmed. */
-  pastUncountedTerminals?: WslHostPastUncountedTerminals
+  /** Update past live terminals, pinned to the build the user saw deferred. */
+  pastLiveTerminals?: WslHostPastLiveTerminals
   withdrawPendingRemoval?: boolean
 }
 
 /** What a renderer's `wslHosts:connect` asks of the service. */
 export function wslHostConnectOptions(request: {
   intent?: unknown
-  pastUncountedTerminals?: unknown
+  pastLiveTerminals?: unknown
   withdrawPendingRemoval?: unknown
 }): WslHostConnectRequest & { withdrawPendingRemoval: boolean } {
-  const pastUncounted = readPastUncountedTerminals(request.pastUncountedTerminals)
+  const pastLive = readPastLiveTerminals(request.pastLiveTerminals)
   return {
     // The Settings Connect is the user's own: it keeps a host whose Remove didn't finish. A caller
     // passing false gets the "removal pending" refusal instead.
     withdrawPendingRemoval: request.withdrawPendingRemoval !== false,
-    // Update anyway rides on Update's admission; only the pinned build may be forced past.
-    ...(pastUncounted
-      ? { intent: 'update' as const, pastUncountedTerminals: pastUncounted }
+    // Passing live terminals rides on Update's admission; only the pinned build may be passed.
+    ...(pastLive
+      ? { intent: 'update' as const, pastLiveTerminals: pastLive }
       : request.intent === 'update' ||
           request.intent === 'force' ||
           request.intent === 'restart-as-wsl-host'
@@ -32,12 +32,13 @@ export function wslHostConnectOptions(request: {
   }
 }
 
-function readPastUncountedTerminals(value: unknown): WslHostPastUncountedTerminals | null {
+function readPastLiveTerminals(value: unknown): WslHostPastLiveTerminals | null {
   if (typeof value !== 'object' || value === null || !('incumbentVersion' in value)) {
     return null
   }
   const { incumbentVersion } = value
+  const uncounted = 'uncounted' in value && value.uncounted === true
   return typeof incumbentVersion === 'string' || incumbentVersion === null
-    ? { incumbentVersion }
+    ? { incumbentVersion, ...(uncounted ? { uncounted: true as const } : {}) }
     : null
 }

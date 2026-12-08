@@ -1,14 +1,19 @@
 import { abortSignalReason } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { isLinkLocalEndpoint } from '../../../../src/shared/network/link-local-address'
+import { isLoopbackEndpoint } from '../../../../src/shared/network/loopback-address'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
 
-// Older desktops could advertise an idle adapter's 169.254/fe80 address. It can never answer, so a
-// relay-paired host skips it instead of redialing it on every reconnect; relay-less hosts keep
-// dialing because the direct session is their only route to relay credentials.
+// Older desktops could advertise an idle adapter's 169.254/fe80 address, and a Relay offer from a
+// host with nothing to advertise carries its loopback listener (127.0.0.1, #53751). Neither can
+// ever answer the phone, so a relay-paired host skips them instead of redialing on every reconnect;
+// relay-less hosts keep dialing because the direct session is their only route to relay credentials.
 export function skipsDirectEndpoint(host: Pick<HostProfile, 'endpoint' | 'relay'>): boolean {
-  return host.relay !== undefined && isLinkLocalEndpoint(host.endpoint)
+  return (
+    host.relay !== undefined &&
+    (isLinkLocalEndpoint(host.endpoint) || isLoopbackEndpoint(host.endpoint))
+  )
 }
 
 /**

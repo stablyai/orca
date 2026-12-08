@@ -29,7 +29,8 @@ export default function RunTargetField({
   inputRef,
   errorId,
   onKeyDown,
-  truncateMiddle = false
+  truncateMiddle = false,
+  disabled = false
 }: {
   fieldName?: string
   query: string
@@ -53,9 +54,14 @@ export default function RunTargetField({
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   /** A long label loses its middle rather than its end. */
   truncateMiddle?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  // Opening the list ends a tooltip, so closing it (Escape) doesn't bring the tooltip back unasked.
+  if (open && tooltipOpen) {
+    setTooltipOpen(false)
+  }
   // The visible name is drawn over the search input and hidden from assistive tech, so the committed
   // target is its description: it holds whatever is typed or highlighted, until a row is picked.
   const committedId = useId()
@@ -66,12 +72,16 @@ export default function RunTargetField({
           <div
             data-run-target-combobox-root="true"
             onClick={() => {
+              if (disabled) {
+                return
+              }
               inputRef.current?.focus()
               onOpenRequest()
             }}
             className={cn(
               COMBOBOX_FIELD_SHELL,
-              'has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40'
+              'has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40',
+              disabled && 'pointer-events-none opacity-50'
             )}
           >
             {/* No empty icon slot before the placeholder. */}
@@ -98,6 +108,7 @@ export default function RunTargetField({
                 ref={inputRef}
                 type="text"
                 role="combobox"
+                disabled={disabled}
                 data-run-target-combobox-root="true"
                 aria-label={
                   fieldName ?? t('auto.components.new.workspace.RunTargetCombobox.label', 'Run on')
@@ -142,6 +153,7 @@ export default function RunTargetField({
             <button
               type="button"
               tabIndex={-1}
+              disabled={disabled}
               aria-label={t(
                 'auto.components.new.workspace.RunTargetCombobox.browse',
                 'Browse run targets'

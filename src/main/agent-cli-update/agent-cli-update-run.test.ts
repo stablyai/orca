@@ -85,18 +85,43 @@ describe('runAgentCliUpdate', () => {
     answerLookup()
 
     expect(await run).toEqual({ ok: true })
-    expect(await before).toEqual([])
-    expect(await during).toEqual([])
+    expect(await before).toEqual({ updates: [], current: ['claude'] })
+    expect(await during).toEqual({ updates: [], current: ['claude'] })
   })
 
   it('reports success when the update fails but the CLI is already the latest', async () => {
     onDisk = new Map([['/b/bin/opencode', '1.0.0']])
     found = '/b/bin/opencode'
-    expect(await checkAgentCliUpdates({}, ['opencode'])).toMatchObject([{ agent: 'opencode' }])
+    expect(await checkAgentCliUpdates({}, ['opencode'])).toMatchObject({
+      updates: [{ agent: 'opencode' }],
+      current: []
+    })
     // The desktop app updated the CLI its wrapper runs; `opencode upgrade` can't detect that install.
     onDisk.set('/b/bin/opencode', '2.0.0')
     runProcess.mockResolvedValue({ code: 1, stdout: '', stderr: 'unsupported', timedOut: false })
 
     expect(await runAgentCliUpdate('opencode', {})).toEqual({ ok: true })
+  })
+
+  it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {
+    onDisk = new Map([
+      ['/npm/bin/claude', '1.0.0'],
+      ['/home/bin/claude', '1.0.0']
+    ])
+    found = '/npm/bin/claude'
+    update = () => onDisk.set('/home/bin/claude', '2.0.0')
+
+    const failed = await runAgentCliUpdate('claude', {})
+
+    expect(failed).toMatchObject({ ok: false })
+    expect(failed.ok ? '' : failed.output).toContain(
+      'Orca reads Claude Code 1.0.0 from /npm/bin/claude; the latest release is 2.0.0.'
+    )
+    // The user drops the shadowing PATH entry; the check now reads the updated copy at its latest release.
+    found = '/home/bin/claude'
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude']
+    })
   })
 })

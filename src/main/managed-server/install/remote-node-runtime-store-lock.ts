@@ -77,7 +77,7 @@ async function releaseRuntimeStoreLock(
   const command = windows
     ? removeRemoteTreeCommand(host, lock)
     : `${posixReleaseOwnedLockCommand(host, lock, owner)} || true`
-  await execHostCommand(conn, host, command).catch((error) => {
+  await execHostCommand(conn.cleanupTransport ?? conn, host, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -93,28 +93,35 @@ async function tryAcquireRuntimeStoreLock(
   signal?: AbortSignal
 ): Promise<boolean> {
   const lock = lockDir(host, storeDir)
+  signal?.throwIfAborted()
   try {
+    // Uncancellable where it can be: killed between its mkdir and owner write, a create or
+    // takeover would leave a lock no owner check can release.
+    const lockConn = conn.cleanupTransport ?? conn
+    const lockOptions = conn.cleanupTransport ? {} : { signal }
     const created = await execHostCommand(
-      conn,
+      lockConn,
       host,
       tryCreateInstallLockCommand(host, lock, owner),
-      {
-        signal
-      }
+      lockOptions
     )
     if (created.trim().endsWith('OK')) {
       return true
     }
     const stolen = await execHostCommand(
-      conn,
+      lockConn,
       host,
       tryStealInstallLockCommand(host, lock, INSTALL_LOCK_STALE_SECONDS, owner),
-      { signal }
+      lockOptions
     )
     return stolen.trim().endsWith('OK')
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
+    }
+    if (conn.cleanupTransport) {
+      // A cancelled create may have taken the lock before its answer was lost.
+      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
     }
     signal?.throwIfAborted()
     return false
@@ -159,6 +166,11 @@ export async function withRuntimeStoreLock<T>(
     lockName: RUNTIME_STORE_LOCK_NAME,
     relayGcClaim: false,
     owner
+  }).catch(async (error) => {
+    if (conn.cleanupTransport && !isUnconfirmedSshCommandTermination(error)) {
+      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+    }
+    throw error
   })
   return runHoldingLock(conn, host, storeDir, owner, task)
 }

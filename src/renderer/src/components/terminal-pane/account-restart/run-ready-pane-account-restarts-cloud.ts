@@ -31,11 +31,12 @@ import { isOrcaCloudEnvironmentId } from '@/lib/orca-cloud/orca-cloud-environmen
 import { defaultLaunchConfig, freshCommandFor } from '@/lib/orca-cloud/cloud-restart-launch-command'
 import { buildFreshAccountRestartCommand } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type ReadyRestartPane = { id: number; leafId: string }
 
 function worktreeIdForTab(tabId: string): string | null {
-  for (const [worktreeId, tabs] of Object.entries(useAppStore.getState().tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(useAppStore.getState().tabsByWorktree)) {
     if (tabs.some((tab) => tab.id === tabId)) {
       return worktreeId
     }
@@ -136,11 +137,13 @@ export function runReadyPaneAccountRestarts<
     const onOrcaCloud = isOrcaCloudEnvironmentId(
       parseRemoteRuntimePtyId(ptyId)?.environmentId ?? ''
     )
-    const tracked = forced || (worktreeId !== null && onOrcaCloud)
+    // The strip tracks only Orca Cloud's sign-in agents; the image ships no Antigravity.
+    const stripAgent = agent === 'antigravity' ? null : agent
+    const tracked = stripAgent !== null && (forced || (worktreeId !== null && onOrcaCloud))
     if (tracked && !forced) {
       beginCloudAgentRestart(
         makePaneKey(args.tabId, pane.leafId),
-        { agent, resumable: providerSession !== null, ptyId },
+        { agent: stripAgent, resumable: providerSession !== null, ptyId },
         () => undefined
       )
     }
@@ -220,7 +223,7 @@ export function runReadyPaneAccountRestarts<
                   resumed.handle
                 )
                 failCloudAgentRestartAfterLaunch(makePaneKey(args.tabId, pane.leafId), {
-                  agent,
+                  agent: stripAgent,
                   ptyId: remotePtyIdWithHandle(ptyId, bound)
                 })
               }
@@ -254,7 +257,7 @@ export function runReadyPaneAccountRestarts<
                 if (tracked) {
                   // The pane is a bare shell now: say so with Try again, never leave it quiet.
                   failCloudAgentRestartAfterLaunch(makePaneKey(args.tabId, pane.leafId), {
-                    agent,
+                    agent: stripAgent,
                     ptyId:
                       useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.ptyIdsByLeafId?.[
                         pane.leafId

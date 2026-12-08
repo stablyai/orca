@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -22,6 +23,8 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleFileExplorerSearchShortcut } from './file-explorer-search-shortcut'
 
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
@@ -47,12 +50,13 @@ export function useFileExplorerKeys(opts: {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (seed?: string) => void
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
 }): void {
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const keybindings = useAppStore((s) => s.keybindings)
 
   const rowProjectionRef = useRef(opts.rowProjection)
@@ -68,9 +72,11 @@ export function useFileExplorerKeys(opts: {
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
   const pathOwnerRef = useRef(opts.pathOwner)
+  const onOpenSearchRef = useRef(opts.onOpenSearch)
   useLayoutEffect(() => {
     pathOwnerRef.current = opts.pathOwner
-  }, [opts.pathOwner])
+    onOpenSearchRef.current = opts.onOpenSearch
+  }, [opts.pathOwner, opts.onOpenSearch])
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -152,9 +158,21 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // Undo owns the whole shell, including Radix’s scrollbar sibling outside the viewport.
+      // Undo and dotfiles toggle own the whole shell, including Radix’s scrollbar sibling outside the viewport.
       const inExplorer = focusInExplorer()
       const platform = getShortcutPlatform()
+      if (
+        inExplorer &&
+        tryHandleFileExplorerDotfilesShortcut({
+          event: e,
+          platform,
+          keybindings,
+          activeWorktreeId: activeWorktreeIdRef.current,
+          containerRef: opts.containerRef
+        })
+      ) {
+        return
+      }
       const wantUndo =
         keybindingMatchesAction('fileExplorer.undo', e, platform, keybindings) &&
         fileExplorerHasUndo()
@@ -200,7 +218,14 @@ export function useFileExplorerKeys(opts: {
           return
         }
 
-        if (e.key === ' ' && !e.shiftKey) {
+        if (tryHandleFileExplorerSearchShortcut(e, onOpenSearchRef.current)) {
+          return
+        }
+
+        const inToolbar =
+          document.activeElement instanceof Element &&
+          document.activeElement.closest('[data-explorer-toolbar]') !== null
+        if (!inToolbar && e.key === ' ' && !e.shiftKey) {
           const focused = findFocusedIndex()
           const node =
             (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
@@ -218,7 +243,14 @@ export function useFileExplorerKeys(opts: {
           selectedNodeRef.current
         // Rows listed through an outside folder link are browse-only; main refuses their writes.
         if (node && !node.outsideProject) {
-          if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+          if (
+            !inToolbar &&
+            e.key === 'Enter' &&
+            !e.metaKey &&
+            !e.ctrlKey &&
+            !e.altKey &&
+            !e.shiftKey
+          ) {
             e.preventDefault()
             startRenameRef.current(node)
             return

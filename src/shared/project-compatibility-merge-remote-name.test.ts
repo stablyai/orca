@@ -7,10 +7,16 @@ function repo(fields: Pick<Repo, 'id' | 'path'> & Partial<Repo>): Repo {
   return { displayName: 'x', badgeColor: '#888888', addedAt: 1, ...fields }
 }
 
-const localRepo = repo({ id: 'local-repo', path: '/Users/me/orca-sandbox-push-test' })
+// Upstream names a project after its repo: the local checkout's name wins, else the refreshing host's.
+const localRepo = repo({
+  id: 'local-repo',
+  path: '/Users/me/orca-sandbox-push-test',
+  displayName: 'orca-sandbox-push-test'
+})
 const vmRepo = repo({
   id: 'vm-repo',
   path: '/vercel/sandbox/project',
+  displayName: 'project',
   executionHostId: 'runtime:env-1'
 })
 
@@ -42,10 +48,14 @@ describe('mergePreviousProjectMetadata project names', () => {
   })
 
   it('a local refresh still applies a rename', () => {
+    const renamed = new Map<string, readonly Repo[]>([
+      ['local-repo', [{ ...localRepo, displayName: 'Renamed' }]],
+      ['vm-repo', [vmRepo]]
+    ])
     const merged = mergePreviousProjectMetadata(
       project('orca-sandbox-push-test', ['local-repo']),
       project('Renamed', ['local-repo']),
-      reposById,
+      renamed,
       'local'
     )
     expect(merged.displayName).toBe('Renamed')

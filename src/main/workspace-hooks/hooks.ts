@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
@@ -120,6 +120,15 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
   }
 }
 
+/** `loadHooks` off the main thread's sync fs: a missing or unreadable file is no hooks either way. */
+export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  try {
+    return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
 }
@@ -130,6 +139,13 @@ export function getEffectiveHooks(
 ): OrcaHooks | null {
   const hooksRoot = worktreePath ?? repo.path
   return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
+}
+
+export async function getEffectiveHooksAsync(
+  repo: WorkspaceHookOwner,
+  worktreePath?: string
+): Promise<OrcaHooks | null> {
+  return getEffectiveHooksFromConfig(repo, await loadHooksAsync(worktreePath ?? repo.path))
 }
 
 export function getSetupCommandSource(
@@ -166,7 +182,12 @@ export function runHook(
   repo: WorkspaceHookOwner,
   hooksPath?: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: { identity?: HookWorkspaceIdentity; timeoutMs?: number; hooks?: OrcaHooks } = {}
+  options: {
+    identity?: HookWorkspaceIdentity
+    timeoutMs?: number
+    hooks?: OrcaHooks
+    extraEnv?: Record<string, string>
+  } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
@@ -191,7 +212,11 @@ export function runHook(
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
     const guardedEnv = promptGuardShellEnv(wslEnv)
     const wslCli = wslHookOrcaCliEnv()
-    const guestEnv: Record<string, string> = { ...wslCli.env, ...wslEnv }
+    const guestEnv: Record<string, string> = {
+      ...options.extraEnv,
+      ...wslCli.env,
+      ...wslEnv
+    }
     for (const [key, value] of Object.entries(guardedEnv)) {
       if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
         guestEnv[key] = value
@@ -212,7 +237,7 @@ export function runHook(
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env }
+  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
@@ -234,17 +259,23 @@ export function runHook(
           resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
-        const child = spawn(script, {
-          cwd,
-          shell,
-          // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
-          env: promptGuardShellEnv(shellHookEnv),
-          stdio: ['ignore', 'pipe', 'pipe'],
-          // Hide Windows hook consoles to prevent flashes and focus theft.
-          windowsHide: true,
-          // POSIX groups let signals reach descendants; Windows detached would create a new console.
-          ...(process.platform === 'win32' ? {} : { detached: true })
-        })
+        let child: ReturnType<typeof spawn>
+        try {
+          child = spawn(script, {
+            cwd,
+            shell,
+            // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
+            env: promptGuardShellEnv(shellHookEnv),
+            stdio: ['ignore', 'pipe', 'pipe'],
+            // Hide Windows hook consoles to prevent flashes and focus theft.
+            windowsHide: true,
+            // POSIX groups let signals reach descendants; Windows detached would create a new console.
+            ...(process.platform === 'win32' ? {} : { detached: true })
+          })
+        } catch (error) {
+          settle(hookSpawnFailure(error, { hookName, cwd }))
+          return
+        }
         const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
         const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
         child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))

@@ -8,7 +8,7 @@ import type { McpServerSummary, McpServerTransport } from './mcp-config'
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
 const SENSITIVE_ENV_VALUE_PATTERN =
-  /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{12,})/
+  /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|xox[baprse]-[A-Za-z0-9-]{12,})/
 
 type BoundedString = { value?: string; oversized: boolean }
 type BoundedEnv = { value?: Record<string, string>; oversized: boolean }
@@ -48,8 +48,8 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
     name,
     transport,
     status: enabled ? 'enabled' : 'disabled',
-    command: command.value,
-    url: url.value,
+    command: transport === 'stdio' ? command.value : undefined,
+    url: transport === 'http' ? url.value : undefined,
     env: env.value
   }
 }
@@ -110,9 +110,10 @@ function readUrl(raw: Record<string, unknown>): BoundedString {
 }
 
 function boundedString(value: string | undefined): BoundedString {
-  return value === undefined || isMcpConfigInspectionFieldWithinLimit(value)
-    ? { value, oversized: false }
-    : { oversized: true }
+  if (value !== undefined && !isMcpConfigInspectionFieldWithinLimit(value)) {
+    return { oversized: true }
+  }
+  return { value: value?.trim() || undefined, oversized: false }
 }
 
 function invalidServer(
@@ -129,11 +130,12 @@ function resolveTransport(
   command: string | undefined,
   url: string | undefined
 ): McpServerTransport {
-  if (raw.type === 'http' || raw.type === 'remote' || url) {
-    return 'http'
-  }
-  if (raw.type === 'local' || command) {
+  const { type } = raw
+  if (type === 'stdio' || type === 'local') {
     return 'stdio'
   }
-  return 'unknown'
+  if (type === 'http' || type === 'streamable-http' || type === 'sse' || type === 'remote' || url) {
+    return 'http'
+  }
+  return command ? 'stdio' : 'unknown'
 }

@@ -24,6 +24,7 @@ function proxyUrlFailure(code: ProxyUrlFailureCode): ProxyUrlValidationResult {
 const PROXY_URL_MAX_LENGTH = 2048
 const PROXY_BYPASS_RULES_MAX_LENGTH = 4096
 const PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks:', 'socks4:', 'socks5:'])
+const URL_SCHEME_RE = /^([a-z][a-z0-9+.-]*):(\/?)/i
 export const PROXY_ENV_KEYS = [
   'HTTPS_PROXY',
   'https_proxy',
@@ -81,12 +82,24 @@ export function normalizeProxyBypassRules(value: unknown): string {
     .join(';')
 }
 
+// curl and Chromium treat a scheme-less proxy env value (`host:port`) as an HTTP proxy.
+// `host:port` also fits the scheme grammar, so a value only carries a scheme when a `/`
+// follows the colon or the scheme is a supported proxy protocol (`http:/proxy:3128`).
+export function withDefaultHttpProxyScheme(rawProxy: string): string {
+  const scheme = URL_SCHEME_RE.exec(rawProxy)
+  const hasScheme =
+    scheme !== null && (scheme[2] === '/' || PROXY_PROTOCOLS.has(`${scheme[1].toLowerCase()}:`))
+  return hasScheme ? rawProxy : `http://${rawProxy}`
+}
+
 export function getProxyUrlFromEnvironment(
   env: Record<string, string | undefined>
 ): ProxyUrlValidationResult {
   for (const key of PROXY_ENV_KEYS) {
-    if (env[key]) {
-      return normalizeProxyUrl(env[key])
+    const rawProxy = env[key]
+    if (rawProxy) {
+      const trimmed = rawProxy.trim()
+      return normalizeProxyUrl(trimmed && withDefaultHttpProxyScheme(trimmed))
     }
   }
   return { ok: true, value: '' }

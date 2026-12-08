@@ -16,6 +16,7 @@ import type {
   WorkspaceCleanupPreviewRow
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useWorkspaceCleanupHostRules } from './use-workspace-cleanup-host-rules'
@@ -57,11 +58,13 @@ type FailedCheck = { key: WorkspaceCleanupRuleKey; change: RulesChange; request:
 export function WorkspaceCleanupSettingsPane({
   hostScope,
   settings,
-  updateSettings
+  updateSettings,
+  botRuleOnly = false
 }: {
   hostScope: SettingsHostScope
   settings: GlobalSettings | null
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  botRuleOnly?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const owner = hostScope.target
@@ -73,8 +76,9 @@ export function WorkspaceCleanupSettingsPane({
     updateSettings
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
+  const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, rules)
+    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const [pending, setPending] = useState<{
     key: WorkspaceCleanupRuleKey
@@ -130,7 +134,7 @@ export function WorkspaceCleanupSettingsPane({
       </p>
     )
   }
-  if (!rules) {
+  if (!rules || (botRuleOnly && !supportsBotWorkspaces)) {
     return null
   }
   const currentRules = rules
@@ -347,6 +351,43 @@ export function WorkspaceCleanupSettingsPane({
   const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
   const showActivity = matchesSettingsSearch(query, [search.activity])
 
+  const ruleRows = (
+    <WorkspaceCleanupRuleRows
+      rules={currentRules}
+      botRule={botRuleOnly ? 'only' : 'hidden'}
+      matches={matches}
+      operation={{
+        pending,
+        failedKey: failedCheck?.key ?? null,
+        returnTargetKey,
+        busy,
+        onRetry: retryCheck,
+        switchRef: registerSwitch
+      }}
+      inactiveDraftKey={unsavedChanges}
+      onToggle={toggleRule}
+      onChange={(change) =>
+        void applyRules(change, { kind: 'change', ruleTitle: search.inactive.title }, 'inactive')
+      }
+    />
+  )
+  const changeDialog = (
+    <WorkspaceCleanupRuleChangeDialog
+      request={pendingChange}
+      onCancel={cancelChange}
+      onConfirm={confirmChange}
+      onCloseAutoFocus={returnFocusAfterDialog}
+    />
+  )
+
+  if (botRuleOnly) {
+    return (
+      <>
+        <SettingsGroup>{ruleRows}</SettingsGroup>
+        {changeDialog}
+      </>
+    )
+  }
   return (
     <>
       {showManual ? <WorkspaceCleanupManualSection /> : null}
@@ -358,27 +399,7 @@ export function WorkspaceCleanupSettingsPane({
         onCleanUpNow={() => void cleanUpNow()}
         showRules={showRuleRows}
       >
-        <WorkspaceCleanupRuleRows
-          rules={currentRules}
-          matches={matches}
-          operation={{
-            pending,
-            failedKey: failedCheck?.key ?? null,
-            returnTargetKey,
-            busy,
-            onRetry: retryCheck,
-            switchRef: registerSwitch
-          }}
-          inactiveDraftKey={unsavedChanges}
-          onToggle={toggleRule}
-          onChange={(change) =>
-            void applyRules(
-              change,
-              { kind: 'change', ruleTitle: search.inactive.title },
-              'inactive'
-            )
-          }
-        />
+        {ruleRows}
       </WorkspaceCleanupAutomaticSection>
       {showProtection ? (
         <WorkspaceCleanupProtectionSection
@@ -400,12 +421,7 @@ export function WorkspaceCleanupSettingsPane({
         />
       ) : null}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
-      <WorkspaceCleanupRuleChangeDialog
-        request={pendingChange}
-        onCancel={cancelChange}
-        onConfirm={confirmChange}
-        onCloseAutoFocus={returnFocusAfterDialog}
-      />
+      {changeDialog}
     </>
   )
 }

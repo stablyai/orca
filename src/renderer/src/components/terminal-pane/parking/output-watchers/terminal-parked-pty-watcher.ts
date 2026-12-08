@@ -4,6 +4,10 @@ import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stab
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveRuntimePaneTitles
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { terminalProviderSessionIsGone } from '../../../terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
@@ -26,6 +30,7 @@ import {
   resolveTabTitleAfterPaneClose,
   shouldClearLaunchAgentForClosedPane
 } from '../../layout/close/terminal-pane-close-identity'
+import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import {
   capturedPanesByTabId,
   retainParkedWatcherPty,
@@ -131,7 +136,7 @@ export function startParkedPtyWatcher(args: {
       onCancel: () => {}
     })
   }
-  const initialTitle = state.runtimePaneTitlesByTabId[tab.id]?.[pane.paneId]
+  const initialTitle = readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tab.id, pane.paneId)
   const disposeWatcher = startParkedTerminalByteWatcher({
     ptyId,
     workspaceOwner: pane.workspaceOwner,
@@ -194,6 +199,7 @@ export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?
     state.clearTabLaunchAgent(tabId)
   }
   state.setTabLayout(tabId, detached.sourceLayout)
+  releaseTerminalScrollIntentKey(leafId)
   const activeLeafId = detached.sourceLayout.activeLeafId
   const activePtyId = activeLeafId
     ? detached.sourceLayout.ptyIdsByLeafId?.[activeLeafId]
@@ -203,7 +209,10 @@ export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?
     : null
   state.updateTabTitle(
     tabId,
-    resolveTabTitleAfterPaneClose(state.runtimePaneTitlesByTabId[tabId] ?? {}, activePaneId)
+    resolveTabTitleAfterPaneClose(
+      readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tabId) ?? {},
+      activePaneId
+    )
   )
   return true
 }

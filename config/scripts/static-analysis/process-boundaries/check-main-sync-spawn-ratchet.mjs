@@ -60,10 +60,6 @@ const GATED_FAMILIES = [
     advice: { isWslAvailable: 'use isWslAvailableAsync' }
   },
   {
-    modules: ['src/main/pty/shell-startup/pwsh'],
-    advice: { isPwshAvailable: 'use isPwshAvailableAsync' }
-  },
-  {
     modules: ['src/main/windows/windows-directory-acl'],
     advice: { grantDirAcl: 'use grantDirAclAsync' }
   }

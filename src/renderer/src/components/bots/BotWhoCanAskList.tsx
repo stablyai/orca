@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
@@ -20,8 +21,16 @@ import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** complete is false when the service's people are too many to read whole. */
 export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user, offered beside people. */
-  members: { id: string; name: string; handle?: string; avatarUrl?: string; app?: true }[]
+  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color. */
+  members: {
+    id: string
+    name: string
+    handle?: string
+    avatarUrl?: string
+    app?: true
+    role?: true
+    color?: number
+  }[]
   complete: boolean
 }
 
@@ -37,6 +46,12 @@ export type BotWhoCanAskService = {
   searchPlaceholder: string
   /** The picker's heading over found people, e.g. "People in Globex". */
   peopleHeading: string
+  /** Optional heading when the picker also offers Discord roles. */
+  rolesHeading?: string
+  /** Optional label for the inset list's Add row (defaults to "Add people"). */
+  addLabel?: string
+  /** Optional live role metadata (color and deleted status) for saved role entries. */
+  roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
   /** What an empty search says, naming the query and where it looked. */
   noMatch: (query: string) => { title: string; detail: string }
   /** Shown instead of people while the search box is empty, for a service that can't list them. */
@@ -95,6 +110,34 @@ function AccessRequestRows({
         ))}
       </ul>
     </BotConnectorSection>
+  )
+}
+
+/** A save that failed, with Try again; every view of a Who can ask list says it this way. */
+export function BotWhoCanAskSaveFailed({
+  message,
+  retry,
+  className
+}: {
+  message: string
+  retry: () => void
+  className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'flex items-center gap-2 rounded-md border border-destructive/40 px-2.5 py-1.5 text-xs',
+        className
+      )}
+    >
+      <TriangleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
+      <span className="min-w-0 flex-1">{message}</span>
+      <Button size="xs" variant="outline" onClick={retry}>
+        {t('bots.whoCanAsk.retry', 'Try again')}
+      </Button>
+    </div>
   )
 }
 
@@ -214,6 +257,7 @@ export function BotWhoCanAskList({
           members={listed}
           onRemove={remove}
           ownerTag={!compact}
+          roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
         />
         {keptOnlyMe && listed.length === 0 && !saving ? (
@@ -235,16 +279,7 @@ export function BotWhoCanAskList({
             {t('bots.whoCanAsk.saving', 'Saving…')}
           </p>
         ) : save.kind === 'failed' ? (
-          <div
-            role="alert"
-            className="mt-2 flex items-center gap-2 rounded-md border border-destructive/40 px-2.5 py-1.5 text-xs"
-          >
-            <TriangleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
-            <span className="min-w-0 flex-1">{save.message}</span>
-            <Button size="xs" variant="outline" onClick={save.retry}>
-              {t('bots.whoCanAsk.retry', 'Try again')}
-            </Button>
-          </div>
+          <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
         ) : capped && listed.length > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">
             {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
@@ -258,12 +293,15 @@ export function BotWhoCanAskList({
         )
       ) : (
         <>
-          <BotAccessDetails
-            bot={bot}
-            others={listed.length}
-            connector={service.kind}
-            onKeepOnlyMe={keepOnlyMe}
-          />
+          {/* Only you can ask: nothing shows, so its access isn't read. */}
+          {listed.length > 0 ? (
+            <BotAccessDetails
+              bot={bot}
+              others={listed.length}
+              connector={service.kind}
+              onKeepOnlyMe={keepOnlyMe}
+            />
+          ) : null}
           <p className="mt-2.5 text-xs text-muted-foreground">
             {service.outsiders ?? service.notYet}
           </p>

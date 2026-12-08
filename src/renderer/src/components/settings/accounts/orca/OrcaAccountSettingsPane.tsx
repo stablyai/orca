@@ -22,6 +22,8 @@ import {
   getOrcaCloudTeamCapabilities
 } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { AccountTeamAdminRow } from './AccountTeamAdminRow'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -104,7 +106,7 @@ export function OrcaAccountHeader({
             </Badge>
           ) : null}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{line}</p>
+        <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
       {children}
     </div>
@@ -178,6 +180,15 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </OrcaAccountHeader>
 
+        {authStatus?.managedGate?.managed && (
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'auto.components.settings.orcaAccount.mdmManaged',
+              'Sign-in is required on this device by your organization.'
+            )}
+          </p>
+        )}
+
         {policy && (
           <div className="flex items-center gap-1 text-settings-detail text-muted-foreground">
             <p>
@@ -234,6 +245,9 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
         <HiddenWithOrcaCloud>
           {isOrcaCloudConsoleAvailable(authStatus) ? <AccountTeamAdminRow /> : null}
         </HiddenWithOrcaCloud>
+        {connected ? (
+          <LinkedAccountsSettings hostId={LOCAL_EXECUTION_HOST_ID} hostName={null} />
+        ) : null}
 
         <HiddenWithOrcaCloud>
           <div className="space-y-4 border-t border-border/60 pt-5">

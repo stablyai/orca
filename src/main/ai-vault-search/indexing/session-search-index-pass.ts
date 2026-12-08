@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { throwIfAiVaultScanCancelled } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
 import {
   createSessionParseStats,
@@ -24,6 +25,8 @@ export type SessionSearchIndexPassOptions = {
   rows: ReadonlyMap<string, SessionSearchFileRow>
   /** Stop between files once overdue, but always read one file to avoid starving large transcripts. */
   overdue?: () => boolean
+  /** Reports the current outer candidate index so lazy summary prefetch starts at the active read. */
+  onCandidateIndex?: (index: number) => void
 }
 
 /** Deferred candidates stay owed by their stored state; left counts backlog outside the due-row count. */
@@ -31,7 +34,13 @@ export async function runSessionSearchIndexPass(
   store: SessionSearchIndexStore,
   candidates: readonly SessionFileChoice[],
   options: SessionSearchIndexPassOptions
-): Promise<{ stats: SessionParseStats; outOfTime: boolean; left: number; retired: string[] }> {
+): Promise<{
+  stats: SessionParseStats
+  outOfTime: boolean
+  left: number
+  retired: string[]
+  readPaths: Set<string>
+}> {
   const stats = createSessionParseStats()
   const cutoffMs = store.retentionCutoff
   const acceptsReads = () => store.acceptingReads !== false
@@ -41,7 +50,14 @@ export async function runSessionSearchIndexPass(
   let heldRemovals = 0
   let retirementOverdue = false
   const retired: string[] = []
-  for (const choice of candidates) {
+  const readPaths = new Set<string>()
+  for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+    // Yield periodically so direct SQLite cursor lookups never starve interactive IPC on large histories.
+    if (candidateIndex > 0 && candidateIndex % 64 === 0) {
+      await yieldToEventLoop()
+    }
+    const choice = candidates[candidateIndex]!
+    options.onCandidateIndex?.(candidateIndex)
     throwIfAiVaultScanCancelled(options.signal)
     if (!acceptsReads()) {
       break
@@ -111,6 +127,7 @@ export async function runSessionSearchIndexPass(
           options.signal,
           true
         )
+        readPaths.add(path)
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
         console.warn(
@@ -140,7 +157,7 @@ export async function runSessionSearchIndexPass(
       left += 1
     }
   }
-  return { stats, outOfTime, left, retired }
+  return { stats, outOfTime, left, retired, readPaths }
 }
 
 /** Hardlinks, moves and Codex archives keep mtime; same-format copies must also match size. */

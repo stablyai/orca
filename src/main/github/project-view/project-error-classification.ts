@@ -1,4 +1,4 @@
-import type { OptionalProjectItemField } from './project-view-cache'
+import { OPTIONAL_PROJECT_ITEM_FIELDS, type OptionalProjectItemField } from './project-view-cache'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
 import {
@@ -32,6 +32,20 @@ export function extractGraphqlErrors(stderr: string, stdout: string): GhGraphqlE
   return []
 }
 
+const optionalSchemaMembers: Record<OptionalProjectItemField, readonly string[]> = {
+  parent: ['parent'],
+  subIssuesSummary: ['subIssuesSummary'],
+  linkedPullRequests: ['ProjectV2ItemFieldPullRequestValue'],
+  issueFields: [
+    'ProjectV2ItemIssueFieldValue',
+    'issueFieldValue',
+    'IssueFieldDateValue',
+    'IssueFieldTextValue',
+    'IssueFieldNumberValue',
+    'IssueFieldSingleSelectValue'
+  ]
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -53,16 +67,16 @@ export function unsupportedItemFieldsFromErrors(
     ) {
       continue
     }
-    for (const field of ['parent', 'subIssuesSummary', 'linkedPullRequests'] as const) {
-      const name = field === 'linkedPullRequests' ? 'ProjectV2ItemFieldPullRequestValue' : field
+    const messageNames = message.toLowerCase().split(/[^a-z0-9_]+/)
+    for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
       if (
-        error.path?.at(-1) === name ||
-        error.extensions?.fieldName === name ||
-        error.extensions?.typeName === name ||
-        message
-          .toLowerCase()
-          .split(/[^a-z0-9_]+/)
-          .includes(name.toLowerCase())
+        optionalSchemaMembers[field].some(
+          (name) =>
+            error.path?.at(-1) === name ||
+            error.extensions?.fieldName === name ||
+            error.extensions?.typeName === name ||
+            messageNames.includes(name.toLowerCase())
+        )
       ) {
         unsupported.add(field)
       }

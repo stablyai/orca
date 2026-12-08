@@ -22,6 +22,7 @@ import { CloudAgentSignInStrip, cloudStripWidth } from './CloudAgentSignInStrip'
 import { CloudPaneBannerPortal } from './CloudPaneBannerPortal'
 import { useCloudHeldStrip } from './use-cloud-held-strip'
 import { CloudRunningStripPortal } from './CloudRunningStripPortal'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 const ABANDON_CHECK_MS = 1_000
 
@@ -40,7 +41,7 @@ export function shouldAbandonCloudHold(args: {
 
 function isTabOpen(tabId: string): boolean {
   const tabsByWorktree = useAppStore.getState().tabsByWorktree
-  return Object.values(tabsByWorktree).some((tabs) => tabs?.some((tab) => tab.id === tabId))
+  return ownWorkspaceValues(tabsByWorktree).some((tabs) => tabs?.some((tab) => tab.id === tabId))
 }
 
 /** Pane keys whose #40228 gate is on an Orca Cloud host; those panes show the strip instead. */

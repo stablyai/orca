@@ -145,7 +145,6 @@ export function CloudBotSlackConnectDialog({
           </DialogDescription>
         </DialogHeader>
         <SlackConfigTokenForm
-          hostId="local"
           submitLabel={t('cloudBots.slack.connect', 'Connect')}
           busy={connect.busy}
           error={connect.error}

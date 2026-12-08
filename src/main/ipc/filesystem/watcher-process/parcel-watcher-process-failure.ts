@@ -1,5 +1,7 @@
 export type WatcherProcessFailureScope = 'subscription' | 'supervisor'
 
+export const WATCHER_ROOT_DELETED = 'File watcher root was deleted'
+
 export type WatcherProcessFailureCode =
   | 'entry_missing'
   | 'process_unavailable'

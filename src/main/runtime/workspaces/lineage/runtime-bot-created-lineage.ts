@@ -1,21 +1,47 @@
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey,
+  type WorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import type {
   ResolvedWorkspaceParent,
   WorktreeLineageInput,
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { botOwnerOf } from '../../../bots/bot-workspace-place'
 
-/** A create from a session in a bot's home is the bot's whatever parent flag its agent chose (or skipped); only a worker's own link or an explicit other parent outranks it. */
+export type BotCaller = {
+  home?: ResolvedWorkspaceParent
+  replaces?: WorkspaceKey
+  botOwner?: WorkspaceBotOwner
+}
+
+export type BotActorLookupDeps = {
+  getStore(): RuntimeStore | null
+  readStoreInstallationId(): Promise<string | undefined>
+  groupHomeMemberBot?: (
+    workspaceKey: string,
+    sessionId?: string
+  ) => { botId: string; folderWorkspaceId: string } | undefined
+}
+
+const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } as const
+
+/** A create from a bot's home (or a group home, redirected to its acting member) nests under that
+ *  bot's home; worker top-level creates stay top-level (their ownership rides on `botOwner`). */
 export function botCreatedLineage(
   resolution: WorktreeLineageResolution,
-  botHome: ResolvedWorkspaceParent | null
+  botCaller: BotCaller | null
 ): WorktreeLineageResolution {
-  // A parent on another machine is always one the caller named.
-  if (!botHome || resolution.kind === 'crossStore') {
+  if (!botCaller?.home || resolution.kind === 'crossStore') {
     return resolution
   }
-
+  const botHome = botCaller.home
+  if (resolution.kind === 'lineage' && resolution.parent.workspaceKey === botCaller.replaces) {
+    return { ...resolution, parent: botHome }
+  }
   if (
     resolution.kind === 'lineage' &&
     (resolution.origin === 'orchestration' ||
@@ -24,29 +50,61 @@ export function botCreatedLineage(
   ) {
     return resolution
   }
-  // The bot coordinates its home's work, so its own creates carry the same origin its workers' do.
-  return {
-    kind: 'lineage',
-    parent: botHome,
-    origin: 'orchestration',
-    capture: { source: 'orchestration-context', confidence: 'explicit' }
-  }
+  return { kind: 'lineage', parent: botHome, origin: 'orchestration', capture: BOT_CONTEXT }
 }
 
-/** The bot home the creating session or terminal runs in, if any. */
-export async function resolveBotHomeCaller(
+/** Actor -> botOwner: bot home -> that bot; group home -> acting member; else `botOwnerOf` (stamp or legacy chain). */
+export async function resolveBotOwnerForActorWorkspace(
+  callerWorkspaceId: string,
+  callerAgentSessionId: string | undefined,
+  deps: BotActorLookupDeps
+): Promise<{
+  botOwner?: WorkspaceBotOwner
+  homeFolderKey?: WorkspaceKey
+  replaces?: WorkspaceKey
+} | null> {
+  const store = deps.getStore()
+  const scope = parseWorkspaceKey(callerWorkspaceId)
+  const folderKey =
+    scope?.type === 'folder' ? folderWorkspaceKey(scope.folderWorkspaceId) : undefined
+  if (folderKey) {
+    const directBot = (store?.getBots?.() ?? []).find(
+      (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === folderKey
+    )
+    const member = directBot
+      ? undefined
+      : deps.groupHomeMemberBot?.(folderKey, callerAgentSessionId)
+    const botId = directBot?.id ?? member?.botId
+    if (botId) {
+      const installationId = await deps.readStoreInstallationId().catch(() => undefined)
+      return {
+        homeFolderKey: member ? folderWorkspaceKey(member.folderWorkspaceId) : folderKey,
+        ...(member ? { replaces: folderKey } : {}),
+        ...(installationId ? { botOwner: { installationId, botId, how: 'created' } } : {})
+      }
+    }
+  }
+  const ownInstallationId = await deps.readStoreInstallationId().catch(() => undefined)
+  const owner = botOwnerOf(store, { workspaceId: callerWorkspaceId }, { ownInstallationId })
+  if (owner?.kind !== 'bot') {
+    return null
+  }
+  const installationId = owner.installationId ?? ownInstallationId
+  return installationId
+    ? { botOwner: { installationId, botId: owner.botId, how: 'created' } }
+    : null
+}
+
+/** Where the creating session or terminal runs among bots, and the `botOwner` to stamp. */
+export async function resolveBotCaller(
   input: WorktreeLineageInput | undefined,
   lineage: {
-    deps: {
-      getStore(): RuntimeStore | null
-      getSessionWorkspaceKey(sessionId: string): Promise<string>
-    }
+    deps: BotActorLookupDeps & { getSessionWorkspaceKey(sessionId: string): Promise<string> }
     resolveParent: (selector: string) => Promise<ResolvedWorkspaceParent>
     showCallerTerminal: (handle: string) => Promise<{ worktreeId: string }>
   }
-): Promise<ResolvedWorkspaceParent | null> {
-  const bots = lineage.deps.getStore()?.getBots?.() ?? []
-  if (!input || bots.length === 0) {
+): Promise<BotCaller | null> {
+  if (!input) {
     return null
   }
   const callerWorkspaceKey =
@@ -59,11 +117,25 @@ export async function resolveBotHomeCaller(
         (terminal) => terminal.worktreeId,
         () => undefined
       )))
-  if (
-    !callerWorkspaceKey ||
-    !bots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === callerWorkspaceKey)
-  ) {
+  if (!callerWorkspaceKey) {
     return null
   }
-  return lineage.resolveParent(callerWorkspaceKey).catch(() => null)
+  const actor = await resolveBotOwnerForActorWorkspace(
+    callerWorkspaceKey,
+    input.callerAgentSessionId,
+    lineage.deps
+  )
+  if (!actor) {
+    return null
+  }
+  const home = actor.homeFolderKey
+    ? await lineage.resolveParent(actor.homeFolderKey).catch(() => null)
+    : null
+  return home || actor.botOwner
+    ? {
+        ...(home ? { home } : {}),
+        ...(actor.replaces ? { replaces: actor.replaces } : {}),
+        ...(actor.botOwner ? { botOwner: actor.botOwner } : {})
+      }
+    : null
 }

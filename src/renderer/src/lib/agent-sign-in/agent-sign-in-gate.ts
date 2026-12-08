@@ -6,11 +6,11 @@ import type { HostAccountSignInStatus } from '../../../../shared/agent-accounts/
 import { refreshHostAgentSignInReport } from '@/runtime/provider-accounts/sign-in/host-agent-sign-in-status-client'
 import {
   cancelHostAccountSignIn,
-  isLostHostAnswer,
   readHostAccountSignIn,
   submitHostAccountSignInCode,
   subscribeHostAccountSignIns
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
 import {
   hostAccountSignInEnded,
   signInAgentOnHost
@@ -18,7 +18,7 @@ import {
 import {
   selectClaudeProviderAccount,
   selectCodexProviderAccount
-} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+} from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import {
   agentSignInGateEntry,
   closeAgentSignInForward,

@@ -7,7 +7,13 @@ import {
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
 import { HostedWorker } from './hosted-worker'
-import { asError, stopChild, type Host } from './utility-worker-host-process'
+import {
+  asError,
+  flushHostAcks,
+  queueHostAck,
+  stopChild,
+  type Host
+} from './utility-worker-host-process'
 import {
   recordUtilityWorkerHeapPressure,
   utilityWorkerHostExitData,
@@ -64,6 +70,9 @@ export class UtilityWorkerHost {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
       quitting = true
+      if (this.host && !this.host.retired) {
+        flushHostAcks(this.host)
+      }
     })
   }
 
@@ -97,12 +106,13 @@ export class UtilityWorkerHost {
       outOfMemory: () => this.workerOutOfMemory(host, worker),
       // A lost host keeps its workers listed for the exit breadcrumb; retiring it clears them.
       exited: (exited) => {
+        flushHostAcks(host)
         if (!host.lossCounted && host.workers.get(id) === exited) {
           host.workers.delete(id)
           this.scheduleIdleExit(host)
         }
       },
-      ack: (seq) => this.ack(host, seq)
+      ack: (seq) => queueHostAck(host, seq)
     })
     host.workers.set(id, worker)
     clearTimeout(host.idleTimer)
@@ -151,6 +161,7 @@ export class UtilityWorkerHost {
       ready: false,
       queued: [],
       workers: new Map(),
+      pendingAcks: [],
       retired: false,
       lossCounted: false,
       readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
@@ -190,18 +201,6 @@ export class UtilityWorkerHost {
         port.close()
         host.workers.get(request.id)?.fail(asError(error), 1)
       }
-    }
-  }
-
-  /** On the process channel, since the worker's port closes once main reads its exit. */
-  private ack(host: Host, seq: number): void {
-    if (host.retired) {
-      return
-    }
-    try {
-      host.child.postMessage({ type: 'ack', seq } satisfies UtilityWorkerHostRequest)
-    } catch {
-      // The host is exiting; its budget goes with it.
     }
   }
 
@@ -335,6 +334,7 @@ export class UtilityWorkerHost {
   }
 
   private retire(host: Host): void {
+    flushHostAcks(host)
     host.retired = true
     clearTimeout(host.readyTimer)
     clearTimeout(host.idleTimer)

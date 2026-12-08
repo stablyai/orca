@@ -1,12 +1,18 @@
+import { visibleWithOverflow } from '../list-overflow'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 
 /** Lines a bot shows before "Show N more". */
 export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
 
 /** The lines shown before "Show N more": the first few, plus the open one wherever it ranks. */
-export function capBotWorkspaceLines<T>(workspaces: readonly T[], open: T | undefined): T[] {
-  return workspaces.filter(
-    (workspace, index) => index < BOT_ACTIVE_WORKSPACE_LINE_LIMIT || workspace === open
+export function capBotWorkspaceLines<T>(
+  workspaces: readonly T[],
+  open: T | undefined
+): { visible: T[]; hiddenCount: number } {
+  return visibleWithOverflow(
+    workspaces,
+    BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
+    (workspace) => workspace === open
   )
 }
 

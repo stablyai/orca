@@ -116,6 +116,16 @@ pnpm install --frozen-lockfile >/dev/null
 # The changed-file checks (check:code-quality:changed and the other changed-checks) compare against origin/main,
 # which is upstream: every cloud file (~2.7k) counts as changed and gets its own git diff, 15-20 min per run.
 # A PR's change is its delta against cloud/integration, already merged into this checkout above.
+# A PR that brings in newer upstream main (a desktop sync) would count all of upstream's new code as changed: with
+# ORCA_CODE_QUALITY_UPSTREAM set, check-changed-code-quality skips files identical to that upstream commit's tree, so
+# only cloud code and what the merge resolution touched are checked. Unset for every other PR: nothing changes.
+upstream_ref=${ORCA_CODE_QUALITY_BASE:-origin/main}  # the lane's pinned upstream SHA, else the local ref
+unset ORCA_CODE_QUALITY_UPSTREAM
+if up_head=$(git merge-base HEAD "$upstream_ref" 2>/dev/null) && up_base=$(git merge-base "$base" "$upstream_ref" 2>/dev/null) &&
+  [[ $up_head != "$up_base" ]]; then
+  export ORCA_CODE_QUALITY_UPSTREAM=$up_head
+  echo "premerge: brings in upstream ${up_head:0:12}; changed-code checks skip files identical to it"
+fi
 ORCA_CODE_QUALITY_BASE=$(git rev-parse "$base"); export ORCA_CODE_QUALITY_BASE
 if want typecheck; then pnpm typecheck; fi
 if [[ $phase == lint:* ]]; then
@@ -131,6 +141,9 @@ tests=()
 # PREMERGE_TESTS=1 runs the targeted vitest selection, cloud app suites and the image boot check; PREMERGE_FULL=1 implies it.
 run_tests=0
 if [[ "${PREMERGE_TESTS:-}" == 1 || "${PREMERGE_FULL:-}" == 1 ]]; then run_tests=1; fi
+failed_batches=()
+failed_files=()
+wire_failed=0
 wire_tests=$run_tests
 if ! want tests; then run_tests=0; fi
 if ! want tests; then
@@ -233,6 +246,8 @@ else
     # Batches of PREMERGE_TEST_BATCH (default 150) files: a PR touching widely imported modules (#574) selected so many
     # tests that spawning vitest failed with E2BIG. Every batch must pass (set -e); same files, same gate.
     batch=${PREMERGE_TEST_BATCH:-150}
+    # PREMERGE_TESTS_KEEP_GOING=1: a batch that fails serially too is recorded and the run goes on (other batches,
+    # then the wire check), so one run shows every failure; it still exits 1 at the end, listing the batches.
     for ((i = 0; i < ${#tests[@]}; i += batch)); do
       chunk=("${tests[@]:i:batch}")
       echo "premerge: vitest batch $((i / batch + 1)) of $(((${#tests[@]} + batch - 1) / batch)) (${#chunk[@]} file(s))"
@@ -241,6 +256,20 @@ else
       # failure fails the gate as before. Logged, so the record shows the retry.
       if ! node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts "${chunk[@]}"; then
         echo "premerge: batch $((i / batch + 1)) failed in parallel; re-running it once with --maxWorkers=1"
+        if [[ "${PREMERGE_TESTS_KEEP_GOING:-}" == 1 ]]; then
+          serial_log=$(mktemp "${TMPDIR:-/tmp}/premerge-serial.XXXXXX")
+          if node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts --maxWorkers=1 "${chunk[@]}" 2>&1 | tee "$serial_log"; then
+            echo "premerge: batch $((i / batch + 1)) failed in parallel, passed serially"
+          else
+            echo "premerge: batch $((i / batch + 1)) failed serially too; PREMERGE_TESTS_KEEP_GOING=1 continues"
+            failed_batches+=("$((i / batch + 1))")
+            # Vitest's FAIL lines name the file: "FAIL |project| path > test".
+            while IFS= read -r file; do failed_files+=("$file"); done < <(
+              sed 's/\x1b\[[0-9;]*m//g' "$serial_log" | sed -nE 's/^ *FAIL +([|][^|]*[|] +|[^ ]+ +)?([^ ]+\.test\.[cm]?[jt]sx?).*/\2/p' | sort -u)
+          fi
+          rm -f "$serial_log"
+          continue
+        fi
         node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts --maxWorkers=1 "${chunk[@]}"
         echo "premerge: batch $((i / batch + 1)) failed in parallel, passed serially"
       fi
@@ -309,8 +338,17 @@ if [[ -n "${ORCA_CLOUD_REPO:-}" && -n "$wire_diff" ]] && want wire; then
   (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing typecheck)
   # Their suites follow the gate's test opt-in (PREMERGE_TESTS=1); CI in orca-cloud runs them on every pin bump.
   if ((wire_tests)); then
-    (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing test)
+    if [[ "${PREMERGE_TESTS_KEEP_GOING:-}" == 1 ]]; then
+      (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing --no-bail test) || wire_failed=1
+    else
+      (cd "$oc/cloud" && pnpm --filter @orca-cloud/sandbox-control --filter @orca-cloud/billing test)
+    fi
   fi
+fi
+if ((${#failed_batches[@]} || wire_failed)); then
+  echo "premerge FAILED (PREMERGE_TESTS_KEEP_GOING=1): vitest batch(es) ${failed_batches[*]:-none}; wire tests $( ((wire_failed)) && echo failed || echo ok)"
+  if ((${#failed_files[@]})); then printf "  failing file: %s\n" "${failed_files[@]}"; fi
+  exit 1
 fi
 if [[ $phase != all ]]; then echo "premerge phase OK: $phase"; exit 0; fi
 if ((!run_tests)); then scope="no tests (PREMERGE_TESTS=1 runs them)"

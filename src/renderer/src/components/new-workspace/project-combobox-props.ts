@@ -9,6 +9,7 @@ export type ProjectComboboxProps = {
   onValueChange: (projectId: string) => void
   onValueSelected?: (projectId: string) => void
   onAddProject?: () => void
+  onManageProjects?: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
   placeholder?: string
   triggerClassName?: string

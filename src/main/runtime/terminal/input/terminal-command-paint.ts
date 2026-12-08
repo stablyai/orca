@@ -2,9 +2,9 @@ import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/e
 import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 import type { DraftPasteMarkerSignal } from '../../../../shared/agent-launch/catalog/tui-agent-config-types'
 import {
-  createDraftPasteReadyScanner,
-  type DraftPasteReadyScanner
-} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+  createDraftPasteReadyScannerGroup,
+  type DraftPasteReadyScannerGroup
+} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner-group'
 import { AGENT_PAINT_SIGNALS } from './terminal-agent-paint-signal'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { commandMarkAgent } from '../output/command-finish-arbiter'
@@ -28,6 +28,11 @@ function finishedReports(reports: TerminalReportHolder): FinishedReports {
     titleAt: reports.lastOscTitleAt ?? null,
     status: reports.lastExplicitAgentStatus ?? null
   }
+}
+
+const EMPTY_COMPOSER_GROUP: DraftPasteReadyScannerGroup = {
+  observe: () => {},
+  hasSeen: () => false
 }
 
 export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolean }
@@ -62,10 +67,7 @@ export class TerminalCommandPaint {
    *  reports it would retire. */
   private heldFinish: FinishedReports | null = null
   /** Armed at each command start; absent before the first marker, where no command is attributable. */
-  private composers: Map<
-    DraftPasteMarkerSignal,
-    { scanner: DraftPasteReadyScanner; seen: boolean }
-  > | null = null
+  private composers: DraftPasteReadyScannerGroup | null = null
   private readonly scanner = createOsc133CommandFinishedScanner(
     () => {},
     (endInChunk) => {
@@ -153,19 +155,14 @@ export class TerminalCommandPaint {
     this.retiredStatus = status
     this.startSeen = false
     this.repaintRequestable = false
-    this.composers = new Map()
+    this.composers = EMPTY_COMPOSER_GROUP
   }
 
   private runCommand(commandOutput: string): void {
     this.betweenCommands = false
     this.repaintRequestable = false
     this.awaitingPaint = !hasVisibleText(normalizeTerminalChunk(commandOutput).text)
-    this.composers = new Map(
-      AGENT_PAINT_SIGNALS.map((signal) => [
-        signal,
-        { scanner: createDraftPasteReadyScanner(signal), seen: false }
-      ])
-    )
+    this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }
 
@@ -173,11 +170,7 @@ export class TerminalCommandPaint {
     if (!this.composers || data.length === 0) {
       return
     }
-    for (const composer of this.composers.values()) {
-      if (!composer.seen && composer.scanner.observe(data).ready) {
-        composer.seen = true
-      }
-    }
+    this.composers.observe(data)
   }
 
   /** A reattached process's command start predates this observer, so only its next visible paint
@@ -322,8 +315,6 @@ export class TerminalCommandPaint {
   /** Whether the agent's own composer marker has arrived since the command started; before any
    *  marker, whether it painted, like `hasPainted`. */
   hasAgentComposer(signal: DraftPasteMarkerSignal): boolean {
-    return this.composers === null
-      ? !this.awaitingPaint
-      : (this.composers.get(signal)?.seen ?? false)
+    return this.composers === null ? !this.awaitingPaint : this.composers.hasSeen(signal)
   }
 }

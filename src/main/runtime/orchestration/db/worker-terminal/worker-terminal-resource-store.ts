@@ -2,7 +2,10 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalOwnershipState
 } from '../../terminal-authority/release/worker-terminal-ownership'
-import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
+import {
+  KEPT_OPEN_WORKER_TERMINAL_SQL,
+  WORKER_SETTLED_STATES
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
@@ -99,9 +102,12 @@ export function getWorkerTerminalResource(
   this: OrchestrationDb,
   id: string
 ): WorkerTerminalResourceRow | undefined {
-  return this.db.prepare('SELECT * FROM worker_terminal_resources WHERE id = ?').get(id) as
-    | WorkerTerminalResourceRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  return this.db
+    .prepare(
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE id = ?`
+    )
+    .get(id) as WorkerTerminalResourceRow | undefined
 }
 
 export function getWorkerTerminalResourceByOwner(
@@ -121,9 +127,11 @@ export function getWorkerTerminalResourceByHandle(
   this: OrchestrationDb,
   terminalHandle: string
 ): WorkerTerminalResourceRow | undefined {
+  // Explicit projection so SyncDatabase keeps this hot lookup statement compiled; `SELECT *` is never cached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
@@ -178,9 +186,6 @@ export function recordWorkerTerminalRecoveryAttempt(
   return this.getWorkerTerminalResource(resourceId)
 }
 
-const KEPT_OPEN_SQL =
-  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
-
 // Transfer an exact settled resource and fence the prior owner; caller owns the transaction.
 export function transferWorkerTerminalResourceStatement(
   this: OrchestrationDb,
@@ -209,9 +214,9 @@ export function transferWorkerTerminalResourceStatement(
     .prepare(
       `UPDATE worker_terminal_resources
        SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
-           release_state = CASE WHEN ${KEPT_OPEN_SQL}
+           release_state = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN release_state ELSE 'not_requested' END,
-           retained_reason = CASE WHEN ${KEPT_OPEN_SQL}
+           retained_reason = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN retained_reason END,
            release_requested_at = NULL, release_completed_at = NULL,
            release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,

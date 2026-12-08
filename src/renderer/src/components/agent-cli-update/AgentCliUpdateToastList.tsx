@@ -1,13 +1,17 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, CircleAlert, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { workerDockScrollFade } from '@/components/native-chat/tools/tasks/dock/worker-dock-scroll-anchor'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentCliProductName } from './agent-cli-product-name'
 import { copyAgentCliUpdateCommand } from '../status-bar/updates/AgentCliUpdateList'
-import type { AgentCliUpdateAgent } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import type {
+  AgentCliManualUpdate,
+  AgentCliUpdateAgent
+} from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 const COPIED_MS = 1200
 
@@ -20,24 +24,9 @@ export type AgentCliUpdateToastItem = {
   from: string
   to: string
   status: 'idle' | 'queued' | 'running' | 'failed' | 'done'
-  /** Set for a CLI Orca can't update: the command the user runs in a terminal. */
-  manualCommand: string | null
+  /** Set for a CLI Orca can't update: the command the user runs in a terminal, or the page they update it from. */
+  manual: AgentCliManualUpdate | null
   onOpenFailure?: () => void
-}
-
-/** Opens to its content's height; closed content is inert so focus can't land in it. */
-function Reveal({ open, children }: { open: boolean; children: ReactNode }): React.JSX.Element {
-  return (
-    <div
-      className={cn(
-        'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-        open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-      )}
-      inert={!open}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  )
 }
 
 function Heading({ children }: { children: ReactNode }): React.JSX.Element {
@@ -83,10 +72,30 @@ function CopyButton({ command }: { command: string }): React.JSX.Element {
   )
 }
 
+function OpenButton({ url }: { url: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="-my-1"
+      aria-label={t('agentCliUpdate.openInstructions', 'Open update instructions')}
+      onClick={(event) => openAppHttpLink(url, { event })}
+    >
+      {t('agentCliUpdate.open', 'Open')}
+    </Button>
+  )
+}
+
 function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element | null {
   const t = useTranslate()
-  if (item.manualCommand) {
-    return <CopyButton command={item.manualCommand} />
+  if (item.manual) {
+    return 'url' in item.manual ? (
+      <OpenButton url={item.manual.url} />
+    ) : (
+      <CopyButton command={item.manual.command} />
+    )
   }
   switch (item.status) {
     case 'queued':
@@ -166,25 +175,24 @@ function Rows({ items }: { items: readonly AgentCliUpdateToastItem[] }): React.J
 }
 
 /** Updatable CLIs first, then the ones the user updates by hand; scrolls inside the toast. */
-export function AgentCliUpdateToastList({
-  open,
-  items
+function ListBody({
+  items: buildItems
 }: {
-  open: boolean
-  items: readonly AgentCliUpdateToastItem[]
+  items: () => readonly AgentCliUpdateToastItem[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const auto = items.filter((item) => !item.manualCommand)
-  const manual = items.filter((item) => item.manualCommand)
+  const items = buildItems()
+  const auto = items.filter((item) => !item.manual)
+  const manual = items.filter((item) => item.manual)
   const [fade, setFade] = useState<string | undefined>(undefined)
   const viewport = useRef<HTMLDivElement>(null)
   const refade = (): void =>
     setFade(viewport.current ? workerDockScrollFade(viewport.current) : undefined)
   useLayoutEffect(() => {
     setFade(viewport.current ? workerDockScrollFade(viewport.current) : undefined)
-  }, [open, items.length])
+  }, [items.length])
   return (
-    <Reveal open={open}>
+    <>
       <div className="mx-2 mt-2 border-t border-border" />
       <div
         ref={viewport}
@@ -201,6 +209,24 @@ export function AgentCliUpdateToastList({
           </>
         ) : null}
       </div>
-    </Reveal>
+    </>
+  )
+}
+
+/** Mounts its rows only while open or closing; `items` is called then, so a collapsed list builds none. */
+export function AgentCliUpdateToastList({
+  open,
+  items
+}: {
+  open: boolean
+  items: () => readonly AgentCliUpdateToastItem[]
+}): React.JSX.Element {
+  return (
+    <Collapsible open={open}>
+      {/* Inert while closing so focus can't land in rows on their way out. */}
+      <CollapsibleContent animation="height" inert={!open}>
+        <ListBody items={items} />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

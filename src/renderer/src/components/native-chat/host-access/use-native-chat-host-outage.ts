@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
@@ -10,8 +10,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
 import {
-  createNativeChatHostOutageLatch,
   nativeChatHostOutageKind,
+  readNativeChatHostOutage,
+  retainNativeChatHostOutage,
+  subscribeNativeChatHostOutage,
   type NativeChatHostOutage
 } from './native-chat-host-outage-latch'
 export {
@@ -45,16 +47,21 @@ export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChat
       ? null
       : selectExecutionHostDisplayLabel(s, toRuntimeExecutionHostId(environmentId))
   )
-  const retainedLatch = useContext(NativeChatHostOutageContext)
-  const [fallbackLatch] = useState(() => retainedLatch ?? createNativeChatHostOutageLatch())
-  const latch = retainedLatch ?? fallbackLatch
+  const hasOwner = useContext(NativeChatHostOutageContext)
   useNativeChatPaneLifetimeEffect(
     useCallback(
-      () => (retainedLatch || environmentId === null ? undefined : latch.track(environmentId)),
-      [environmentId, latch, retainedLatch]
+      () =>
+        hasOwner || environmentId === null ? undefined : retainNativeChatHostOutage(environmentId),
+      [environmentId, hasOwner]
     )
   )
-  const earned = useSyncExternalStore(latch.subscribe, latch.read, latch.read)
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId === null ? () => {} : subscribeNativeChatHostOutage(environmentId, listener),
+    [environmentId]
+  )
+  const read = useCallback(() => readNativeChatHostOutage(environmentId), [environmentId])
+  const earned = useSyncExternalStore(subscribe, read, read)
   const earnedHere = earned?.environmentId === environmentId ? earned.kind : null
   const shown = kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
   return useMemo(() => {

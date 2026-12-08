@@ -16,6 +16,12 @@ import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
 } from './workspace-cleanup-local-evidence'
+import {
+  buildWorkspaceCleanupLocalContextIndex,
+  resolveWorkspaceCleanupCandidateLocalContext,
+  type WorkspaceCleanupHostLocalContext,
+  type WorkspaceCleanupLocalContextIndex
+} from './workspace-cleanup-host-local-context'
 import { getWorkspaceCleanupAgentEvidence } from './workspace-cleanup-agent-evidence'
 
 export type WorkspaceCleanupEnrichOptions = {
@@ -30,7 +36,7 @@ export type WorkspaceCleanupEnrichmentCacheEntry = {
 }
 
 type WorkspaceCleanupEnrichmentProjection = {
-  openFilesByWorktreeId: Map<string, AppState['openFiles']>
+  localContextIndex: WorkspaceCleanupLocalContextIndex
   agentEvidence: ReturnType<typeof getWorkspaceCleanupAgentEvidence>
 }
 
@@ -65,10 +71,16 @@ export async function enrichWorkspaceCleanupCandidatesWithCache(
         return cached.candidate
       }
       const inputSignature = getWorkspaceCleanupCandidateInputSignature(candidate)
+      const localContext = resolveWorkspaceCleanupCandidateLocalContext(
+        candidate,
+        state,
+        projection.localContextIndex
+      )
       const localSignature = getWorkspaceCleanupLocalStateSignature(
         candidate,
         state,
         projection,
+        localContext,
         options
       )
       if (cached?.inputSignature === inputSignature && cached.localSignature === localSignature) {
@@ -76,7 +88,13 @@ export async function enrichWorkspaceCleanupCandidatesWithCache(
         return cached.candidate
       }
 
-      const enriched = await enrichWorkspaceCleanupCandidate(candidate, state, projection, options)
+      const enriched = await enrichWorkspaceCleanupCandidate(
+        candidate,
+        state,
+        projection,
+        options,
+        localContext
+      )
       cache.set(identity, {
         candidateRef: candidate,
         inputSignature,
@@ -92,20 +110,8 @@ function buildWorkspaceCleanupEnrichmentProjection(
   candidates: readonly WorkspaceCleanupCandidate[],
   state: AppState
 ): WorkspaceCleanupEnrichmentProjection {
-  const worktreeIds = new Set(candidates.map((candidate) => candidate.worktreeId))
-
-  const openFilesByWorktreeId = new Map<string, AppState['openFiles']>()
-  for (const file of state.openFiles) {
-    if (!worktreeIds.has(file.worktreeId)) {
-      continue
-    }
-    const files = openFilesByWorktreeId.get(file.worktreeId) ?? []
-    files.push(file)
-    openFilesByWorktreeId.set(file.worktreeId, files)
-  }
-
   return {
-    openFilesByWorktreeId,
+    localContextIndex: buildWorkspaceCleanupLocalContextIndex(candidates, state),
     agentEvidence: getWorkspaceCleanupAgentEvidence(state, candidates)
   }
 }
@@ -127,18 +133,19 @@ function getWorkspaceCleanupLocalStateSignature(
   candidate: WorkspaceCleanupCandidate,
   state: AppState,
   projection: WorkspaceCleanupEnrichmentProjection,
+  localContext: WorkspaceCleanupHostLocalContext,
   options: WorkspaceCleanupEnrichOptions
 ): string {
   const { worktreeId } = candidate
-  const tabs = state.tabsByWorktree[worktreeId] ?? []
-  const tabIds = tabs.map((tab) => tab.id)
-  const openFiles = (projection.openFilesByWorktreeId.get(worktreeId) ?? []).map((file) => ({
+  const tabIds = localContext.tabs.map((tab) => tab.id)
+  const openFiles = localContext.openFiles.map((file) => ({
     id: file.id,
     isDirty: file.isDirty,
     hasDraft: state.editorDrafts[file.id] !== undefined
   }))
-  const ptyIdsByTabId = Object.fromEntries(
-    tabIds.map((tabId) => [tabId, state.ptyIdsByTabId[tabId] ?? []])
+  const ptyIdsByTabId = Object.fromEntries(localContext.tabs.map((tab) => [tab.id, tab.ptyIds]))
+  const rawPtyCountByTabId = Object.fromEntries(
+    tabIds.map((tabId) => [tabId, state.ptyIdsByTabId[tabId]?.length ?? 0])
   )
   const runtimePaneTitlesByTabId = Object.fromEntries(
     tabIds.map((tabId) => [tabId, state.runtimePaneTitlesByTabId[tabId] ?? {}])
@@ -152,13 +159,15 @@ function getWorkspaceCleanupLocalStateSignature(
       : (getWorkspaceCleanupDismissal(candidate, state.workspaceCleanupDismissals) ?? null)
 
   return JSON.stringify({
-    active: state.activeWorktreeId === worktreeId,
-    tabs: tabs.map((tab) => ({ id: tab.id, title: tab.title })),
+    active: localContext.isActive,
+    hostId: localContext.hostId,
+    tabs: localContext.tabs.map((tab) => ({ id: tab.id, title: tab.title })),
     ptyIdsByTabId,
+    rawPtyCountByTabId,
     runtimePaneTitlesByTabId,
     terminalLayoutsByTabId,
     openFiles,
-    browserTabCount: (state.browserTabsByWorktree[worktreeId] ?? []).length,
+    browserTabCount: localContext.browserTabs.length,
     // Attributed like the sidebar, so a structured chat with no tab here still re-keys the row.
     agentEvidence: projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate)),
     lastVisitedAt:
@@ -166,7 +175,7 @@ function getWorkspaceCleanupLocalStateSignature(
         id: worktreeId,
         hostId: getWorkspaceCleanupCandidateHostId(candidate)
       }) ?? 0,
-    viewed: state.workspaceCleanupViewedCandidates[worktreeId] ?? null,
+    viewed: localContext.viewed,
     dismissal
   })
 }
@@ -175,15 +184,18 @@ async function enrichWorkspaceCleanupCandidate(
   candidate: WorkspaceCleanupCandidate,
   state: AppState,
   projection: WorkspaceCleanupEnrichmentProjection,
-  options: WorkspaceCleanupEnrichOptions
+  options: WorkspaceCleanupEnrichOptions,
+  resolvedLocalContext?: WorkspaceCleanupHostLocalContext
 ): Promise<WorkspaceCleanupCandidate> {
-  const tabs = state.tabsByWorktree[candidate.worktreeId] ?? []
-  const openFiles = projection.openFilesByWorktreeId.get(candidate.worktreeId) ?? []
+  const localContext =
+    resolvedLocalContext ??
+    resolveWorkspaceCleanupCandidateLocalContext(candidate, state, projection.localContextIndex)
+  const { tabs, openFiles } = localContext
   const dirtyEditorBuffers = openFiles.filter(
     (file) => file.isDirty || state.editorDrafts[file.id] !== undefined
   )
   const cleanEditorTabCount = openFiles.length - dirtyEditorBuffers.length
-  const browserTabCount = (state.browserTabsByWorktree[candidate.worktreeId] ?? []).length
+  const browserTabCount = localContext.browserTabs.length
   const finishedAgentCount =
     projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
       ?.finishedAgentCount ?? null
@@ -192,7 +204,7 @@ async function enrichWorkspaceCleanupCandidate(
   )
   const preserveCleanupInspection = shouldPreserveCleanupInspection(candidate, state)
 
-  if (state.activeWorktreeId === candidate.worktreeId) {
+  if (localContext.isActive) {
     blockers.push('active-workspace')
   }
   if (dirtyEditorBuffers.length > 0) {
@@ -204,7 +216,7 @@ async function enrichWorkspaceCleanupCandidate(
     blockers.push('live-agent')
   }
 
-  const terminalProbe = await probeTerminalLiveness(state, tabs)
+  const terminalProbe = await probeTerminalLiveness(state, tabs, localContext.hostId)
   if (terminalProbe === 'running') {
     blockers.push('running-terminal')
   } else if (terminalProbe === 'unknown') {

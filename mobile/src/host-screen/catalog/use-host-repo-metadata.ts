@@ -44,8 +44,9 @@ export function useHostRepoMetadata(args: {
   hostId: string | undefined
   state: HostScreenState
   subscribed: boolean
+  refreshGeneration?: number
 }): void {
-  const { client, hostId, state, subscribed } = args
+  const { client, hostId, state, subscribed, refreshGeneration } = args
   const {
     setHostLabelById,
     setHostHealthById,
@@ -76,7 +77,7 @@ export function useHostRepoMetadata(args: {
         : NO_ICON_IDS,
     [repos.data, repos.dataUpdatedAt]
   )
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds)
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
   const needsLabels = repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)
   const labels = useHostQuery(hostRepoLabelsQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
     ...options,

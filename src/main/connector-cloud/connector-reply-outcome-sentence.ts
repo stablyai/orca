@@ -21,6 +21,7 @@ export function outcomeSentence(
       return `The agent on ${hostName} stopped before it answered. Send again to retry.`
     case 'cancelled':
     case 'withdrawn':
+    case 'stop_covered':
       return `Stopped on ${hostName}.`
     case 'cleared':
       return 'The chat was cleared in Orca before this was answered. Ask again.'
