@@ -67,8 +67,7 @@ export type RemoteServerUpdatesSlice = {
   remoteServerUpdatesLastCheckedAt: number | null
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
   refreshRemoteServerUpdates: (
-    options?: UpdateCheckOptions,
-    behavior?: { preserveFailureDetails: boolean }
+    options?: UpdateCheckOptions
   ) => Promise<RemoteServerUpdateCheck | undefined>
   startRemoteServerUpdates: (
     environmentIds?: readonly string[],
@@ -100,7 +99,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       ...(open ? {} : { remoteServerUpdateCheckOptions: null })
     })),
 
-  refreshRemoteServerUpdates: async (options, behavior) => {
+  refreshRemoteServerUpdates: async (options) => {
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
     }
@@ -148,8 +147,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             checkOptions
           )
           const previousEntry = previous.get(environment.id)
+          // Only an explicit check or a changed offer retires a failed update and its error.
           const keepFailure =
-            behavior?.preserveFailureDetails &&
+            !checkOptions &&
             entry.phase === 'available' &&
             previousEntry?.phase === 'failed' &&
             previousEntry.targetVersion === entry.targetVersion

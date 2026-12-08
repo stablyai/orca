@@ -77,20 +77,26 @@ it('rejects a previously shown update after a newer catalog read fails', async (
   expect(call).not.toHaveBeenCalled()
 })
 
-it('keeps the failure from a completed batch on a passive re-check of the same target', async () => {
-  const { state } = setup()
+it('keeps a failed update and its error across re-checks until an explicit check', async () => {
+  const { state, call } = setup()
   const check = await state().refreshRemoteServerUpdates()
   await state().startRemoteServerUpdates([HOST], check)
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('failed')
 
-  await state().refreshRemoteServerUpdates(undefined, { preserveFailureDetails: true })
+  // The status bar's failure notice opens the dialog, which re-checks.
+  state().setRemoteServerUpdateDialogOpen(true)
+  await state().refreshRemoteServerUpdates()
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
     phase: 'failed',
     targetVersion: '1.4.276',
     error: 'Fixture download unavailable'
   })
 
-  await state().refreshRemoteServerUpdates()
+  call.mockResolvedValueOnce({
+    ok: true,
+    result: { status: { state: 'available', version: '1.4.276' } }
+  })
+  await state().refreshRemoteServerUpdates({ includePrerelease: false })
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
 })
 

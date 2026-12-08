@@ -228,7 +228,11 @@ export function RuntimeEnvironmentsPane({
           }}
           onRecheck={() => void loadEnvironments()}
           rechecking={isLoading}
-          onChanged={reloadAll}
+          onChanged={() => {
+            reloadAll()
+            // A managed update leaves the server's update entry describing the old build.
+            void refreshRemoteServerUpdates()
+          }}
         />
         <RuntimeDefaultHostFallback
           allowLocalRuntime={allowLocalRuntime}

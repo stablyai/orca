@@ -75,9 +75,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const [snapshot, setSnapshot] = useState<Snapshot>({ phase: 'owed' })
   const refreshSnapshot = useCallback(
     (options?: UpdateCheckOptions): void => {
-      const request = refresh(options, {
-        preserveFailureDetails: options === undefined
-      })
+      const request = refresh(options)
       setSnapshot({ phase: 'running', request })
       const settle = (next: Snapshot): void => {
         // Folding or another Check disowns this result, even if it settles during a reopen.
