@@ -14,6 +14,8 @@ import { mcpEgressHostsOf } from '../../../shared/agent-mcp-sync/mcp-egress-host
 import { environmentHandleFromRecipeResult } from '../../environment-providers/environment-provider-recipe-adapter'
 import { HOSTED_SANDBOX_DRIVER_ID } from '../../hosted-sandbox/hosted-sandbox-driver'
 import { readLocalMcpConfig, type LocalMcpConfig } from './local-mcp-config-read'
+import type { OrcaMcpWorkspace } from './orca-mcp-list-read'
+import type { LocalMcpServer } from '../../../shared/agent-mcp-sync/mcp-sync-plan'
 import type { CloudMcpEgress } from './cloud-mcp-egress'
 import { readOrCreateSyncerId } from '../../agent-config-sync/desktop/syncer-id'
 import {
@@ -25,7 +27,6 @@ import {
 const SYNC_TIMEOUT_MS = 30_000
 const MAX_EXCLUDED = 512
 
-
 // Off until the user syncs once by hand: MCP entries often carry tokens (env, headers), so nothing
 // leaves this computer for a cloud sandbox without that first explicit Sync.
 const DEFAULT_PREFERENCES: CloudMcpSyncPreferences = { autoSync: false, excluded: [] }
@@ -34,6 +35,8 @@ type CloudMcpSyncDeps = {
   userDataPath: string
   broadcast: (status: McpSyncStatus) => void
   readLocal?: (repoPath: string | null) => Promise<LocalMcpConfig>
+  /** Orca's own MCP list for the workspace; agent config wins for a name both have. */
+  readOrca?: (workspace: OrcaMcpWorkspace) => Promise<LocalMcpServer[]>
   call?: (environmentId: string, params: unknown) => Promise<unknown>
   /** Opens the sandbox's allowlist for synced remote servers; absent without a control plane. */
   egress?: CloudMcpEgress
@@ -127,8 +130,10 @@ export function createCloudMcpSync(deps: CloudMcpSyncDeps): CloudMcpSync {
   async function plan(environmentId: string) {
     const runtime = cloudRuntime(environmentId)
     const local = await readLocal(runtime?.repoPath ?? null)
+    const orca =
+      (await deps.readOrca?.({ repoId: runtime?.repoId, projectId: runtime?.projectId })) ?? []
     const planned = planMcpSync({
-      servers: local.servers,
+      servers: [...local.servers, ...orca],
       excluded: new Set(getPreferences().excluded),
       repoServerNames: local.repoServerNames,
       homeDir: homedir()

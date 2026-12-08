@@ -22,6 +22,7 @@ import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-car
 import { EMPTY_PROJECT_OPTIONS } from './new-workspace-composer-card-props'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
 import { projectSectionCloud } from './project-section-cloud'
+import { useOrcaCloudProjectUnavailableReason } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 type NewWorkspaceComposerProjectSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -115,7 +116,9 @@ export function NewWorkspaceComposerProjectSection({
   onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const orcaCloudUnavailableReason = useOrcaCloudProjectUnavailableReason(selectedProjectId)
   const cloud = projectSectionCloud({
+    orcaCloudUnavailableReason,
     selectedEphemeralVmRecipeId,
     cloudStart,
     projectError,
