@@ -13,7 +13,7 @@ export type OpenCodeUsageRow = {
   session_model: string | null
 }
 
-type OpenCodeSessionUsageRow = {
+type OpenCodeSessionUsageRow = OpenCodeSessionTokens & {
   id: string
   session_id: string
   time_created: number
@@ -23,11 +23,6 @@ type OpenCodeSessionUsageRow = {
   worktree: string | null
   session_model: string | null
   cost: number
-  tokens_input: number
-  tokens_output: number
-  tokens_reasoning: number
-  tokens_cache_read: number
-  tokens_cache_write: number
 }
 
 // OpenCode 2 freezes session after copying to session_v2; prioritize live rows without double-counting.
@@ -43,6 +38,7 @@ const SESSION_METADATA_COLUMNS: Record<string, string> = {
   time_updated: 'NULL'
 }
 
+// The AI Vault session list sums these too, so its totals match Stats & Usage.
 const SESSION_TOKEN_COLUMNS = [
   'tokens_input',
   'tokens_output',
@@ -50,6 +46,12 @@ const SESSION_TOKEN_COLUMNS = [
   'tokens_cache_read',
   'tokens_cache_write'
 ] as const
+
+export type OpenCodeSessionTokens = Record<(typeof SESSION_TOKEN_COLUMNS)[number], number>
+
+export function sessionTokenTotal(row: OpenCodeSessionTokens): number {
+  return SESSION_TOKEN_COLUMNS.reduce((total, column) => total + row[column], 0)
+}
 
 // Merge usage per column, not per row.
 const SESSION_USAGE_COLUMNS = ['cost', ...SESSION_TOKEN_COLUMNS] as const
@@ -235,12 +237,7 @@ function selectSessionUsageRows(db: Database.Database, sessionSource: string): O
         input: row.tokens_input,
         output: row.tokens_output,
         reasoning: row.tokens_reasoning,
-        total:
-          row.tokens_input +
-          row.tokens_output +
-          row.tokens_reasoning +
-          row.tokens_cache_read +
-          row.tokens_cache_write,
+        total: sessionTokenTotal(row),
         cache: {
           read: row.tokens_cache_read,
           write: row.tokens_cache_write

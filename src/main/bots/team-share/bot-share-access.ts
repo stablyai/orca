@@ -1,6 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import type { Bot, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
+import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
 import { botAccountDisplayName, botHome } from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -121,6 +121,7 @@ function botShareConnectorFields(
   | 'linear'
   | 'linearWorkspaces'
   | 'github'
+  | 'discordServers'
   | 'google'
   | 'googleAccounts'
 > {
@@ -129,6 +130,10 @@ function botShareConnectorFields(
     workspaceId: link.workspaceId,
     workspaceName: link.workspaceName,
     ...(link.urlKey !== undefined ? { urlKey: link.urlKey } : {})
+  })
+  const discordLink = (link: BotDiscordLink) => ({
+    guildId: link.guildId,
+    guildName: link.guildName
   })
   return {
     members: bot.members.map((member) => ({
@@ -148,6 +153,7 @@ function botShareConnectorFields(
         ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
         : {}
       : null,
+    ...(bot.discordServers ? { discordServers: bot.discordServers.map(discordLink) } : {}),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }

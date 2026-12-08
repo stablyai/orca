@@ -105,6 +105,7 @@ export const ptySessionControlApi = {
     refusedResume?: TerminalLaunchResult['refusedResume']
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
+    antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
   }> => ipcRenderer.invoke('pty:spawn', opts),

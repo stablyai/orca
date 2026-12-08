@@ -26,11 +26,32 @@ export function copyTextInputStyles(
   copy: HTMLElement,
   fixedWidth?: number
 ): void {
+  const zoom = textZoom(copy)
   const computed = getComputedStyle(source)
   for (const property of COPIED_STYLES) {
-    copy.style[property] = computed[property]
+    copy.style[property] =
+      property === 'fontSize' || property === 'lineHeight'
+        ? unzoom(computed[property], zoom)
+        : computed[property]
   }
   copy.style.width = `${fixedWidth ?? source.clientWidth}px`
+}
+
+// Blink's computed font-size and line-height include the frame's text zoom (Android WebView's
+// textZoom follows the system font size), so copied px values would be zoomed twice.
+function textZoom(copy: HTMLElement): number {
+  if (!copy.style.fontSize) {
+    copy.style.fontSize = '16px'
+  }
+  const zoom =
+    Number.parseFloat(getComputedStyle(copy).fontSize) / Number.parseFloat(copy.style.fontSize)
+  return zoom > 0 ? zoom : 1
+}
+
+// Rounded so each measure rewrites the same value: a changed font makes Blink reshape all the text.
+function unzoom(value: string, zoom: number): string {
+  const px = Number.parseFloat(value)
+  return zoom === 1 || !(px > 0) ? value : `${Math.round((px / zoom) * 1000) / 1000}px`
 }
 
 // Measure a hidden copy: resizing the live textarea clamps scrolling ancestors in WebKit.
