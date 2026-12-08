@@ -292,7 +292,9 @@ export function LarkConnectedStep(
           {t('bots.lark.setup.openService', 'Open in {{service}}', { service })}
           <ExternalLink className="size-3.5" />
         </Button>
-        <Button onClick={p.onClose}>{t('bots.discord.setup.done', 'Done')}</Button>
+        <Button autoFocus onClick={p.onClose}>
+          {t('bots.discord.setup.done', 'Done')}
+        </Button>
       </DialogFooter>
     </div>
   )

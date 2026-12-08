@@ -66,7 +66,7 @@ export function LarkPendingAdminStep(
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>
-        <Button disabled={p.busy} onClick={p.onCheckAgain}>
+        <Button autoFocus disabled={p.busy} onClick={p.onCheckAgain}>
           {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('bots.lark.setup.checkAgain', 'Check again')}
         </Button>
