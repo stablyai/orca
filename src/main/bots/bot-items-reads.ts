@@ -19,7 +19,7 @@ import {
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
-import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back'
+import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {

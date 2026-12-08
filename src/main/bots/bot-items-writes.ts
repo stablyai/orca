@@ -7,7 +7,7 @@ import {
   type BotItemCommentImage
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { runWaitingCheckBacks } from './bot-item-waiting-check-back'
+import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
