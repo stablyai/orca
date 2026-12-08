@@ -39,6 +39,20 @@ describe('buildNotificationOptions', () => {
         agentToolInput: 'df -h'
       }).body
     ).toBe('API Down')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Use __init__.py and run ls src/**/*.ts'
+      }).body
+    ).toBe('Use __init__.py and run ls src/**/*.ts')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '| State |\n| --- |\n| **Down** |'
+      }).body
+    ).toBe('State Down')
   })
 
   it('keeps emphasis marks that are part of a Slack mention label', () => {
@@ -59,6 +73,18 @@ describe('buildNotificationOptions', () => {
         agentState: 'done',
         agentTurnOutcome: 'success',
         agentLastAssistantMessage: '***',
+        agentToolName: 'bash',
+        agentToolInput: 'df -h'
+      }).body
+    ).toBe('Codex finished.')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentType: 'codex',
+        agentState: 'done',
+        agentTurnOutcome: 'success',
+        agentLastAssistantMessage: '- - -',
         agentToolName: 'bash',
         agentToolInput: 'df -h'
       }).body
