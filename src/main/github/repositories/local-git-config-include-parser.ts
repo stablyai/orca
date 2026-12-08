@@ -194,7 +194,8 @@ function stripInlineConfigComment(value: string): string {
     const char = value[index]
     if (char === '\\' && index + 1 < value.length) {
       index += 1
-      out += value[index]
+      const escaped = value[index]
+      out += escaped === 'n' ? '\n' : escaped === 't' ? '\t' : escaped === 'b' ? '\b' : escaped
       continue
     }
     if (char === '"') {
