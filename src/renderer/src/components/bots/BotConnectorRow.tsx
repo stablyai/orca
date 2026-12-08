@@ -107,7 +107,8 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
   )
 }
 
-/** An open row's label and value lines, e.g. Uses and Who can use it. */
+/** An open row's label and value lines, e.g. Uses and Who can use it. Below 20rem (the narrow bot
+ *  sidebar) each label sits above its value, so a long label can't squeeze the value column. */
 export function BotConnectorDetails({
   rows
 }: {
@@ -115,14 +116,16 @@ export function BotConnectorDetails({
 }): React.JSX.Element {
   return (
     <BotConnectorSection>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-xs leading-5">
-        {rows.map((row) => (
-          <React.Fragment key={row.label}>
-            <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className="min-w-0 text-foreground">{row.value}</dd>
-          </React.Fragment>
-        ))}
-      </dl>
+      <div className="@container">
+        <dl className="grid grid-cols-[minmax(0,1fr)] gap-y-2 text-xs leading-5 @xs:grid-cols-[auto_1fr] @xs:gap-x-6 @xs:gap-y-1.5">
+          {rows.map((row) => (
+            <div key={row.label} className="grid min-w-0 @xs:col-span-2 @xs:grid-cols-subgrid">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="min-w-0 text-foreground">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </BotConnectorSection>
   )
 }
