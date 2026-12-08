@@ -159,6 +159,7 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     }
     return JSON.stringify({ ...recorded, model })
   },
+  recordedModel: (cursor) => readAgyConversationBackend(cursor)?.model,
   replacementReasonBeforeResume,
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,

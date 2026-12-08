@@ -10,7 +10,11 @@ import {
   type AcpStructuredSessionAdapterDeps
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
-import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
+import {
+  acpIsBackendReplacementReason,
+  type acpReopenTakeover
+} from '../session/start/acp-session-reopen-failure'
+import { restoreAcpReplacementModel } from './acp-replacement-model-restore'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -47,19 +51,24 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
+  const bound = {
+    agent: spec.agent,
+    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+    signal
+  }
   const restoredModel =
-    !kept && started.kind !== 'new'
-      ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
-      : undefined
-  if (restoredModel && options.concreteModelId() !== restoredModel) {
+    !kept && started.kind === 'new'
+      ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
+        ? await restoreAcpReplacementModel(launch, connection, options, backend, bound)
+        : undefined
+      : !kept
+        ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
+        : undefined
+  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
     await applyAcpSessionOption(
       { spec, connection, options },
       { key: 'model', value: restoredModel },
-      {
-        agent: spec.agent,
-        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-        signal
-      }
+      bound
     )
     if (options.concreteModelId() !== restoredModel) {
       throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
