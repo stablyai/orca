@@ -421,7 +421,8 @@ function AgentLaunchPickerPane({
         }
       }}
       onPickModel={pickModel}
-      onUse={(draft) => commit(true, draft.surface)}
+      // Enter on the current model: where the form decides the surface, it names none.
+      onUse={(draft) => commit(true, formSurface ? undefined : draft.surface)}
     >
       {selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn

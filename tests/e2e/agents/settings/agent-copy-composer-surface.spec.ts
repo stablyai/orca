@@ -55,6 +55,10 @@ test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the a
   await page.keyboard.type('Sonnet')
   await page.keyboard.press('Enter')
   await expect(trigger).toHaveAccessibleName(/, Terminal$/)
+  // Enter with no search opens the current model where the field shows.
+  await trigger.click({ force: true })
+  await page.keyboard.press('Enter')
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
 
   // Chat named in the picker wins, and a later model change keeps it.
   await trigger.click({ force: true })
