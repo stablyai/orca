@@ -99,7 +99,14 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: selfUpdate('upgrade')
   },
   opencode2: { latest: () => npm('@opencode/cli'), plan: selfUpdate('upgrade') },
-  omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
+  omp: {
+    latest: () => npm('@oh-my-pi/pi-coding-agent'),
+    // OMP's self-update replaces a native binary and refuses the npm package's script launcher.
+    plan: (_installed, realPath) =>
+      realPath.replaceAll('\\', '/').includes('/node_modules/@oh-my-pi/pi-coding-agent/')
+        ? { runnable: false, command: 'npm install -g @oh-my-pi/pi-coding-agent@latest' }
+        : { runnable: true, args: ['update'] }
+  },
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
     updatesOutsideLauncher: true,
