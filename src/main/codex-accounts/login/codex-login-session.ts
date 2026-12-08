@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import type { WindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveCodexCommand } from '../../codex-cli/command'
@@ -24,6 +23,7 @@ import type {
 } from './codex-login-types'
 
 export type { CodexLoginChild, CodexLoginSpawnRequest }
+import { codexLoginEnvironment } from './codex-login-environment'
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000
@@ -77,18 +77,18 @@ async function runCodexLoginProcess(
   // Stock WSL distros may lack a browser opener.
   const openAuthUrl = wslInfo ? (dependencies.openWslAuthUrl ?? null) : null
 
+  const spawnConfig = wslInfo
+    ? {
+        command: dependencies.wslCommand,
+        args: buildWslCodexLoginArgs(wslInfo.distro, wslInfo.linuxPath, {
+          orcaOpensSignInLink: openAuthUrl !== null
+        }),
+        env: process.env,
+        codexCommand: 'codex',
+        interactiveLogin: null
+      }
+    : await createHostLoginSpawn(managedHomePath, deviceAuth !== null)
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const spawnConfig = wslInfo
-      ? {
-          command: dependencies.wslCommand,
-          args: buildWslCodexLoginArgs(wslInfo.distro, wslInfo.linuxPath, {
-            orcaOpensSignInLink: openAuthUrl !== null
-          }),
-          env: process.env,
-          codexCommand: 'codex',
-          interactiveLogin: null
-        }
-      : createHostLoginSpawn(managedHomePath, deviceAuth !== null)
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
@@ -263,16 +263,16 @@ async function runCodexLoginProcess(
   })
 }
 
-function createHostLoginSpawn(
+async function createHostLoginSpawn(
   managedHomePath: string,
   deviceAuth: boolean
-): {
+): Promise<{
   command: string
   args: string[]
   env: NodeJS.ProcessEnv
   codexCommand: string
   interactiveLogin: WindowsHostInteractiveLoginSpawn | null
-} {
+}> {
   const codexCommand = resolveCodexCommand()
   const loginArgs = deviceAuth ? ['login', '--device-auth'] : ['login']
   // Windows login needs a console to read paste-code and device-auth prompts.
@@ -286,7 +286,7 @@ function createHostLoginSpawn(
   return {
     command: spawnCmd,
     args: spawnArgs,
-    env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: managedHomePath }),
+    env: await codexLoginEnvironment(codexCommand, managedHomePath),
     codexCommand,
     interactiveLogin
   }
