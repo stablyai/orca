@@ -3,7 +3,8 @@ import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/h
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { NEXT_PORT_ATTEMPTS } from '../../ssh/port-forwarding/forward-local-port-choice'
-import { restorePairedPortForwards } from './paired-port-forwards'
+import { forwardKey } from '../../ssh/port-forwarding/saved-port-forward-list'
+import { listPairedPortForwards, restorePairedPortForwards } from './paired-port-forwards'
 import {
   replaceSavedPairedPortForwards,
   savedPairedPortForwards
@@ -16,11 +17,8 @@ export type MirroredLinkCleanup = {
 }
 
 /** A saved forward a link click made, by its recorded source; `legacy` also matches the automatic
- *  ladder's shape on one saved before sources were kept. An IPv6 loopback dial keeps its forward. */
+ *  ladder's shape on one saved before sources were kept. */
 export function isLinkMadeForward(forward: PairedSavedPortForward, legacy: boolean): boolean {
-  if (forward.remoteHost === '::1') {
-    return false
-  }
   if (forward.source) {
     return forward.source === 'link'
   }
@@ -54,9 +52,13 @@ async function dropMirroredLinkForwards(
   if ((saved && pairing !== saved.hostKeyFingerprint) || (current && pairing !== hostKey)) {
     return
   }
+  const live = new Set(listPairedPortForwards(environmentId).map(forwardKey))
   replaceSavedPairedPortForwards(environmentId, {
     hostKeyFingerprint: hostKey,
-    forwards: (current?.forwards ?? []).filter((forward) => !isLinkMadeForward(forward, legacy)),
+    // A live link forward stays saved, source and all; the first pass after a restart drops it.
+    forwards: (current?.forwards ?? []).filter(
+      (forward) => live.has(forwardKey(forward)) || !isLinkMadeForward(forward, legacy)
+    ),
     mirroredLinkForwardsDropped: true
   })
 }
