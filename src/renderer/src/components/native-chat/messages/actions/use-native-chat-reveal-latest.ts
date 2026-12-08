@@ -118,7 +118,7 @@ export function useNativeChatMessageListHandle(
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
-      beginNavigation: () => void
+      readerSent: () => void
       revealItem: NativeChatMessageListHandle['revealFindRow']
       returnToLive?: () => void
     }
@@ -128,7 +128,7 @@ export function useNativeChatMessageListHandle(
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
-  const { beginNavigation, revealItem, returnToLive } = navigation
+  const { readerSent, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
       returnToLive?.()
@@ -136,10 +136,10 @@ export function useNativeChatMessageListHandle(
       if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
         return
       }
-      beginNavigation()
+      readerSent()
       scrollToBottom('send')
     },
-    [beginNavigation, onSent, readerAtEnd, returnToLive, scrollToBottom]
+    [onSent, readerAtEnd, readerSent, returnToLive, scrollToBottom]
   )
   useImperativeHandle(
     ref,

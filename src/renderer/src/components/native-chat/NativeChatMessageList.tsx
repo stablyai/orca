@@ -277,7 +277,7 @@ export function NativeChatMessageList({
   })
   const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
-    navigation.beginNavigation()
+    navigation.readerTookOver()
     transcriptScroll.recordReaderScroll()
   }, [navigation, transcriptScroll])
   const { onReaderAct, onTranscriptFocus } = useNativeChatReaderActs(
