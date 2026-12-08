@@ -2146,11 +2146,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "새 브라우저 탭"
-            }
-          },
           "availability": {
             "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다."
           }
@@ -4016,7 +4011,6 @@
         "0037b21794": "저장하지 않음",
         "21295c6b8c": "저장되지 않은 변경사항",
         "5c1d2a32bb": "편집기 로드 중...",
-        "f0600556b3": "제목 없는 markdown 파일을 생성하지 못했습니다.",
         "37da0d736f": "새 브라우저 탭",
         "a2a279b32a": "저장 시간이 초과되었거나 실패했습니다. 닫기 전에 오류를 수정하세요.",
         "46e08bc5c8": "이 파일에는 저장되지 않은 변경사항이 있습니다.",
@@ -8321,8 +8315,6 @@
           "0c7f915b01": "Gemini CLI 자격 증명 사용",
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
-          "db209ee572": "제거",
-          "8a0f870153": "재인증",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
           "589eba1eee": "재인증 필요",
           "e74831fb6b": "활성",
@@ -16650,8 +16642,7 @@
             "bbc177f98f": "활성화",
             "adc281394d": "닫기",
             "8cf80db43b": "에이전트가 Orca를 통해 조정할 수 있도록 Orca CLI 및 에이전트 스킬을 설정합니다.",
-            "2a3c5ddf5e": "오케스트레이션 활성화",
-            "8b14ba6c17": "새 브라우저 탭"
+            "2a3c5ddf5e": "오케스트레이션 활성화"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "플로팅 워크스페이스 표시",
@@ -23860,7 +23851,6 @@
       "filesDropFailed": "파일을 놓지 못했습니다.",
       "filesUploadFailed": "파일을 업로드하지 못했습니다.",
       "filesResolveDroppedFailed": "놓은 파일을 확인하지 못했습니다.",
-      "markdownCreateFailed": "제목 없는 markdown 파일을 생성하지 못했습니다.",
       "markdownOpenFailed": "Markdown 파일을 열지 못했습니다.",
       "fileDuplicateFailed": "'{{name}}'을(를) 복제하지 못했습니다.",
       "fileCreateFailed": "'{{name}}'을(를) 만들지 못했습니다.",
@@ -25232,6 +25222,7 @@
         "kimiConfigInvalid": "Kimi의 구성이 잘못되었습니다. 다시 시도하기 전에 실행 호스트의 모델 및 공급자 구성을 확인하세요.",
         "kimiContinueSessionConflict": "Kimi가 충돌하는 옵션을 받았습니다: --continue, --session. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
         "commandTemplateEmptyDictationCleanup": "받아쓰기 정리용 명령 템플릿이 비어 있습니다.",
+        "claudeCliCannotRunToolFree": "Claude Code를 업데이트해야 합니다.",
         "dictationCleanupAgentUnsupported": "설정 -> 음성 -> 정리에서 AI 정리를 지원하는 에이전트를 선택하세요. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
         "agentCannotGenerateDictationCleanup": "에이전트 \"{{agent}}\"은(는) 받아쓰기 정리를 지원하지 않습니다. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령."
       },
@@ -25861,12 +25852,6 @@
     },
     "rename": {
       "action": "이름 바꾸기",
-      "title": "계정 이름 변경",
-      "description": "Orca에 표시되는 이름만 바뀝니다. 비워 두면 {{email}}이(가) 표시됩니다.",
-      "label": "표시 이름",
-      "reset": "기본값으로 재설정",
-      "cancel": "취소",
-      "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",
@@ -27376,8 +27361,6 @@
     "installAgent": "{{agent}} 설치",
     "chatTag": "(채팅)",
     "agents": "에이전트",
-    "noChat": "{{agent}}에는 채팅이 없습니다",
-    "noTerminal": "{{agent}}에는 터미널이 없습니다",
     "openAsChat": "채팅으로 열기",
     "openAsTerminal": "터미널로 열기",
     "workspaceStartupFailed": "{{agent}}을(를) 시작할 수 없습니다. 이 설정의 인수를 확인하고 다시 시도하세요.",
@@ -27552,6 +27535,18 @@
         "attemptsExhausted": "여러 번 시도했지만 완료되지 않았습니다"
       },
       "finishPending": "{{distro}} 호스트로의 이전 이동은 호스트에서 완료되었습니다. Orca가 다시 시작할 때 또는 지금 다시 확인을 누르면 여기에서 마무리합니다."
+    },
+    "bridgePrompt": {
+      "label": "프로젝트를 {{distro}} 호스트로 이동",
+      "titleOne": "프로젝트 1개를 {{distro}} 호스트로 이동",
+      "titleMany": "프로젝트 {{n}}개를 {{distro}} 호스트로 이동",
+      "why": "Git과 터미널이 더 빠르고 안정적으로 작동합니다.",
+      "waits": "이 프로젝트에서 아직 실행 중인 작업이 있으면 이동은 끝날 때까지 기다립니다. Orca가 대신 중지하지 않습니다.",
+      "move": "이동…",
+      "notNow": "나중에",
+      "dontAskAgain": "다시 묻지 않기",
+      "choiceFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "automations": {
@@ -28295,6 +28290,9 @@
         "cancelRunning": "생성 취소",
         "edit": "설명 수정",
         "signedOut": "{{agent}}에 로그인되어 있지 않습니다. 로그인한 다음 다시 시도하세요.",
+        "signIn": "로그인",
+        "signInAgent": "{{agent}}에 로그인",
+        "signInToGenerate": "생성하려면 로그인하세요…",
         "usageLimit": "{{agent}}이(가) 사용 한도에 도달했습니다. 나중에 다시 시도하세요.",
         "noImage": "{{agent}}이(가) 이미지를 만들지 않았습니다. 설명을 다르게 바꿔 보세요.",
         "timedOut": "{{agent}}이(가) 너무 오래 걸렸습니다. 다시 시도하세요.",
@@ -29919,6 +29917,7 @@
           "reply": "바로 시작하겠습니다."
         },
         "connectAnother": "다른 Slack 워크스페이스 연결",
+        "continue": "설정 계속하기",
         "connect": "Slack 연결",
         "openInSlack": "Slack에서 메시지 보내기",
         "cancel": "취소"

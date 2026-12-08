@@ -430,6 +430,8 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "编辑并重新发送",
+      "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
@@ -889,6 +891,15 @@
         "handedOff": "已移交",
         "task": "任务"
       }
+    },
+    "newChat": {
+      "busy": "另一个聊天或终端正在打开。请稍候，再尝试开启 {{agent}} 聊天。",
+      "fullMessageUnavailable": "无法加载完整消息。",
+      "imageCopyFailed": "无法复制这条消息中的图片。",
+      "imagesNotCopied": "有些图片未能复制到新聊天。",
+      "terminalImagesNotCopied": "无法将图片复制到终端。",
+      "draftAdded": "消息已添加到新聊天。",
+      "draftNotAdded": "新聊天中已有输入内容，未添加这条消息。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 已离线 · 截至 {{time}}",
@@ -4876,6 +4887,7 @@
       "planModelWithoutThinking": "模型“{{model}}”不支持思考强度设置",
       "planThinkingLevelInvalid": "思考级别“{{level}}”对 {{model}} 无效",
       "commandTemplateEmptyDictationCleanup": "听写整理的命令模板为空",
+      "claudeCliCannotRunToolFree": "Claude Code 需要更新",
       "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
       "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”",
       "promptTooLargeForArgument": "{{label}} 的提示词过大，无法作为单个命令行参数传递。请减少暂存的更改后重试",
@@ -6420,6 +6432,8 @@
         "needsYouCount": "{{count}} 项需要你",
         "workingCount": "{{count}} 个进行中"
       },
+      "closeThread": "关闭话题",
+      "closedThreads": "已关闭的话题",
       "newThreadTab": "新话题",
       "newThreadHint": "全新开始",
       "newThread": "在 {{name}} 中新建话题",

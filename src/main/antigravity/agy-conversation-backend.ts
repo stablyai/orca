@@ -7,12 +7,12 @@ import type {
   AcpConversationBackendLaunch,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import type { ModelInfo, SessionConfigOption } from '../acp/generated/acp-protocol.generated'
 import {
   acpEffortOption,
   acpSelectByCategory,
   acpSelectChoices
 } from '../acp/options/acp-select-choices'
-import type { ModelInfo, SessionConfigOption } from '../acp/generated/acp-protocol.generated'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
@@ -44,8 +44,13 @@ function digestMcpNameHashes(sortedHashes: readonly string[]): string {
   return createHash('sha256').update(JSON.stringify(sortedHashes)).digest('hex').slice(0, 16)
 }
 
-function launchMcpNameHashes(launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>): string[] {
-  const names = (launch.mcpServers ?? []).map((server) => server.name)
+function launchMcpNameHashes(
+  launch: Pick<AcpConversationBackendLaunch, 'mcpServers' | 'orcaMcpServerNames'>
+): string[] {
+  const names =
+    launch.orcaMcpServerNames !== undefined
+      ? launch.orcaMcpServerNames
+      : (launch.mcpServers ?? []).map((server) => server.name)
   return [...new Set(names.map(hashMcpServerName))].sort()
 }
 
@@ -56,7 +61,7 @@ function encodeMcpState(sortedHashes: readonly string[]): RecordedMcpState {
 }
 
 function recordedMcpForLaunch(
-  launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>,
+  launch: Pick<AcpConversationBackendLaunch, 'mcpServers' | 'orcaMcpServerNames'>,
   recordedMcp: RecordedMcpState | undefined
 ): RecordedMcpState {
   const currentHashes = launchMcpNameHashes(launch)
@@ -204,6 +209,11 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
       return undefined
     }
     return JSON.stringify({ ...recorded, model })
+  },
+  recordedModel: (cursor, effort) => {
+    const model = readAgyConversationBackend(cursor)?.model
+    const parsed = model && effort ? parseAntigravityLevelModelId(model) : null
+    return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
   replacementReasonBeforeResume,
   movedBeforeResume: (cursor, launch) =>

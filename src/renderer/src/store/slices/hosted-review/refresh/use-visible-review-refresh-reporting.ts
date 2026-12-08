@@ -8,6 +8,7 @@ import {
 import { findWorktreeById, buildPRRefreshCandidate } from '../../../github/refresh/worktree-refresh'
 import { getHostedReviewCacheKey } from '../hosted-review-cache-identity'
 import { getVisibleHostedReviewWorkspaces } from './visible-hosted-review-refresh-targets'
+import { dropBridgeWhileInactive, followActiveForBridgeRows } from './bridge-review-blur-pause'
 import { shouldCoordinateVisibleGitHubReview } from './visible-hosted-review-refresh-ownership'
 import { getPRRefreshRuntimeRepoTarget } from '../../../github/repositories/repository-routing'
 import { reviewForegroundFreshnessMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -33,7 +34,9 @@ function visibleReviewWorkspacesForState(state: AppState) {
 }
 
 export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
-  return [...new Set(visibleReviewWorkspacesForState(state).map(({ worktree }) => worktree.id))]
+  // Main's coordinator polls these rows itself, so bridge rows leave the report while inactive.
+  const workspaces = dropBridgeWhileInactive(visibleReviewWorkspacesForState(state))
+  return [...new Set(workspaces.map(({ worktree }) => worktree.id))]
 }
 
 function reportIdentity(state: AppState): string {
@@ -204,9 +207,14 @@ export function useVisibleReviewRefreshReporting(): void {
     }
     update()
     document.addEventListener('visibilitychange', update)
+    const stopFollowingActive = followActiveForBridgeRows(
+      visibleReviewWorkspacesForState(useAppStore.getState()),
+      update
+    )
     return () => {
       mounted = false
       document.removeEventListener('visibilitychange', update)
+      stopFollowingActive()
     }
   }, [identity, report])
   useEffect(

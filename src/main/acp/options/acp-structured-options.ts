@@ -1,7 +1,7 @@
 import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import {
   acpChatModel,
-  acpConcreteModelIdFromOptions,
+  acpConcreteModelId,
   acpCurrentModelAndEffort,
   acpEffortAvailability,
   acpVariantModelEfforts,
@@ -58,11 +58,7 @@ export class AcpStructuredOptions {
   commandReply: string | null = null
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
   // selector, so a concrete change away from this retires it; ordinary control proof never does.
-  private selectorProof: Readonly<{
-    model?: string
-    effort?: string
-    resumeModel?: string
-  }> | null = null
+  private selectorProof: { model?: string; effort?: string; resumeModel?: string } | null = null
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -338,9 +334,13 @@ export class AcpStructuredOptions {
     this.select(this.permissionCategory()) !== null ||
     this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
 
-  concreteModelId = (): string | undefined =>
-    this.selectorProof?.resumeModel ??
-    acpConcreteModelIdFromOptions(this.dialect, this.configOptions, this.models)
+  concreteModelId = (): string | undefined => {
+    if (this.selectorProof?.resumeModel) {
+      return this.selectorProof.resumeModel
+    }
+    const { model, effort } = this.currentValues()
+    return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
+  }
 
   // Only the running values, so config notifications don't project the whole catalog again.
   private currentValues = (): Readonly<Record<string, string | undefined>> =>

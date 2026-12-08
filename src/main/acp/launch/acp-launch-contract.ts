@@ -19,7 +19,7 @@ import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
-import type { AcpStructuredOptions } from '../options/acp-structured-options'
+import type { AcpResumeModelResolver } from '../options/acp-resume-model'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
@@ -40,7 +40,7 @@ export type AcpSessionStoreLaunchFields = {
 
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
-  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+  'antigravityChatAuth' | 'mcpServers' | 'orcaMcpServerNames' | 'botScopedMcp'
 >
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
@@ -53,17 +53,14 @@ export type AcpConversationBackend = {
     reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
   withModel?(cursor: string | undefined, model: string | undefined): string | undefined
+  recordedModel?(cursor: string | undefined, effort?: string): string | undefined
   movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
   replacementReasonBeforeResume?(
     cursor: string | undefined,
     launch: AcpConversationBackendLaunch
   ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
-  resumeModel?(
-    cursor: string | undefined,
-    response: AcpSessionStarted['response'],
-    options: Pick<AcpStructuredOptions, 'configOptions' | 'concreteModelId'>
-  ): { model: string; confirmed: boolean; confirmsWrite(fromConfig: boolean): boolean } | undefined
+  resumeModel?: AcpResumeModelResolver
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
@@ -249,9 +246,10 @@ export type AcpLaunchSpec = {
   }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
-   *  the agent loads its own. */
+  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+  directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string

@@ -57,6 +57,8 @@ function groupedResume(configOptions = neonConfig(GROUPED_MODEL, 'low')) {
   options.adoptSession(response)
   const unchangedConnection: Parameters<typeof completeAcpHandshakeLink>[0]['connection'] = {
     kept: null,
+    exited: false,
+    closed: false,
     setConfigOption: async () => ({ configOptions }),
     setModel: async () => ({})
   }

@@ -4,7 +4,6 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
-import { acpConcreteModelId } from './acp-option-write-resolution'
 export {
   acpChatModel,
   acpConcreteModelId,
@@ -142,15 +141,6 @@ export function acpCurrentModelAndEffort(
     model: split?.model ?? valid,
     effort
   }
-}
-
-export function acpConcreteModelIdFromOptions(
-  dialect: AcpDialect,
-  configOptions: readonly SessionConfigOption[],
-  models: SessionModelState | null
-): string | undefined {
-  const { model, effort } = acpCurrentModelAndEffort(dialect, configOptions, models)
-  return acpConcreteModelId(model, effort, models, dialect, configOptions)
 }
 
 export function acpVariantModelEfforts(
