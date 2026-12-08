@@ -155,8 +155,7 @@ export class AcpTimelineTranslator {
   sessionLost = (error: AcpAgentError): boolean =>
     this.dialect.sessionLost?.(error, this.options.sessionId) === true
 
-  authenticationRequired = (error: unknown): boolean =>
-    acpAuthenticationRequired(this.dialect, error)
+  authenticationRequired = (error: unknown) => acpAuthenticationRequired(this.dialect, error)
 
   /** Return the agent's refusal before turn open; afterward the error belongs to `promptFailed`. */
   promptRefused(clientMessageId: string, error: AcpAgentError): string | null {
@@ -221,12 +220,11 @@ export class AcpTimelineTranslator {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
     }
     this.beforeUpdate?.(update)
-    const providerTurn = extension?.turn
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
       extension?.started === true
-    const offeredTurn = providerTurn ?? open() ?? this.agentTurns.mint(opens, at, update)
+    const offeredTurn = extension?.turn ?? open() ?? this.agentTurns.mint(opens, at, update)
     const operation = this.ownership.operation()
     const owner = update
       ? this.ownership.messages.owner(offeredTurn, update, operation.settled)
