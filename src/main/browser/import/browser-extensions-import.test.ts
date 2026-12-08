@@ -29,6 +29,7 @@ describe('classifyChromiumProfileExtensions', () => {
     const componentId = 'nkeimhogjdpnpccoofpliimaahmaaome'
     const commandLineId = 'ajkhmmldknmfjnmeedkbkkojgobmljda'
     const unpackedId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const unpackedNoManifestId = 'cccccccccccccccccccccccccccccccc'
     const edgeStoreId = 'dddddddddddddddddddddddddddddddd'
     const mv2Id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
     const symlinkId = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
@@ -48,7 +49,11 @@ describe('classifyChromiumProfileExtensions', () => {
       JSON.stringify({ secret: { message: 'LEAKED' } })
     )
     await mkdir(join(profileDir, 'Extensions', symlinkId), { recursive: true })
-    await symlink(outsideDir, join(profileDir, 'Extensions', symlinkId, '1.0_0'))
+    await symlink(
+      outsideDir,
+      join(profileDir, 'Extensions', symlinkId, '1.0_0'),
+      process.platform === 'win32' ? 'junction' : undefined
+    )
 
     const classified = await classifyChromiumProfileExtensions(
       {
@@ -96,6 +101,11 @@ describe('classifyChromiumProfileExtensions', () => {
           from_webstore: false,
           manifest: { name: 'Local Unpacked', manifest_version: 3 }
         },
+        [unpackedNoManifestId]: {
+          disable_reasons: [],
+          location: 4,
+          from_webstore: false
+        },
         [edgeStoreId]: {
           disable_reasons: [],
           location: 1,
@@ -123,6 +133,12 @@ describe('classifyChromiumProfileExtensions', () => {
         kind: 'skipped',
         id: unpackedId,
         name: 'Local Unpacked',
+        reason: 'Only Chrome Web Store extensions can be imported'
+      },
+      {
+        kind: 'skipped',
+        id: unpackedNoManifestId,
+        name: unpackedNoManifestId,
         reason: 'Only Chrome Web Store extensions can be imported'
       },
       {

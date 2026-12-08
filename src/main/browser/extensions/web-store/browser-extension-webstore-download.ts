@@ -42,10 +42,12 @@ async function fetchWebStoreResource(
   fetcher: Fetcher,
   signal: AbortSignal,
   isAllowedUrl: (url: string) => boolean,
-  redirectError: string
+  redirectError: string,
+  onProgress?: () => void
 ): Promise<Response> {
   for (let redirects = 0; ; redirects++) {
     const response = await fetcher(url, { credentials: 'omit', redirect: 'manual', signal })
+    onProgress?.()
     if (!REDIRECT_STATUSES.has(response.status)) {
       return response
     }
@@ -151,9 +153,9 @@ export async function downloadWebStoreCrx(
       fetcher,
       signal,
       isAllowedCrxDownloadUrl,
-      'Extension download was redirected away from Google'
+      'Extension download was redirected away from Google',
+      resetStallTimer
     )
-    resetStallTimer()
     if (!response.ok) {
       throw new Error(`Chrome Web Store download failed (${response.status})`)
     }

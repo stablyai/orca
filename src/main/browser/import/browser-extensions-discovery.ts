@@ -180,8 +180,25 @@ export async function classifyChromiumProfileExtensions(
       entry.was_installed_by_oem === true
 
     const manifest = isRecord(entry.manifest) ? entry.manifest : null
-    // Drop built-in browser components, command-line internals, themes, apps, and manifest-less rows silently.
-    if (isInternalOrDefault || !manifest || 'theme' in manifest || 'app' in manifest) {
+    // Drop built-in browser components, command-line internals, themes, and apps silently.
+    if (isInternalOrDefault || (manifest && ('theme' in manifest || 'app' in manifest))) {
+      continue
+    }
+
+    if (!isChromeExtensionId(id)) {
+      continue
+    }
+
+    if (!manifest) {
+      // Chromium omits cached manifests for unpacked extensions, so report them before dropping manifest-less rows.
+      if (location === CHROME_LOCATION_UNPACKED) {
+        results.push({
+          kind: 'skipped',
+          id,
+          name: id,
+          reason: 'Only Chrome Web Store extensions can be imported'
+        })
+      }
       continue
     }
 
@@ -197,10 +214,6 @@ export async function classifyChromiumProfileExtensions(
           manifest.default_locale
         )
       : rawName
-
-    if (!isChromeExtensionId(id)) {
-      continue
-    }
 
     if (
       location === CHROME_LOCATION_UNPACKED ||

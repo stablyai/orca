@@ -153,6 +153,14 @@ export async function importBrowserExtensionsFromProfile(
     }
     const existing = getBrowserExtensionInstallStore().get(item.id)
     if (existing) {
+      if (options.signal?.aborted) {
+        skippedItems.push({
+          id: item.id,
+          name: existing.name || item.name,
+          reason: 'Import was canceled'
+        })
+        continue
+      }
       const enabled = await setBrowserExtensionEnabled(profileId, item.id, true)
       if (enabled.ok) {
         installedCount += 1
