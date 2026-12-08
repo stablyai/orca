@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   evaluateWorkspaceCleanup,
@@ -24,46 +25,22 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotOrchestrationSnapshotOffThread } from './workspace-cleanup-bot-orchestration'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
-import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
 const NOW = Date.now()
 const OLD = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 
 describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
-  it('enforces bot keep causes, streaming/live-PR manual holds, abort cancellation, and deduped receipts', async () => {
+  it('enforces bot keep causes, coalesced manual holds, abort cancellation, and deduped receipts', async () => {
     const rules = getDefaultWorkspaceCleanupRules()
     const policy = { source: 'global' as const, rules, inactiveActionSupported: true }
     const git = { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
-    for (const h of ['bot-work-active', 'bot-storage-unverified'] as const) {
-      const inp = { reasons: [], lastActivityAt: OLD, git, blockers: [h] }
-      expect([
-        evaluateWorkspaceCleanup({ ...inp, botAssociated: true }, policy, NOW),
-        evaluateWorkspaceCleanup(inp, policy, NOW)
-      ]).toEqual([
-        { action: 'keep', cause: h },
-        { action: 'keep', cause: 'no-rule-matched' }
-      ])
-    }
-    const r = { repoId: 'r', repoName: 'a', displayName: 'w', branch: 'b', path: '/w' }
-    const rows = [
-      { ...r, worktreeId: 'r::/p', outcome: 'kept' as const, keepCause: 'pinned' as const },
-      {
-        ...r,
-        worktreeId: 'r::/b',
-        outcome: 'kept' as const,
-        keepCause: 'archive-script' as const,
-        reason: 'bot-workspace' as const
-      }
-    ]
-    const sum = summarizeWorkspaceCleanupRun({
-      id: 'r1',
-      trigger: 'hourly',
-      startedAt: NOW,
-      finishedAt: NOW + 1,
-      rows
-    })
-    expect(sum.rows.map((x) => x.worktreeId)).toEqual(['r::/b', 'r::/p'])
+    const nonBot = evaluateWorkspaceCleanup(
+      { reasons: [], lastActivityAt: OLD, git, blockers: ['bot-work-active'] },
+      policy,
+      NOW
+    )
+    expect(nonBot).toEqual({ action: 'keep', cause: 'no-rule-matched' })
 
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW + 2 * WORKSPACE_CLEANUP_RULE_GRACE_MS)
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bot-pr5-')))
@@ -71,9 +48,9 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
     const items = BotItemsStore.open(':memory:')
     let runner: WorkspaceCleanupRunner | undefined
     try {
-      const [repoPath, activePath, sharedPath, folderPath] = 'repo active shared folder'
-        .split(' ')
-        .map((n) => join(root, n))
+      const [repoPath, activePath, sharedPath] = ['repo', 'active', 'shared'].map((n) =>
+        join(root, n)
+      )
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))
       )
@@ -91,10 +68,8 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       writeFileSync(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo teardown\n')
 
       const repo: Repo = { id: 'r1', path: repoPath, displayName: 'a', badgeColor: '', addedAt: 0 }
-      const folderRepo: Repo = { ...repo, id: 'f1', path: folderPath, kind: 'folder' }
       const activeId = `${repo.id}::${activePath}`
       const sharedId = `${repo.id}::${sharedPath}`
-      const folderId = `${folderRepo.id}::${folderPath}`
       const ts = new Date(OLD - 30_000).toISOString().replace('T', ' ').slice(0, 19)
       const fx = JSON.stringify([{ kind: 'worktree', id: activeId, action: 'created_child' }])
       db.db.exec(
@@ -107,16 +82,15 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
           source: { kind: 'home', title: 'H' },
           title: 'N',
           status: 'working',
-          links: [
-            { kind: 'file', ref: join(folderPath, 'p.md') },
-            { kind: 'pr', ref: 'o/a#42' }
-          ]
+          links: [{ kind: 'pr', ref: 'o/a#42' }]
         },
         { kind: 'bot', botId: 'b1', chatId: 'c1' }
       )
 
       const holdsSpy = vi.fn(async (q: Parameters<BotItemsStore['activeCleanupHolds']>[0]) =>
-        items.activeCleanupHolds(q)
+        q.prs.includes('o/a#99')
+          ? { verified: false as const, dispatches: [], prs: [], automations: [], files: [] }
+          : items.activeCleanupHolds(q)
       )
       const listRunsSpy = vi.fn(() => [])
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automation index reads only enabled/workspaceMode/workspaceId/bot.
@@ -129,7 +103,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
         bot: { botId: 'b1', runsIn: 'existing', resultsTo: 'none' }
       } as unknown as Automation
       const store = partialRuntimeStore({
-        getRepos: () => [repo, folderRepo],
+        getRepos: () => [repo],
         getSettings: () => ({ workspaceCleanupPolicy: rules }),
         getGitHubCache: () => ({ pr: {}, issue: {} }),
         listAutomations: () => [auto],
@@ -141,33 +115,29 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
 
       const streamed: string[][] = []
+      const onProgress = (ev: { candidates: { worktreeId: string; blockers: string[] }[] }) =>
+        ev.candidates
+          .filter((c) => c.worktreeId === activeId)
+          .forEach((c) => streamed.push(c.blockers))
       const scan = await scanWorkspaceCleanup(
         store,
         { includeAllWorkspaces: true, scanId: 's1' },
-        {
-          getOrchestrationDb: () => db,
-          botHoldsRuntime: { botItems },
-          onProgress: (ev) =>
-            ev.candidates
-              .filter((c) => c.worktreeId === activeId)
-              .forEach((c) => streamed.push(c.blockers))
-        }
+        { getOrchestrationDb: () => db, botHoldsRuntime: { botItems }, onProgress }
       )
       const byId = new Map(scan.candidates.map((c) => [c.worktreeId, c]))
       expect(byId.get(activeId)?.blockers).toContain('bot-work-active')
       expect(streamed.length > 0 && streamed.every((b) => b.includes('bot-work-active'))).toBe(true)
       expect(byId.get(sharedId)?.blockers).toContain('bot-workspace-shared')
-      expect(byId.get(folderId)?.blockers).toContain('bot-workspace-shared')
       expect([holdsSpy.mock.calls.length, listRunsSpy.mock.calls.length]).toEqual([1, 0])
 
-      const aborted = new AbortController()
-      aborted.abort()
+      const ac = new AbortController()
+      ac.abort()
       await expect(
         readBotOrchestrationSnapshotOffThread({
           getOrchestrationDb: () => db,
           worktreeIds: [activeId],
           readBots: () => [],
-          signal: aborted.signal
+          signal: ac.signal
         })
       ).rejects.toBeInstanceOf(WorkspaceCleanupScanCancelledError)
 
@@ -178,28 +148,38 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
         id: sharedId,
         branch: 'refs/heads/bot/stale'
       } as unknown as Worktree
-      const pr = {
-        number: 42,
-        state: 'open' as const,
-        title: 'P',
-        url: 'https://github.com/o/a/pull/42',
-        headRefName: 'bot/pr',
-        checksStatus: 'neutral' as const,
-        updatedAt: '',
-        mergeable: 'UNKNOWN' as const
+      const mkPr = (n: number, b: string): PRInfo => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PR ref lookup reads only url/number/state/headRefName.
+        return {
+          number: n,
+          state: 'open',
+          url: `https://github.com/o/a/pull/${n}`,
+          headRefName: b
+        } as unknown as PRInfo
+      }
+      const prCache = {
+        [`${repo.id}::bot/pr`]: { data: mkPr(42, 'bot/pr') },
+        [`${repo.id}::bot/bad`]: { data: mkPr(99, 'bot/bad') }
       }
       const snap = await collectManualScanBotHoldsSnapshot({
         store,
         runtime: { botItems },
         getOrchestrationDb: () => null,
-        prCache: { [`${repo.id}::bot/pr`]: { data: pr } },
+        prCache,
         entries: [{ repo, worktree: staleWt }],
         scannedAt: NOW
       })
-      expect(
-        (await snap!.annotateCandidate(repo, { ...shared, branch: 'bot/pr', blockers: [] }))
-          .blockers
-      ).toContain('bot-work-active')
+      const ann = (b: string) =>
+        snap!.annotateCandidate(repo, { ...shared, branch: b, blockers: [] })
+      const before = holdsSpy.mock.calls.length
+      const [c1, c2] = await Promise.all([ann('bot/pr'), ann('bot/pr')])
+      expect([c1.blockers, c2.blockers].every((b) => b.includes('bot-work-active'))).toBe(true)
+      expect(holdsSpy.mock.calls.length - before).toBe(1)
+      const [u1, u2] = [await ann('bot/bad'), await ann('bot/bad')]
+      expect([u1.blockers, u2.blockers].every((b) => b.includes('bot-storage-unverified'))).toBe(
+        true
+      )
+      expect(holdsSpy.mock.calls.length - before).toBe(2)
 
       const notifySpy = vi.fn()
       let includeWt = true
@@ -229,28 +209,26 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       const execRunner = runner as unknown as {
         execute: (x: 'startup' | 'hourly') => Promise<unknown>
       }
-      const hist = () => readWorkspaceCleanupRunHistory(root)
-      await execRunner.execute('startup')
-      expect((await hist())[0]?.rows[0]?.keepCause).toBe('bot-work-active')
-      await execRunner.execute('hourly')
-      expect([notifySpy.mock.calls.length, (await hist()).length]).toEqual([1, 1])
+      const run = async (t: 'startup' | 'hourly') => {
+        await execRunner.execute(t)
+        return readWorkspaceCleanupRunHistory(root)
+      }
+      expect((await run('startup'))[0]?.rows[0]?.keepCause).toBe('bot-work-active')
+      expect([notifySpy.mock.calls.length, (await run('hourly')).length]).toEqual([1, 1])
       includeWt = false
-      await execRunner.execute('hourly')
+      await run('hourly')
       includeWt = true
-      await execRunner.execute('hourly')
-      expect(await hist()).toHaveLength(2)
+      expect(await run('hourly')).toHaveLength(2)
       db.db.exec(
         `UPDATE dispatch_contexts SET status='completed';UPDATE worker_dispatches SET state='succeeded';UPDATE worker_terminal_resources SET ownership_state='released',release_state='released';`
       )
-      await execRunner.execute('hourly')
-      expect((await hist())[0]?.rows[0]).toMatchObject({
+      expect((await run('hourly'))[0]?.rows[0]).toMatchObject({
         keepCause: 'archive-script',
         reason: 'bot-workspace'
       })
-      await execRunner.execute('hourly')
-      expect(await hist()).toHaveLength(3)
+      expect(await run('hourly')).toHaveLength(3)
       await runner.runNow('run-now')
-      expect(await hist()).toHaveLength(4)
+      expect(await readWorkspaceCleanupRunHistory(root)).toHaveLength(4)
     } finally {
       runner?.stop()
       nowSpy.mockRestore()

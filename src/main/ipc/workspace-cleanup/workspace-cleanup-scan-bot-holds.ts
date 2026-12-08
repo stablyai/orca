@@ -160,6 +160,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   const botItemsHolds = await readBotItemsCleanupHolds({ ...initialQuery, existingStore })
   throwIfWorkspaceCleanupScanAborted(signal)
   const heldPrsLower = new Set(botItemsHolds.status === 'ok' ? botItemsHolds.prsLower : [])
+  const inFlightByPrLower = new Map<string, Promise<void>>()
+  const unverifiedPrsLower = new Set<string>()
   const sharedHolds =
     botItemsHolds.status === 'ok' ? { ...botItemsHolds, prsLower: heldPrsLower } : botItemsHolds
   const heldFileWorktreeIds = new Set<string>(
@@ -204,28 +206,52 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         const meta =
           store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
           store.getWorktreeMeta(summary.worktreeId)
-        const missingPrs = collectWorktreePrItemRefs(
+        const livePrs = collectWorktreePrItemRefs(
           toWorktreeReviewView(summary.branch, meta),
           repo,
           prCache
-        ).filter((ref) => !queriedPrsLower.has(ref.toLowerCase()))
-        if (missingPrs.length > 0) {
+        )
+        const pending = new Set<Promise<void>>()
+        const missing = new Map<string, string>()
+        for (const ref of livePrs) {
+          const lower = ref.toLowerCase()
+          if (queriedPrsLower.has(lower) || unverifiedPrsLower.has(lower)) {
+            continue
+          }
+          const inFlight = inFlightByPrLower.get(lower)
+          if (inFlight) {
+            pending.add(inFlight)
+          } else if (!missing.has(lower)) {
+            missing.set(lower, ref)
+          }
+        }
+        if (missing.size > 0) {
           throwIfWorkspaceCleanupScanAborted(signal)
-          const delta = await readBotItemsCleanupHolds({
+          const keys = [...missing.keys()]
+          const flight = readBotItemsCleanupHolds({
             existingStore,
             dispatches: [],
-            prs: missingPrs,
+            prs: [...missing.values()],
             automations: []
           })
+            .then((delta) => {
+              const target = delta.status === 'unverified' ? unverifiedPrsLower : queriedPrsLower
+              keys.forEach((ref) => target.add(ref))
+              if (delta.status === 'ok') {
+                delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
+              }
+            })
+            .finally(() => keys.forEach((ref) => inFlightByPrLower.delete(ref)))
+          keys.forEach((ref) => inFlightByPrLower.set(ref, flight))
+          pending.add(flight)
+        }
+        if (pending.size > 0) {
           throwIfWorkspaceCleanupScanAborted(signal)
-          if (delta.status === 'unverified') {
-            effectiveHolds = delta
-          } else {
-            missingPrs.forEach((ref) => queriedPrsLower.add(ref.toLowerCase()))
-            if (delta.status === 'ok') {
-              delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
-            }
-          }
+          await Promise.all(pending)
+          throwIfWorkspaceCleanupScanAborted(signal)
+        }
+        if (livePrs.some((ref) => unverifiedPrsLower.has(ref.toLowerCase()))) {
+          effectiveHolds = { status: 'unverified' }
         }
       }
       const { blockers } = evaluateBotWorkspaceEvidence({
