@@ -4,6 +4,10 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover } from './automatic-pane-move'
 import {
@@ -11,6 +15,52 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
+
+function makePty(ptyId: string): RuntimePtyWorktreeRecord {
+  return {
+    ptyId,
+    incarnationId: null,
+    worktreeId: 'wt-1',
+    connectionId: null,
+    runtimeSessionOwned: false,
+    isWsl: null,
+    wslDistro: null,
+    launchConfig: null,
+    launchToken: null,
+    launchIncarnationId: null,
+    launchAgent: null,
+    launchCommandAgent: null,
+    agentSessionOwners: [],
+    foregroundAgent: null,
+    connected: true,
+    disconnectedAt: null,
+    lastExitCode: null,
+    lastExitCause: null,
+    lastAgentStatus: null,
+    lastAgentStatusObservedLive: false,
+    lastAgentStatusStartedAtEpochMs: null,
+    lastAgentStatusRichInvalidatedAtEpochMs: null,
+    lastOscTitle: null,
+    lastOscTitleAt: null,
+    lastOscTitleEpochMs: null,
+    managementTitle: null,
+    managementTitleAt: null,
+    controllerTitle: null,
+    title: null,
+    titleUpdatedAt: null,
+    lastOutputAt: null,
+    tailBuffer: EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+    tailTranscriptChars: 0,
+    tailPartialLine: '',
+    tailPendingAnsi: '',
+    tailRedrawCursor: null,
+    tailTruncated: false,
+    tailLinesTotal: 0,
+    tailPreview: '',
+    waitBlockedAt: null
+  }
+}
 
 function makePane(
   ptyId: string,
@@ -20,7 +70,7 @@ function makePane(
 ): AutomaticSwitchTerminalPane {
   return {
     agent: 'claude',
-    pty: { ptyId, connected: true } as RuntimePtyWorktreeRecord,
+    pty: makePty(ptyId),
     paneKey,
     session: sessionId ? { key: 'session_id', id: sessionId } : null,
     ...extra
@@ -83,7 +133,7 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
       if (ptyId === 'p9') {
         phases.set('t9:l9', 'working')
       }
-      if (!(await stillCurrent()) || !beforeStop({ ptyId } as RuntimePtyWorktreeRecord)) {
+      if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
         return { ok: false, reason: 'busy' }
       }
       restarted.push(ptyId)
@@ -161,7 +211,7 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
     { session: { key: 'session_id'; id: string }; accountId: string | null | undefined }
   >()
   for (let i = 0; i < 100; i += 1) {
-    ptysById.set(`busy-${i}`, { ptyId: `busy-${i}`, connected: true } as RuntimePtyWorktreeRecord)
+    ptysById.set(`busy-${i}`, makePty(`busy-${i}`))
     restartedClaudePanes.set(`evicted-${i}`, {
       session: { key: 'session_id', id: `s-${i}` },
       accountId: 'acct-b'
@@ -219,10 +269,10 @@ it('skips Antigravity foreground probes for busy panes, skips session-null panes
   >()
   for (let i = 0; i < 50; i += 1) {
     const id = `agy-busy-${i}`
-    ptysById.set(id, { ptyId: id, connected: true } as RuntimePtyWorktreeRecord)
+    ptysById.set(id, makePty(id))
     notes.set(id, { account: 'acct-a', conversationId: `c-${i}`, exit: vi.fn() })
   }
-  ptysById.set('agy-nosess', { ptyId: 'agy-nosess', connected: true } as RuntimePtyWorktreeRecord)
+  ptysById.set('agy-nosess', makePty('agy-nosess'))
   notes.set('agy-nosess', { account: 'acct-a', conversationId: null, exit: vi.fn() })
 
   const agyInFront = vi.fn(async () => true)
