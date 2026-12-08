@@ -2072,7 +2072,14 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
-      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access."
+      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
+      "discordStatus": {
+        "checking": "Checking",
+        "unknown": "Can’t check",
+        "linkDiscord": "Link Discord",
+        "notInstalled": "Not installed"
+      },
+      "noDiscordBots": "No bots on Discord yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -9788,8 +9795,6 @@
           "0c7f915b01": "Use Gemini CLI credentials",
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
-          "db209ee572": "Remove",
-          "8a0f870153": "Re-authenticate",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
           "589eba1eee": "Needs re-auth",
           "e74831fb6b": "Active",
@@ -25222,14 +25227,14 @@
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
+          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept."
         },
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -27190,6 +27195,7 @@
       "personalOrganization": "Personal"
     },
     "codex": {
+      "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
       "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."
@@ -27236,12 +27242,7 @@
     },
     "rename": {
       "action": "Rename",
-      "title": "Rename account",
-      "description": "Only the name Orca shows changes. Leave it blank to show {{email}}.",
-      "label": "Display name",
-      "reset": "Reset to default",
-      "cancel": "Cancel",
-      "save": "Save",
+      "inputLabel": "Account name",
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
@@ -27267,6 +27268,11 @@
     "pause": {
       "pause": "Pause account from auto switching",
       "resume": "Resume account for auto switching"
+    },
+    "rowMenu": {
+      "moreActions": "More actions",
+      "moreActionsFor": "More actions for {{label}}",
+      "remove": "Remove…"
     }
   },
   "fileSearch": {
@@ -30202,6 +30208,7 @@
       "confirmGoogle": "Use your Google account",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmLinear": "Update Linear issues as you",
+      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
       "whoCanAsk": "Who can ask {{name}}",
       "summaryOnlyYou": "Only you can ask {{name}}.",
       "summaryOne": "You and {{person}} can ask {{name}}.",
@@ -30227,6 +30234,7 @@
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32852,7 +32860,48 @@
         "linkButton": "Link Discord"
       },
       "connection": {
-        "installedBy": "installed by {{name}}"
+        "installedBy": "installed by {{name}}",
+        "yourDefaultHere": "Your default here: {{name}}",
+        "removeSharedNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.",
+        "removeLastNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Orca disconnects {{server}} from your account and stays in Discord if another Orca account still uses it.",
+        "removeConfirm": "Remove",
+        "disconnectRetryHint": "{{error}} You can retry disconnecting {{server}} in Settings › Discord.",
+        "finishSetup": "Finish setup",
+        "unlinked": "Link your Discord account to answer in {{server}}.",
+        "notInstalled": "Orca is not installed in {{server}}.",
+        "keptOnOtherComputer": "Kept {{server}} connected — still used on another computer."
+      },
+      "whoCanAsk": {
+        "deletedRole": "Deleted role",
+        "roleTag": "Discord role",
+        "roleNote": "Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.",
+        "addOneRole": "Add 1 role",
+        "addSelected": "Add {{count}}",
+        "searchIn": "Search Discord roles or people in {{server}}",
+        "rolesHeading": "Discord roles",
+        "peopleIn": "Seen in {{server}}",
+        "add": "Add people or Discord roles",
+        "noMatch": "No role or person matching “{{query}}”",
+        "noMatchDetail": "Discord roles and people Orca has seen in {{server}} can be added. Anyone else gets a reply to ask you.",
+        "outsiders": "Everyone else in {{server}} gets a reply to ask you.",
+        "needsSetup": "Finish setup to link Discord and install Orca in {{server}}, then pick roles or people here.",
+        "you": "you"
+      },
+      "account": {
+        "title": "Discord",
+        "descriptionOnHost": "Your personal default when you mention @Orca without naming one on {{host}}.",
+        "description": "Your personal default when you mention @Orca without naming one, per server and for direct messages.",
+        "disconnectTitle": "Disconnect {{server}}?",
+        "disconnectNote": "Disconnects {{server}} from your Orca account. Make sure no other computer on your account still uses it. Orca stays in Discord if another Orca account still uses it.",
+        "disconnect": "Disconnect",
+        "dmAndFallback": "Direct messages and fallback",
+        "linkedAs": "Linked as @{{username}}",
+        "globalDefaultLabel": "Your default for direct messages and fallback",
+        "noBotsInServer": "No bots in this server",
+        "yourDefaultHere": "Your default in this server",
+        "serverDefaultLabel": "Your default in {{server}}",
+        "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
+        "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
       }
     }
   },
