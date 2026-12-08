@@ -7,6 +7,7 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import { FileExplorerTreeStatus } from '../tree/FileExplorerTreeStatus'
 import { filterHostEntries } from './file-explorer-host-mode'
+import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import type { FileExplorerHostMode } from './use-file-explorer-host-mode'
 
 const ROW_CLASS =
@@ -54,6 +55,22 @@ export function FileExplorerHostList({
       isLoading={browser.showLoading && !browser.listing}
       error={browser.error}
       isEmpty={browser.listing !== null && entries.length === 0}
+      emptyMessage={
+        listingEntries?.length && deferredQuery.trim()
+          ? isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
+            ? t(
+                'auto.components.sidebar.RemoteFileBrowser.largeInputNoMatches',
+                'No matches for this long input'
+              )
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.00c4235c10',
+                "No matches for '{{value0}}'",
+                {
+                  value0: deferredQuery
+                }
+              )
+          : undefined
+      }
       scopedToFolder
     />
   )

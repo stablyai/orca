@@ -79,6 +79,15 @@ export function useFileExplorerHostMode({
     worktreeId: activeWorktreeId,
     worktreePath
   })
+  // Why: a filter belongs to the folder it was typed in; refreshing the same folder keeps it.
+  const listedPath = browser.listing?.resolvedPath ?? null
+  const [filteredPath, setFilteredPath] = useState(listedPath)
+  if (filteredPath !== listedPath) {
+    setFilteredPath(listedPath)
+    if (filteredPath !== null) {
+      setFilterQuery('')
+    }
+  }
 
   const enter = useCallback(() => {
     if (hostKey && activeWorktreeId) {
