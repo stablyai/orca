@@ -181,17 +181,18 @@ async function readMonolithicTranscript(
     if (!info.isFile() || formatAntigravityFileStamp(info) !== input.source.stamp) {
       return { ok: false, reason: 'file-changed' }
     }
-    if (
-      restorable &&
-      !(await turnCheckpoint.isCheckpointCurrentOnHandle(
-        guard,
-        info,
-        restorable,
-        input.source.stamp
-      ))
-    ) {
+    const current = restorable
+      ? await turnCheckpoint.isCheckpointCurrentOnHandle(
+          guard,
+          info,
+          restorable,
+          input.source.stamp
+        )
+      : false
+    if (!current) {
       restorable = undefined
     }
+    const validated = restorable
     let checkpoint = restorable
     checkAbort()
     while (true) {
@@ -216,6 +217,8 @@ async function readMonolithicTranscript(
       }
       if (!streamed.ok) {
         if (!checkpoint) {
+          // Keep the validated newline-aligned checkpoint if the byte-0 retry also failed on a partial tail.
+          restorable = validated
           return streamed.failure
         }
         // Misplaced resume offset or unexpected failure: discard checkpoint and retry from byte 0.
@@ -234,12 +237,7 @@ async function readMonolithicTranscript(
           : null
       const [afterStamp, afterInfo] = await Promise.all([
         revalidateAntigravitySourceStamp(input.source, input.signal),
-        guard.stat().catch((err) => {
-          if (input.signal.aborted) {
-            throw err
-          }
-          return null
-        })
+        guard.stat().catch((err) => (input.signal.aborted ? Promise.reject(err) : null))
       ])
       if (
         afterStamp !== input.source.stamp ||

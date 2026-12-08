@@ -164,8 +164,11 @@ it('preserves the newline checkpoint across unterminated trailing lines and reco
   const partial = user(402, 'split write')
   await appendFile(filePath, partial.slice(0, 20))
   expect(await read(filePath)).toEqual({ ok: false, reason: 'malformed' })
+  vi.mocked(parseJsonObject).mockClear()
   await appendFile(filePath, partial.slice(20))
-  expect(await read(filePath)).toEqual(await coldRead(filePath))
+  const recovered = await read(filePath)
+  expect(parseJsonObject).toHaveBeenCalledTimes(1)
+  expect(recovered).toEqual(await coldRead(filePath))
 })
 
 it('validates Windows-style ino=0n files by birthtimeNs, byte anchors, and equal-size stamp', async () => {
