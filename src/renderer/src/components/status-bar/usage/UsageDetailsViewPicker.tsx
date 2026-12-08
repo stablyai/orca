@@ -266,18 +266,16 @@ export function UsageDetailsWindowCell({
         className="flex h-[120px] w-full items-center justify-center"
       >
         {view === 'ring' ? (
-          ringTooltipNode === null ? (
-            ringSvg
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div className="cursor-default">{ringSvg}</div>
-              </TooltipTrigger>
+          <Tooltip open={ringTooltipNode === null ? false : undefined}>
+            <TooltipTrigger asChild>
+              <div className="cursor-default">{ringSvg}</div>
+            </TooltipTrigger>
+            {ringTooltipNode !== null ? (
               <TooltipContent side="right" sideOffset={8}>
                 {ringTooltipNode}
               </TooltipContent>
-            </Tooltip>
-          )
+            ) : null}
+          </Tooltip>
         ) : view === 'trend' ? (
           <UsageTrendChart
             trend={trend}

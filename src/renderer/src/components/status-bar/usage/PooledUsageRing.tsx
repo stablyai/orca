@@ -172,12 +172,31 @@ export function PooledUsageRing({
                 : highlightedAccountId === segment.id
                   ? baseOpacity
                   : 0.25
+            const handleSegmentKeyDown = (event: React.KeyboardEvent<SVGElement>): void => {
+              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+                return
+              }
+              const svg = event.currentTarget.ownerSVGElement
+              if (!svg) {
+                return
+              }
+              const nodes = [...svg.querySelectorAll<SVGElement>('[data-pool-segment][tabindex]')]
+              if (nodes.length <= 1) {
+                return
+              }
+              event.preventDefault()
+              event.stopPropagation()
+              const pos = nodes.indexOf(event.currentTarget)
+              const delta = event.key === 'ArrowRight' ? 1 : -1
+              nodes[(pos + delta + nodes.length) % nodes.length]?.focus()
+            }
             const interactiveProps = onHoverAccount
               ? {
                   tabIndex: 0,
                   'aria-label': accountLabelsById?.get(segment.id) ?? segment.id,
                   onFocus: () => onHoverAccount(segment.id),
-                  onBlur: () => onHoverAccount(null)
+                  onBlur: () => onHoverAccount(null),
+                  onKeyDown: handleSegmentKeyDown
                 }
               : {}
             return segment.endDeg - segment.startDeg >= 359.9 ? (

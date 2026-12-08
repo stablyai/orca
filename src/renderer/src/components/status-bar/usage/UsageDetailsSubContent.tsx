@@ -151,7 +151,14 @@ export function UsageDetailsSubContentView({
   const [suppressedResetKey, setSuppressedResetKey] = useState<string | null>(null)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col text-[13px] text-foreground">
+    <div
+      className="flex min-h-0 flex-1 flex-col text-[13px] text-foreground"
+      onKeyDown={(event) => {
+        if (event.key === 'Tab') {
+          event.stopPropagation()
+        }
+      }}
+    >
       <div className="flex shrink-0 items-center gap-2 px-3.5 pb-1 pt-3">
         <h3 className="text-[13px] font-semibold text-foreground">
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
@@ -249,13 +256,13 @@ export function UsageDetailsSubContentView({
                     {multi ? (
                       <div
                         data-usage-account-table={section.provider}
-                        className="mx-auto mt-1 w-full overflow-hidden rounded-lg border border-border/80 bg-background/25"
+                        className="mx-auto mt-1 w-full overflow-x-auto rounded-lg border border-border/80 bg-background/25"
                       >
                         {section.pools.length > 1 ? (
                           <div
                             className="grid items-center gap-x-2 border-b border-border/70 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
                             style={{
-                              gridTemplateColumns: `minmax(0, 1fr) repeat(${section.pools.length}, ${section.pools.length >= 3 ? '86px' : '98px'})`
+                              gridTemplateColumns: `minmax(110px, 1fr) repeat(${section.pools.length}, ${section.pools.length >= 3 ? '86px' : '98px'})`
                             }}
                           >
                             <span />
@@ -292,7 +299,7 @@ export function UsageDetailsSubContentView({
                                     highlightedId === account.id && 'bg-accent/60'
                                   )}
                                   style={{
-                                    gridTemplateColumns: `minmax(0, 1fr) repeat(${colCount}, ${colW})`
+                                    gridTemplateColumns: `minmax(110px, 1fr) repeat(${colCount}, ${colW})`
                                   }}
                                   onMouseEnter={() =>
                                     setHovered({
