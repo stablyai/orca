@@ -222,6 +222,22 @@ describe('LarkRouter', () => {
       mentions: []
     })
     expect(valid.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_ada' }])
+
+    // 5) Bare 6-digit code also pairs the owner.
+    const bare = setup([makeApp({ appId: APP_A, ownerOpenId: undefined })])
+    bare.router.setPairingCode(APP_A, '778899')
+    await bare.router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_ok_bare',
+      chatId: 'oc_dm',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: '778899' }),
+      senderOpenId: 'ou_owner_maya',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(bare.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_maya' }])
   })
 
   it('rejects Stop card clicks whose externalId belongs to a different app', async () => {

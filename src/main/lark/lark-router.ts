@@ -286,7 +286,7 @@ export class LarkRouter {
     if (senderTries >= MAX_PAIRING_ATTEMPTS_PER_SENDER) {
       return false
     }
-    const match = /^pair\s+(\d{6})$/i.exec(text.trim())
+    const match = /^(?:pair\s+)?(\d{6})$/i.exec(text.trim())
     if (match && match[1] === pending.code) {
       this.pairingCodes.delete(app.appId)
       await this.deps.onOwnerPaired?.(app, event.senderOpenId, event.chatId)
