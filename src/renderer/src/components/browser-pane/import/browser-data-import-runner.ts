@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { useAppStore } from '@/store/index'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
@@ -18,14 +19,30 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
   const parts: string[] = []
   if (summary.warning?.code === 'cookies-undecryptable') {
     parts.push(
-      `${summary.warning.failedCookies} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.`
+      translate(
+        'browser.import.cookieWarning.undecryptable',
+        "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        { count: summary.warning.failedCookies }
+      )
     )
   }
   if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
-    parts.push(`${summary.partitionSkippedCookies} cookies had unreadable site partitions.`)
+    parts.push(
+      translate(
+        'browser.import.cookieWarning.partitionSkipped',
+        '{{count}} cookies had unreadable site partitions.',
+        { count: summary.partitionSkippedCookies }
+      )
+    )
   }
   if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
-    parts.push(`${summary.writeRejectedCookies} cookies couldn't be written to the session.`)
+    parts.push(
+      translate(
+        'browser.import.cookieWarning.writeRejected',
+        "{{count}} cookies couldn't be written to the session.",
+        { count: summary.writeRejectedCookies }
+      )
+    )
   }
   return parts.length > 0 ? parts.join(' ') : undefined
 }
@@ -101,7 +118,9 @@ export async function runBrowserDataImport(args: {
             ...cookies,
             error: browserCookieImportFailureText({
               reason: cookies.error ?? '',
-              reasonCode: cookies.reasonCode
+              reasonCode: cookies.reasonCode,
+              reasonParams: cookies.reasonParams,
+              reasonDetail: cookies.reasonDetail
             })
           }
         : cookies

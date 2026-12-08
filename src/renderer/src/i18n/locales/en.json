@@ -839,6 +839,11 @@
         "historyCount": "{{count}} pages imported",
         "extensionsCount": "{{count}} installed",
         "extensionsAlready": "{{count}} already installed"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session."
       }
     }
   },
