@@ -25,6 +25,23 @@ describe('resolveWindowsShellLaunchArgs', () => {
     }
   )
 
+  // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
+  function startPaneIn(dir: string, wslpathScript: string): string {
+    mkdirSync(join(dir, 'bin'))
+    writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
+    chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
+    const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
+      distro: 'Ubuntu'
+    })
+    const setup = shellArgs.at(-1)!
+    const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
+    return execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
+      env: { PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: join(dir, 'home') },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+  }
+
   it.skipIf(process.platform === 'win32')(
     'starts a WSL pane in the drive mount the distro reports, not a fixed /mnt/',
     () => {
@@ -32,20 +49,21 @@ describe('resolveWindowsShellLaunchArgs', () => {
       try {
         // A distro with `[automount] root = /` mounts C: at /c, which this folder stands in for.
         mkdirSync(join(dir, 'c', 'src', 'app'), { recursive: true })
-        mkdirSync(join(dir, 'bin'))
-        writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\necho '${dir}/c/'\n`)
-        chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
+        expect(startPaneIn(dir, `echo '${dir}/c/'`)).toBe(`${dir}/c/src/app`)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
 
-        const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
-          distro: 'Ubuntu'
-        })
-        const setup = shellArgs.at(-1)!
-        const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
-        const pwd = execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
-          env: { PATH: `${join(dir, 'bin')}:/usr/bin:/bin` },
-          encoding: 'utf8'
-        })
-        expect(pwd.trim()).toBe(`${dir}/c/src/app`)
+  it.skipIf(process.platform === 'win32')(
+    'still starts a WSL pane, in $HOME, when the distro cannot resolve the drive',
+    () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
+      try {
+        // `[automount] enabled = false` or an old WSL: wslpath fails and /mnt/c is absent.
+        mkdirSync(join(dir, 'home'))
+        expect(startPaneIn(dir, 'exit 1')).toBe(join(dir, 'home'))
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
