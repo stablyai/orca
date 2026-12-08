@@ -294,3 +294,11 @@ export function finalizeWorkingSession(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: working starts as `{ ...session }` and only receives WorkspaceSessionState field deltas.
   return working as unknown as WorkspaceSessionState
 }
+
+/** Freeze a detached snapshot of `fast.working` before passing it outside the batch (e.g. global refs cache). */
+export function snapshotWorkingSession(fast: FastBatchState): WorkspaceSessionState {
+  const snapshot = finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+  fast.working = { ...snapshot }
+  fast.clonedMaps.clear()
+  return snapshot
+}

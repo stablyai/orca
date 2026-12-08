@@ -9,6 +9,10 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type * as RecordPatch from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type * as WorkspaceLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
+import {
+  buildFreshSessionRefsForSession,
+  cachedSessionRefsForSession
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { applyChatTabBatchToSession, type BatchedChatTabStep } from './chat-tab-batch-admission'
@@ -284,5 +288,167 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
     expect(JSON.stringify(batched.views)).toBe(JSON.stringify(seqViews))
     // Only the 1 lone-chooser step falls back to full-map patching (~200 entries); the other 39 stay sliced.
     expect(batchedEntries).toBeLessThanOrEqual(400)
+  })
+
+  it('keeps the global refs cache exact when a no-op or refused fallback step precedes later sliced opens', () => {
+    const initial = fleet(200)
+    const views: PartitionHeldLayout = {
+      [key(150)]: { emptyGroups: [{ groupId: 'empty-lone-150' }] },
+      [key(151)]: { emptyGroups: [{ groupId: 'empty-lone-151' }] }
+    }
+    const steps: BatchedChatTabStep[] = [
+      // Fallback read followed by a no-op (nextCommand returns null).
+      {
+        worktreeId: key(150),
+        initialIds: { workspace: key(150), tabIds: ['noop-150'], leafIds: [] },
+        nextCommand: () => null
+      },
+      // Fallback read + fallback apply followed by a refusal (non-existent close target).
+      {
+        worktreeId: key(151),
+        initialIds: { workspace: key(151), tabIds: ['missing-151'], leafIds: [] },
+        nextCommand: () => ({ type: 'closeTabs', workspace: key(151), tabIds: ['missing-151'] })
+      },
+      // Subsequent sliced opens must NOT mutate the snapshot previously handed to cachedSessionRefs.
+      ...makeSteps(3, 200)
+    ]
+
+    const batched = applyChatTabBatchToSession(LOCAL_EXECUTION_HOST_ID, initial, steps, views)
+    expect(batched.session).not.toBeNull()
+
+    const cached = cachedSessionRefsForSession(batched.session!)
+    const fresh = buildFreshSessionRefsForSession(batched.session!)
+    expect(cached).not.toBeNull()
+    expect(fresh).not.toBeNull()
+    expect([...(cached!.refs.get(key(0)) ?? [])].sort()).toEqual(
+      [...(fresh!.get(key(0)) ?? [])].sort()
+    )
+    expect(cached!.refs.keysFor('tab:chat-0')).toEqual(new Set([key(0)]))
+
+    // Opening chat-0 again in another workspace must be refused with tab_exists.
+    const dup = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, batched.session!, {
+      type: 'openAgentSessionTab',
+      workspace: key(5),
+      sessionId: 'sess-dup-after-fallback',
+      agent: 'claude',
+      tabId: 'chat-0',
+      createdAt: 9999
+    })
+    expect(dup.value.ok).toBe(false)
+    if (!dup.value.ok) {
+      expect(dup.value.code).toBe('tab_exists')
+    }
+  })
+
+  it('matches sequential apply across 15 randomized seeds interleaving lone-chooser fallbacks and sliced ops', () => {
+    const seeded = (seed: number) => {
+      let state = seed >>> 0
+      return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        return state / 0x100000000
+      }
+    }
+    for (let seed = 1; seed <= 15; seed++) {
+      const rand = seeded(seed * 7919)
+      const initial = fleet(12)
+      // Empty workspaces 0..2 so lone-chooser held views force per-step fallback reads/applies.
+      for (let i = 0; i < 3; i++) {
+        const wt = key(i)
+        delete initial.tabsByWorktree[wt]
+        delete initial.terminalLayoutsByTabId[`t${i}`]
+        delete initial.unifiedTabs![wt]
+        delete initial.tabGroups![wt]
+        delete initial.tabGroupLayouts![wt]
+      }
+      const initialViews: PartitionHeldLayout = {
+        [key(0)]: { emptyGroups: [{ groupId: `lone-${seed}-0` }] },
+        [key(1)]: { emptyGroups: [{ groupId: `lone-${seed}-1` }] },
+        [key(2)]: { emptyGroups: [{ groupId: `lone-${seed}-2` }] }
+      }
+      const steps: BatchedChatTabStep[] = []
+      const openedIds: { worktreeId: string; tabId: string }[] = []
+      for (let op = 0; op < 24; op++) {
+        const wt = key(Math.floor(rand() * 12))
+        const roll = rand()
+        if (roll < 0.2) {
+          steps.push({
+            worktreeId: wt,
+            initialIds: { workspace: wt, tabIds: [`noop-${seed}-${op}`], leafIds: [] },
+            nextCommand: () => null
+          })
+        } else if (roll < 0.4 && openedIds.length > 0) {
+          const target = openedIds[Math.floor(rand() * openedIds.length)]!
+          steps.push({
+            worktreeId: target.worktreeId,
+            initialIds: { workspace: target.worktreeId, tabIds: [target.tabId], leafIds: [] },
+            nextCommand: () => ({
+              type: 'closeTabs',
+              workspace: target.worktreeId,
+              tabIds: [target.tabId]
+            })
+          })
+        } else {
+          const dup = roll > 0.85 && openedIds.length > 0 ? openedIds[0]!.tabId : null
+          const tabId = dup ?? `chat-${seed}-${op}`
+          if (!dup) {
+            openedIds.push({ worktreeId: wt, tabId })
+          }
+          steps.push({
+            worktreeId: wt,
+            initialIds: { workspace: wt, tabIds: [tabId], leafIds: [] },
+            nextCommand: () => ({
+              type: 'openAgentSessionTab',
+              workspace: wt,
+              sessionId: `sess-${seed}-${op}`,
+              agent: rand() < 0.5 ? 'codex' : 'claude',
+              tabId,
+              createdAt: 1000 + op
+            })
+          })
+        }
+      }
+
+      const batched = applyChatTabBatchToSession(
+        LOCAL_EXECUTION_HOST_ID,
+        structuredClone(initial),
+        steps,
+        structuredClone(initialViews)
+      )
+      let seqSession = structuredClone(initial)
+      let seqViews: PartitionHeldLayout | undefined = structuredClone(initialViews)
+      const seqRefused: typeof batched.value = []
+      for (const step of steps) {
+        const single = applyChatTabBatchToSession(
+          LOCAL_EXECUTION_HOST_ID,
+          seqSession,
+          [step],
+          seqViews
+        )
+        seqRefused.push(...single.value)
+        if (single.session) {
+          seqSession = single.session
+        }
+        if (single.views !== undefined) {
+          seqViews = single.views
+        }
+      }
+
+      expect(batched.value).toEqual(seqRefused)
+      expect(JSON.stringify(batched.session ?? initial)).toBe(JSON.stringify(seqSession))
+      expect(JSON.stringify(batched.views ?? initialViews)).toBe(JSON.stringify(seqViews))
+
+      if (batched.session) {
+        const cached = cachedSessionRefsForSession(batched.session)
+        const fresh = buildFreshSessionRefsForSession(batched.session)
+        expect(cached).not.toBeNull()
+        expect(fresh).not.toBeNull()
+        for (let i = 0; i < 12; i++) {
+          const wt = key(i)
+          expect([...(cached!.refs.get(wt) ?? [])].sort()).toEqual(
+            [...(fresh!.get(wt) ?? [])].sort()
+          )
+        }
+      }
+    }
   })
 })

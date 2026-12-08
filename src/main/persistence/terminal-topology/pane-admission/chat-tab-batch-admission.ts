@@ -29,6 +29,7 @@ import {
   pickViewsForKeys,
   resolveCommandSlice,
   resolveFastBatchKeys,
+  snapshotWorkingSession,
   type FastBatchState
 } from './chat-tab-batch-working-slice'
 import {
@@ -120,7 +121,7 @@ export function applyChatTabBatchToSession(
       const liveSession = fast
         ? initialSlice
           ? asWorkingSession(fast)
-          : finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+          : snapshotWorkingSession(fast)
         : currentSession
 
       const loaded = initialSlice
@@ -203,8 +204,8 @@ export function applyChatTabBatchToSession(
           dropFastMode(materialized, fast.viewsChanged ? fast.workingViews : views)
         }
       } else if (fast) {
-        // Per-step fallback: apply only this step on the materialized working session without discarding prior work.
-        const fullBefore = finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+        // Per-step fallback: apply only this step on a detached snapshot without discarding prior work.
+        const fullBefore = initialSlice ? snapshotWorkingSession(fast) : liveSession
         const applied = applyCommandToSession(
           hostId,
           fullBefore,
