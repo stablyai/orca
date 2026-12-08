@@ -189,10 +189,10 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
         ) ?? null
       break
     case 'close':
-      if (request.refreshLegacyDocuments) {
+      if (request.compactOnClose) {
         compactLegacyProfileStateOnClose(authority.openDatabase)
       }
-      authority.close({ refreshLegacyDocuments: request.refreshLegacyDocuments })
+      authority.close()
       stopping = true
       break
   }
@@ -256,7 +256,7 @@ try {
     )
   }
   authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
-  authority.initializeFromRevision(initialization.revision, initialization.skipLegacyCatchUp)
+  authority.initializeFromRevision(initialization.revision)
   reply({ id: 0, ok: true, revision: authority.revision })
   scheduleIdleTrim()
   port.on('message', (value: unknown) => {
