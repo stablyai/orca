@@ -38,12 +38,16 @@ export function cloneWorkspaceSessionState(session: WorkspaceSessionState): Work
   return structuredClone(session)
 }
 
+export type WorkspaceSessionOwnerRemovalOptions = {
+  advanceTerminalTopologyRevision?: boolean | ((ownerKey: string) => boolean)
+}
+
 // Keep owner-indexed deletion separate so batch pruning scans pane-keyed collections only once.
 export function deleteOwnerKeyedSessionFields(
   next: WorkspaceSessionState,
   ownerKey: string,
   removedTabIds: Set<string>,
-  options: { advanceTerminalTopologyRevision?: boolean } = {},
+  options: WorkspaceSessionOwnerRemovalOptions = {},
   removedFileIds: RemovedOwnerFileIds = new Set()
 ): void {
   // Why both: unified terminal tabs can outlive their legacy row, and their layouts key by entityId.
@@ -74,13 +78,14 @@ export function deleteOwnerKeyedSessionFields(
       removedFileIds.add(id)
     }
   }
-  if (options.advanceTerminalTopologyRevision) {
+  const shouldAdvanceTopologyRevision =
+    typeof options.advanceTerminalTopologyRevision === 'function'
+      ? options.advanceTerminalTopologyRevision(ownerKey)
+      : Boolean(options.advanceTerminalTopologyRevision)
+  if (shouldAdvanceTopologyRevision) {
     const repoId = getRepoIdFromWorktreeId(ownerKey)
-    const previousTopologyRevision = next.terminalTopologyRevisionByRepoId?.[repoId] ?? 0
-    next.terminalTopologyRevisionByRepoId = {
-      ...next.terminalTopologyRevisionByRepoId,
-      [repoId]: previousTopologyRevision + 1
-    }
+    const revisions = (next.terminalTopologyRevisionByRepoId ??= {})
+    revisions[repoId] = (revisions[repoId] ?? 0) + 1
   }
   const browserWorkspaces = next.browserTabsByWorktree?.[ownerKey] ?? []
   if (next.browserTabsByWorktree) {
