@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { ImageUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../shared/bo
 import type { BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { BOT_AVATAR_ACCEPT } from './bot-avatar-intake'
 import { useBotMascotTileLooks, type BotMascotTileLook } from './bot-mascot-look'
-import { BotPictureLook } from './BotPictureLook'
+import { BotOutfitBadge, BotPictureLook } from './BotPictureLook'
 import { BotPictureIntakeLine, LineAction } from './BotPictureIntakeLine'
 import {
   useBotAvatarIntakeHost,
@@ -27,7 +27,7 @@ import {
   type GenerateFaceDraft
 } from './AvatarGenerateFace'
 import { BotPictureRowFold } from './BotPictureRowFold'
-import { readAvatarCapability } from './avatar-generation-capability-store'
+import { readAvatarCapability, refreshAvatarCapability } from './avatar-generation-capability-store'
 import {
   CUSTOM_FACE,
   GENERATE_FACE,
@@ -98,7 +98,8 @@ export function BotPicturePicker({
   intake: sharedIntake,
   footer,
   generate: sharedFace,
-  onIntakeStart
+  onIntakeStart,
+  onOpenSignIn
 }: {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -127,6 +128,8 @@ export function BotPicturePicker({
   generate?: GenerateFace
   /** A picture starts being taken in by this picker's own intake; see useBotAvatarIntakeState's onTake. */
   onIntakeStart?: () => () => void
+  /** Closes the host popover or dialog before navigating to Settings › Accounts for sign-in. */
+  onOpenSignIn?: (open: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -160,6 +163,12 @@ export function BotPicturePicker({
   // Read once, at mount: the face list is final from the first paint. A check still unanswered
   // at the very first open (just after launch) means no Generate face for that open only.
   const [withGenerate] = useState(() => (readAvatarCapability()?.length ?? 0) > 0)
+  // Reopening the popover after signing in (or when the shared face stayed mounted) picks up ready agents.
+  useEffect(() => {
+    if (readAvatarCapability()?.some((entry) => entry.status === 'signed-out')) {
+      refreshAvatarCapability()
+    }
+  }, [])
   // With Generate, the user's own picture lives in its slot: one tile, never two. An older
   // picture with no image (an emoji) keeps its own face.
   const customInSlot = withGenerate && Boolean(custom?.src) && !custom?.mascot
@@ -225,6 +234,9 @@ export function BotPicturePicker({
   }
   const { line } = intake
   const dropping = line.kind === 'drop'
+  const outfitsId = useId()
+  const [outfitsOpen, setOutfitsOpen] = useState(false)
+  const dressable = Boolean(onOutfitChange) && !generating && pictureTakesLook(value, custom)
   const select = (key: PictureFaceKey | undefined): void => {
     // Choosing a picture is the newest action, so one still being read is dropped. Browsing onto an
     // empty Generate face chooses nothing, and a picture still being read lands as usual.
@@ -267,10 +279,7 @@ export function BotPicturePicker({
         <span>
           <Trans
             i18n={i18n}
-            defaults={t(
-              'bots.new.uploadDropOrPaste',
-              '<upload>Upload</upload>, drop, or paste an image'
-            )}
+            defaults={t('bots.new.uploadOrPaste', '<upload>Upload</upload> or paste')}
             components={{ upload: <LineAction onClick={() => fileRef.current?.click()} /> }}
           />
         </span>
@@ -324,6 +333,15 @@ export function BotPicturePicker({
                     total: PICKABLE_BOT_MASCOT_IDS.length
                   })
           }
+          badge={
+            dressable && !dropping ? (
+              <BotOutfitBadge
+                open={outfitsOpen}
+                controls={outfitsId}
+                onOpenChange={setOutfitsOpen}
+              />
+            ) : null
+          }
           onIndexChange={(index) => select(order[index])}
         />
         {/* On Generate the description field takes the swatches' place; the rows cross-fade. */}
@@ -340,6 +358,8 @@ export function BotPicturePicker({
                 onColorChange={onColorChange}
                 outfit={outfit}
                 onOutfitChange={onOutfitChange}
+                outfitsOpen={outfitsOpen}
+                outfitsId={outfitsId}
               />
             </BotPictureRowFold>
           ) : null}
@@ -349,7 +369,7 @@ export function BotPicturePicker({
           <BotPictureRowFold open={generating}>
             {seenGenerate ? (
               <>
-                <GenerateField face={face} />
+                <GenerateField face={face} onOpenSignIn={onOpenSignIn} />
                 {/* While the slot holds a picture, Upload stays in reach under its description, as
                     do a new picture's Undo and errors. */}
                 <BotPictureRowFold open={face.folded || line.kind !== 'hint'}>

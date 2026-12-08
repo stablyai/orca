@@ -4,7 +4,7 @@ import type { TerminalWaiter } from './terminal-waiter'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
-  detectTerminalWaitBlockedReason,
+  detectTuiIdleBlockedReason,
   isKnownReadyPromptBody,
   isKnownReadyPromptSettled
 } from './terminal-wait-detection'
@@ -69,7 +69,7 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
           return
         }
         const snapshotText = projection.tail.join('\n')
-        const blockedReason = detectTerminalWaitBlockedReason(snapshotText)
+        const blockedReason = detectTuiIdleBlockedReason(snapshotText, agent, projection.tail)
         // Why the shared tier-1 rule: a probe must not settle what the live screen would refuse,
         // nor on a frame no current program painted (a reattach awaiting paint, or the shell back in front).
         const ready =
@@ -106,6 +106,21 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
     return blockedReason
       ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, blockedReason)
       : buildPtyTerminalWaitResult(handle, 'tui-idle', pty)
+  }
+
+  /** Whether the setup Orca typed into this terminal is still running: its completion token is known
+   *  (none after a restart) and has not printed. Read-only, so a later completion wait still sees it. */
+  isSetupTerminalRunning(handle: string): boolean {
+    const ptyId = this.getTerminalPtyIdForHandle(handle)
+    const completionToken = ptyId ? this.setupCompletionTokenByPtyId.get(ptyId) : undefined
+    if (!ptyId || !completionToken) {
+      return false
+    }
+    let completed = false
+    createSetupCompletionScanner(completionToken, () => {
+      completed = true
+    }).scan(this.recentPtyOutputById.get(ptyId)?.read() ?? '')
+    return !completed
   }
 
   async waitForSetupTerminalCompletion(

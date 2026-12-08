@@ -1,26 +1,113 @@
-import { fileIdentity } from './session-search-file-cursor'
+import {
+  fileIdentity,
+  PARTIAL_FILE_CURSOR,
+  type SessionSearchFileIdentity,
+  type SessionSearchIndexedFile
+} from './session-search-file-cursor'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { bumpIndexGeneration } from './session-search-index-generation'
+import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
   return cwd ? normalizeRuntimePathForComparison(cwd) : null
 }
 
+export type SessionSearchFileCursor = {
+  session_row_id: number | null
+  byte_offset: number
+}
+
+type FileRow = SessionSearchFileCursor & {
+  dev: number | null
+  ino: number | null
+  mtime_ms: number
+  size_bytes: number | null
+}
+
 export class SessionSearchFileRecords {
+  private createSessionRowStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateProvisionalStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private contentHashStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateSessionStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private upsertFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private indexedFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private cursorStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private deleteFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private deleteSessionStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private sessionWorkspaceStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateCwdStmt: ReturnType<SyncDatabase['prepare']> | null = null
+
   constructor(private readonly db: SyncDatabase) {}
+
+  close(): void {
+    this.createSessionRowStmt = null
+    this.updateProvisionalStmt = null
+    this.contentHashStmt = null
+    this.updateSessionStmt = null
+    this.upsertFileStmt = null
+    this.indexedFileStmt = null
+    this.cursorStmt = null
+    this.deleteFileStmt = null
+    this.deleteSessionStmt = null
+    this.sessionWorkspaceStmt = null
+    this.updateCwdStmt = null
+  }
+
+  indexedFile(path: string, identity: SessionSearchFileIdentity): SessionSearchIndexedFile | null {
+    this.indexedFileStmt ??= this.db.prepare(
+      // REAL recovers the original numeric stat IDs, including existing oversized INTEGER rows.
+      `SELECT CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
+              byte_offset, mtime_ms, size_bytes, session_row_id FROM files WHERE path = ?`
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The files schema defines FileRow; REAL casts return numeric IDs or null.
+    const row = this.indexedFileStmt.get(path) as FileRow | undefined
+    if (!row) {
+      return null
+    }
+    // Older indexes can carry half-pairs; only a complete identity can prove replacement.
+    if (identity && row.dev !== null && row.ino !== null) {
+      if (row.dev !== identity.dev || row.ino !== identity.ino) {
+        return null
+      }
+    }
+    return {
+      byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
+      mtimeMs: row.mtime_ms,
+      sizeBytes: row.size_bytes
+    }
+  }
+
+  cursor(path: string): SessionSearchFileCursor | undefined {
+    this.cursorStmt ??= this.db.prepare(
+      'SELECT session_row_id,byte_offset FROM files WHERE path = ?'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files schema defines session_row_id and byte_offset matching SessionSearchFileCursor.
+    return this.cursorStmt.get(path) as SessionSearchFileCursor | undefined
+  }
+
+  deleteFile(path: string): void {
+    this.deleteFileStmt ??= this.db.prepare('DELETE FROM files WHERE path = ?')
+    this.deleteFileStmt.run(path)
+  }
+
+  deleteSession(sessionRowId: number): void {
+    this.deleteSessionStmt ??= this.db.prepare('DELETE FROM sessions WHERE id = ?')
+    this.deleteSessionStmt.run(sessionRowId)
+  }
+
   createSessionRow(candidate: SessionFileCandidate): number {
-    return Number(
-      this.db
-        .prepare(
-          `INSERT INTO sessions(agent,session_id,file_path,title,resume_command)
+    this.createSessionRowStmt ??= this.db.prepare(
+      `INSERT INTO sessions(agent,session_id,file_path,title,resume_command)
       VALUES (?,'',?,'','')`
-        )
-        .run(candidate.agent, candidate.file.path).lastInsertRowid
+    )
+    return Number(
+      this.createSessionRowStmt.run(candidate.agent, candidate.file.path).lastInsertRowid
     )
   }
 
@@ -30,31 +117,50 @@ export class SessionSearchFileRecords {
     identity: TranscriptSessionIdentity,
     candidate: SessionFileCandidate
   ): void {
-    this.db
-      .prepare(
-        `UPDATE sessions SET session_id = ?, title = ?, cwd = ?, cwd_key = ?,
+    this.updateProvisionalStmt ??= this.db.prepare(
+      `UPDATE sessions SET session_id = ?, title = ?, cwd = ?, cwd_key = ?,
          created_at = ?, updated_at = ? WHERE id = ?`
-      )
-      .run(
-        identity.sessionId,
-        identity.title ?? '',
-        identity.cwd,
-        cwdKey(identity.cwd),
-        identity.createdAt,
-        identity.updatedAt ?? (candidate.agent === 'cursor' ? candidate.file.modifiedAt : null),
-        rowId
-      )
+    )
+    this.updateProvisionalStmt.run(
+      identity.sessionId,
+      identity.title ?? '',
+      identity.cwd,
+      cwdKey(identity.cwd),
+      identity.createdAt,
+      identity.updatedAt ?? (candidate.agent === 'cursor' ? candidate.file.modifiedAt : null),
+      rowId
+    )
+  }
+
+  sessionWorkspace(rowId: number): { sessionId: string; cwd: string | null } | null {
+    this.sessionWorkspaceStmt ??= this.db.prepare(
+      'SELECT session_id, cwd FROM sessions WHERE id = ?'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sessions schema defines session_id and cwd.
+    const row = this.sessionWorkspaceStmt.get(rowId) as
+      | { session_id: string; cwd: string | null }
+      | undefined
+    return row ? { sessionId: row.session_id, cwd: row.cwd } : null
   }
 
   contentHash(rowId: number): SessionContentHash {
-    const row = this.db
-      .prepare('SELECT content_hash, content_hash_count FROM sessions WHERE id = ?')
-      .get(rowId) as { content_hash: string | null; content_hash_count: number } | undefined
+    this.contentHashStmt ??= this.db.prepare(
+      'SELECT content_hash, content_hash_count FROM sessions WHERE id = ?'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sessions schema defines content_hash and content_hash_count.
+    const row = this.contentHashStmt.get(rowId) as
+      | { content_hash: string | null; content_hash_count: number }
+      | undefined
     return row ? { hash: row.content_hash, count: row.content_hash_count } : EMPTY_CONTENT_HASH
   }
 
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
-    const values = [
+    this.updateSessionStmt ??= this.db.prepare(
+      `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
+        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
+        content_hash = ?, content_hash_count = ? WHERE id = ?`
+    )
+    this.updateSessionStmt.run(
       session.agent,
       session.sessionId,
       session.filePath,
@@ -68,15 +174,9 @@ export class SessionSearchFileRecords {
       session.messageCount,
       session.resumeCommand,
       contentHash.hash,
-      contentHash.count
-    ]
-    this.db
-      .prepare(
-        `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
-        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
-        content_hash = ?, content_hash_count = ? WHERE id = ?`
-      )
-      .run(...values, rowId)
+      contentHash.count,
+      rowId
+    )
   }
 
   upsertFile(
@@ -88,9 +188,8 @@ export class SessionSearchFileRecords {
   ): void {
     const { file } = candidate
     const identity = fileIdentity(file)
-    this.db
-      .prepare(
-        `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id,
+    this.upsertFileStmt ??= this.db.prepare(
+      `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id,
                            prefix_hash)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(path) DO UPDATE SET
@@ -102,16 +201,110 @@ export class SessionSearchFileRecords {
            byte_offset = excluded.byte_offset, mtime_ms = excluded.mtime_ms,
            size_bytes = excluded.size_bytes, session_row_id = excluded.session_row_id,
            prefix_hash = excluded.prefix_hash`
+    )
+    this.upsertFileStmt.run(
+      file.path,
+      identity?.dev ?? null,
+      identity?.ino ?? null,
+      byteOffset,
+      file.mtimeMs,
+      fileVersionStamp(file) ?? null,
+      sessionRowId,
+      prefixHash ?? null
+    )
+  }
+
+  /** List indexed file metadata rows with cwd presence for backfill detection. */
+  files(): SessionSearchFileRow[] {
+    return this.db
+      .prepare(
+        // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
+        `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
+                f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes,
+                f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
+                f.session_row_id AS sessionRowId,
+                (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing
+         FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
       )
-      .run(
-        file.path,
-        identity?.dev ?? null,
-        identity?.ino ?? null,
-        byteOffset,
-        file.mtimeMs,
-        file.sizeBytes ?? null,
-        sessionRowId,
-        prefixHash ?? null
-      )
+      .all()
+      .map((row) => ({
+        path: String(row.path),
+        identity:
+          typeof row.dev === 'number' && typeof row.ino === 'number'
+            ? { dev: row.dev, ino: row.ino }
+            : null,
+        mtimeMs: Number(row.mtimeMs),
+        sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
+        state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
+        failCount: Number(row.failCount),
+        failedMtimeMs: row.failedMtimeMs === null ? null : Number(row.failedMtimeMs),
+        sessionRowId: row.sessionRowId === null ? null : Number(row.sessionRowId),
+        cwdMissing: Number(row.cwdMissing ?? 0) !== 0
+      }))
+  }
+
+  /** Backfill NULL Antigravity cwds without rewriting messages; bumps generation when rows change. */
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
+    if (updates.length === 0) {
+      return []
+    }
+    this.updateCwdStmt ??= this.db.prepare(
+      `UPDATE sessions
+         SET cwd = ?, cwd_key = ?
+         WHERE id = (SELECT session_row_id FROM files WHERE path = ? AND state = 'current')
+           AND agent = 'antigravity'
+           AND cwd IS NULL`
+    )
+    const updated: string[] = []
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const [path, cwd] of updates) {
+        if (!cwd) {
+          continue
+        }
+        const result = this.updateCwdStmt.run(cwd, cwdKey(cwd), path)
+        if (result.changes > 0) {
+          updated.push(path)
+        }
+      }
+      if (updated.length > 0) {
+        bumpIndexGeneration(this.db)
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    return updated
+  }
+
+  /** Aggregate file state, per-agent session, and message counts for status polls. */
+  stateCounts(cachedMessages?: number): SessionSearchStateCounts {
+    const sessionsByAgent: Record<string, number> = {}
+    for (const row of this.db
+      .prepare('SELECT agent, count(*) AS n FROM sessions GROUP BY agent')
+      .all()) {
+      if (typeof row.agent === 'string' && typeof row.n === 'number') {
+        sessionsByAgent[row.agent] = row.n
+      }
+    }
+    const counts: SessionSearchStateCounts = {
+      current: 0,
+      due: 0,
+      failed: 0,
+      sessionsByAgent,
+      messages:
+        cachedMessages !== undefined
+          ? Math.max(0, cachedMessages)
+          : Number(this.db.prepare('SELECT count(*) AS n FROM messages').get()?.n ?? 0)
+    }
+    for (const row of this.db
+      .prepare('SELECT state, count(*) AS n FROM files GROUP BY state')
+      .all()) {
+      if (row.state === 'current' || row.state === 'due' || row.state === 'failed') {
+        counts[row.state] = Number(row.n)
+      }
+    }
+    return counts
   }
 }

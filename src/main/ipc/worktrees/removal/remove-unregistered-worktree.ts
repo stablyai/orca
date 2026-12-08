@@ -1,4 +1,7 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
+import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -20,8 +23,11 @@ import { provesLocalOrphanedWorktree } from '../../../workspaces/removal/local-o
 import {
   captureAcceptedCheckoutGuard,
   proveOrphanedCheckoutGuard,
+  readCheckoutMarkerState,
+  readCheckoutRootState,
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
@@ -32,6 +38,7 @@ import {
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 export async function removeUnregisteredWorktree(
   context: WorktreeIpcContext,
@@ -49,6 +56,7 @@ export async function removeUnregisteredWorktree(
   const removalHome = resolveWorktreeRemovalHomeForHost(removalHostId)
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (
+    !args.requireMissingCheckout &&
     canCleanupUnregisteredOrcaWorktreeDirectory({
       meta: removedMeta
     })
@@ -61,7 +69,14 @@ export async function removeUnregisteredWorktree(
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
-  if (canCleanOrphanedDirectory || (native && removedMeta)) {
+  const markerAbsent =
+    !args.requireMissingCheckout &&
+    !canCleanOrphanedDirectory &&
+    (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+  if (
+    !args.requireMissingCheckout &&
+    (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent))
+  ) {
     assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
@@ -89,6 +104,7 @@ export async function removeUnregisteredWorktree(
     } finally {
       await removalGate.finish(removalCompleted)
     }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -98,6 +114,7 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
@@ -111,14 +128,37 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
+      : {}
   }
-  if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {
+  const pathMissing = args.requireMissingCheckout
+    ? (await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+    : await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)
+  if (args.requireMissingCheckout && !pathMissing) {
+    return { replacementCheckoutAtPath: true }
+  }
+  if (pathMissing) {
     if (!args.force && !removedMeta) {
       // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
+    if (args.requireMissingCheckout) {
+      await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+        allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+      if ((await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind !== 'absent') {
+        return { replacementCheckoutAtPath: true }
+      }
+    }
     // Persisted metadata proves an already-missing path was Orca-owned; cleanup needs no force.
+    await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {
+      force: args.force,
+      deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+      hostId: removalHostId,
+      isRetry: true
+    })
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -128,6 +168,7 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
@@ -141,7 +182,59 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
+  }
+  if (
+    removedMeta &&
+    !isDangerousWorktreeRemovalPath(worktreePath, repo.path, removalHome) &&
+    (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+  ) {
+    assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
+    const removalGate = await runtime.acquireFileWatcherRemoval(worktreePath)
+    let removalCompleted = false
+    try {
+      await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+        allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+      await tryRemoveEmptyHostDirectory(worktreePath, localWorktreeGitOptions)
+      if (
+        (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind !== 'absent'
+      ) {
+        throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+      }
+      removalCompleted = true
+    } finally {
+      await removalGate.finish(removalCompleted)
+    }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
+    await cleanupUnusedWorktreePushTargetRemote(
+      repo.path,
+      args.worktreeId,
+      removedPushTarget,
+      store,
+      localWorktreeGitOptions
+    )
+    invalidateAuthorizedRootsCache()
+    runtime.clearOptimisticReconcileToken(args.worktreeId)
+    clearFailedWorktreeRemovalRecord(args.worktreeId)
+    await removeDeletedCheckoutMetadataAndTransientState(
+      { store, runtime },
+      args.worktreeId,
+      removalHostId,
+      args.snapshotPruneBatchId
+    )
+    preservedBranchCleanupByScope.delete(
+      preservedBranchCleanupScopeKey({
+        worktreeId: args.worktreeId,
+        hostId: removalHostId
+      })
+    )
+    notifyWorktreesChanged(mainWindow, repoId)
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
 }

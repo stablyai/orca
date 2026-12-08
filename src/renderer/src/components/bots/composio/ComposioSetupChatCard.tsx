@@ -3,7 +3,7 @@
 import type { Bot } from '../../../../../shared/bot-types'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import React, { useCallback, useEffect, useState } from 'react'
-import { Check, ExternalLink, KeyRound } from 'lucide-react'
+import { Check, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -15,10 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botToolErrorMessage } from '../bot-tools-client'
-import {
-  COMPOSIO_PAGES,
-  type ComposioAppSignIn
-} from '../../../../../shared/composio/composio-apps'
+import type { ComposioAppSignIn } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'
 import { ComposioAppLogo } from './ComposioAppLogo'
@@ -26,14 +23,17 @@ import { ComposioEventsCard } from './ComposioEventsCard'
 import { ComposioAppSetUpSteps } from './ComposioAppSetUpSteps'
 import { ComposioKeyForm } from './ComposioKeyForm'
 import {
-  cancelComposioConnect,
-  connectComposioApp,
+  prepareComposioAppConnect,
   declineComposioKey,
   openBotToolsSettings,
-  openComposioPage,
   readComposioApp,
   useComposioBot
 } from './composio-client'
+import { ComposioConnectCardBody } from './ComposioConnectCardBody'
+import {
+  KEPT_PROMPT_VIEWS,
+  useNativeChatViewGuard
+} from '../../native-chat/pane/ownership/native-chat-view-memory'
 
 const COMPOSIO = (): string => translate('bots.composio.card.heading', 'Composio')
 
@@ -163,8 +163,14 @@ function ConnectCard({
   bot: Bot
 }): React.JSX.Element | null {
   const view = useComposioBot(bot)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Kept with the chat tab: a card released mid-connect returns still connecting, or with why it failed.
+  const keptAs = `${bot.id}:${card.app?.slug ?? ''}`
+  const [busy, setBusy] = useNativeChatViewGuard(`composio-connect:${keptAs}`, false)
+  const [error, setError] = useNativeChatViewGuard<string | null>(
+    `composio-connect-error:${keptAs}`,
+    null,
+    KEPT_PROMPT_VIEWS
+  )
   const app = card.app
   const signIn = useAppSignIn(bot, app?.slug, view.status?.key === 'ok')
   if (!app) {
@@ -175,16 +181,17 @@ function ConnectCard({
   )
   const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   const keyMissing = view.status !== null && view.status.key !== 'ok'
-  const connect = () => {
+  const connect = (): Promise<string | null> => {
     setBusy(true)
     setError(null)
-    void connectComposioApp(bot, app.slug, {
+    return prepareComposioAppConnect(bot, app.slug, {
       name: app.name,
       ...(card.reason ? { reason: card.reason } : {})
     })
       .catch((caught: unknown) => {
         setError(botToolErrorMessage(caught))
         signIn.check(false)
+        return null
       })
       .finally(() => setBusy(false))
   }
@@ -210,7 +217,7 @@ function ConnectCard({
           }}
         />
       ) : (
-        <ConnectBody
+        <ComposioConnectCardBody
           bot={bot}
           app={app}
           connected={connected === true}
@@ -223,91 +230,6 @@ function ConnectCard({
         />
       )}
     </NativeChatCardFrame>
-  )
-}
-
-function ConnectBody({
-  bot,
-  app,
-  connected,
-  pending,
-  keyMissing,
-  busy,
-  error,
-  signIn,
-  onConnect
-}: {
-  bot: BotRef
-  app: { slug: string; name: string }
-  connected: boolean
-  pending: { url: string } | undefined
-  keyMissing: boolean
-  busy: boolean
-  error: string | null
-  signIn: ComposioAppSignIn | null
-  onConnect: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      <div className="mt-0.5 text-sm font-medium text-foreground">
-        {t('bots.composio.card.connectTitle', 'Connect {{app}}', { app: app.name })}
-      </div>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        {pending
-          ? t('bots.composio.connecting', 'Waiting for you to finish signing in, in your browser')
-          : signIn === 'key'
-            ? t(
-                'bots.composio.card.connectKeyNote',
-                'Opens Composio to enter your {{app}} API key. Composio keeps it, not Orca.',
-                { app: app.name }
-              )
-            : t(
-                'bots.composio.card.connectNote',
-                'Opens {{app}}’s sign-in from Composio in your browser. Composio keeps this sign-in, not Orca.',
-                { app: app.name }
-              )}
-      </p>
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {connected ? null : pending ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Button size="xs" variant="outline" onClick={() => openComposioPage(pending.url)}>
-            {t('bots.composio.openAgain', 'Open again')}
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void cancelComposioConnect(bot, app.slug)}
-          >
-            {t('bots.composio.cancel', 'Cancel')}
-          </Button>
-        </div>
-      ) : keyMissing ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t('bots.composio.card.keyFirst', 'Add your Composio key first.')}
-        </p>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Button size="xs" disabled={busy} onClick={onConnect}>
-            {t('bots.composio.card.connect', 'Connect {{app}}', { app: app.name })}
-          </Button>
-          {error ? (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => openComposioPage(COMPOSIO_PAGES.authConfigs)}
-            >
-              {t('bots.composio.setUpSteps.openAuthConfigs', 'Open Auth Configs')}
-              <ExternalLink />
-            </Button>
-          ) : null}
-        </div>
-      )}
-    </>
   )
 }
 

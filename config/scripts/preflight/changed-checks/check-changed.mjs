@@ -1,8 +1,6 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { setMaxListeners } from 'node:events'
-import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -18,6 +16,7 @@ import {
   isUnitTestFile,
   selectImportingTests
 } from './check-changed-direct-tests.mjs'
+import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
@@ -27,6 +26,8 @@ const HEARTBEAT_MS = 60_000
 const DEFAULT_STEP_TIMEOUT_MINUTES = 30
 // Windows caps a command line near 32K characters; past this, lint the whole tree instead.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
+// Leave room under cmd.exe's 8,191-character limit for the executable, flags, and report path.
+const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 // Concurrent agents each run this gate; automatic Vitest sizing per run overloaded shared hosts.
 const DEFAULT_VITEST_MAX_WORKERS = '2'
 const LINTABLE = /\.[cm]?[jt]sx?$/
@@ -115,26 +116,43 @@ function fitsCommandLine(files) {
   return files.reduce((total, file) => total + file.length + 1, 0) <= MAX_PATH_ARGUMENT_CHARS
 }
 
-function chunkForCommandLine(files) {
-  const chunks = [[]]
+function chunkForCommandLine(
+  files,
+  limit = MAX_PATH_ARGUMENT_CHARS,
+  measure = (file) => file.length + 1
+) {
+  /** @type {string[][]} */
+  const chunks = []
   let length = 0
   for (const file of files) {
-    if (length + file.length + 1 > MAX_PATH_ARGUMENT_CHARS && chunks.at(-1).length > 0) {
+    const added = measure(file)
+    if (added > limit) {
+      throw new Error(`Test file path exceeds the command-line budget: ${file}`)
+    }
+    if (chunks.length === 0 || length + added > limit) {
       chunks.push([])
       length = 0
     }
     chunks.at(-1).push(file)
-    length += file.length + 1
+    length += added
   }
   return chunks
 }
 
+export function chunkMobileTestFiles(files, platform = process.platform) {
+  return platform === 'win32'
+    ? chunkForCommandLine(files, MAX_MOBILE_SHELL_PATH_CHARS, (file) =>
+        cmdEscapedLength(`./${file}`)
+      )
+    : chunkForCommandLine(files)
+}
+
 // Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related) {
+function selectDirectTests(root, related, mobileOnly) {
   const direct = new Set(related.filter(isUnitTestFile))
   const sources = related.filter((file) => !isUnitTestFile(file))
   if (sources.length === 0) {
-    return [...direct]
+    return { files: [...direct], error: null }
   }
   const grep = spawnSync(
     'git',
@@ -146,29 +164,36 @@ function selectDirectTests(root, related) {
       '-e',
       importerPattern(sources),
       '--',
-      '*.test.ts',
-      '*.test.tsx',
-      '*.test.mts',
-      '*.test.cts',
-      '*.test.js',
-      '*.test.mjs',
-      '*.test.cjs',
-      '*.test.jsx'
+      ...(mobileOnly
+        ? [':(glob)mobile/**/*.test.*']
+        : [
+            '*.test.ts',
+            '*.test.tsx',
+            '*.test.mts',
+            '*.test.cts',
+            '*.test.js',
+            '*.test.mjs',
+            '*.test.cjs',
+            '*.test.jsx'
+          ])
     ],
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
   // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
   if (grep.status !== 0 && grep.status !== 1) {
-    return null
+    return {
+      files: null,
+      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
+    }
   }
   const candidates = (grep.stdout ?? '')
     .split('\0')
-    .filter(Boolean)
+    .filter((file) => isUnitTestFile(file))
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   for (const file of selectImportingTests(sources, candidates)) {
     direct.add(file)
   }
-  return [...direct]
+  return { files: [...direct], error: null }
 }
 
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
@@ -187,7 +212,7 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
-function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
@@ -210,22 +235,33 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive 
   }
   const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
   const colocated = plan.unitTests.colocated.filter((file) => existsSync(path.join(root, file)))
-  const direct = transitive ? null : selectDirectTests(root, related)
-  const explicit = [...new Set([...(direct ?? []), ...colocated])].sort()
-  const useRelated = direct === null && related.length > 0
-  if (useRelated || explicit.length > 0) {
-    const vitest = (selection) =>
-      step(node, [
+  // The root import graph excludes mobile, so --related still needs mobile's direct importers.
+  const selection = selectDirectTests(root, related, transitive)
+  const isMobile = (file) => file.startsWith('mobile/')
+  const rootRelated = related.filter((file) => !isMobile(file) || !isUnitTestFile(file))
+  const useRelated = (transitive || selection.files === null) && rootRelated.length > 0
+  const explicit = [
+    ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
+  ].sort()
+  const rootFiles = (useRelated ? colocated : explicit).filter((file) => !isMobile(file))
+  const mobileFiles = explicit.filter(isMobile).map((file) => file.slice('mobile/'.length))
+  if (useRelated || rootFiles.length > 0 || mobileFiles.length > 0) {
+    const workers = `--maxWorkers=${maxWorkers ?? DEFAULT_VITEST_MAX_WORKERS}`
+    const vitest = (selection) => ({
+      ...step(node, [
         'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
         ...selection,
         '--config',
         'config/vitest.config.ts',
         '--passWithNoTests',
-        `--maxWorkers=${maxWorkers ?? DEFAULT_VITEST_MAX_WORKERS}`
-      ])
-    tasks.push({
-      name: useRelated ? 'unit tests (related)' : 'unit tests',
-      steps: [
+        workers
+      ]),
+      label: `root Vitest (${selection[0]})`,
+      independent: true
+    })
+    const groups = []
+    if (useRelated || rootFiles.length > 0) {
+      groups.push([
         step(node, [
           'config/scripts/native-build/node-addons/ensure-native-runtime.mjs',
           '--runtime=node'
@@ -233,16 +269,40 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive 
         ...(useRelated
           ? [
               vitest(
-                fitsCommandLine(related)
-                  ? ['related', '--run', ...related]
+                fitsCommandLine(rootRelated)
+                  ? ['related', '--run', ...rootRelated]
                   : ['run', `--changed=${mergeBase}`]
               )
             ]
           : []),
-        ...chunkForCommandLine(explicit)
-          .filter((chunk) => chunk.length > 0)
-          .map((chunk) => vitest(['run', ...chunk]))
-      ]
+        ...chunkForCommandLine(rootFiles).map((chunk) => vitest(['run', ...chunk]))
+      ])
+    }
+    // Keep root and mobile Vitest runs serial so the worker cap applies across both.
+    if (mobileFiles.length > 0) {
+      groups.push(
+        chunkMobileTestFiles(mobileFiles).map((chunk) => ({
+          label: 'mobile Vitest',
+          independent: true,
+          run: (context) => runMobileTests(context, chunk, workers)
+        }))
+      )
+    }
+    if (selection.error) {
+      groups.push([
+        {
+          label: 'mobile test selection',
+          run: () => {
+            throw new Error(
+              `Could not discover mobile tests importing changed files: ${selection.error}`
+            )
+          }
+        }
+      ])
+    }
+    tasks.push({
+      name: useRelated ? 'unit tests (related)' : 'unit tests',
+      groups
     })
   }
   if (plan.staticAnalysis) {
@@ -315,55 +375,48 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive 
   return tasks
 }
 
-function loadAdmittedProcessHost(root, signal) {
-  // The runner also supervises the build of process-host's own dist.
-  const packageRequire = createRequire(path.join(root, 'src/packages/process-host/package.json'))
-  const { require: loadSource } = packageRequire('tsx/cjs/api')
-  const supervisor = loadSource('./src/run-process.ts', packageRequire.resolve('./package.json'))
-  return {
-    runProcessSync: supervisor.runProcessSync,
-    runProcess: (spec, capture) =>
-      supervisor.runProcess(
-        { ...spec, signal, terminationBarrier: 'wait-for-posix-group' },
-        capture
-      )
-  }
-}
-
-async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
+export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
-  let output = ''
-  for (const { program, args } of task.steps) {
-    try {
-      const result = await runProcess(
-        { program, args, cwd: root, env, timeoutMs: stepTimeoutMs || null },
-        'tail'
-      )
-      output += result.stdout + result.stderr
-      if (result.timedOut) {
-        output += `\nTimed out after ${stepTimeoutMs / 60_000} min; pass --timeout=<minutes> to extend.`
+  const failures = []
+  const timeoutMs = stepTimeoutMs || null
+  for (const steps of task.groups ?? [task.steps]) {
+    for (const { program, args, label = args?.[0], independent, run } of steps) {
+      let output
+      try {
+        const result = await (run
+          ? run({ root, env, runProcess, timeoutMs })
+          : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+        if (result.code === 0 && !result.timedOut) {
+          continue
+        }
+        output = result.stdout + result.stderr
+        if (result.timedOut) {
+          output += `\nTimed out after ${stepTimeoutMs / 60_000} min; pass --timeout=<minutes> to extend.`
+        }
+        output ||= `exited with code ${result.code}`
+      } catch (error) {
+        output = error.message ?? String(error)
       }
-      if (result.code !== 0 || result.timedOut) {
-        return { task, ok: false, output, elapsed: seconds(startedAt) }
-      }
-    } catch (error) {
-      return {
-        task,
-        ok: false,
-        output: `${output}${error.message ?? error}`,
-        elapsed: seconds(startedAt)
+      failures.push([label, tail(output)].filter(Boolean).join('\n'))
+      if (!independent) {
+        break
       }
     }
   }
-  return { task, ok: true, output, elapsed: seconds(startedAt) }
+  return {
+    task,
+    ok: failures.length === 0,
+    output: failures.join('\n'),
+    elapsed: seconds(startedAt)
+  }
 }
 
-async function runPool(tasks, concurrency, run, signal) {
+async function runPool(tasks, concurrency, run) {
   const results = []
   let next = 0
   await Promise.all(
     Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
-      while (!signal?.aborted && next < tasks.length) {
+      while (next < tasks.length) {
         results.push(await run(tasks[next++]))
       }
     })
@@ -372,47 +425,8 @@ async function runPool(tasks, concurrency, run, signal) {
 }
 
 export async function main(root, argv) {
-  const options = parseArgs(argv)
-  if (process.platform === 'win32') {
-    return runChangedChecks(root, options)
-  }
-  const setting = spawnSync(
-    'git',
-    ['config', '--local', '--bool', '--get', 'orca.serializeChangedChecks'],
-    {
-      cwd: root,
-      encoding: 'utf8'
-    }
-  )
-  if (setting.status === 1 || setting.stdout?.trim() === 'false') {
-    return runChangedChecks(root, options)
-  }
-  if (setting.status !== 0) {
-    throw new Error(setting.stderr || 'Could not read Orca check settings')
-  }
-  const { acquireChangedCheckSlot } = await import('./check-changed-slot.mjs')
-  const release = await acquireChangedCheckSlot()
-  const controller = new AbortController()
-  setMaxListeners(0, controller.signal)
-  const interrupt = () => controller.abort(130)
-  const terminate = () => controller.abort(143)
-  const hangup = () => controller.abort(129)
-  process.on('SIGINT', interrupt)
-  process.on('SIGTERM', terminate)
-  process.on('SIGHUP', hangup)
-  try {
-    const code = await runChangedChecks(root, options, controller.signal)
-    return controller.signal.aborted ? controller.signal.reason : code
-  } finally {
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', terminate)
-    process.off('SIGHUP', hangup)
-    release()
-  }
-}
-
-async function runChangedChecks(root, options, signal) {
   const startedAt = performance.now()
+  const options = parseArgs(argv)
   const { ref, mergeBase } = resolveMergeBase(root, options.base)
   const files = collectChangedFiles(root, mergeBase)
   if (files.length === 0) {
@@ -452,33 +466,13 @@ async function runChangedChecks(root, options, signal) {
   if (process.stdout.isTTY) {
     delete env.NO_COLOR
   }
-  const admittedHost = signal ? loadAdmittedProcessHost(root, signal) : null
   if (
     plan.typecheckProjects.length > 0 ||
     plan.unitTests.related.length + plan.unitTests.colocated.length > 0
   ) {
-    if (admittedHost) {
-      const result = await admittedHost.runProcess(
-        {
-          program: process.execPath,
-          args: ['config/scripts/workspace-package-build/build-workspace-packages.mjs'],
-          cwd: root,
-          env,
-          timeoutMs: null
-        },
-        'tail'
-      )
-      if (signal.aborted) {
-        return signal.reason
-      }
-      if (result.code !== 0) {
-        throw new Error(tail(result.stdout + result.stderr) || 'Workspace package build failed.')
-      }
-    } else {
-      buildWorkspacePackages(root, env)
-    }
+    buildWorkspacePackages(root, env)
   }
-  const { runProcess, runProcessSync } = admittedHost ?? (await import('@orca/process-host'))
+  const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'
@@ -502,30 +496,22 @@ async function runChangedChecks(root, options, signal) {
     console.log(`… ${seconds(startedAt)} elapsed; running: ${active.join(', ')}`)
   }, HEARTBEAT_MS)
   heartbeat.unref()
-  const results = await runPool(
-    tasks,
-    concurrency,
-    async (task) => {
-      running.set(task.name, performance.now())
-      const result = await runTask(task, {
-        root,
-        env,
-        runProcess,
-        stepTimeoutMs: options.stepTimeoutMs
-      })
-      running.delete(task.name)
-      if (result.ok) {
-        console.log(`✓ ${task.name} (${result.elapsed})`)
-      } else {
-        console.error(`\n✗ ${task.name} (${result.elapsed})\n${tail(result.output)}`)
-      }
-      return result
-    },
-    signal
-  ).finally(() => clearInterval(heartbeat))
-  if (signal?.aborted) {
-    return signal.reason
-  }
+  const results = await runPool(tasks, concurrency, async (task) => {
+    running.set(task.name, performance.now())
+    const result = await runTask(task, {
+      root,
+      env,
+      runProcess,
+      stepTimeoutMs: options.stepTimeoutMs
+    })
+    running.delete(task.name)
+    if (result.ok) {
+      console.log(`✓ ${task.name} (${result.elapsed})`)
+    } else {
+      console.error(`\n✗ ${task.name} (${result.elapsed})\n${result.output}`)
+    }
+    return result
+  }).finally(() => clearInterval(heartbeat))
   const failed = results.filter((result) => !result.ok)
   if (failed.length > 0) {
     console.error(

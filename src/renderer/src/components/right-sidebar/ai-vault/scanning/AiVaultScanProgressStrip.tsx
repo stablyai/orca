@@ -208,7 +208,8 @@ const NO_PROGRESS: AiVaultScanProgress = {
   startedAt: 0,
   settledAt: null,
   agents: [],
-  read: { done: 0, total: 0 }
+  read: { done: 0, total: 0 },
+  contentBytesRead: 0
 }
 const STRIP_ROW_CLASS =
   'flex h-8 w-full items-center gap-1.5 pl-3 pr-2 text-left text-2xs text-muted-foreground tabular-nums'

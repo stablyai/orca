@@ -9,7 +9,10 @@ import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
-import { countAiVaultViewAdjustments } from '../scope/ai-vault-view-defaults'
+import {
+  countAiVaultViewAdjustments,
+  DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+} from '../scope/ai-vault-view-defaults'
 import {
   buildAiVaultProjectContext,
   buildAiVaultSessionProjectById
@@ -194,10 +197,7 @@ export default function AiVaultPanel({
   const stripProgress = searching ? null : scanProgress
   // The panel's own load has not shown its list yet; the note and the strip's done state wait for it.
   const historyLoading = loading || historyRefreshing
-  const listGeneration = useAiVaultListGeneration(
-    listRevision,
-    `${executionHostScope}\n${requestedScanKey}`
-  )
+  const generation = useAiVaultListGeneration(listRevision, executionHostScope, requestedScanKey)
   // Why: a wait over shown rows needs its loading state even before (or without) any scan progress.
   const stripShown = stripProgress !== null || (!searching && historyLoading && sessions.length > 0)
   // Keep session maps independent of active workspace switches to avoid rebuilding them during navigation (#10841).
@@ -230,10 +230,14 @@ export default function AiVaultPanel({
     targetState: resumeTargetState,
     agentCmdOverrides
   })
+  // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
+  const alwaysHideEmptySessions = resumeHere !== undefined
   const viewAdjustmentCount = countAiVaultViewAdjustments({
     agents,
     group,
-    hideEmptySessions,
+    hideEmptySessions: alwaysHideEmptySessions
+      ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+      : hideEmptySessions,
     sessionLimit
   })
 
@@ -247,6 +251,8 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    alwaysHideEmptySessions,
+    searchHits,
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
   })
@@ -304,7 +310,7 @@ export default function AiVaultPanel({
         onAgentEnabledChange={setAgentEnabled}
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}
-        onHideEmptySessionsChange={setHideEmptySessions}
+        onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
@@ -316,7 +322,7 @@ export default function AiVaultPanel({
           agents={stripProgress?.agents}
           active={stripProgress?.active}
           listPending={historyLoading}
-          listGeneration={listGeneration}
+          listGeneration={generation}
         />
       ) : null}
 
@@ -390,7 +396,7 @@ export default function AiVaultPanel({
         )}
         {!searching && (
           <AiVaultShowMoreSessionsRow
-            loaded={sessions.length}
+            loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
             loadedSessionLimit={loadedSessionLimit}
             loading={loading}
             sessionLimit={sessionLimit}

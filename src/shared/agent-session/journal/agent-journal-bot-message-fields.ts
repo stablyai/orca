@@ -1,4 +1,5 @@
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { BotItemOwner } from '../../bots/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
@@ -22,6 +23,8 @@ export type AgentJournalConnectorClaim = {
   /** Which cut it is: a restart's, or a usage limit's. */
   cutKind: 'restart' | 'usage_limit'
   origin: AgentJournalConnectorDelivery[]
+  /** Connector thread whose report turn this continuation picks up when no outbox row is owed. */
+  reportConversation?: { source: string; externalId: string }
 }
 
 /** What Orca writes on a message it delivers to a bot. */
@@ -55,6 +58,9 @@ export type AgentJournalBotMessageFields = {
    *  turn, by the content they had when read: its admission settles them, or refuses if any changed.
    *  Host-written, never sent to the agent. */
   carriedCards?: AgentJournalCarriedCard[]
+  /** Who asked each message carried in, its own carried ones included; null for one Orca can't
+   *  name. The turn acts for the least trusted of them. Host-written, never sent to the agent. */
+  carriedAskers?: (ConnectorMessageAsker | null)[]
   /** On a continuation Orca sends after a cut: the requests it answers in the cut's place.
    *  Host-written, never sent to the agent. */
   connectorClaim?: AgentJournalConnectorClaim
@@ -63,4 +69,6 @@ export type AgentJournalBotMessageFields = {
   memorySource?: string
   /** Beside `memorySource`: who did the event that started the run, for the record. Host-written. */
   triggeredBy?: AutomationTriggeredBy
+  /** Owning bot of an item-mail card preserved across a human queued-message edit. Host-written, never sent to the agent. */
+  itemOwner?: BotItemOwner
 }

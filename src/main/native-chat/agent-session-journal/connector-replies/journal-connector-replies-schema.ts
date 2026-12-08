@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS journal_connector_replies (
   claim_message_id TEXT,
   quiet_rule TEXT,
   tools_ran INTEGER,
+  empty_retried INTEGER,
   PRIMARY KEY(account, delivery_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS journal_connector_replies_open
@@ -38,7 +39,9 @@ CREATE INDEX IF NOT EXISTS journal_connector_replies_open
 // Columns later builds added the same way, with no user_version change: an older build never reads
 // them. turn_started_at: the answering turn's turn-started `at`, which its reply names. cut_turn_id / cut_kind: the cut that owes the row; claim_message_id: the continuation that
 // claimed it. quiet_rule: the quiet-marker rule the row was admitted under. tools_ran: a turn done
-// without an answer ran a tool call that may have changed something.
+// without an answer ran a tool call that may have changed something. empty_retried: its empty turn
+// was retried once. stop_covers_at: the `at` of a person's Stop, saved while the row was open, whose
+// cloud tells a message it takes back as covered by the turn it stopped.
 const ADDED_COLUMNS = [
   ['took_ms', 'INTEGER'],
   ['turn_started_at', 'INTEGER'],
@@ -46,7 +49,9 @@ const ADDED_COLUMNS = [
   ['cut_kind', 'TEXT'],
   ['claim_message_id', 'TEXT'],
   ['quiet_rule', 'TEXT'],
-  ['tools_ran', 'INTEGER']
+  ['tools_ran', 'INTEGER'],
+  ['empty_retried', 'INTEGER'],
+  ['stop_covers_at', 'INTEGER']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */

@@ -87,6 +87,19 @@ var onPersistedChange = null;
 var onMemoryChange = null;
 var onStorageAtom = null;
 var writableAtoms = /* @__PURE__ */ new Set();
+var writableAtomCleanup = new FinalizationRegistry((ref) => {
+  writableAtoms.delete(ref);
+});
+function* liveWritableAtomStates() {
+  for (const ref of writableAtoms) {
+    const target = ref.deref();
+    if (!target) {
+      writableAtoms.delete(ref);
+      continue;
+    }
+    yield target[ATOM];
+  }
+}
 function create(initial, fields = {}) {
   const created = Object.freeze({
     [ATOM]: {
@@ -100,14 +113,16 @@ function create(initial, fields = {}) {
     }
   });
   if (!created[ATOM].readonly) {
-    writableAtoms.add(created[ATOM]);
+    const ref = new WeakRef(created);
+    writableAtoms.add(ref);
+    writableAtomCleanup.register(created, ref);
   }
   return created;
 }
 function resetAtoms() {
   snapshot.plugin = /* @__PURE__ */ new Map();
   snapshot.workspace = /* @__PURE__ */ new Map();
-  for (const inner of writableAtoms) {
+  for (const inner of liveWritableAtomStates()) {
     inner.value = inner.initial;
   }
 }
@@ -259,7 +274,7 @@ function applyStorageValue(key, value) {
 }
 function captureAtomValues() {
   const values = /* @__PURE__ */ new Map();
-  for (const inner of writableAtoms) {
+  for (const inner of liveWritableAtomStates()) {
     values.set(inner, inner.value);
   }
   return () => {
@@ -932,7 +947,7 @@ function createPanelContext(onRetain) {
 // src/shared/plugins/declarative/runtime/declarative-persist-queue.ts
 var PERSIST_DEBOUNCE_MS = 400;
 function createPersistQueue(options) {
-  const pending = /* @__PURE__ */ new Set();
+  const pending = /* @__PURE__ */ new Map();
   let timer = null;
   function flush() {
     if (timer !== null) {
@@ -940,7 +955,7 @@ function createPersistQueue(options) {
       timer = null;
     }
     const entries = [];
-    for (const target of pending) {
+    for (const target of pending.values()) {
       const entry = persistedEntry(target);
       if (!entry) {
         continue;
@@ -959,8 +974,16 @@ function createPersistQueue(options) {
   }
   return {
     add(target) {
-      pending.add(target);
+      const key = persistedEntry(target)?.key;
+      if (key === void 0) {
+        return;
+      }
+      pending.set(key, target);
       timer ??= setTimeout(flush, PERSIST_DEBOUNCE_MS);
+    },
+    holds: (key) => pending.has(key),
+    drop: (key) => {
+      pending.delete(key);
     },
     flush
   };
@@ -972,25 +995,31 @@ function createDeclarativeStorageSync(options) {
   const loads = /* @__PURE__ */ new Set();
   const writtenSince = /* @__PURE__ */ new Map();
   let generation = 0;
-  function load(key) {
+  function load(key, first) {
     if (!storage2) {
       return;
     }
     const startedAt = generation;
     const task = storage2.get(key).then((value) => {
-      if ((writtenSince.get(key) ?? -1) < startedAt) {
-        applyStorageValue(key, value ?? void 0);
+      if ((writtenSince.get(key) ?? -1) >= startedAt) {
+        return;
       }
+      if (first) {
+        options.queue.drop(key);
+      } else if (options.queue.holds(key)) {
+        return;
+      }
+      applyStorageValue(key, value ?? void 0);
     }).catch(options.report).finally(() => loads.delete(task));
     loads.add(task);
   }
   watchStorageAtoms((key) => {
     generation += 1;
-    load(key);
+    load(key, true);
   });
   const subscription = storage2?.onDidChange(({ key }) => {
     generation += 1;
-    load(key);
+    load(key, false);
   });
   return {
     write(entries) {
@@ -1016,7 +1045,6 @@ function createDeclarativeStorageSync(options) {
   };
 }
 function createDeclarativePersistence(options) {
-  const storageSync = createDeclarativeStorageSync(options);
   const queue = createPersistQueue({
     report: options.report,
     post: (all) => {
@@ -1026,6 +1054,7 @@ function createDeclarativePersistence(options) {
       }
     }
   });
+  const storageSync = createDeclarativeStorageSync({ ...options, queue });
   watchPersistedAtoms(queue.add);
   return {
     flush: queue.flush,

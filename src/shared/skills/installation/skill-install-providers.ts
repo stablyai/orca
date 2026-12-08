@@ -217,6 +217,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'minimax-code',
+    displayName: 'MiniMax Code',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
     id: 'omp',
     displayName: 'OMP',
     globalSegments: null,
@@ -267,6 +273,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'dsh',
     displayName: 'DeepSeek Harness',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
+    id: 'reasonix',
+    displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
   }

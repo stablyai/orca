@@ -7,6 +7,9 @@ import { UI_STORAGE_KEY, writeJson } from '../web-storage'
 export function createWebAppApi(): Partial<PreloadApi> {
   return {
     app: {
+      // Browser preferences do not use the desktop profile writer.
+      isProfileStateSaveDelayed: () => Promise.resolve(false),
+      onProfileStateSaveDelayChanged: () => () => undefined,
       getWindowsAdministratorStatus: () => Promise.resolve(null),
       getMacosUpgradeSupport: () => Promise.resolve('unknown'),
       restartAsAdministrator: () =>
@@ -51,6 +54,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getMacCapturedDigitRowChords: () => Promise.resolve([]),
       getKeyboardLayoutSnapshot: () => Promise.resolve(null),
       onKeyboardLayoutChanged: () => () => undefined,
+      setUnreadDockBadgeCount: () => Promise.resolve(),
       getFloatingTerminalCwd: () => Promise.resolve(''),
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),
