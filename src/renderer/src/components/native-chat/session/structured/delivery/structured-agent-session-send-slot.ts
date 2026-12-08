@@ -10,7 +10,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
-  structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
@@ -63,11 +63,11 @@ export type StructuredAgentSessionSendRequest = Pick<
   alternate?: true
 }
 
-/** Reserve a send slot; allow sends queued behind staged uploads while keeping ordinary sends serialized. */
+/** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendOut(input.sessionId)) {
+  if (structuredAgentSessionSendsHeld(input.sessionId)) {
     return null
   }
   const attachments = input.attachments ?? []

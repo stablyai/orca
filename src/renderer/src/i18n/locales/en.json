@@ -22701,7 +22701,12 @@
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
         "uploadingLabel": "Uploading",
-        "waitingForUpload": "Waiting for upload to finish…"
+        "waitingForUpload": "Waiting for upload to finish…",
+        "pasteSaving": "Saving pasted text…",
+        "mentionUnavailable": "Can't send to this chat",
+        "mentionChecking": "Checking the bot's chat…",
+        "clearingHold": "Clearing this chat…",
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

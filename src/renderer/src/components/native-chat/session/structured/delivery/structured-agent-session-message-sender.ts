@@ -25,14 +25,15 @@ import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
-  structuredAgentSessionHasUploadWaitingSend,
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 import {
-  clearStructuredAgentSessionUploadChain,
-  enqueueUploadWaitingSend
+  clearStructuredAgentSessionSendChain,
+  enqueueChainedSend,
+  shouldChainStructuredAgentSessionSend,
+  trackStructuredAgentSessionSendChain
 } from './structured-agent-session-upload-queue'
 import {
   beginSend,
@@ -55,16 +56,18 @@ export const retryStructuredAgentSessionPendingSend = (clientMessageId: string):
 export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
   reservations.get(clientMessageId)?.drop()
 
-/** Reserve one chat send; resolve as recorded, returned, unconfirmed or dropped, and return null while another is outstanding. */
+/** Reserve one chat send; chains behind any in-flight send in FIFO order, and returns null while a hold blocks sends. */
 export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
-  if (input.prepareAttachments || structuredAgentSessionHasUploadWaitingSend(input.sessionId)) {
-    const reservation = reserveStructuredAgentSessionSend({ ...input, uploadState: 'uploading' })
+  if (shouldChainStructuredAgentSessionSend(input)) {
+    const reservation = reserveStructuredAgentSessionSend(
+      input.prepareAttachments ? { ...input, uploadState: 'uploading' } : input
+    )
     if (!reservation) {
       return null
     }
-    enqueueUploadWaitingSend(input, reservation, (retry) => {
+    enqueueChainedSend(input, reservation, (retry) => {
       const handle = reservations.get(reservation.clientMessageId)
       if (handle) {
         handle.retry = retry
@@ -77,7 +80,9 @@ export function sendStructuredAgentSessionMessage(
     return null
   }
   input.onCreated?.(entry.clientMessageId)
-  return dispatchStructuredAgentSessionSend(entry, input.target)
+  const sent = dispatchStructuredAgentSessionSend(entry, input.target)
+  trackStructuredAgentSessionSendChain(input.sessionId, sent.outcome)
+  return sent
 }
 
 export type StructuredAgentSessionReservedSend = {
@@ -298,7 +303,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
       runtime.resolve('dropped')
     }
   }
-  clearStructuredAgentSessionUploadChain(sessionId)
+  clearStructuredAgentSessionSendChain(sessionId)
   forgetStructuredAgentSessionFence(sessionId)
   clearStructuredAgentSessionPendingSends(sessionId)
 }

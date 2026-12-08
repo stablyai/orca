@@ -28,6 +28,7 @@ import {
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
+  holdStructuredAgentSessionSends,
   structuredAgentSessionSendOut,
   subscribeToStructuredAgentSessionPendingSends
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
@@ -90,22 +91,49 @@ describe('structured agent session message sender', () => {
     vi.unstubAllGlobals()
   })
 
-  it('refuses a second send while one is out, and takes the next once it settles', async () => {
+  it('chains a second send behind an in-flight send in FIFO order without fake upload state, and refuses during a hold', async () => {
     const calls = deferredCalls()
     const a = send('a')
-    expect(sendStructuredAgentSessionMessage({ sessionId: SESSION, target, text: 'b' })).toBeNull()
+    const b = send('b')
     await flush()
-    expect(phases()).toEqual(['a:sending'])
+    expect(phases()).toEqual(['a:sending', 'b:sending'])
     expect(calls).toHaveLength(1)
+    // A plain chained send must not carry uploadState or render an upload-waiting notice.
+    const pendingB = getStructuredAgentSessionPendingSends(SESSION).find(
+      (entry) => entry.clientMessageId === b.clientMessageId
+    )
+    expect(pendingB?.uploadState).toBeUndefined()
+    const notices = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    })
+    expect(notices.get(agentJournalSubmissionKey(b.clientMessageId))).toEqual({ sending: true })
+
     calls[0].resolve(okSubmission(a.clientMessageId, 'accepted'))
     expect(await a.outcome).toBe('recorded')
-    send('b')
     await flush()
     expect(phases()).toEqual(['b:sending'])
+    expect(calls).toHaveLength(2)
     expect(mocks.call.mock.calls[1][2]).toMatchObject({
       envelope: { sessionId: SESSION, expectedRuntimeFence: 4 },
       body: { blocks: [{ type: 'text', text: 'b' }] }
     })
+    calls[1].resolve(okSubmission(b.clientMessageId, 'accepted'))
+    expect(await b.outcome).toBe('recorded')
+
+    // Real session holds (such as /clear) still refuse sends until released.
+    const releaseHold = holdStructuredAgentSessionSends(SESSION)
+    expect(
+      sendStructuredAgentSessionMessage({ sessionId: SESSION, target, text: 'held' })
+    ).toBeNull()
+    releaseHold()
+    const c = send('c')
+    await flush()
+    expect(calls).toHaveLength(3)
+    calls[2].resolve(okSubmission(c.clientMessageId, 'accepted'))
+    expect(await c.outcome).toBe('recorded')
   })
 
   it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {
@@ -417,25 +445,27 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     calls[2]!.resolve(okSubmission(third.clientMessageId, 'accepted'))
     expect(await third.outcome).toBe('recorded')
 
-    // An upload-waiting send still yields to an ordinary in-flight dispatch so it cannot overtake it.
+    // An upload-waiting send chains behind an ordinary in-flight dispatch without overtaking it.
     const ordinary = send('ordinary')
     await flush()
-    expect(
-      sendStructuredAgentSessionMessage({
-        sessionId: SESSION,
-        target,
-        text: 'cannot overtake',
-        prepareAttachments
-      })
-    ).toBeNull()
+    const behindOrdinary = send('cannot overtake', { prepareAttachments })
+    uploads[3]!.finish()
+    await flush()
+    expect(sendCalls()).toBe(4)
     calls[3]!.resolve(okSubmission(ordinary.clientMessageId, 'accepted'))
     expect(await ordinary.outcome).toBe('recorded')
-    expect(sendCalls()).toBe(4)
+    await flush()
+    expect(sendCalls()).toBe(5)
+    expect(mocks.call.mock.calls[4]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'cannot overtake:uploaded' }] }
+    })
+    calls[4]!.resolve(okSubmission(behindOrdinary.clientMessageId, 'accepted'))
+    expect(await behindOrdinary.outcome).toBe('recorded')
 
     // Dismissing a failed upload drops it and unblocks a queued follow-up without needing host Stop.
     const bad = send('bad', { prepareAttachments })
     const afterBad = send('after-bad')
-    uploads[3]!.fail()
+    uploads[4]!.fail()
     await flush()
     const badNotice = structuredAgentSessionDeliveryNotices({
       pending: getStructuredAgentSessionPendingSends(SESSION),
@@ -446,15 +476,15 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     badNotice!.onDismiss!()
     expect(await bad.outcome).toBe('dropped')
     await flush()
-    expect(sendCalls()).toBe(5)
-    calls[4]!.resolve(okSubmission(afterBad.clientMessageId, 'accepted'))
+    expect(sendCalls()).toBe(6)
+    calls[5]!.resolve(okSubmission(afterBad.clientMessageId, 'accepted'))
     expect(await afterBad.outcome).toBe('recorded')
 
     // Dismissing a middle failed send (B) while A still uploads must NOT let C overtake A.
     const slowA = send('slow-a', { prepareAttachments })
     const badB = send('bad-b', { prepareAttachments })
     const afterC = send('after-c')
-    uploads[5]!.fail()
+    uploads[6]!.fail()
     await flush()
     const badBNotice = structuredAgentSessionDeliveryNotices({
       pending: getStructuredAgentSessionPendingSends(SESSION),
@@ -465,31 +495,31 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     badBNotice!.onDismiss!()
     expect(await badB.outcome).toBe('dropped')
     await flush()
-    expect(sendCalls()).toBe(5)
-    uploads[4]!.finish()
-    await flush()
     expect(sendCalls()).toBe(6)
-    expect(mocks.call.mock.calls[5]?.[2]).toMatchObject({
-      body: { blocks: [{ type: 'text', text: 'slow-a:uploaded' }] }
-    })
-    calls[5]!.resolve(okSubmission(slowA.clientMessageId, 'accepted'))
-    expect(await slowA.outcome).toBe('recorded')
+    uploads[5]!.finish()
     await flush()
     expect(sendCalls()).toBe(7)
     expect(mocks.call.mock.calls[6]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'slow-a:uploaded' }] }
+    })
+    calls[6]!.resolve(okSubmission(slowA.clientMessageId, 'accepted'))
+    expect(await slowA.outcome).toBe('recorded')
+    await flush()
+    expect(sendCalls()).toBe(8)
+    expect(mocks.call.mock.calls[7]?.[2]).toMatchObject({
       body: { blocks: [{ type: 'text', text: 'after-c' }] }
     })
-    calls[6]!.resolve(okSubmission(afterC.clientMessageId, 'accepted'))
+    calls[7]!.resolve(okSubmission(afterC.clientMessageId, 'accepted'))
     expect(await afterC.outcome).toBe('recorded')
 
     // Stopping a failed upload and a queued follow-up ends both waits and ignores late completions.
     const stuck = send('stuck', { prepareAttachments })
     const behind = send('behind')
-    uploads[6]!.fail()
+    uploads[7]!.fail()
     await flush()
     stopStructuredAgentSessionSends(SESSION)
     expect(await stuck.outcome).toBe('returned')
     expect(await behind.outcome).toBe('returned')
-    expect(sendCalls()).toBe(7)
+    expect(sendCalls()).toBe(8)
   })
 })
