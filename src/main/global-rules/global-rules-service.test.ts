@@ -15,6 +15,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { collapseHomeDisplayPath, resolveGlobalRulesTargetPath } from './global-rules-paths'
+import { mergeImportedRules } from './global-rules-merge'
+import {
+  readGlobalRulesManifest,
+  sha256Buffer,
+  writeGlobalRulesManifest
+} from './global-rules-manifest'
 import {
   linkGlobalRulesTarget,
   readGlobalRulesState,
@@ -339,5 +345,108 @@ describe('global-rules-service', () => {
     const newDeps = { homeDir, env: { CODEX_HOME: newCodexDir }, symlinkFn: epermSymlink }
     await saveGlobalRulesContent('v2\n', newDeps)
     expect(readFileSync(oldCodexFile, 'utf8')).toBe('v1\n')
+  })
+
+  itWithSymlinks(
+    'resolves dangling relative canonical symlinks from the real parent directory',
+    async () => {
+      const homeDir = makeHome()
+      const dotfilesConfig = join(homeDir, 'dotfiles', 'config')
+      const dotfilesProfiles = join(homeDir, 'dotfiles', 'profiles')
+      mkdirSync(dotfilesConfig, { recursive: true })
+      mkdirSync(dotfilesProfiles, { recursive: true })
+      symlinkSync(dotfilesConfig, join(homeDir, '.agents'))
+      symlinkSync('../profiles/work.md', join(dotfilesConfig, 'AGENTS.md'))
+
+      const saved = await saveGlobalRulesContent('real parent rule\n', { homeDir, env: {} })
+      expect(saved.exists).toBe(true)
+      expect(saved.content).toBe('real parent rule\n')
+      expect(readFileSync(join(dotfilesProfiles, 'work.md'), 'utf8')).toBe('real parent rule\n')
+      expect(existsSync(join(homeDir, 'profiles', 'work.md'))).toBe(false)
+    }
+  )
+
+  it('does not treat fenced markdown examples as completed imports while keeping real retries idempotent', () => {
+    const fencedExample = [
+      '# Rules',
+      '',
+      '```markdown',
+      '',
+      '<!-- Imported from ~/.claude/CLAUDE.md -->',
+      'Always write tests.',
+      '',
+      '```'
+    ].join('\n')
+
+    const merged = mergeImportedRules(fencedExample, 'Always write tests.\n', '~/.claude/CLAUDE.md')
+    expect(merged).toBe(
+      `${fencedExample}\n\n<!-- Imported from ~/.claude/CLAUDE.md -->\nAlways write tests.\n`
+    )
+    expect(mergeImportedRules(merged, 'Always write tests.\n', '~/.claude/CLAUDE.md')).toBe(merged)
+  })
+
+  it('promotes a verified pending copy hash before staging the next revision', async () => {
+    const homeDir = makeHome()
+    const epermSymlink = async (): Promise<void> => {
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+    }
+    const deps = { homeDir, env: {}, symlinkFn: epermSymlink }
+    await saveGlobalRulesContent('v1\n', deps)
+    await linkGlobalRulesTarget('gemini', 'refuse', deps)
+
+    const geminiFile = join(homeDir, '.gemini', 'GEMINI.md')
+    const manifestPath = join(homeDir, '.agents', '.orca-rule-links.json')
+    writeFileSync(geminiFile, 'v2\n', 'utf8')
+    await writeGlobalRulesManifest(manifestPath, {
+      version: 1,
+      copies: {
+        gemini: {
+          targetPath: geminiFile,
+          sha256: sha256Buffer('v1\n'),
+          pendingSha256: sha256Buffer('v2\n'),
+          updatedAtMs: 1
+        }
+      }
+    })
+
+    const saved = await saveGlobalRulesContent('v3\n', deps)
+    expect(readFileSync(geminiFile, 'utf8')).toBe('v3\n')
+    expect(saved.targets.find((t) => t.id === 'gemini')?.status).toBe('copied')
+    const finalManifest = await readGlobalRulesManifest(manifestPath)
+    expect(finalManifest.copies.gemini?.sha256).toBe(sha256Buffer('v3\n'))
+    expect(finalManifest.copies.gemini?.pendingSha256).toBeUndefined()
+  })
+
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'reads canonical rules when ~/.agents is read-only',
+    async () => {
+      const homeDir = makeHome()
+      const agentsDir = join(homeDir, '.agents')
+      mkdirSync(agentsDir, { recursive: true })
+      writeFileSync(join(agentsDir, 'AGENTS.md'), 'read-only rule\n', 'utf8')
+      chmodSync(agentsDir, 0o555)
+      try {
+        const state = await readGlobalRulesState({ homeDir, env: {} })
+        expect(state.exists).toBe(true)
+        expect(state.content).toBe('read-only rule\n')
+      } finally {
+        chmodSync(agentsDir, 0o755)
+      }
+    }
+  )
+
+  it('refuses to overwrite a file created during first-time copy fallback', async () => {
+    const homeDir = makeHome()
+    const racingSymlink = async (_target: string, path: string): Promise<void> => {
+      writeFileSync(path, 'concurrent user file\n', 'utf8')
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+    }
+    const deps = { homeDir, env: {}, symlinkFn: racingSymlink }
+    await saveGlobalRulesContent('canonical\n', deps)
+
+    await expect(linkGlobalRulesTarget('gemini', 'refuse', deps)).rejects.toThrow(/already exists/i)
+    expect(readFileSync(join(homeDir, '.gemini', 'GEMINI.md'), 'utf8')).toBe(
+      'concurrent user file\n'
+    )
   })
 })

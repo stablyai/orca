@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
+  access,
   chmod,
+  constants,
   lstat,
   mkdir,
   readFile,
@@ -19,6 +21,7 @@ import { normalizeComparablePath, pathsEqual } from './global-rules-paths'
 const CONFLICT_PREVIEW_MAX_CHARS = 500
 const MAX_SYMLINK_DEPTH = 40
 const GLOBAL_RULES_LOCK_FILE = '.orca-global-rules.lock'
+const READ_ONLY_LOCK_CODES = new Set(['EACCES', 'EPERM', 'EROFS'])
 const GLOBAL_RULES_LOCK_RETRIES = {
   retries: 20,
   factor: 1.3,
@@ -31,7 +34,8 @@ const hostWriteQueues = new Map<string, Promise<unknown>>()
 export async function withGlobalRulesLock<T>(
   canonicalPath: string,
   platform: NodeJS.Platform,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
+  options?: { allowReadOnlyFallback?: boolean }
 ): Promise<T> {
   const key = normalizeComparablePath(canonicalPath, platform)
   const previous = hostWriteQueues.get(key) ?? Promise.resolve()
@@ -39,16 +43,27 @@ export async function withGlobalRulesLock<T>(
     .catch(() => undefined)
     .then(async () => {
       const storageDir = dirname(canonicalPath)
-      await mkdir(storageDir, { recursive: true })
       let compromised: Error | undefined
-      const release = await lock(storageDir, {
-        lockfilePath: join(storageDir, GLOBAL_RULES_LOCK_FILE),
-        realpath: false,
-        retries: GLOBAL_RULES_LOCK_RETRIES,
-        onCompromised: (error) => {
-          compromised = error
+      let release: (() => Promise<void>) | undefined
+      try {
+        await mkdir(storageDir, { recursive: true })
+        if (options?.allowReadOnlyFallback) {
+          await access(storageDir, constants.W_OK)
         }
-      })
+        release = await lock(storageDir, {
+          lockfilePath: join(storageDir, GLOBAL_RULES_LOCK_FILE),
+          realpath: false,
+          retries: GLOBAL_RULES_LOCK_RETRIES,
+          onCompromised: (error) => {
+            compromised = error
+          }
+        })
+      } catch (error) {
+        const code = errorCode(error)
+        if (!options?.allowReadOnlyFallback || !code || !READ_ONLY_LOCK_CODES.has(code)) {
+          throw error
+        }
+      }
       try {
         const result = await fn()
         if (compromised) {
@@ -58,7 +73,7 @@ export async function withGlobalRulesLock<T>(
         }
         return result
       } finally {
-        if (!compromised) {
+        if (release && !compromised) {
           await release().catch(() => undefined)
         }
       }
@@ -84,6 +99,18 @@ export function isMissingError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+async function resolveSymlinkTarget(linkPath: string, rawTarget: string): Promise<string> {
+  let parentDir = dirname(linkPath)
+  try {
+    parentDir = await realpath(parentDir)
+  } catch (error) {
+    if (!isMissingError(error)) {
+      throw error
+    }
+  }
+  return resolve(parentDir, rawTarget)
+}
+
 async function resolveRealOrNormalized(
   filePath: string,
   platform: NodeJS.Platform
@@ -95,7 +122,7 @@ async function resolveRealOrNormalized(
       const entry = await lstat(filePath)
       if (entry.isSymbolicLink()) {
         const rawTarget = await readlink(filePath)
-        return resolve(dirname(filePath), rawTarget)
+        return await resolveSymlinkTarget(filePath, rawTarget)
       }
     } catch {
       // Fall through to lexical normalization.
@@ -126,7 +153,7 @@ export async function symlinkDirectlyTargetsCanonical(
 ): Promise<boolean> {
   try {
     const rawTarget = await readlink(linkPath)
-    const resolvedTarget = resolve(dirname(linkPath), rawTarget)
+    const resolvedTarget = await resolveSymlinkTarget(linkPath, rawTarget)
     return pathsEqual(resolvedTarget, canonicalPath, platform)
   } catch {
     return false
@@ -140,7 +167,7 @@ export async function symlinkPointsToCanonical(
 ): Promise<boolean> {
   try {
     const rawTarget = await readlink(linkPath)
-    const resolvedTarget = resolve(dirname(linkPath), rawTarget)
+    const resolvedTarget = await resolveSymlinkTarget(linkPath, rawTarget)
     if (pathsEqual(resolvedTarget, canonicalPath, platform)) {
       return true
     }
@@ -177,7 +204,7 @@ async function resolveWriteDestination(filePath: string): Promise<string> {
       }
     }
     const rawTarget = await readlink(current)
-    current = resolve(dirname(current), rawTarget)
+    current = await resolveSymlinkTarget(current, rawTarget)
   }
   throw new Error(`Too many levels of symbolic links while resolving ${filePath}.`)
 }
@@ -261,32 +288,4 @@ export async function readCanonicalInfo(canonicalPath: string): Promise<{
     }
     throw error
   }
-}
-
-export function mergeImportedRules(
-  existingCanonical: string,
-  importedContent: string,
-  sourceLabel: string
-): string {
-  const trimmedImport = importedContent.trim()
-  if (!trimmedImport) {
-    return existingCanonical
-  }
-  const trimmedCanonical = existingCanonical.trim()
-  if (!trimmedCanonical) {
-    return `${trimmedImport}\n`
-  }
-  if (trimmedCanonical === trimmedImport) {
-    return existingCanonical
-  }
-  const importBlock = `<!-- Imported from ${sourceLabel} -->\n${trimmedImport}`
-  const hasExactImportBlock =
-    trimmedCanonical === importBlock ||
-    trimmedCanonical.startsWith(`${importBlock}\n\n`) ||
-    trimmedCanonical.endsWith(`\n\n${importBlock}`) ||
-    trimmedCanonical.includes(`\n\n${importBlock}\n\n`)
-  if (hasExactImportBlock) {
-    return existingCanonical
-  }
-  return `${trimmedCanonical}\n\n${importBlock}\n`
 }

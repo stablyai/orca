@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  linkGlobalRulesTarget,
-  readGlobalRules,
-  saveGlobalRules,
-  unlinkGlobalRulesTarget
-} from '@/runtime/global-rules/global-rules-client'
+import { readGlobalRules, saveGlobalRules } from '@/runtime/global-rules/global-rules-client'
 import type {
-  GlobalRulesConflictResolution,
   GlobalRulesState,
   GlobalRulesTargetId,
   GlobalRulesTargetState
@@ -16,8 +10,10 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   globalRulesErrorMessage,
-  partitionGlobalRulesTargets
+  partitionGlobalRulesTargets,
+  toastGlobalRulesError
 } from './global-rules-controller-helpers'
+import { useGlobalRulesTargetActions } from './use-global-rules-target-actions'
 
 export function useGlobalRulesController(
   target: RuntimeClientTarget,
@@ -40,6 +36,8 @@ export function useGlobalRulesController(
   const mountedRef = useRef(true)
   const stateRef = useRef<GlobalRulesState | null>(null)
   const draftRef = useRef('')
+  const savingRef = useRef(false)
+  const busyTargetIdRef = useRef<GlobalRulesTargetId | 'all' | null>(null)
   const tRef = useRef(t)
   const lastDiscardSignalRef = useRef(discardSignal)
 
@@ -54,6 +52,8 @@ export function useGlobalRulesController(
 
   stateRef.current = state
   draftRef.current = draft
+  savingRef.current = saving
+  busyTargetIdRef.current = busyTargetId
   tRef.current = t
 
   useEffect(() => {
@@ -136,162 +136,55 @@ export function useGlobalRulesController(
   }, [discardSignal])
 
   const handleSave = useCallback(async () => {
-    if (!stateRef.current || saving) {
+    if (!stateRef.current || savingRef.current || busyTargetIdRef.current !== null) {
       return
     }
     invalidatePendingLoads()
+    const opGeneration = ++generationRef.current
+    savingRef.current = true
     setSaving(true)
     try {
       const next = await saveGlobalRules(stableTarget, draftRef.current)
-      if (!mountedRef.current) {
+      if (!mountedRef.current || generationRef.current !== opGeneration) {
         return
       }
       setLoadError(null)
       applyLoadedState(next)
       toast.success(tRef.current('settings.globalRules.savedToast', 'Global rules saved'))
     } catch (error) {
-      toast.error(
-        globalRulesErrorMessage(
-          error,
-          tRef.current('settings.globalRules.saveFailed', 'Failed to save global rules.')
-        )
+      toastGlobalRulesError(
+        error,
+        tRef.current('settings.globalRules.saveFailed', 'Failed to save global rules.')
       )
     } finally {
+      savingRef.current = false
       if (mountedRef.current) {
         setSaving(false)
       }
     }
-  }, [applyLoadedState, invalidatePendingLoads, saving, stableTarget])
-
-  const runLink = useCallback(
-    async (row: GlobalRulesTargetState, onConflict: GlobalRulesConflictResolution = 'refuse') => {
-      invalidatePendingLoads()
-      setBusyTargetId(row.id)
-      try {
-        if (
-          onConflict === 'import-and-replace' &&
-          stateRef.current !== null &&
-          draftRef.current !== stateRef.current.content
-        ) {
-          const saved = await saveGlobalRules(stableTarget, draftRef.current)
-          if (!mountedRef.current) {
-            return
-          }
-          stateRef.current = saved
-          setState(saved)
-        }
-        const result = await linkGlobalRulesTarget(stableTarget, row.id, onConflict)
-        if (!mountedRef.current) {
-          return
-        }
-        applyLoadedState(result.state, onConflict !== 'import-and-replace')
-        setConflictTarget(null)
-        toast.success(
-          result.backupDisplayPath
-            ? tRef.current(
-                'settings.globalRules.linkedWithBackupToast',
-                'Synced {{agent}} (backup saved to {{backup}})',
-                { agent: row.displayName, backup: result.backupDisplayPath }
-              )
-            : tRef.current('settings.globalRules.linkedToast', 'Synced {{agent}}', {
-                agent: row.displayName
-              })
-        )
-      } catch (error) {
-        toast.error(
-          globalRulesErrorMessage(
-            error,
-            tRef.current('settings.globalRules.linkFailed', 'Could not link {{agent}}.', {
-              agent: row.displayName
-            })
-          )
-        )
-      } finally {
-        if (mountedRef.current) {
-          setBusyTargetId(null)
-        }
-      }
-    },
-    [applyLoadedState, invalidatePendingLoads, stableTarget]
-  )
-
-  const runUnlink = useCallback(
-    async (row: GlobalRulesTargetState) => {
-      invalidatePendingLoads()
-      setBusyTargetId(row.id)
-      try {
-        const result = await unlinkGlobalRulesTarget(stableTarget, row.id)
-        if (!mountedRef.current) {
-          return
-        }
-        applyLoadedState(result.state, true)
-        toast.success(
-          tRef.current('settings.globalRules.unlinkedToast', 'Unlinked {{agent}}', {
-            agent: row.displayName
-          })
-        )
-      } catch (error) {
-        toast.error(
-          globalRulesErrorMessage(
-            error,
-            tRef.current('settings.globalRules.unlinkFailed', 'Could not unlink {{agent}}.', {
-              agent: row.displayName
-            })
-          )
-        )
-      } finally {
-        if (mountedRef.current) {
-          setBusyTargetId(null)
-        }
-      }
-    },
-    [applyLoadedState, invalidatePendingLoads, stableTarget]
-  )
+  }, [applyLoadedState, invalidatePendingLoads, stableTarget])
 
   const { primaryTargets, otherTargets, linkableDetected } = useMemo(
     () => partitionGlobalRulesTargets(state?.targets ?? []),
     [state]
   )
 
-  const handleLinkAllDetected = useCallback(async () => {
-    if (linkableDetected.length === 0 || busyTargetId !== null) {
-      return
-    }
-    invalidatePendingLoads()
-    setBusyTargetId('all')
-    let latestState: GlobalRulesState | null = null
-    let syncedCount = 0
-    try {
-      for (const row of linkableDetected) {
-        const result = await linkGlobalRulesTarget(stableTarget, row.id, 'refuse')
-        latestState = result.state
-        syncedCount += 1
-      }
-      if (mountedRef.current && latestState) {
-        applyLoadedState(latestState, true)
-        toast.success(
-          tRef.current('settings.globalRules.syncedAllToast', 'Synced {{count}} agents', {
-            count: syncedCount,
-            defaultValue_one: 'Synced {{count}} agent'
-          })
-        )
-      }
-    } catch (error) {
-      if (mountedRef.current && latestState) {
-        applyLoadedState(latestState, true)
-      }
-      toast.error(
-        globalRulesErrorMessage(
-          error,
-          tRef.current('settings.globalRules.syncAllFailed', 'Some agents could not be synced.')
-        )
-      )
-    } finally {
-      if (mountedRef.current) {
-        setBusyTargetId(null)
-      }
-    }
-  }, [applyLoadedState, busyTargetId, invalidatePendingLoads, linkableDetected, stableTarget])
+  const { runLink, runUnlink, handleLinkAllDetected } = useGlobalRulesTargetActions({
+    stableTarget,
+    linkableDetected,
+    mountedRef,
+    generationRef,
+    stateRef,
+    draftRef,
+    savingRef,
+    busyTargetIdRef,
+    tRef,
+    setState,
+    setBusyTargetId,
+    setConflictTarget,
+    invalidatePendingLoads,
+    applyLoadedState
+  })
 
   return {
     state,

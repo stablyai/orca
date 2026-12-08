@@ -11,6 +11,7 @@ import type { GlobalRulesTargetState } from '../../../../../shared/global-rules/
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GlobalRulesConflictDialog } from './GlobalRulesConflictDialog'
+import { GlobalRulesReloadDialog } from './GlobalRulesReloadDialog'
 import { GlobalRulesTargetRow } from './GlobalRulesTargetRow'
 import { useGlobalRulesController } from './use-global-rules-controller'
 
@@ -25,6 +26,7 @@ export function GlobalRulesPane({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [showOtherAgents, setShowOtherAgents] = useState(false)
+  const [confirmReloadOpen, setConfirmReloadOpen] = useState(false)
   const {
     state,
     draft,
@@ -46,18 +48,26 @@ export function GlobalRulesPane({
     handleLinkAllDetected
   } = useGlobalRulesController(target, { onDirtyChange, discardSignal })
 
+  const requestReload = useCallback(() => {
+    if (isDirty) {
+      setConfirmReloadOpen(true)
+      return
+    }
+    void load()
+  }, [isDirty, load])
+
   const handleEditorKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
       const isMac = navigator.userAgent.includes('Mac')
       const modifier = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (isDirty && !saving && !loading) {
+        if (isDirty && !saving && !loading && busyTargetId === null) {
           void handleSave()
         }
       }
     },
-    [handleSave, isDirty, loading, saving]
+    [busyTargetId, handleSave, isDirty, loading, saving]
   )
 
   if (loading && !state) {
@@ -87,11 +97,13 @@ export function GlobalRulesPane({
 
   const canOpenFileLocally = target.kind === 'local' && state.exists
 
+  const isMutating = loading || saving || busyTargetId !== null
+
   const renderRow = (row: GlobalRulesTargetState): React.JSX.Element => (
     <GlobalRulesTargetRow
       key={row.id}
       row={row}
-      disabled={busyTargetId !== null}
+      disabled={isMutating}
       busy={busyTargetId === row.id || busyTargetId === 'all'}
       onLink={(entry) => void runLink(entry, 'refuse')}
       onUnlink={(entry) => void runUnlink(entry)}
@@ -143,9 +155,9 @@ export function GlobalRulesPane({
                   variant="ghost"
                   size="icon"
                   className="size-7"
-                  disabled={loading || saving}
+                  disabled={isMutating}
                   aria-label={t('settings.globalRules.reload', 'Reload from disk')}
-                  onClick={() => void load()}
+                  onClick={requestReload}
                 >
                   <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
                 </Button>
@@ -156,7 +168,7 @@ export function GlobalRulesPane({
             </Tooltip>
             <Button
               size="sm"
-              disabled={loading || saving || (!isDirty && state.exists)}
+              disabled={isMutating || (!isDirty && state.exists)}
               onClick={() => void handleSave()}
             >
               {saving ? (
@@ -180,7 +192,7 @@ export function GlobalRulesPane({
               role="alert"
             >
               <span>{loadError}</span>
-              <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>
+              <Button variant="outline" size="sm" disabled={isMutating} onClick={requestReload}>
                 <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
                 {t('settings.globalRules.retry', 'Retry')}
               </Button>
@@ -189,7 +201,7 @@ export function GlobalRulesPane({
           <Textarea
             variant="code"
             value={draft}
-            disabled={loading || saving || busyTargetId !== null}
+            disabled={isMutating}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleEditorKeyDown}
             placeholder={t(
@@ -233,7 +245,7 @@ export function GlobalRulesPane({
             <Button
               variant="outline"
               size="sm"
-              disabled={busyTargetId !== null}
+              disabled={isMutating}
               onClick={() => void handleLinkAllDetected()}
             >
               {busyTargetId === 'all' ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -294,6 +306,16 @@ export function GlobalRulesPane({
           if (conflictTarget) {
             void runLink(conflictTarget, resolution)
           }
+        }}
+      />
+      <GlobalRulesReloadDialog
+        open={confirmReloadOpen}
+        canonicalDisplayPath={state.canonicalDisplayPath}
+        busy={isMutating}
+        onClose={() => setConfirmReloadOpen(false)}
+        onConfirm={() => {
+          setConfirmReloadOpen(false)
+          void load()
         }}
       />
     </div>

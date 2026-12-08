@@ -1,7 +1,12 @@
+import { toast } from 'sonner'
 import type { GlobalRulesTargetState } from '../../../../../shared/global-rules/global-rules-types'
 
 export function globalRulesErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() ? error.message : fallback
+}
+
+export function toastGlobalRulesError(error: unknown, fallback: string): void {
+  toast.error(globalRulesErrorMessage(error, fallback))
 }
 
 export function partitionGlobalRulesTargets(all: readonly GlobalRulesTargetState[]) {

@@ -1,4 +1,4 @@
-import { lstat, readFile, rename, rm, symlink, unlink } from 'node:fs/promises'
+import { lstat, readFile, rm, symlink, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -35,6 +35,7 @@ import {
   resolveGlobalRulesManifestPath,
   resolveGlobalRulesTargetPath
 } from './global-rules-paths'
+import { restoreStashedOrAnnotateError } from './global-rules-place'
 
 export type GlobalRulesServiceDeps = {
   homeDir?: string
@@ -101,7 +102,9 @@ export async function readGlobalRulesState(
   const homeDir = deps.homeDir ?? homedir()
   const platform = deps.platform ?? process.platform
   const canonicalPath = resolveCanonicalGlobalRulesPath(homeDir, platform)
-  return withGlobalRulesLock(canonicalPath, platform, () => readGlobalRulesStateUnlocked(deps))
+  return withGlobalRulesLock(canonicalPath, platform, () => readGlobalRulesStateUnlocked(deps), {
+    allowReadOnlyFallback: true
+  })
 }
 
 export async function saveGlobalRulesContent(
@@ -188,7 +191,7 @@ export async function linkGlobalRulesTarget(
       }
     } catch (error) {
       if (resolved.stashedPath) {
-        await rename(resolved.stashedPath, targetPath).catch(() => undefined)
+        await restoreStashedOrAnnotateError(resolved.stashedPath, targetPath, error)
       }
       throw error
     }

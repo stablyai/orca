@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, link, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { link, lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   GLOBAL_RULES_TARGET_IDS,
@@ -14,94 +14,110 @@ import {
   type ManagedCopyRecord
 } from './global-rules-manifest'
 import { pathsEqual, resolveGlobalRulesTargetPath } from './global-rules-paths'
+import {
+  HARDLINK_FALLBACK_CODES,
+  moveIntoEmptyPath,
+  writePrivateTempFile
+} from './global-rules-place'
 
 const SYMLINK_FALLBACK_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 'EROFS'])
-const HARDLINK_FALLBACK_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 'EXDEV'])
-
-async function writePrivateTempFile(
-  dir: string,
-  prefix: string,
-  content: Buffer | string,
-  mode?: number
-): Promise<string> {
-  const tempPath = join(dir, `.${prefix}.${process.pid}.${randomUUID()}.tmp`)
-  try {
-    await writeFile(tempPath, content, { flag: 'wx', mode: 0o600 })
-    if (mode !== undefined && process.platform !== 'win32') {
-      await chmod(tempPath, mode)
-    }
-    return tempPath
-  } catch (error) {
-    await rm(tempPath, { force: true }).catch(() => undefined)
-    throw error
-  }
-}
-
-async function moveIntoEmptyPath(sourcePath: string, targetPath: string): Promise<boolean> {
-  try {
-    await link(sourcePath, targetPath)
-    await rm(sourcePath, { force: true }).catch(() => undefined)
-    return true
-  } catch (error) {
-    const code = errorCode(error)
-    if (code === 'EEXIST') {
-      return false
-    }
-    if (!code || !HARDLINK_FALLBACK_CODES.has(code)) {
-      throw error
-    }
-  }
-  await rename(sourcePath, targetPath)
-  return true
-}
 
 async function replaceManagedCopySafely(
   targetPath: string,
   canonicalContent: string,
+  newHash: string,
   record: ManagedCopyRecord,
   mode: number
 ): Promise<boolean> {
   const dir = dirname(targetPath)
   const newTempPath = await writePrivateTempFile(dir, 'orca-copy-new', canonicalContent, mode)
-  const displacedPath = join(dir, `.orca-copy-prev.${process.pid}.${randomUUID()}.tmp`)
-  let displaced = false
+  const snapshotPath = join(dir, `.orca-copy-snap.${process.pid}.${randomUUID()}.tmp`)
+  let hasSnapshot = false
+
+  const cleanupBoth = async (): Promise<void> => {
+    await rm(newTempPath, { force: true }).catch(() => undefined)
+    if (hasSnapshot) {
+      await rm(snapshotPath, { force: true }).catch(() => undefined)
+    }
+  }
 
   try {
-    await rename(targetPath, displacedPath)
-    displaced = true
-
-    const displacedEntry = await lstat(displacedPath)
-    const displacedBytes = displacedEntry.isFile() ? await readFile(displacedPath) : null
-    const stillOwned =
-      displacedEntry.isFile() &&
-      !displacedEntry.isSymbolicLink() &&
-      displacedBytes !== null &&
-      isManagedCopyHashMatch(record, sha256Buffer(displacedBytes))
-
-    if (!stillOwned) {
-      await moveIntoEmptyPath(displacedPath, targetPath).catch(() => undefined)
-      await rm(newTempPath, { force: true }).catch(() => undefined)
+    const initialEntry = await lstat(targetPath)
+    if (!initialEntry.isFile() || initialEntry.isSymbolicLink()) {
+      await cleanupBoth()
       return false
     }
+    try {
+      await link(targetPath, snapshotPath)
+      hasSnapshot = true
+    } catch (error) {
+      const code = errorCode(error)
+      if (!code || !HARDLINK_FALLBACK_CODES.has(code)) {
+        throw error
+      }
+    }
 
-    const placed = await moveIntoEmptyPath(newTempPath, targetPath)
-    if (!placed) {
-      await rm(newTempPath, { force: true }).catch(() => undefined)
-      await rm(displacedPath, { force: true }).catch(() => undefined)
+    const inspectPath = hasSnapshot ? snapshotPath : targetPath
+    const beforeEntry = await lstat(inspectPath)
+    if (
+      !beforeEntry.isFile() ||
+      beforeEntry.isSymbolicLink() ||
+      !isManagedCopyHashMatch(record, sha256Buffer(await readFile(inspectPath)))
+    ) {
+      await cleanupBoth()
       return false
     }
-    await rm(displacedPath, { force: true }).catch(() => undefined)
-    return true
+    if (hasSnapshot) {
+      const liveEntry = await lstat(targetPath)
+      const sameInode =
+        beforeEntry.ino === 0 ||
+        (liveEntry.ino === beforeEntry.ino && liveEntry.dev === beforeEntry.dev)
+      if (!liveEntry.isFile() || liveEntry.isSymbolicLink() || !sameInode) {
+        await cleanupBoth()
+        return false
+      }
+    }
+
+    await rename(newTempPath, targetPath)
   } catch (error) {
-    if (displaced) {
-      await moveIntoEmptyPath(displacedPath, targetPath).catch(() => undefined)
-    }
-    await rm(newTempPath, { force: true }).catch(() => undefined)
+    await cleanupBoth()
     if (isMissingError(error)) {
       return false
     }
     throw error
   }
+
+  if (hasSnapshot) {
+    try {
+      const afterHash = sha256Buffer(await readFile(snapshotPath))
+      if (!isManagedCopyHashMatch(record, afterHash)) {
+        const currentEntry = await lstat(targetPath).catch(() => null)
+        const currentIsOurCopy =
+          currentEntry !== null &&
+          currentEntry.isFile() &&
+          !currentEntry.isSymbolicLink() &&
+          sha256Buffer(await readFile(targetPath)) === newHash
+        if (currentIsOurCopy) {
+          await rename(snapshotPath, targetPath)
+          return false
+        }
+        throw new Error(
+          `Detected concurrent edits to ${targetPath}; preserved displaced file at ${snapshotPath}.`
+        )
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes(snapshotPath)) {
+        throw error
+      }
+      throw new Error(
+        `Could not restore concurrent edits to ${targetPath}; preserved displaced file at ${snapshotPath}.`,
+        { cause: error }
+      )
+    }
+    await rm(snapshotPath, { force: true }).catch(() => undefined)
+  }
+
+  return true
 }
 
 export async function refreshManagedCopies(args: {
@@ -160,7 +176,19 @@ export async function refreshManagedCopies(args: {
         }
         continue
       }
-      pendingUpdates.push({ targetId, record, mode: entry.mode & 0o777 })
+      const promotedRecord: ManagedCopyRecord =
+        existingHash === record.sha256
+          ? {
+              targetPath: record.targetPath,
+              sha256: record.sha256,
+              updatedAtMs: record.updatedAtMs
+            }
+          : {
+              targetPath: record.targetPath,
+              sha256: existingHash,
+              updatedAtMs: now.getTime()
+            }
+      pendingUpdates.push({ targetId, record: promotedRecord, mode: entry.mode & 0o777 })
     } catch (error) {
       if (isMissingError(error)) {
         delete manifest.copies[targetId]
@@ -180,6 +208,7 @@ export async function refreshManagedCopies(args: {
       const replaced = await replaceManagedCopySafely(
         record.targetPath,
         canonicalContent,
+        newHash,
         record,
         mode
       )
@@ -242,11 +271,16 @@ export async function placeLinkOrManagedCopy(args: {
   const mode = canonicalStat.mode & 0o777
   const canonicalHash = sha256Buffer(canonicalBytes)
   const tempPath = await writePrivateTempFile(targetDir, 'orca-copy-init', canonicalBytes, mode)
+  let placed = false
   try {
-    await rename(tempPath, targetPath)
+    placed = await moveIntoEmptyPath(tempPath, targetPath)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined)
     throw error
+  }
+  if (!placed) {
+    await rm(tempPath, { force: true }).catch(() => undefined)
+    throw new Error(`A file already exists at ${targetPath}.`)
   }
 
   try {
