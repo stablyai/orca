@@ -26,7 +26,8 @@ export type CommandClock = {
 
 type SlicedChangeResult<T> = {
   value: T
-  session: WorkspaceSessionState | null
+  session?: WorkspaceSessionState | null
+  sessions?: unknown
   views?: unknown
   effects?: LayoutEffects
   workspaces?: ReadonlySet<string>
@@ -62,9 +63,15 @@ export function oracleNow(): number {
   return activeClock ? activeClock.now() : Date.now()
 }
 
-export function shouldStartSlicedOracle(session: WorkspaceSessionState): boolean {
+export function shouldStartSlicedOracle(
+  session: WorkspaceSessionState,
+  extra?: WorkspaceSessionState
+): boolean {
   return (
-    oraclePhase === 'idle' && isMainLayoutCacheOracleEnabled() && shouldCheckSlicedSession(session)
+    oraclePhase === 'idle' &&
+    isMainLayoutCacheOracleEnabled() &&
+    shouldCheckSlicedSession(session) &&
+    (!extra || shouldCheckSlicedSession(extra))
   )
 }
 
@@ -114,6 +121,7 @@ export function verifySlicedCommandChange<T>(
   const diffs: string[] = [
     ...diffJsonValues('value', actual.value, expected.value),
     ...diffJsonValues('session', actual.session, expected.session),
+    ...diffJsonValues('sessions', actual.sessions, expected.sessions),
     ...diffJsonValues('views', actual.views, expected.views),
     ...diffJsonValues('effects', actual.effects, expected.effects)
   ]

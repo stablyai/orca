@@ -85,15 +85,21 @@ export class SessionSnapshotOperations {
 
   stageWorkspaceSessionBeforeUnload(
     session: PersistedState['workspaceSession'],
-    hostId?: string | null
+    hostId?: string | null,
+    written?: WrittenWorkspaceScope
   ): void {
     const resolved = resolveHostId(hostId)
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       this.assertSnapshotAdmission()
-      setLocalWorkspaceSession(this, session, true)
+      setLocalWorkspaceSession(this, session, true, written)
       return
     }
-    setHostWorkspaceSession(this[sessionSnapshotOperationsContext].sessions, resolved, session)
+    setHostWorkspaceSession(
+      this[sessionSnapshotOperationsContext].sessions,
+      resolved,
+      session,
+      written
+    )
   }
 
   patchWorkspaceSession(

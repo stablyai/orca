@@ -99,29 +99,29 @@ export class StructuredConversationLabelChanges {
     // For a scoped single-partition write with clean routes, only the written workspaces can change
     // either their route claim in `writtenHost` or their `unifiedTabs` in that partition.
     // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
-    const scopedCandidates =
+    let scopedWorkspaceIds: Set<string> | null = null
+    if (
       ORCA_LAYOUT_OWNER_IS_MAIN &&
       writtenHost !== null &&
-      !routesDirty &&
       writtenWorkspaces !== undefined &&
       allHosts.has(writtenHost)
-        ? writtenWorkspaces
-        : null
+    ) {
+      scopedWorkspaceIds = new Set<string>()
+      for (const rawKey of writtenWorkspaces) {
+        const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
+        scopedWorkspaceIds.add(rawKey)
+        scopedWorkspaceIds.add(normalized)
+        scopedWorkspaceIds.add(worktreeWorkspaceKey(normalized))
+      }
+    }
+    const scopedCandidates = scopedWorkspaceIds && !routesDirty ? scopedWorkspaceIds : null
     let entries: Iterable<[string, LabelBaseline]>
     if (scopedCandidates) {
-      const seen = new Set<string>()
       const list: [string, LabelBaseline][] = []
-      for (const rawKey of scopedCandidates) {
-        const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
-        for (const workspaceId of [rawKey, normalized, worktreeWorkspaceKey(normalized)]) {
-          if (seen.has(workspaceId)) {
-            continue
-          }
-          const baseline = this.workspaces.get(workspaceId)
-          if (baseline) {
-            seen.add(workspaceId)
-            list.push([workspaceId, baseline])
-          }
+      for (const workspaceId of scopedCandidates) {
+        const baseline = this.workspaces.get(workspaceId)
+        if (baseline) {
+          list.push([workspaceId, baseline])
         }
       }
       entries = list
@@ -137,15 +137,17 @@ export class StructuredConversationLabelChanges {
           }
         }
       }
-      for (const id of hosts) {
-        const claim = routeClaim(sessionFor(id), workspaceId)
-        if ((baseline.claims.get(id) ?? 0) !== claim) {
-          reroute = true
-        }
-        if (claim === 0) {
-          baseline.claims.delete(id)
-        } else {
-          baseline.claims.set(id, claim)
+      if (!scopedWorkspaceIds || scopedWorkspaceIds.has(workspaceId)) {
+        for (const id of hosts) {
+          const claim = routeClaim(sessionFor(id), workspaceId)
+          if ((baseline.claims.get(id) ?? 0) !== claim) {
+            reroute = true
+          }
+          if (claim === 0) {
+            baseline.claims.delete(id)
+          } else {
+            baseline.claims.set(id, claim)
+          }
         }
       }
       const prevHost = baseline.hostId

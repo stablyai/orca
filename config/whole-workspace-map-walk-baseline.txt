@@ -135,5 +135,4 @@
 1 src/renderer/src/store/terminals/tabs/terminal-tab-navigation.ts
 1 src/renderer/src/store/terminals/terminal-ephemeral-state.ts
 2 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
-1 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
 1 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-view.ts
