@@ -176,9 +176,11 @@ export function extractTerminalFileLinks(
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
 }
 
-// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); Gradle prints
+// `Build file 'path' line: 6`; other tools print `"path":12:4`.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
-const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const QUOTED_LINE_SUFFIX_REGEX =
+  /["'](?:(?:, line | line: )(\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 

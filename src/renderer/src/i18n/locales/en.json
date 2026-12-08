@@ -366,7 +366,6 @@
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
-      "explanation": "Google ties its sign-ins to the browser they were made in, so Orca doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Orca. Other sites stay signed in.",
       "action": "Clear Google cookies…",
       "confirmTitle": "Clear Google cookies from {{profile}}?",
       "confirmDescription": "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in.",
@@ -376,7 +375,8 @@
       "empty": "No Google cookies to clear in {{profile}}.",
       "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
       "unverified": "Couldn't check {{profile}}'s Google cookies. Try again.",
-      "fe3f6e1721": "Google cookies"
+      "fe3f6e1721": "Google cookies",
+      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in."
     },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
@@ -819,20 +819,29 @@
     },
     "import": {
       "unavailableInWeb": "Browser data import is unavailable in the web client.",
-      "localProfilesOnly": "Local profiles only",
-      "chromiumOnly": "Chromium browsers only",
-      "importing": "Importing…",
-      "status": {
-        "success": "Imported",
-        "warning": "Imported with warnings",
-        "error": "Failed"
-      },
+      "menuItem": "Import browser data…",
+      "fileImported": "Imported {{count}} cookies from file.",
       "category": {
         "passwords": "Saved passwords",
         "cookies": "Cookies",
         "history": "Browsing history",
         "extensions": "Extensions"
       },
+      "completeTitle": "Import complete",
+      "retry": "Retry",
+      "done": "Done",
+      "title": "Import from your browser",
+      "subtitle": "Choose data to bring over to the built-in browser",
+      "fromLabel": "From",
+      "closeBrowserHint": "Close {{browser}} completely before importing",
+      "sshDestinationHint": "Cookies import into {{host}}; passwords, history, and extensions save on this device.",
+      "noBrowsers": "No supported browsers found on this device.",
+      "detectingBrowsers": "Looking for installed browsers…",
+      "chromiumOnly": "Chromium browsers only",
+      "fromFile": "Cookie file…",
+      "cancel": "Cancel",
+      "importing": "Importing…",
+      "submit": "Import",
       "result": {
         "passwordsCount": "{{count}} passwords added",
         "cookiesCount": "{{count}} cookies imported",
@@ -844,6 +853,16 @@
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
         "writeRejected": "{{count}} cookies couldn't be written to the session."
+      },
+      "actionShort": "Import",
+      "completeSubtitle": "Summary for {{browser}}",
+      "completeSubtitleGeneric": "Review the import results below",
+      "remoteCookiesOnlyHint": "Cookies import into {{host}}. Passwords, history, and extensions apply to local profiles only.",
+      "localProfilesOnly": "Local profiles only",
+      "status": {
+        "success": "Imported",
+        "warning": "Imported with warnings",
+        "error": "Failed"
       }
     }
   },
@@ -1367,7 +1386,8 @@
         "deleteAllAction": "Delete…",
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
-        "httpSuffix": " · http"
+        "httpSuffix": " · http",
+        "importFromBrowser": "From another browser…"
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -6200,7 +6220,8 @@
             "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
             "title": "Terminal issue",
             "errorTitle": "Terminal error",
-            "copyErrorDetails": "Copy error details"
+            "copyErrorDetails": "Copy error details",
+            "wslBridgeDistroMissing": "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",
@@ -10121,12 +10142,6 @@
           "8e636cae25": "Profile \"{{value0}}\" removed.",
           "796d846483": "No cookies imported",
           "c29648fe5b": "Active",
-          "b4c167764d": "Imported {{value0}} cookies from file into {{value1}}.",
-          "a3f8c2d1e0b4": "Imported {{value0}} cookies from {{value1}} ({{value2}}) into {{value3}}.",
-          "b4e9d3f2a1c5": "Imported {{value0}} cookies from {{value1}} into {{value2}}.",
-          "c5a273a809": "From {{value0}}",
-          "80bffd32bf": "Import cookies",
-          "bd7d68f138": "From file…",
           "removeProfile": "Remove profile",
           "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
@@ -10155,15 +10170,11 @@
           "af8c83ed61": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
           "68ea76eb71": "Install the Browser Use skill so agents can operate Orca's browser.",
           "96b91c6349": "Let coding agents drive this browser with your logins.",
-          "2ea4617e3a": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
           "2ccfc9cff8": "Import",
           "0462565413": "Re-import",
-          "8f2675c2f3": "Imported {{value0}} cookies from file.",
-          "5301857d88": "From {{value0}}",
           "finishSteps": "Let coding agents drive this browser with your logins. Finish the steps below.",
           "b3e79d1c51": "Import browser cookies",
           "507fdae102": "Agent browser use",
-          "4ab048c0b8": "From file…",
           "4451b3c0a6": "Install browser use skill"
         },
         "BrowserUseSkillStep": {
@@ -13989,7 +14000,9 @@
           "runtimeSessionWarning": "{{value0}} will keep running in the current runtime. Let tasks finish or restart terminals before continuing.",
           "pendingRuntimeChange": "Runtime change pending. New project work will use the selected runtime after you apply.",
           "cancel": "Cancel",
-          "applyRuntimeChange": "Apply runtime change"
+          "applyRuntimeChange": "Apply runtime change",
+          "distroMissingUnnamed": "This project's WSL distro is not installed. Choose an installed distro or switch this project to Windows.",
+          "followsGlobalDefault": "This project follows the default in Settings > Project Runtime."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 is set — creating and sending diagnostic files is disabled.",
@@ -20081,14 +20094,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Hide Hint",
-            "77351d22f5": "Browser Settings",
-            "e0e125e074": "From File…",
-            "0c6d254eca": "From {{value0}}",
-            "244266c122": "Import…",
-            "e52a955e6f": "You can always find this in Settings > Browser.",
-            "4f5ffaa6a1": "Import browser data",
-            "02e89014c5": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
-            "d40d584769": "Imported {{value0}} cookies from file."
+            "4f5ffaa6a1": "Import browser data"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Take back",
