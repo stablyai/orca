@@ -136,6 +136,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatClaudeArtifactTool?: boolean
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
+    /** Hides test files from the Source Control list only; Git actions still see every file. */
+    sourceControlHideTestFiles?: boolean
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
     skipClaudeRateLimitResetConfirm: boolean
   }
