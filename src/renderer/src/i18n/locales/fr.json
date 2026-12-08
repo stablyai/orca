@@ -28074,6 +28074,20 @@
       "dontAskAgain": "Ne plus demander",
       "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
       "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
+    },
+    "removalNotice": {
+      "label": "Projets WSL ouverts depuis Windows dans {{distro}}",
+      "titleOne": "1 projet de {{distro}} est ouvert depuis Windows",
+      "titleMany": "{{n}} projets de {{distro}} sont ouverts depuis Windows",
+      "why": "Une future mise à jour n’ouvrira plus les projets WSL depuis Windows. Vos fichiers restent où ils sont.",
+      "switchOff": "Activez les distributions WSL comme hôtes, puis déplacez-les vers l’hôte {{distro}}.",
+      "declined": "Déplacez-les vers l’hôte {{distro}} pour continuer à les utiliser dans Orca.",
+      "copyCommand": "Copier la commande",
+      "copied": "Commande copiée",
+      "turnOn": "Activer les hôtes WSL",
+      "dismiss": "Ignorer",
+      "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez les projets vers son hôte, ou retirez-les d’Orca.",
+      "checkAgain": "Vérifier à nouveau"
     }
   },
   "automations": {

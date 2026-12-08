@@ -32,6 +32,7 @@ function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMove
     settings: { wslDriveLegacyGitRepoIds: [] },
     hostStatuses: [{ distro: 'Ubuntu', state: 'ready' }],
     openedDistros: new Set(),
+    wsl1Distros: new Set(),
     now: NOW,
     ...overrides
   }
@@ -52,6 +53,10 @@ describe('wslBridgeMovePrompts', () => {
     expect(
       wslBridgeMovePrompts(input({ hostStatuses: [{ distro: 'Ubuntu', state: 'distro-stopped' }] }))
     ).toEqual([])
+  })
+
+  it('stays hidden for a WSL 1 distro, which the removal notice tells to convert', () => {
+    expect(wslBridgeMovePrompts(input({ wsl1Distros: new Set(['ubuntu']) }))).toEqual([])
   })
 
   it('stays hidden with the switch off', () => {
