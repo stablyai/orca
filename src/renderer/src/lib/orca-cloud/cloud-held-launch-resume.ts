@@ -37,6 +37,7 @@ import {
   settleHeldPlaceholder,
   type CreateHostTerminal
 } from './cloud-web-host-launch-hold'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 /** How long a restored placeholder may take to reach the store before its record is dropped. */
 const HELD_LAUNCH_RESTORE_WAIT_MS = 120_000
@@ -67,7 +68,7 @@ function waitForTab(record: HeldCloudLaunchRecord, waitMs: number): Promise<bool
 }
 
 function structuredChatOpen(sessionId: string): boolean {
-  return Object.values(useAppStore.getState().unifiedTabsByWorktree ?? {}).some((tabs) =>
+  return ownWorkspaceValues(useAppStore.getState().unifiedTabsByWorktree ?? {}).some((tabs) =>
     tabs?.some((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)
   )
 }

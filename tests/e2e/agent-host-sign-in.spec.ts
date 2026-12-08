@@ -8,8 +8,8 @@ import { test } from './desktop/electron-fixtures/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { launchPairedElectronClient } from './remote/paired-runtime/client-hosts/paired-electron-client'
 import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
-import { writeAgentSignInFakeClaude } from './helpers/agent-sign-in-fake-claude'
-import { writeAgentSignInFakeCodex } from './helpers/agent-sign-in-fake-codex'
+import { writeAgentSignInFakeClaude } from './agent-sign-in-fakes/agent-sign-in-fake-claude'
+import { writeAgentSignInFakeCodex } from './agent-sign-in-fakes/agent-sign-in-fake-codex'
 
 const PROMPT = 'Fix the flaky retry test in api/client.test.ts'
 // A recorded run holds each step long enough to read; plain runs don't wait.

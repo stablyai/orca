@@ -31,11 +31,12 @@ import { isOrcaCloudEnvironmentId } from '@/lib/orca-cloud/orca-cloud-environmen
 import { defaultLaunchConfig, freshCommandFor } from '@/lib/orca-cloud/cloud-restart-launch-command'
 import { buildFreshAccountRestartCommand } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type ReadyRestartPane = { id: number; leafId: string }
 
 function worktreeIdForTab(tabId: string): string | null {
-  for (const [worktreeId, tabs] of Object.entries(useAppStore.getState().tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(useAppStore.getState().tabsByWorktree)) {
     if (tabs.some((tab) => tab.id === tabId)) {
       return worktreeId
     }

@@ -23,8 +23,9 @@ export async function openCloudConsole(
   fallbackOrigin?: string
 ): Promise<boolean> {
   const openFallback = (): boolean =>
-    Boolean(fallbackOrigin) &&
-    openAppHttpLink(fallbackOrigin as string, { destination: 'system' }) !== 'none'
+    fallbackOrigin !== undefined &&
+    fallbackOrigin !== '' &&
+    openAppHttpLink(fallbackOrigin, { destination: 'system' }) !== 'none'
   // A double click mints one code, not two.
   if (opening === section) {
     return false

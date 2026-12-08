@@ -9,6 +9,7 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { findCloudChatTarget, parseCloudChatId, type CloudChatTarget } from './cloud-chat-id'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 
 /** Tabs of a just-opened workspace arrive from its server shortly after; wait this long for them. */
 const FOCUS_WAIT_MS = 8_000
@@ -27,7 +28,9 @@ function findTarget(
     return null
   }
   const state = useAppStore.getState()
-  const others = Object.keys(state.unifiedTabsByWorktree).filter((id) => id !== preferredWorktreeId)
+  const others = ownWorkspaceKeys(state.unifiedTabsByWorktree).filter(
+    (id) => id !== preferredWorktreeId
+  )
   for (const worktreeId of preferredWorktreeId ? [preferredWorktreeId, ...others] : others) {
     const target = findCloudChatTarget(
       ref,
