@@ -102,8 +102,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     ]
   )
   const catalog = useMemo(
-    () => ({ repos, projectGroups: args.projectGroups, projectGrouping: args.projectGrouping }),
-    [repos, args.projectGroups, args.projectGrouping]
+    () => ({
+      repos,
+      scopedManualOrder: args.scopedManualOrder,
+      projectGroups: args.projectGroups,
+      projectGrouping: args.projectGrouping
+    }),
+    [repos, args.scopedManualOrder, args.projectGroups, args.projectGrouping]
   )
   const view: SidebarFeedView = useMemo(
     () => ({

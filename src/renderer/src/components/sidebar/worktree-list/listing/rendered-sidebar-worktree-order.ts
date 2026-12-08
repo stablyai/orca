@@ -23,6 +23,7 @@ import {
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { selectSidebarHostCatalog } from '@/store/repos/saved-sidebar-host-catalog'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
@@ -30,10 +31,11 @@ import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-r
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
-import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
+import { getScopedRepoRanks } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { getRenderedWorktreesInSidebarOrder } from '../navigation/worktree-sidebar-row-preference'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
@@ -71,22 +73,23 @@ export function computeRenderedSidebarRows(
     state.visibleWorkspaceHostIds,
     state.workspaceHostScope
   )
-  const projectGroups = state.projectGroups ?? []
+  const catalog = selectSidebarHostCatalog(state)
+  const { repos, projectGroups } = catalog
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
     state.groupBy,
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const visibleRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  const repoMap = getIndexedRepoMap(visibleRepos)
   const worktreesByRepo = selectWorktreesByRepo(state)
-  const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
-  const visibleRepos = filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId)
+  const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
   // The mounted list's notice inputs: their rows decide which host sections exist.
   const noticeInputs = {
     repos: visibleRepos,
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
-    filterRepoIds: getExternalWorktreeNoticeFilterRepoIds(state.filterRepoIds, state.repos),
+    filterRepoIds: getExternalWorktreeNoticeFilterRepoIds(state.filterRepoIds, repos),
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
@@ -95,9 +98,10 @@ export function computeRenderedSidebarRows(
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
-    repos: state.repos,
-    prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
-    repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
+    repos,
+    repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
+    prGroupOf: createSidebarPRGroupReader(prCache),
+    repoOrder: getScopedRepoRanks(catalog, visibleHostIdSet),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
@@ -153,7 +157,7 @@ export function computeRenderedSidebarRows(
           hostScoped,
           orderedHostOptions: orderHostSectionOptions(
             buildSidebarHostOptions({
-              repos: state.repos,
+              repos,
               sshTargetLabels: state.sshTargetLabels,
               sshConnectionStates: state.sshConnectionStates,
               settings: state.settings,

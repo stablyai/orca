@@ -11,7 +11,7 @@ import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
-import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import { createHostCatalogRecorder } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
@@ -221,8 +221,7 @@ export async function registerRuntimeEnvironmentHandlers(
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
-    (environment, method, response) =>
-      recordHostRepoCatalogAnswer(store, environment, method, response),
+    createHostCatalogRecorder(store),
     store
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)

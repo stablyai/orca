@@ -1,3 +1,4 @@
+import { retireSavedSidebarHostCatalog } from './saved-sidebar-host-catalog'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -94,6 +95,7 @@ export function createAllHostRepoCatalogActions(
             fence
           )
           return {
+            ...retireSavedSidebarHostCatalog(s, catalog.hostId, 'repos'),
             repos: finalizedRepos,
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,

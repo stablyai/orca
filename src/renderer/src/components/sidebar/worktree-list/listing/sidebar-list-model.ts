@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { SidebarRepoOrder } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
@@ -19,7 +20,7 @@ import type { useSidebarExternalWorktreeCards } from './use-external-worktree-ca
 import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import type { useSidebarSectionRows } from './use-section-rows'
 
-export type SidebarListModelArgs = {
+export type SidebarListModelArgs = SidebarRepoOrder<Repo> & {
   filterState: SidebarWorktreeFilters['filterState']
   sortBy: SortBy
   groupBy: WorktreeGroupBy
@@ -29,7 +30,6 @@ export type SidebarListModelArgs = {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   settings: AppState['settings']
   collapsedGroups: Set<string>
-  repos: readonly Repo[]
   repoMap: Map<string, Repo>
   allWorktrees: readonly Worktree[]
   worktreeMap: Map<string, Worktree>
@@ -50,6 +50,8 @@ export type SidebarListModel = {
 }
 
 export type SectionRowsArgs = {
+  repos: readonly Repo[]
+  repoOrder: Map<string, number>
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy
@@ -57,7 +59,6 @@ export type SectionRowsArgs = {
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   worktrees: Worktree[]
-  repos: readonly Repo[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>

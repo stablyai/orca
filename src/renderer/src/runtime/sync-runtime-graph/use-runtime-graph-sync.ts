@@ -61,10 +61,13 @@ export function useRuntimeGraphSync(): void {
         // Publish project-catalog changes to paired phones.
         if (
           state.repos !== previousState.repos ||
+          state.manualRepoOrder !== previousState.manualRepoOrder ||
           state.projects !== previousState.projects ||
           state.projectHostSetups !== previousState.projectHostSetups ||
           state.projectOrderBy !== previousState.projectOrderBy ||
-          state.projectGroups !== previousState.projectGroups
+          state.projectGroups !== previousState.projectGroups ||
+          state.savedSidebarHostCatalogs !== previousState.savedSidebarHostCatalogs ||
+          state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds
         ) {
           scheduleRuntimeGraphSync()
         }

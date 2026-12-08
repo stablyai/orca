@@ -1,5 +1,5 @@
 import { getRepoExecutionHostId, normalizeExecutionHostId } from '../execution-host/execution-host'
-import { getRepoHostIdentityForParts } from './repo-host-identity'
+import { getRepoHostIdentityForParts, type RepoHostTarget } from './repo-host-identity'
 import type { Repo } from './repo-types'
 import type { ManualRepoOrderEntry } from '../ui-chrome/ui-chrome-types'
 
@@ -40,10 +40,10 @@ export function getManualRepoOrder(repos: readonly Repo[]): ManualRepoOrderEntry
   )
 }
 
-export function applyManualRepoOrder(
-  repos: readonly Repo[],
+export function applyManualRepoOrder<R extends RepoHostTarget>(
+  repos: readonly R[],
   order: readonly ManualRepoOrderEntry[] | null | undefined
-): readonly Repo[] {
+): readonly R[] {
   const normalized = normalizeManualRepoOrder(order)
   // Preserve identity for no-op reorders: fresh arrays invalidate every identity-keyed repo memo downstream.
   if (normalized.length === 0) {

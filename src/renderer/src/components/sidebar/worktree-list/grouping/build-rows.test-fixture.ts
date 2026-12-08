@@ -60,7 +60,7 @@ export function buildSidebarRowPlan(
     worktrees,
     repoMap,
     repos: [...repoMap.values()],
-    prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
+    prGroupOf: createSidebarPRGroupReader(prCache),
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
