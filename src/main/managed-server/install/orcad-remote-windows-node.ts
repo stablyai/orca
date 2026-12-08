@@ -94,7 +94,7 @@ export function orcadRemoteBaseDir(host: RemoteHostPlatform, remoteHome: string)
 }
 
 export function orcadWindowsBaseDir(host: RemoteHostPlatform, slotDir: string): string {
-  return remoteDirname(slotDir.replace(/\/+$/u, ''), host)
+  return remoteDirname(slotDir, host)
 }
 
 export function orcadWindowsPinnedNodePath(host: RemoteHostPlatform, baseDir: string): string {

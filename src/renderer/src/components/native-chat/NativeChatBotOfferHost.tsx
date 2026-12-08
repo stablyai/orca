@@ -13,7 +13,7 @@ export function NativeChatBotOfferHost(props: { host: string; problem: string | 
       <TooltipTrigger asChild>
         <div
           tabIndex={problem ? 0 : undefined}
-          className={`mb-1 flex w-fit max-w-full items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+          className={`mt-2.5 mb-0.5 flex w-fit last:mb-1 max-w-full items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
         >
           <Icon className="size-3 shrink-0" aria-hidden />
           <span className="truncate">{t('bots.panel.runsOn', 'Runs on {{host}}', { host })}</span>

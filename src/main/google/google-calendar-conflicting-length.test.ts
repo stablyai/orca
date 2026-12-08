@@ -3,12 +3,13 @@ import { CalendarUpdateParams } from '../../shared/rpc-contract/google-write-par
 import type { GoogleApi, GoogleWrite } from './google-api-client'
 import { updateCalendarEvent } from './google-calendar-write'
 
-it('refuses conflicting end and duration before changing any event fields', async () => {
+// A stored event that starts at 10:00 and ends at `end`, and the writes an update sends for it.
+function storedEvent(end = '2026-12-04T11:00:00Z') {
   const original = {
     id: 'meeting',
     summary: 'Planning',
     start: { dateTime: '2026-12-04T10:00:00Z' },
-    end: { dateTime: '2026-12-04T11:00:00Z' }
+    end: { dateTime: end }
   }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
@@ -37,6 +38,11 @@ it('refuses conflicting end and duration before changing any event fields', asyn
       ...CalendarUpdateParams.parse({ ref: 'meeting', ...fields }),
       now: Date.parse('2026-12-03T12:00:00Z')
     })
+  return { writes, reads, update }
+}
+
+it('refuses conflicting end and duration before changing any event fields', async () => {
+  const { writes, reads, update } = storedEvent()
 
   for (const start of [undefined, '2026-12-04T09:00:00Z']) {
     await expect(
@@ -63,4 +69,19 @@ it('refuses conflicting end and duration before changing any event fields', asyn
     expect(writes[0].json).toMatchObject({ end: { dateTime: expectedEnd } })
     expect(writes[0].json).not.toHaveProperty('summary')
   }
+})
+
+it.each([
+  ['2026-12-04T10:00:20Z', '2026-12-04T12:00:20.000Z'],
+  ['2026-12-04T10:01:30Z', '2026-12-04T12:01:30.000Z']
+])('a moved event ending %s keeps its exact length', async (end, movedEnd) => {
+  const { writes, update } = storedEvent(end)
+
+  await update({ start: '2026-12-04T12:00:00Z' })
+
+  expect(writes).toHaveLength(1)
+  expect(writes[0].json).toMatchObject({
+    start: { dateTime: '2026-12-04T12:00:00.000Z' },
+    end: { dateTime: movedEnd }
+  })
 })

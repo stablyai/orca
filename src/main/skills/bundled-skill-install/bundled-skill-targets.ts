@@ -4,6 +4,7 @@ import {
   skillPathInside,
   skillPathsEqual
 } from '../../../shared/skills/paths/skill-path-containment'
+import type { BundledSkillOp } from '../../../shared/skills/bundled/bundled-skill-plan'
 import type { SkillInstallProviderId } from '../../../shared/skills/installation/skill-install-providers'
 import type { ResolvedSkillInstallDestination } from '../install/skill-install-destinations'
 import {
@@ -112,15 +113,41 @@ export async function resolveBundledSkillTargets(
   return [...roots.values()]
 }
 
-/** Whether the link at `path` (raw target `rawTarget`) resolves to `realPath`. */
+/** Whether the link at `path` resolves to `realPath`, or names it, as Orca's links to the shared slot do. */
 export async function linkPointsAt(
   filesystem: BundledSkillFilesystem,
   path: string,
-  rawTarget: string,
+  link: { target: string; linked: string | null },
   realPath: string
 ): Promise<boolean> {
-  const resolved =
-    (await filesystem.realpath(path)) ??
-    resolve(await resolveBundledSkillRealPath(filesystem, dirname(path)), rawTarget)
-  return bundledSkillPathKey(resolved) === bundledSkillPathKey(realPath)
+  const key = bundledSkillPathKey(realPath)
+  if (link.linked !== null && bundledSkillPathKey(link.linked) === key) {
+    return true
+  }
+  const named = resolve(await resolveBundledSkillRealPath(filesystem, dirname(path)), link.target)
+  const slot = join(await resolveBundledSkillRealPath(filesystem, dirname(named)), basename(named))
+  return bundledSkillPathKey(slot) === key
+}
+
+/** Former placements a kept external link to `target` may retire: not the target, a folder holding it, or a forward. */
+export async function retirableBesideLink(
+  filesystem: BundledSkillFilesystem,
+  target: string,
+  placements: NonNullable<BundledSkillOp['previous']>
+): Promise<NonNullable<BundledSkillOp['previous']>> {
+  const semantics = nativeSkillPathSemantics()
+  const retirable: NonNullable<BundledSkillOp['previous']>[number][] = []
+  for (const placement of placements) {
+    if (placement.forward) {
+      continue
+    }
+    const realPath = await filesystem.realpath(placement.path)
+    const holdsTarget =
+      realPath !== null &&
+      (skillPathsEqual(realPath, target, semantics) || skillPathInside(realPath, target, semantics))
+    if (!holdsTarget) {
+      retirable.push(placement)
+    }
+  }
+  return retirable
 }

@@ -18,30 +18,28 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
+import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
-import {
-  enqueuePrimaryStateOperation,
-  writeToDiskAsync
-} from './profile-writing/primary-state-writes'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
 import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
+  enqueueProfileStateExport,
   freezeProfileStateWrites,
   freezeProfileStateWritesAsync,
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
 import type {
-  AsyncProfileStateAuthority,
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
   ProfileStatePersistenceAuthority,
@@ -143,8 +141,8 @@ export class Store {
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
@@ -166,17 +164,24 @@ export class Store {
         this.state.legacyPaneKeyAliasEntries = entries
         scheduleSave(this.domains.scheduling, ['legacyPaneKeyAliasEntries'])
       })
-      if (
+      const needsFullSave =
         normalized.changed ||
         this.runtime.loadNeedsSave ||
         adaptedProjectGroups ||
         sweptRepoIds.length > 0
-      ) {
+      if (needsFullSave) {
         scheduleFullProfileSave(this.domains.scheduling)
       } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
+      initializeLoadedDurableSessionDomains(
+        this.runtime,
+        loaded,
+        this.state,
+        profileDocumentExisted
+      )
     }
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
@@ -246,32 +251,9 @@ export class Store {
     if (!this.runtime.profileStateAuthority?.asynchronous) {
       return Promise.resolve(this.writeLatestProfileStateJsonExport())
     }
-    return this.enqueueProfileExport((authority) =>
+    return enqueueProfileStateExport(this.runtime, this.domains, (authority) =>
       authority.writeLatestJsonExport(this.runtime.dataFile)
     )
-  }
-
-  private enqueueProfileExport(
-    exportState: (authority: AsyncProfileStateAuthority) => Promise<number | undefined>
-  ): Promise<number | undefined> {
-    if (
-      this.runtime.writesFrozen ||
-      this.runtime.quitFlushStarted ||
-      this.runtime.profileMaintenancePending
-    ) {
-      return Promise.reject(new Error('Cannot export finalized profile persistence'))
-    }
-    const authority = this.runtime.profileStateAuthority
-    if (!authority?.asynchronous) {
-      return Promise.resolve(undefined)
-    }
-    return enqueuePrimaryStateOperation(this.domains.writes, async () => {
-      this.runtime.dirtyProfileStateDomains = null
-      if (!(await writeToDiskAsync(this.domains.writes, { wholeSessions: true }))) {
-        throw new Error('Profile state changed while preparing its export')
-      }
-      return exportState(authority)
-    })
   }
 
   quarantineProfileStateDatabase(
