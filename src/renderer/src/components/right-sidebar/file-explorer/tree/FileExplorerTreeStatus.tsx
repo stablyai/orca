@@ -21,6 +21,21 @@ type FileExplorerTreeStatusProps = {
   /** The workspace's WSL host is stopped or still connecting: its notice instead of a read error. */
   stoppedWslHost?: WslHostReadOutage | null
   onWslHostStarted?: () => void
+  /** A user act's read may be starting this stopped WSL distro: say so instead of a bare spinner. */
+  startingWslDistro?: string | null
+}
+
+// Delayed so a running distro's quick read never flashes "Starting"; only a real boot shows it.
+const STARTING_FADE =
+  'animate-in fade-in-0 fill-mode-backwards delay-700 motion-reduce:animate-none'
+
+export function FileExplorerStartingWslDistro({ distro }: { distro: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span role="status" className={`ml-2 ${STARTING_FADE}`} data-file-explorer-starting-wsl="">
+      {t('fileExplorer.root.startingDistro', 'Starting {{distro}}…', { distro })}
+    </span>
+  )
 }
 
 /** Treats even an empty error message as a failed read, keeping unreadable directories distinct from empty ones. */
@@ -32,13 +47,15 @@ export function FileExplorerTreeStatus({
   scopedToFolder = false,
   wslHostsTurnedOff = false,
   stoppedWslHost = null,
-  onWslHostStarted
+  onWslHostStarted,
+  startingWslDistro = null
 }: FileExplorerTreeStatusProps): React.JSX.Element | null {
   const t = useTranslate()
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
+        {startingWslDistro && <FileExplorerStartingWslDistro distro={startingWslDistro} />}
       </div>
     )
   }

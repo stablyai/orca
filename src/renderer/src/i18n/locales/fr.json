@@ -25969,6 +25969,7 @@
       "full": "Racine du dépôt",
       "back": "Revenir à {{path}}",
       "retry": "Réessayer",
+      "startingDistro": "Démarrage de {{distro}}…",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",

@@ -25249,6 +25249,7 @@
       "full": "仓库根目录",
       "back": "返回 {{path}}",
       "retry": "重试",
+      "startingDistro": "正在启动 {{distro}}…",
       "sparseStatus": "稀疏检出",
       "scopeDetails": "关于稀疏检出范围",
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件，仓库根目录视图也会显示根目录和上级文件夹中已检出的文件",

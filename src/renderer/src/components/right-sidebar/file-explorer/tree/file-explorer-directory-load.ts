@@ -15,6 +15,7 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from './file-explorer-dir-load-state'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
+import { fileExplorerWakeReadToAwait, trackFileExplorerWakeRead } from './file-explorer-wake-reads'
 
 export type FileExplorerDirLoadOptions = {
   force?: boolean
@@ -56,7 +57,21 @@ export async function loadFileExplorerDir({
   if (!options?.force && (cache[dirPath]?.children.length > 0 || loadingDirPaths.has(dirPath))) {
     return true
   }
+  // A background read must not replace a user act's read that may be starting its WSL distro.
+  const wakeRead = options?.wakeWslDistro
+    ? null
+    : fileExplorerWakeReadToAwait(dirLoadTracker, dirPath, worktreePath)
+  const outcome = wakeRead ? await wakeRead : 'read'
+  if (outcome !== 'read') {
+    if (outcome === 'failed' && depth === -1) {
+      options?.onRootReadFailed?.()
+    }
+    return outcome === 'listed' || (outcome === 'failed' && !options?.failOnError)
+  }
   const loadToken = dirLoadTracker.begin(dirPath)
+  const settleWakeRead = options?.wakeWslDistro
+    ? trackFileExplorerWakeRead(dirLoadTracker, dirPath, loadToken)
+    : undefined
   const minEntries = cache[dirPath]?.children.length
   const paged = cache[dirPath]?.paged
   // Reads started after stale marking can verify that listing.
@@ -90,6 +105,7 @@ export async function loadFileExplorerDir({
       }
     }))
     updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
+    settleWakeRead?.('listed')
     return true
   } catch (error) {
     if (!dirLoadTracker.isCurrent(loadToken)) {
@@ -115,8 +131,10 @@ export async function loadFileExplorerDir({
       )
     )
     updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
+    settleWakeRead?.('failed')
     return !options?.failOnError
   } finally {
+    settleWakeRead?.('superseded')
     dirLoadTracker.finish(loadToken)
   }
 }
