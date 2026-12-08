@@ -67,7 +67,7 @@ export class RuntimeResolvedWorktreeCache {
     this.resolvedInFlight = { generation, inventoryRevision, promise }
     try {
       const result = await promise
-      if (generation === this.resolvedGeneration) {
+      if (generation === this.resolvedGeneration && this.resolvedInFlight?.promise === promise) {
         // Start TTL on completion or slow computation publishes already-expired entries.
         this.resolved = {
           ...result,
