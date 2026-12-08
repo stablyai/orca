@@ -97,12 +97,11 @@ export const textStyles = {
 
 export type UiTextStyle = keyof typeof textStyles
 
-// SF Pro's Medium and Semibold sit at 510 and 590. React Native only takes hundreds, and iOS maps
-// '500' and '600' to those same faces; the web page can ask for the exact axis values.
+// Fonts without SF Pro's variable axis round 510/590 up to the next heavier face (bold on Android's Roboto), so the page uses the same hundreds as native.
 export const fontWeights = {
   regular: { native: '400', web: '400' },
-  medium: { native: '500', web: '510' },
-  semibold: { native: '600', web: '590' },
+  medium: { native: '500', web: '500' },
+  semibold: { native: '600', web: '600' },
   bold: { native: '700', web: '700' }
 } as const
 
