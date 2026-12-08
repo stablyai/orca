@@ -139,3 +139,4 @@ export type TopLevelView =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | `plugin:${string}`

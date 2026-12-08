@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
+import { registerPluginPageRouteLiveness } from './plugin-page-route-liveness'
 import type {
   PluginHostListEntry,
   PluginHostPanel
@@ -156,7 +157,10 @@ export function ensurePluginPanelsLoaded(): void {
 
 /** Enabled and consented, whether or not a worker runs: its contributions are offered. */
 export function isLivePlugin(plugin: PluginHostListEntry): boolean {
-  return plugin.status === 'running' || plugin.status === 'restarting' || plugin.status === 'idle'
+  return (
+    !plugin.needsReconsent &&
+    (plugin.status === 'running' || plugin.status === 'restarting' || plugin.status === 'idle')
+  )
 }
 
 const displayNamesByList = new WeakMap<
@@ -238,6 +242,27 @@ export function collectActivePluginPanels(
     )
 }
 
+/** Missing placement is the legacy right-sidebar contract used by older paired hosts. */
+export function collectRightSidebarPluginPanels(
+  plugins: readonly PluginHostListEntry[]
+): ActivePluginPanel[] {
+  return collectActivePluginPanels(plugins).filter((panel) => panel.placement !== 'left-navigation')
+}
+
+/** Main-page navigation requires an explicit placement from a live, consented plugin. */
+export function collectLeftNavigationPluginPanels(
+  plugins: readonly PluginHostListEntry[]
+): ActivePluginPanel[] {
+  return collectActivePluginPanels(plugins).filter((panel) => panel.placement === 'left-navigation')
+}
+
+// The navigation history asks this for Back/Forward; see plugin-page-route-liveness.
+registerPluginPageRouteLiveness((tabKey) =>
+  collectLeftNavigationPluginPanels(usePluginPanelsStore.getState().plugins).some(
+    (panel) => panel.tabKey === tabKey
+  )
+)
+
 /** Installed keys normalize persisted routes: remove uninstalled panels, retain merely disabled ones. */
 export function collectInstalledPluginTabKeys(
   plugins: readonly PluginHostListEntry[]
@@ -272,6 +297,14 @@ export function collectEditablePluginCommands(
 /** Panel contributions of enabled plugins, loading the list on first use. */
 export function usePluginPanels(): ActivePluginPanel[] {
   return usePluginListDerived(collectActivePluginPanels)
+}
+
+export function useRightSidebarPluginPanels(): ActivePluginPanel[] {
+  return usePluginListDerived(collectRightSidebarPluginPanels)
+}
+
+export function useLeftNavigationPluginPanels(): ActivePluginPanel[] {
+  return usePluginListDerived(collectLeftNavigationPluginPanels)
 }
 
 /** Commands of enabled plugins, sharing the authoritative plugin-list refresh. */

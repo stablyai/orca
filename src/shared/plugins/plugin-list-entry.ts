@@ -13,6 +13,8 @@ export type PluginHostPanel = {
   title: string
   /** Lucide icon name declared in the plugin manifest. */
   icon?: string
+  /** Absent on older hosts, where panels always use the right sidebar. */
+  placement?: 'right-sidebar' | 'left-navigation'
   /** Inline SVG path icon, defaults applied. Absent on older hosts; older clients ignore it and
    *  show `puzzle`, which is why it does not reuse `icon`. */
   iconPath?: ResolvedPluginPanelPathIcon
