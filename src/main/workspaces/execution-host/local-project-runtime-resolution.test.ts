@@ -1,7 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { resolveLocalLaunchScopeRuntime } from './local-project-runtime-resolution'
-import { multiRepoFolder, multiRepoFolderStore } from './multi-repo-folder.test-fixture'
+import {
+  multiRepoFolder,
+  multiRepoFolderStore
+} from '../../../shared/folder-workspaces/multi-repo-folder.test-fixture'
 
 const originalPlatform = process.platform
 afterEach(() => {

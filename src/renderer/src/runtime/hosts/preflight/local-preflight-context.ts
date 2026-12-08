@@ -12,10 +12,8 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { defaultScopeHost } from '../selection/default-creation-host'
-import {
-  getLocalFolderRuntimeWorkspace,
-  getLocalProjectRuntimeWorkspace
-} from '../wsl/local-project-runtime-workspace'
+import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
+import { getMultiRepoFolder, getMultiRepoFolderRuntime } from './local-folder-runtime-context'
 import { getActiveWorkspaceOwnerTarget } from '../../../lib/workspace/ownership/resolved-worktree-execution-host'
 import { getEnvironmentRuntimeContextKey } from '../observations/provider-runtime-context'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
@@ -61,24 +59,23 @@ export function getLocalProjectExecutionRuntimeContext(
     return undefined
   }
   const worktree = resolvedTarget?.worktree ?? getLocalProjectRuntimeWorkspace(state, worktreeId)
-  // A multi-repo folder has no project; its path and the global default still pick a runtime.
-  const folder =
-    !worktree && parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
-      ? getLocalFolderRuntimeWorkspace(state, worktreeId)
-      : null
+  if (
+    !worktree &&
+    parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
+  ) {
+    return getMultiRepoFolderRuntime(state, worktreeId, appPlatform, wslContext)
+  }
   const repo = resolvedTarget?.repo ?? getLocalRuntimeRepoForWorktree(state, worktree)
-  if (!folder && (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(worktree))) {
+  if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(worktree)) {
     return undefined
   }
-  const projectId = folder
-    ? 'local-project'
-    : resolvedTarget
-      ? (resolvedTarget.worktree.projectId ?? resolvedTarget.worktree.repoId)
-      : getLocalPreflightProjectId(state, worktreeId)
-  const project = !folder && repo ? getLocalRuntimeProject(state, projectId, repo.id) : undefined
+  const projectId = resolvedTarget
+    ? (resolvedTarget.worktree.projectId ?? resolvedTarget.worktree.repoId)
+    : getLocalPreflightProjectId(state, worktreeId)
+  const project = getLocalRuntimeProject(state, projectId, repo.id)
   const projectRuntimePreference = getWorkspaceRuntimePreference(
     project?.localWindowsRuntimePreference,
-    folder?.folderPath ?? worktree?.path ?? repo?.path
+    worktree?.path ?? repo?.path
   )
 
   return resolveProjectExecutionRuntime({
@@ -263,19 +260,11 @@ function getLocalPreflightWslDistro(
   worktreeId?: string | null
 ): string | null {
   const activeWorktree = getLocalProjectRuntimeWorkspace(state, worktreeId)
-  if (
-    !activeWorktree &&
-    parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
-  ) {
-    const folder = getLocalFolderRuntimeWorkspace(state, worktreeId)
-    return folder ? getWslDistroFromPath(folder.folderPath) : null
-  }
   const repo = getLocalRuntimeRepoForWorktree(state, activeWorktree)
   if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(activeWorktree)) {
-    return null
+    return getWslDistroFromPath(getMultiRepoFolder(state, worktreeId)?.folderPath)
   }
-  const activePath = activeWorktree?.path ?? repo.path
-  return getWslDistroFromPath(activePath)
+  return getWslDistroFromPath(activeWorktree?.path ?? repo.path)
 }
 
 function getLocalRuntimeRepoForWorktree(

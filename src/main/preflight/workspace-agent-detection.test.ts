@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import {
   multiRepoFolder,
   multiRepoFolderStore
-} from '../workspaces/execution-host/multi-repo-folder.test-fixture'
+} from '../../shared/folder-workspaces/multi-repo-folder.test-fixture'
 import { resolveWorkspaceAgentDetectionHost } from './workspace-agent-detection'
 
 const originalPlatform = process.platform

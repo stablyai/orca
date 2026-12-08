@@ -1,6 +1,6 @@
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { FolderWorkspace } from './folder-workspace-types'
+import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { Repo } from '../repository/repo-types'
 
 const repo = (id: string): Repo => ({
   id,
@@ -40,9 +40,15 @@ const group: ProjectGroup = {
   updatedAt: 0
 }
 
+export const multiRepoFolderState = {
+  folderWorkspaces: [multiRepoFolder],
+  projectGroups: [group],
+  repos: [repo('a'), repo('b')]
+}
+
 /** A local Windows-drive folder spanning two repos, with the global runtime set to WSL. */
 export function multiRepoFolderStore(distro: string) {
-  const repos = [repo('a'), repo('b')]
+  const { repos } = multiRepoFolderState
   return {
     getSettings: () => ({ localWindowsRuntimeDefault: { kind: 'wsl' as const, distro } }),
     getProjects: () => [],

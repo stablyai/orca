@@ -6,21 +6,16 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import {
   findLocalFolderWorkspaceRuntimeRepo,
-  resolveFolderWorkspaceRowHost,
   resolveQualifiedFolderWorkspace
 } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { TerminalWorkspaceLaunchScope } from '../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { getWorkspaceRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import {
-  resolveProjectExecutionRuntime,
-  type ProjectExecutionRuntimeResolution
-} from '../../../shared/execution-host/project-execution-runtime'
-import {
-  getCachedWslAvailability,
-  hasCachedWslAvailability
-} from '../../wsl/discovery/wsl-availability'
-import { getCachedWslDistros, hasCachedWslDistros } from '../../wsl/discovery/distro-catalog'
+  resolveLocalMultiRepoFolderRuntime,
+  resolveLocalProjectRuntime
+} from './local-folder-runtime'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { projectMatchesRepo } from '../../../shared/project/project-repo-match'
 import type { LocalWindowsTerminalRuntimeOptions } from '../../../shared/shell/launch/local-windows-terminal-runtime'
@@ -64,27 +59,6 @@ function canResolveProjectRuntimeForWorktreeId(
   return canResolveProjectRuntimeForRepo(store) && typeof store.getRepo === 'function'
 }
 
-function resolveLocalProjectRuntime(
-  store: ResolvableStore,
-  project: Pick<Project, 'id' | 'localWindowsRuntimePreference'>,
-  settings: ReturnType<ResolvableStore['getSettings']> = store.getSettings(),
-  checkWslCache = true
-): ProjectExecutionRuntimeResolution {
-  const wslAvailable =
-    checkWslCache && hasCachedWslAvailability()
-      ? (getCachedWslAvailability() ?? undefined)
-      : undefined
-  const availableWslDistros = checkWslCache && hasCachedWslDistros() ? getCachedWslDistros() : null
-  return resolveProjectExecutionRuntime({
-    appPlatform: process.platform,
-    projectId: project.id,
-    projectRuntimePreference: project.localWindowsRuntimePreference,
-    globalWindowsRuntimeDefault: settings.localWindowsRuntimeDefault,
-    wslAvailable,
-    availableWslDistros
-  })
-}
-
 /** One local project's runtime, from the current WSL discovery caches. */
 export function resolveLocalProjectRuntimeForProject(
   store: ProjectRuntimeResolutionStore,
@@ -115,18 +89,16 @@ export function resolveLocalProjectRuntimeForRepo(
 /** Match renderer precedence: project preference, WSL-share distro, then global default. */
 export function resolveLocalWorkspaceRuntime(
   store: ProjectRuntimeResolutionStore,
-  repo: Repo | undefined,
+  repo: Repo,
   workspacePath: string | null | undefined
 ): ProjectExecutionRuntimeResolution | undefined {
   if (
-    (repo && getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) ||
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     !canResolveProjectRuntimeForRepo(store)
   ) {
     return undefined
   }
-  const project = repo
-    ? store.getProjects().find((entry) => projectMatchesRepo(entry, repo.id))
-    : undefined
+  const project = store.getProjects().find((entry) => projectMatchesRepo(entry, repo.id))
   const preference = getWorkspaceRuntimePreference(
     project?.localWindowsRuntimePreference,
     workspacePath
@@ -134,7 +106,7 @@ export function resolveLocalWorkspaceRuntime(
   // WSL-share paths supply their distro; ignore potentially stale discovery caches for inferred preferences.
   return resolveLocalProjectRuntime(
     store,
-    { id: project?.id ?? repo?.id ?? 'local-project', localWindowsRuntimePreference: preference },
+    { id: project?.id ?? repo.id, localWindowsRuntimePreference: preference },
     undefined,
     Boolean(project?.localWindowsRuntimePreference) || preference.kind !== 'wsl'
   )
@@ -227,16 +199,15 @@ export function resolveLocalLaunchScopeRuntime(
   if (scope.connectionId) {
     return undefined
   }
-  const folderState = {
-    folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
-    projectGroups: store.getProjectGroups?.() ?? [],
-    repos: store.getRepos?.() ?? []
-  }
   const repo =
     scope.repo ??
     (scope.folderWorkspace
       ? findLocalFolderWorkspaceRuntimeRepo(
-          folderState,
+          {
+            folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
+            projectGroups: store.getProjectGroups?.() ?? [],
+            repos: store.getRepos?.() ?? []
+          },
           scope.folderWorkspace.id,
           scope.folderWorkspace
         )
@@ -244,10 +215,8 @@ export function resolveLocalLaunchScopeRuntime(
   if (repo) {
     return resolveLocalWorkspaceRuntime(store, repo, scope.path)
   }
-  // Multi-repo folders have no project, but their path and the global default still pick a runtime.
-  return scope.folderWorkspace &&
-    resolveFolderWorkspaceRowHost(folderState, scope.folderWorkspace).kind === 'local'
-    ? resolveLocalWorkspaceRuntime(store, undefined, scope.path)
+  return scope.folderWorkspace
+    ? resolveLocalMultiRepoFolderRuntime(store, scope.folderWorkspace.id, scope.folderWorkspace)
     : undefined
 }
 
