@@ -15281,7 +15281,10 @@
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
+          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "keyStoredOnHostHelpNoName": "Der Schlüssel wird auf dem Remote-Server gespeichert und zur Guthabenabfrage von dort ausschließlich an api.deepseek.com gesendet. Er hat Vorrang vor DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Remote-Servers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "notConfiguredOnHostHelpNoName": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY auf dem Remote-Server."
         }
       },
       "right": {
