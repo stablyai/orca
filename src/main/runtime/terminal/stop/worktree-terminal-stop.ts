@@ -128,7 +128,26 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     hostId: WorkspaceSessionPartitionId,
     edit: (session: WorkspaceSessionState) => WorkspaceSessionState | Error | null
   ): Promise<void> {
-    await commitWorkspaceSessionEditOnStore(() => this.store, hostId, edit)
+    await commitWorkspaceSessionEditOnStore(
+      () => {
+        const store = this.store
+        const read = store?.getWorkspaceSession?.bind(store)
+        const writeFull = store?.setWorkspaceSession?.bind(store)
+        const runDurableMutation = store?.runDurableMutation?.bind(store)
+        if (!read || !writeFull || !runDurableMutation) {
+          return null
+        }
+        const writePatch = store?.patchWorkspaceSession?.bind(store)
+        return {
+          read,
+          writeFull,
+          ...(writePatch ? { writePatch } : {}),
+          runDurableMutation
+        }
+      },
+      hostId,
+      edit
+    )
   }
 
   async stopTerminalsForWorktree(

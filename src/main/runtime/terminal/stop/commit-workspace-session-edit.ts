@@ -10,16 +10,22 @@ import type {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import type { WrittenWorkspaceScope } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistence/loading-store/workspace-sessions/terminal-session-cleanup'
 import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-type SessionEditStore = Pick<
-  RuntimeStore,
-  'getWorkspaceSession' | 'setWorkspaceSession' | 'patchWorkspaceSession' | 'runDurableMutation'
->
+export type SessionEditPorts = {
+  read: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState
+  writeFull: (next: WorkspaceSessionState, hostId: WorkspaceSessionPartitionId) => void
+  writePatch?: (
+    patch: WorkspaceSessionPatch,
+    hostId: WorkspaceSessionPartitionId,
+    written?: WrittenWorkspaceScope
+  ) => void
+  runDurableMutation: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
+}
 
 const SCOPED_RESUME_FIELDS = new Set<string>([
   'sleepingAgentSessionsByPaneKey',
@@ -98,22 +104,18 @@ function writtenScopeForResumePatch(
 
 /** Durably replaces a host partition's session with `edit`'s result: null skips, an Error refuses. */
 export async function commitWorkspaceSessionEditOnStore(
-  getStore: () => SessionEditStore | null | undefined,
+  getPorts: () => SessionEditPorts | null,
   hostId: WorkspaceSessionPartitionId,
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | Error | null
 ): Promise<void> {
-  const initialStore = getStore()
-  if (
-    !initialStore?.getWorkspaceSession ||
-    !initialStore.setWorkspaceSession ||
-    !initialStore.runDurableMutation
-  ) {
+  const initialPorts = getPorts()
+  if (!initialPorts) {
     throw new Error('workspace_session_unavailable')
   }
-  const refusal = await initialStore.runDurableMutation<Error | undefined>(() => {
+  const refusal = await initialPorts.runDurableMutation<Error | undefined>(() => {
     // SAFETY: Keep the original late lookup and failure if this capability disappears.
-    const liveStore = getStore()!
-    const stored = liveStore.getWorkspaceSession!(hostId)
+    const live = getPorts()!
+    const stored = live.read(hostId)
     const session = ORCA_LAYOUT_OWNER_IS_MAIN ? stored : cloneWorkspaceSessionState(stored)
     const next = edit(session)
     if (next instanceof Error) {
@@ -122,27 +124,27 @@ export async function commitWorkspaceSessionEditOnStore(
     if (!next) {
       return { value: undefined, persist: false }
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && liveStore.patchWorkspaceSession) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
       const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
       if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
         const written = writtenScopeForResumePatch(session, next, patch)
-        liveStore.patchWorkspaceSession(patch, hostId, written)
+        live.writePatch(patch, hostId, written)
       } else {
-        liveStore.setWorkspaceSession!(next, hostId)
+        live.writeFull(next, hostId)
       }
     } else {
-      liveStore.setWorkspaceSession!(next, hostId)
+      live.writeFull(next, hostId)
     }
-    const stagedRaw = liveStore.getWorkspaceSession!(hostId)
+    const stagedRaw = live.read(hostId)
     const staged = ORCA_LAYOUT_OWNER_IS_MAIN ? stagedRaw : cloneWorkspaceSessionState(stagedRaw)
     return {
       value: undefined,
       rollback: () => {
-        const rollbackStore = getStore()!
-        const current = rollbackStore.getWorkspaceSession!(hostId)
+        const rollbackPorts = getPorts()!
+        const current = rollbackPorts.read(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
         if (rolledBack !== current) {
-          rollbackStore.setWorkspaceSession!(rolledBack, hostId)
+          rollbackPorts.writeFull(rolledBack, hostId)
         }
       }
     }

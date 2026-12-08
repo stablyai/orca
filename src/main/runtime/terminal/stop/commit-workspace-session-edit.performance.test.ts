@@ -13,12 +13,14 @@ import type { SleepingAgentSessionRecord } from '../../../../shared/agent-sessio
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { WorkspaceSessionSaveBaseline } from '../../../persistence/loading-store/profile-writing/workspace-session-save-baseline'
 import type * as SessionOwnerFields from '../../../persistence/restoring-sessions/session-owner-fields'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   claimSleepRecordForPane,
   markResumedRecordLive
 } from '../../session-lifecycle/projection/sleep-record-pane-claim'
-import { commitWorkspaceSessionEditOnStore } from './commit-workspace-session-edit'
+import {
+  commitWorkspaceSessionEditOnStore,
+  type SessionEditPorts
+} from './commit-workspace-session-edit'
 
 const work = vi.hoisted(() => ({ clones: 0, fullSets: 0, patches: 0 }))
 
@@ -121,13 +123,13 @@ function fleetWithSleepingAgents(workspaces: number): {
 function createHarness(initial: WorkspaceSessionState, options?: { failMutation?: boolean }) {
   let stored = initial
   let pendingRollback: (() => void) | undefined
-  const store: Partial<RuntimeStore> = {
-    getWorkspaceSession: () => stored,
-    setWorkspaceSession: (next) => {
+  const ports: SessionEditPorts = {
+    read: () => stored,
+    writeFull: (next) => {
       work.fullSets++
       stored = next
     },
-    patchWorkspaceSession: (patch) => {
+    writePatch: (patch) => {
       work.patches++
       stored = { ...stored, ...patch }
     },
@@ -142,7 +144,7 @@ function createHarness(initial: WorkspaceSessionState, options?: { failMutation?
   }
   const commit = (
     edit: (session: WorkspaceSessionState) => WorkspaceSessionState | Error | null
-  ): Promise<void> => commitWorkspaceSessionEditOnStore(() => store, LOCAL_EXECUTION_HOST_ID, edit)
+  ): Promise<void> => commitWorkspaceSessionEditOnStore(() => ports, LOCAL_EXECUTION_HOST_ID, edit)
 
   return {
     commit,
