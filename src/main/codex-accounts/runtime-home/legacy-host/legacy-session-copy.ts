@@ -22,28 +22,43 @@ export type LegacySessionMigrationInput = {
   diagnosticsPath: string
 }
 
+export type LegacySessionMigrationCallbacks = {
+  onProgress?: () => void
+  onConflictCreated?: (path: string) => void
+}
+
 /**
  * Copies every legacy managed account's sessions into the shared runtime home, then preserves any
  * conflicting files beside the runtime copies. Runs off main in a heavy worker.
  */
-export function runLegacySessionMigration(input: LegacySessionMigrationInput): void {
+export function runLegacySessionMigration(
+  input: LegacySessionMigrationInput,
+  callbacks: LegacySessionMigrationCallbacks = {}
+): void {
   const conflicts: LegacySessionConflict[] = []
   for (const managedHomePath of input.managedHomes) {
     const accountId = parse(relative(input.managedAccountsRoot, managedHomePath)).dir.split(
       /[\\/]/
     )[0]
     if (accountId) {
-      migrateLegacySessions(managedHomePath, accountId, input.runtimeHomePath, conflicts)
+      migrateLegacySessions(
+        managedHomePath,
+        accountId,
+        input.runtimeHomePath,
+        conflicts,
+        callbacks.onProgress
+      )
     }
   }
-  preserveLegacySessionConflicts(conflicts, input.diagnosticsPath)
+  preserveLegacySessionConflicts(conflicts, input.diagnosticsPath, callbacks)
 }
 
 function migrateLegacySessions(
   managedHomePath: string,
   accountId: string,
   runtimeHomePath: string,
-  conflicts: LegacySessionConflict[]
+  conflicts: LegacySessionConflict[],
+  onProgress?: () => void
 ): void {
   const legacySessionsRoot = join(managedHomePath, 'sessions')
   if (!existsSync(legacySessionsRoot)) {
@@ -53,6 +68,7 @@ function migrateLegacySessions(
   const runtimeSessionsRoot = join(runtimeHomePath, 'sessions')
   mkdirSync(runtimeSessionsRoot, { recursive: true })
   for (const legacyFilePath of listFilesRecursively(legacySessionsRoot)) {
+    onProgress?.()
     const relativePath = relative(legacySessionsRoot, legacyFilePath)
     const runtimeFilePath = join(runtimeSessionsRoot, relativePath)
     mkdirSync(dirname(runtimeFilePath), { recursive: true })
@@ -70,13 +86,16 @@ function migrateLegacySessions(
 // up. Codex never writes these names, and each was created exclusively by this pass.
 function preserveLegacySessionConflicts(
   conflicts: readonly LegacySessionConflict[],
-  diagnosticsPath: string
+  diagnosticsPath: string,
+  callbacks: LegacySessionMigrationCallbacks
 ): void {
   const created: { conflict: LegacySessionConflict; path: string }[] = []
   try {
     for (const conflict of conflicts) {
+      callbacks.onProgress?.()
       const preserved = preserveLegacySessionConflict(conflict)
       if (preserved.copied) {
+        callbacks.onConflictCreated?.(preserved.path)
         created.push({ conflict, path: preserved.path })
       }
     }

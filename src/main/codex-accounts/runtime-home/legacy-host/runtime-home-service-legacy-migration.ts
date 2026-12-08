@@ -195,6 +195,13 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
   }
 
+  protected async runAfterLegacySessionMigration<T>(run: () => Promise<T> | T): Promise<T> {
+    if (this.pendingLegacySessionMigration) {
+      await this.pendingLegacySessionMigration
+    }
+    return await run()
+  }
+
   protected writeMigrationRecord(
     path: string,
     record: LegacyHistoryState | LegacyMigrationMarker

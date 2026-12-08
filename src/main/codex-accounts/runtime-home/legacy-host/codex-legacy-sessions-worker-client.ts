@@ -1,5 +1,6 @@
-import { access } from 'node:fs/promises'
+import { access, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { spawnHeavyWorker } from '../../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
 import {
@@ -10,8 +11,15 @@ import type { LegacySessionMigrationInput } from './legacy-session-copy'
 
 const WORKER_FILENAME = 'codex-legacy-sessions-worker-entry.js'
 export const LEGACY_SESSION_MIGRATION_TIMEOUT_MS = 5 * 60_000
+const TERMINATE_GRACE_MS = 5_000
 
-type WorkerReply = { ok: true } | { ok: false; error?: string }
+type WorkerMessage =
+  | { type: 'progress' }
+  | { type: 'conflict-created'; path: string }
+  | { type: 'done'; ok: true }
+  | { type: 'done'; ok: false; error?: string }
+  | { ok: true }
+  | { ok: false; error?: string }
 
 async function resolveLegacySessionsWorkerEntry(): Promise<string | URL> {
   const compiled = resolveWorkerThreadEntryPath(
@@ -33,16 +41,20 @@ export async function runLegacySessionMigrationInWorker(
   input: LegacySessionMigrationInput,
   options?: {
     timeoutMs?: number
+    terminateGraceMs?: number
     spawnWorker?: (workerData: LegacySessionMigrationInput) => HostedWorkerThread
   }
 ): Promise<void> {
   const timeoutMs = options?.timeoutMs ?? LEGACY_SESSION_MIGRATION_TIMEOUT_MS
+  const terminateGraceMs = options?.terminateGraceMs ?? TERMINATE_GRACE_MS
   const worker = options?.spawnWorker
     ? options.spawnWorker(input)
     : spawnHeavyWorker(await resolveLegacySessionsWorkerEntry(), {
         name: 'orca-codex-legacy-sessions',
         workerData: input
       })
+  const createdConflictPaths: string[] = []
+  let succeeded = false
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await new Promise<void>((resolve, reject) => {
@@ -54,23 +66,50 @@ export async function runLegacySessionMigrationInWorker(
         settled = true
         fn()
       }
-      timer = setTimeout(() => {
-        settle(() =>
-          reject(new Error(`Codex legacy session migration timed out after ${timeoutMs}ms`))
-        )
-      }, timeoutMs)
-      timer.unref()
-      worker.once('message', (reply: WorkerReply) => {
-        if (reply && typeof reply === 'object' && reply.ok === true) {
+      const armInactivityTimer = (): void => {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+        }
+        timer = setTimeout(() => {
+          settle(() =>
+            reject(
+              new Error(
+                `Codex legacy session migration timed out after ${timeoutMs}ms without progress`
+              )
+            )
+          )
+        }, timeoutMs)
+        timer.unref()
+      }
+      armInactivityTimer()
+
+      const onMessage = (message: WorkerMessage): void => {
+        if (!message || typeof message !== 'object') {
+          return
+        }
+        if ('type' in message && message.type === 'progress') {
+          armInactivityTimer()
+          return
+        }
+        if ('type' in message && message.type === 'conflict-created') {
+          armInactivityTimer()
+          if (typeof message.path === 'string') {
+            createdConflictPaths.push(message.path)
+          }
+          return
+        }
+        if ('ok' in message && message.ok === true) {
+          succeeded = true
           settle(resolve)
           return
         }
-        const message =
-          reply && typeof reply === 'object' && 'error' in reply && typeof reply.error === 'string'
-            ? reply.error
+        const errorText =
+          'error' in message && typeof message.error === 'string'
+            ? message.error
             : 'Codex legacy session migration worker failed'
-        settle(() => reject(new Error(message)))
-      })
+        settle(() => reject(new Error(errorText)))
+      }
+      worker.on('message', onMessage)
       worker.once('error', (error: Error) => {
         settle(() => reject(error))
       })
@@ -88,6 +127,16 @@ export async function runLegacySessionMigrationInWorker(
     if (timer !== undefined) {
       clearTimeout(timer)
     }
-    await worker.terminate().catch(() => undefined)
+    worker.removeAllListeners()
+    await withTimeout(
+      worker.terminate().catch(() => undefined),
+      terminateGraceMs,
+      undefined
+    )
+    if (!succeeded && createdConflictPaths.length > 0) {
+      await Promise.all(
+        createdConflictPaths.map((path) => rm(path, { force: true }).catch(() => undefined))
+      )
+    }
   }
 }

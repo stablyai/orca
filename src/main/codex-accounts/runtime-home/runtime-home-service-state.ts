@@ -196,6 +196,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract isWindowsReadableLink(targetPath: string): boolean
   protected abstract migrateLegacyManagedStateIfNeeded(): void
   protected abstract getLegacyManagedHomes(): string[]
+  protected abstract runAfterLegacySessionMigration<T>(run: () => Promise<T> | T): Promise<T>
 
   protected abstract captureSystemDefaultSnapshot(options: { force: boolean }): void
   protected abstract syncRuntimeAuthWithSystemDefault(): void

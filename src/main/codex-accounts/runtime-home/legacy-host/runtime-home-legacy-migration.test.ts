@@ -387,11 +387,12 @@ describe('CodexRuntimeHomeService', () => {
           terminate: async () => 0
         })
         workerControl.release = () => {
+          workerControl.release = null
           runLegacySessionMigration(
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes the exact workerData shape.
             workerDataSeen as Parameters<typeof runLegacySessionMigration>[0]
           )
-          emitter.emit('message', { ok: true })
+          emitter.emit('message', { type: 'done', ok: true })
         }
         markSpawned()
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
@@ -422,7 +423,7 @@ describe('CodexRuntimeHomeService', () => {
       await Promise.resolve()
       expect(launchResolved).toBe(false)
 
-      // Change selection while launch is waiting on the legacy copy (rule 11).
+      // Change selection while launch is waiting on the legacy copy.
       store.updateSettings({ activeCodexManagedAccountId: null })
       workerControl.release?.()
 
@@ -496,14 +497,21 @@ describe('CodexRuntimeHomeService', () => {
     )
   })
 
-  it('times out and terminates the worker if it never replies or exits', async () => {
-    let terminated = false
+  it('times out, bounds stuck termination, and removes conflict copies created before interruption', async () => {
+    const runtimeSessionsDir = join(getRuntimeCodexHomePath(), 'sessions')
+    mkdirSync(runtimeSessionsDir, { recursive: true })
+    const orphanConflict = join(runtimeSessionsDir, 'session.orca-legacy-account-1.json')
+    writeFileSync(orphanConflict, '{"legacy":1}', 'utf-8')
+    let terminateCalled = false
     const fakeWorker = Object.assign(new EventEmitter(), {
       postMessage: () => undefined,
-      terminate: async () => {
-        terminated = true
-        return 0
+      terminate: () => {
+        terminateCalled = true
+        return new Promise<number>(() => undefined)
       }
+    })
+    queueMicrotask(() => {
+      fakeWorker.emit('message', { type: 'conflict-created', path: orphanConflict })
     })
     await expect(
       runLegacySessionMigrationInWorker(
@@ -519,11 +527,133 @@ describe('CodexRuntimeHomeService', () => {
         },
         {
           timeoutMs: 25,
+          terminateGraceMs: 25,
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
           spawnWorker: () => fakeWorker as unknown as HostedWorkerThread
         }
       )
     ).rejects.toThrow('timed out')
-    expect(terminated).toBe(true)
+    expect(terminateCalled).toBe(true)
+    expect(existsSync(orphanConflict)).toBe(false)
+  })
+
+  it('keeps an actively progressing worker alive past a single inactivity window', async () => {
+    const fakeWorker = Object.assign(new EventEmitter(), {
+      postMessage: () => undefined,
+      terminate: async () => 0
+    })
+    let ticks = 0
+    const ticker = setInterval(() => {
+      ticks += 1
+      if (ticks < 4) {
+        fakeWorker.emit('message', { type: 'progress' })
+      } else {
+        clearInterval(ticker)
+        fakeWorker.emit('message', { type: 'done', ok: true })
+      }
+    }, 15)
+    try {
+      await runLegacySessionMigrationInWorker(
+        {
+          managedAccountsRoot: join(testState.userDataDir, 'codex-accounts'),
+          managedHomes: [],
+          runtimeHomePath: getRuntimeCodexHomePath(),
+          diagnosticsPath: join(
+            testState.userDataDir,
+            'codex-runtime-home',
+            'migration-diagnostics.jsonl'
+          )
+        },
+        {
+          timeoutMs: 35,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+          spawnWorker: () => fakeWorker as unknown as HostedWorkerThread
+        }
+      )
+    } finally {
+      clearInterval(ticker)
+    }
+    expect(ticks).toBe(4)
+  })
+
+  it('holds account history sharing until legacy session migration finishes so original sessions are not skipped', async () => {
+    const runtimeSessionsDir = join(getRuntimeCodexHomePath(), 'sessions')
+    mkdirSync(runtimeSessionsDir, { recursive: true })
+    writeFileSync(join(runtimeSessionsDir, 'shared.json'), '{"runtime":1}', 'utf-8')
+    const managedHomePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      '{"account":"managed"}\n'
+    )
+    mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
+    writeFileSync(
+      join(managedHomePath, 'sessions', 'shared.json'),
+      '{"legacy":"original"}',
+      'utf-8'
+    )
+
+    const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
+    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
+    const workerControl: { release: (() => void) | null } = { release: null }
+    let markSpawned!: () => void
+    const workerSpawned = new Promise<void>((resolve) => {
+      markSpawned = resolve
+    })
+    setHeavyWorkerHost({
+      spawn: (_filename, options) => {
+        const emitter = new EventEmitter()
+        const fakeWorker = Object.assign(emitter, {
+          postMessage: () => undefined,
+          terminate: async () => 0
+        })
+        workerControl.release = () => {
+          workerControl.release = null
+          runLegacySessionMigration(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes the exact workerData shape.
+            options.workerData as Parameters<typeof runLegacySessionMigration>[0]
+          )
+          emitter.emit('message', { type: 'done', ok: true })
+        }
+        markSpawned()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+        return fakeWorker as unknown as HostedWorkerThread
+      },
+      retry: () => undefined,
+      pauseMessage: () => null
+    })
+
+    try {
+      const store = createStore(
+        createSettings({
+          realHomeRoutable: true,
+          codexManagedAccounts: [
+            createCodexAccountRecord('account-1', 'a@example.com', 'provider-1', managedHomePath)
+          ],
+          activeCodexManagedAccountId: 'account-1'
+        })
+      )
+      const service = await constructService(store)
+      await workerSpawned
+      // Account history sharing must not replace managedHome/sessions before the worker reads it.
+      const sharePromise = service.prepareAccountHistory(managedHomePath)
+      await Promise.resolve()
+      expect(readFileSync(join(managedHomePath, 'sessions', 'shared.json'), 'utf-8')).toBe(
+        '{"legacy":"original"}'
+      )
+      workerControl.release?.()
+      await sharePromise
+
+      expect(
+        readFileSync(join(runtimeSessionsDir, 'shared.orca-legacy-account-1.json'), 'utf-8')
+      ).toBe('{"legacy":"original"}')
+      expect(existsSync(migrationMarkerPath())).toBe(true)
+    } finally {
+      workerControl.release?.()
+      setHeavyWorkerHost({
+        spawn: (filename, options) => spawnWorkerThread(filename, options),
+        retry: () => undefined,
+        pauseMessage: () => null
+      })
+    }
   })
 })
