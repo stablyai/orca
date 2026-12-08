@@ -27238,7 +27238,8 @@
       "reset": "Reset to default",
       "cancel": "Cancel",
       "save": "Save",
-      "unsupportedHost": "Update Orca on {{host}} to change this setting there."
+      "unsupportedHost": "Update Orca on {{host}} to change this setting there.",
+      "unsupportedHostNoName": "Update Orca on the remote server to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {

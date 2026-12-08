@@ -60,6 +60,7 @@ export function AntigravityAccountsSection({
   pausedAccounts,
   target,
   label,
+  renameHostLabel,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
@@ -68,6 +69,7 @@ export function AntigravityAccountsSection({
   pausedAccounts?: AccountsPanePaused
   target: AntigravityAccountTarget
   label: string
+  renameHostLabel: string | null
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -159,7 +161,7 @@ export function AntigravityAccountsSection({
     void runAntigravityAccountRename({
       owner,
       target,
-      hostLabel: label,
+      hostLabel: renameHostLabel,
       accountId: account.id,
       displayName,
       mounted,

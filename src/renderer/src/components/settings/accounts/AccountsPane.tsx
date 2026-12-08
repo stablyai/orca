@@ -246,7 +246,7 @@ export function AccountsPane({
     createAccountsPaneRunners({
       settings,
       accountOwner,
-      hostLabel: accountRuntimeSentenceLabel,
+      hostLabel: usageCredentialHostNamed ? remoteServerLabel : null,
       isCurrentAccountOwner,
       accountRuntime,
       isRemoteAccountScope,
@@ -361,6 +361,7 @@ export function AccountsPane({
         pausedAccounts={automaticSwitching?.pausedAccounts}
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
+        renameHostLabel={usageCredentialHostNamed ? remoteServerLabel : null}
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,

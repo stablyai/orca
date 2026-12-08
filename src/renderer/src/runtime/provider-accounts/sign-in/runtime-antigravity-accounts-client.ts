@@ -77,7 +77,7 @@ export async function renameAntigravityAccount(
   target: AntigravityAccountTarget,
   accountId: string,
   displayName: string | null,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<AntigravityAccountRenameResult> {
   try {
     const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
