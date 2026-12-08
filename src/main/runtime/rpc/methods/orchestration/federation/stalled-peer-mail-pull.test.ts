@@ -29,17 +29,30 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('imports a paired worker report after a pull that never settles', async () => {
+it('imports a paired worker report after its first lookup, status read and pull never settle', async () => {
   vi.useFakeTimers()
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
   const pulls = new AbortController()
-  let pullCount = 0
+  const calls = new Map<string, number>()
+  // Each first one is stuck before it reaches the socket, where no request timeout applies.
+  const firstNeverSettles = async (method: string): Promise<void> => {
+    calls.set(method, (calls.get(method) ?? 0) + 1)
+    if (calls.get(method) === 1) {
+      await new Promise(() => {})
+    }
+  }
   const runtime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: {
-      resolve: () => paired,
+      resolve: async () => {
+        await firstNeverSettles('resolve')
+        return paired
+      },
       call: async (_selector, method, params) => {
+        if (method === 'status.get' || method === 'orchestration.peerMailPull') {
+          await firstNeverSettles(method)
+        }
         if (method === 'status.get') {
           return {
             id: method,
@@ -47,10 +60,6 @@ it('imports a paired worker report after a pull that never settles', async () =>
             result: server.runtime.getStatus(),
             _meta: { runtimeId: server.runtime.getRuntimeId() }
           }
-        }
-        if (method === 'orchestration.peerMailPull' && ++pullCount === 1) {
-          // Stuck before it reaches the socket, where no request timeout applies.
-          return new Promise(() => {})
         }
         return dispatcher.dispatch(
           {
@@ -103,9 +112,9 @@ it('imports a paired worker report after a pull that never settles', async () =>
   })
   try {
     runtime.ensureOrchestrationPeerMailRelay()
-    await vi.waitFor(() => expect(pullCount).toBe(1))
+    await vi.waitFor(() => expect(calls.get('resolve')).toBeGreaterThan(0))
 
-    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
 
     await vi.waitFor(() => {
       expect(home.getMessageById(report.id)).toMatchObject({ type: 'worker_done' })

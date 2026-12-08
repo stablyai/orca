@@ -21,14 +21,13 @@ import {
   remoteServerPin
 } from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
-import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
 import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { withPullDeadline } from './peer-mail-pull-deadline'
+import { serverNameBeforePulls, withPullDeadline } from './peer-mail-pull-deadline'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
@@ -138,7 +137,7 @@ export class PeerMailRelay {
   private async run(environmentId: string, loop: Loop): Promise<void> {
     let failures = 0
     // Named while it is still paired, so a removal can say which server went.
-    const serverName = await remoteServerName(this.runtime, environmentId)
+    const serverName = await serverNameBeforePulls(this.runtime, environmentId)
     let unreachable = false
     // Ends with its last reason to pull; a later conversation or link starts a new loop through
     // ensure(), and a capable server turning verified starts its listening again.
