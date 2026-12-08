@@ -10,9 +10,16 @@ export type SavedNode = {
   children?: SavedNode[]
   json?: string
   content?: string
+  /** Structural hash of a leaf entry, seeded off the hot path for shipped idle audits. */
+  entryHash?: number
 }
 
 export type ReusedContainerVerifyMode = 'off' | 'throw' | 'heal'
+
+export type EntryHashDiffState = {
+  hashLeaf: (value: unknown) => number
+  hasUnseededContainer: boolean
+}
 
 // Anything JSON.stringify would not write as a plain key list is compared and saved whole.
 export function isPlainContainer(value: unknown): value is Record<string, unknown> {
@@ -26,7 +33,7 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
-function serializableKeys(value: Record<string, unknown>): string[] {
+export function serializableKeys(value: Record<string, unknown>): string[] {
   const keys: string[] = []
   for (const key of Object.keys(value)) {
     const child = value[key]
@@ -38,7 +45,7 @@ function serializableKeys(value: Record<string, unknown>): string[] {
   return keys
 }
 
-function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+export function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index])
 }
 
@@ -195,7 +202,8 @@ export function diffSavedNodes(
   current: SavedNode,
   previous: SavedNode,
   path: string[],
-  operations: ProfileStateDomainPatchOperation[]
+  operations: ProfileStateDomainPatchOperation[],
+  entryHashState?: EntryHashDiffState
 ): void {
   if (current === previous) {
     return
@@ -219,7 +227,21 @@ export function diffSavedNodes(
       )
     }
     if (current.keys || previous.keys || !Object.is(current.value, previous.value)) {
+      if (entryHashState) {
+        if (current.keys) {
+          entryHashState.hasUnseededContainer = true
+        } else {
+          current.entryHash = entryHashState.hashLeaf(current.value)
+        }
+      }
       operations.push({ kind: 'set', path: [...path], payload: JSON.stringify(current.value) })
+    } else if (
+      entryHashState &&
+      current.entryHash === undefined &&
+      previous.entryHash !== undefined
+    ) {
+      // Carry forward the baseline hash on unchanged references so sibling COW never masks in-place edits.
+      current.entryHash = previous.entryHash
     }
     return
   }
@@ -227,7 +249,7 @@ export function diffSavedNodes(
   if (sameKeys(keys, previous.keys)) {
     for (let index = 0; index < keys.length; index++) {
       path.push(keys[index]!)
-      diffSavedNodes(children[index]!, previous.children[index]!, path, operations)
+      diffSavedNodes(children[index]!, previous.children[index]!, path, operations, entryHashState)
       path.pop()
     }
     return
@@ -237,9 +259,16 @@ export function diffSavedNodes(
     path.push(keys[index]!)
     const prior = before.get(keys[index]!)
     if (prior) {
-      diffSavedNodes(children[index]!, prior, path, operations)
+      diffSavedNodes(children[index]!, prior, path, operations, entryHashState)
     } else {
       const child = children[index]!
+      if (entryHashState && child.content === undefined) {
+        if (child.keys) {
+          entryHashState.hasUnseededContainer = true
+        } else {
+          child.entryHash = entryHashState.hashLeaf(child.value)
+        }
+      }
       operations.push({
         kind: 'set',
         path: [...path],

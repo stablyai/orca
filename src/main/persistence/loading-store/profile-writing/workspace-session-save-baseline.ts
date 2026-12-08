@@ -10,12 +10,18 @@ import type {
 import { isContentPatchedSaveDomain } from '../../profile-save-domains'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
 import {
+  SlicedBaselineEntryHashSeeder,
+  SlicedBaselineIdleAuditor,
+  structuralEntryHash,
+  type BaselineDomainEntry
+} from './workspace-session-save-baseline-entry-hash'
+import {
   contentSnapshotSavedNode,
   diffSavedNodes,
-  findReusedContainerMismatch,
   isPlainContainer,
   recordSavedNodeEntryJson,
   snapshotSavedNode,
+  type EntryHashDiffState,
   type ReusedContainerVerifyMode,
   type SavedNode
 } from './workspace-session-save-baseline-node'
@@ -38,6 +44,8 @@ export type WorkspaceSessionSaveCandidate = {
   domain: string
   epoch: number
   node: SavedNode | undefined
+  /** True when the candidate contains leaves that still need off-hot-path entry hashing. */
+  hasUnseededLeaves?: boolean
 }
 
 export type CachedWorktreeMetaEntry = {
@@ -51,7 +59,8 @@ export type CachedWorktreeMetaEntry = {
  */
 export class WorkspaceSessionSaveBaseline {
   private epoch = 0
-  private savesSinceAudit = 0
+  private readonly savesSinceAuditByDomain = new Map<string, number>()
+  private readonly seededEntryHashDomains = new Set<string>()
   private verifyMode: 'throw' | 'heal'
   private auditEveryNSaves: number
   private readonly acknowledged = new Map<string, SavedNode>()
@@ -85,6 +94,10 @@ export class WorkspaceSessionSaveBaseline {
     return this.verifyMode === 'heal'
   }
 
+  get currentEpoch(): number {
+    return this.epoch
+  }
+
   hasAcknowledged(domain: string): boolean {
     return Boolean(this.acknowledged.get(domain)?.keys)
   }
@@ -101,31 +114,76 @@ export class WorkspaceSessionSaveBaseline {
     return false
   }
 
-  /** Shipped-build idle audit: walks acknowledged reused containers, clears baseline on mismatch, returns affected domains. */
-  auditAcknowledged(): string[] {
+  /** Creates a time-sliced seeder for acknowledged domains whose leaves lack entry hashes. */
+  createEntryHashSeeder(): { epoch: number; seeder: SlicedBaselineEntryHashSeeder } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.verifyMode !== 'heal') {
+      return null
+    }
+    const entries: BaselineDomainEntry[] = []
+    for (const [domain, node] of this.acknowledged) {
+      if (
+        node.value !== undefined &&
+        node.keys &&
+        node.children &&
+        !this.seededEntryHashDomains.has(domain)
+      ) {
+        entries.push({ domain, node })
+      }
+    }
+    if (entries.length === 0) {
+      return null
+    }
+    return { epoch: this.epoch, seeder: new SlicedBaselineEntryHashSeeder(entries) }
+  }
+
+  markEntryHashesSeeded(domains: readonly string[], epoch: number): void {
+    if (epoch !== this.epoch) {
+      return
+    }
+    for (const domain of domains) {
+      if (this.acknowledged.has(domain)) {
+        this.seededEntryHashDomains.add(domain)
+      }
+    }
+  }
+
+  /** Creates a time-sliced idle auditor checking container identity and leaf structural hashes. */
+  createIdleAuditor(): { epoch: number; auditor: SlicedBaselineIdleAuditor } | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
+    const entries: BaselineDomainEntry[] = []
+    for (const [domain, node] of this.acknowledged) {
+      if (node.value !== undefined && node.keys && node.children) {
+        entries.push({ domain, node })
+      }
+    }
+    if (entries.length === 0) {
+      return null
+    }
+    return { epoch: this.epoch, auditor: new SlicedBaselineIdleAuditor(entries) }
+  }
+
+  handleIdleAuditMismatches(mismatched: readonly string[], epoch: number): string[] {
+    if (epoch !== this.epoch || mismatched.length === 0) {
       return []
     }
-    const mismatched: string[] = []
-    for (const [domain, node] of this.acknowledged) {
-      if (node.value === undefined || !node.keys || !node.children) {
-        continue
-      }
-      if (
-        !isPlainContainer(node.value) ||
-        findReusedContainerMismatch(node.value, node, [domain]) !== null
-      ) {
-        mismatched.push(domain)
-      }
+    for (const domain of mismatched) {
+      recordLayoutFallback('save_baseline.in_place_mismatch')
+      recordSaveBaselineInPlaceMismatch(domain, 'idle')
     }
-    if (mismatched.length > 0) {
-      for (const domain of mismatched) {
-        recordLayoutFallback('save_baseline.in_place_mismatch')
-        recordSaveBaselineInPlaceMismatch(domain, 'idle')
-      }
-      this.clear()
+    this.clear()
+    return [...mismatched]
+  }
+
+  /** Synchronous idle audit (container identity + leaf structural hashes); clears baseline on mismatch. */
+  auditAcknowledged(): string[] {
+    const session = this.createIdleAuditor()
+    if (!session) {
+      return []
     }
-    return mismatched
+    const result = session.auditor.runSlice(Infinity)
+    return this.handleIdleAuditMismatches(result.mismatchedDomains, session.epoch)
   }
 
   /** With 'patch', a patch when the writer holds an acknowledged copy; otherwise the caller saves it
@@ -157,10 +215,12 @@ export class WorkspaceSessionSaveBaseline {
       if (this.verifyMode === 'throw') {
         verifyReused = 'throw'
       } else if (mode === 'patch') {
-        this.savesSinceAudit += 1
-        if (this.savesSinceAudit >= this.auditEveryNSaves) {
-          this.savesSinceAudit = 0
+        const count = (this.savesSinceAuditByDomain.get(domain) ?? 0) + 1
+        if (count >= this.auditEveryNSaves) {
+          this.savesSinceAuditByDomain.set(domain, 0)
           verifyReused = 'heal'
+        } else {
+          this.savesSinceAuditByDomain.set(domain, count)
         }
       }
     }
@@ -184,30 +244,60 @@ export class WorkspaceSessionSaveBaseline {
       recordSaveBaselineInPlaceMismatch(domain, 'save')
       this.clear()
       const freshNode = isPlainContainer(value) ? snapshotSavedNode(value, depth) : undefined
-      return { candidate: { domain, epoch: this.epoch, node: freshNode } }
+      return {
+        candidate: {
+          domain,
+          epoch: this.epoch,
+          node: freshNode,
+          hasUnseededLeaves: Boolean(freshNode)
+        }
+      }
     }
     if (shouldRecordEntryJson && node) {
       recordSavedNodeEntryJson(node)
     }
-    const candidate = { domain, epoch: this.epoch, node }
     if (mode === 'whole' || !node || !previous?.keys) {
-      return { candidate }
+      return {
+        candidate: {
+          domain,
+          epoch: this.epoch,
+          node,
+          hasUnseededLeaves: !content && Boolean(node)
+        }
+      }
     }
     const operations: ProfileStateDomainPatchOperation[] = []
-    diffSavedNodes(node, previous, [], operations)
+    const entryHashState: EntryHashDiffState | undefined =
+      reuseUnchanged && this.verifyMode === 'heal' && !content
+        ? { hashLeaf: structuralEntryHash, hasUnseededContainer: false }
+        : undefined
+    diffSavedNodes(node, previous, [], operations, entryHashState)
+    const candidate: WorkspaceSessionSaveCandidate = {
+      domain,
+      epoch: this.epoch,
+      node,
+      hasUnseededLeaves: Boolean(
+        entryHashState &&
+        (entryHashState.hasUnseededContainer || !this.seededEntryHashDomains.has(domain))
+      )
+    }
     return { patch: { domain, operations }, candidate }
   }
 
   /** Call only after the writer committed every candidate's domain. */
   acknowledge(candidates: readonly WorkspaceSessionSaveCandidate[]): void {
-    for (const { domain, epoch, node } of candidates) {
+    for (const { domain, epoch, node, hasUnseededLeaves } of candidates) {
       if (epoch !== this.epoch) {
         continue
       }
       if (node) {
         this.acknowledged.set(domain, node)
+        if (hasUnseededLeaves) {
+          this.seededEntryHashDomains.delete(domain)
+        }
       } else {
         this.acknowledged.delete(domain)
+        this.seededEntryHashDomains.delete(domain)
       }
     }
   }
@@ -215,8 +305,9 @@ export class WorkspaceSessionSaveBaseline {
   /** After a failed or complete write; an acknowledgement already in flight is dropped too. */
   clear(): void {
     this.acknowledged.clear()
+    this.seededEntryHashDomains.clear()
     this.worktreeMetaJsonCache = new WeakMap()
-    this.savesSinceAudit = 0
+    this.savesSinceAuditByDomain.clear()
     this.epoch += 1
   }
 }

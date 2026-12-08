@@ -73,15 +73,6 @@ const SNAPSHOT_VERSION_BUMP_FIELD_ROLES = {
   tabs: 'content'
 } as const satisfies Record<keyof RuntimeMobileSessionTabsSnapshot, SnapshotVersionBumpFieldRole>
 
-type MissingSnapshotVersionBumpField = Exclude<
-  keyof RuntimeMobileSessionTabsSnapshot,
-  keyof typeof SNAPSHOT_VERSION_BUMP_FIELD_ROLES
->
-const exhaustiveSnapshotVersionBumpFields: [MissingSnapshotVersionBumpField] extends [never]
-  ? true
-  : never = true
-void exhaustiveSnapshotVersionBumpFields
-
 function isSnapshotFieldKey(key: string): key is keyof RuntimeMobileSessionTabsSnapshot {
   return Object.hasOwn(SNAPSHOT_VERSION_BUMP_FIELD_ROLES, key)
 }

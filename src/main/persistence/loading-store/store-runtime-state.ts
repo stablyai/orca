@@ -67,6 +67,7 @@ export type BatchableDurableProfileStateMutation<T> =
       rollback: () => void
     })
   | (DurableProfileStateMutation<T> & {
+      /** Reserved for non-mutating refusals (`false`) and non-mutating durability fences (`'if-dirty'`). */
       persist: false | 'if-dirty'
       rollback?: () => void
     })

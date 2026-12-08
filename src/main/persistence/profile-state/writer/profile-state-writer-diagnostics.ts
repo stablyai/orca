@@ -71,7 +71,8 @@ export function recordSaveBaselineInPlaceMismatch(domain: string, trigger: 'save
     name: 'save_baseline_in_place_mismatch',
     data: { domain, trigger },
     coalesceKey: `save_baseline_in_place_mismatch:${domain}`,
-    minIntervalMs: 60_000
+    minIntervalMs: 60_000,
+    flushMode: 'async'
   })
 }
 
@@ -84,7 +85,8 @@ export function recordPartsTreeChunkHashMismatch(
     name: 'parts_tree_chunk_hash_mismatch',
     data: { domain, trigger, count },
     coalesceKey: `parts_tree_chunk_hash_mismatch:${domain}`,
-    minIntervalMs: 60_000
+    minIntervalMs: 60_000,
+    flushMode: 'async'
   })
 }
 

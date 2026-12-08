@@ -253,6 +253,7 @@ export function verifyCommittedPartsTreesOnIdle(
     domains.delete(domain)
     const wholePayload = serializePartsTreeUncached(tree.root)
     const verifiedHash = hashProfileStatePayload(wholePayload)
+    let didRepair = false
     withProfileStateWriteTransaction(db, () => {
       if (readProfileStateRevision(db) !== expectedRevision) {
         return
@@ -261,7 +262,7 @@ export function verifyCommittedPartsTreesOnIdle(
       if (split.kind !== 'parts' || split.revision !== tree.revision) {
         return
       }
-      writeProfileStateDomainParts(db, {
+      const written = writeProfileStateDomainParts(db, {
         domain,
         payload: wholePayload,
         value: JSON.parse(wholePayload),
@@ -272,9 +273,15 @@ export function verifyCommittedPartsTreesOnIdle(
         legacyRevision: tree.legacyRevision,
         diffExisting: false
       })
+      if (!written) {
+        throw new Error(`Profile state parts are not writable: ${domain}`)
+      }
+      didRepair = true
     })
-    reportPartsTreeHashMismatch(domain, 'idle')
-    repaired.push(domain)
+    if (didRepair) {
+      reportPartsTreeHashMismatch(domain, 'idle')
+      repaired.push(domain)
+    }
   }
   return repaired
 }

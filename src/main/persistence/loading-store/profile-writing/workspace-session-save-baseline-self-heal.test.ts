@@ -164,6 +164,145 @@ describe('WorkspaceSessionSaveBaseline self-healing (H1)', () => {
   )
 
   it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'detects in-entry field mutation (tab.title = ...) on the idle walk and writes repaired entries to disk',
+    async () => {
+      resetLayoutFallbackCounters()
+      const { store, readDiskState } = await createHealStore({
+        verifyMode: 'heal',
+        auditEveryNSaves: 100,
+        idleAuditMs: 40
+      })
+
+      const wtKey = 'repo-1::/tmp/in-entry-title'
+      const initialTab = {
+        id: 'tab-orig',
+        ptyId: null,
+        worktreeId: wtKey,
+        title: 'Original Title',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1000
+      }
+      store.setWorkspaceSession({
+        ...store.getWorkspaceSession(),
+        tabsByWorktree: {
+          ...store.getWorkspaceSession().tabsByWorktree,
+          [wtKey]: [initialTab]
+        }
+      })
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toEqual([initialTab])
+
+      // Mutate a nested field inside an existing tab entry without replacing outer containers.
+      store.getWorkspaceSession().tabsByWorktree[wtKey]![0]!.title = 'Mutated In Place'
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]?.[0]?.title).toBe(
+        'Original Title'
+      )
+
+      await vi.waitFor(() => {
+        expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
+      })
+      await store.waitForPendingWrite()
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]?.[0]?.title).toBe(
+        'Mutated In Place'
+      )
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'detects in-entry array mutation (tabs.push) on the idle walk and writes repaired entries to disk',
+    async () => {
+      resetLayoutFallbackCounters()
+      const { store, readDiskState } = await createHealStore({
+        verifyMode: 'heal',
+        auditEveryNSaves: 100,
+        idleAuditMs: 40
+      })
+
+      const wtKey = 'repo-1::/tmp/in-entry-push'
+      const initialTab = {
+        id: 'tab-orig',
+        ptyId: null,
+        worktreeId: wtKey,
+        title: 'Initial Tab',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1000
+      }
+      store.setWorkspaceSession({
+        ...store.getWorkspaceSession(),
+        tabsByWorktree: {
+          ...store.getWorkspaceSession().tabsByWorktree,
+          [wtKey]: [initialTab]
+        }
+      })
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toEqual([initialTab])
+
+      // Push a new tab into the acknowledged array in place without replacing outer containers.
+      const pushedTab = {
+        ...initialTab,
+        id: 'tab-pushed',
+        title: 'Pushed In Place',
+        sortOrder: 1,
+        createdAt: 2000
+      }
+      store.getWorkspaceSession().tabsByWorktree[wtKey]!.push(pushedTab)
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toHaveLength(1)
+
+      await vi.waitFor(() => {
+        expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
+      })
+      await store.waitForPendingWrite()
+      expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toEqual([
+        initialTab,
+        pushedTab
+      ])
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'audits each domain on its own per-domain save counter so multi-domain cadence never starves a domain',
+    () => {
+      resetLayoutFallbackCounters()
+      const baseline = new WorkspaceSessionSaveBaseline({
+        verifyMode: 'heal',
+        auditEveryNSaves: 2
+      })
+      const wsTabs: Record<string, unknown> = { 'wt-1': [{ id: 't1' }] }
+      const workspaceSession = { tabsByWorktree: wsTabs }
+      const remoteWorkspaces: Record<string, unknown> = { 'wt-r1': { activeTabId: 'rt1' } }
+      const remoteLayoutSnapshots = { env1: { workspaces: remoteWorkspaces } }
+
+      // Acknowledge both domains.
+      const wsInit = baseline.capture('workspaceSession', workspaceSession, 'whole')
+      const remoteInit = baseline.capture('remoteLayoutSnapshots', remoteLayoutSnapshots, 'whole')
+      baseline.acknowledge([wsInit.candidate, remoteInit.candidate])
+
+      // Inject an in-place container edit on workspaceSession.
+      wsTabs['wt-2'] = [{ id: 't2' }]
+
+      // Save 1 on workspaceSession (count=1) then save 1 on remoteLayoutSnapshots (count=1).
+      // A shared counter would audit remoteLayoutSnapshots on save 2 and starve workspaceSession forever.
+      const wsSave1 = baseline.capture('workspaceSession', workspaceSession, 'patch')
+      expect(wsSave1.patch).toBeDefined()
+      baseline.acknowledge([wsSave1.candidate])
+
+      const remoteSave1 = baseline.capture('remoteLayoutSnapshots', remoteLayoutSnapshots, 'patch')
+      expect(remoteSave1.patch).toBeDefined()
+      baseline.acknowledge([remoteSave1.candidate])
+      expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(0)
+
+      // Save 2 on workspaceSession hits workspaceSession's own N=2 audit and self-heals!
+      const wsSave2 = baseline.capture('workspaceSession', workspaceSession, 'patch')
+      expect(wsSave2.patch).toBeUndefined()
+      expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
     'keeps test/e2e default mode throwing loudly on in-place container edits',
     () => {
       const baseline = new WorkspaceSessionSaveBaseline()

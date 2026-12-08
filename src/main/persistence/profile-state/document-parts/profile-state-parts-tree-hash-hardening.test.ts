@@ -8,7 +8,10 @@ import {
   resetLayoutFallbackCounters
 } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { openProfileStateDatabase } from '../database/profile-state-database'
-import { PROFILE_STATE_DOCUMENT_PARTS_META_TABLE } from '../database/profile-state-database-schema'
+import {
+  PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
+  PROFILE_STATE_DOCUMENT_PARTS_TABLE
+} from '../database/profile-state-database-schema'
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import {
   hashProfileStatePayload,
@@ -527,6 +530,94 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
         } = JSON.parse(snapshot.json)
         expect(parsed.workspaceSession.tabsByWorktree['wt-159']).toEqual([
           { id: 'tab-159', title: 'IdleCheck' }
+        ])
+      } finally {
+        opened.db.close()
+      }
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'rolls back idle repair without deleting existing parts rows when writeProfileStateDomainParts returns undefined',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-parts-heal-rollback-'))
+      tempDirs.push(dir)
+      const dbPath = join(dir, 'profile-state.db')
+      const opened = openProfileStateDatabase(dbPath, 'heal-rollback-test')
+      try {
+        const tabsByWorktree: Record<string, unknown> = {}
+        for (let i = 0; i < 40; i++) {
+          tabsByWorktree[`wt-${i}`] = [{ id: `tab-${i}`, title: `Initial ${i}` }]
+        }
+        const initialSession = { activeWorktreeId: 'wt-0', tabsByWorktree }
+
+        // 1. Seed initial split domain (legacy row holds "Initial 39").
+        const rev1 = writeProfileStateDomains(opened.db, {
+          expectedRevision: 0,
+          replacements: [{ domain: 'workspaceSession', payload: JSON.stringify(initialSession) }],
+          patching: profileStateWriterPatching
+        }).revision
+
+        // 2. Patch parts ahead of the legacy row ("PatchedInParts") with high N so needsIdleHashCheck is true.
+        setPartsTreeFullHashCheckEveryNForTests(100)
+        const rev2 = writeProfileStateDomains(opened.db, {
+          expectedRevision: rev1,
+          replacements: [],
+          patches: [
+            {
+              domain: 'workspaceSession',
+              operations: [
+                {
+                  kind: 'set',
+                  path: ['tabsByWorktree', 'wt-39'],
+                  payload: JSON.stringify([{ id: 'tab-39', title: 'PatchedInParts' }])
+                }
+              ]
+            }
+          ],
+          patching: profileStateWriterPatching
+        }).revision
+
+        const countParts = (): number => {
+          const row = opened.db
+            .prepare(
+              `SELECT COUNT(*) AS count FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} WHERE domain = ?`
+            )
+            .get('workspaceSession')
+          return typeof row === 'object' &&
+            row !== null &&
+            'count' in row &&
+            typeof row.count === 'number'
+            ? row.count
+            : -1
+        }
+        const partsCountBefore = countParts()
+        expect(partsCountBefore).toBeGreaterThan(40)
+
+        // 3. Inject non-canonical JSON whitespace into a cached leaf + bad contentHash so
+        // writeProfileStateDomainParts returns undefined after deleting parts inside the transaction.
+        const tree = peekCommittedPartsTreeForTests(opened.db, 'workspaceSession')!
+        tree.contentHash = '0'.repeat(64)
+        const tabsNode = tree.root.children.tabsByWorktree
+        expect(tabsNode && isPartsNode(tabsNode)).toBe(true)
+        if (tabsNode && isPartsNode(tabsNode)) {
+          tabsNode.children['wt-39'] = partsLeaf('[{ "id": "tab-39", "title": "PatchedInParts" }]')
+        }
+
+        // 4. Idle repair must throw so withProfileStateWriteTransaction rolls back the parts deletion.
+        expect(() => verifyCommittedPartsTreesOnIdle(opened.db, rev2)).toThrow(
+          /Profile state parts are not writable: workspaceSession/
+        )
+        expect(countParts()).toBe(partsCountBefore)
+        expect(readLayoutFallbackCounter('parts_tree.chunk_hash_mismatch')).toBe(0)
+
+        // 5. Domain still reads the newer parts row ("PatchedInParts"), NOT the older legacy row ("Initial 39").
+        const snapshot = readProfileStateSnapshot(opened.db)
+        const parsed: {
+          workspaceSession: { tabsByWorktree: Record<string, unknown> }
+        } = JSON.parse(snapshot.json)
+        expect(parsed.workspaceSession.tabsByWorktree['wt-39']).toEqual([
+          { id: 'tab-39', title: 'PatchedInParts' }
         ])
       } finally {
         opened.db.close()
