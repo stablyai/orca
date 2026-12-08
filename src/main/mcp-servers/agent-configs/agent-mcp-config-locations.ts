@@ -92,8 +92,14 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
         ...(explicit ? [explicit] : [])
       ]
     }
-    case 'gemini':
-      return [join(agentHomeDirIn(homeDir, 'GEMINI_CLI_HOME', '.gemini'), 'settings.json')]
+    case 'gemini': {
+      // A launch's GEMINI_CLI_HOME is the folder that the launched Gemini CLI reads.
+      const launchHome = context.forLaunch ? envDir(env, 'GEMINI_CLI_HOME') : undefined
+      const geminiDir = launchHome
+        ? join(launchHome, '.gemini')
+        : agentHomeDirIn(homeDir, 'GEMINI_CLI_HOME', '.gemini')
+      return [join(geminiDir, 'settings.json')]
+    }
     case 'copilot':
       return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':

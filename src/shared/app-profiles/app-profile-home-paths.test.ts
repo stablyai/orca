@@ -209,6 +209,11 @@ const ALLOWED: Allowed[] = [
     reason: ANTIGRAVITY
   },
   {
+    file: 'src/main/mcp-servers/agent-configs/agent-mcp-config-locations.ts',
+    line: "join(launchHome, '.gemini')",
+    reason: "a launch's own GEMINI_CLI_HOME, which the launched Gemini CLI reads"
+  },
+  {
     file: 'src/main/rate-limits/providers/antigravity/antigravity-usage-credential-gate.ts',
     reason: ANTIGRAVITY
   },
