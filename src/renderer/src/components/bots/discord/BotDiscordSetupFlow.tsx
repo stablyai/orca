@@ -306,6 +306,11 @@ export function BotDiscordSetupFlow({
                     username: step.account.username
                   }
                   if (await confirmSignOut(readHostBots(bot.hostId), signOut)) {
+                    if (waitRef.current) {
+                      stopAwaitingDiscord(bot.hostId, waitRef.current)
+                      waitRef.current = null
+                    }
+                    patch({ waiting: false, error: null })
                     await signIn.anotherAccount(
                       () => botDiscordCalls(bot.hostId).unlink({ userId: step.account.userId }),
                       bot

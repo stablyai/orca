@@ -138,7 +138,7 @@ export function DiscordTwoStepView({
   }
 
   const stepError = step.error ? botDiscordErrorMessage(step.error, hostName) : null
-  const errorText = linked ? (ui.error ?? stepError) : stepError
+  const errorText = stepError ?? (linked ? ui.error : null)
   const choices = linked
     ? connectorBrowserChoices('cloud', { hostId: bot.hostId })
     : connectorBrowserChoices('loopback', { hostId: bot.hostId, pairedFallback: true })
