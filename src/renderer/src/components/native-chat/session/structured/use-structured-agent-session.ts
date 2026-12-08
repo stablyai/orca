@@ -138,6 +138,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const sends = useStructuredAgentSessionSends({
     sessionId,
     target,
+    activeAgent: agent,
     // Never held for an in-doubt rewind: the host recovers it on the next send.
     fence: transportState.fence,
     cursor: state.cursor,
@@ -280,14 +281,15 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     heldNotices: held.notices,
     /** False for a new chat's placeholder: nothing of it is read from its host. */
     readable: held.readable,
-    /** A send is out, or a /clear holds sends; the chat takes none until it settles. */
+    /** A send is out, or a /clear holds sends. */
     sendOut: sends.held || sends.pending.some((e) => e.phase === 'sending' && !e.uploadState),
+    /** A session write (such as /clear) holds sends until it finishes. */
+    sendsHeld: sends.held,
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
     send,
     isWorking,
     queueSendsNext: transportState.queueSendsNext,
-    hostRunsTurn: transportState.isWorking,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
     settledTurns: transportState.turnTiming.settledTurns,
     turnActivity: transportState.turnActivity,

@@ -171,7 +171,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
       isRunning: () => Promise.resolve(false),
-      useProjectHereAgain: () => Promise.resolve({ released: false, reason: 'gated-off' }),
       repairWindowsGitWorktrees: () =>
         Promise.resolve({ outcome: 'failed', detail: 'unavailable' }),
       onProgress: () => () => {},

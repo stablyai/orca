@@ -330,13 +330,7 @@ export function AppRail({
   }
 
   return (
-    // The list and the Settings nav share the rail's color, so only they need its divider.
-    <AppRailFrame
-      autoHide={autoHide}
-      divider={listVisible || settingsActive}
-      label={navigationLabel}
-      style={style}
-    >
+    <AppRailFrame autoHide={autoHide} label={navigationLabel} style={style}>
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}
       <div
         ref={attachToolbar}
