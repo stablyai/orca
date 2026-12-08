@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   diffJsonValues,
+  diffStringOrder,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
@@ -183,7 +184,8 @@ export function verifySlicedWindowViewMerge(
 export function verifyCachedSessionRefsIndex(
   session: WorkspaceSessionState,
   actual: SessionRefsIndex,
-  fresh: () => SessionRefsIndex | null
+  fresh: () => SessionRefsIndex | null,
+  orderedKeys?: readonly string[]
 ): void {
   if (!isMainLayoutCacheOracleEnabled() || !shouldCheckSlicedSession(session)) {
     return
@@ -199,6 +201,14 @@ export function verifyCachedSessionRefsIndex(
   const keyDiff = diffStringSets('keys', actual.keys(), expected.keys())
   if (keyDiff) {
     diffs.push(keyDiff)
+  }
+  if (orderedKeys && orderedKeys.length > 1) {
+    const wanted = new Set(orderedKeys)
+    const expectedOrder = workspaceKeys(session).filter((key) => wanted.has(key))
+    const orderDiff = diffStringOrder('orderedKeys', orderedKeys, expectedOrder)
+    if (orderDiff) {
+      diffs.push(orderDiff)
+    }
   }
   for (const key of new Set([...actual.keys(), ...expected.keys()])) {
     if (diffs.length >= 8) {

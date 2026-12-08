@@ -4,18 +4,30 @@
 // commands and >MAX_SLICED_WORKSPACES saves hit a bounded count.
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   buildJinjingScaleProfile,
+  JINJING_MAIN_OWNED_HOST_IDS,
   JINJING_SCALE
 } from '../../../shared/workspace-layout/jinjing-scale.test-fixture'
+import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import {
+  buildFreshSessionRefsForSession,
+  cachedSessionRefsForSession
+} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import {
   readLayoutFallbackCounter,
   resetLayoutFallbackCounters
 } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { windowViewRecordOf } from '../../../shared/workspace-layout/persistence/window-view-record'
-import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import {
+  MAX_CACHED_SESSION_SLOTS,
+  MAX_SLICED_WORKSPACES
+} from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { applySingleWorkspaceBrowserLayout } from '../../runtime/browser/headless/serve-browser-single-workspace-layout'
@@ -429,38 +441,169 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(readLayoutFallbackCounter('window_view_fence.split_whole_load')).toBe(1)
     })
 
-    it('surfaces Finding: alternating commands across two partitions misses single-slot session_refs_cache', () => {
-      // Finding (R2 req 4): cachedSessionRefs holds only a single `lastSession` slot, so alternating
-      // commands across two partitions (local <-> ssh:target-1) triggers a full workspaceKeys walk on each switch.
-      const localSession = profile.sessionsByHost.get(LOCAL_EXECUTION_HOST_ID)!
-      const ssh1Session = profile.sessionsByHost.get('ssh:target-1')!
+    it('keeps alternating commands across partitions at 0 session_refs_cache full scans', () => {
+      const populatedHosts = JINJING_MAIN_OWNED_HOST_IDS.filter(
+        (hostId) => Object.keys(profile.sessionsByHost.get(hostId)!.tabsByWorktree).length > 0
+      )
+      expect(populatedHosts.length).toBeGreaterThanOrEqual(4)
+      const sessions = new Map(
+        populatedHosts.map((hostId) => [hostId, profile.sessionsByHost.get(hostId)!])
+      )
+      const safeHost = (hostId: string): string => hostId.replace(/[^a-zA-Z0-9_-]/g, '_')
 
-      // Warm local.
-      applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
-        type: 'renameTab',
-        workspace: localWts[0]!,
-        tabId: 'tab-local-0',
-        kind: 'custom',
-        title: 'Warm Local'
-      })
+      // Warm every populated partition once.
+      for (const hostId of populatedHosts) {
+        const ws = profile.worktreesByHost.get(hostId)![0]!
+        const res = applyCommandToSession(hostId, sessions.get(hostId)!, {
+          type: 'renameTab',
+          workspace: ws,
+          tabId: `tab-${safeHost(hostId)}-0`,
+          kind: 'custom',
+          title: `Warm ${hostId}`
+        })
+        expect(res.value).toMatchObject({ ok: true })
+        sessions.set(hostId, res.session!)
+      }
       resetLayoutFallbackCounters()
 
-      // Switch to ssh:target-1, then back to local.
-      applyCommandToSession('ssh:target-1', ssh1Session, {
-        type: 'renameTab',
-        workspace: ssh1Wts[0]!,
-        tabId: 'tab-ssh_target-1-0',
-        kind: 'custom',
-        title: 'SSH Rename'
-      })
-      applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
+      // Interleave mutating commands across all populated partitions (local + SSH).
+      for (let round = 0; round < 4; round += 1) {
+        for (const hostId of populatedHosts) {
+          const ws = profile.worktreesByHost.get(hostId)![0]!
+          const res = applyCommandToSession(hostId, sessions.get(hostId)!, {
+            type: 'renameTab',
+            workspace: ws,
+            tabId: `tab-${safeHost(hostId)}-0`,
+            kind: 'custom',
+            title: `Round ${round} ${hostId}`
+          })
+          expect(res.value).toMatchObject({ ok: true })
+          sessions.set(hostId, res.session!)
+        }
+      }
+      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+      expect(readLayoutFallbackCounter('command_load.slice_fallback')).toBe(0)
+    })
+
+    it('matches full recompute across interleaved multi-partition mutations', () => {
+      const makeSmallPartition = (
+        hostId: ExecutionHostId
+      ): { ws: string; session: WorkspaceSessionState } => {
+        const full = profile.sessionsByHost.get(hostId)!
+        const ws = profile.worktreesByHost.get(hostId)![0]!
+        const safe = hostId.replace(/[^a-zA-Z0-9_-]/g, '_')
+        const tabId = `tab-${safe}-0`
+        return {
+          ws,
+          session: {
+            ...full,
+            tabsByWorktree: { [ws]: full.tabsByWorktree[ws]! },
+            terminalLayoutsByTabId: { [tabId]: full.terminalLayoutsByTabId[tabId]! },
+            unifiedTabs: { [ws]: full.unifiedTabs![ws]! },
+            tabGroups: { [ws]: full.tabGroups![ws]! },
+            tabGroupLayouts: { [ws]: full.tabGroupLayouts![ws]! }
+          }
+        }
+      }
+      const assertMatchesFresh = (session: WorkspaceSessionState): void => {
+        const cached = cachedSessionRefsForSession(session)
+        const fresh = buildFreshSessionRefsForSession(session)
+        expect(cached).not.toBeNull()
+        expect(fresh).not.toBeNull()
+        expect(cached!.keys()).toEqual(workspaceKeys(session))
+        expect([...cached!.refs.keys()].sort()).toEqual([...fresh!.keys()].sort())
+        for (const key of fresh!.keys()) {
+          expect([...(cached!.refs.get(key) ?? [])].sort()).toEqual([...fresh!.get(key)!].sort())
+        }
+      }
+      const local = makeSmallPartition(LOCAL_EXECUTION_HOST_ID)
+      const ssh1 = makeSmallPartition('ssh:target-1')
+      const ssh2 = makeSmallPartition('ssh:target-2')
+      const partitions: {
+        hostId: ExecutionHostId
+        ws: string
+        session: WorkspaceSessionState
+        safe: string
+      }[] = [
+        { hostId: LOCAL_EXECUTION_HOST_ID, ...local, safe: 'local' },
+        { hostId: 'ssh:target-1', ...ssh1, safe: 'ssh_target-1' },
+        { hostId: 'ssh:target-2', ...ssh2, safe: 'ssh_target-2' }
+      ]
+
+      // Warm all 3 partitions, then interleave create/split/close mutations and check full-recompute parity.
+      for (const p of partitions) {
+        const res = applyCommandToSession(p.hostId, p.session, {
+          type: 'renameTab',
+          workspace: p.ws,
+          tabId: `tab-${p.safe}-0`,
+          kind: 'custom',
+          title: 'Oracle Warm'
+        })
+        expect(res.value).toMatchObject({ ok: true })
+        p.session = res.session!
+        assertMatchesFresh(p.session)
+      }
+      resetLayoutFallbackCounters()
+      for (const p of partitions) {
+        const created = applyCommandToSession(p.hostId, p.session, {
+          type: 'createTerminalTab',
+          workspace: p.ws,
+          tabId: `tab-${p.safe}-extra`,
+          leafId: `leaf-${p.safe}-extra`,
+          groupId: `grp-${p.safe}-0`
+        })
+        expect(created.value).toMatchObject({ ok: true })
+        p.session = created.session!
+        assertMatchesFresh(p.session)
+      }
+      for (const p of partitions) {
+        const closed = applyCommandToSession(p.hostId, p.session, {
+          type: 'closeTabs',
+          workspace: p.ws,
+          tabIds: [`tab-${p.safe}-extra`]
+        })
+        expect(closed.value).toMatchObject({ ok: true })
+        p.session = closed.session!
+        assertMatchesFresh(p.session)
+      }
+      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+    })
+
+    it('bounds session_refs_cache eviction to LRU when >MAX_CACHED_SESSION_SLOTS cold partitions load', () => {
+      const baseLocal = profile.sessionsByHost.get(LOCAL_EXECUTION_HOST_ID)!
+      const distinctSessions = Array.from({ length: MAX_CACHED_SESSION_SLOTS + 1 }, () => ({
+        ...baseLocal,
+        tabsByWorktree: { ...baseLocal.tabsByWorktree }
+      }))
+      for (const candidate of distinctSessions) {
+        applyCommandToSession(LOCAL_EXECUTION_HOST_ID, candidate, {
+          type: 'renameTab',
+          workspace: localWts[0]!,
+          tabId: 'tab-local-0',
+          kind: 'custom',
+          title: 'Fill slot'
+        })
+      }
+      resetLayoutFallbackCounters()
+      // The 16 most-recent slots hit with 0 full scans; the oldest evicted slot triggers 1 full scan.
+      for (let i = 1; i < distinctSessions.length; i += 1) {
+        applyCommandToSession(LOCAL_EXECUTION_HOST_ID, distinctSessions[i]!, {
+          type: 'renameTab',
+          workspace: localWts[0]!,
+          tabId: 'tab-local-0',
+          kind: 'custom',
+          title: 'Warm hit'
+        })
+      }
+      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+      applyCommandToSession(LOCAL_EXECUTION_HOST_ID, distinctSessions[0]!, {
         type: 'renameTab',
         workspace: localWts[0]!,
         tabId: 'tab-local-0',
         kind: 'custom',
-        title: 'Local Rename Again'
+        title: 'Evicted miss'
       })
-      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(2)
+      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(1)
     })
   }
 )
