@@ -13,6 +13,10 @@ import {
   peerMailRelayWants
 } from '../../../../orchestration/federation/peer-mail/peer-mail-relay-environments'
 import {
+  CLIENT_ROSTER_LIVE_MS,
+  connectedClientRosters
+} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
+import {
   settleRemovedPairedClient,
   withdrawClientAsksOf
 } from '../../../../orchestration/federation/client-asks/client-ask-queue'
@@ -557,5 +561,36 @@ describe('agents here messaging agents on a paired computer', () => {
         data: { effectsApplied: false }
       }
     })
+  })
+
+  it('clears the in-flight flag when settleReplacedClientPairing throws, so the lease still expires', async () => {
+    let clockMs = 10_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => clockMs)
+    const originalPrepare = db.db.prepare.bind(db.db)
+    const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('peer_mail_conversations') && sql.includes('peer_fingerprint')) {
+        throw new Error('simulated settle failure')
+      }
+      return originalPrepare(sql)
+    })
+    try {
+      const failed = await fromClient('orchestration.peerMailPull', {
+        waitMs: 0,
+        clientAsks: asks('session_throw', { previousPairing: 'fp_old' })
+      })
+      expect(failed.ok).toBe(false)
+      prepareSpy.mockRestore()
+
+      // Past the 60 s lease, the failed pull must not leave the computer stuck connected.
+      clockMs += CLIENT_ROSTER_LIVE_MS + 1
+      expect(connectedClientRosters(runtime)).toEqual([])
+      expect(await ask({ type: 'question', subject: 'After failed settle' })).toMatchObject({
+        ok: false,
+        error: { code: 'remote_runtime_unavailable', data: { effectsApplied: false } }
+      })
+    } finally {
+      prepareSpy.mockRestore()
+      clock.mockRestore()
+    }
   })
 })

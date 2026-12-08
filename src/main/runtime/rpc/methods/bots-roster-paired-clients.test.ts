@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  formatOrcaSessionAddress,
-  parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -14,6 +12,12 @@ import {
   requireListeningClient
 } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerIdentities,
+  structuredWorkerProcessIncarnation
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from './bots'
 
@@ -32,7 +36,7 @@ describe("bots.roster's paired computers", () => {
         bots: [{ id: 'docs', name: 'Docs' }]
       }
     )
-    const roster = (context: Parameters<RpcDispatcher['dispatch']>[1]) =>
+    const dispatch = (context: Parameters<RpcDispatcher['dispatch']>[1]) =>
       new RpcDispatcher({ runtime, methods: BOT_METHODS })
         .dispatch(
           {
@@ -45,14 +49,13 @@ describe("bots.roster's paired computers", () => {
         )
         .then((response) => (response.ok ? response.result : response.error))
 
-    expect(await roster({ caller: { kind: 'desktop' } })).toMatchObject({
+    expect(await dispatch({ caller: { kind: 'desktop' } })).toMatchObject({
       clients: [
         { name: "Alice's Mac", onClient: 'install_a', bots: [{ id: 'docs', name: 'Docs' }] }
       ]
     })
-    // A paired computer reading this Orca's roster gets only its bots, never itself back.
     expect(
-      await roster({
+      await dispatch({
         authenticatedCallerFingerprint: 'fp_a',
         pairedDeviceId: 'device_a',
         clientKind: 'runtime'
@@ -60,8 +63,10 @@ describe("bots.roster's paired computers", () => {
     ).toEqual({ bots: [] })
   })
 
-  it("scopes paired computers to the calling agent's shares and own pairings", async () => {
+  it("scopes paired computers to the caller's root agent for chats, minted-handle workers, and terminal agents", async () => {
     const runtime = new OrcaRuntimeService(null)
+    const db = new OrchestrationDb(':memory:')
+    runtime.setOrchestrationDb(db)
     const sharedAgent = makeTestBot({
       id: 'shared-agent',
       name: 'Shared Agent',
@@ -77,149 +82,112 @@ describe("bots.roster's paired computers", () => {
     vi.spyOn(runtime.bots, 'list').mockReturnValue([sharedAgent, otherAgent])
     vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
     vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
-    const workspaceBySession = new Map([
+    const workspaces = new Map([
       [sharedAgent.chatSessionId, folderWorkspaceKey(sharedAgent.folderWorkspaceId)],
       [otherAgent.chatSessionId, folderWorkspaceKey(otherAgent.folderWorkspaceId)]
     ])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host carrying only the conversation lookup botOfSession reads.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host carrying only the conversation lookups botOfSession and lineage reads use.
     setStructuredAgentSessionHost({
       deps: {
         store: {
-          getConversation: (sessionId: string) => {
-            const workspaceId = workspaceBySession.get(sessionId)
-            return workspaceId ? { location: { workspaceId } } : null
-          },
+          getConversation: (id: string) =>
+            workspaces.has(id) ? { location: { workspaceId: workspaces.get(id) } } : null,
           listConversations: () => []
         }
       }
     } as unknown as StructuredAgentSessionHost)
 
+    const mintedHandle = mintStructuredWorkerHandle()
     try {
-      // One computer has both its own pairing and a share for shared-agent; another only has a share.
-      clientAskPullStarted(
-        runtime,
-        { deviceId: 'device_pair', fingerprint: 'fp_pair' },
-        {
-          session: 's_pair',
-          installationId: 'install_both',
-          name: 'Cedar Laptop',
-          bots: [{ id: 'pair-bot', name: 'Pair Agent' }]
-        }
-      )
-      clientAskPullStarted(
-        runtime,
-        { deviceId: 'device_share', fingerprint: 'fp_share', sharedBotId: 'shared-agent' },
-        {
-          session: 's_share',
-          installationId: 'install_both',
-          name: 'Cedar Laptop',
-          bots: [{ id: 'share-bot', name: 'Share Agent' }]
-        }
-      )
-      clientAskPullStarted(
-        runtime,
-        {
-          deviceId: 'device_share_only',
-          fingerprint: 'fp_share_only',
-          sharedBotId: 'shared-agent'
-        },
-        {
-          session: 's_share_only',
-          installationId: 'install_share_only',
-          name: 'Maple Laptop',
-          bots: [{ id: 'maple-bot', name: 'Maple Agent' }]
-        }
-      )
+      const pull = (
+        deviceId: string,
+        installationId: string,
+        name: string,
+        bots: { id: string; name: string }[],
+        sharedBotId?: string
+      ) =>
+        clientAskPullStarted(
+          runtime,
+          { deviceId, fingerprint: `fp_${deviceId}`, ...(sharedBotId ? { sharedBotId } : {}) },
+          { session: `s_${deviceId}`, installationId, name, bots }
+        )
+      pull('dev_pair', 'install_both', 'Cedar', [{ id: 'pair-a', name: 'Pair' }])
+      pull('dev_share', 'install_both', 'Cedar', [{ id: 'share-a', name: 'Share' }], 'shared-agent')
+      pull('dev_only', 'install_only', 'Maple', [{ id: 'maple-a', name: 'Maple' }], 'shared-agent')
 
-      const rosterFor = (callerSessionId?: string | null) =>
+      const coordinator = `orca_session_id:${sharedAgent.chatSessionId}`
+      const run = db.createRun({
+        objective: 'Shared work',
+        coordinatorHandle: coordinator,
+        coordinatorPaneKey: null
+      })
+      const dispatchFor = (assigneeHandle: string) => {
+        const task = db.createTask({ runId: run.id, spec: assigneeHandle })
+        db.createDispatchContext({
+          taskId: task.id,
+          assigneeHandle,
+          creator: { kind: 'terminal', handle: coordinator },
+          maxDepth: 3
+        })
+      }
+      // 1. Structured worker with a minted handle (session id resolves to mintedHandle via host party).
+      const workerSession = parseOrcaSessionAddress(
+        'orca_session_id:33333333-3333-4333-8333-333333333333'
+      )!
+      structuredWorkerIdentities.register({
+        handle: mintedHandle,
+        sessionId: workerSession,
+        agent: 'claude',
+        paneKey: mintStructuredWorkerPaneKey(workerSession),
+        processIncarnation: structuredWorkerProcessIncarnation(workerSession),
+        worktreeId: 'wt-worker-1',
+        hostScope: { kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID }
+      })
+      dispatchFor(mintedHandle)
+      // 2. Terminal agent with no injected session id (identified only by its terminal handle).
+      const terminalWorker = 'term_worker_1'
+      dispatchFor(terminalWorker)
+
+      const roster = (extra: Record<string, unknown>) =>
         new RpcDispatcher({ runtime, methods: BOT_METHODS })
           .dispatch(
             {
-              id: `roster_${callerSessionId ?? 'none'}`,
+              id: 'roster',
               authToken: 'local',
               method: 'bots.roster',
-              params: { allComputers: true, ...(callerSessionId ? { callerSessionId } : {}) }
+              params: { allComputers: true, ...extra }
             },
             { caller: { kind: 'desktop' } }
           )
           .then((response) => (response.ok ? response.result : response.error))
 
-      expect(await rosterFor(sharedAgent.chatSessionId)).toMatchObject({
+      const sharedView = {
         clients: [
-          {
-            name: 'Cedar Laptop',
-            onClient: 'install_both',
-            bots: [{ id: 'share-bot', name: 'Share Agent' }]
-          },
-          {
-            name: 'Maple Laptop',
-            onClient: 'install_share_only',
-            bots: [{ id: 'maple-bot', name: 'Maple Agent' }]
-          }
+          { name: 'Cedar', onClient: 'install_both', bots: [{ id: 'share-a', name: 'Share' }] },
+          { name: 'Maple', onClient: 'install_only', bots: [{ id: 'maple-a', name: 'Maple' }] }
+        ]
+      }
+      expect(await roster({ callerSessionId: otherAgent.chatSessionId })).toMatchObject({
+        clients: [
+          { name: 'Cedar', onClient: 'install_both', bots: [{ id: 'pair-a', name: 'Pair' }] }
         ]
       })
-      expect(await rosterFor(otherAgent.chatSessionId)).toMatchObject({
-        clients: [
-          {
-            name: 'Cedar Laptop',
-            onClient: 'install_both',
-            bots: [{ id: 'pair-bot', name: 'Pair Agent' }]
-          }
-        ]
-      })
-
-      // A worker started by shared-agent sees the exact computers and agents its send reaches.
-      const db = new OrchestrationDb(':memory:')
-      runtime.setOrchestrationDb(db)
-      try {
-        const workerSessionId = parseOrcaSessionAddress(
-          'orca_session_id:33333333-3333-4333-8333-333333333333'
-        )!
-        const workerAddress = formatOrcaSessionAddress(workerSessionId)
-        const coordinatorAddress = `orca_session_id:${sharedAgent.chatSessionId}`
-        const run = db.createRun({
-          objective: 'Worker run',
-          coordinatorHandle: coordinatorAddress,
-          coordinatorPaneKey: null
-        })
-        const task = db.createTask({
-          runId: run.id,
-          spec: 'Subtask'
-        })
-        db.createDispatchContext({
-          taskId: task.id,
-          assigneeHandle: workerAddress,
-          creator: { kind: 'terminal', handle: coordinatorAddress },
-          maxDepth: 3
-        })
-
-        expect(await rosterFor(workerSessionId)).toMatchObject({
-          clients: [
-            {
-              name: 'Cedar Laptop',
-              onClient: 'install_both',
-              bots: [{ id: 'share-bot', name: 'Share Agent' }]
-            },
-            {
-              name: 'Maple Laptop',
-              onClient: 'install_share_only',
-              bots: [{ id: 'maple-bot', name: 'Maple Agent' }]
-            }
-          ]
-        })
-        const workerBotId = clientAskCallerBotId(runtime, workerAddress)
-        expect(
-          requireListeningClient(runtime, 'install_both', 'Nothing was sent.', workerBotId).deviceId
-        ).toBe('device_share')
-        expect(
-          requireListeningClient(runtime, 'install_share_only', 'Nothing was sent.', workerBotId)
-            .deviceId
-        ).toBe('device_share_only')
-      } finally {
-        db.close()
+      for (const [params, sendCaller] of [
+        [{ callerSessionId: sharedAgent.chatSessionId }, coordinator],
+        [{ callerSessionId: workerSession }, mintedHandle],
+        [{ callerTerminalHandle: terminalWorker }, terminalWorker]
+      ] as const) {
+        expect(await roster(params)).toMatchObject(sharedView)
+        const botId = clientAskCallerBotId(runtime, sendCaller)
+        expect(requireListeningClient(runtime, 'install_both', '', botId).deviceId).toBe(
+          'dev_share'
+        )
+        expect(requireListeningClient(runtime, 'install_only', '', botId).deviceId).toBe('dev_only')
       }
     } finally {
+      structuredWorkerIdentities.forget(mintedHandle)
       setStructuredAgentSessionHost(null)
+      db.close()
     }
   })
 })

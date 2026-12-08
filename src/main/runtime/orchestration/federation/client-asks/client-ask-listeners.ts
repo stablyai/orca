@@ -11,7 +11,6 @@ import type { BotRosterClient } from '../../../../../shared/bot-roster'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { systemPowerGeneration } from '../../../../power/system-power-lifecycle'
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { clientAskCallerBotId } from './client-ask-root-session'
 
 export type ClientAskListener = {
   deviceId: string
@@ -266,17 +265,6 @@ export function connectedClientRosters(
     })
   }
   return clients
-}
-
-/** `connectedClientRosters` scoped to a caller address or Orca session ID via the shared caller rule. */
-export function connectedClientRostersFor(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'bots' | 'getExistingOrchestrationDbForReceipts' | 'getOrchestrationDb'
-  >,
-  caller: string | null | undefined
-): BotRosterClient[] {
-  return connectedClientRosters(runtime, clientAskCallerBotId(runtime, caller))
 }
 
 /** The name a computer last pulled with since this Orca started; null for one it hasn't seen. */
