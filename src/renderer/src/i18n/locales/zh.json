@@ -5671,7 +5671,6 @@
             "openDetails": "查看使用详情",
             "notSignedIn": "未登录",
             "allAgents": "所有代理",
-            "usageDetails": "使用详情与历史",
             "loadingUsage": "正在加载使用量…",
             "usageUnavailable": "使用量不可用",
             "noUsageData": "无使用数据",

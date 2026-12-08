@@ -43,7 +43,6 @@ it('does not mount account drill-ins while the owner cannot provide account acti
               onSignIn={() => {}}
               canSignIn={() => false}
               onManageAccounts={() => {}}
-              onUsageDetails={() => {}}
               renderRow={() => <button>Host account drill-in</button>}
             />
           </DropdownMenuContent>
@@ -153,7 +152,6 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
               onSignIn={() => {}}
               canSignIn={(id) => id === 'antigravity'}
               onManageAccounts={() => {}}
-              onUsageDetails={() => {}}
               renderRow={(_p, row) => <div data-switcher="antigravity">{row}</div>}
             />
           </DropdownMenuContent>

@@ -5723,7 +5723,6 @@
             "openDetails": "사용량 세부 정보 열기",
             "notSignedIn": "로그인하지 않음",
             "allAgents": "모든 에이전트",
-            "usageDetails": "사용량 세부 정보 및 기록",
             "loadingUsage": "사용량 로딩 중…",
             "usageUnavailable": "사용량 사용 불가",
             "noUsageData": "사용량 데이터 없음",

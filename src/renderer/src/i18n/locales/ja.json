@@ -5682,7 +5682,6 @@
             "openDetails": "使用量の詳細を開く",
             "notSignedIn": "未サインイン",
             "allAgents": "全 Agent",
-            "usageDetails": "使用量の詳細と履歴",
             "loadingUsage": "使用量を読み込み中…",
             "usageUnavailable": "使用量を取得できません",
             "noUsageData": "使用量データなし",
