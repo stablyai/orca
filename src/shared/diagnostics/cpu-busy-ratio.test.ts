@@ -19,10 +19,12 @@ describe('cpuBusyRatio', () => {
     expect(cpuBusyRatio(before, before)).toBeNull()
     expect(cpuBusyRatio(before, [core(300, 150, 950)])).toBeNull()
 
-    // Counters that went backwards add nothing, so the result is never negative or above 1.
-    expect(cpuBusyRatio([core(500, 500, 500)], [core(100, 100, 600)])).toBe(0)
-    expect(cpuBusyRatio([core(0, 0, 900)], [core(400, 0, 100)])).toBe(1)
-    expect(cpuBusyRatio([core(0, 0, 0)], [core(Number.NaN, 0, 100)])).toBe(0)
-    expect(cpuBusyRatio([core(0, 0, 0)], [core(Number.POSITIVE_INFINITY, 0, 100)])).toBeNull()
+    expect(cpuBusyRatio([core(0, 0, 100)], [core(400, 0, 100)])).toBe(1)
+
+    // A counter that reset or is not a number makes the reads incomparable, never 0% or 100% busy.
+    expect(cpuBusyRatio([core(900, 0, 100)], [core(2, 0, 101)])).toBeNull()
+    expect(cpuBusyRatio([core(0, 0, 900)], [core(400, 0, 100)])).toBeNull()
+    expect(cpuBusyRatio([core(0, 0, 0)], [core(Number.NaN, 0, 100)])).toBeNull()
+    expect(cpuBusyRatio([core(0, 0, 0)], [core(0, 0, Number.POSITIVE_INFINITY)])).toBeNull()
   })
 })

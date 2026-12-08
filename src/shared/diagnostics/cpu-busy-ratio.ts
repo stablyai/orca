@@ -28,10 +28,11 @@ export function cpuBusyRatio(
     idle += elapsed(start.idle, end.idle)
   }
   const ratio = busy / (busy + idle)
-  return Number.isFinite(ratio) ? Math.min(1, ratio) : null
+  return Number.isFinite(ratio) ? ratio : null
 }
 
-// A counter that went backwards or is not a number contributes nothing.
+// NaN poisons the sums: a counter that reset or is not a number cannot be compared across reads.
 function elapsed(start: number, end: number): number {
-  return end > start ? end - start : 0
+  const delta = end - start
+  return Number.isFinite(delta) && delta >= 0 ? delta : Number.NaN
 }

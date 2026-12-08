@@ -44,9 +44,9 @@ export async function readHostLoads(
   client: RuntimeClient,
   flags: ReadonlyMap<string, string | boolean>
 ): Promise<HostLoadRow[]> {
-  const targets =
-    flags.get('all') === true ? await sweepTargets(client, flags) : [await targetOf(client)]
-  return await Promise.all(targets.map(readHostLoad))
+  const sweep = flags.get('all') === true
+  const targets = sweep ? await sweepTargets(client, flags) : [await targetOf(client)]
+  return await Promise.all(targets.map((target) => readHostLoad(target, sweep)))
 }
 
 async function targetOf(client: RuntimeClient): Promise<HostLoadTarget> {
@@ -78,6 +78,9 @@ async function sweepTargets(
   if (environment !== undefined && !isLocalEnvironmentSelector(environment)) {
     throw new RuntimeClientError('invalid_argument', 'Use either --environment or --all.')
   }
+  if (flags.has('pairing-code')) {
+    throw new RuntimeClientError('invalid_argument', 'Use either --pairing-code or --all.')
+  }
   // Explicit nulls keep an ambient ORCA_ENVIRONMENT from standing in for this machine.
   const local = new RuntimeClient(client.userDataPath, SWEEP_TIMEOUT_MS, null, null)
   const servers = (await listEnvironments(client.userDataPath)).map((server): HostLoadTarget => ({
@@ -96,14 +99,17 @@ function environmentHost(environment: { id: string; name: string }): HostLoadHos
   }
 }
 
-async function readHostLoad({ host, client }: HostLoadTarget): Promise<HostLoadRow> {
+async function readHostLoad(
+  { host, client }: HostLoadTarget,
+  sweep: boolean
+): Promise<HostLoadRow> {
   let reply: unknown
   try {
     reply = (await client.call<unknown>('host.load')).result
   } catch (error) {
     const code = error instanceof RuntimeClientError ? error.code : ''
-    // A bad flag value is the caller's to fix, not a state of that machine.
-    if (code === 'invalid_argument') {
+    // A bad flag value is the caller's to fix; a sweep has none, so there it is that server's state.
+    if (code === 'invalid_argument' && !sweep) {
       throw error
     }
     return {
