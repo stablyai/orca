@@ -261,6 +261,14 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
             revision: Some(last_sequence.unwrap_or(0).max(0)),
         });
     }
+    // Node groups journal rows by agent in first-seen order before its stable mtime sort.
+    let mut agents: Vec<&str> = Vec::new();
+    for file in &out {
+        if !agents.contains(&file.agent) {
+            agents.push(file.agent);
+        }
+    }
+    out.sort_by_key(|file| agents.iter().position(|agent| *agent == file.agent));
     out
 }
 

@@ -252,9 +252,16 @@ pub fn candidate_sort_key(
     let modified = alias
         .and_then(|(dir, _)| times.get(dir).copied())
         .unwrap_or(file.modified);
+    // Node keeps journal rows in discovery order after file transcripts on ties.
+    let provider =
+        if crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some() {
+            usize::MAX - 1
+        } else {
+            provider_order(file.agent)
+        };
     (
         Reverse(modified),
-        provider_order(file.agent),
+        provider,
         Reverse(alias.is_some_and(|(_, full)| full)),
     )
 }
