@@ -112,3 +112,26 @@ export function withConfiguredProxyEnv(
     platform
   })
 }
+
+/** The Settings proxy wins over an inherited one, as terminals get it; no Settings proxy keeps `env`. */
+export function withSettingsProxyEnv(
+  env: NodeJS.ProcessEnv | undefined,
+  settings = readNetworkProxySettings(),
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv | undefined {
+  const proxyEnv = buildConfiguredProxyEnv(settings)
+  if (!proxyEnv.HTTPS_PROXY) {
+    return env
+  }
+  const baseEnv = { ...(env ?? process.env) }
+  if (platform === 'win32') {
+    // Windows env names ignore case, so a mixed-case alias would fight the value written here.
+    const replaced = new Set(Object.keys(proxyEnv).map((key) => key.toLowerCase()))
+    for (const key of Object.keys(baseEnv)) {
+      if (replaced.has(key.toLowerCase())) {
+        delete baseEnv[key]
+      }
+    }
+  }
+  return { ...baseEnv, ...proxyEnv }
+}

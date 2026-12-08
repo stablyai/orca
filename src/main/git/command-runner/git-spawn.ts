@@ -19,6 +19,7 @@ import {
 } from './host-routing/local-git-runtime-route'
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
@@ -50,10 +51,12 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
   if (options.signal?.aborted) {
     throw createAbortError()
   }
-  const policyEnv =
-    classifyGitCommand(args) === 'network'
-      ? (await buildNetworkSshPolicyEnv({ ...options, env }, args)).env
-      : env
+  const network = classifyGitCommand(args) === 'network'
+  // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
+  const proxiedEnv = network && !resolved.wsl ? withSettingsProxyEnv(env) : env
+  const policyEnv = network
+    ? (await buildNetworkSshPolicyEnv({ ...options, env: proxiedEnv }, args)).env
+    : proxiedEnv
   return withGitAdmission(
     args,
     policyEnv === options.env ? options : { ...options, env: policyEnv }
