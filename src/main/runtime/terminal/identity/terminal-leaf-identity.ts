@@ -10,7 +10,7 @@ import type { TerminalHandleRecord, PtyIncarnationHandleRecord } from './termina
 import type { TerminalPaneCandidates } from './terminal-pane-candidates'
 import type { OrderedTerminalCandidates } from './ordered-terminal-candidates'
 import type { TerminalHandleTouches } from './terminal-handle-touches'
-import { buildReplacedLeaves } from './synced-tab-equality'
+import { buildPatchedLeaves, buildReplacedLeaves } from './leaf-record-patch'
 
 type MutableLeaf = { -readonly [K in keyof RuntimeLeafRecord]: RuntimeLeafRecord[K] }
 
@@ -180,13 +180,13 @@ export class TerminalLeafIdentity {
     this.context.changed(false)
   }
 
-  /** Incrementally patches leaf records and pane candidates in place without rebuilding untouched leaves. */
+  /** Copy-on-write leaf patch: swaps the leaves map so WeakMap indexes (LeafIdIndex) stay fresh and canonical order is preserved. */
   patchLeaves = (
     upserts: ReadonlyMap<string, RuntimeLeafRecord>,
     removedKeys: readonly string[],
-    changedProcesslessLeaves?: readonly string[] | null
+    changedProcesslessLeaves?: readonly string[] | null,
+    canonicalLeaves?: readonly { tabId: string; leafId: string }[]
   ): boolean => {
-    let changed = false
     for (const key of removedKeys) {
       const previous = this.leafRecords.get(key)
       if (!previous) {
@@ -195,30 +195,28 @@ export class TerminalLeafIdentity {
       this.context.handleTouches.leafRemoved(previous, this.leafBindings.get(key))
       this.context.paneCandidates.leaves.delete(key)
       this.setProcesslessLeafHandle(key, undefined)
-      this.leafRecords.delete(key)
-      changed = true
     }
-    for (const [key, input] of upserts) {
-      const existing = this.leafRecords.get(key)
-      if (existing && existing === input && this.ownedLeaves.get(input) === existing) {
-        continue
-      }
-      const owned = this.ownedLeaves.get(input) ?? { ...input }
-      this.ownedLeaves.set(owned, owned)
-      this.leafRecords.set(key, owned)
-      this.context.paneCandidates.leaves.set(key, owned.leafId)
-      changed = true
+    const next = buildPatchedLeaves(
+      this.leafRecords,
+      upserts,
+      removedKeys,
+      this.ownedLeaves,
+      this.context.paneCandidates.leaves,
+      canonicalLeaves
+    )
+    if (next) {
+      this.leafRecords = next
     }
     if (changedProcesslessLeaves) {
       for (const key of changedProcesslessLeaves) {
         this.refreshProcesslessLeaf(key)
       }
     }
-    if (changed) {
+    if (next) {
       this.context.structureChanged()
       this.context.changed(false)
     }
-    return changed
+    return next !== null
   }
 
   private refreshProcesslessLeaf(key: string): void {

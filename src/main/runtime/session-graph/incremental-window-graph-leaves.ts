@@ -1,6 +1,42 @@
 // Per-leaf helpers for the incremental window-graph install path.
 
+import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
+import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
+import type { LeafRecordReuse } from './unchanged-leaf-record'
+
+/** Collects candidate leaves for incremental install (touched + bound + previously bound), or null on missing leaf. */
+export function collectIncrementalCandidateLeaves(
+  graphDelta: ComposedGraphDelta,
+  leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>,
+  removedLeafKeySet: ReadonlySet<string>,
+  leafRecordReuse: LeafRecordReuse,
+  getLeafKey: (tabId: string, leafId: string) => string
+): Map<string, RuntimeSyncedLeaf> | null {
+  const candidateLeaves = new Map<string, RuntimeSyncedLeaf>()
+  for (const leaf of graphDelta.upsertLeaves) {
+    candidateLeaves.set(leafRecordReuse.keyOf(leaf, getLeafKey), leaf)
+  }
+  for (const [leafKey, leaf] of graphDelta.boundComposedLeaves) {
+    if (!candidateLeaves.has(leafKey)) {
+      candidateLeaves.set(leafKey, leaf)
+    }
+  }
+  for (const group of leavesByPtyId.values()) {
+    for (const existingLeaf of group) {
+      const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
+      if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
+        continue
+      }
+      const composed = graphDelta.getComposedLeaf(leafKey)
+      if (!composed) {
+        return null
+      }
+      candidateLeaves.set(leafKey, composed)
+    }
+  }
+  return candidateLeaves
+}
 
 /** Builds a leavesByPtyId map from only the installed copies of candidate leaf keys. */
 export function buildLeafPtyIndexForKeys(

@@ -1,54 +1,7 @@
 import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
 import { verifySyncedTabReuse } from '../surface/graph-sync-cache-oracle'
-
-/** True when every incoming leaf entry is already the exact owned record in `existing`. */
-export function leavesMatchOwned(
-  inputs: ReadonlyMap<string, RuntimeLeafRecord>,
-  existing: ReadonlyMap<string, RuntimeLeafRecord>,
-  ownedLeaves: WeakMap<RuntimeLeafRecord, RuntimeLeafRecord>
-): boolean {
-  if (inputs.size !== existing.size) {
-    return false
-  }
-  for (const [key, input] of inputs) {
-    const current = existing.get(key)
-    if (!current || current !== input || ownedLeaves.get(input) !== current) {
-      return false
-    }
-  }
-  return true
-}
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] }
-
-/** Clones unowned incoming leaves and records pane candidates; returns null when every leaf is already owned unchanged. */
-export function buildReplacedLeaves(
-  inputs: ReadonlyMap<string, RuntimeLeafRecord>,
-  existing: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>,
-  ownedLeaves: WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>,
-  trackKept: boolean,
-  leafCandidates: { clear: () => void; set: (key: string, value: string) => void }
-): { next: Map<string, Mutable<RuntimeLeafRecord>>; kept: number } | null {
-  if (inputs === existing || leavesMatchOwned(inputs, existing, ownedLeaves)) {
-    return null
-  }
-  const next = new Map<string, Mutable<RuntimeLeafRecord>>()
-  leafCandidates.clear()
-  let kept = 0
-  for (const [key, input] of inputs) {
-    if (trackKept && existing.has(key)) {
-      kept += 1
-    }
-    const owned = ownedLeaves.get(input) ?? { ...input }
-    ownedLeaves.set(owned, owned)
-    next.set(key, owned)
-    leafCandidates.set(key, owned.leafId)
-  }
-  return { next, kept }
-}
 
 function sameLayoutNode(a: RuntimeSyncedTab['layout'], b: RuntimeSyncedTab['layout']): boolean {
   if (a === b) {
@@ -153,35 +106,67 @@ export function buildReplacedSyncedTabs(
   return next
 }
 
-/** Incrementally patches `current` in place for only upserted/removed tabs; returns true when any entry changed. */
+/** Copy-on-write patch of synced tabs, rebuilding in canonical order when tabs were added or reordered. */
 export function patchSyncedTabs(
-  current: Map<string, Readonly<RuntimeSyncedTab>>,
+  current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
   upsertTabs: readonly RuntimeSyncedTab[],
   removedTabIds: readonly string[],
-  copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>
-): boolean {
-  let changed = false
-  for (const tabId of removedTabIds) {
-    if (current.delete(tabId)) {
-      changed = true
-    }
-  }
-  for (const tab of upsertTabs) {
+  copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>,
+  canonicalTabs?: readonly RuntimeSyncedTab[]
+): Map<string, Readonly<RuntimeSyncedTab>> | null {
+  const resolveTab = (tab: RuntimeSyncedTab): Readonly<RuntimeSyncedTab> => {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
       if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
         copiedFrom.set(tab, existing)
       }
-      continue
+      return existing
     }
     const cloned = structuredClone(tab)
-    current.set(tab.tabId, cloned)
     if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
       copiedFrom.set(tab, cloned)
     }
-    changed = true
+    return cloned
   }
-  return changed
+  if (canonicalTabs) {
+    const upsertById = new Map<string, RuntimeSyncedTab>()
+    for (const tab of upsertTabs) {
+      upsertById.set(tab.tabId, tab)
+    }
+    const next = new Map<string, Readonly<RuntimeSyncedTab>>()
+    for (const tab of canonicalTabs) {
+      const upsert = upsertById.get(tab.tabId)
+      next.set(tab.tabId, upsert ? resolveTab(upsert) : (current.get(tab.tabId) ?? resolveTab(tab)))
+    }
+    return next
+  }
+  let changed = false
+  for (const tabId of removedTabIds) {
+    if (current.has(tabId)) {
+      changed = true
+      break
+    }
+  }
+  const updated: [string, Readonly<RuntimeSyncedTab>][] = []
+  for (const tab of upsertTabs) {
+    const existing = current.get(tab.tabId)
+    const resolved = resolveTab(tab)
+    if (resolved !== existing) {
+      updated.push([tab.tabId, resolved])
+      changed = true
+    }
+  }
+  if (!changed) {
+    return null
+  }
+  const next = new Map(current)
+  for (const tabId of removedTabIds) {
+    next.delete(tabId)
+  }
+  for (const [tabId, resolved] of updated) {
+    next.set(tabId, resolved)
+  }
+  return next
 }
 
 /** Owns synced tab records and immutable-tab identity caching for `TerminalIdentitySource`. */
@@ -211,17 +196,26 @@ export class TerminalTabIdentity {
 
   patchTabs = (
     upsertTabs: readonly RuntimeSyncedTab[],
-    removedTabIds: readonly string[]
+    removedTabIds: readonly string[],
+    canonicalTabs?: readonly RuntimeSyncedTab[]
   ): boolean => {
-    if (upsertTabs.length === 0 && removedTabIds.length === 0) {
+    if (upsertTabs.length === 0 && removedTabIds.length === 0 && !canonicalTabs) {
       return false
     }
-    const changed = patchSyncedTabs(this.tabRecords, upsertTabs, removedTabIds, this.copiedTabs)
-    if (changed) {
-      this.onStructureChanged()
-      this.onChanged(false)
+    const next = patchSyncedTabs(
+      this.tabRecords,
+      upsertTabs,
+      removedTabIds,
+      this.copiedTabs,
+      canonicalTabs
+    )
+    if (!next) {
+      return false
     }
-    return changed
+    this.tabRecords = next
+    this.onStructureChanged()
+    this.onChanged(false)
+    return true
   }
 
   removeTab = (id: string): boolean => {

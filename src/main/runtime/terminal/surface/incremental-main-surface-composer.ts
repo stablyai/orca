@@ -31,6 +31,10 @@ export type ComposedGraphDelta = {
   upsertTabs: readonly RuntimeSyncedTab[]
   removedLeafKeys: readonly string[]
   upsertLeaves: readonly RuntimeSyncedLeaf[]
+  tabsOrderChanged: boolean
+  leavesOrderChanged: boolean
+  canonicalTabs: readonly RuntimeSyncedTab[]
+  canonicalLeaves: readonly BoundLeaf[]
   boundComposedLeaves: ReadonlyMap<string, RuntimeSyncedLeaf>
   getComposedLeaf: (leafKey: string) => RuntimeSyncedLeaf | undefined
 }
@@ -172,6 +176,10 @@ export class IncrementalMainSurfaceComposer {
       upsertTabs: [],
       removedLeafKeys: [],
       upsertLeaves: [],
+      tabsOrderChanged: false,
+      leavesOrderChanged: false,
+      canonicalTabs: main.tabs,
+      canonicalLeaves: main.leaves,
       boundComposedLeaves: this.boundComposedLeaves,
       getComposedLeaf: (leafKey) => this.composedByKey.get(leafKey)
     })
@@ -189,6 +197,8 @@ export class IncrementalMainSurfaceComposer {
     let removedTabIds: string[] = []
     let upsertTabs: readonly RuntimeSyncedTab[] = []
     let removedLeafKeys: string[] = []
+    let tabsOrderChanged = false
+    let leavesOrderChanged = false
     const candidateLeafKeys = new Set<string>(this.boundWithPtyByKey.keys())
 
     if (surfaceDelta) {
@@ -196,7 +206,8 @@ export class IncrementalMainSurfaceComposer {
       if (!parsed) {
         return null
       }
-      ;({ removedTabIds, upsertTabs, removedLeafKeys } = parsed)
+      ;({ removedTabIds, upsertTabs, removedLeafKeys, tabsOrderChanged, leavesOrderChanged } =
+        parsed)
       for (const key of removedLeafKeys) {
         this.boundByKey.delete(key)
         this.boundWithPtyByKey.delete(key)
@@ -248,7 +259,7 @@ export class IncrementalMainSurfaceComposer {
 
     const result: RuntimeSyncWindowGraph = {
       ...graph,
-      tabs: main.tabs,
+      tabs: [...main.tabs],
       leaves: EMPTY_COMPOSED_LEAVES
     }
     let materializedLeaves: ComposedLeaf[] | null = null
@@ -276,6 +287,10 @@ export class IncrementalMainSurfaceComposer {
       upsertTabs,
       removedLeafKeys,
       upsertLeaves,
+      tabsOrderChanged,
+      leavesOrderChanged,
+      canonicalTabs: main.tabs,
+      canonicalLeaves: main.leaves,
       boundComposedLeaves: this.boundComposedLeaves,
       getComposedLeaf: (leafKey) => this.composedByKey.get(leafKey)
     })

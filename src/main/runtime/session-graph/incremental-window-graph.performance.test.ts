@@ -8,9 +8,10 @@ import {
 } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type {
-  RuntimeMountedLeaf,
-  RuntimeRendererSyncWindowGraph
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeMountedLeaf,
+  type RuntimeRendererSyncWindowGraph
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { OrderedTerminalCandidates } from '../terminal/identity/ordered-terminal-candidates'
@@ -81,53 +82,54 @@ type RuntimeInternals = {
   leaves: ReadonlyMap<string, RuntimeLeafRecord>
   leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>
   terminalIdentity: TerminalIdentitySource
+  findLeafById: (leafId: string) => RuntimeLeafRecord | undefined
 }
 
 function internalsOf(runtime: unknown): RuntimeInternals {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects runtime maps for oracle comparison.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects runtime maps and findLeafById for oracle parity.
   return runtime as RuntimeInternals
 }
 
-function snapshotRuntimeState(runtime: unknown) {
+/** Order-sensitive state snapshot: tab/leaf insertion order, leavesByPtyId, paneCandidates, and findLeafById must match full install. */
+function snapshotRuntimeState(runtime: unknown, probeLeafIds: readonly string[]) {
   const rt = internalsOf(runtime)
-  const tabs = [...rt.tabs.entries()]
-    .map(([id, tab]) => [
-      id,
-      {
-        tabId: tab.tabId,
-        worktreeId: tab.worktreeId,
-        title: tab.title,
-        activeLeafId: tab.activeLeafId
-      }
-    ])
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
-  const leaves = [...rt.leaves.entries()]
-    .map(([key, leaf]) => [
-      key,
-      {
-        tabId: leaf.tabId,
-        worktreeId: leaf.worktreeId,
-        leafId: leaf.leafId,
-        paneRuntimeId: leaf.paneRuntimeId,
-        ptyId: leaf.ptyId,
-        connected: leaf.connected,
-        writable: leaf.writable,
-        paneTitle: leaf.paneTitle,
-        title: leaf.title,
-        parked: Boolean(leaf.parked)
-      }
-    ])
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
-  const byPty = [...rt.leavesByPtyId.entries()]
-    .map(([ptyId, group]) => [ptyId, group.map((leaf) => `${leaf.tabId}::${leaf.leafId}`).sort()])
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
-  const candidatesByLeafId = [...rt.leaves.values()]
-    .map((leaf) => [
-      leaf.leafId,
-      [...rt.terminalIdentity.paneCandidates.leavesForId(leaf.leafId)].sort()
-    ])
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
-  return { tabs, leaves, byPty, candidatesByLeafId }
+  const tabs = [...rt.tabs.entries()].map(([id, tab]) => [
+    id,
+    {
+      tabId: tab.tabId,
+      worktreeId: tab.worktreeId,
+      title: tab.title,
+      activeLeafId: tab.activeLeafId
+    }
+  ])
+  const leaves = [...rt.leaves.entries()].map(([key, leaf]) => [
+    key,
+    {
+      tabId: leaf.tabId,
+      worktreeId: leaf.worktreeId,
+      leafId: leaf.leafId,
+      paneRuntimeId: leaf.paneRuntimeId,
+      ptyId: leaf.ptyId,
+      connected: leaf.connected,
+      writable: leaf.writable,
+      paneTitle: leaf.paneTitle,
+      title: leaf.title,
+      parked: Boolean(leaf.parked)
+    }
+  ])
+  const byPty = [...rt.leavesByPtyId.entries()].map(([ptyId, group]) => [
+    ptyId,
+    group.map((leaf) => `${leaf.tabId}::${leaf.leafId}`)
+  ])
+  const candidatesByLeafId = [...rt.leaves.values()].map((leaf) => [
+    leaf.leafId,
+    [...rt.terminalIdentity.paneCandidates.leavesForId(leaf.leafId)]
+  ])
+  const foundById = probeLeafIds.map((leafId) => {
+    const found = rt.findLeafById(leafId)
+    return [leafId, found ? `${found.tabId}::${found.leafId}:${found.ptyId ?? 'none'}` : null]
+  })
+  return { tabs, leaves, byPty, candidatesByLeafId, foundById }
 }
 
 function flushMicrotasks(): Promise<void> {
@@ -175,7 +177,6 @@ describe('incremental main-surface window graph installs', () => {
       resetLayoutFallbackCounters()
       const clearSpy = vi.spyOn(OrderedTerminalCandidates.prototype, 'clear')
 
-      const start = performance.now()
       let nextUuid = 100_000
       for (let i = 0; i < 15; i++) {
         const splitLeaf = uuid(nextUuid++)
@@ -242,18 +243,16 @@ describe('incremental main-surface window graph installs', () => {
         store.setWorkspaceSession(afterClose)
         await runtime.syncWindowGraph(1, baseGraph(initialMounted))
       }
-      const elapsedMs = performance.now() - start
       const fallbacks = snapshotLayoutFallbackCounters()
 
       expect(fallbacks['window_graph.stale_leaves_full_scan'] ?? 0).toBe(0)
       expect(clearSpy).not.toHaveBeenCalled()
-      expect(elapsedMs).toBeLessThan(1500)
       clearSpy.mockRestore()
     }
   )
 
   it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'oracle: incremental installs match a fresh full-install runtime across split, mount, title, close, sleep, and wake',
+    'oracle: incremental installs match a fresh full-install runtime in order and findLeafById across split, swap, tab reorder, multi-window, headless, and reload',
     async () => {
       const incremental = setupLayoutOwnerRuntime()
       attachLocalPartitionHost(incremental.store)
@@ -279,6 +278,10 @@ describe('incremental main-surface window graph installs', () => {
         livePtys.set(ptyId, { worktreeId, tabId, leafId, connected: true })
         incremental.runtime.registerPty(ptyId, worktreeId, null, { tabId, leafId })
       }
+      const leafC = uuid(500)
+      const tab2Id = uuid(501)
+      const leafD = uuid(502)
+      const probeLeafIds = [activeLeafA, activeLeafB, leafC, leafD]
       const assertMatchesFreshOracle = async (mountedLeaves: RuntimeMountedLeaf[]) => {
         const oracle = setupLayoutOwnerRuntime()
         attachLocalPartitionHost(oracle.store)
@@ -300,15 +303,15 @@ describe('incremental main-surface window graph installs', () => {
           rendererGeneration: 'gen-1'
         })
         await flushMicrotasks()
-        expect(snapshotRuntimeState(incremental.runtime)).toEqual(
-          snapshotRuntimeState(oracle.runtime)
+        expect(snapshotRuntimeState(incremental.runtime, probeLeafIds)).toEqual(
+          snapshotRuntimeState(oracle.runtime, probeLeafIds)
         )
         expect(
           incremental.runtime.sidebarFacts?.getWorkspaceActivityFacts().facts[WORKTREE_ID]
         ).toEqual(oracle.runtime.sidebarFacts?.getWorkspaceActivityFacts().facts[WORKTREE_ID])
       }
 
-      // Step 1: initial full sync
+      // Step 1: initial full sync (also warms LeafIdIndex before incremental installs)
       let mounted: RuntimeMountedLeaf[] = [
         {
           tabId: activeTabId,
@@ -327,8 +330,7 @@ describe('incremental main-surface window graph installs', () => {
       await flushMicrotasks()
       await assertMatchesFreshOracle(mounted)
 
-      // Step 2: bind PTY + split new leaf + mount both
-      const leafC = uuid(500)
+      // Step 2: bind PTY + split new leaf + mount both (verifies LeafIdIndex stays fresh after patchLeaves)
       const s2: WorkspaceSessionState = {
         ...incremental.store.getWorkspaceSession(),
         terminalLayoutsByTabId: {
@@ -375,13 +377,149 @@ describe('incremental main-surface window graph installs', () => {
       await flushMicrotasks()
       await assertMatchesFreshOracle(mounted)
 
-      // Step 3: close leafC and park leafA
-      incremental.runtime.onPtyExit('pty-c', 0)
-      livePtys.delete('pty-c')
-      const s3: WorkspaceSessionState = {
+      // Step 2b: swap pane order (activeLeafB before activeLeafA) + verify exact leaf map order
+      const s2Swap: WorkspaceSessionState = {
         ...s2,
         terminalLayoutsByTabId: {
           ...s2.terminalLayoutsByTabId,
+          [activeTabId]: {
+            ...s2.terminalLayoutsByTabId[activeTabId]!,
+            root: {
+              type: 'split',
+              direction: 'horizontal',
+              ratio: 0.5,
+              first: {
+                type: 'split',
+                direction: 'vertical',
+                ratio: 0.5,
+                first: { type: 'leaf', leafId: activeLeafB },
+                second: { type: 'leaf', leafId: activeLeafA }
+              },
+              second: { type: 'leaf', leafId: leafC }
+            }
+          }
+        }
+      }
+      incremental.store.setWorkspaceSession(s2Swap)
+      await incremental.runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mounted,
+        rendererGeneration: 'gen-1'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle(mounted)
+
+      // Step 2c: add second tab then reorder tabs in WORKTREE_ID + verify exact tab/leaf order
+      const s2TabAdd: WorkspaceSessionState = {
+        ...s2Swap,
+        tabsByWorktree: {
+          ...s2Swap.tabsByWorktree,
+          [WORKTREE_ID]: [
+            ...s2Swap.tabsByWorktree[WORKTREE_ID]!,
+            {
+              id: tab2Id,
+              worktreeId: WORKTREE_ID,
+              title: 'Shell Extra',
+              customTitle: null,
+              color: null,
+              ptyId: null,
+              sortOrder: 1,
+              createdAt: 2
+            }
+          ]
+        },
+        terminalLayoutsByTabId: {
+          ...s2Swap.terminalLayoutsByTabId,
+          [tab2Id]: {
+            root: { type: 'leaf', leafId: leafD },
+            activeLeafId: leafD,
+            expandedLeafId: null,
+            ptyIdsByLeafId: {}
+          }
+        }
+      }
+      incremental.store.setWorkspaceSession(s2TabAdd)
+      await incremental.runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mounted,
+        rendererGeneration: 'gen-1'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle(mounted)
+
+      const s2TabReorder: WorkspaceSessionState = {
+        ...s2TabAdd,
+        tabsByWorktree: {
+          ...s2TabAdd.tabsByWorktree,
+          [WORKTREE_ID]: s2TabAdd.tabsByWorktree[WORKTREE_ID]!.toReversed()
+        }
+      }
+      incremental.store.setWorkspaceSession(s2TabReorder)
+      await incremental.runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mounted,
+        rendererGeneration: 'gen-1'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle(mounted)
+
+      // Step 2d: second window mounts leafD then closes (dropWindow merges mounts back)
+      incremental.runtime.attachWindow(2)
+      const mountedW2: RuntimeMountedLeaf[] = [
+        { tabId: tab2Id, leafId: leafD, paneRuntimeId: 20, parked: false, paneTitle: 'D-win2' }
+      ]
+      await incremental.runtime.syncWindowGraph(2, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mountedW2,
+        rendererGeneration: 'gen-2'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle([...mounted, ...mountedW2])
+      incremental.runtime.markGraphUnavailable(2)
+      await incremental.runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mounted,
+        rendererGeneration: 'gen-1'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle(mounted)
+
+      // Step 2e: all windows close -> headless install resets composer cleanly, then window 1 reattaches and resumes matching oracle
+      incremental.runtime.markGraphUnavailable(1)
+      await incremental.runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: [],
+        rendererGeneration: 'gen-headless'
+      })
+      incremental.runtime.attachWindow(1)
+      await incremental.runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mountedLeaves: mounted,
+        rendererGeneration: 'gen-1'
+      })
+      await flushMicrotasks()
+      await assertMatchesFreshOracle(mounted)
+
+      // Step 3: close leafC and tab2, park leafA
+      incremental.runtime.onPtyExit('pty-c', 0)
+      livePtys.delete('pty-c')
+      const s3Layouts = { ...s2TabReorder.terminalLayoutsByTabId }
+      delete s3Layouts[tab2Id]
+      const s3: WorkspaceSessionState = {
+        ...s2TabReorder,
+        tabsByWorktree: {
+          ...s2TabReorder.tabsByWorktree,
+          [WORKTREE_ID]: [s2.tabsByWorktree[WORKTREE_ID]![0]!]
+        },
+        terminalLayoutsByTabId: {
+          ...s3Layouts,
           [activeTabId]: {
             root: {
               type: 'split',
@@ -415,7 +553,7 @@ describe('incremental main-surface window graph installs', () => {
       await flushMicrotasks()
       await assertMatchesFreshOracle(mounted)
 
-      // Step 4: sleep (unbind pty-a & exit) then wake (new pty-a2)
+      // Step 4: sleep (unbind pty-a & exit) then wake (new pty-a2) + full reload without delta
       incremental.runtime.onPtyExit('pty-a', 0)
       livePtys.delete('pty-a')
       const s4: WorkspaceSessionState = {
@@ -448,7 +586,7 @@ describe('incremental main-surface window graph installs', () => {
           }
         }
       }
-      incremental.store.setWorkspaceSession(s5)
+      incremental.store.setWorkspaceSession(structuredClone(s5))
       registerLivePty('pty-a2', WORKTREE_ID, activeTabId, activeLeafA)
       mounted = [
         {

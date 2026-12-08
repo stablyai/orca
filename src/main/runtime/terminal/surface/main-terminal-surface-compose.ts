@@ -191,6 +191,8 @@ export function collectSurfaceDeltaKeys(surfaceDelta: MainSurfacesDelta): {
   removedTabIds: string[]
   upsertTabs: readonly RuntimeSyncedTab[]
   removedLeafKeys: string[]
+  tabsOrderChanged: boolean
+  leavesOrderChanged: boolean
 } | null {
   const addedLeafKeys = new Set<string>()
   for (const leaf of surfaceDelta.addedLeaves) {
@@ -216,5 +218,23 @@ export function collectSurfaceDeltaKeys(surfaceDelta: MainSurfacesDelta): {
   const removedTabIds = surfaceDelta.removedTabs
     .filter((tab) => !addedTabIds.has(tab.tabId))
     .map((tab) => tab.tabId)
-  return { removedTabIds, upsertTabs: surfaceDelta.addedTabs, removedLeafKeys }
+  const sameTabOrder =
+    surfaceDelta.removedTabs.length === surfaceDelta.addedTabs.length &&
+    surfaceDelta.removedTabs.every(
+      (tab, index) => tab.tabId === surfaceDelta.addedTabs[index]!.tabId
+    )
+  const sameLeafOrder =
+    surfaceDelta.removedLeaves.length === surfaceDelta.addedLeaves.length &&
+    surfaceDelta.removedLeaves.every(
+      (leaf, index) =>
+        leaf.tabId === surfaceDelta.addedLeaves[index]!.tabId &&
+        leaf.leafId === surfaceDelta.addedLeaves[index]!.leafId
+    )
+  return {
+    removedTabIds,
+    upsertTabs: surfaceDelta.addedTabs,
+    removedLeafKeys,
+    tabsOrderChanged: surfaceDelta.addedTabs.length > 0 && !sameTabOrder,
+    leavesOrderChanged: surfaceDelta.addedLeaves.length > 0 && !sameLeafOrder
+  }
 }
