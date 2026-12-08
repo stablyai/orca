@@ -219,7 +219,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.fetchThrewAt = 0
     } catch (error) {
       this.fetchThrewAt = Date.now()
-      this.clearSharedQueuedFetches()
       const waiters = this.fetchIdleWaiters
       this.fetchIdleWaiters = []
       for (const { reject } of waiters) {
@@ -228,6 +227,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       throw error
     } finally {
       this.isFetching = false
+      // A request queued after stop() or before a throw would otherwise strand its waiters.
+      this.clearSharedQueuedFetches()
       this.resolveFetchIdleWaiters()
     }
   }
