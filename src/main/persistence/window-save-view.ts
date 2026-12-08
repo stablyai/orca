@@ -37,13 +37,13 @@ import {
   loadTiedSlice,
   tieWorkspaces
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { hasAnyNewVisitedOwner, narrowWindowViewRecordForStored } from './window-save-view-narrow'
+import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { hasAnyNewVisitedOwner, narrowWindowViewRecordFromLoaded } from './window-save-view-narrow'
 import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
-
-type WindowViewWrittenScope = {
-  workspaces: ReadonlySet<string>
-  refs?: ReadonlySet<string>
-}
+import {
+  readSavedPartitionLayout,
+  type SavedPartitionCacheOwner
+} from '../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   shouldCheckSlicedSession,
   verifySlicedWindowViewMerge
@@ -147,44 +147,64 @@ export function windowViewSaveForMain(
   save: WorkspaceSessionState,
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
-  reconnectFacts?: ReconnectFactsFor
+  reconnectFacts?: ReconnectFactsFor,
+  cacheOwner?: SavedPartitionCacheOwner | null
 ): WorkspaceSessionState {
-  return windowViewSaveForMainWithScope(stored, save, hostId, record, reconnectFacts).session
+  return windowViewSaveForMainWithTouched(stored, save, hostId, record, reconnectFacts, cacheOwner)
+    .session
 }
 
-/** Same as `windowViewSaveForMain`, plus the workspace scope modified when narrowing avoided a full load. */
-export function windowViewSaveForMainWithScope(
+/**
+ * Same as `windowViewSaveForMain`, plus `touched` (layout keys written, or `null` for pass-through
+ * runtime partitions) so callers can derive the exact write scope via `windowWrittenWorkspacesForFullSave`.
+ */
+export function windowViewSaveForMainWithTouched(
   stored: WorkspaceSessionState,
   save: WorkspaceSessionState,
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
-  reconnectFacts?: ReconnectFactsFor
-): { session: WorkspaceSessionState; written?: WindowViewWrittenScope } {
+  reconnectFacts?: ReconnectFactsFor,
+  cacheOwner?: SavedPartitionCacheOwner | null
+): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { session: save }
+    return { session: save, touched: null }
   }
   const own = withoutLayoutSessionFields(save)
-  const narrowed = record ? narrowWindowViewRecordForStored(stored, own, record) : undefined
-  const needsMerge = Boolean(
-    narrowed &&
-    (narrowed.workspaces.length > 0 || hasAnyNewVisitedOwner(stored, own.lastVisitedAtByWorktreeId))
-  )
+  const narrowed =
+    record && record.workspaces.length > MAX_SLICED_WORKSPACES
+      ? narrowWindowViewRecordFromLoaded(
+          readSavedPartitionLayout(partition, stored, cacheOwner),
+          stored,
+          own,
+          record
+        )
+      : record
+  const savedVisited = Object.hasOwn(own, 'lastVisitedAtByWorktreeId')
+    ? own.lastVisitedAtByWorktreeId
+    : stored.lastVisitedAtByWorktreeId
+  const emptyNoop =
+    narrowed !== undefined &&
+    narrowed.workspaces.length === 0 &&
+    (narrowed !== record ||
+      (Object.keys(narrowed).length === 1 && !hasAnyNewVisitedOwner(stored, savedVisited)))
+  const touched: TouchedSessionRecords = new Map()
   const merged =
-    needsMerge && narrowed ? storedWithViewRecord(partition, stored, own, narrowed) : null
+    narrowed && !emptyNoop ? storedWithViewRecord(partition, stored, own, narrowed, touched) : null
   const writtenSession = merged ? merged.session : stored
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     record &&
+    narrowed &&
     narrowed !== record &&
-    isMainLayoutCacheOracleEnabled() &&
-    shouldCheckSlicedSession(stored)
+    isMainLayoutCacheOracleEnabled()
   ) {
-    const fullWritten = storedWithViewRecord(partition, stored, own, record).session
+    const fullTouched: TouchedSessionRecords = new Map()
+    const fullWritten = storedWithViewRecord(partition, stored, own, record, fullTouched).session
     verifySlicedWindowViewMerge(
-      `narrowed-save host=${partition} workspaces=${narrowed?.workspaces.length ?? 0}/${record.workspaces.length}`,
-      { session: writtenSession, touched: undefined },
-      { session: fullWritten, touched: undefined }
+      `narrowed-save host=${partition} workspaces=${narrowed.workspaces.length}/${record.workspaces.length}`,
+      { session: writtenSession, touched },
+      { session: fullWritten, touched: fullTouched }
     )
   }
   const result = withMainLayoutFields(own, writtenSession, Object.keys(writtenSession))
@@ -192,11 +212,7 @@ export function windowViewSaveForMainWithScope(
   const session = reconnectFacts
     ? withReconnectFacts(result, reconnectFacts(result, partition), RECONNECT_FACT_FIELDS)
     : result
-  const written: WindowViewWrittenScope | undefined =
-    narrowed && (!merged || merged.sliced)
-      ? { workspaces: new Set(narrowed.workspaces) }
-      : undefined
-  return { session, ...(written ? { written } : {}) }
+  return { session, touched }
 }
 
 export type ReconnectFactsFor = (

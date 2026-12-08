@@ -6,22 +6,15 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { recordSessionWriteTrace } from '../ipc/session-write-trace'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
-import type { SleepingAgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-resume'
-import { applyCommandToSession } from '../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import {
-  windowViewSaveForMainWithScope,
-  type ReconnectFactsFor
-} from '../persistence/window-save-view'
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
-import {
-  parseWindowViewRecord,
-  type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
+import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
@@ -117,35 +110,10 @@ export type ShutdownCheckpointOwnershipFence = {
   runtimeRehydration?: RuntimeRehydrationReader
 }
 
-export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingAgentSessionRecord[]
+export type { QuitResumeRecordsFor }
 
 /** Matches the will-quit teardown budget so a stalled disk can't strand a restart. */
 export const SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS = 20_000
-
-/** Apply only captured resume-record changes to existing panes so later wakes remain intact. */
-function withQuitSleepRecords(
-  hostId: string | undefined,
-  session: WorkspaceSessionState,
-  records: readonly SleepingAgentSessionRecord[]
-): WorkspaceSessionState {
-  const byWorkspace = Map.groupBy(records, (record) => record.worktreeId)
-  let current = session
-  for (const [workspace, workspaceRecords] of byWorkspace) {
-    const change = applyCommandToSession(
-      normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,
-      current,
-      {
-        type: 'sleep',
-        workspace,
-        paneKeys: workspaceRecords.map((record) => record.paneKey),
-        records: workspaceRecords,
-        recordOnly: true
-      }
-    )
-    current = change.session ?? current
-  }
-  return current
-}
 
 function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointResult> {
   const controller = new AbortController()
@@ -172,49 +140,6 @@ function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointR
   })
 }
 
-/** Keep main's layout, write the window's view record (scrollback included) and apply main's quit capture. */
-function stagedSessionForMain(
-  store: Store,
-  state: WorkspaceSessionState,
-  hostId: ExecutionHostId | undefined,
-  view: WindowViewRecord | undefined,
-  quitResumeRecordsFor: QuitResumeRecordsFor,
-  reconnectFactsFor: ReconnectFactsFor | undefined
-): { session: WorkspaceSessionState; written?: WrittenWorkspaceScope } {
-  const session = store.getWorkspaceSession(hostId)
-  const quitRecords = quitResumeRecordsFor(session)
-  const stored =
-    quitRecords.length > 0 ? withQuitSleepRecords(hostId, session, quitRecords) : session
-  const result = windowViewSaveForMainWithScope(stored, state, hostId, view, reconnectFactsFor)
-  if (quitRecords.length > 0 && result.written) {
-    const workspaces = new Set(result.written.workspaces)
-    for (const record of quitRecords) {
-      workspaces.add(record.worktreeId)
-    }
-    return { session: result.session, written: { ...result.written, workspaces } }
-  }
-  return result
-}
-
-function sameShallowSession(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
-  if (left === right) {
-    return true
-  }
-  const leftRec: Record<string, unknown> = left
-  const rightRec: Record<string, unknown> = right
-  const leftKeys = Object.keys(leftRec)
-  const rightKeys = Object.keys(rightRec)
-  if (leftKeys.length !== rightKeys.length) {
-    return false
-  }
-  for (const key of leftKeys) {
-    if (!Object.hasOwn(rightRec, key) || leftRec[key] !== rightRec[key]) {
-      return false
-    }
-  }
-  return true
-}
-
 /** Stages synchronously so beforeunload can answer; durability is joined separately. */
 export function createRendererShutdownCheckpointService(
   store: Store,
@@ -228,7 +153,35 @@ export function createRendererShutdownCheckpointService(
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
+        // Prepare distinct partitions before staging so staging partition i does not invalidate
+        // TerminalSurfaceIndex or saved-partition caches before partition i+1 captures quit records.
+        type PendingStage = {
+          hostId: ExecutionHostId | undefined
+          session: WorkspaceSessionState
+          written: WrittenWorkspaceScope | undefined
+          rejectedForeign: boolean
+        }
+        const pending: PendingStage[] = []
+        const seenHosts = new Set<ExecutionHostId>()
+        const flushPending = (): void => {
+          for (const item of pending) {
+            store.stageWorkspaceSessionBeforeUnload(item.session, item.hostId, item.written)
+            recordSessionWriteTrace({
+              op: 'shutdown-stage',
+              hostId: item.hostId,
+              outcome: 'applied',
+              sender: attribution,
+              rejectedForeign: item.rejectedForeign
+            })
+          }
+          pending.length = 0
+          seenHosts.clear()
+        }
         for (const { state: windowState, hostId, view } of sessions) {
+          const resolvedHost = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+          if (seenHosts.has(resolvedHost)) {
+            flushPending()
+          }
           // The same boundary as every window save: no teammates' partition, no view's entries.
           const stored = store.getWorkspaceSession(hostId)
           const state =
@@ -285,19 +238,17 @@ export function createRendererShutdownCheckpointService(
                   quitResumeRecordsFor,
                   reconnectFactsFor
                 )
-              : { session: fencedState }
-            if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sameShallowSession(stored, staged.session)) {
-              store.stageWorkspaceSessionBeforeUnload(staged.session, hostId, staged.written)
-            }
-            recordSessionWriteTrace({
-              op: 'shutdown-stage',
+              : { session: fencedState, written: undefined }
+            seenHosts.add(resolvedHost)
+            pending.push({
               hostId,
-              outcome: 'applied',
-              sender: attribution,
+              session: staged.session,
+              written: staged.written,
               rejectedForeign
             })
           }
         }
+        flushPending()
         if (!isWslMoveWindowWriteHeld() && senderWindowKey === MAIN_WINDOW_KEY) {
           store.updateUI(capture.ui)
         }
