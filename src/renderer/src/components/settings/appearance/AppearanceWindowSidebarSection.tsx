@@ -15,7 +15,8 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
-  getShowPinnedWorktreesInGroupsEntry
+  getShowPinnedWorktreesInGroupsEntry,
+  getGroupSingleRepoFoldersEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
@@ -329,6 +330,29 @@ export function AppearanceWindowSidebarSection({
                   onChange={() =>
                     updateSettings({
                       showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
+                    })
+                  }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting
+                title={getGroupSingleRepoFoldersEntry().title}
+                description={getGroupSingleRepoFoldersEntry().description}
+                keywords={getGroupSingleRepoFoldersEntry().keywords}
+              >
+                <SettingsSwitchRow
+                  label={t(
+                    'auto.components.settings.AppearancePane.groupSingleRepoFolders.title',
+                    'Group folders that hold a single repository'
+                  )}
+                  description={t(
+                    'auto.components.settings.AppearancePane.groupSingleRepoFolders.description',
+                    'When importing a folder into a sidebar group, keep each repository inside its parent folder group, even when that folder holds only one repository.'
+                  )}
+                  checked={settings.groupSingleRepoFolders === true}
+                  onChange={() =>
+                    updateSettings({
+                      groupSingleRepoFolders: !(settings.groupSingleRepoFolders === true)
                     })
                   }
                 />

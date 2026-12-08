@@ -81,6 +81,7 @@ export function registerNestedRepoImportHandler(
         mode: args.mode,
         connectionId: args.connectionId ?? null,
         repoPaths: selection.selectedPaths,
+        groupSingleRepoFolders: args.mode === 'group' && args.groupSingleRepoFolders === true,
         existingGroups: store.getProjectGroups(),
         existingRepos: store.getRepos(),
         createGroup: (input) => store.createProjectGroup(input),

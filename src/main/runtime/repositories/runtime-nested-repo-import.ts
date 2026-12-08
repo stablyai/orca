@@ -50,6 +50,7 @@ export class RuntimeNestedRepoImport {
     groupName: string
     projectPaths: string[]
     mode: ProjectGroupImportMode
+    groupSingleRepoFolders?: boolean
   }): Promise<ProjectGroupImportResult> {
     await refuseWslHostWindowsDrivePath(args.parentPath)
     await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
@@ -103,6 +104,7 @@ export class RuntimeNestedRepoImport {
       mode: args.mode,
       connectionId: null,
       repoPaths: selection.selectedPaths,
+      groupSingleRepoFolders: args.groupSingleRepoFolders === true,
       existingGroups: store.getProjectGroups?.() ?? [],
       existingRepos: store.getRepos(),
       createGroup: (input) => store.createProjectGroup!(input),

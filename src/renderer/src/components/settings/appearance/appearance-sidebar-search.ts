@@ -119,6 +119,40 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getGroupSingleRepoFoldersEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.groupSingleRepoFolders.title',
+    'Group folders that hold a single repository'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.groupSingleRepoFolders.description',
+    'When importing a folder into a sidebar group, keep each repository inside its parent folder group, even when that folder holds only one repository.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.groupSingleRepoFolders.folder',
+      'folder'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.groupSingleRepoFolders.nested',
+      'nested'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.groupSingleRepoFolders.import',
+      'import'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.groupSingleRepoFolders.repository',
+      'repository'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.groupSingleRepoFolders.group',
+      'group'
+    ),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar')
+  ]
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -184,5 +218,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getGroupSingleRepoFoldersEntry()
 ])

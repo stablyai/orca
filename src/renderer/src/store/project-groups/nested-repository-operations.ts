@@ -83,9 +83,11 @@ export function createNestedRepositoryActions(
       try {
         const target = runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId)
         const knownGroupIds = new Set(get().projectGroups.map((group) => group.id))
+        const groupSingleRepoFolders =
+          args.mode === 'group' && get().settings?.groupSingleRepoFolders === true
         const result =
           target.kind === 'local'
-            ? await window.api.projectGroups.importNested(args)
+            ? await window.api.projectGroups.importNested({ ...args, groupSingleRepoFolders })
             : await callRuntimeRpc<ProjectGroupImportResult>(
                 target,
                 'projectGroup.importNested',
@@ -94,7 +96,8 @@ export function createNestedRepositoryActions(
                   groupName: args.groupName,
                   projectPaths: args.projectPaths,
                   scanId: args.scanId,
-                  mode: args.mode
+                  mode: args.mode,
+                  groupSingleRepoFolders
                 },
                 { timeoutMs: 60_000 }
               )

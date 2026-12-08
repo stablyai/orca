@@ -180,6 +180,8 @@ export const ProjectGroupImportNested = lazyZodSchema(() =>
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),
       projectPaths: z.array(z.string()),
+      // Older hosts drop this and keep single-repo folders flat.
+      groupSingleRepoFolders: z.boolean().optional(),
       mode: z.literal('group')
     }),
     z.object({

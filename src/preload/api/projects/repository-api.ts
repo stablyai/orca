@@ -240,5 +240,6 @@ export type ProjectGroupsApi = {
     connectionId?: string
     scanId?: string
     mode: ProjectGroupImportMode
+    groupSingleRepoFolders?: boolean
   }) => Promise<ProjectGroupImportResult>
 }
