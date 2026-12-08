@@ -9316,7 +9316,7 @@
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
           "coordinatorApprovalsDescription": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다.",
-          "coordinatorApprovalsDescriptionOnHost": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. {{host}}에서 실행하거나 시작하는 워커에 적용됩니다.",
+          "coordinatorApprovalsDescriptionOnHost": "코디네이터 에이전트가 이유와 함께 워커의 권한 요청을 허용할 수 있습니다. 허용과 거부는 계속 표시되며, 먼저 입력한 응답이 적용됩니다. {{host}}에서 시작하는 워커에 적용됩니다.",
           "coordinatorApprovalsKeywordApprove": "승인",
           "coordinatorApprovalsKeywordPermission": "권한",
           "8a94078d05": "에이전트 오케스트레이션"

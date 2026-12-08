@@ -9955,7 +9955,7 @@
           "workerAutoReleaseKeywordRelease": "libérer",
           "coordinatorApprovalsTitle": "Permettre aux coordinateurs d’approuver les demandes d’autorisation des workers",
           "coordinatorApprovalsDescription": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut.",
-          "coordinatorApprovalsDescriptionOnHost": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut. S’applique aux workers que {{host}} exécute ou démarre.",
+          "coordinatorApprovalsDescriptionOnHost": "Un agent coordinateur peut autoriser une demande d’autorisation d’un worker en indiquant un motif. Vous voyez toujours Autoriser et Refuser, et la première réponse prévaut. S’applique aux workers que {{host}} démarre.",
           "coordinatorApprovalsKeywordApprove": "approuver",
           "coordinatorApprovalsKeywordPermission": "autorisation",
           "8a94078d05": "Orchestration d'agents"

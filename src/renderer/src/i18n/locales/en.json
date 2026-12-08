@@ -10864,7 +10864,7 @@
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
           "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins.",
-          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers {{host}} runs or starts.",
+          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers {{host}} starts.",
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",

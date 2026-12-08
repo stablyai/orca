@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { z } from 'zod'
 import type { RpcContext } from '../../../core'
 import type { RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import { workerApprovalAccess } from './worker-approval-access'
@@ -54,7 +53,7 @@ describe('worker approval access', () => {
     ).toThrow(/Only a person can allow apr_1/)
   })
 
-  it('honors a paired runtime coordinator-approvals flag with a reason, and strips cleanly on older receivers', () => {
+  it('honors a paired runtime coordinator-approvals flag with a reason', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `kind` and `coordinatorApprovalsEnabled` are read.
     const peerWithFlag = {
       kind: 'peer',
@@ -82,20 +81,5 @@ describe('worker approval access', () => {
         'Spoofed.'
       )
     ).toThrow(/Only a person can allow apr_1/)
-
-    // Older B's RemoteOwnedPeerRun schema (without the optional flag) strips it without error.
-    const olderPeerRunSchema = z.object({
-      runId: z.string().min(1).max(256),
-      conversationId: z.string().min(1).max(256),
-      label: z.string().min(1).max(256)
-    })
-    expect(
-      olderPeerRunSchema.parse({
-        runId: 'run_1',
-        conversationId: 'peerconv_1',
-        label: 'Local Desktop',
-        coordinatorApprovalsEnabled: true
-      })
-    ).toEqual({ runId: 'run_1', conversationId: 'peerconv_1', label: 'Local Desktop' })
   })
 })
