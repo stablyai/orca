@@ -9,7 +9,8 @@ import type {
 } from '../../shared/editor/notebooks/notebook-kernel-types'
 import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
 
-const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
+const PROBE_PREFIX = '__ORCA_PYTHON_ENV__'
+const PROBE = `import sys, platform, json; print('\\n${PROBE_PREFIX}' + json.dumps([sys.executable, platform.python_version()]))`
 const PROBE_TIMEOUT_MS = 10_000
 const WORKSPACE_ENV_DIRS = ['.venv', '.conda']
 const INSTALL_TIMEOUT_MS = 10 * 60_000
@@ -59,8 +60,13 @@ async function probe(
       args: [...args, '-c', PROBE],
       timeoutMs: PROBE_TIMEOUT_MS
     })
-    const [executable, version] = result.stdout.trim().split(/\r?\n/)
-    return result.code === 0 && executable && version
+    // sitecustomize and environment wrappers may write startup banners to stdout.
+    const record = result.stdout.split(/\r?\n/).find((line) => line.startsWith(PROBE_PREFIX))
+    if (result.code !== 0 || !record) {
+      return null
+    }
+    const [executable, version] = JSON.parse(record.slice(PROBE_PREFIX.length))
+    return typeof executable === 'string' && executable && typeof version === 'string' && version
       ? { path: executable, name: name(executable), version }
       : null
   } catch {
