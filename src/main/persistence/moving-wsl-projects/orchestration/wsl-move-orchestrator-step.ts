@@ -155,7 +155,7 @@ export async function runWslMoveOrchestratorStep(
       commit(
         release.kind === 'held'
           ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, now())
-          : applyWslMoveNewHostRefused(record, now())
+          : applyWslMoveNewHostRefused(record, release.kind === 'unreachable', now())
       )
       return
     }

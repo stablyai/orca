@@ -27478,6 +27478,7 @@
       "removeHost": "Ana makineyi kaldır…",
       "distroGone": "{{distro}} artık kurulu değil, bu yüzden ana makinesine taşınan projeler açılamıyor. Orca'dan kaldırmak için ana makineyi kaldırın ya da yeni ana makinesine taşımak için {{distro}} dağıtımını yeniden kurun.",
       "distroReplaced": "Projeleriniz taşındıktan sonra {{distro}} değiştirildi veya geri yüklendi. Onları ana makinesine taşıyın ya da ana makineyi Orca'dan kaldırın. Dağıtımdaki hiçbir şey silinmez.",
+      "distroReplacedUnreachable": "{{distro}} dağıtımına ulaşılamadı. Başlatın, ardından yeniden \"Ana makineye taşı\" seçeneğini seçin.",
       "deferred": "{{distro}} ana makinesine taşıma tamamlanıyor: bazı terminaller hâlâ meşgul.",
       "stuck": "{{distro}} ana makinesine yapılan önceki bir taşıma henüz tamamen sonuçlanmadı.",
       "declined": "Bu projeleri bu bilgisayara geri getirdiğiniz için taşıma duraklatıldı.",

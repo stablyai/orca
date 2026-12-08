@@ -73,9 +73,10 @@ export type WslMoveOrchestratorState =
   /**
    * R38: the distro's name is registered under a new GUID (replaced, or restored from a backup).
    * Only the user's Move or Remove settles it; nothing is restored and nothing starts on its own.
-   * Older builds' `restore-offered` is read as this.
+   * Older builds' `restore-offered` is read as this. `unreachable`: the user's Move could not
+   * reach the host (the distro is stopped); Orca never starts it, so the user does.
    */
-  | { kind: 'distro-replaced' }
+  | { kind: 'distro-replaced'; unreachable?: true }
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 

@@ -93,12 +93,17 @@ export function applyWslMoveNewHostAccepted(
   }
 }
 
-/** The new host could not be read for the user's Move: the offer stands. */
+/** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
 export function applyWslMoveNewHostRefused(
   record: WslMoveOrchestratorRecord,
+  unreachable: boolean,
   now: number
 ): WslMoveOrchestratorRecord {
-  return keepingAnswer(record, { kind: 'distro-replaced' }, now)
+  return keepingAnswer(
+    record,
+    { kind: 'distro-replaced', ...(unreachable ? { unreachable: true as const } : {}) },
+    now
+  )
 }
 
 /** The record after a user action. */

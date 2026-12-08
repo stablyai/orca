@@ -26857,6 +26857,7 @@
       "removeHost": "Host entfernen…",
       "distroGone": "{{distro}} ist nicht mehr installiert, daher lassen sich die auf seinen Host verschobenen Projekte nicht öffnen. Entferne den Host, um sie aus Orca zu entfernen, oder installiere {{distro}} erneut, um sie auf den neuen Host zu verschieben.",
       "distroReplaced": "{{distro}} wurde ersetzt oder wiederhergestellt, nachdem deine Projekte dorthin verschoben wurden. Verschiebe sie auf seinen Host oder entferne den Host aus Orca. In der Distribution wird nichts gelöscht.",
+      "distroReplacedUnreachable": "{{distro}} war nicht erreichbar. Starte die Distribution und wähle dann erneut „Auf Host verschieben“.",
       "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals sind noch beschäftigt.",
       "stuck": "Ein früherer Verschiebevorgang auf den {{distro}}-Host ist noch nicht vollständig abgeschlossen.",
       "declined": "Das Verschieben ist pausiert, da diese Projekte auf diesen Computer zurückgeholt wurden.",

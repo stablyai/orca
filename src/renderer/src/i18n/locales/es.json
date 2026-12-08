@@ -28043,6 +28043,7 @@
       "removeHost": "Quitar host…",
       "distroGone": "{{distro}} ya no está instalado, así que los proyectos movidos a su host no se pueden abrir. Quita el host para quitarlos de Orca, o vuelve a instalar {{distro}} para moverlos a su nuevo host.",
       "distroReplaced": "{{distro}} se reemplazó o se restauró después de mover tus proyectos a él. Muévelos a su host o quita el host de Orca. No se elimina nada de la distribución.",
+      "distroReplacedUnreachable": "No se pudo acceder a {{distro}}. Inícialo y vuelve a elegir «Mover al host».",
       "deferred": "Terminando tu traslado al host {{distro}}: algunas terminales siguen ocupadas.",
       "stuck": "Un traslado anterior al host {{distro}} todavía no ha terminado de asentarse.",
       "declined": "El traslado está en pausa porque devolviste estos proyectos a este equipo.",

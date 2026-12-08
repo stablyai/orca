@@ -169,7 +169,8 @@ function createOrchestrator(
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
     movedDistros: () => movedWslDistros(userDataPath),
-    releaseForNewHost: (distro) => releaseWslMovesForNewHostNow(userDataPath, distro, driverDeps),
+    releaseForNewHost: (distro) =>
+      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
     load: sidecar.load,

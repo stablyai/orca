@@ -3,8 +3,14 @@ import { WSL_MOVE_CUTOVER_PHASES } from '../../../shared/wsl-move/wsl-move-cutov
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   releaseWslMovesForNewHost,
-  type WslMoveNewHostRelease
+  type WslMoveNewHostRelease,
+  type WslMoveNewHostReleasePorts
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
+import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
+import type { Store } from '../../persistence/loading-store/store'
+import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   holdWslMoveWindowWrites,
@@ -24,21 +30,73 @@ export function movedWslDistros(userDataPath: string): string[] {
   return [...byKey.values()]
 }
 
+type NewHostStore = Pick<
+  Store,
+  | 'getRepos'
+  | 'getFolderWorkspaces'
+  | 'listAutomations'
+  | 'updateAutomations'
+  | 'advanceAutomationNextRuns'
+  | 'flushPendingOrThrowAsync'
+>
+
+/** The automation writes undo used, so a dropped move's copies here turn back on. */
+export function wslMoveAutomationsHere(
+  store: NewHostStore
+): WslMoveNewHostReleasePorts['automationsHere'] {
+  return {
+    listHere: () => store.listAutomations(),
+    setHere: (updates) => {
+      const results = store.updateAutomations(
+        updates.map(({ id, enabled }) => ({ id, updates: { enabled } }))
+      )
+      const applied: { id: string; enabled: boolean }[] = []
+      let error: unknown
+      results.forEach((result, index) => {
+        if ('error' in result) {
+          error ??= result.error
+        } else {
+          applied.push(updates[index])
+        }
+      })
+      return error === undefined ? { applied } : { applied, error }
+    },
+    advanceHere: (ids) => {
+      if (ids.length > 0) {
+        store.advanceAutomationNextRuns(new Set(ids))
+      }
+    },
+    flushHere: () => store.flushPendingOrThrowAsync()
+  }
+}
+
 export function releaseWslMovesForNewHostNow(
+  store: NewHostStore,
   userDataPath: string,
   distro: string,
   driverDeps: () => WslMoveDriverDeps
 ): Promise<WslMoveNewHostRelease> {
   return releaseWslMovesForNewHost(userDataPath, distro, {
+    // The orchestrator's driver: its connect never boots a stopped distro.
     readHost: async () => {
       const host = await driverDeps().connectHost(distro)
-      return host
-        ? {
-            holding: await host.readHolding(),
-            ...(host.distroGuid ? { distroGuid: host.distroGuid } : {})
-          }
-        : null
+      return host ? { environmentId: host.environmentId, holding: await host.readHolding() } : null
     },
+    readRegistrations: () => readWslDistroRegistrations(),
+    adoptDistroGuid: (environmentId, distroGuid) =>
+      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    localRowKeys: () =>
+      new Set([
+        ...store
+          .getRepos()
+          .filter(isLocalWslMoveRow)
+          .map(({ id }) => wslMoveRowKey({ kind: 'repo', id })),
+        ...store
+          .getFolderWorkspaces()
+          .filter(isLocalWslMoveRow)
+          .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
+      ]),
+    automationsHere: wslMoveAutomationsHere(store),
     reloadWindow: () =>
       new Promise<void>((resolve) => {
         holdWslMoveWindowWrites()

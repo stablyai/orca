@@ -40,6 +40,16 @@ export function wslMoveOrchestratorLine(
       )
     }
   }
+  if (state.kind === 'distro-replaced' && state.unreachable) {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplacedUnreachable',
+        "Couldn't reach {{distro}}. Start it, then choose Move to host again.",
+        { distro: record.distro }
+      )
+    }
+  }
   if (state.kind === 'distro-replaced') {
     return {
       kind: 'distro-replaced',
