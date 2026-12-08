@@ -147,20 +147,26 @@ export async function handleEphemeralVmProvision(
       recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
     }
     const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
-    const projectCtx = await resolveProjectRuntimeContext({
-      store,
-      repoId: repo.repo.id,
-      projectId: args.projectId,
-      principal: { kind: 'user-terminal' },
-      stage: 'build',
-      timeoutMs: 5_000
-    })
+    // Orca Cloud: desktop secrets are never resolved or sent; the sandbox's secrets stay server-side.
+    const extraEnv =
+      recipe.provider === 'orca-cloud'
+        ? {}
+        : (
+            await resolveProjectRuntimeContext({
+              store,
+              repoId: repo.repo.id,
+              projectId: args.projectId,
+              principal: { kind: 'user-terminal' },
+              stage: 'build',
+              timeoutMs: 5_000
+            })
+          ).env
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
-      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+      ...(Object.keys(extraEnv).length > 0 ? { extraEnv } : {}),
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,

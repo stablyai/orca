@@ -71,14 +71,11 @@ export function sealStructuredSessionChild(input: {
     : input.env
   const identity = childIdentity(input.sessionId, paired)
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
-  // Orca Cloud: orcad's own env still holds values the live session env has since dropped (a revoked
-  // account placeholder, a deleted secret); the child must not inherit them.
-  const dropped = (cachedCloudSessionEnv(process.env)?.unset ?? []).filter(
-    (key) => !(key in paired)
-  )
   return {
     env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
-    envToDelete: [...input.inheritedEnvToDelete, ...dropped].filter((key) => !named.has(key)),
+    envToDelete: [...input.inheritedEnvToDelete, ...cloudDroppedKeys(paired)].filter(
+      (key) => !named.has(key)
+    ),
     commandEnv: identity.commandEnv
   }
 }
@@ -100,9 +97,18 @@ export async function sealStructuredSessionChildAsync(input: {
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
   return {
     env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
-    envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
+    envToDelete: [...input.inheritedEnvToDelete, ...cloudDroppedKeys(paired)].filter(
+      (key) => !named.has(key)
+    ),
     commandEnv: identity.commandEnv
   }
+}
+
+/** Orca Cloud orcad only (the cache is null elsewhere): orcad's own env still holds values the live
+ *  session env has since dropped (a revoked account placeholder, a deleted secret), so the child must
+ *  not inherit them. A key the child's env names explicitly is kept. */
+function cloudDroppedKeys(childEnv: Readonly<Record<string, string>>): string[] {
+  return (cachedCloudSessionEnv(process.env)?.unset ?? []).filter((key) => !(key in childEnv))
 }
 
 function childIdentity(
