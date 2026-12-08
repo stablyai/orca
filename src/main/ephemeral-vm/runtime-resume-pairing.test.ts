@@ -29,7 +29,11 @@ function bootVm(serverDataPath: string, endpoint: string, publicKeyB64 = hostKey
 /** The server's answer to a saved token, as the desktop's connection would see it. */
 function serverAuth(serverDataPath: string) {
   return async (connection: PairedRuntimeConnection): Promise<void> => {
-    if (!new DeviceRegistry(serverDataPath).validateToken(connection.credential.deviceToken)) {
+    const { credential } = connection
+    if (
+      credential.kind !== 'token' ||
+      !new DeviceRegistry(serverDataPath).validateToken(credential.deviceToken)
+    ) {
       throw new RemoteRuntimeClientError('unauthorized', 'rejected', {
         pairingStage: 'access-grant'
       })

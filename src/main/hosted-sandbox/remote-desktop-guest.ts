@@ -49,7 +49,7 @@ type RemoteDesktopGuestDeps = {
   platform?: NodeJS.Platform
   /** Renderer notices: hint visibility, and the release chord (the renderer moves focus out). */
   notify: (event: { kind: 'state'; state: RemoteDesktopGuestState } | { kind: 'release' }) => void
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
   sleep?: (ms: number) => Promise<void>
 }
 
@@ -287,14 +287,24 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
       return
     }
     // Read only on a paste key in the desktop: the sandbox never sees the clipboard otherwise.
-    const text = readClipboard()
-    if (!text || text.length > MAX_PASTE_CHARS) {
+    const read = readClipboard()
+    if (typeof read !== 'string') {
+      // Electron's clipboard read is async: the key can't wait for it, so hold it and push once read.
+      event.preventDefault()
+      void read.then((text) => {
+        if (text && text.length <= MAX_PASTE_CHARS) {
+          void pasteInto(generation, text, chord)
+        }
+      })
+      return
+    }
+    if (!read || read.length > MAX_PASTE_CHARS) {
       return
     }
     // Always pushed: the sandbox's clipboard may have changed by a route that never reached
     // this computer (an agent's xclip), so "it already has this text" cannot be assumed.
     event.preventDefault()
-    void pasteInto(generation, text, chord)
+    void pasteInto(generation, read, chord)
   }
 
   guest.on('did-finish-load', onLoad)

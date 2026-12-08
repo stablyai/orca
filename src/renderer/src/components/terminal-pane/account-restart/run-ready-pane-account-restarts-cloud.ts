@@ -136,11 +136,13 @@ export function runReadyPaneAccountRestarts<
     const onOrcaCloud = isOrcaCloudEnvironmentId(
       parseRemoteRuntimePtyId(ptyId)?.environmentId ?? ''
     )
-    const tracked = forced || (worktreeId !== null && onOrcaCloud)
+    // The strip tracks only Orca Cloud's sign-in agents; the image ships no Antigravity.
+    const stripAgent = agent === 'antigravity' ? null : agent
+    const tracked = stripAgent !== null && (forced || (worktreeId !== null && onOrcaCloud))
     if (tracked && !forced) {
       beginCloudAgentRestart(
         makePaneKey(args.tabId, pane.leafId),
-        { agent, resumable: providerSession !== null, ptyId },
+        { agent: stripAgent, resumable: providerSession !== null, ptyId },
         () => undefined
       )
     }
@@ -220,7 +222,7 @@ export function runReadyPaneAccountRestarts<
                   resumed.handle
                 )
                 failCloudAgentRestartAfterLaunch(makePaneKey(args.tabId, pane.leafId), {
-                  agent,
+                  agent: stripAgent,
                   ptyId: remotePtyIdWithHandle(ptyId, bound)
                 })
               }
@@ -254,7 +256,7 @@ export function runReadyPaneAccountRestarts<
                 if (tracked) {
                   // The pane is a bare shell now: say so with Try again, never leave it quiet.
                   failCloudAgentRestartAfterLaunch(makePaneKey(args.tabId, pane.leafId), {
-                    agent,
+                    agent: stripAgent,
                     ptyId:
                       useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.ptyIdsByLeafId?.[
                         pane.leafId

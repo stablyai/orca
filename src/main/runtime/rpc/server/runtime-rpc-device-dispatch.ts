@@ -140,6 +140,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     device: {
       deviceId: string
       parentDeviceId: string | undefined
+      /** A credential fork's origin, so a local-commands grant answers as the device it was given to. */
+      forkedFrom?: DeviceEntry['forkedFrom']
       scope: DeviceScope
       principal: DevicePrincipal
       callerScope: RpcCallerScope

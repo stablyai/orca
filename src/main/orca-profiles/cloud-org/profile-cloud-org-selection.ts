@@ -19,7 +19,11 @@ export async function selectCloudOrg(input: {
   orgId: string | null
 }): Promise<OrcaProfileListState | null> {
   const managedAllowedOrgs = getActiveManagedPolicy()?.allowedOrgIds
-  if (managedAllowedOrgs?.length && !managedAllowedOrgs.includes(input.orgId)) {
+  if (
+    managedAllowedOrgs?.length &&
+    // A personal account (null) is never on a managed allow-list.
+    (input.orgId === null || !managedAllowedOrgs.includes(input.orgId))
+  ) {
     throw new Error('Organization switching is restricted by your organization policy.')
   }
   const profileId = input.active.profile.id

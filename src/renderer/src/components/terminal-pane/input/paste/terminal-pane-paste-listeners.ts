@@ -125,7 +125,8 @@ export function registerTerminalPanePasteListeners({
   }
 
   const onPaste = (event: ClipboardEvent): void => {
-    if (pasteBelongsToPaneControl(event.target)) {
+    const target = event.target
+    if (pasteBelongsToPaneControl(target)) {
       return
     }
     if (suppressNextNativePaste) {

@@ -9,10 +9,8 @@ import {
   type HostAccountSignInProvider,
   type HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
-import {
-  CallerOwnedSignInFlows,
-  type CallerOwnedSignInStatus
-} from '../../caller-owned-sign-in-flows'
+import { CallerOwnedSignInFlows } from '../../caller-owned-sign-in-flows'
+import type { CallerOwnedSignInStatus } from '../../caller-owned-sign-in-contract'
 
 const MAX_ERROR_CHARS = 600
 // Claude and Codex print their link within seconds; silence past this means the link went unrecognized or the login hung.

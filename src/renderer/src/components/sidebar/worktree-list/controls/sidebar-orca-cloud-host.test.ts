@@ -82,11 +82,11 @@ function groupedByHost() {
     rows,
     hostOptions: hosts,
     workspaceHostScope: 'all',
-    // The Hosts filter with every host checked: the view that draws host headers.
+    // Group by Host with every host checked: the view that draws host headers.
     visibleWorkspaceHostIds: everyHost,
     defaultHostId: 'local',
     localHostLabel: localLabel(),
-    preferProjectGrouping: true
+    groupByHost: true
   })
 }
 

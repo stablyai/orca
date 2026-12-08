@@ -13,8 +13,6 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
-export { SettingsSegmentedControl } from './SettingsSegmentedControl'
-
 type SettingsRowProps = {
   label: React.ReactNode
   description?: React.ReactNode

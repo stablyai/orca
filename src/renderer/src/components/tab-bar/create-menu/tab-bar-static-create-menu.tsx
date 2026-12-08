@@ -34,6 +34,7 @@ export type TabBarStaticCreateMenuActions = Pick<
   | 'onNewSimulatorTab'
   | 'onNewFileTab'
   | 'onOpenFileTab'
+  | 'worktreeId'
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface

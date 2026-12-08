@@ -24,7 +24,7 @@ export function useRunTargetComboboxSubmenus(
   }
 ): ReturnType<typeof useRunTargetSubmenu> & {
   wslOpenedBy: WslDistroListOpenedBy
-  setWslOpenedBy: (next: WslDistroListOpenedBy) => void
+  setWslOpenedBy: React.Dispatch<React.SetStateAction<WslDistroListOpenedBy>>
 } {
   const wslAcceptsNewWork = useWslHostsAcceptNewWork()
   // Add host lists the WSL distro row first where WSL hosts take new work (see AddHostSubmenuRow).
@@ -58,7 +58,7 @@ export function commitRunTargetSubmenuItem(
   key: string,
   actions: {
     matchedRecipes: readonly EphemeralVmRecipeOption[]
-    setWslOpenedBy: (next: WslDistroListOpenedBy) => void
+    setWslOpenedBy: React.Dispatch<React.SetStateAction<WslDistroListOpenedBy>>
     addSshHost?: () => void
     addRemoteServer?: () => void
     selectRecipe: (recipeId: string) => void
@@ -90,7 +90,7 @@ export function handleWslDistroListKeys(
   event: Pick<React.KeyboardEvent, 'key' | 'preventDefault'>,
   submenu: RunTargetSubmenu | null,
   armedItemKey: string | null,
-  setWslOpenedBy: (next: WslDistroListOpenedBy) => void
+  setWslOpenedBy: React.Dispatch<React.SetStateAction<WslDistroListOpenedBy>>
 ): boolean {
   if (submenu !== 'add-host') {
     return false

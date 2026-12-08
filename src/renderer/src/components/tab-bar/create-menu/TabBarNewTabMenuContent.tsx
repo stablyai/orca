@@ -154,7 +154,9 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    // Orca Cloud's remote-desktop entry opens for this workspace.
+    worktreeId
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null

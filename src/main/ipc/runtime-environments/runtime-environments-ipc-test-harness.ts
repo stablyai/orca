@@ -39,7 +39,8 @@ export function withRuntimeStatusOwners<T extends Record<string, Mock>>(transpor
           )
           transport.reconnectRemoteRuntimeSharedControlConnection?.(environment.id)
         },
-        pause: () => transport.pauseRemoteRuntimeSharedControlRetry?.(environment.id)
+        pause: () => transport.pauseRemoteRuntimeSharedControlRetry?.(environment.id),
+        noteHostCapabilities: () => {}
       })
       owners.set(environment.id, owner)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {

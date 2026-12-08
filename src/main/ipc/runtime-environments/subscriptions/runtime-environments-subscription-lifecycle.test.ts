@@ -129,7 +129,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   it.each(['initial', 'final'])(
     'an unsubscribe during %s preparation cannot retain or replace its successor',
     async (phase) => {
-      await registerRuntimeEnvironmentHandlers(store as never)
+      await registerRuntimeEnvironmentHandlers(store as never, () => null)
       await environmentStore.addEnvironmentFromPairingCode(userDataPath, {
         name: 'desk',
         pairingCode: pairingCode()
@@ -207,7 +207,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   )
   it('holds timed signal-route admission after setup while foreground and status subscriptions remain runnable', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers use only the fixture settings methods.
-    await registerRuntimeEnvironmentHandlers(store as never)
+    await registerRuntimeEnvironmentHandlers(store as never, () => null)
     const finish: (() => void)[] = []
     subscribeRemoteRuntimeRequestMock.mockImplementation(
       async (_connection, _method, _params, _timeout, callbacks) => {
@@ -272,7 +272,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   })
 
   it('rejects cross-window streaming subscription control', async () => {
-    await registerRuntimeEnvironmentHandlers(store as never)
+    await registerRuntimeEnvironmentHandlers(store as never, () => null)
     const close = vi.fn()
     const sendBinary = vi.fn()
     subscribeRemoteRuntimeRequestMock.mockResolvedValue({
@@ -347,7 +347,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   // #39926: a rebuilt control connection advances the transport generation, after which every
   // frame of an existing stream was discarded without a close, so a chat view sat on a silent stream.
   it('closes and reports a stream whose transport generation was retired', async () => {
-    await registerRuntimeEnvironmentHandlers(store as never)
+    await registerRuntimeEnvironmentHandlers(store as never, () => null)
     const close = vi.fn()
     subscribeRemoteRuntimeRequestMock.mockResolvedValue({
       requestId: 'stream-1',
@@ -396,7 +396,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   // A Restart invalidates the transport on purpose. A stream still being set
   // up must fail as recoverable (the pane resubscribes), never "This operation was aborted".
   it('a stream set up while its transport is invalidated fails as recoverable, not aborted', async () => {
-    await registerRuntimeEnvironmentHandlers(store as never)
+    await registerRuntimeEnvironmentHandlers(store as never, () => null)
     subscribeRemoteRuntimeRequestMock.mockImplementation(
       (...args: unknown[]) =>
         new Promise((_resolve, reject) => {
