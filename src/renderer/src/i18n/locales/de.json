@@ -22295,6 +22295,7 @@
       "editDeliveryNotice": "Bearbeiten",
       "addSelectionToChat": "Zum Chat hinzufügen",
       "messageNotSent": "Nachricht nicht gesendet",
+      "messageMayNotHaveBeenSent": "Nachricht wurde möglicherweise nicht gesendet",
       "userMessage": {
         "showFull": "Vollständige Nachricht anzeigen",
         "showLess": "Weniger anzeigen"

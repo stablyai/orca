@@ -280,16 +280,28 @@ function NativeChatDeliveryLine({
   notice: Extract<NativeChatDeliveryNotice, { text: string }>
   rowId: string
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div
       className={cn(
-        'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
+        'flex max-w-[85%] flex-wrap items-center justify-end gap-2 text-2xs',
         notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
+      <NativeChatDeliveryActions notice={notice} rowId={rowId} />
+    </div>
+  )
+}
+
+/** One group, so the actions wrap together and no button sits alone on a line. */
+function NativeChatDeliveryActions({
+  notice,
+  rowId
+}: Parameters<typeof NativeChatDeliveryLine>[0]): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>

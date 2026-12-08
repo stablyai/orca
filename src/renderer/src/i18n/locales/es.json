@@ -21433,6 +21433,7 @@
       "editDeliveryNotice": "Editar",
       "addSelectionToChat": "Añadir al chat",
       "messageNotSent": "Mensaje no enviado",
+      "messageMayNotHaveBeenSent": "Es posible que el mensaje no se haya enviado",
       "userMessage": {
         "showFull": "Mostrar mensaje completo",
         "showLess": "Mostrar menos"

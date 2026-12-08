@@ -23569,6 +23569,7 @@
       "editDeliveryNotice": "Изменить",
       "addSelectionToChat": "Добавить в чат",
       "messageNotSent": "Сообщение не отправлено",
+      "messageMayNotHaveBeenSent": "Сообщение могло не отправиться",
       "userMessage": {
         "showFull": "Показать сообщение целиком",
         "showLess": "Свернуть"

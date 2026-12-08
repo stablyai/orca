@@ -150,11 +150,11 @@ async function sendNativeChatCommandAsMessage(
   signal: AbortSignal,
   readTerminalDraft: (() => string | null) | undefined
 ): Promise<boolean> {
-  const handle = sendNativeChatMessage(ptyId, command, {
-    ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
-    // Selects the acknowledged writer that chat messages use; the outcome carries the result.
-    onWriteRejected: () => {}
-  })
+  const handle = sendNativeChatMessage(
+    ptyId,
+    command,
+    resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null)
+  )
   const abort = (): void => handle.cancel()
   signal.addEventListener('abort', abort, { once: true })
   try {

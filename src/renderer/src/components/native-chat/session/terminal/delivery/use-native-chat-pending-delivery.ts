@@ -176,7 +176,7 @@ export function useNativeChatPendingDelivery(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 
   const notices = useMemo(() => {
-    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
+    if (pending.length === 0) {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
@@ -189,11 +189,18 @@ export function useNativeChatPendingDelivery(args: {
       ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
-      if (entry.delivery !== 'rejected') {
+      if (!entry.delivery) {
         continue
       }
       result.set(`pending:${entry.id}`, {
-        text: t('components.native-chat.messageNotSent', 'Message not sent'),
+        // "Not sent" only when refused; an unconfirmed message may be on the agent's input line or sent.
+        text:
+          entry.delivery === 'rejected'
+            ? t('components.native-chat.messageNotSent', 'Message not sent')
+            : t(
+                'components.native-chat.messageMayNotHaveBeenSent',
+                'Message may not have been sent'
+              ),
         ...(composerRef
           ? {
               onSend: () => {

@@ -22301,6 +22301,7 @@
       "dismissDeliveryNotice": "Kapat",
       "addSelectionToChat": "Sohbete ekle",
       "messageNotSent": "Mesaj gönderilmedi",
+      "messageMayNotHaveBeenSent": "Mesaj gönderilmemiş olabilir",
       "userMessage": {
         "showFull": "Mesajın tamamını göster",
         "showLess": "Daha az göster"

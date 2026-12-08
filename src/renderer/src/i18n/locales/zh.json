@@ -21169,6 +21169,7 @@
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
       "messageNotSent": "消息未发送",
+      "messageMayNotHaveBeenSent": "消息可能未发送",
       "userMessage": {
         "showFull": "显示完整消息",
         "showLess": "收起"
