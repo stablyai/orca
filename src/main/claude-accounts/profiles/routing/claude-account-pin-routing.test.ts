@@ -175,7 +175,9 @@ it("sets System default's configured folder as the user spelled it for a pinned 
 
 it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
   await setUp(['work', 'personal'], 'signsOutWork')
-  await expect(preparePinnedClaudeLaunch(router, 'work', 1)).rejects.toMatchObject({
+  // The wait ends when the refresh settles, which is after it signed work out; it never runs
+  // into its deadline, so the order does not depend on how fast the file removal is.
+  await expect(preparePinnedClaudeLaunch(router, 'work', 60_000)).rejects.toMatchObject({
     reason: 'claudeBotAccountUnavailable'
   })
 })
