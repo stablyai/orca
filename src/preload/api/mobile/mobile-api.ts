@@ -2,6 +2,7 @@ import type { DesktopPairingNotification } from '../../../shared/remote-runtime/
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { RuntimeProjectAccess } from '../../../shared/remote-runtime/pairing/runtime-project-access'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { RuntimeAccessGrant } from '../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 
@@ -55,6 +56,7 @@ export type MobileApi = {
     address?: string
     rotate?: boolean
     reach?: RuntimePairingReach
+    projectAccess?: RuntimeProjectAccess
   }) => Promise<
     | {
         available: false
@@ -87,6 +89,11 @@ export type MobileApi = {
   revokeRuntimeAccess: (args: {
     deviceId: string
   }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
+  /** Changes which projects a runtime connection reaches; its open sessions reconnect under the new access. */
+  updateRuntimeAccess: (args: {
+    deviceId: string
+    projectAccess: RuntimeProjectAccess
+  }) => Promise<{ updated: boolean }>
   getRelayStatus: () => Promise<MobileRelayStatusDetail>
   onRelayStatusChanged: (callback: (detail: MobileRelayStatusDetail) => void) => () => void
   /** Fires when a paired phone or runtime grant changes so open lists can refetch. */

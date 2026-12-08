@@ -4,6 +4,7 @@ import {
 } from '../../../../component-fixtures/component-fixture'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
+import { SAMPLE_PROJECTS } from './runtime-project-access-samples'
 
 // "Share this computer" body width: sm:max-w-xl (576) minus p-6; the 600px window minimum leaves 520.
 const DIALOG_WIDTH = 528
@@ -18,7 +19,13 @@ function links(count: number): RuntimeAccessGrant[] {
       deviceId: `link-${index}`,
       name: `Runtime ${new Date(createdAt).toISOString()}`,
       createdAt,
-      lastSeenAt: index % 4 === 3 ? null : createdAt + 3 * HOUR
+      lastSeenAt: index % 4 === 3 ? null : createdAt + 3 * HOUR,
+      // Limited, full, and paired before project sharing (no stored access).
+      ...(index % 3 === 0
+        ? { projectAccess: { kind: 'projects' as const, repoIds: ['web-app', 'api-server'] } }
+        : index % 3 === 1
+          ? { projectAccess: { kind: 'all' as const } }
+          : {})
     }
   })
 }
@@ -38,6 +45,8 @@ function listFixture(
         currentGrantId="link-0"
         isLoading={false}
         revokingGrantId={null}
+        projects={SAMPLE_PROJECTS}
+        onAccessSaved={() => {}}
         onRevoke={() => {}}
       />
     )
@@ -79,7 +88,16 @@ export const narrowThreeLinksWithNotices = defineFixture({
       currentGrantId="link-0"
       isLoading={false}
       revokingGrantId={null}
+      projects={SAMPLE_PROJECTS}
+      onAccessSaved={() => {}}
       onRevoke={() => {}}
     />
   )
 })
+
+const openEditAccess = (frame: HTMLElement): void => {
+  frame.querySelector<HTMLButtonElement>('button[aria-label^="Edit access"]')?.click()
+}
+
+// Editing the first link, which is limited to two projects.
+export const editAccessDialog = listFixture(3, DIALOG_WIDTH, openEditAccess)

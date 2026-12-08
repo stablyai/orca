@@ -23,6 +23,7 @@ import type {
   PairingRevokeDeviceResult
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
+import type { RuntimeProjectAccess } from '../../../../shared/remote-runtime/pairing/runtime-project-access'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
 import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
@@ -102,6 +103,25 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   revokeRuntimeAccess(deviceId: string): boolean {
     const device = this.deviceRegistry?.getDevice(deviceId)
     return device?.scope === 'runtime' && this.revokeDevicesNow([device])
+  }
+
+  /** Changes which projects a runtime link reaches, for it and every row that came from it. Its live
+   *  sockets close, so streams admitted under the old scope end and the client reconnects under the
+   *  new one; requests already re-read the row each time. */
+  updateRuntimeProjectAccess(deviceId: string, access: RuntimeProjectAccess): boolean {
+    const registry = this.deviceRegistry
+    if (registry?.getDevice(deviceId)?.scope !== 'runtime') {
+      return false
+    }
+    const changed = registry.setProjectAccess(deviceId, access)
+    if (!changed) {
+      return false
+    }
+    for (const id of changed) {
+      this.mobileSocketWiring?.terminateDeviceConnections(id)
+    }
+    this.onPairedDevicesChanged?.()
+    return true
   }
 
   private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {

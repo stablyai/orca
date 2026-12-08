@@ -12,6 +12,7 @@ const LAZY_MOBILE_CHANNELS = [
   'mobile:listRuntimeAccessGrants',
   'mobile:revokeDevice',
   'mobile:revokeRuntimeAccess',
+  'mobile:updateRuntimeAccess',
   'mobile:getWindowsFirewallStatus',
   'mobile:repairWindowsFirewall',
   'mobile:openWindowsNetworkSettings',
