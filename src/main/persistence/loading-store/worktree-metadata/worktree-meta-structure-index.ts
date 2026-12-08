@@ -5,6 +5,7 @@ import {
   getRepoIdFromWorktreeId
 } from '../../../../shared/worktree/id'
 import {
+  getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
@@ -22,11 +23,21 @@ export type WorktreeIdentityAliasesIndex = {
   readonly worktreeIdsByRepoId: Map<string, string[]>
 }
 
+export type SingleTargetWorktreeAlias = {
+  readonly worktreeId: string
+  readonly executionHostId: string
+  readonly identityKey: string
+}
+
 const trackedRecords = new WeakSet<Record<string, WorktreeMeta>>()
 const cacheByMeta = new WeakMap<Record<string, WorktreeMeta>, WorktreeMetaStructureIndex>()
 
 const trackedAliasRecords = new WeakSet<Record<string, string[]>>()
 const cacheByAliases = new WeakMap<Record<string, string[]>, WorktreeIdentityAliasesIndex>()
+const singleTargetAliasesByRecord = new WeakMap<
+  Record<string, string[]>,
+  readonly SingleTargetWorktreeAlias[]
+>()
 
 function pushToMapArray(map: Map<string, string[]>, key: string, value: string): void {
   const list = map.get(key)
@@ -70,7 +81,38 @@ export function invalidateWorktreeIdentityAliasesIndex(
   if (aliases) {
     trackedAliasRecords.add(aliases)
     cacheByAliases.delete(aliases)
+    singleTargetAliasesByRecord.delete(aliases)
   }
+}
+
+export function getTrackedSingleTargetWorktreeAliases(
+  aliases: Record<string, string[]> | undefined
+): readonly SingleTargetWorktreeAlias[] | null {
+  if (!aliases || !trackedAliasRecords.has(aliases)) {
+    return null
+  }
+  const cached = singleTargetAliasesByRecord.get(aliases)
+  if (cached) {
+    return cached
+  }
+  const parsed: SingleTargetWorktreeAlias[] = []
+  for (const [alias, identityKeys] of Object.entries(aliases)) {
+    if (!Array.isArray(identityKeys) || identityKeys.length !== 1) {
+      continue
+    }
+    const identityKey = identityKeys[0]
+    const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(alias)
+    if (typeof identityKey !== 'string' || !executionHostId) {
+      continue
+    }
+    parsed.push({
+      worktreeId: getWorktreeIdFromHostIdentity(alias),
+      executionHostId,
+      identityKey
+    })
+  }
+  singleTargetAliasesByRecord.set(aliases, parsed)
+  return parsed
 }
 
 function getWorktreeMetaStructureIndex(

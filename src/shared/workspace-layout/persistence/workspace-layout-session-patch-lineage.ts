@@ -108,3 +108,44 @@ export function patchDeltaKeysBetween(
   }
   return keys
 }
+
+/** Collect worktree keys touched between `previous` and `current` when no step carried cross-workspace `refs`. */
+export function patchDeltaWorktreeKeysBetween(
+  previous: WorkspaceSessionState,
+  current: WorkspaceSessionState
+): Set<string> | null {
+  const prevInfo = sessionPatchRevisions.get(previous)
+  const currInfo = sessionPatchRevisions.get(current)
+  if (
+    !prevInfo ||
+    !currInfo ||
+    prevInfo.log !== currInfo.log ||
+    currInfo.revision <= prevInfo.revision
+  ) {
+    return null
+  }
+  const { entries } = currInfo.log
+  if (
+    entries.length === 0 ||
+    currInfo.revision - prevInfo.revision > MAX_SESSION_PATCH_DELTA_CHAIN ||
+    entries[0]!.revision > prevInfo.revision + 1
+  ) {
+    return null
+  }
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (entry.revision <= prevInfo.revision) {
+      continue
+    }
+    if (entry.revision > currInfo.revision) {
+      break
+    }
+    if (entry.refs && entry.refs.length > 0) {
+      return null
+    }
+    for (const key of entry.keys) {
+      keys.add(key)
+    }
+  }
+  return keys
+}

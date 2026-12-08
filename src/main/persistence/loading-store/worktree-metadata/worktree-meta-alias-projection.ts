@@ -2,11 +2,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
+import { getTrackedSingleTargetWorktreeAliases } from './worktree-meta-structure-index'
 
 export type WorktreeMetaAliasProjectionSource = Pick<
   PersistedState,
@@ -48,20 +50,54 @@ function derivableIdentityRows(
     return derivable
   }
   const contested = new Set<string>()
-  for (const [alias, identityKeys] of Object.entries(aliases)) {
-    if (!Array.isArray(identityKeys) || identityKeys.length !== 1) {
-      continue
+  const indexed = ORCA_LAYOUT_OWNER_IS_MAIN ? getTrackedSingleTargetWorktreeAliases(aliases) : null
+  if (indexed) {
+    for (let i = 0; i < indexed.length; i++) {
+      const entry = indexed[i]!
+      const locatorRow = worktreeMeta[entry.worktreeId]
+      if (!isPlainRecord(locatorRow)) {
+        continue
+      }
+      const { hostId, instanceId } = locatorRow as WorktreeMeta
+      if (
+        typeof hostId !== 'string' ||
+        !hostId ||
+        typeof instanceId !== 'string' ||
+        !instanceId ||
+        entry.executionHostId !== hostId
+      ) {
+        continue
+      }
+      const derivedKey = canonicalWorktreeIdentity({
+        worktreeId: entry.worktreeId,
+        executionHostId: hostId,
+        instanceId
+      })
+      if (derivedKey !== entry.identityKey) {
+        continue
+      }
+      if (derivable.has(derivedKey)) {
+        contested.add(derivedKey)
+        continue
+      }
+      derivable.set(derivedKey, locatorRow as WorktreeMeta)
     }
-    const locatorRow = worktreeMeta[getWorktreeIdFromHostIdentity(alias)]
-    const derivedKey = identityKeyDerivedFromLocatorRow(alias, locatorRow)
-    if (derivedKey === undefined || derivedKey !== identityKeys[0]) {
-      continue
+  } else {
+    for (const [alias, identityKeys] of Object.entries(aliases)) {
+      if (!Array.isArray(identityKeys) || identityKeys.length !== 1) {
+        continue
+      }
+      const locatorRow = worktreeMeta[getWorktreeIdFromHostIdentity(alias)]
+      const derivedKey = identityKeyDerivedFromLocatorRow(alias, locatorRow)
+      if (derivedKey === undefined || derivedKey !== identityKeys[0]) {
+        continue
+      }
+      if (derivable.has(derivedKey)) {
+        contested.add(derivedKey)
+        continue
+      }
+      derivable.set(derivedKey, locatorRow as WorktreeMeta)
     }
-    if (derivable.has(derivedKey)) {
-      contested.add(derivedKey)
-      continue
-    }
-    derivable.set(derivedKey, locatorRow as WorktreeMeta)
   }
   for (const key of contested) {
     derivable.delete(key)
@@ -74,7 +110,22 @@ export function projectWorktreeMetaByIdentityOntoLocators(
   worktreeMetaByIdentity: Record<string, WorktreeMeta>,
   state: WorktreeMetaAliasProjectionSource
 ): Record<string, WorktreeMeta> {
-  let projected: Record<string, WorktreeMeta> | undefined
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    let projected: Record<string, WorktreeMeta> | undefined
+    for (const [identityKey, locatorRow] of derivableIdentityRows(state)) {
+      const identityRow = worktreeMetaByIdentity[identityKey]
+      if (!isPlainRecord(identityRow)) {
+        continue
+      }
+      if (identityRow !== locatorRow && !isDeepStrictEqual(identityRow, locatorRow)) {
+        continue
+      }
+      projected ??= { ...worktreeMetaByIdentity }
+      delete projected[identityKey]
+    }
+    return projected ?? worktreeMetaByIdentity
+  }
+  let omitted: Set<string> | undefined
   for (const [identityKey, locatorRow] of derivableIdentityRows(state)) {
     const identityRow = worktreeMetaByIdentity[identityKey]
     if (!isPlainRecord(identityRow)) {
@@ -83,10 +134,19 @@ export function projectWorktreeMetaByIdentityOntoLocators(
     if (identityRow !== locatorRow && !isDeepStrictEqual(identityRow, locatorRow)) {
       continue
     }
-    projected ??= { ...worktreeMetaByIdentity }
-    delete projected[identityKey]
+    omitted ??= new Set()
+    omitted.add(identityKey)
   }
-  return projected ?? worktreeMetaByIdentity
+  if (!omitted) {
+    return worktreeMetaByIdentity
+  }
+  const projected: Record<string, WorktreeMeta> = {}
+  for (const key of Object.keys(worktreeMetaByIdentity)) {
+    if (!omitted.has(key)) {
+      projected[key] = worktreeMetaByIdentity[key]!
+    }
+  }
+  return projected
 }
 
 /** Rebuild before normalization drops dangling aliases; add only keys fully described by a locator row. */

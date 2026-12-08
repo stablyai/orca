@@ -1,4 +1,5 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
@@ -59,10 +60,7 @@ type TerminalSessionIdentityIndex = {
   // null marks an identity two differently spelled keys share.
   idByIdentity: Map<string, string | null>
 }
-const terminalSessionIdentityIndexes = new WeakMap<
-  WorkspaceSessionState,
-  TerminalSessionIdentityIndex
->()
+const terminalSessionIdentityIndexes = new WeakMap<object, TerminalSessionIdentityIndex>()
 
 function terminalSessionKeyedMaps(session: WorkspaceSessionState): TerminalSessionKeyedMaps {
   return [
@@ -79,7 +77,8 @@ function getTerminalSessionIdentityIndex(
   session: WorkspaceSessionState
 ): Map<string, string | null> {
   const maps = terminalSessionKeyedMaps(session)
-  const cached = terminalSessionIdentityIndexes.get(session)
+  const cacheKey: object = ORCA_LAYOUT_OWNER_IS_MAIN ? (session.tabsByWorktree ?? session) : session
+  const cached = terminalSessionIdentityIndexes.get(cacheKey)
   if (cached && cached.maps.every((map, index) => map === maps[index])) {
     return cached.idByIdentity
   }
@@ -100,7 +99,7 @@ function getTerminalSessionIdentityIndex(
       }
     }
   }
-  terminalSessionIdentityIndexes.set(session, { maps, idByIdentity })
+  terminalSessionIdentityIndexes.set(cacheKey, { maps, idByIdentity })
   return idByIdentity
 }
 

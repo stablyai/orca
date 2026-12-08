@@ -219,8 +219,12 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
   }
 
   protected refreshWritableFlags(): void {
-    for (const leaf of this.leaves.values()) {
-      leaf.writable = this.graphStatus === 'ready' && leaf.connected && leaf.ptyId !== null
+    const ready = this.graphStatus === 'ready'
+    const groups = ORCA_LAYOUT_OWNER_IS_MAIN ? this.leavesByPtyId.values() : [this.leaves.values()]
+    for (const group of groups) {
+      for (const leaf of group) {
+        leaf.writable = ready && leaf.connected && leaf.ptyId !== null
+      }
     }
   }
 

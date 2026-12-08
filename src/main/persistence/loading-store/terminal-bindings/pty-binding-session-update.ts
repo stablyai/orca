@@ -66,19 +66,24 @@ export function applyPtyBinding(
   const tabs = rows?.[bindingWorktreeId]
   const tab = tabs?.find((t) => t.id === args.tabId)
   if (tab) {
-    // Replace every container on the path, never edit in place: incremental saves reuse unchanged
-    // containers and compare entries by identity.
-    const boundTab = {
-      ...tab,
-      ...(args.correctStartupCwd !== undefined ? { startupCwd: args.correctStartupCwd } : {}),
-      ptyId: tabRowPtyIdAfterLeafBinding(
-        tab,
-        layoutsByTab?.[args.tabId]?.ptyIdsByLeafId,
-        args.leafId,
-        args.ptyId
-      )
+    const nextPtyId = tabRowPtyIdAfterLeafBinding(
+      tab,
+      layoutsByTab?.[args.tabId]?.ptyIdsByLeafId,
+      args.leafId,
+      args.ptyId
+    )
+    const startupCwdChanged =
+      args.correctStartupCwd !== undefined && args.correctStartupCwd !== tab.startupCwd
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || nextPtyId !== tab.ptyId || startupCwdChanged) {
+      // Replace every container on the path, never edit in place: incremental saves reuse unchanged
+      // containers and compare entries by identity.
+      const boundTab = {
+        ...tab,
+        ...(args.correctStartupCwd !== undefined ? { startupCwd: args.correctStartupCwd } : {}),
+        ptyId: nextPtyId
+      }
+      rows = { ...rows, [bindingWorktreeId]: tabs!.map((t) => (t === tab ? boundTab : t)) }
     }
-    rows = { ...rows, [bindingWorktreeId]: tabs!.map((t) => (t === tab ? boundTab : t)) }
   } else {
     terminalMembershipChanged = true
     // Persist spawn-created tabs before delayed renderer saves to keep their bindings from becoming orphans.
