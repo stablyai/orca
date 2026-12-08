@@ -660,6 +660,7 @@
 6 src/main/ipc/wsl/wsl-move-driver-wiring.ts
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
 1 src/main/ipc/wsl/wsl-move-release-here.ts
+1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
 2 src/main/ipc/wsl/wsl-move-undo-wiring.ts
 8 src/main/jcode/hook-service.ts
 1 src/main/jsonl-rpc/agent-connection.ts

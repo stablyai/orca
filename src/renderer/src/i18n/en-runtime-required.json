@@ -1096,10 +1096,7 @@
                 "branchesToReview_other": "{{count}} branches to review",
                 "cea24c2b7d": "{{count}} workspaces removed",
                 "cea24c2b7d_one": "{{count}} workspace removed",
-                "cea24c2b7d_other": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches",
-                "d42f1f14e0_one": "Retry {{count}} Branch",
-                "d42f1f14e0_other": "Retry {{count}} Branches"
+                "cea24c2b7d_other": "{{count}} workspaces removed"
               }
             }
           }
@@ -1246,8 +1243,8 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
-            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeLimitResetsAvailable_one": "{{count}} reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
             "claudeResetKindFable_one": "Fable reset",
             "claudeResetKindFable_other": "Fable resets",
             "claudeResetKindFull_one": "full reset",
@@ -1256,17 +1253,19 @@
             "claudeResetKindSession_other": "5-hour resets",
             "claudeResetKindWeekly_one": "weekly reset",
             "claudeResetKindWeekly_other": "weekly resets",
-            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
-            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "codexSignInError": "Codex sign-in failed. Please try again.",
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} reset available · claim in Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} resets available · claim in Antigravity",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reset available · not in WSL yet",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
-            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
-            "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
+            "useResetTooltip_one": "Uses 1 of {{count}} reset",
+            "useResetTooltip_other": "Uses 1 of {{count}} resets"
           },
           "WorkspaceSpaceManagerPanel": {
             "removedFromSpace_one": "{{count}} workspace removed from Space.",
@@ -1287,8 +1286,8 @@
             }
           },
           "tooltip": {
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available"
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available"
           },
           "workspaceSpaceDecision": {
             "activeAgents_one": "{{count}} active agent",
@@ -1625,6 +1624,7 @@
       "confirmLinear": "Update Linear issues as you",
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmNoApprovals": "Acts without asking first",
+      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
@@ -1656,6 +1656,7 @@
       "place": "{{connector}} ({{workspace}})",
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
+      "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
@@ -4392,6 +4393,14 @@
       "linkedCount_other": "{{count}} linked",
       "showLinked_one": "Show {{count}} linked review or task",
       "showLinked_other": "Show {{count}} linked reviews and tasks"
+    }
+  },
+  "workspaceDeletion": {
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more"
     }
   },
   "workspaceSpace": {

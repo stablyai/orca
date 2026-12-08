@@ -89,6 +89,8 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
+  /** Session domains whose loaded or last-committed snapshot is confirmed on disk when not dirty. */
+  readonly durableSessionDomains = new Set<string>()
   readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
   githubCachePersistedAt = Date.now()

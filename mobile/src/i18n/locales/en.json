@@ -1934,6 +1934,9 @@
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
         "planSwitch": "Switch to Plan mode"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       }
     },
     "hostOfflineBanner": {
