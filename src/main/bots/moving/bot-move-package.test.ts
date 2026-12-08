@@ -161,5 +161,6 @@ describe('bot move package', () => {
     )
     expect(code(manifest([file('rows/items.json')]))).toBe('bot-move-package-schema-mismatch')
     expect(code(manifest([file('rows/items.json')], { items: 3 }))).toBeNull()
+    expect(code(manifest([file('rows/settings.v2.jsonl')], { 'settings.v2': 1 }))).toBeNull()
   })
 })

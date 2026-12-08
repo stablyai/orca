@@ -110,9 +110,9 @@ export function botMovePackageRoleOf(path: string): BotMovePackageRole | null {
   return BOT_MOVE_PACKAGE_ROLES.find((known) => known === role && segments.length > 1) ?? null
 }
 
-/** A carried row file's store: `rows/<store>.<ext>`. */
+/** A carried row file's store: `rows/<store>.<ext>`; only the last extension comes off. */
 export function botMovePackageRowStore(path: string): string {
-  return (path.split('/')[1] ?? '').split('.')[0] ?? ''
+  return (path.split('/')[1] ?? '').replace(/\.[^.]*$/, '')
 }
 
 /** Every rule a manifest meets on either side: known paths, each once as a case-folding,
@@ -251,8 +251,12 @@ export async function writeBotMovePackage(input: {
   rowSchemas: Record<string, number>
   entries: readonly BotMovePackageEntry[]
 }): Promise<WrittenBotMovePackage> {
+  // One owned copy of each in-memory entry, so the bytes hashed are the bytes sealed.
+  const entries = input.entries.map((entry) =>
+    entry.bytes ? { path: entry.path, bytes: Uint8Array.from(entry.bytes) } : entry
+  )
   const files: BotMovePackageFile[] = []
-  for (const entry of input.entries) {
+  for (const entry of entries) {
     files.push(await describe(entry))
   }
   const manifest = parseBotMovePackageManifest({
@@ -282,7 +286,7 @@ export async function writeBotMovePackage(input: {
     await writeFile(temporary, head, { mode: 0o600, flag: 'wx' })
     // The file stream is the pipeline's last stage, so a full disk fails the pack like any other step.
     await pipeline(
-      Readable.from(plainStream(manifest, input.entries)),
+      Readable.from(plainStream(manifest, entries)),
       createGzip(),
       cipher,
       hashed,
@@ -292,6 +296,9 @@ export async function writeBotMovePackage(input: {
     hash.update(tag)
     await appendFile(temporary, tag)
     const { size: bytes } = await stat(temporary)
+    if (bytes > BOT_MOVE_PACKAGE_MAX_BYTES) {
+      throw new BotMovePackageError('bot-move-package-size-limit')
+    }
     await rename(temporary, input.outputPath)
     return { manifest, sha256: hash.digest('hex'), bytes, key }
   } catch (error) {
