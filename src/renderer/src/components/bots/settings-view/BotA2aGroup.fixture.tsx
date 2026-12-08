@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { BotA2aGroup } from './BotA2aGroup'
 
-const bot = { id: 'fixture-review-bot', hostId: 'local' as const }
+const bot = { id: 'fixture-review-bot', hostId: 'local' as const, agent: 'claude' }
 export const unpublished = defineFixture({
   width: 520,
   setup: () =>
@@ -30,6 +30,19 @@ export const published = defineFixture({
   render: () => (
     <div className="bg-background p-6">
       <BotA2aGroup bot={bot} />
+    </div>
+  )
+})
+
+export const unsupported = defineFixture({
+  width: 520,
+  setup: () =>
+    stubBots([], undefined, {
+      results: { 'bots.a2a.status': { discoveryUrl: null, clients: [] } }
+    }),
+  render: () => (
+    <div className="bg-background p-6">
+      <BotA2aGroup bot={{ ...bot, agent: 'codex' }} />
     </div>
   )
 })

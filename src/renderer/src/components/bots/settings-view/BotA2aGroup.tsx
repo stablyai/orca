@@ -8,7 +8,7 @@ import { callBotRpc, useStableBotRef, type BotRef } from '@/lib/bot-hosts'
 import type { BotA2aStatus } from '../../../../../shared/bots/bot-a2a'
 import { SettingsInsetGroup } from './BotSettingsRows'
 
-export function BotA2aGroup({ bot }: { bot: BotRef }): React.JSX.Element {
+export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React.JSX.Element {
   const ref = useStableBotRef(bot)
   const t = useTranslate()
   const [status, setStatus] = useState<BotA2aStatus | null>(null)
@@ -146,6 +146,10 @@ export function BotA2aGroup({ bot }: { bot: BotRef }): React.JSX.Element {
                 </>
               ) : null}
             </>
+          ) : bot.agent !== 'claude' ? (
+            <p className="text-muted-foreground">
+              {t('bots.a2a.unsupported', 'A2A publishing is available only for Claude bots.')}
+            </p>
           ) : status ? (
             <form
               className="flex flex-col gap-2"

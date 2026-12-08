@@ -33013,7 +33013,8 @@
       "origin": "Public HTTPS origin",
       "originPlaceholder": "https://agent.example.com",
       "description": "Public description and instructions",
-      "publish": "Publish for A2A clients"
+      "publish": "Publish for A2A clients",
+      "unsupported": "A2A publishing is available only for Claude bots."
     }
   },
   "plugins": {

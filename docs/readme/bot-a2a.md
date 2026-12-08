@@ -64,6 +64,18 @@ two requests per key run concurrently, with one active request per context.
 - No automatic public-reachability check, relay ingress, per-client billing, or
   provider-independent filesystem sandbox. The owner must operate a reachable
   TLS endpoint and trusts the installed Claude runtime and host policy.
+  The process retains the host's provider authentication environment and the Bot
+  home as its working directory; this is a restricted model invocation, not an OS
+  process sandbox. The installed executable, account/global configuration and
+  managed policy remain trusted. No tools or client-triggered file/command
+  expansion are available to the model.
+- External launches require a verified Claude Code version of at least 2.1.248
+  and an executable without configured prefix arguments. Unknown/older versions
+  and wrappers with prefix arguments fail closed. Client prompts use the SDK's
+  `verbatimPrompts` option on every turn, disabling `@path`, MCP-resource mention
+  expansion and slash-command dispatch. Saved launch arguments, attachment
+  directories, plugins, skills, Chrome integration and prompt suggestions are
+  excluded; ordinary local sessions keep their existing configuration.
 - The SDK integration tests use real loopback HTTP and the independent official
   A2A client. The runtime test adds real Bot session creation, delivery and reply
   attribution with a scripted provider. This is not live Claude inference.

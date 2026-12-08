@@ -750,6 +750,7 @@
     "bots.a2a.scope",
     "bots.a2a.title",
     "bots.a2a.unpublish",
+    "bots.a2a.unsupported",
     "bots.access.confirm",
     "bots.access.confirmApproveMany",
     "bots.access.confirmApproveOne",

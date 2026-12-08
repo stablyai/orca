@@ -48,6 +48,10 @@ export type ClaudeReadOnlyOptions = Pick<
   | 'settings'
   | 'persistSession'
   | 'settingSources'
+  | 'verbatimPrompts'
+  | 'skills'
+  | 'plugins'
+  | 'additionalDirectories'
 >
 
 /** A reply-only run also gets no built-in tools, no MCP servers from any config, none of the
@@ -72,6 +76,14 @@ export function claudeReadOnlyOptions(
             : {})
         },
         persistSession: mode === 'external-a2a',
-        ...(mode === 'external-a2a' ? { settingSources: [] } : {})
+        ...(mode === 'external-a2a'
+          ? {
+              settingSources: [],
+              verbatimPrompts: true,
+              skills: [],
+              plugins: [],
+              additionalDirectories: []
+            }
+          : {})
       }
 }
