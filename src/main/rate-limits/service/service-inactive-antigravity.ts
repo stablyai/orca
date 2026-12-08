@@ -19,15 +19,13 @@ import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/a
 import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
 import { MIN_REFETCH_MS } from './service-types'
 
-export type InactiveAntigravityQueueState = {
-  inFlight: Promise<void> | null
-  forceQueued: boolean
-  signInHolds: Map<string, string>
-  lastReadAt: Map<string, number>
-}
-
 export type InactiveAntigravityQueueHost = {
-  state: InactiveAntigravityQueueState
+  state: {
+    inFlight: Promise<void> | null
+    forceQueued: boolean
+    signInHolds: Map<string, string>
+    lastReadAt: Map<string, number>
+  }
   target: () => RateLimitRuntimeTarget
   recorder: () => AntigravityAccountUsageRecorder | null
   beginCycle: () => { controller: AbortController; signal: AbortSignal }
@@ -84,14 +82,6 @@ export function startInactiveAntigravityFetch(
   return run
 }
 
-function pruneMapKeys(map: Map<string, unknown>, keep: ReadonlySet<string>): void {
-  for (const key of map.keys()) {
-    if (!keep.has(key)) {
-      map.delete(key)
-    }
-  }
-}
-
 const INACTIVE_FLUSH_BATCH_SIZE = 5
 const INACTIVE_FLUSH_INTERVAL_MS = 10_000
 
@@ -101,16 +91,14 @@ async function runInactiveAntigravityPass(
   force: boolean
 ): Promise<void> {
   const target = host.target()
+  const targetKey = localAccountRuntimeTargetKey(target)
   if (
     target.runtime !== 'host' ||
     !host.isEnabled() ||
     !recorder.readInactiveCandidates ||
-    !recorder.recordInactiveReadings
+    !recorder.recordInactiveReadings ||
+    isAntigravityUsageRuntimeUnsupported(targetKey)
   ) {
-    return
-  }
-  const targetKey = localAccountRuntimeTargetKey(target)
-  if (isAntigravityUsageRuntimeUnsupported(targetKey)) {
     return
   }
   const startGeneration = host.antigravityGeneration()
@@ -139,21 +127,29 @@ async function runInactiveAntigravityPass(
       // Best-effort flush; next open retries if vault write failed.
     }
   }
-  try {
-    await sweepStaleInactiveAntigravityHomes()
+  const waitActiveIdle = async (): Promise<boolean> => {
     while (host.isActiveLaneFetching() && !isCancelled()) {
       await host.waitForActiveLaneIdle()
     }
-    if (isCancelled()) {
+    return isCancelled()
+  }
+  try {
+    await sweepStaleInactiveAntigravityHomes()
+    if (await waitActiveIdle()) {
       return
     }
     const snapshot = await recorder.readInactiveCandidates(target, signal)
     if (isCancelled()) {
       return
     }
-    const currentIds = new Set(snapshot.accounts.map((account) => account.id))
-    pruneMapKeys(host.state.signInHolds, currentIds)
-    pruneMapKeys(host.state.lastReadAt, currentIds)
+    const currentIds = new Set(snapshot.accounts.map((a) => a.id))
+    for (const map of [host.state.signInHolds, host.state.lastReadAt]) {
+      for (const key of map.keys()) {
+        if (!currentIds.has(key)) {
+          map.delete(key)
+        }
+      }
+    }
     if (snapshot.accounts.length === 0) {
       return
     }
@@ -206,13 +202,7 @@ async function runInactiveAntigravityPass(
     }
 
     for (const account of eligible) {
-      if (isCancelled()) {
-        break
-      }
-      while (host.isActiveLaneFetching() && !isCancelled()) {
-        await host.waitForActiveLaneIdle()
-      }
-      if (isCancelled()) {
+      if (isCancelled() || (await waitActiveIdle())) {
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {

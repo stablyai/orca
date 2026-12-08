@@ -210,11 +210,12 @@ describe('antigravity-inactive-account-usage', () => {
       { AGY_ADC_AUTH: '1', AGY_ACP_FORCE_FILE_STORAGE: '1' },
       '/tmp/priv'
     )
-    expect(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
-    expect(env.SSH_CONNECTION).toBeUndefined()
-    expect(env.AGY_ACP_FORCE_FILE_STORAGE).toBeUndefined()
-    expect(env.AGY_ADC_AUTH).toBeUndefined()
-
+    expect([
+      env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,
+      env.SSH_CONNECTION,
+      env.AGY_ACP_FORCE_FILE_STORAGE,
+      env.AGY_ADC_AUTH
+    ]).toEqual(['1', undefined, undefined, undefined])
     const orphan = join(usageRoot, 'orphan-crash-home')
     await mkdir(orphan, { recursive: true, mode: 0o700 })
     await writeFile(join(orphan, 'leftover'), 'x', { mode: 0o600 })

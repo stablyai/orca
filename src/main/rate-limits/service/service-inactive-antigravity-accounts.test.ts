@@ -209,13 +209,18 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     ])
   })
 
-  it('obeys R5: stops when Antigravity usage is disabled', async () => {
+  it('obeys R5 and skips non-host WSL targets unchanged', async () => {
     const active = makeAccount('active')
     const harness = createHarness([active, makeAccount('bob')], active.credentials)
     harness.rateLimits.setProviderUsagePolicyResolver((p) =>
       p === 'antigravity' ? 'disabled' : 'enabled'
     )
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
 
+    harness.rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    const wslTarget: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    harness.rateLimits.setAntigravityFetchTarget(wslTarget)
     await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
     expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
   })
@@ -300,16 +305,6 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     expect(vault.accounts.find((a) => a.id === 'bob')?.credentials).toBe(bobRefreshed)
     expect(vault.accounts.find((a) => a.id === 'carol')?.credentials).toBe(carol.credentials)
     expect(vault.accounts.find((a) => a.id === 'dave')?.credentials).toBe(dave.credentials)
-  })
-
-  it('skips non-host WSL targets unchanged', async () => {
-    const active = makeAccount('active')
-    const harness = createHarness([active, makeAccount('bob')], active.credentials)
-    const wslTarget: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    harness.rateLimits.setAntigravityFetchTarget(wslTarget)
-
-    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
-    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
   })
 
   it('aborts in-flight inactive pass on account switch and skips agy older than 1.5.16', async () => {

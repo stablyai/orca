@@ -82,18 +82,15 @@ export function buildInactiveAntigravityProbeEnv(
   }
 }
 
-function resolveUsageRoot(usageRootDir?: string): string {
-  return (
-    usageRootDir ?? join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
-  )
-}
+const usageRootPath = (dir?: string): string =>
+  dir ?? join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
 
 /** Removes any private homes left behind by an interrupted process before starting a new pass. */
 export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string): Promise<void> {
-  const root = resolveUsageRoot(usageRootDir)
+  const root = usageRootPath(usageRootDir)
   const entries = await readdir(root).catch(() => [])
   await Promise.all(
-    entries.map((name) => rm(join(root, name), { recursive: true, force: true }).catch(() => {}))
+    entries.map((n) => rm(join(root, n), { recursive: true, force: true }).catch(() => {}))
   )
 }
 
@@ -111,37 +108,26 @@ async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer |
 }
 
 async function copyInstallationId(realHomePath: string, cliDir: string): Promise<void> {
-  const source = join(
-    realHomePath,
-    ...ANTIGRAVITY_CLI_DATA_SUBPATH,
-    ANTIGRAVITY_INSTALLATION_ID_FILE
+  const bytes = await readBoundedFile(
+    join(realHomePath, ...ANTIGRAVITY_CLI_DATA_SUBPATH, ANTIGRAVITY_INSTALLATION_ID_FILE),
+    MAX_INSTALLATION_ID_BYTES
   )
-  const bytes = await readBoundedFile(source, MAX_INSTALLATION_ID_BYTES)
   if (!bytes) {
     return
   }
-  try {
-    const destination = join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE)
-    await writeFile(destination, bytes, { mode: 0o600 })
-    await chmod(destination, 0o600)
-  } catch {
-    // Missing or unreadable installation_id should not block reading usage.
-  }
+  const dest = join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE)
+  await writeFile(dest, bytes, { mode: 0o600 })
+    .then(() => chmod(dest, 0o600))
+    .catch(() => {})
 }
 
-async function readRefreshedTokenFile(
-  tokenPath: string,
-  originalCredentials: string
-): Promise<string | null> {
+async function readRefreshedTokenFile(tokenPath: string, original: string): Promise<string | null> {
   const bytes = await readBoundedFile(tokenPath, MAX_REFRESHED_TOKEN_BYTES)
-  if (!bytes) {
+  const text = bytes?.toString('utf8')
+  if (!bytes || !text || !Buffer.from(text, 'utf8').equals(bytes) || text === original) {
     return null
   }
   try {
-    const text = bytes.toString('utf8')
-    if (!Buffer.from(text, 'utf8').equals(bytes) || text === originalCredentials) {
-      return null
-    }
     parseAntigravityNativeCredential(text)
     return text
   } catch {
@@ -170,16 +156,15 @@ export async function fetchInactiveAntigravityAccountUsage(
   }
 
   const now = options.now ?? Date.now
-  const root = resolveUsageRoot(options.usageRootDir)
+  const root = usageRootPath(options.usageRootDir)
   const safeId = createHash('sha256').update(account.id).digest('hex').slice(0, 16)
   const privateHome = join(root, `${safeId}-${randomUUID()}`)
   const cliDir = join(privateHome, ...ANTIGRAVITY_CLI_DATA_SUBPATH)
   const tokenPath = join(cliDir, ANTIGRAVITY_TOKEN_FILE)
 
   try {
-    await mkdir(root, { recursive: true, mode: 0o700 })
-    await mkdir(privateHome, { recursive: true, mode: 0o700 })
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
+    await chmod(privateHome, 0o700)
     await writeFile(tokenPath, account.credentials, { mode: 0o600 })
     await chmod(tokenPath, 0o600)
     await copyInstallationId(runner.homePath, cliDir)

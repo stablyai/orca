@@ -14,45 +14,16 @@ import {
   withStoredAntigravityReading
 } from './native-account-usage-schema'
 
-export type InactiveAntigravityAccountCandidate = {
-  id: string
-  email: string | null
-  credentials: string
-  storedReadingUpdatedAt: number | null
-}
-
 export type InactiveAntigravityCandidatesSnapshot = {
   activeAccountId: string | null
   selectedAccountId: string | null
   hasActiveLogin: boolean
-  accounts: InactiveAntigravityAccountCandidate[]
-}
-
-/** Reads saved accounts and active login without prompting so inactive accounts can be probed. */
-export async function readInactiveAntigravityAccounts(
-  deps: AntigravityUsageReadDeps,
-  target: RateLimitRuntimeTarget,
-  signal?: AbortSignal
-): Promise<InactiveAntigravityCandidatesSnapshot> {
-  if (signal?.aborted) {
-    return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
-  }
-  const vault = await deps.store.read()
-  if (signal?.aborted) {
-    return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
-  }
-  const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
-  return {
-    activeAccountId,
-    selectedAccountId: vault.selectedAccountId,
-    hasActiveLogin: login !== null,
-    accounts: vault.accounts.map((account) => ({
-      id: account.id,
-      email: account.email,
-      credentials: account.credentials,
-      storedReadingUpdatedAt: storedAntigravityReading(account, target)?.updatedAt ?? null
-    }))
-  }
+  accounts: {
+    id: string
+    email: string | null
+    credentials: string
+    storedReadingUpdatedAt: number | null
+  }[]
 }
 
 export type InactiveAntigravityUsageRecordInput = {
@@ -61,6 +32,37 @@ export type InactiveAntigravityUsageRecordInput = {
   refreshedCredentials?: string | null
   limits?: ProviderRateLimits | null
   now?: number
+}
+
+const EMPTY: InactiveAntigravityCandidatesSnapshot = {
+  activeAccountId: null,
+  selectedAccountId: null,
+  hasActiveLogin: false,
+  accounts: []
+}
+
+/** Reads saved accounts and active login without prompting so inactive accounts can be probed. */
+export async function readInactiveAntigravityAccounts(
+  deps: AntigravityUsageReadDeps,
+  target: RateLimitRuntimeTarget,
+  signal?: AbortSignal
+): Promise<InactiveAntigravityCandidatesSnapshot> {
+  const vault = signal?.aborted ? null : await deps.store.read()
+  if (!vault || signal?.aborted) {
+    return EMPTY
+  }
+  const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
+  return {
+    activeAccountId,
+    selectedAccountId: vault.selectedAccountId,
+    hasActiveLogin: login !== null,
+    accounts: vault.accounts.map((a) => ({
+      id: a.id,
+      email: a.email,
+      credentials: a.credentials,
+      storedReadingUpdatedAt: storedAntigravityReading(a, target)?.updatedAt ?? null
+    }))
+  }
 }
 
 /** Persists a batch of inactive readings and CAS-writes refreshed tokens in one vault transaction. */
@@ -82,7 +84,6 @@ export async function recordInactiveAntigravityUsageReadings(
       resolved.activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
     const accountsById = new Map(latest.accounts.map((entry) => [entry.id, entry]))
     let mutated = false
-
     for (const input of inputs) {
       const saved = accountsById.get(input.accountId)
       if (!saved || saved.credentials !== input.originalCredentials) {
@@ -108,12 +109,12 @@ export async function recordInactiveAntigravityUsageReadings(
         effectiveActiveId !== input.accountId
       ) {
         try {
-          const original = deps.parseCredential(input.originalCredentials)
-          const refreshed = deps.parseCredential(input.refreshedCredentials)
+          const orig = deps.parseCredential(input.originalCredentials)
+          const fresh = deps.parseCredential(input.refreshedCredentials)
           if (
-            original.refreshToken !== null &&
-            refreshed.refreshToken === original.refreshToken &&
-            refreshed.authMethod === original.authMethod
+            orig.refreshToken &&
+            fresh.refreshToken === orig.refreshToken &&
+            fresh.authMethod === orig.authMethod
           ) {
             saved.credentials = input.refreshedCredentials
             saved.updatedAt = input.now ?? Date.now()
