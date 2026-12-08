@@ -30,9 +30,9 @@ export {
 
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 16
+export const MAX_UNPACKED_MAIN_CHUNKS = 18
 export const MAX_PRE_WHEN_READY_CHUNKS = 16
-export const MAX_TOTAL_MAIN_CHUNKS = 32
+export const MAX_TOTAL_MAIN_CHUNKS = 34
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -52,7 +52,9 @@ const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
+  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 54.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 54 },
+  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
@@ -247,9 +249,19 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               : `${UNPACKED_CHUNK_PREFIX}daemon`
           )
         } else if (zodLightWorkerIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}workers-zod-light`)
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
+              : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+          )
         } else if (zodIsolatedWorkerIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}workers-zod`)
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+              : `${UNPACKED_CHUNK_PREFIX}workers-zod`
+          )
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
             id,
