@@ -21,12 +21,14 @@ import {
   getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
+import { LayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   readLayoutFallbackCounter,
   resetLayoutFallbackCounters
 } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import * as sessionTabsProjection from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { Store } from '../../../persistence/loading-store/store'
@@ -36,9 +38,12 @@ import {
   makeRepo
 } from '../../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { MainRowStatusMembersCollector } from '../../session-graph/main-row-status-members'
+import type { RendererStatusMember } from '../../session-graph/renderer-status-replica'
 import { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { WorkspaceViewReports } from '../../view-facts/workspace-view-reports'
-import { createMainRowExternalChangeReader } from './main-owned-session-rows'
+import * as layoutCacheOracleGate from './layout-cache-oracle-gate'
+import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-owned-session-rows'
 import { MainSurfacePublisher } from './main-terminal-surface-publisher'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
@@ -164,6 +169,7 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
         const store = createSqliteTestStore(Store, { dataFile })
         const runtime = new OrcaRuntimeService(store)
         const projectSpy = vi.spyOn(sessionTabsProjection, 'projectSessionTabs')
+        const refreshSpy = vi.spyOn(MainOwnedSessionRows.prototype, 'refresh')
         resetLayoutFallbackCounters()
 
         // 1. Cold window graph sync seeds all 200 workspaces once; queued start microtask must not re-scan.
@@ -183,6 +189,7 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
         await flushMicrotasks()
 
         expect(readLayoutFallbackCounter('session_rows.full_refresh')).toBe(1)
+        expect(refreshSpy).toHaveBeenCalledTimes(1)
         expect(projectSpy.mock.calls.length).toBe(workspaceCount)
 
         // 2. StructuredAgentSessionHost attaches after initial seed (2 real records, 198 absent).
@@ -490,11 +497,131 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
     }
   )
 
-  it('excludes timeDeltas[0] lead-in from decodeCpuProfile and summarizeCpuProfile frame attribution', async () => {
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'version-only bumps skip contentChanges (preventing row-refresh overflow) while still notifying MainRowStatusMembersCollector and passing its independent full-recompute oracle',
+    () => {
+      vi.spyOn(layoutCacheOracleGate, 'isMainLayoutCacheOracleEnabled').mockReturnValue(true)
+      const wtA = 'repo-1::/tmp/status-members/wt-a'
+      const wtB = 'repo-1::/tmp/status-members/wt-b'
+      const tabA = makeUuid('80000000', 1)
+      const leafA = makeUuid('90000000', 1)
+      const tabB = makeUuid('80000000', 2)
+      const leafB = makeUuid('90000000', 2)
+
+      const makeTerminalSnapshot = (
+        worktree: string,
+        tabId: string,
+        leafId: string,
+        title: string,
+        ptyId: string | null,
+        snapshotVersion: number
+      ): RuntimeMobileSessionTabsSnapshot => ({
+        worktree,
+        publicationEpoch: 'gen-1',
+        snapshotVersion,
+        activeGroupId: null,
+        activeTabId: `${tabId}:${leafId}`,
+        activeTabType: 'terminal',
+        tabs: [
+          {
+            id: `${tabId}:${leafId}`,
+            type: 'terminal',
+            title,
+            parentTabId: tabId,
+            leafId,
+            ptyId,
+            isActive: true,
+            parentLayout: {
+              root: { type: 'leaf', leafId },
+              activeLeafId: leafId,
+              expandedLeafId: null
+            }
+          }
+        ]
+      })
+
+      const snapshots = new MobileSessionSnapshotsByWorktree()
+      const snapA = makeTerminalSnapshot(wtA, tabA, leafA, 'Shell A', 'pty-a1', 1)
+      const snapB = makeTerminalSnapshot(wtB, tabB, leafB, 'Shell B', 'pty-b1', 1)
+      snapshots.set(wtA, snapA)
+      snapshots.set(wtB, snapB)
+
+      const leaves = new Map([
+        [
+          `${tabA}::${leafA}`,
+          {
+            tabId: tabA,
+            worktreeId: wtA,
+            leafId: leafA,
+            paneRuntimeId: 10,
+            ptyId: 'pty-a1',
+            paneTitle: 'Source',
+            connected: true,
+            writable: true,
+            graphSyncedAt: 1
+          }
+        ]
+      ])
+      const owned = new Set([wtA, wtB])
+      const context = {
+        owned,
+        snapshots,
+        tabs: new Map(),
+        leaves,
+        getLeafKey: (tabId: string, leafId: string) => `${tabId}::${leafId}`
+      }
+      const collector = new MainRowStatusMembersCollector()
+
+      // 1. Cold collect seeds both owned workspaces and passes the independent full-recompute oracle.
+      const members1 = new Map<string, RendererStatusMember>()
+      const reconciled1 = new Set<string>()
+      collector.collect(context, members1, reconciled1, new Set(), new Map(), new Set())
+      expect(reconciled1).toEqual(new Set([wtA, wtB]))
+      expect(members1.get(`${tabA}:${leafA}`)).toMatchObject({
+        rendererPtyId: 'pty-a1',
+        statusSuppressionTitle: 'Source'
+      })
+
+      // 2. Cross-window leaf paneTitle change arrives via a version-only bump (same tabs ref):
+      //    contentChanges ignores it (keeping MainOwnedSessionRows incremental), while changes
+      //    still notifies MainRowStatusMembersCollector so statusSuppressionTitle stays fresh.
+      const contentCursorBefore = snapshots.contentChangeCursor
+      leaves.set(`${tabA}::${leafA}`, {
+        ...leaves.get(`${tabA}::${leafA}`)!,
+        paneTitle: 'Dest Active'
+      })
+      snapshots.set(wtA, { ...snapA, snapshotVersion: 2 })
+      expect(snapshots.changedContentWorktreesSince(contentCursorBefore)).toEqual(new Set())
+
+      const members2 = new Map<string, RendererStatusMember>()
+      const reconciled2 = new Set<string>()
+      collector.collect(context, members2, reconciled2, new Set(), new Map(), new Set())
+      expect(reconciled2).toEqual(new Set([wtA]))
+      expect(members2.get(`${tabA}:${leafA}`)).toMatchObject({
+        rendererPtyId: 'pty-a1',
+        statusSuppressionTitle: 'Dest Active'
+      })
+
+      // 3. Independent oracle proof: changing a leaf paneTitle without bumping snapshots or passing
+      //    changedMobileWorktrees leaves statusMembersFrom unchanged, and the independent full-recompute
+      //    oracle must catch the stale statusSuppressionTitle.
+      leaves.set(`${tabA}::${leafA}`, {
+        ...leaves.get(`${tabA}::${leafA}`)!,
+        paneTitle: 'Unnotified Title'
+      })
+      expect(() =>
+        collector.collect(context, new Map(), new Set(), new Set(), new Map(), new Set())
+      ).toThrow(LayoutCacheOracleError)
+    }
+  )
+
+  it('excludes timeDeltas[0] lead-in from all CPU profile decoders', async () => {
     const { decodeCpuProfile } =
       await import('../../../../../config/scripts/performance/large-profile/decode-cpuprofile.mjs')
     const { summarizeCpuProfile } =
       await import('../../../../../config/scripts/performance/large-profile/cdp-client.mjs')
+    const { attributeComponentProfileTimings } =
+      await import('../../../../../config/scripts/performance/check-job-log/check-job-log-component-profile.mjs')
 
     const profile = {
       nodes: [
@@ -531,6 +658,7 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
 
     const decoded = decodeCpuProfile(profile, { topN: 10 })
     const summarized = summarizeCpuProfile(profile, { topN: 10 })
+    const component = attributeComponentProfileTimings(profile, ['foreignScan', 'realWork'])
 
     expect(decoded.activeMs).toBe(2)
     expect(summarized.activeMs).toBe(2)
@@ -544,5 +672,9 @@ describe('startup session rows deduplication and CPU profile sample-0 contract',
       row.fn.includes('foreignScan')
     )
     expect(foreignSummarized?.ms ?? 0).toBeLessThanOrEqual(0.5)
+    expect(component.foreignScan.selfMs).toBe(0.5)
+    expect(component.foreignScan.inclusiveMs).toBe(0.5)
+    expect(component.realWork.selfMs).toBe(1)
+    expect(component.realWork.inclusiveMs).toBe(1)
   })
 })

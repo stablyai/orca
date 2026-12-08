@@ -32,6 +32,8 @@ export type ExternalRowChangeDeps = {
   heldRows: {
     readonly changeCursor: number
     changedWorktreesSince: (cursor: number) => ReadonlySet<string> | null
+    readonly contentChangeCursor?: number
+    changedContentWorktreesSince?: (cursor: number) => ReadonlySet<string> | null
   }
   hasHostWindow: () => boolean
   rendererGeneration: () => string | null
@@ -126,7 +128,7 @@ export function createMainRowExternalChangeReader(
     const cursor: ExternalRowCursor = {
       globalToken,
       viewCursor: deps.viewReports.changeCursor,
-      heldCursor: deps.heldRows.changeCursor,
+      heldCursor: deps.heldRows.contentChangeCursor ?? deps.heldRows.changeCursor,
       metaCursor: metaInstanceChanges.cursor()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque cursor created by this reader.
@@ -135,7 +137,9 @@ export function createMainRowExternalChangeReader(
       return { cursor, dirty: null }
     }
     const viewDirty = deps.viewReports.changedWorkspacesSince(prev.viewCursor)
-    const heldDirty = deps.heldRows.changedWorktreesSince(prev.heldCursor)
+    const heldDirty = deps.heldRows.changedContentWorktreesSince
+      ? deps.heldRows.changedContentWorktreesSince(prev.heldCursor)
+      : deps.heldRows.changedWorktreesSince(prev.heldCursor)
     const metaDirty = metaInstanceChanges.since(prev.metaCursor)
     if (!viewDirty || !heldDirty || !metaDirty) {
       return { cursor, dirty: null }

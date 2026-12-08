@@ -77,6 +77,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
   private readonly changes = new KeyedChangeJournal(ORCA_LAYOUT_OWNER_IS_MAIN ? 64 : 16)
+  private readonly contentChanges = new KeyedChangeJournal(ORCA_LAYOUT_OWNER_IS_MAIN ? 64 : 16)
 
   get changeCursor(): number {
     return this.changes.cursor()
@@ -84,6 +85,15 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   changedWorktreesSince(cursor: number): ReadonlySet<string> | null {
     return this.changes.since(cursor)
+  }
+
+  /** Cursor for structural/content writes only; version-only bumps do not advance or overflow it. */
+  get contentChangeCursor(): number {
+    return this.contentChanges.cursor()
+  }
+
+  changedContentWorktreesSince(cursor: number): ReadonlySet<string> | null {
+    return this.contentChanges.since(cursor)
   }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
@@ -203,8 +213,12 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !isVersionOnlyBump) {
-      this.changes.publish(new Set([key]))
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const changed = new Set([key])
+      this.changes.publish(changed)
+      if (!isVersionOnlyBump) {
+        this.contentChanges.publish(changed)
+      }
     }
     return super.set(key, value)
   }
@@ -217,7 +231,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     const deleted = super.delete(key)
     if (deleted) {
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        this.changes.publish(new Set([key]))
+        const removed = new Set([key])
+        this.changes.publish(removed)
+        this.contentChanges.publish(removed)
       }
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
@@ -234,6 +250,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   override clear(): void {
     if (ORCA_LAYOUT_OWNER_IS_MAIN && this.size > 0) {
       this.changes.publish(null)
+      this.contentChanges.publish(null)
     }
     this.owedVersions.clear()
     this.deliveryMarks.clear()

@@ -20,16 +20,50 @@ export type MainRowStatusMembersContext = {
   owned: ReadonlySet<string> | null
   snapshots: MobileSessionSnapshotsByWorktree
   tabs: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>
-  leaves: ReadonlyMap<string, RuntimeLeafRecord>
+  leaves: ReadonlyMap<string, Pick<RuntimeLeafRecord, 'paneTitle'>>
   getLeafKey: (tabId: string, leafId: string) => string
+}
+
+function buildWorktreeStatusMembers(
+  worktreeId: string,
+  stored: RuntimeMobileSessionTabsSnapshot,
+  leaves: ReadonlyMap<string, Pick<RuntimeLeafRecord, 'paneTitle'>>,
+  getLeafKey: (tabId: string, leafId: string) => string,
+  rawBindings: ReadonlyMap<string, string | null>
+): { members: Map<string, RendererStatusMember>; tabPtyIds: Map<string, string | null> } {
+  const members = new Map<string, RendererStatusMember>()
+  const tabPtyIds = new Map<string, string | null>()
+  for (const tab of stored.tabs) {
+    if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+      continue
+    }
+    const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
+    const leafTitle =
+      leaves.get(getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle?.trim() ||
+      tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
+    const tabPty = tab.ptyId ?? null
+    tabPtyIds.set(paneKey, tabPty)
+    members.set(paneKey, {
+      paneKey,
+      leafId: tab.leafId,
+      worktreeId,
+      rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : tabPty,
+      // What hides a Claude management title's status, as the window's rows named it.
+      statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
+    })
+  }
+  return { members, tabPtyIds }
 }
 
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
-  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot['tabs']>()
+  private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+  private readonly oracleEmitted = new Map<string, Map<string, RendererStatusMember>>()
+  private readonly oracleTabPtyIds = new Map<string, Map<string, string | null>>()
   private snapshots: MobileSessionSnapshotsByWorktree | null = null
   private heldCursor = -1
   private seeded = false
+  private oracleSeeded = false
   private lastOwnership: ReadonlySet<string> | null = null
 
   collect(
@@ -45,15 +79,17 @@ export class MainRowStatusMembersCollector {
       return
     }
     const { owned, snapshots, tabs, leaves, getLeafKey } = context
+    const sameSnapshots = this.snapshots === snapshots
+    const wasSeeded = this.seeded
     const nextCursor = snapshots.changeCursor
     const dirty =
-      this.seeded && this.snapshots === snapshots
-        ? snapshots.changedWorktreesSince(this.heldCursor)
-        : null
+      wasSeeded && sameSnapshots ? snapshots.changedWorktreesSince(this.heldCursor) : null
     this.snapshots = snapshots
     this.heldCursor = nextCursor
     if (!owned || owned.size === 0) {
       this.lastOwnership = owned
+      this.oracleEmitted.clear()
+      this.oracleTabPtyIds.clear()
       return
     }
     const boundTabIds =
@@ -61,7 +97,7 @@ export class MainRowStatusMembersCollector {
         ? new Set([...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? []))
         : null
     let candidates: Iterable<string> | null = null
-    if (this.seeded && dirty !== null) {
+    if (wasSeeded && dirty !== null) {
       let allBoundWorktreesKnown = true
       const scoped = new Set<string>()
       for (const worktreeId of changedMobileWorktrees) {
@@ -99,13 +135,21 @@ export class MainRowStatusMembersCollector {
     }
     this.seeded = true
     this.lastOwnership = owned
-    const visited =
+    const oracleActive =
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      candidates !== null &&
       isMainLayoutCacheOracleEnabled() &&
       snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-        ? new Set<string>()
-        : null
+    if (!oracleActive) {
+      this.oracleSeeded = false
+      this.oracleEmitted.clear()
+      this.oracleTabPtyIds.clear()
+    } else if (!sameSnapshots || (!wasSeeded && !this.oracleSeeded)) {
+      this.oracleEmitted.clear()
+      this.oracleTabPtyIds.clear()
+      this.oracleSeeded = true
+    } else if (!this.oracleSeeded && candidates === null) {
+      this.oracleSeeded = true
+    }
     const worktreesToCheck = candidates ?? snapshots.keys()
     for (const worktreeId of worktreesToCheck) {
       if (!owned.has(worktreeId)) {
@@ -114,54 +158,100 @@ export class MainRowStatusMembersCollector {
       const stored = snapshots.get(worktreeId)
       if (!stored) {
         this.statusMembersFrom.delete(worktreeId)
+        if (oracleActive) {
+          this.oracleEmitted.delete(worktreeId)
+          this.oracleTabPtyIds.delete(worktreeId)
+        }
         continue
       }
-      visited?.add(worktreeId)
       const changed =
         changedMobileWorktrees.has(worktreeId) ||
-        this.statusMembersFrom.get(worktreeId) !== stored.tabs ||
+        this.statusMembersFrom.get(worktreeId) !== stored ||
         (boundTabIds !== null &&
           stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId)))
       if (!changed) {
         continue
       }
-      this.statusMembersFrom.set(worktreeId, stored.tabs)
+      this.statusMembersFrom.set(worktreeId, stored)
       reconciled.add(worktreeId)
       retained.delete(worktreeId)
-      for (const tab of stored.tabs) {
-        if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
-          continue
-        }
-        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-        const leafTitle =
-          leaves.get(getLeafKey(tab.parentTabId, tab.leafId))?.paneTitle?.trim() ||
-          tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
-        members.set(paneKey, {
-          paneKey,
-          leafId: tab.leafId,
-          worktreeId,
-          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
-          // What hides a Claude management title's status, as the window's rows named it.
-          statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
-        })
+      const built = buildWorktreeStatusMembers(worktreeId, stored, leaves, getLeafKey, rawBindings)
+      for (const [paneKey, member] of built.members) {
+        members.set(paneKey, member)
+      }
+      if (oracleActive) {
+        this.oracleEmitted.set(worktreeId, built.members)
+        this.oracleTabPtyIds.set(worktreeId, built.tabPtyIds)
       }
     }
-    if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && visited) {
-      const missed: string[] = []
-      for (const [worktreeId, stored] of snapshots) {
-        if (!owned.has(worktreeId) || visited.has(worktreeId)) {
+    if (oracleActive && this.oracleSeeded) {
+      this.verifyAgainstFullRecompute(context, reconciled, rawBindings)
+    }
+  }
+
+  private verifyAgainstFullRecompute(
+    context: MainRowStatusMembersContext,
+    reconciled: ReadonlySet<string>,
+    rawBindings: ReadonlyMap<string, string | null>
+  ): void {
+    const { owned, snapshots, leaves, getLeafKey } = context
+    if (!owned) {
+      return
+    }
+    const diffs: string[] = []
+    for (const worktreeId of this.oracleEmitted.keys()) {
+      if (!owned.has(worktreeId)) {
+        this.oracleEmitted.delete(worktreeId)
+        this.oracleTabPtyIds.delete(worktreeId)
+      } else if (!snapshots.has(worktreeId)) {
+        diffs.push(`stale worktree ${JSON.stringify(worktreeId)} retained after snapshot removal`)
+      }
+    }
+    for (const [worktreeId, stored] of snapshots) {
+      if (!owned.has(worktreeId)) {
+        continue
+      }
+      const actual = this.oracleEmitted.get(worktreeId)
+      if (!actual) {
+        diffs.push(`missing worktree ${JSON.stringify(worktreeId)}`)
+        continue
+      }
+      const expected = buildWorktreeStatusMembers(
+        worktreeId,
+        stored,
+        leaves,
+        getLeafKey,
+        rawBindings
+      )
+      const prevTabPtys = this.oracleTabPtyIds.get(worktreeId)
+      for (const [paneKey, exp] of expected.members) {
+        const act = actual.get(paneKey)
+        if (!act) {
+          diffs.push(`missing pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
           continue
         }
-        const wouldChange =
-          changedMobileWorktrees.has(worktreeId) ||
-          this.statusMembersFrom.get(worktreeId) !== stored.tabs ||
-          (boundTabIds !== null &&
-            stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId)))
-        if (wouldChange) {
-          missed.push(worktreeId)
+        const stickyBinding =
+          !reconciled.has(worktreeId) &&
+          !rawBindings.has(paneKey) &&
+          prevTabPtys?.get(paneKey) === expected.tabPtyIds.get(paneKey)
+        const expectedPty = stickyBinding ? act.rendererPtyId : exp.rendererPtyId
+        if (
+          act.leafId !== exp.leafId ||
+          act.worktreeId !== exp.worktreeId ||
+          act.rendererPtyId !== expectedPty ||
+          act.statusSuppressionTitle !== exp.statusSuppressionTitle
+        ) {
+          diffs.push(
+            `pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)} diverged: actual=${JSON.stringify(act)} expected=${JSON.stringify({ ...exp, rendererPtyId: expectedPty })}`
+          )
         }
       }
-      verifyMainRowStatusMembersScope(missed)
+      for (const paneKey of actual.keys()) {
+        if (!expected.members.has(paneKey)) {
+          diffs.push(`extra pane ${JSON.stringify(paneKey)} in ${JSON.stringify(worktreeId)}`)
+        }
+      }
     }
+    verifyMainRowStatusMembersScope(diffs)
   }
 }
