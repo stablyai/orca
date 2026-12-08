@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -66,7 +67,16 @@ it('keeps keys and gateways out of an account’s settings so its own login is u
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'opus', env: kept })
 
-  write(target, { model: 'opus', env: { ...kept, anthropic_auth_token: 'sk' } })
+  // A record written before keys were dropped still marks the default env unchanged.
+  const digest = (value: unknown): string =>
+    createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const defaults = JSON.parse(readFileSync(source, 'utf8')) as Record<string, unknown>
+  write(
+    record,
+    Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, digest(value)]))
+  )
+  const edited = { MAX_THINKING_TOKENS: '16000' }
+  write(target, { model: 'opus', env: { ...edited, anthropic_auth_token: 'sk' } })
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'opus', env: kept })
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'opus', env: edited })
 })

@@ -77,10 +77,10 @@ export function buildClaudeChildProcessEnv(
     )
   }
   stripInheritedAgentSessionEnv(env, { platform })
-  if (configuredEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
-    stripClaudeNonSubscriptionEnv(env, platform)
-  }
   const configured = { ...env, ...configuredEnv }
+  if (configuredEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
+    stripClaudeNonSubscriptionEnv(configured, platform)
+  }
   for (const key of options.envToDelete ?? []) {
     delete configured[key]
   }

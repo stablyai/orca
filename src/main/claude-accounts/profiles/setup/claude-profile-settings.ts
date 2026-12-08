@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../runtime-auth/environment'
+import { isClaudeNonSubscriptionSetting } from '../../runtime-auth/environment'
 import {
   ClaudeProfileSurfaceError,
   type ClaudeProfileSurfaceOutcome
@@ -19,10 +19,8 @@ function digestSettings(value: Record<string, unknown>): Record<string, string> 
   )
 }
 
-const NON_SUBSCRIPTION_ENV_NAMES = new Set<string>(CLAUDE_NON_SUBSCRIPTION_ENV)
-
 // Why: Claude prefers keys and gateways over the profile's login, leaving the account unused.
-export function withoutClaudeNonSubscriptionSettings(
+function withoutClaudeNonSubscriptionSettings(
   settings: Record<string, unknown>
 ): Record<string, unknown> {
   const { apiKeyHelper: _apiKeyHelper, ...rest } = settings
@@ -31,7 +29,7 @@ export function withoutClaudeNonSubscriptionSettings(
     return rest
   }
   const kept = Object.fromEntries(
-    Object.entries(env).filter(([name]) => !NON_SUBSCRIPTION_ENV_NAMES.has(name.toUpperCase()))
+    Object.entries(env).filter(([name, value]) => !isClaudeNonSubscriptionSetting(name, value))
   )
   if (Object.keys(kept).length > 0) {
     rest.env = kept
@@ -85,7 +83,8 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const defaults = withoutClaudeNonSubscriptionSettings(input.kind === 'present' ? input.value : {})
+  // Unfiltered, so digests match records written before keys were dropped.
+  const defaults = input.kind === 'present' ? input.value : {}
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined

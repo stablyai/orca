@@ -20,6 +20,21 @@ export const CLAUDE_NON_SUBSCRIPTION_ENV = [
   'CLAUDE_CODE_USE_VERTEX'
 ] as const
 
+// Why: without the gateway URL, a gateway's auth header would reach Anthropic's endpoint.
+function isNonSubscriptionEnvEntry(name: string, value: unknown): boolean {
+  return (
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((key) => key === name) ||
+    (name === 'ANTHROPIC_CUSTOM_HEADERS' &&
+      typeof value === 'string' &&
+      isAuthLikeCustomHeaders(value))
+  )
+}
+
+/** Settings `env` names, compared case-insensitively. */
+export function isClaudeNonSubscriptionSetting(name: string, value: unknown): boolean {
+  return isNonSubscriptionEnvEntry(name.toUpperCase(), value)
+}
+
 /** A saved account runs on its own subscription; ambient gateways and keys must not reroute it. */
 export function stripClaudeNonSubscriptionEnv(
   env: Record<string, string | undefined>,
@@ -27,7 +42,7 @@ export function stripClaudeNonSubscriptionEnv(
 ): void {
   for (const key of Object.keys(env)) {
     const normalized = platform === 'win32' ? key.toUpperCase() : key
-    if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => name === normalized)) {
+    if (isNonSubscriptionEnvEntry(normalized, env[key])) {
       delete env[key]
     }
   }
