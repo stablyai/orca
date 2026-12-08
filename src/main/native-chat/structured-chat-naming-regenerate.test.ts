@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  setAgentSessionRecordConversationName,
-  setAgentSessionRecordUserName
+  applyCompareAndSetAgentSessionRecordName,
+  setAgentSessionRecordUserName,
+  type CompareAndSetConversationNameOptions
 } from '../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from './testing/agent-session-record-test-fixture'
@@ -48,7 +49,9 @@ function harness(args: {
     compareAndSetConversationName: async (
       _id: string,
       name: string | null,
-      expected?: string | null
+      expected?: string | null,
+      contextId?: string | null,
+      options?: CompareAndSetConversationNameOptions
     ) => {
       if (args.compareAndSet) {
         const next = args.compareAndSet(record, name, expected ?? null)
@@ -57,14 +60,18 @@ function harness(args: {
         }
         return next
       }
-      if (
-        record.conversationNameSource === 'user' ||
-        (expected !== undefined && (record.conversationName ?? null) !== expected)
-      ) {
-        return null
+      const next = applyCompareAndSetAgentSessionRecordName(
+        record,
+        name,
+        expected,
+        contextId ?? null,
+        2,
+        options
+      )
+      if (next) {
+        record = next
       }
-      record = setAgentSessionRecordConversationName(record, name, 2)
-      return record
+      return next
     }
   }
   const handler = createStructuredChatNamingHandler({
@@ -108,14 +115,14 @@ function harness(args: {
 }
 
 describe('createStructuredChatNamingHandler regenerate', () => {
-  it('releases a typed title only after a generated name is ready', async () => {
+  it('atomically replaces a typed title only after a generated name is ready', async () => {
     const run = harness({})
     expect(run.handler.regenerate('s1')).toBe(true)
     await vi.waitFor(() => {
       expect(run.current().conversationName).toBe('Login retry on 429')
     })
     expect(run.current().conversationNameSource).toBeUndefined()
-    expect(run.writes).toEqual(['release'])
+    expect(run.writes).toEqual([])
   })
 
   it('keeps a typed title when naming returns nothing', async () => {
@@ -147,13 +154,34 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     expect(run.writes).toEqual([])
   })
 
-  it('restores a typed title when compare-and-set misses', async () => {
-    const run = harness({ compareAndSet: () => null })
-    expect(run.handler.regenerate('s1')).toBe(true)
-    await vi.waitFor(() => {
-      expect(run.writes).toEqual(['release', 'rename'])
+  it('leaves a newer user rename intact when compare-and-set misses', async () => {
+    let releaseGenerate: (value: { name: string }) => void = () => {}
+    const generated = new Promise<{ name: string }>((resolve) => {
+      releaseGenerate = resolve
     })
-    expect(run.current().conversationName).toBe('My title')
+    let startedGenerate: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      startedGenerate = resolve
+    })
+    const run = harness({
+      generate: async () => {
+        startedGenerate()
+        return generated
+      }
+    })
+    expect(run.handler.regenerate('s1')).toBe(true)
+    await started
+    run.setRecord({
+      ...run.current(),
+      conversationName: 'User title B',
+      conversationNameSource: 'user'
+    })
+    releaseGenerate({ name: 'Login retry on 429' })
+    await vi.waitFor(() => {
+      expect(run.handler.activeSessionIds()).toEqual([])
+    })
+    expect(run.writes).toEqual([])
+    expect(run.current().conversationName).toBe('User title B')
     expect(run.current().conversationNameSource).toBe('user')
   })
 
@@ -194,16 +222,19 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     expect(run.prompts).toEqual([JOURNAL])
   })
 
-  it('puts a typed title back when compare-and-set throws', async () => {
+  it('keeps a typed title intact without release or restore when compare-and-set throws', async () => {
+    let failed = false
     const run = harness({
       compareAndSet: () => {
+        failed = true
         throw new Error('journal write failed')
       }
     })
     expect(run.handler.regenerate('s1')).toBe(true)
     await vi.waitFor(() => {
-      expect(run.writes).toEqual(['release', 'rename'])
+      expect(failed).toBe(true)
     })
+    expect(run.writes).toEqual([])
     expect(run.current().conversationName).toBe('My title')
     expect(run.current().conversationNameSource).toBe('user')
   })
@@ -246,7 +277,7 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     })
   })
 
-  it('skips a queued manual rename if the conversation context changed before execution', async () => {
+  it('skips a queued manual rename if the conversation context changed after prepare', async () => {
     let releaseAuto: (value: { name: string }) => void = () => {}
     const autoName = new Promise<{ name: string }>((resolve) => {
       releaseAuto = resolve
@@ -255,10 +286,18 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     const started = new Promise<void>((resolve) => {
       autoStarted = resolve
     })
+    let journalReadDone: () => void = () => {}
+    const journalDone = new Promise<void>((resolve) => {
+      journalReadDone = resolve
+    })
     const run = harness({
       record: agentSessionRecordFixture({ sessionId: 's1' }),
       nativeChatAutoName: true,
       readFirstPrompt: async () => 'first only',
+      readJournalFirstPrompt: async () => {
+        journalReadDone()
+        return JOURNAL
+      },
       generate: async (prompt) => {
         if (prompt === 'first only') {
           autoStarted()
@@ -278,6 +317,9 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     run.handler(summary, { replay: false, firstInputSubmissionKey: 'submit-1' })
     await started
     expect(run.handler.regenerate('s1')).toBe(true)
+    await journalDone
+    await Promise.resolve()
+    await Promise.resolve()
     run.setRecord({
       ...run.current(),
       conversationName: 'New context title',
@@ -291,7 +333,106 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     await vi.waitFor(() => {
       expect(run.handler.activeSessionIds()).toEqual([])
     })
+    await Promise.resolve()
+    await Promise.resolve()
     expect(run.current().conversationName).toBe('New context title')
     expect(run.prompts).toEqual(['first only'])
+  })
+
+  it('publishes activeSessionIds from the live record when manual rename follows automatic naming', async () => {
+    let releaseAuto: (value: { name: string }) => void = () => {}
+    const autoName = new Promise<{ name: string }>((resolve) => {
+      releaseAuto = resolve
+    })
+    let autoStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      autoStarted = resolve
+    })
+    let manualStarted: () => void = () => {}
+    const manualRunning = new Promise<void>((resolve) => {
+      manualStarted = resolve
+    })
+    let releaseManual: (value: { name: string }) => void = () => {}
+    const manualName = new Promise<{ name: string }>((resolve) => {
+      releaseManual = resolve
+    })
+    const run = harness({
+      record: agentSessionRecordFixture({ sessionId: 's1' }),
+      nativeChatAutoName: true,
+      readFirstPrompt: async () => 'first only',
+      generate: async (prompt) => {
+        if (prompt === 'first only') {
+          autoStarted()
+          return autoName
+        }
+        manualStarted()
+        return manualName
+      }
+    })
+    const summary: AgentSessionStatusSummary = {
+      sessionId: 's1',
+      workspaceId: 'workspace-1',
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: 'first only',
+      updatedAt: 0
+    }
+    run.handler(summary, { replay: false, firstInputSubmissionKey: 'submit-1' })
+    await started
+    expect(run.handler.regenerate('s1')).toBe(true)
+    releaseAuto({ name: 'From first' })
+    await manualRunning
+    expect(run.handler.activeSessionIds()).toEqual(['s1'])
+    releaseManual({ name: 'Login retry on 429' })
+    await vi.waitFor(() => {
+      expect(run.current().conversationName).toBe('Login retry on 429')
+    })
+    expect(run.handler.activeSessionIds()).toEqual([])
+  })
+
+  it('does not let a stale manual rename suppress automatic naming after /clear', async () => {
+    let manualStarted: () => void = () => {}
+    const manualRunning = new Promise<void>((resolve) => {
+      manualStarted = resolve
+    })
+    let releaseManual: (value: { name: string }) => void = () => {}
+    const manualName = new Promise<{ name: string }>((resolve) => {
+      releaseManual = resolve
+    })
+    const run = harness({
+      record: agentSessionRecordFixture({ sessionId: 's1', conversationName: 'Old title' }),
+      nativeChatAutoName: true,
+      readFirstPrompt: async () => 'fresh topic after clear',
+      generate: async (prompt) => {
+        if (prompt === JOURNAL) {
+          manualStarted()
+          return manualName
+        }
+        return { name: 'Fresh topic title' }
+      }
+    })
+    expect(run.handler.regenerate('s1')).toBe(true)
+    await manualRunning
+    run.setRecord({
+      ...agentSessionRecordFixture({ sessionId: 's1' }),
+      providerContextBoundary: {
+        operationId: 'clear-op-2',
+        afterFence: 10,
+        clearedAt: 200
+      }
+    })
+    const summary: AgentSessionStatusSummary = {
+      sessionId: 's1',
+      workspaceId: 'workspace-1',
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: 'fresh topic after clear',
+      updatedAt: 0
+    }
+    run.handler(summary, { replay: false, firstInputSubmissionKey: 'submit-2' })
+    releaseManual({ name: 'Stale manual title' })
+    await vi.waitFor(() => {
+      expect(run.current().conversationName).toBe('Fresh topic title')
+    })
   })
 })

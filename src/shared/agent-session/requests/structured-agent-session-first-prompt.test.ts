@@ -37,6 +37,17 @@ describe('structuredAgentSessionUserPrompts', () => {
       'Then add retry on 429'
     ])
   })
+
+  it('preserves an 8000-character manual turn while capping automatic first prompt at 4000', () => {
+    const tailMarker = 'FINAL-REQUEST-AT-END'
+    const longText = `${'x'.repeat(8000 - tailMarker.length)}${tailMarker}`
+    const items = [userMessage('long', longText)]
+    const auto = firstStructuredAgentSessionPrompt(items)
+    const manual = structuredAgentSessionUserPrompts(items)
+    expect(auto.length).toBe(4000)
+    expect(auto.includes(tailMarker)).toBe(false)
+    expect(manual).toEqual([longText])
+  })
 })
 
 describe('joinStructuredChatNamingPrompts', () => {
@@ -90,5 +101,15 @@ describe('createStructuredChatNamingPromptWindow', () => {
     expect(joined.includes('OPENING-MARKER-')).toBe(true)
     expect(joined.includes('THIRD-MARKER-')).toBe(true)
     expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+  })
+
+  it('keeps all four 2995-character turns when their numbered joined length fits the budget', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const turns = Array.from({ length: 4 }, (_, index) => `T${index}-${'z'.repeat(2992)}`)
+    for (const turn of turns) {
+      window.add(turn)
+    }
+    expect(window.prompts()).toEqual(turns)
+    expect(joinStructuredChatNamingPrompts(window.prompts()).length).toBe(11_995)
   })
 })
