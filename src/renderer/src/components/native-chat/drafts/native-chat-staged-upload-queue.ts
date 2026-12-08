@@ -1,10 +1,6 @@
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import {
-  isAbsoluteChatPath,
-  nativeChatTextAttachmentParts
-} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
+import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -79,60 +75,6 @@ export function abortStagedUploadRequests(
       ({ abortNativeChatSessionAttachmentUpload }) =>
         abortIds.forEach((id) => abortNativeChatSessionAttachmentUpload(id))
     )
-  }
-}
-
-export function createAbortRace(
-  signal: AbortSignal | undefined,
-  onAbort: () => Error
-): { race: <V>(promise: Promise<V>) => Promise<V>; dispose: () => void } {
-  if (!signal) {
-    return { race: (promise) => promise, dispose: () => {} }
-  }
-  let listener: (() => void) | undefined
-  const aborted = new Promise<never>((_, reject) => {
-    listener = () => reject(onAbort())
-    signal.addEventListener('abort', listener, { once: true })
-  })
-  aborted.catch(() => {})
-  return {
-    race: (promise) => Promise.race([promise, aborted]),
-    dispose: () => void (listener && signal.removeEventListener('abort', listener))
-  }
-}
-
-export function abortStagedUploadTargets(
-  store: {
-    activeRequests: Map<string, Set<string>>
-    uploads: Map<string, Map<string, Promise<string>>>
-  },
-  targets: readonly string[],
-  startedKey?: string
-): void {
-  abortStagedUploadRequests(store.activeRequests, targets)
-  const uploadMaps = startedKey
-    ? [store.uploads.get(startedKey)].filter((m): m is Map<string, Promise<string>> => Boolean(m))
-    : [...store.uploads.values()]
-  targets.forEach((p) => uploadMaps.forEach((m) => m.delete(p)))
-}
-
-export function rewriteStagedUploadedInput<
-  T extends {
-    text: string
-    attachments?: readonly { path: string; connectionId?: string | null }[]
-  }
->(input: T, uploaded: ReadonlyMap<string, string>): T {
-  return {
-    ...input,
-    text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
-      .map((part) =>
-        part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
-      )
-      .join(''),
-    attachments: input.attachments?.map((img) => ({
-      ...img,
-      path: uploaded.get(img.path) ?? img.path
-    }))
   }
 }
 
