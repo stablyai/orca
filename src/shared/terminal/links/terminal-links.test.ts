@@ -163,6 +163,20 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line from Gradle script failure locations', () => {
+    expect(readingsAt("Build file '/home/u/app/build.gradle' line: 6", 20)).toEqual([
+      { pathText: '/home/u/app/build.gradle', line: 6, column: null }
+    ])
+    expect(readingsAt("Settings file 'C:\\src\\app\\settings.gradle' line: 2", 20)).toEqual([
+      { pathText: 'C:\\src\\app\\settings.gradle', line: 2, column: null }
+    ])
+    expect(readingsAt("Build file '/home/u/my app/build.gradle' line: 6", 20)).toContainEqual({
+      pathText: '/home/u/my app/build.gradle',
+      line: 6,
+      column: null
+    })
+  })
+
   it('reads the line from .NET stack frames and Maven compiler errors', () => {
     expect(readingsAt('   at App.Main() in C:\\src\\App\\Program.cs:line 12', 30)).toEqual([
       { pathText: 'C:\\src\\App\\Program.cs', line: 12, column: null },
