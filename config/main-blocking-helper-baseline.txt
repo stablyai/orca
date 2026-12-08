@@ -20,7 +20,6 @@
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
-1 src/main/agent-hooks/server/server-opencode-binder.ts
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
 4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
@@ -147,7 +146,6 @@
 1 src/main/browser/extensions/web-store/browser-extension-webstore-service.ts
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
-1 src/main/browser/import/browser-history-import.ts # readForeignBrowserHistory runs SQLite off-main; only sync step is worker entry existence check
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
@@ -479,7 +477,7 @@
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-7 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
+2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
@@ -778,7 +776,6 @@
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
 2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
-1 src/main/opencode/acp/opencode-acp-connection.ts
 1 src/main/opencode/model-launch/opencode-launch-capabilities.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts
@@ -1051,11 +1048,11 @@
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
 8 src/main/rate-limits/providers/codex/codex-fetcher.ts
 4 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
-4 src/main/rate-limits/providers/cursor/cursor-auth.ts
+3 src/main/rate-limits/providers/cursor/cursor-auth.ts
 1 src/main/rate-limits/providers/cursor/cursor-fetcher.ts
 1 src/main/rate-limits/providers/grok/grok-fetcher.ts
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
-3 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
+1 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
@@ -1075,7 +1072,7 @@
 1 src/main/runtime/agent-senders/runtime-agent-sender-worker-history.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 1 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # startLocalAgentSessionRecordStoreOpen moved here from runtime-identity-state (one-shot startup open)
-3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
+2 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
 1 src/main/runtime/agent-session/model-catalog/structured-agent-model-catalog-discovery.ts

@@ -27253,6 +27253,18 @@
         "attemptsExhausted": "多次尝试后仍未完成"
       },
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成"
+    },
+    "bridgePrompt": {
+      "label": "将项目移至 {{distro}} 主机",
+      "titleOne": "将 1 个项目移至 {{distro}} 主机",
+      "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
+      "why": "Git 和终端会更快、更可靠。",
+      "waits": "如果这些项目中仍有程序在运行，移动会等待其完成。Orca 不会替你停止它。",
+      "move": "移动…",
+      "notNow": "以后再说",
+      "dontAskAgain": "不再询问",
+      "choiceFailed": "无法保存你的选择。请重试。",
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
     }
   },
   "automations": {

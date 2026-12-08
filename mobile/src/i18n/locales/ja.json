@@ -432,6 +432,8 @@
       "moreActions": "その他の操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "編集して再送信",
+      "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピーする",
@@ -894,6 +896,15 @@
         "handedOff": "引き継ぎ済み",
         "task": "タスク"
       }
+    },
+    "newChat": {
+      "busy": "別のチャットまたはターミナルを開いています。少し待ってから、{{agent}} で新しいチャットを開始し直してください。",
+      "fullMessageUnavailable": "メッセージの全文を読み込めませんでした。",
+      "imageCopyFailed": "このメッセージの画像をコピーできませんでした。",
+      "imagesNotCopied": "一部の画像を新しいチャットにコピーできませんでした。",
+      "terminalImagesNotCopied": "画像をターミナルにコピーできませんでした。",
+      "draftAdded": "メッセージを新しいチャットに追加しました。",
+      "draftNotAdded": "新しいチャットにはすでに入力があるため、メッセージを追加できませんでした。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} はオフラインです · {{time}} 時点",

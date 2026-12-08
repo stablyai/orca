@@ -22436,11 +22436,15 @@
         "completed": "Completed",
         "inProgress": "In progress",
         "pending": "Pending",
+        "skipped": "Skipped",
+        "failed": "Failed",
         "empty": "No tasks",
         "added": "Added {{task}}",
         "removed": "Removed {{task}}",
         "started": "Started {{task}}",
         "finished": "Completed {{task}}",
+        "skippedTask": "Skipped {{task}}",
+        "failedTask": "Failed {{task}}",
         "reset": "Marked pending: {{task}}",
         "updated": "Updated {{task}}",
         "unchanged": "Tasks unchanged",
@@ -28068,6 +28072,18 @@
         "attemptsExhausted": "it didn't complete after several tries"
       },
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again."
+    },
+    "bridgePrompt": {
+      "label": "Move projects to the {{distro}} host",
+      "titleOne": "Move 1 project to the {{distro}} host",
+      "titleMany": "Move {{n}} projects to the {{distro}} host",
+      "why": "Git and terminals get faster and more reliable.",
+      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "move": "Move…",
+      "notNow": "Not now",
+      "dontAskAgain": "Don't ask again",
+      "choiceFailed": "Couldn't save your choice. Try again.",
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
     }
   },
   "onboarding": {

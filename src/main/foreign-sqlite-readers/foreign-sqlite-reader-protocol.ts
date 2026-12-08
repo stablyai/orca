@@ -28,6 +28,63 @@ type OpenCodeGoCredentialRequest = {
   dbPath: string
 }
 
+export type CodexStateThreadDescendant = {
+  id: string
+  rolloutPath: string | null
+}
+
+export type CodexStateThreadInfo =
+  | { ok: true; rolloutPath: string | null; children: CodexStateThreadDescendant[] }
+  | { ok: false; error: string }
+
+function parseDescendant(v: unknown): CodexStateThreadDescendant | null {
+  if (
+    typeof v === 'object' &&
+    v !== null &&
+    'id' in v &&
+    typeof v.id === 'string' &&
+    'rolloutPath' in v &&
+    (v.rolloutPath === null || typeof v.rolloutPath === 'string')
+  ) {
+    return { id: v.id, rolloutPath: v.rolloutPath }
+  }
+  return null
+}
+
+export function parseCodexStateThreadInfo(v: unknown): CodexStateThreadInfo | null {
+  if (typeof v !== 'object' || v === null || !('ok' in v)) {
+    return null
+  }
+  if (v.ok === false && 'error' in v && typeof v.error === 'string') {
+    return { ok: false, error: v.error }
+  }
+  if (
+    v.ok === true &&
+    'rolloutPath' in v &&
+    'children' in v &&
+    (v.rolloutPath === null || typeof v.rolloutPath === 'string') &&
+    Array.isArray(v.children)
+  ) {
+    const children: CodexStateThreadDescendant[] = []
+    for (const item of v.children) {
+      const parsed = parseDescendant(item)
+      if (!parsed) {
+        return null
+      }
+      children.push(parsed)
+    }
+    return { ok: true, rolloutPath: v.rolloutPath, children }
+  }
+  return null
+}
+
+type CodexStateThreadInfoRequest = {
+  id: number
+  kind: 'codexStateThreadInfo'
+  dbPath: string
+  threadId: string
+}
+
 type BrowserHistoryRequest = {
   id: number
   kind: 'browserHistory'
@@ -40,6 +97,7 @@ export type ForeignSqliteReaderRequest =
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
+  | CodexStateThreadInfoRequest
   | BrowserHistoryRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
