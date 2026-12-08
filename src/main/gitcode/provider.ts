@@ -1,3 +1,6 @@
+import { readRemoteUrl } from '../git/remotes/remote-url-probe'
+import { isStableMissingGitRemoteError } from '../git/remotes/stable-missing-git-remote-error'
+import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import type {
   ForgeProvider,
@@ -19,20 +22,37 @@ export function gitCodeSlug(remote: string | null): string | null {
 
 const repositories = createRemoteRefProbeCache(gitCodeSlug)
 
-function resolveGitCodeRepository(context: ForgeProviderRepositoryContext, remoteName = 'origin') {
+function resolveGitCodeRepository(context: ForgeProviderRepositoryContext) {
   return repositories.get(
     context.repoPath,
-    remoteName,
+    'origin',
     hostedReviewSshConnectionId(context.executionHostId),
     getHostedReviewLocalGitOptions(context)
   )
 }
 
 export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryContext) {
+  requireReachableGitRoute(context.executionHostId)
   const source = await resolveGitCodeRepository(context)
-  return source
-    ? { source, target: (await resolveGitCodeRepository(context, 'upstream')) ?? source }
-    : null
+  if (!source) {
+    throw new Error('Could not resolve the GitCode origin.')
+  }
+  try {
+    const remote = await readRemoteUrl(
+      { repoPath: context.repoPath, ...getHostedReviewLocalGitOptions(context) },
+      'upstream'
+    )
+    const target = gitCodeSlug(remote)
+    if (!target) {
+      throw new Error('The upstream remote is not a GitCode repository.')
+    }
+    return { source, target }
+  } catch (error) {
+    if (isStableMissingGitRemoteError(error)) {
+      return { source, target: source }
+    }
+    throw error
+  }
 }
 
 export const gitCodeForgeProvider = {
@@ -40,11 +60,11 @@ export const gitCodeForgeProvider = {
   supportsReviewCreation: true,
   resolveRepository: resolveGitCodeRepository,
   async getReviewForBranch(input) {
-    const pair = await gitCodeRepositoryPair(input)
-    if (!pair) {
-      return null
+    const { gitCodeBranchReview, gitCodeReviewByUrl } = await import('./pull-requests')
+    if (input.linkedReviewUrl) {
+      return gitCodeReviewByUrl(input.linkedReviewUrl, input)
     }
-    const { gitCodeBranchReview } = await import('./pull-requests')
+    const pair = await gitCodeRepositoryPair(input)
     const { source: slug, target: upstream } = pair
     if (upstream !== slug) {
       const review = await gitCodeBranchReview(upstream, input, slug)
@@ -61,9 +81,16 @@ export const gitCodeForgeProvider = {
   },
   async createReview(repoPath, input, executionHostId, options) {
     const context = { repoPath, executionHostId, ...options }
-    const pair = await gitCodeRepositoryPair(context)
-    if (!pair) {
-      return { ok: false, code: 'unsupported_provider', error: 'A GitCode origin is required.' }
+    let pair
+    try {
+      pair = await gitCodeRepositoryPair(context)
+    } catch {
+      return {
+        ok: false,
+        code: 'validation',
+        reason: 'branch_status_unverified',
+        error: 'Could not verify the GitCode target repository.'
+      }
     }
     const body =
       input.useTemplate && !input.body?.trim()
@@ -76,9 +103,6 @@ export const gitCodeForgeProvider = {
   },
   async getReviewByNumber(input) {
     const pair = await gitCodeRepositoryPair(input)
-    if (!pair) {
-      return null
-    }
     const { gitCodeReviewByNumber } = await import('./pull-requests')
     return gitCodeReviewByNumber(pair.target, input.number, input)
   }

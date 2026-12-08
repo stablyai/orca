@@ -57,6 +57,10 @@ export type HostedReviewInfo = {
   conflictSummary?: PRConflictSummary
 }
 
+export function isTerminalGitCodeReview(review: HostedReviewInfo | null): boolean {
+  return review?.provider === 'gitcode' && (review.state === 'closed' || review.state === 'merged')
+}
+
 export type HostedReviewForBranchArgs = {
   force?: boolean
   /** Only a manual click invalidates pre-click work; force also serves automatic polling. */
@@ -67,6 +71,7 @@ export type HostedReviewForBranchArgs = {
   /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
   repoOwnerExecutionHostId?: string
   branch: string
+  linkedGitCodePRUrl?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null

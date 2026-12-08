@@ -35,6 +35,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
 export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
   creationBaseBranch?: string
+  linkedReviewUrl?: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
   // The inspected checkout HEAD scopes implicit merged-review visibility.

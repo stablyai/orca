@@ -118,22 +118,6 @@ export function renderWorktreeCardIndicators(
   )
 }
 
-function canUnlink(card: WorktreeCardController): boolean {
-  if (card.affiliateListMode) {
-    return false
-  }
-  if (card.canUnlinkReview) {
-    return true
-  }
-  const attachments = getReadonlyWorkspaceAttachments(card.worktree)
-  for (let i = 0; i < attachments.length; i += 1) {
-    if (attachments[i].type !== 'issue') {
-      return true
-    }
-  }
-  return false
-}
-
 function linearAttachmentDisplay(
   card: WorktreeCardController,
   item: WorkspaceAttachment
@@ -190,13 +174,11 @@ export function WorktreeCardReferenceDetailsHover({
   }, [hoverOpen, reportReferenceHoverOpen])
   const onUnlinkReview = affiliateListMode
     ? undefined
-    : linkedItems === 'reviews'
-      ? card.handleUnlinkReview
-      : reviewItem
-        ? () => card.handleUnlinkReview(reviewItem)
-        : review === card.hoverReview && canUnlink(card)
-          ? () => card.handleUnlinkReview()
-          : undefined
+    : reviewItem
+      ? () => card.handleUnlinkReview(reviewItem)
+      : (linkedItems === 'reviews' || review === card.hoverReview) && card.canUnlinkReview
+        ? () => card.handleUnlinkReview()
+        : undefined
   // Why: marked as an identity indicator so a whole-card hover (rename error) yields to it.
   const indicator = createIndicatorHoverHandlers(
     card.detailsHoverControl.handleHoverOpenChange,
@@ -255,6 +237,7 @@ export function WorktreeCardReferenceDetailsHover({
           : undefined
       }
       onUnlinkReview={onUnlinkReview}
+      onUnlinkReviewItem={affiliateListMode ? undefined : card.handleUnlinkReview}
     >
       {React.cloneElement(children, indicatorProps)}
     </WorktreeCardDetailsHover>
@@ -301,7 +284,10 @@ export function WorktreeCardMetaDetailsHover({
       onOpenReviewInBrowser={metaReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
-      onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
+      onUnlinkReview={
+        !affiliateListMode && card.canUnlinkReview ? card.handleUnlinkReview : undefined
+      }
+      onUnlinkReviewItem={affiliateListMode ? undefined : card.handleUnlinkReview}
     >
       {children}
     </WorktreeCardDetailsHover>
@@ -395,7 +381,10 @@ export function WorktreeCardIdentityHover({
       onOpenReviewInBrowser={hoverReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
-      onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
+      onUnlinkReview={
+        !affiliateListMode && card.canUnlinkReview ? card.handleUnlinkReview : undefined
+      }
+      onUnlinkReviewItem={affiliateListMode ? undefined : card.handleUnlinkReview}
     >
       {React.cloneElement(children, { ref })}
     </WorktreeCardDetailsHover>

@@ -41,6 +41,7 @@ export const HOSTED_REVIEW_METHODS = [
         ...(params.force === true ? { force: true } : {}),
         ...(params.userRefresh === true ? { userRefresh: true } : {}),
         ...(params.reportReadOutcome === true ? { reportReadOutcome: true } : {}),
+        ...(params.linkedGitCodePRUrl ? { linkedGitCodePRUrl: params.linkedGitCodePRUrl } : {}),
         linkedGitHubPR: params.linkedGitHubPR ?? null,
         ...(fallbackGitHubPR !== null ? { fallbackGitHubPR } : {}),
         linkedGitLabMR: params.linkedGitLabMR ?? null,

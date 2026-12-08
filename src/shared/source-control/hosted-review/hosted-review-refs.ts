@@ -27,8 +27,13 @@ export function hostedReviewBaseLabel(ref: string): string {
   return hostedReviewBaseNeedsRemoteNames(ref) ? ref.trim() : normalizeHostedReviewBaseRef(ref)
 }
 
-export function hostedReviewBaseMatchesHead(base: string, head: string): boolean {
+export function hostedReviewBaseMatchesHead(
+  base: string,
+  head: string,
+  route?: { source: string; target: string }
+): boolean {
   return (
+    (!route || route.source === route.target) &&
     !hostedReviewBaseNeedsRemoteNames(base) &&
     normalizeHostedReviewBaseRef(base) === normalizeHostedReviewHeadRef(head)
   )

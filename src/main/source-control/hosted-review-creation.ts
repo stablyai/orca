@@ -5,6 +5,7 @@ import type {
   HostedReviewCreationEligibility,
   HostedReviewLookupOutcome
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import { isTerminalGitCodeReview } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
@@ -144,7 +145,7 @@ export async function getHostedReviewCreationEligibility(
   try {
     if (provider === 'gitcode') {
       const { gitCodeRepositoryPair } = await import('../gitcode/provider')
-      repositoryRoute = (await gitCodeRepositoryPair(args)) ?? undefined
+      repositoryRoute = await gitCodeRepositoryPair(args)
     }
     review = await getHostedReviewForBranch({
       repoPath: args.repoPath,
@@ -161,6 +162,7 @@ export async function getHostedReviewCreationEligibility(
       // The acted-on worktree earns active pacing so external review creation promptly blocks duplicates (#11532).
       active: true,
       requireFreshAbsence: true,
+      ...(provider === 'gitcode' && args.enforceBaseOnRemote ? { force: true } : {}),
       ...hostedReviewExecutionContext(args)
     })
   } catch (error) {
@@ -173,7 +175,7 @@ export async function getHostedReviewCreationEligibility(
     console.warn('Hosted review lookup failed; treating existing-review as unavailable:', error)
   }
 
-  if (review?.provider === 'gitcode' && (review.state === 'closed' || review.state === 'merged')) {
+  if (isTerminalGitCodeReview(review)) {
     review = null
   }
   const reviewLookupOutcome: HostedReviewLookupOutcome = review
@@ -241,13 +243,7 @@ export async function getHostedReviewCreationEligibility(
   if ((args.behind ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_sync', nextAction: 'sync' }
   }
-  const authenticated = await isProviderAuthenticated(
-    provider,
-    args.repoPath,
-    args.executionHostId,
-    args
-  )
-  if (!authenticated) {
+  if (!(await isProviderAuthenticated(provider, args.repoPath, args.executionHostId, args))) {
     return {
       ...baseResult,
       canCreate: false,

@@ -256,6 +256,7 @@ export function hostedReviewBranchLookupArgs(
     ...(options?.repoId !== undefined ? { repoId: options.repoId } : {}),
     currentHeadOid: options?.currentHeadOid ?? null,
     ...(options?.active === true ? { active: true } : {}),
+    ...(options?.linkedGitCodePRUrl ? { linkedGitCodePRUrl: options.linkedGitCodePRUrl } : {}),
     linkedGitHubPR: options?.linkedGitHubPR ?? null,
     ...(fallbackGitHubPR !== null ? { fallbackGitHubPR } : {}),
     linkedGitLabMR: options?.linkedGitLabMR ?? null,

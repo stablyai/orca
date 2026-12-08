@@ -101,3 +101,25 @@ it('preserves duplicate detection when historical PRs fill the bounded branch lo
     state: 'open'
   })
 })
+
+it('continues past a PR merged at another head between listing and detail lookup', async () => {
+  const head = { ref: 'main', sha: 'old', repo: { full_path: 'fork/project' } }
+  const row = { number: 5, title: 'First', state: 'open', updated_at: '2026-01-02', head }
+  const next = { ...row, number: 4, title: 'Second', head: { ...head, sha: 'current' } }
+  vi.mocked(gitCodeRequest).mockImplementation(async (path) => {
+    if (path.includes('?')) {
+      return [row, next]
+    }
+    if (path.endsWith('/5')) {
+      return { ...row, state: 'merged' }
+    }
+    return next
+  })
+  expect(
+    await gitCodeBranchReview(
+      'team/project',
+      { branch: 'main', currentHeadOid: 'current' },
+      'fork/project'
+    )
+  ).toMatchObject({ number: 4, state: 'open' })
+})

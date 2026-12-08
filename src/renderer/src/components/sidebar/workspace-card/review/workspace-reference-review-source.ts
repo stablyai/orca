@@ -11,7 +11,11 @@ export function canReadWorkspaceReferenceReview(
   knownProvider?: HostedReviewProvider
 ): boolean {
   const { item, sourceContext, repo } = request
-  if (!repo || !canUseWorkspaceReviewForChecks(item, repo, knownProvider)) {
+  const createdGitCodeReview = item.provider === 'gitcode' && !!item.url && item.repoId === repo?.id
+  if (
+    !repo ||
+    (!createdGitCodeReview && !canUseWorkspaceReviewForChecks(item, repo, knownProvider))
+  ) {
     return false
   }
   if (

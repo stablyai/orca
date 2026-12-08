@@ -1,3 +1,6 @@
+import { getWorkspaceAttachmentUrlScope } from '../../shared/workspace-attachments/workspace-attachment-normalization'
+import { gitCodeSlug } from './provider'
+import { parseWorkspaceReferenceUrl } from '../../shared/workspace-attachments/workspace-reference-identity'
 import { gitCodeRequest, type GitCodeRequestContext } from './api-request'
 import type { ForgeReviewForBranchInput } from '../source-control/forge-provider'
 import { z } from 'zod'
@@ -66,6 +69,15 @@ function pipelineStatus(status: string | null | undefined): HostedReviewInfo['st
   }
 }
 
+export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
+  const reference = parseWorkspaceReferenceUrl(url, 'gitcode')
+  const slug = gitCodeSlug(getWorkspaceAttachmentUrlScope(reference).replace(/^http:/, 'https:'))
+  if (!slug) {
+    throw new Error('Expected a GitCode repository URL.')
+  }
+  return gitCodeReviewByNumber(slug, reference.number, context)
+}
+
 export async function gitCodeReviewByNumber(
   slug: string,
   number: number,
@@ -102,16 +114,19 @@ export async function gitCodeBranchReview(
         ) {
           continue
         }
-        const item = review(slug, pr)
+        let item = review(slug, pr)
         if (item.state === 'open' || item.state === 'draft') {
           const details = await gitCodeReviewByNumber(slug, item.number, input)
-          return {
+          item = {
             ...details,
             status:
               details.status === 'neutral' && details.headSha === item.headSha
                 ? item.status
                 : details.status
           }
+        }
+        if (item.state === 'open' || item.state === 'draft') {
+          return item
         }
         if (item.state !== 'merged' || item.headSha === input.currentHeadOid) {
           previous ??= item

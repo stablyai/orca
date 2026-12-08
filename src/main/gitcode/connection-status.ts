@@ -1,10 +1,15 @@
+import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-route'
+import { assertWslUncPathRunning } from '../wsl/filesystem/wsl-unc-access-gate'
 import { hostname } from 'node:os'
 import { z } from 'zod'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GitCodeConnectionStatus } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { getStoredRepoExecutionHostId } from '../workspaces/execution-host/repo-execution-host'
+import {
+  getStoredRepoExecutionHostId,
+  requireRepoLocalGitRoute
+} from '../workspaces/execution-host/repo-execution-host'
 import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
-import { gitCodeRepositoryPair } from './provider'
+import { gitCodeForgeProvider, gitCodeRepositoryPair } from './provider'
 import { gitCodeRequest } from './api-request'
 
 export function gitCodeAccessFailure(error: unknown) {
@@ -36,8 +41,12 @@ export async function gitCodeConnectionStatus(repo?: Repo): Promise<GitCodeConne
     ? { repoPath: repo.path, executionHostId: getStoredRepoExecutionHostId(repo) }
     : undefined
   try {
-    if (context) {
-      result.repository = (await gitCodeRepositoryPair(context))?.target ?? null
+    if (repo) {
+      requireRepoLocalGitRoute(repo)
+      await assertWslUncPathRunning(repo.path, localGitRuntimeDistro(repo.path))
+    }
+    if (context && (await gitCodeForgeProvider.resolveRepository(context))) {
+      result.repository = (await gitCodeRepositoryPair(context)).target
     }
     result.account = z
       .object({ login: z.string().min(1) })

@@ -131,7 +131,7 @@ export async function isProviderAuthenticated(
 ): Promise<boolean> {
   if (provider === 'gitcode') {
     return (await import('../gitcode/api-request'))
-      .gitCodeRequest('user', undefined, { repoPath, ...options })
+      .gitCodeRequest('user', undefined, { repoPath, executionHostId, ...options })
       .then(
         () => true,
         () => false

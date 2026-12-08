@@ -62,6 +62,7 @@ export function getWorkspaceReferenceLookup(request: WorkspaceReferenceRequest, 
       () =>
         state.fetchHostedReviewForBranch(repo.path, workspace.branch ?? '', {
           exactReviewKey: request.key,
+          ...(item.provider === 'gitcode' ? { linkedGitCodePRUrl: item.url } : {}),
           repoId: repo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           admissionTier: request.admissionTier ?? 'interactive',

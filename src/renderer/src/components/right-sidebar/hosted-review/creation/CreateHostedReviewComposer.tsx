@@ -152,9 +152,7 @@ export function CreateHostedReviewComposer({
     setStackSelection({ key: stackSelectionKey ?? '', enabled })
   }
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
-  const baseSameAsBranch =
-    (!repositoryRoute || repositoryRoute.source === repositoryRoute.target) &&
-    hostedReviewBaseMatchesHead(base, branch)
+  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch, repositoryRoute)
   const createDisabled =
     imageUploadPending ||
     primaryAction.disabled ||

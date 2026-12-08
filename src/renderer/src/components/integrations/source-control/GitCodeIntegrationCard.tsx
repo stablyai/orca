@@ -10,19 +10,39 @@ import {
   ProviderAccountScopeDetails,
   integrationStatusLabel
 } from './cli-source-control-integration-cards'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { useAppStore } from '@/store'
 import { gitCodeAccessLabel } from './gitcode-access-label'
 
 export function GitCodeIntegrationCard(): React.JSX.Element {
   const host = useAppStore((s) => s.preflightStatusHost)
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
-  return <ConnectionCard key={environmentId ?? 'local'} environmentId={environmentId} host={host} />
+  const repo = useAppStore((state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId))
+  const repoId =
+    repo &&
+    host &&
+    (getRepoExecutionHostId(repo) === getRuntimeTargetHostId(host.target) ||
+      (repo.connectionId && host.target.kind === 'local'))
+      ? repo.id
+      : undefined
+  return (
+    <ConnectionCard
+      key={JSON.stringify([host?.target.kind, environmentId, repoId])}
+      environmentId={environmentId}
+      repoId={repoId}
+      host={host}
+    />
+  )
 }
 
 function ConnectionCard({
   environmentId,
+  repoId,
   host
 }: {
+  repoId?: string
   environmentId: string | null
   host: PreflightStatusHost | null
 }): React.JSX.Element {
@@ -39,7 +59,7 @@ function ConnectionCard({
     void callRuntimeRpc<GitCodeConnectionStatus>(
       environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
       'gitcode.testConnection',
-      {}
+      { repoId }
     ).then(
       (data) => {
         if (active) {
@@ -55,7 +75,7 @@ function ConnectionCard({
     return () => {
       active = false
     }
-  }, [environmentId, revision, ready])
+  }, [environmentId, repoId, revision, ready])
   const connected = Boolean(result?.account)
   const status = connected
     ? 'connected'
@@ -87,6 +107,7 @@ function ConnectionCard({
           </p>
         )}
         <Button
+          disabled={!ready}
           variant="ghost"
           size="sm"
           onClick={() => {

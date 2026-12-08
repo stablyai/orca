@@ -126,7 +126,10 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
+      if (
+        !baseBranch ||
+        hostedReviewBaseMatchesHead(base, branchName, hostedReviewCreation.repositoryRoute)
+      ) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

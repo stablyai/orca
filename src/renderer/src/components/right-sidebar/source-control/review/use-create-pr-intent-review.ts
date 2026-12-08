@@ -83,7 +83,10 @@ export function useSourceControlCreatePrIntentReview({
         composerBaseRef: prBase
       }).trim()
       const baseBranch = stripBaseRef(base)
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
+      if (
+        !baseBranch ||
+        hostedReviewBaseMatchesHead(base, token.branch, eligibility.repositoryRoute)
+      ) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

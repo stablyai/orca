@@ -74,6 +74,7 @@ export function WorktreeCardHoverContent({
   onOpenLinearIssueInOrca,
   onOpenReviewInOrca,
   onUnlinkReview,
+  onUnlinkReviewItem,
   onOpenAutomation,
   onOpenAutomationRun,
   detailsHoverControl,
@@ -179,7 +180,9 @@ export function WorktreeCardHoverContent({
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
                 onUnlink={
-                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
+                  onUnlinkReviewItem && storedItem
+                    ? () => onUnlinkReviewItem(storedItem)
+                    : undefined
                 }
                 closeHover={closeHover}
               />

@@ -133,7 +133,8 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
+        : !baseBranch ||
+            hostedReviewBaseMatchesHead(base, branch, hostedReviewCreation?.repositoryRoute)
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',
@@ -289,6 +290,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       hostedReviewCreateCopy.titleLabel,
       hostedReviewCreateProvider,
       hostedReviewCreation?.blockedReason,
+      hostedReviewCreation?.repositoryRoute,
       model.mountedRef,
       panelContextKey,
       prBase,

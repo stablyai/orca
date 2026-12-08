@@ -1,3 +1,10 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
+import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-route'
+import { assertWslUncPathRunning, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { runProcess } from '@orca/process-host'
 import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 
@@ -6,9 +13,11 @@ import { resolveWslExecutablePathAsync } from '../wsl/execution/wsl-executable-p
 import { resolveWslInteropSpawnCwdAsync } from '../wsl/execution/wsl-interop-spawn-directory'
 import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
-import { parseWslPath } from '../wsl/filesystem/unc-path-access'
 
-export type GitCodeRequestContext = HostedReviewExecutionOptions & { repoPath?: string }
+export type GitCodeRequestContext = HostedReviewExecutionOptions & {
+  repoPath?: string
+  executionHostId?: ExecutionHostId
+}
 
 type GitCodeCreatePullRequest = {
   title: string
@@ -24,12 +33,17 @@ export async function gitCodeRequest(
   body?: GitCodeCreatePullRequest,
   context: GitCodeRequestContext = {}
 ): Promise<unknown> {
+  requireReachableGitRoute(context.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   const args = ['api', path, ...(body ? ['--method', 'POST', '--input', '-'] : [])]
   const env = { ...withConfiguredProxyEnv(process.env), GC_HOST: 'gitcode.com' }
-  const distro =
-    process.platform === 'win32' &&
-    (context.localGitExecOptions?.wslDistro ??
-      (context.repoPath && parseWslPath(context.repoPath)?.distro))
+  const repoPath = context.repoPath ?? ''
+  const distro = wslDistroForPath(
+    repoPath,
+    context.localGitExecOptions?.wslDistro ?? localGitRuntimeDistro(repoPath)
+  )
+  if (distro && !body && context.localGitExecOptions?.admissionTier !== 'interactive') {
+    await assertWslUncPathRunning(repoPath, distro)
+  }
   const result = await runProcess({
     program: distro ? await resolveWslExecutablePathAsync() : 'gc',
     args: distro

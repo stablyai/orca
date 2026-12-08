@@ -1,4 +1,5 @@
 import React from 'react'
+import { matchWorkspaceReferenceReview } from '../review/workspace-reference-details'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -52,6 +53,7 @@ export function WorktreeCardDetailsHover({
   onOpenLinearIssueInOrca,
   onOpenReviewInOrca,
   onUnlinkReview,
+  onUnlinkReviewItem,
   onOpenAutomation,
   onOpenAutomationRun,
   hoverControl,
@@ -92,6 +94,7 @@ export function WorktreeCardDetailsHover({
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})
+  const storedReview = attachments.find((item) => matchWorkspaceReferenceReview(item, review))
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
   const showAttachmentCollection = Boolean(
@@ -174,7 +177,12 @@ export function WorktreeCardDetailsHover({
             onOpenIssueInBrowser={onOpenIssueInBrowser}
             onOpenLinearIssueInOrca={onOpenLinearIssueInOrca}
             onOpenReviewInOrca={onOpenReviewInOrca}
-            onUnlinkReview={onUnlinkReview}
+            onUnlinkReview={
+              storedReview && onUnlinkReviewItem
+                ? () => onUnlinkReviewItem(storedReview)
+                : onUnlinkReview
+            }
+            onUnlinkReviewItem={onUnlinkReviewItem}
             onOpenAutomation={onOpenAutomation}
             onOpenAutomationRun={onOpenAutomationRun}
             detailsHoverControl={detailsHoverControl}

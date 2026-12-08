@@ -22,7 +22,11 @@ import {
 function reviewLinkForProvider(
   input: Parameters<typeof readHostedReviewForBranch>[0],
   provider: ForgeProviderId
-): { linkedReviewNumber?: number | null; fallbackReviewNumber?: number | null } {
+): {
+  linkedReviewNumber?: number | null
+  fallbackReviewNumber?: number | null
+  linkedReviewUrl?: string
+} {
   switch (provider) {
     case 'github':
       return {
@@ -36,7 +40,7 @@ function reviewLinkForProvider(
     case 'azure-devops':
       return { linkedReviewNumber: input.linkedAzureDevOpsPR ?? null }
     case 'gitcode':
-      return {}
+      return input.linkedGitCodePRUrl ? { linkedReviewUrl: input.linkedGitCodePRUrl } : {}
     case 'gitea':
       return { linkedReviewNumber: input.linkedGiteaPR ?? null }
   }
@@ -54,6 +58,7 @@ export async function readHostedReviewForBranch(
     executionHostId: ExecutionHostId
     branch: string
     creationBaseBranch?: string
+    linkedGitCodePRUrl?: string
     linkedGitHubPR?: number | null
     fallbackGitHubPR?: number | null
     linkedGitLabMR?: number | null
@@ -72,6 +77,7 @@ export async function readHostedReviewForBranch(
   // Detached HEAD skips branch lookup but still permits exact provider ids.
   if (
     !branchName &&
+    !input.linkedGitCodePRUrl &&
     input.linkedGitHubPR == null &&
     input.fallbackGitHubPR == null &&
     input.linkedGitLabMR == null &&
