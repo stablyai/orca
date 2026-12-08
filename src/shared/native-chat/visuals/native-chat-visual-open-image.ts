@@ -18,8 +18,8 @@ export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `document.addEventListener('
   setTimeout(function () {
     if (event.defaultPrevented) return
     var src = image.currentSrc || image.src || ''
-    if (src.slice(0, 11) !== 'data:image/') {
-      // The host cannot load this opaque origin's blob: URLs; a cross-origin image taints the canvas and stays put.
+    // The host cannot load this opaque origin's blob: URLs, so redraw them; external images stay put, even CORS-approved ones.
+    if (src.slice(0, 5) === 'blob:') {
       try {
         var canvas = document.createElement('canvas')
         canvas.width = image.naturalWidth
@@ -27,7 +27,7 @@ export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `document.addEventListener('
         canvas.getContext('2d').drawImage(image, 0, 0)
         src = canvas.toDataURL('image/png')
       } catch (_) { return }
-    }
+    } else if (src.slice(0, 11) !== 'data:image/') return
     send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: image.alt || '' })
   }, 0)
 })`
