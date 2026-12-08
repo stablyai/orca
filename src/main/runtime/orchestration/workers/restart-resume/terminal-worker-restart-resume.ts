@@ -91,14 +91,15 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     }
     const worker = this.held.get(dispatchId)!
     // An offer outlives a pane that never shows its agent: Resume then reopens it in a new terminal.
-    const expire = () => (worker.offered ? this.held.delete(dispatchId) : this.giveUp(dispatchId))
+    const expire = () => (worker.offered ? this.removeHeld(dispatchId) : this.giveUp(dispatchId))
     worker.inPlace = {
       paneKey,
       lostIncarnation,
       timer: this.deps.setTimer(expire, IN_PLACE_RESTART_RESUME_WAIT_MS)
     }
+    this.indexInPlaceHold(dispatchId, paneKey)
     // Its agent may have reported before this hold began.
-    this.recheckHeldPanes()
+    this.recheckHeldPane(paneKey)
     return true
   }
 
@@ -160,40 +161,49 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
    *  since its hooks report a conversation only when it changes. */
   recheckHeldPanes(): void {
     // Runs on every PTY registration and graph sync; nearly always nothing waits.
-    if (this.held.size === 0) {
+    if (this.heldByPaneKey.size === 0) {
       return
     }
-    const panes = new Set(
-      [...this.held.values()].flatMap((worker) => worker.inPlace?.paneKey ?? [])
-    )
+    for (const paneKey of this.heldByPaneKey.keys()) {
+      this.recheckHeldPane(paneKey)
+    }
+  }
+
+  private recheckHeldPane(paneKey: string): void {
+    if (!this.heldByPaneKey.has(paneKey)) {
+      return
+    }
     this.observePaneAgents(
-      [...panes].flatMap((paneKey) =>
-        this.deps.paneSessions(paneKey).map((sessionId) => ({ paneKey, sessionId }))
-      )
+      this.deps.paneSessions(paneKey).map((sessionId) => ({ paneKey, sessionId }))
     )
   }
 
   /** Panes whose agent reported its conversation; a held pane's new process takes its Dispatch. */
   observePaneAgents(sessions: readonly { paneKey: string; sessionId: string }[]): void {
     // Runs on every hook status change; nearly always nothing waits.
-    if (this.held.size === 0) {
+    if (this.heldByPaneKey.size === 0 || sessions.length === 0) {
       return
     }
-    const reported = new Set(sessions.map(({ paneKey, sessionId }) => `${paneKey}\0${sessionId}`))
-    for (const [dispatchId, worker] of this.held) {
-      const inPlace = worker.inPlace
-      // Only the worker's own conversation in its own pane takes the Dispatch, not another agent there.
-      const own = inPlace && `${inPlace.paneKey}\0${worker.claim.session.providerSession.id}`
-      if (!inPlace || !own || !reported.has(own)) {
+    for (const { paneKey, sessionId } of sessions) {
+      const dispatchIds = this.heldByPaneKey.get(paneKey)
+      if (!dispatchIds) {
         continue
       }
-      const handle = this.deps.handleForPane(inPlace.paneKey)
-      const authority = handle ? this.deps.terminalAuthority(handle) : null
-      if (!handle || !authority || authority.processIncarnation === inPlace.lostIncarnation) {
-        continue
+      for (const dispatchId of dispatchIds) {
+        const worker = this.held.get(dispatchId)
+        const inPlace = worker?.inPlace
+        // Only the worker's own conversation in its own pane takes the Dispatch, not another agent there.
+        if (!worker || !inPlace || worker.claim.session.providerSession.id !== sessionId) {
+          continue
+        }
+        const handle = this.deps.handleForPane(inPlace.paneKey)
+        const authority = handle ? this.deps.terminalAuthority(handle) : null
+        if (!handle || !authority || authority.processIncarnation === inPlace.lostIncarnation) {
+          continue
+        }
+        inPlace.timer.cancel()
+        void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
       }
-      inPlace.timer.cancel()
-      void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
     }
   }
 
