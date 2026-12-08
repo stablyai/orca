@@ -182,6 +182,7 @@ export function useNativeChatTranscriptScroll({
   useNativeChatViewDisconnect(() => {
     previousIsVisibleRef.current = isVisibleRef.current = false
     observeVisibility(false, false)
+    takePendingApplicationGeometry?.()
   })
 
   const committedTranscriptKeyRef = useRef(transcriptKey)
