@@ -6,25 +6,9 @@
 
 export const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
 export const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
-export const SHELL_COMPOUND_KEYWORDS = new Set([
-  'if',
-  'then',
-  'else',
-  'elif',
-  'fi',
-  'do',
-  'done',
-  'while',
-  'until',
-  'for',
-  'in',
-  'case',
-  'esac',
-  'select',
-  'time',
-  '!',
-  'coproc'
-])
+export const SHELL_COMPOUND_KEYWORDS = new Set(
+  'if then else elif fi do done while until for in case esac select time ! coproc'.split(' ')
+)
 
 export const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   env: new Set(['-u', '--unset', '-C', '--chdir']),
@@ -199,10 +183,18 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
     }
     if (ch === '{') {
       const trimmed = current.trim()
+      const words = trimmed ? trimmed.split(/\s+/) : []
+      let wi = 0
+      while (wi < words.length && SHELL_COMPOUND_KEYWORDS.has(words[wi]!.toLowerCase())) {
+        wi += 1
+      }
+      const isFuncHeader =
+        wi < words.length && words[wi]!.toLowerCase() === 'function' && wi + 2 === words.length
+      const isCoprocNamed =
+        wi > 0 && words[wi - 1]!.toLowerCase() === 'coproc' && wi + 1 === words.length
       const isCmdGroupStart =
-        (next === undefined || /\s/.test(next)) &&
-        (trimmed === '' ||
-          trimmed.split(/\s+/).every((w) => SHELL_COMPOUND_KEYWORDS.has(w.toLowerCase())))
+        isFuncHeader ||
+        ((next === undefined || /\s/.test(next)) && (wi === words.length || isCoprocNamed))
       if (isCmdGroupStart) {
         segments.push(current)
         current = ''
@@ -277,7 +269,11 @@ export function tokenizeShellSegment(segment: string): string[] {
 const COMMAND_KEYS = ['command', 'CommandLine', 'cmd', 'script'] as const
 const CWD_KEYS = ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir'] as const
 
-function pickNonEmptyString(input: unknown, keys: readonly string[]): string | undefined {
+function pickNonEmptyString(
+  input: unknown,
+  keys: readonly string[],
+  preserveWhitespace = false
+): string | undefined {
   if (typeof input !== 'object' || input === null) {
     return undefined
   }
@@ -285,7 +281,7 @@ function pickNonEmptyString(input: unknown, keys: readonly string[]): string | u
   for (const key of keys) {
     const val = rec[key]
     if (typeof val === 'string' && val.trim()) {
-      return val.trim()
+      return preserveWhitespace ? val : val.trim()
     }
   }
   return undefined
@@ -295,4 +291,4 @@ export const extractCommandString = (input: unknown): string | null =>
   typeof input === 'string' ? input : (pickNonEmptyString(input, COMMAND_KEYS) ?? null)
 
 export const extractCwdFromInput = (input: unknown): string | undefined =>
-  pickNonEmptyString(input, CWD_KEYS)
+  pickNonEmptyString(input, CWD_KEYS, true)

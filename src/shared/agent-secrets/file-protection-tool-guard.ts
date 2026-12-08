@@ -5,6 +5,7 @@
  */
 import { evaluateFileProtectionPath, type FileProtectionRule } from './file-protection-rules'
 import { hasRecursiveFlag, inspectDirectoryOperandSync } from './file-protection-descendant-scan'
+import { extractRecursiveDirOperands } from './recursive-command-operands'
 import {
   extractCommandString,
   extractCwdFromInput,
@@ -265,13 +266,16 @@ export function evaluateAgentToolFileAccess(
             }
           }
         }
-        if (isRecursive) {
+      }
+      if (isRecursive) {
+        for (const operand of extractRecursiveDirOperands(cmdBase, tokens, cmdIdx)) {
           const block = inspectDirectoryOperandSync({
-            rawTarget: cleaned,
+            rawTarget: operand.target,
             cwd: effectiveCwd,
             activeRules,
             fallbackRule: protectiveRule,
-            verb: `recursive "${cmdBase}" on`
+            verb: `recursive "${cmdBase}" on`,
+            allowMissing: operand.allowMissing
           })
           if (block) {
             return { allowed: false, ...block }

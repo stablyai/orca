@@ -17,6 +17,7 @@ import { applyGlobalDotenvImportBatch } from '../repository/project/import-doten
 import { applyDotenvImportBatch } from '../repository/project/import-dotenv-secrets-action'
 import { ProjectSecretsAccordionCard, buildRowsFromScope } from './ProjectSecretsAccordionCard'
 import { SecretsScopeGroupCard, type SecretsBulkAction } from './SecretsScopeGroupCard'
+import { runSerializedScope } from './global-secrets-mutations'
 import {
   applyGlobalBulkAction,
   deleteAllGlobalSecrets,
@@ -102,7 +103,7 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         : (projects.find((p) => p.id === batch.projectId) ?? projects[0] ?? null)
 
     if (batch.scope === 'global' || !targetProject) {
-      await applyGlobalDotenvImportBatch(batch)
+      await runSerializedScope('global', () => applyGlobalDotenvImportBatch(batch))
       toast.success(
         t(
           'settings.cliVault.globalImported',
@@ -114,26 +115,28 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       return
     }
 
-    await applyDotenvImportBatch({
-      batch,
-      project: targetProject,
-      latestConfig: targetProject.config,
-      getLatestConfig: () =>
-        useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
-        targetProject.config,
-      updateProject: (projectId, updates) =>
-        useAppStore.getState().updateProject(projectId, updates, LOCAL_EXECUTION_HOST_ID),
-      saveBinding: async (binding) => {
-        if (binding.kind === 'host-vault') {
-          await window.api.projects.setSecretBinding({
-            projectId: targetProject.id,
-            name: binding.name,
-            kind: 'host-vault',
-            literalValue: binding.literalValue
-          })
+    await runSerializedScope(`project:${targetProject.id}`, () =>
+      applyDotenvImportBatch({
+        batch,
+        project: targetProject,
+        latestConfig: targetProject.config,
+        getLatestConfig: () =>
+          useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
+          targetProject.config,
+        updateProject: (projectId, updates) =>
+          useAppStore.getState().updateProject(projectId, updates, LOCAL_EXECUTION_HOST_ID),
+        saveBinding: async (binding) => {
+          if (binding.kind === 'host-vault') {
+            await window.api.projects.setSecretBinding({
+              projectId: targetProject.id,
+              name: binding.name,
+              kind: 'host-vault',
+              literalValue: binding.literalValue
+            })
+          }
         }
-      }
-    })
+      })
+    )
     setExpandedProjects((prev) => new Set(prev).add(targetProject.id))
     toast.success(
       t(

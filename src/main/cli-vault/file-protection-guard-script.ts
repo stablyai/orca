@@ -1,4 +1,8 @@
 import { DEFAULT_FILE_PROTECTION_RULES } from '../../shared/agent-secrets/file-protection-rules'
+import {
+  GUARD_SCRIPT_RECURSIVE_OPERANDS_SNIPPET,
+  GUARD_SCRIPT_SHELL_PARSER_SNIPPET
+} from './file-protection-guard-script-helpers'
 
 export function buildFileProtectionGuardScript(): string {
   const defaultRulesJson = JSON.stringify(DEFAULT_FILE_PROTECTION_RULES)
@@ -31,6 +35,7 @@ const SHELL_PROTECTED_CMDS = new Set('cat head tail less more bat nl tac rev gre
 const REC_ALWAYS = new Set(['mv', 'tar', 'zip', 'rsync', 'find', 'rg', 'ag', 'ack'])
 const REC_FLAG = new Set(['rm', 'cp', 'chmod', 'chown', 'scp', 'grep', 'egrep', 'fgrep'])
 const REGEX_META = /[.+^$\{}()|[\\]\\\\]/g
+${GUARD_SCRIPT_RECURSIVE_OPERANDS_SNIPPET}
 
 function readPolicyFile(filePath) {
   try {
@@ -89,57 +94,7 @@ function evalPath(candidate, rules) {
   }
   return hard ? { mode: 'hard', rule: hard } : soft ? { mode: 'soft-scrub', rule: soft } : null
 }
-function readParen(s, start) {
-  let d = 1, q = null
-  for (let i = start; i < s.length; i += 1) {
-    const ch = s[i]
-    if (q) { if (ch === q) q = null; else if (ch === '\\\\' && q === '"' && i + 1 < s.length) i += 1; continue }
-    if (ch === '"' || ch === "'") { q = ch; continue }
-    if (ch === '\\\\' && i + 1 < s.length) { i += 1; continue }
-    if (ch === '(') d += 1
-    else if (ch === ')' && --d === 0) return { body: s.slice(start, i), end: i }
-  }
-  return null
-}
-function readTick(s, start) {
-  for (let i = start; i < s.length; i += 1) {
-    if (s[i] === '\\\\' && i + 1 < s.length) { i += 1; continue }
-    if (s[i] === '\`') return { body: s.slice(start, i), end: i }
-  }
-  return null
-}
-function splitSegments(str) {
-  const out = [], extra = []
-  let cur = '', q = null, unreliable = false
-  for (let i = 0; i < str.length; i += 1) {
-    const ch = str[i], next = str[i + 1]
-    if (q === "'") { if (ch === "'") q = null; cur += ch; continue }
-    if (q === '"') {
-      if (ch === '"') { q = null; cur += ch; continue }
-      if (ch === '\\\\' && i + 1 < str.length) { cur += ch + str[++i]; continue }
-      if (ch === '$' && next === '(') { const r = readParen(str, i + 2); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-      if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-      cur += ch; continue
-    }
-    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue }
-    if (ch === '\\\\' && i + 1 < str.length) { cur += ch + str[++i]; continue }
-    if (ch === '$' && next === '(') { const r = readParen(str, i + 2); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-    if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) { out.push(cur); cur = ''; i += 1; continue }
-    if (ch === '&') { const prev = i > 0 ? str[i - 1] : ''; if (prev !== '>' && prev !== '<' && next !== '>') { out.push(cur); cur = ''; continue } }
-    if (ch === ';' || ch === '|' || ch === '\\n' || ch === '(' || ch === ')') { out.push(cur); cur = ''; continue }
-    if (ch === '{') {
-      const tr = cur.trim()
-      if ((next === undefined || /\\s/.test(next)) && (tr === '' || tr.split(/\\s+/).every((w) => SHELL_KEYWORDS.has(w.toLowerCase())))) { out.push(cur); cur = ''; continue }
-    }
-    if (ch === '}' && (cur.trim() === '' || /\\s$/.test(cur)) && (next === undefined || /[\\s;&|<>)]/.test(next))) { out.push(cur); cur = ''; continue }
-    cur += ch
-  }
-  if (q !== null) unreliable = true
-  out.push(cur)
-  for (const b of extra) { const n = splitSegments(b); out.push(...n.segments); if (n.unreliable) unreliable = true }
-  return { segments: out, unreliable }
-}
+${GUARD_SCRIPT_SHELL_PARSER_SNIPPET}
 function computePrefix(dirPath, cwd, rawTarget) {
   if (cwd) {
     const rel = path.relative(path.resolve(cwd), path.resolve(dirPath)).replace(/\\\\/g, '/')
@@ -185,22 +140,9 @@ function fallbackTextScan(cmdStr, active) {
   }
   return null
 }
-function tokenize(seg) {
-  const tokens = []
-  let cur = '', q = null
-  for (let i = 0; i < seg.length; i += 1) {
-    const ch = seg[i]
-    if (q) { if (ch === q) q = null; else if (ch === '\\\\' && q === '"' && i + 1 < seg.length) cur += seg[++i]; else cur += ch; continue }
-    if (ch === '"' || ch === "'") { q = ch; continue }
-    if (/\\s/.test(ch)) { if (cur) { tokens.push(cur); cur = '' } continue }
-    cur += ch === '\\\\' && i + 1 < seg.length ? seg[++i] : ch
-  }
-  if (cur) tokens.push(cur)
-  return tokens
-}
 function pickCwd(obj) {
   if (!obj || typeof obj !== 'object') return undefined
-  for (const k of CWD_KEYS) if (typeof obj[k] === 'string' && obj[k].trim()) return obj[k].trim()
+  for (const k of CWD_KEYS) if (typeof obj[k] === 'string' && obj[k].trim()) return obj[k]
   return undefined
 }
 function evaluate(toolName, input, rules, envelopeCwd) {
@@ -279,7 +221,12 @@ function evaluate(toolName, input, rules, envelopeCwd) {
           const m = evalPath(c, active)
           if (m && m.mode !== 'allow') return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): command "\${base}" cannot access, copy, rename, or delete "\${c}".\`
         }
-        if (isRec) { const b = inspectDir(clean, cwd, active, \`recursive "\${base}" on\`, false); if (b) return b }
+      }
+      if (isRec) {
+        for (const op of extractRecOperands(base, toks, idx)) {
+          const b = inspectDir(op.target, cwd, active, \`recursive "\${base}" on\`, op.allowMissing)
+          if (b) return b
+        }
       }
     }
     if (queue.length > MAX_SEGMENTS) return \`Blocked by Orca File Protection: command exceeds the \${MAX_SEGMENTS}-segment inspection limit.\`

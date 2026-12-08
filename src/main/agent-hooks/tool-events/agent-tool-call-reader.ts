@@ -81,6 +81,19 @@ function firstString(source: Record<string, unknown>, keys: readonly string[]): 
   return undefined
 }
 
+function firstPathString(
+  source: Record<string, unknown>,
+  keys: readonly string[]
+): string | undefined {
+  for (const key of keys) {
+    const value = source[key]
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value
+    }
+  }
+  return undefined
+}
+
 function firstValue(source: Record<string, unknown>, keys: readonly string[]): unknown {
   return keys.map((key) => source[key]).find((value) => value !== undefined)
 }
@@ -225,7 +238,7 @@ export function readAgentToolCall(
   const resolvedInput = input !== undefined ? input : cachedPiInput
   const terminalId = terminalForPaneKey?.(owner.paneKey) ?? undefined
   const cwd =
-    firstString(hook, [
+    firstPathString(hook, [
       'cwd',
       'Cwd',
       'workingDirectory',
@@ -235,7 +248,7 @@ export function readAgentToolCall(
       'workspace_path'
     ]) ??
     (bodyRec
-      ? firstString(bodyRec, ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir'])
+      ? firstPathString(bodyRec, ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir'])
       : undefined) ??
     (owner.worktreeId ? splitWorktreeIdForFilesystem(owner.worktreeId)?.worktreePath : undefined)
   return {

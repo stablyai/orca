@@ -148,6 +148,8 @@ describe('file-protection-rules', () => {
       'if true; then cat apps/api/.env; fi',
       '(cat apps/api/.env)',
       '{ cat apps/api/.env; }',
+      'function f { cat apps/api/.env; }; f',
+      'coproc job { cat apps/api/.env; }',
       "env -S 'cat apps/api/.env'",
       'rm -f {.env,.env.example}'
     ]) {
@@ -199,6 +201,31 @@ describe('file-protection-rules', () => {
         rules,
         root
       ).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: "rg 'TOKEN' clean" }, rules, root).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: "rg 'TOKEN' config" }, rules, root).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'cp -r clean new-output' }, rules, root)
+        .allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'cp -r config new-output' }, rules, root)
+        .allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'tar -czf out.tar.gz clean' }, rules, root)
+        .allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'chmod -R 755 clean' }, rules, root).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: "find clean -name '*.txt'" }, rules, root)
+        .allowed
     ).toBe(true)
   })
 
