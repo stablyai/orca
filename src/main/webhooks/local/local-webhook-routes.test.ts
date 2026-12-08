@@ -391,19 +391,39 @@ describe('local webhook routes', () => {
       calls.push(await handedOver(local))
     }
     expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toBe('queue_full')
+    // A waiting state is not an outcome: that call still waits for its start.
+    await routes.settled(calls[0]?.callId ?? '', { state: 'waiting_capacity' })
+    expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toBe('queue_full')
     for (const [i, call] of calls.entries()) {
       await routes.settled(
         call.callId,
         i % 2 ? { state: 'folded', runId: 'run-1' } : { state: 'refused' }
       )
     }
-    // A waiting state is not an outcome: that call still waits for its start.
-    await routes.settled(calls[0]?.callId ?? '', { state: 'waiting_capacity' })
     expect(await store.call(calls[1]?.callId ?? '')).toMatchObject({ state: 'folded' })
+    // A fold's run never ran this call: a start for it is refused, as for any settled call.
+    expect(await routes.start(calls[1]?.callId ?? '', 'run-1')).toMatchObject({ status: 410 })
     expect((await value(routes.get(hook.hookId))).pendingCalls).toBe(0)
     expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toMatchObject({
       state: 'queued'
     })
+  })
+
+  it('keeps how a started call ended, and its run', async () => {
+    const hook = await mint()
+    const local = await store.hook(hook.hookId)
+    const call = local && (await handedOver(local))
+    await value(routes.start(call?.callId ?? '', 'run-1'))
+    await routes.settled(call?.callId ?? '', { state: 'completed', runId: 'run-1' })
+    expect(await store.call(call?.callId ?? '')).toMatchObject({
+      state: 'completed',
+      runId: 'run-1'
+    })
+    expect(await routes.start(call?.callId ?? '', 'run-2')).toMatchObject({ status: 409 })
+  })
+
+  it('answers a start for a call it never took with a retryable error', async () => {
+    expect(await routes.start('wc_unknown', 'run-1')).toMatchObject({ ok: false, status: 503 })
   })
 
   it('shows a change to readers only once it is saved', async () => {
