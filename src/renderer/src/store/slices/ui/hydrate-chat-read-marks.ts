@@ -1,8 +1,5 @@
 import { CHAT_READ_MARK_FIELDS } from '../../../../../shared/agent-session/view/chat-read-mark-move'
-import {
-  capPaneKeyTimestampRecord,
-  PANE_KEY_TIMESTAMP_MAX_ENTRIES
-} from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
+import { capPaneKeyTimestampRecord } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import {
   chatPaneKey,
   chatPaneKeySessionId
@@ -71,23 +68,19 @@ export function hydrateChatReadMarks(
   const liveRetain = livePaneKeysToRetain(state)
   baseline = { ...baseline }
   for (const field of CHAT_READ_MARK_FIELDS) {
-    // Desktop restores tabs after UI. Keep host-retained chat marks until their tabs arrive.
-    let retain = liveRetain
-    if (
-      !web &&
-      field !== 'activityClearedAtByPaneKey' &&
-      Object.keys(baseline[field]).length > PANE_KEY_TIMESTAMP_MAX_ENTRIES
-    ) {
-      retain = { ...liveRetain }
-      for (const key of Object.keys(baseline[field])) {
+    const incomingMarks = baseline[field]
+    const capped = web
+      ? capWebChatReadMarkRecord(field, incomingMarks, liveRetain)
+      : capPaneKeyTimestampRecord(incomingMarks, liveRetain)
+    // Desktop restores tabs after UI. Keep host-retained chat marks in addition to the normal cap.
+    if (!web && field !== 'activityClearedAtByPaneKey' && capped !== incomingMarks) {
+      for (const key of Object.keys(incomingMarks)) {
         if (chatPaneKeySessionId(key) !== null) {
-          retain[key] = 1
+          capped[key] = incomingMarks[key]
         }
       }
     }
-    baseline[field] = web
-      ? capWebChatReadMarkRecord(field, baseline[field], liveRetain)
-      : capPaneKeyTimestampRecord(baseline[field], retain)
+    baseline[field] = capped
   }
 
   if (localMarks) {

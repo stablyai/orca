@@ -29,6 +29,10 @@ import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presenta
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
 import { readWebChatMark } from '../structured-sessions/chat-read-mark-aliases'
+import {
+  legacyChatReadMarkLeaf,
+  paneKeyLeaf
+} from '../../../../../../shared/agent-session/view/chat-read-mark-move'
 
 const EMPTY_ACTIVE_OWNERS: ReadonlySet<string> = new Set()
 
@@ -47,24 +51,6 @@ export function stageProjectionCounts(
       countRows.set(row.paneKey, { row, owner: next.worktreeId })
     }
   }
-  if (state.acknowledgedAgentsByPaneKey !== previous?.acknowledgedAgentsByPaneKey) {
-    const diff = previous
-      ? readRecordChanges(state.acknowledgedAgentsByPaneKey, previous.acknowledgedAgentsByPaneKey)
-      : null
-    const keys =
-      diff?.kind === 'addressed'
-        ? diff.keys
-        : new Set([
-            ...Object.keys(state.acknowledgedAgentsByPaneKey ?? {}),
-            ...Object.keys(previous?.acknowledgedAgentsByPaneKey ?? {})
-          ])
-    for (const key of keys) {
-      if (!countRows.has(key)) {
-        const row = data.rows.get(key)
-        countRows.set(key, row ? { row, owner: data.ownerForSource.get(key) } : undefined)
-      }
-    }
-  }
   // The first profile hydration supplies the cutoff; later sparse mark updates affect only their subjects.
   const reconsider = (key: string) => {
     if (!countRows.has(key)) {
@@ -79,14 +65,38 @@ export function stageProjectionCounts(
       reconsider(key)
     }
   }
-  for (const field of ['manuallyUnreadTurnsByPaneKey', 'unreadAgentCompletionPanes'] as const) {
+  let changedLegacyLeaves: Set<string> | undefined
+  for (const field of [
+    'acknowledgedAgentsByPaneKey',
+    'manuallyUnreadTurnsByPaneKey',
+    'unreadAgentCompletionPanes'
+  ] as const) {
     if (previous && state[field] !== previous[field]) {
       const before = previous[field] ?? {}
       const after = state[field] ?? {}
-      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const diff = readRecordChanges(after, before)
+      const keys =
+        diff?.kind === 'addressed'
+          ? diff.keys
+          : new Set([...Object.keys(before), ...Object.keys(after)])
+      for (const key of keys) {
         if (before[key] !== after[key]) {
           reconsider(key)
+          if (field !== 'unreadAgentCompletionPanes') {
+            const leaf = legacyChatReadMarkLeaf(key)
+            if (leaf !== null) {
+              changedLegacyLeaves ??= new Set()
+              changedLegacyLeaves.add(leaf)
+            }
+          }
         }
+      }
+    }
+  }
+  if (changedLegacyLeaves) {
+    for (const key of data.countedRows.keys()) {
+      if (changedLegacyLeaves.has(paneKeyLeaf(key))) {
+        reconsider(key)
       }
     }
   }
@@ -118,18 +128,24 @@ export function stageProjectionCounts(
       if (row && owner && row.rowSource !== 'subagent') {
         const { bucket, unseen } = dashboardRowBucketProjection(row, turnRecords)
         const turn = agentAttentionTurnAt(row.entry)
-        const unreadChat =
+        let unreadChat = false
+        if (
           isUnreadChatCompletion(
             key,
             agentRowDisplayDotState(row),
             unseen && row.rowSource === 'live'
           ) &&
           !resolveRowProgramStatus(row).dotStateOverride &&
-          getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree?.[owner]).has(key) &&
-          (turn > (state.chatCompletionBaselineAt ?? 0) ||
-            readWebChatMark(state, 'acknowledgedAgentsByPaneKey', key) !== undefined ||
-            readWebChatMark(state, 'manuallyUnreadTurnsByPaneKey', key, turn) !== undefined ||
-            Boolean(state.unreadAgentCompletionPanes?.[key]))
+          getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree?.[owner]).has(key)
+        ) {
+          const acknowledgedAt = readWebChatMark(state, 'acknowledgedAgentsByPaneKey', key)
+          unreadChat =
+            (acknowledgedAt ?? 0) < turn &&
+            (turn > (state.chatCompletionBaselineAt ?? 0) ||
+              acknowledgedAt !== undefined ||
+              readWebChatMark(state, 'manuallyUnreadTurnsByPaneKey', key, turn) !== undefined ||
+              Boolean(state.unreadAgentCompletionPanes?.[key]))
+        }
         after = { owner, bucket, unreadChat }
       }
       if (

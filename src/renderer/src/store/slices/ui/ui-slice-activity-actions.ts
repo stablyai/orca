@@ -135,7 +135,15 @@ export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): Acti
         const manual = recordDraft(s.manuallyUnreadTurnsByPaneKey)
         const ack = recordDraft(s.acknowledgedAgentsByPaneKey)
         for (const key of paneKeys) {
-          const markedTurn = readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key)
+          const currentTurn = readManualUnreadProtectionTurn(
+            { liveTurns: s.agentStatusByPaneKey },
+            key
+          )
+          const markedTurn =
+            (currentTurn === null
+              ? undefined
+              : readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key, currentTurn)) ??
+            readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key)
           // Leaving a manually unread pre-upgrade chat ends focus protection, but keeps it unread until read.
           if (
             markedTurn !== undefined &&

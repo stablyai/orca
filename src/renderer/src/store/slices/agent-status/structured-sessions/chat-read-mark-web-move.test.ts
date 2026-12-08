@@ -85,6 +85,19 @@ it('keeps the live-turn alias at the cap when the startup move fails', () => {
   expect(readWebChatMark(store.getState(), 'manuallyUnreadTurnsByPaneKey', CHAT, 100)).toBe(100)
 })
 
+it('keeps the live pre-upgrade turn unread after manual protection lapses with conflicting marks', () => {
+  const marks = browserChatMarks({ manuallyUnreadTurnsByPaneKey: { [OLD]: 100, [CHAT]: 200 } })
+  marks.localStorage.setItem.mockImplementationOnce(() => {
+    throw new Error('Storage quota reached')
+  })
+  const { store } = marks.open({ ...marks.stored(), chatCompletionBaselineAt: 300 }, 100)
+
+  store.getState().clearManuallyUnreadTurns([CHAT])
+
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual({})
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual({ [CHAT]: 99 })
+})
+
 it('preserves tied cutoffs when chats with pending aliases move in separate receipts', () => {
   const terminals: Record<string, number> = {}
   for (let index = 1; index <= 498; index++) {
