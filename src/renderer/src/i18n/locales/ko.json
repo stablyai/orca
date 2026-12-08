@@ -27588,7 +27588,7 @@
       "titleOne": "{{distro}}의 프로젝트 1개를 Windows에서 열고 있습니다",
       "titleMany": "{{distro}}의 프로젝트 {{n}}개를 Windows에서 열고 있습니다",
       "why": "향후 업데이트에서는 WSL 프로젝트를 Windows에서 열 수 없게 됩니다. 파일은 그대로 유지됩니다.",
-      "switchOff": "WSL 배포판을 호스트로 사용하도록 켠 다음 {{distro}} 호스트로 옮기세요.",
+      "switchOff": "WSL 호스트를 켠 다음 {{distro}} 호스트로 옮기세요.",
       "declined": "Orca에서 계속 사용하려면 {{distro}} 호스트로 옮기세요.",
       "copyCommand": "명령 복사",
       "copied": "명령을 복사했습니다",

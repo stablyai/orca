@@ -27525,7 +27525,7 @@
       "titleOne": "{{distro}} içindeki 1 proje Windows'tan açılıyor",
       "titleMany": "{{distro}} içindeki {{n}} proje Windows'tan açılıyor",
       "why": "Gelecekteki bir güncelleme, WSL projelerini Windows'tan açmayı bırakacak. Dosyalarınız olduğu yerde kalır.",
-      "switchOff": "WSL dağıtımlarını ana bilgisayar olarak açın, ardından bunları {{distro}} ana bilgisayarına taşıyın.",
+      "switchOff": "WSL ana bilgisayarlarını açın, ardından bunları {{distro}} ana bilgisayarına taşıyın.",
       "declined": "Orca'da kullanmaya devam etmek için bunları {{distro}} ana bilgisayarına taşıyın.",
       "copyCommand": "Komutu kopyala",
       "copied": "Komut kopyalandı",

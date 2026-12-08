@@ -27189,7 +27189,7 @@
       "titleOne": "{{distro}} 中有 1 個專案是從 Windows 開啟的",
       "titleMany": "{{distro}} 中有 {{n}} 個專案是從 Windows 開啟的",
       "why": "未來的更新將不再支援從 Windows 開啟 WSL 專案。你的檔案會保留在原處。",
-      "switchOff": "請開啟將 WSL 發行版用作主機，然後把它們移到 {{distro}} 主機。",
+      "switchOff": "請開啟 WSL 主機，然後把它們移到 {{distro}} 主機。",
       "declined": "將它們移到 {{distro}} 主機，即可繼續在 Orca 中使用。",
       "copyCommand": "複製命令",
       "copied": "已複製命令",

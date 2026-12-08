@@ -67,6 +67,13 @@ describe('wslBridgeRemovalNotices', () => {
     }
   })
 
+  it("warns after a Restore that kept Don't ask again on a pending record", () => {
+    const restored = { ...record({ kind: 'pending' }), answer: { choice: 'not-asked' as const } }
+    expect(wslBridgeRemovalNotices(input({ records: { ubuntu: restored } }))).toEqual([
+      notice('declined')
+    ])
+  })
+
   it('does not warn a distro the move prompt may still ask', () => {
     expect(wslBridgeRemovalNotices(input())).toEqual([])
     expect(

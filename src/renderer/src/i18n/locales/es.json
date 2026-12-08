@@ -28090,7 +28090,7 @@
       "titleOne": "1 proyecto de {{distro}} se abre desde Windows",
       "titleMany": "{{n}} proyectos de {{distro}} se abren desde Windows",
       "why": "Una futura actualización dejará de abrir proyectos de WSL desde Windows. Tus archivos se quedan donde están.",
-      "switchOff": "Activa las distribuciones de WSL como hosts y luego muévelos al host {{distro}}.",
+      "switchOff": "Activa los hosts de WSL y luego muévelos al host {{distro}}.",
       "declined": "Muévelos al host {{distro}} para seguir usándolos en Orca.",
       "copyCommand": "Copiar comando",
       "copied": "Comando copiado",

@@ -17,6 +17,7 @@ import {
   type WslBridgeRemovalNotice
 } from './wsl-bridge-removal-notice-eligibility'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 
 const EMPTY: readonly string[] = []
 
@@ -34,6 +35,8 @@ export function WslBridgeRemovalNoticeCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
+  // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
+  useHoldWslSidebarAsk('wsl-removal', busy)
   const { distro, projects, cohort } = notice
   const nextStep =
     cohort === 'wsl1'
@@ -45,7 +48,7 @@ export function WslBridgeRemovalNoticeCard({
       : cohort === 'switch-off'
         ? t(
             'wslMove.removalNotice.switchOff',
-            'Turn on WSL distros as hosts, then move them to the {{distro}} host.',
+            'Turn on WSL hosts, then move them to the {{distro}} host.',
             { distro }
           )
         : t(

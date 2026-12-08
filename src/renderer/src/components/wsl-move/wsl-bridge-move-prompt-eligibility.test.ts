@@ -33,6 +33,7 @@ function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMove
     hostStatuses: [{ distro: 'Ubuntu', state: 'ready' }],
     openedDistros: new Set(),
     wsl1Distros: new Set(),
+    registeredDistros: null,
     now: NOW,
     ...overrides
   }
@@ -57,6 +58,13 @@ describe('wslBridgeMovePrompts', () => {
 
   it('stays hidden for a WSL 1 distro, which the removal notice tells to convert', () => {
     expect(wslBridgeMovePrompts(input({ wsl1Distros: new Set(['ubuntu']) }))).toEqual([])
+  })
+
+  it('stays hidden for a distro the registry no longer lists, once the registry was read', () => {
+    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['debian']) }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['ubuntu']) }))).toEqual([
+      { distro: 'Ubuntu', projects: 3 }
+    ])
   })
 
   it('stays hidden with the switch off', () => {

@@ -14,6 +14,7 @@ import {
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
@@ -49,6 +50,8 @@ export function WslBridgeMovePromptCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
+  // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
+  useHoldWslSidebarAsk('wsl-move', busy)
   const { distro, projects } = prompt
   const move = (): void => {
     setBusy(true)
@@ -118,7 +121,8 @@ export function WslBridgeMovePromptCard({
 /** Distros whose bridge projects could move to their host; none unless WSL hosts take new work. */
 export function useWslBridgeMovePrompts(
   enabled: boolean,
-  wsl1Distros: ReadonlySet<string>
+  wsl1Distros: ReadonlySet<string>,
+  registeredDistros: ReadonlySet<string> | null
 ): WslBridgeMovePrompt[] {
   const repos = useAppStore((s) => s.repos)
   const folders = useAppStore(selectFolderWorkspaces)
@@ -141,6 +145,7 @@ export function useWslBridgeMovePrompts(
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
         wsl1Distros,
+        registeredDistros,
         now: Math.max(mountedAt, openedAt)
       }),
     [
@@ -153,6 +158,7 @@ export function useWslBridgeMovePrompts(
       statuses,
       opened,
       wsl1Distros,
+      registeredDistros,
       mountedAt,
       openedAt
     ]

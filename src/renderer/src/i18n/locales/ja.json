@@ -27245,7 +27245,7 @@
       "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
       "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
       "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
-      "switchOff": "WSL ディストリビューションをホストとして使う設定をオンにしてから、{{distro}} ホストに移動してください。",
+      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
       "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
       "copyCommand": "コマンドをコピー",
       "copied": "コマンドをコピーしました",

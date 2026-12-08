@@ -27228,7 +27228,7 @@
       "titleOne": "{{distro}} 中有 1 个项目是从 Windows 打开的",
       "titleMany": "{{distro}} 中有 {{n}} 个项目是从 Windows 打开的",
       "why": "未来的更新将不再支持从 Windows 打开 WSL 项目。你的文件会保留在原处。",
-      "switchOff": "请开启将 WSL 发行版用作主机，然后把它们移到 {{distro}} 主机。",
+      "switchOff": "请开启 WSL 主机，然后把它们移到 {{distro}} 主机。",
       "declined": "将它们移到 {{distro}} 主机，即可继续在 Orca 中使用。",
       "copyCommand": "复制命令",
       "copied": "已复制命令",

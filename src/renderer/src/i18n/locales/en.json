@@ -28267,7 +28267,7 @@
       "titleOne": "1 project in {{distro}} is opened from Windows",
       "titleMany": "{{n}} projects in {{distro}} are opened from Windows",
       "why": "A future update stops opening WSL projects from Windows. Your files stay where they are.",
-      "switchOff": "Turn on WSL distros as hosts, then move them to the {{distro}} host.",
+      "switchOff": "Turn on WSL hosts, then move them to the {{distro}} host.",
       "declined": "Move them to the {{distro}} host to keep using them in Orca.",
       "copyCommand": "Copy command",
       "copied": "Command copied",

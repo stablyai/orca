@@ -3,6 +3,7 @@
  * next step it offers. Pure: decided from state the window already holds.
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   wslBridgeDistros,
   wslBridgeProjectCount,
@@ -51,8 +52,11 @@ export function wslBridgeRemovalNoticeKey(
   return `distro:${distroKey}:${cohort}`
 }
 
-/** States no move prompt will ask about again: every decline, and a host Remove left pending. */
+/** States no move prompt will ask about again: every decline (also one a Restore left pending), and a host Remove left pending. */
 function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): boolean {
+  if (record && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
+    return true
+  }
   const state = record?.state
   return (
     state?.kind === 'parked' && (state.reason === 'declined' || state.reason === 'removal-pending')
