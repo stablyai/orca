@@ -21,10 +21,14 @@ export type GenerationOutputParse =
   | { ok: true; text: string }
   | { ok: false; error: string; errorCode?: string }
 
+function nonEmptyText(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : undefined
+}
+
 export function parseOpenCodeGenerationOutput(stdout: string): GenerationOutputParse {
-  const parts = new Map<string, string>()
-  let anonymousPart = 0
-  for (const line of stdout.split(/\r?\n/)) {
+  const parts = new Map<string | symbol, string>()
+  for (const line of stdout.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.trim()) {
       continue
     }
@@ -46,14 +50,14 @@ export function parseOpenCodeGenerationOutput(stdout: string): GenerationOutputP
       return {
         ok: false,
         error:
-          event.error?.data?.message ??
-          event.error?.message ??
-          event.error?.name ??
+          nonEmptyText(event.error?.data?.message) ??
+          nonEmptyText(event.error?.message) ??
+          nonEmptyText(event.error?.name) ??
           'OpenCode reported an error.'
       }
     }
     if (event.type === 'text' && event.part?.text !== undefined) {
-      parts.set(event.part.id ?? `anonymous-${anonymousPart++}`, event.part.text)
+      parts.set(event.part.id || Symbol(), event.part.text)
     }
   }
   return { ok: true, text: [...parts.values()].join('\n') }
