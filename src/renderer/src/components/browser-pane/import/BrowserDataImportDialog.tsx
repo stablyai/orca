@@ -87,6 +87,11 @@ function BrowserDataImportDialogOpen({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const idPrefix = useId()
+  const [opener] = useState<HTMLElement | null>(() =>
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+  )
 
   const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
   const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
@@ -221,6 +226,12 @@ function BrowserDataImportDialogOpen({
         data-testid="browser-data-import-dialog"
         busy={phase === 'importing'}
         showCloseButton={phase !== 'importing'}
+        onCloseAutoFocus={(event) => {
+          if (opener?.isConnected) {
+            event.preventDefault()
+            opener.focus()
+          }
+        }}
       >
         {phase === 'complete' && results ? (
           <>
