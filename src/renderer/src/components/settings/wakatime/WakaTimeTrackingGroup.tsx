@@ -79,9 +79,10 @@ export function WakaTimeTrackingGroup({
       relayIntervalSeconds: nextMin,
       relayIntervalMaxSeconds: nextMax
     })
-    if (seq === commitSeqRef.current) {
-      pendingRef.current = null
+    if (seq !== commitSeqRef.current) {
+      return
     }
+    pendingRef.current = null
     if (draftRef.current.minGen === minGenAtCommit) {
       draftRef.current.minDirty = false
       if (!saved) {

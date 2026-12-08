@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -24,7 +24,6 @@ import {
 } from '@/runtime/wakatime/wakatime-status-store'
 import {
   DEFAULT_WAKATIME_API_URL,
-  normalizeWakaTimeSettings,
   type WakaTimeHealthCheckResult,
   type WakaTimeSettings
 } from '../../../../../shared/wakatime/wakatime-types'
@@ -32,6 +31,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { HostSetting } from '../host-scope/use-host-setting'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { useWakaTimePatchQueue } from './use-wakatime-patch-queue'
 import { WakaTimeDiagnosticsGroup } from './WakaTimeDiagnosticsGroup'
 import { WakaTimeOAuthTokenRow } from './WakaTimeOAuthTokenRow'
 import { WakaTimeTimingGroup } from './WakaTimeTimingGroup'
@@ -67,17 +67,8 @@ export function WakaTimeSettingsPane({
   const [checkingHealth, setCheckingHealth] = useState(false)
   const [healthResult, setHealthResult] = useState<WakaTimeHealthCheckResult | null>(null)
 
-  const latestWakaRef = useRef(waka)
-  latestWakaRef.current = waka
-  const lastSavedWakaRef = useRef<WakaTimeSettings | null>(null)
-  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
-  const inFlightSavesRef = useRef(0)
-
-  useEffect(() => {
-    if (inFlightSavesRef.current === 0) {
-      lastSavedWakaRef.current = null
-    }
-  }, [waka])
+  const hostKey = target.kind === 'environment' ? target.environmentId : 'local'
+  const patchWakaTime = useWakaTimePatchQueue(hostKey, waka, updateWakaTime)
 
   const apiUrlValue = apiUrlDraft ?? waka.apiUrl
 
@@ -126,26 +117,6 @@ export function WakaTimeSettingsPane({
         </div>
       </SettingsGroup>
     )
-  }
-
-  const patchWakaTime = (patch: Partial<WakaTimeSettings>): Promise<boolean> => {
-    inFlightSavesRef.current += 1
-    const run = async (): Promise<boolean> => {
-      try {
-        const base = lastSavedWakaRef.current ?? latestWakaRef.current
-        const next = normalizeWakaTimeSettings({ ...base, ...patch }, base)
-        const ok = await updateWakaTime(next)
-        if (ok) {
-          lastSavedWakaRef.current = next
-        }
-        return ok
-      } finally {
-        inFlightSavesRef.current -= 1
-      }
-    }
-    const resultPromise = saveQueueRef.current.then(run, run)
-    saveQueueRef.current = resultPromise
-    return resultPromise
   }
 
   const handleSaveApiKey = async (): Promise<void> => {
