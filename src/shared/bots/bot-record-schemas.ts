@@ -19,6 +19,7 @@ import {
 } from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
+import { LarkRegionSchema } from '../connector-bot-lark-contract'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = [] as const
@@ -131,6 +132,18 @@ export const BotDiscordServerSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local Feishu/Lark Custom App bound 1:1 to this bot (contains zero secrets). */
+export const BotLarkAppSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string().min(1),
+    region: LarkRegionSchema,
+    botName: z.string().optional(),
+    tenantName: z.string().optional(),
+    ownerOpenId: z.string().optional(),
+    ownerName: z.string().optional()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -144,6 +157,7 @@ const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBot
 const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
+const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -197,6 +211,12 @@ export const BotSchema = lazyZodSchema(() =>
     discordServers: z
       .array(BotDiscordLinkSchema)
       .max(BOT_MAX_DISCORD_SERVERS)
+      .optional()
+      .catch(undefined),
+    /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
+    larkApps: z
+      .array(BotLarkLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
@@ -281,7 +301,9 @@ export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
 export type BotGitHub = z.infer<typeof BotGitHubSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
+export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
+export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>

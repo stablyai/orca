@@ -7,6 +7,7 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import {
+  cloudConversation,
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorBotPostAnswer,
   type ConnectorTurnFor
@@ -304,10 +305,15 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               noteId,
               { kind: 'status', text }
             ),
-          replyInThread: (conversation, replyId, text, turnFor) =>
-            runtime
-              .getConnectorCloud()
-              ?.reply({ replyId, conversation, turnId: Date.now(), text, turnFor }) ?? null,
+          replyInThread: (conversation, replyId, text, turnFor) => {
+            const cloud = cloudConversation(conversation)
+            return cloud
+              ? (runtime
+                  .getConnectorCloud()
+                  ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ??
+                  null)
+              : null
+          },
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)
