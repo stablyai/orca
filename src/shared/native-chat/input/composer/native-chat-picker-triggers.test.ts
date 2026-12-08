@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { nativeChatPromptMatchKey } from './native-chat-picker-ranking'
 import { applyPickerSuggestion } from './native-chat-picker-triggers'
 
 function skill(token: string): NativeChatPickerItem {
@@ -64,6 +65,48 @@ describe('applyPickerSuggestion', () => {
     })
     expect(pick('ask $|fix_bug_42 now', '$debug')).toMatchObject({
       draft: 'ask $debug fix_bug_42 now'
+    })
+  })
+})
+
+describe('applyPickerSuggestion with a saved prompt', () => {
+  function pickPrompt(text: string, label: string, body: string) {
+    const caret = text.indexOf('|')
+    const item: NativeChatPickerItem = {
+      kind: 'prompt',
+      id: `prompt:${label}`,
+      name: label,
+      matchKey: nativeChatPromptMatchKey(label),
+      text: body,
+      preview: body
+    }
+    return applyPickerSuggestion(text.replace('|', ''), caret, item)
+  }
+
+  it('absorbs the rest of a word that continues the label', () => {
+    expect(pickPrompt('/revisarmu|danças agora', 'Revisar mudanças', 'Revise.')).toMatchObject({
+      draft: 'Revise. agora'
+    })
+    expect(pickPrompt('veja /revis|ar agora', 'Revisar mudanças', 'Revise.')).toMatchObject({
+      draft: 'veja Revise. agora'
+    })
+  })
+
+  it('keeps words, punctuation and mentions that do not continue the label', () => {
+    expect(pickPrompt('/|fix the login bug', 'Review', 'Revise o diff com cuidado.')).toEqual({
+      draft: 'Revise o diff com cuidado. fix the login bug',
+      caret: 27,
+      insertedToken: 'Revise o diff com cuidado.',
+      replacedEnd: 1
+    })
+    expect(pickPrompt('/rev|fix the login bug', 'Review', 'Revise.')).toMatchObject({
+      draft: 'Revise. fix the login bug'
+    })
+    expect(
+      pickPrompt('Please /review|, then reply.', 'Review', 'review the changes')
+    ).toMatchObject({ draft: 'Please review the changes, then reply.' })
+    expect(pickPrompt('run /rev|@src/a.ts', 'Review', 'Revise as mudanças.')).toMatchObject({
+      draft: 'run Revise as mudanças. @src/a.ts'
     })
   })
 })
