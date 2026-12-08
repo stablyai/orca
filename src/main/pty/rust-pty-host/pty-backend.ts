@@ -87,16 +87,31 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         if (detachedRuntimeDir) {
           const endpoint = resolveDetachedRustPtyHostEndpoint(detachedRuntimeDir)
           await ensureDetachedRustPtyHostServer(endpoint, binaryPath)
-          client = await RustPtyHostClient.connectDetached({
-            endpoint,
-            binaryPath,
-            claimController: false,
-            onClosed: () => {
+          try {
+            client = await RustPtyHostClient.connectDetached({
+              endpoint,
+              binaryPath,
+              claimController: false,
+              onClosed: () => {
+                if (sharedClient === client) {
+                  sharedClient = null
+                }
+              }
+            })
+          } catch (error) {
+            if (
+              !(error instanceof Error) ||
+              !error.message.includes('controller_already_connected')
+            ) {
+              throw error
+            }
+            // Another daemon generation owns the detached host; use a private host so fresh terminals still work.
+            client = new RustPtyHostClient(binaryPath, () => {
               if (sharedClient === client) {
                 sharedClient = null
               }
-            }
-          })
+            })
+          }
         } else {
           client = new RustPtyHostClient(binaryPath, () => {
             if (sharedClient === client) {
@@ -138,6 +153,9 @@ export async function adoptSharedRustPtyHostClient(
   options?: { claimController?: boolean; startBuffered?: boolean; binaryPath?: string }
 ): Promise<RustPtyHostClient> {
   if (sharedClient && !sharedClient.isClosed) {
+    if (!sharedClient.isDetachedHost) {
+      throw new Error('Cannot adopt detached Rust PTY host while a private host is active')
+    }
     await sharedClient.detach()
   }
   const client = await RustPtyHostClient.connectDetached({

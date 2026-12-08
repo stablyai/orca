@@ -4,6 +4,7 @@
  * hold a distro's decline; the move journal stays the source of truth for any move itself.
  */
 import { readFileSync, renameSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
@@ -79,7 +80,19 @@ const stateSchema = lazyZodSchema(() =>
       waits: z.number().int().nonnegative().optional()
     }),
     z.object({ kind: z.literal('distro-gone') }),
-    z.object({ kind: z.literal('restore-offered') })
+    z.object({
+      kind: z.literal('distro-replaced'),
+      unreachable: z.literal(true).optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined),
+      failed: z
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .optional()
+        .catch(undefined)
+    }),
+    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    z.object({ kind: z.literal('restore-offered') }).transform(() => ({
+      kind: 'distro-replaced' as const
+    }))
   ])
 )
 
@@ -100,7 +113,31 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     // Telemetry only; lenient, so a bad value reads as absent rather than dropping the record.
-    userAsked: z.literal(true).optional().catch(undefined)
+    userAsked: z.literal(true).optional().catch(undefined),
+    userAskedAt: z.number().finite().optional().catch(undefined),
+    acceptedDistro: z
+      .object({ migrationId: z.string(), distroGuid: z.string() })
+      .optional()
+      .catch(undefined),
+    retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
+    newDistroProjects: z
+      .object({
+        projects: z
+          .array(
+            z.object({
+              kind: z.enum(['repo', 'folder']),
+              id: z.string(),
+              name: z.string().max(500),
+              path: z.string().max(4_096),
+              folder: z.enum(['missing', 'present']),
+              removed: z.literal(true).optional(),
+              added: z.literal(true).optional()
+            })
+          )
+          .max(500)
+      })
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -230,6 +267,20 @@ export function createWslMoveOrchestratorStore(
     write({ ...kept, ...Object.fromEntries(records) }, holdDistrosOnceListed)
   }
   return { load, save }
+}
+
+/** The saved records, read without blocking, for a reader that may run before the orchestrator. */
+export async function readWslMoveOrchestratorRecords(
+  userDataPath: string
+): Promise<WslMoveOrchestratorRecord[]> {
+  const text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8').catch(() => null)
+  const read = text === null ? null : parseSidecar(text)
+  return read?.kind === 'readable'
+    ? Object.values(read.distros).flatMap((value) => {
+        const record = recordSchema.safeParse(value)
+        return record.success ? [record.data] : []
+      })
+    : []
 }
 
 function parseSidecar(text: string): SidecarRead {
