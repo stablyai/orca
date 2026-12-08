@@ -1,4 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import React, { useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
@@ -53,6 +54,7 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
 
 type WorktreeListProps = {
   scrollOffsetRef: React.MutableRefObject<number>
@@ -90,13 +92,12 @@ const handleRemoveProject = (repo: Repo): void => {
   })
 }
 const handleCreateFolderWorkspace = (projectGroup: ProjectGroup): void => {
-  if (!projectGroup.parentPath) {
-    return
+  if (projectGroup.parentPath) {
+    getAppStoreState().openModal('new-workspace-composer', {
+      initialProjectGroupId: projectGroup.id,
+      telemetrySource: 'sidebar'
+    })
   }
-  getAppStoreState().openModal('new-workspace-composer', {
-    initialProjectGroupId: projectGroup.id,
-    telemetrySource: 'sidebar'
-  })
 }
 
 // Desktop windows consume main’s sidebar inputs; paired web clients derive their own view.
@@ -127,11 +128,8 @@ const WorktreeList = React.memo(function WorktreeList({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
-  const currentSidebarWorktreeId = useMemo(
-    () => getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId),
-    [activeWorkspaceKey, activeWorktreeId]
-  )
-  const groupBy = useAppStore((s) => s.groupBy)
+  const currentSidebarWorktreeId = getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const boardStatuses = useWorkspaceBoardStatuses()
   const sortBy = useAppStore((s) => s.sortBy)
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
@@ -153,15 +151,17 @@ const WorktreeList = React.memo(function WorktreeList({
   const { prCache, hostedReviewCache } = useAppStore(
     useShallow((s) => selectWorktreeListReviewCacheInputs(s, groupBy, cardProps))
   )
-  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(settings)
+  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(settings, groupBy)
   const defaultHostId = getSettingsFocusedExecutionHostId(settings)
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(settings)
   const projectGrouping = useMemo(
     () => ({
       projects: projectHostSetupProjection.projects,
-      projectHostSetups: projectHostSetupProjection.setups
+      projectHostSetups: projectHostSetupProjection.setups,
+      groupingSettings
     }),
-    [projectHostSetupProjection]
+    [projectHostSetupProjection, groupingSettings]
   )
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
@@ -281,6 +281,7 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
+  // Check markedSectionRows (not rows): collapsed Group by Host headers remain renderable even when rows is empty.
   if (
     projectWindowScope?.kind === 'pending' ||
     markedSectionRows.length === 0 ||

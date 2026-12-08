@@ -225,7 +225,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
-        [includeCopyWarning, addResult.upstreamWarning].filter(Boolean).join(' ') || undefined
+        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
+          .filter(Boolean)
+          .join(' ') || undefined
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
 
@@ -251,7 +253,6 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       warning: preparedSetup.warning,
       ports: this.localWorktreeTerminalPorts(args, activationCallbacks.local, worktree)
     })
-    const { warning, returnedSetup, didSpawnSetup, didSpawnStartup } = terminalResult
     this.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId: worktree.id,
@@ -269,19 +270,19 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         git: created
       },
       ...(lineageInput ? metadataResult : {}),
-      ...(returnedSetup ? { setup: returnedSetup } : {}),
+      ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
       ...(args.awaitTerminalProvisioning
         ? {
             setupReceipt: buildRuntimeSetupReceipt(
               preparedSetup,
-              didSpawnSetup,
+              terminalResult.didSpawnSetup,
               terminalResult.setupTerminalHandle
             )
           }
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...(warning ? { warning } : {}),
+      ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
@@ -289,7 +290,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       ...(addResult.localBaseRefUpdateSuggestion
         ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
         : {}),
-      ...(didSpawnStartup && terminalResult.startupTerminalHandle
+      ...(terminalResult.didSpawnStartup && terminalResult.startupTerminalHandle
         ? {
             startupTerminal: {
               spawned: true,

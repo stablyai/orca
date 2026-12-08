@@ -39,6 +39,7 @@ const buttonVariants = cva(
         // it darkens under a light label and lightens under a dark one.
         'theme-accent':
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
+        'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,

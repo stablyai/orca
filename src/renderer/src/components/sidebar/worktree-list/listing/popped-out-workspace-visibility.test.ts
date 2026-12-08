@@ -13,7 +13,10 @@ import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-fee
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { buildWindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import {
+  getSectionGroupBy,
+  type WorktreeGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
 import { OTHER_WINDOWS_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { resolveWindowClaimMembershipRoots } from '../../../../../../shared/window-ownership/project-membership-roots'
 import {
@@ -164,11 +167,10 @@ function projectSidebar(args: {
     opts
   )
   const plan = planSidebarRows({
-    groupBy: args.groupBy,
+    groupBy: getSectionGroupBy(args.groupBy),
     sortBy: 'manual',
     worktrees: visibleWorktrees,
     repoMap,
-    repos: args.repos,
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [
       { id: 'in-progress', label: 'In progress', color: '#3b82f6', icon: 'circle' },

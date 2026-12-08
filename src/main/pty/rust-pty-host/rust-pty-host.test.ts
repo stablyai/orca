@@ -62,19 +62,16 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
   })
 
-  it('enforces default-off, experimental opt-in, and ORCA_USE_RUST_PTY_HOST env overrides', async () => {
+  it('is enabled by default and honors ORCA_USE_RUST_PTY_HOST=0 opt-out', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
-    expect(isRustPtyHostEnabled()).toBe(false)
-    expect(isRustPtyHostEnabled(false)).toBe(false)
-    expect(isRustPtyHostEnabled(true)).toBe(true)
-    expect(await resolveRustPtyHostBinary()).toBeNull()
+    expect(isRustPtyHostEnabled()).toBe(true)
 
     process.env.ORCA_USE_RUST_PTY_HOST = '0'
-    expect(isRustPtyHostEnabled(true)).toBe(false)
-    expect(await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })).toBeNull()
+    expect(isRustPtyHostEnabled()).toBe(false)
+    expect(await resolveRustPtyHostBinary()).toBeNull()
 
     process.env.ORCA_USE_RUST_PTY_HOST = '1'
-    expect(isRustPtyHostEnabled(false)).toBe(true)
+    expect(isRustPtyHostEnabled()).toBe(true)
     delete process.env.ORCA_USE_RUST_PTY_HOST
   })
 
@@ -110,18 +107,20 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
 
   it('spawns fast-exit and interactive PTYs with exact output, UTF-8, resize, and exit codes', async () => {
     delete process.env.ORCA_USE_RUST_PTY_HOST
-    const bin = await resolveRustPtyHostBinary(undefined, { useRustPtyHost: true })
+    const bin = await resolveRustPtyHostBinary()
     if (!bin) {
       // Native Rust binary is built and tested by rust-native.yml; JS-only CI shards skip the live bridge check.
       return
     }
-    const client = await getSharedRustPtyHostClient({ useRustPtyHost: true })
+    const client = await getSharedRustPtyHostClient()
     expect(client).toBeTruthy()
     if (!client) {
       return
     }
-    // Disabling the flag stops routing new terminals to the live shared client without tearing it down.
-    expect(await getSharedRustPtyHostClient({ useRustPtyHost: false })).toBeNull()
+    // Setting ORCA_USE_RUST_PTY_HOST=0 stops routing new terminals to the live shared client without tearing it down.
+    process.env.ORCA_USE_RUST_PTY_HOST = '0'
+    expect(await getSharedRustPtyHostClient()).toBeNull()
+    delete process.env.ORCA_USE_RUST_PTY_HOST
 
     // Fast-exit command verifies early-event buffering never drops immediate exit frames.
     const fast = await client.spawnPty('/bin/sh', ['-c', 'printf "FAST_UTF8_🐳"; exit 3'], {

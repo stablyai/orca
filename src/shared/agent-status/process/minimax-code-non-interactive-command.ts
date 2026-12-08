@@ -1,5 +1,5 @@
 import {
-  findInterpreterEntrypointToken,
+  findInterpreterEntrypoint,
   isInterpreterProcessName
 } from './agent-command-line-entrypoint'
 
@@ -51,11 +51,11 @@ export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): b
   const command = basename(tokens[0] ?? '').replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
   let entrypointIndex = 0
   if (isInterpreterProcessName(command)) {
-    const entrypoint = findInterpreterEntrypointToken([...tokens], command)
+    const entrypoint = findInterpreterEntrypoint(tokens, command)
     if (!entrypoint) {
       return false
     }
-    entrypointIndex = tokens.indexOf(entrypoint, 1)
+    entrypointIndex = entrypoint.index
   }
   let sawPrompt = false
   for (let index = entrypointIndex + 1; index < tokens.length; index += 1) {

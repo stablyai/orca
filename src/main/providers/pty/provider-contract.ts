@@ -61,6 +61,8 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
+  antigravityAccountPrepared?: true
   command?: string
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
@@ -80,8 +82,6 @@ export type PtySpawnOptions = {
   isNewSession?: boolean
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
-  /** Host experimental toggle opting new PTY spawns into the Rust terminal host; old owners ignore it. */
-  useRustPtyHost?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
   agentWorkspaceTrust?: AgentWorkspaceTrustSpawnRequest
   /** Attach the named session atomically or fail without creating a process. */
@@ -219,6 +219,8 @@ export type IPtyProvider = {
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
   revive(state: string): Promise<void>
+  /** Positive WSL launch evidence for the current PTY owner, without querying the host. */
+  hasProvenWslPty?(id: string, expectedIncarnationId?: string): boolean
   listProcesses(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean

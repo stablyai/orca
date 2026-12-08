@@ -60,7 +60,10 @@ export type BotSidebarEntryDrag = {
 }
 
 /** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
-export function useBotSidebarEntryWorkspaces(home: FolderWorkspace): {
+export function useBotSidebarEntryWorkspaces(
+  bot: Bot,
+  home: FolderWorkspace
+): {
   ordered: Worktree[]
   workspaces: Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
@@ -73,7 +76,7 @@ export function useBotSidebarEntryWorkspaces(home: FolderWorkspace): {
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -149,7 +152,7 @@ export function BotSidebarEntry({
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
-    useBotSidebarEntryWorkspaces(home)
+    useBotSidebarEntryWorkspaces(bot, home)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(

@@ -8,7 +8,8 @@ const state = vi.hoisted(() => {
     constructed: 0,
     triggers,
     sent,
-    gateOpen: true
+    gateOpen: true,
+    choicesLoaded: true
   }
 })
 
@@ -44,6 +45,7 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
 // Stands in for the real class: its constructor adopts the sidecar, which these records represent.
 vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', () => ({
   WslMoveOrchestrator: class {
+    choicesLoaded = state.choicesLoaded
     constructor() {
       state.constructed += 1
     }
@@ -84,6 +86,7 @@ describe('registerWslMoveOrchestrator', () => {
     state.triggers.length = 0
     state.sent.length = 0
     state.gateOpen = true
+    state.choicesLoaded = true
   })
 
   // Startup registers this before the host service is installed.
@@ -126,6 +129,14 @@ describe('registerWslMoveOrchestrator', () => {
     register()
     installService()
     expect(state.sent).toEqual([['wslMoveOrchestrator:status', SIDECAR_RECORDS]])
+  })
+
+  it('lists nothing while the saved choices are unread, so the window waits for a publish', async () => {
+    state.choicesLoaded = false
+    const { register, installService, list } = await load()
+    register()
+    installService()
+    expect(list()).toBeNull()
   })
 
   it('builds nothing while the gate is closed', async () => {

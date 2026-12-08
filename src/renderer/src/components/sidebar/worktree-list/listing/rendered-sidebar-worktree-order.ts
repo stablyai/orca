@@ -13,12 +13,12 @@ import {
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -27,7 +27,10 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
-import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
+import {
+  getPinnedWorktreeDisplayPolicy,
+  getSectionGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
@@ -44,6 +47,8 @@ import {
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
+import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
+import { usesHostScopedCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import {
   filterCollapsedGroupsForProjectWindow,
@@ -64,7 +69,7 @@ export function computeRenderedSidebarWorktrees(
 ): Worktree[] {
   return getRenderedWorktreesInSidebarOrder(
     computeRenderedSidebarRows(state, statuses, visibleWorktrees),
-    getPinnedWorktreeDisplayPolicy(state.settings)
+    getPinnedWorktreeDisplayPolicy(state.settings, resolveWorkspaceGroupBy(state))
   )
 }
 
@@ -82,8 +87,9 @@ export function computeRenderedSidebarRows(
   if (projectWindowScope?.kind === 'pending') {
     return []
   }
+  const groupBy = resolveWorkspaceGroupBy(state)
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings)
+  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings, groupBy)
   const projection = getProjectHostSetupProjectionFromState(state)
   const visibleHostIdSet = projectWindowScope
     ? null
@@ -91,7 +97,7 @@ export function computeRenderedSidebarRows(
   const projectGroups = projectWindowScope ? [] : (state.projectGroups ?? [])
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
-    state.groupBy,
+    groupBy,
     state.worktreeCardProperties
   )
 
@@ -129,11 +135,10 @@ export function computeRenderedSidebarRows(
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
   const plan = planSidebarRows({
-    groupBy: state.groupBy,
+    groupBy: getSectionGroupBy(groupBy),
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
-    repos: state.repos,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
@@ -149,7 +154,7 @@ export function computeRenderedSidebarRows(
     placeholderRepoIds: projectWindowScope
       ? new Set<string>()
       : getEmptyProjectPlaceholderRepoIds({
-          groupBy: state.groupBy,
+          groupBy: getSectionGroupBy(groupBy),
           repos: visibleRepos,
           worktreesByRepo,
           visibleWorktrees,
@@ -162,7 +167,11 @@ export function computeRenderedSidebarRows(
     pendingCreations: toPendingCreationRefs(
       selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
     ),
-    projectGrouping: { projects: projection.projects, projectHostSetups: projection.setups },
+    projectGrouping: {
+      projects: projection.projects,
+      projectHostSetups: projection.setups,
+      groupingSettings: getProjectGroupingSettings(state.settings)
+    },
     folderWorkspaces: projectWindowScope
       ? []
       : withoutPoppedOutFolderWorkspaces(
@@ -180,14 +189,12 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: effectiveFilterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    omitLaneHeaders: groupBy === 'host'
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped =
-    !projectWindowScope &&
-    (state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-      state.visibleWorkspaceHostIds != null)
+  const hostScoped = !projectWindowScope && usesHostScopedCollapse({ ...state, groupBy })
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(
@@ -208,6 +215,7 @@ export function computeRenderedSidebarRows(
           )
         },
         {
+          groupBy,
           workspaceHostScope: state.workspaceHostScope,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
           defaultHostId,

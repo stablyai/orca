@@ -4,11 +4,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeStatus,
-  RuntimeSyncWindowGraphResult,
-  RuntimeTerminalDriverState
+  RuntimeSyncWindowGraphResult
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { ClientHostedBrowserRowsEvent } from '../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal/viewport/terminal-fit-restore-deadline'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -26,6 +24,7 @@ import { setTeammateViewHost } from './runtime-environments/teammate-view/teamma
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
+import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -39,23 +38,27 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
+  const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
+  const trackedSenderWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, handler)
+  }
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
   ipcMain.removeHandler('runtime:call')
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
-  ipcMain.removeHandler('ephemeralVm:resumeWorkspace')
-  ipcMain.removeHandler('ephemeralVm:suspendWorkspace')
 
   // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
-  ipcMain.handle('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
+  replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
     return toWorkspaceLifecycleResult(() => runtime.wakeWorkspaceVm(args.workspaceId))
   })
   // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
-  ipcMain.handle('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
+  replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
     const { toWorkspaceLifecycleResult } =
       await import('../ephemeral-vm/workspace-lifecycle-result')
     return toWorkspaceLifecycleResult(async () => {
@@ -96,7 +99,22 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.notifyReposChangedForRemoteClients()
       }
-      return result
+      return senderDeltaEncoder.encodeReply(
+        window.id,
+        graph.rendererGeneration,
+        graph.agentSenderBase,
+        result,
+        () => {
+          const windowId = window.id
+          if (!trackedSenderWindowIds.has(windowId)) {
+            trackedSenderWindowIds.add(windowId)
+            window.once('closed', () => {
+              trackedSenderWindowIds.delete(windowId)
+              senderDeltaEncoder.deleteWindow(windowId)
+            })
+          }
+        }
+      )
     }
   )
 
@@ -231,58 +249,34 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     senderSubscriptions?.delete(args.subscriptionId)
   })
 
-  ipcMain.removeHandler('runtime:getTerminalFitOverrides')
-  ipcMain.handle(
-    'runtime:getTerminalFitOverrides',
-    (): {
-      ptyId: string
-      mode: 'mobile-fit' | 'remote-desktop-fit'
-      cols: number
-      rows: number
-    }[] => {
-      const overrides = runtime.getAllTerminalFitOverrides()
-      return Array.from(overrides.entries()).map(([ptyId, override]) => ({
-        ptyId,
-        ...override
-      }))
-    }
+  replaceHandler('runtime:getTerminalFitOverrides', () =>
+    Array.from(runtime.getAllTerminalFitOverrides().entries()).map(([ptyId, override]) => ({
+      ptyId,
+      ...override
+    }))
   )
 
-  ipcMain.removeHandler('runtime:getTerminalDrivers')
-  ipcMain.handle(
-    'runtime:getTerminalDrivers',
-    (): { ptyId: string; driver: RuntimeTerminalDriverState }[] => {
-      const drivers = runtime.getAllTerminalDrivers()
-      return Array.from(drivers.entries()).map(([ptyId, driver]) => ({ ptyId, driver }))
-    }
+  replaceHandler('runtime:getTerminalDrivers', () =>
+    Array.from(runtime.getAllTerminalDrivers().entries()).map(([ptyId, driver]) => ({
+      ptyId,
+      driver
+    }))
   )
 
-  ipcMain.removeHandler('runtime:getBrowserDrivers')
-  ipcMain.handle(
-    'runtime:getBrowserDrivers',
-    (): { browserPageId: string; driver: RuntimeTerminalDriverState }[] => {
-      const drivers = runtime.getAllBrowserDrivers()
-      return Array.from(drivers.entries()).map(([browserPageId, driver]) => ({
-        browserPageId,
-        driver
-      }))
-    }
+  replaceHandler('runtime:getBrowserDrivers', () =>
+    Array.from(runtime.getAllBrowserDrivers().entries()).map(([browserPageId, driver]) => ({
+      browserPageId,
+      driver
+    }))
   )
 
-  ipcMain.removeHandler('runtime:getBrowserRemoteViewerPages')
-  ipcMain.handle('runtime:getBrowserRemoteViewerPages', (): string[] =>
-    runtime.getBrowserRemoteViewerPages()
-  )
+  replaceHandler('runtime:getBrowserRemoteViewerPages', () => runtime.getBrowserRemoteViewerPages())
 
   // In-memory renderer rows need a main-owned source for reload restoration.
-  ipcMain.removeHandler('runtime:getClientHostedBrowserRows')
-  ipcMain.handle('runtime:getClientHostedBrowserRows', (): ClientHostedBrowserRowsEvent[] =>
-    runtime.listClientHostedBrowserRows()
-  )
+  replaceHandler('runtime:getClientHostedBrowserRows', () => runtime.listClientHostedBrowserRows())
 
   // Restore desktop dimensions through the mobile display-mode path so subscribers receive resize events.
-  ipcMain.removeHandler('runtime:restoreTerminalFit')
-  ipcMain.handle('runtime:restoreTerminalFit', async (_event, args: { ptyId: string }) => {
+  replaceHandler('runtime:restoreTerminalFit', async (_event, args: { ptyId: string }) => {
     // Take back input and sizing for desktop (docs/mobile-presence-lock.md).
     // Keep one reclaim per PTY through caller timeouts; retries cannot bypass layout serialization.
     let pending = pendingTerminalFitRestores.get(args.ptyId)
@@ -313,8 +307,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     return { restored: await boundTerminalFitRestore(pending) }
   })
 
-  ipcMain.removeHandler('runtime:reclaimBrowserForDesktop')
-  ipcMain.handle(
+  replaceHandler(
     'runtime:reclaimBrowserForDesktop',
     (_event, args: { browserPageId: string }): { reclaimed: boolean } => {
       try {

@@ -26,7 +26,7 @@ import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bo
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 
@@ -40,7 +40,7 @@ import {
   botPreviewSignal,
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
@@ -110,7 +110,6 @@ export function SidebarBotsSection({
     () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
     [savedEntries, ownershipIndex]
   )
-  const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
   const savedHomeBots = useMemo(
     () =>
       savedEntries.map((entry) => ({
@@ -123,18 +122,22 @@ export function SidebarBotsSection({
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(
-        savedHomes.map((home, index) => [
-          getFolderWorkspaceHostIdentity(home),
+        savedEntries.map((entry, index) => [
+          getFolderWorkspaceHostIdentity(entry.home),
           savedHomeWorkers[index]!
         ])
       ),
-    [savedHomes, savedHomeWorkers]
+    [savedEntries, savedHomeWorkers]
   )
   const savedRows = useMemo(
     () => savedEntries.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])),
     [savedEntries]
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
+  const sortSignals = useMemo(
+    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
+    [savedFacts]
+  )
   // Hide sleeping bots keeps the open bot and any popped-out bot (it is open in another window, §4.1).
   const asleepIds = useMemo(
     () =>
@@ -157,6 +160,7 @@ export function SidebarBotsSection({
     savedEntries,
     savedHomeWorkers,
     asleepIds,
+    sortSignals,
     poppedOutEntryKeys
   )
   useBotWindowShortcutTargetsSync(windowScoped, entries, homeWorkersByHostIdentity)
@@ -205,10 +209,9 @@ export function SidebarBotsSection({
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
-    if (!pendingRenameKey || collapsed || !listRef.current) {
-      return
+    if (pendingRenameKey && !collapsed && listRef.current) {
+      botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
     }
-    botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
   }, [pendingRenameKey, collapsed])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
@@ -267,14 +270,15 @@ export function SidebarBotsSection({
         actions={
           collapsed ? null : (
             <>
-              {showSearch ? (
-                <BotSidebarSearchButton
-                  open={searchOpen}
-                  buttonRef={search.buttonRef}
-                  onToggle={search.toggleOpen}
+              {hasEntries || windowScoped ? (
+                <BotSidebarHeaderTools
+                  entries={savedEntries}
+                  searchOpen={searchOpen}
+                  searchButtonRef={search.buttonRef}
+                  onToggleSearch={search.toggleOpen}
+                  showSearch={showSearch}
                 />
               ) : null}
-              {hasEntries || windowScoped ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
@@ -369,9 +373,7 @@ export function SidebarBotsSection({
                           alwaysExpanded={singleBotExpanded}
                           beginRename={pendingRenameKey === entry.id}
                           onBeginRenameConsumed={() =>
-                            setPendingRenameKey((current) =>
-                              current === entry.id ? null : current
-                            )
+                            setPendingRenameKey((c) => (c === entry.id ? null : c))
                           }
                           selection={entrySelection}
                         />

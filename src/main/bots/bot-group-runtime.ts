@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
+import type { BotGroupRead, BotGroupTurnRows } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -32,6 +32,7 @@ import {
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
+import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
@@ -309,6 +310,8 @@ export class BotGroupRuntime {
       ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
       : page
   }
+  turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
+    readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)
@@ -319,11 +322,8 @@ export class BotGroupRuntime {
     targetBotId: string,
     sending: Parameters<typeof groupPeerScope>[3]
   ) => groupPeerScope(this, sessionId, targetBotId, sending)
-  assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
-    if (scope) {
-      assertGroupPeerScope(this, scope)
-    }
-  }
+  assertPeerScope = (scope: GroupPeerScope | null | undefined) =>
+    scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
   narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
