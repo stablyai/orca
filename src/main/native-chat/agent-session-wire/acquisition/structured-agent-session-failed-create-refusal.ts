@@ -126,8 +126,7 @@ function isSpawnSettledAcquisitionFailure(error: unknown): error is Error {
   return isExitProvenAcquisitionFailure(error) || isAgentSessionPreSpawnError(error)
 }
 
-/** Only a typed refusal, an observed exit or a spawn that started nothing identifies cause; cleanup
- *  absence alone cannot. */
+/** Only a typed refusal, observed exit or empty spawn names a cause; cleanup absence cannot. */
 function failedAcquisitionDetails(
   error: unknown
 ): AgentSessionRefusalDetailsByCode['agent_session_operation_invalid'] | undefined {
