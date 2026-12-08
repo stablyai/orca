@@ -47,7 +47,7 @@ it('refuses idle mail in native admission when the group bot changed providers',
         body: hostTestMessage('worker report'),
         stillOwed: () => true
       })
-    ).rejects.toThrow('does not match the bot agent')
+    ).resolves.toEqual({ kind: 'refused' })
     expect(await (await rig.host.journalReads(sessionId)).operationSent(operationId)).toBe(false)
     expect(groups.store.messages('room')).toEqual([])
   } finally {
@@ -119,7 +119,7 @@ it('keeps idle mail out of the old session while retirement is paused', async ()
           body: hostTestMessage('worker report'),
           stillOwed: () => true
         })
-      ).rejects.toThrow('does not match the bot agent')
+      ).resolves.toEqual({ kind: 'refused' })
       expect(await (await rig.host.journalReads(sessionId)).operationSent(operationId)).toBe(false)
     } finally {
       release()
@@ -180,7 +180,7 @@ it('refuses journal admission when retirement begins after the mail beforeRun ch
         body: hostTestMessage('worker report'),
         stillOwed: () => true
       })
-    ).rejects.toThrow('does not match the bot agent')
+    ).resolves.toEqual({ kind: 'refused' })
     expect(passedBeforeRun).toBe(true)
     expect(await (await rig.host.journalReads(sessionId)).operationSent(operationId)).toBe(false)
   } finally {

@@ -63,6 +63,20 @@ export async function removeBotFromGroups(
       )
     )
   }
+  const repairMarkedGroups = (remainingOnly = false) => {
+    for (const id of markedGroups) {
+      void runRetirementAwareGroupOperation(groups, id, async () => {
+        if (
+          !remainingOnly ||
+          botGroupRoomMembers(groups.store.get(id))
+            .flat()
+            .some((member) => member.retirementRemoval)
+        ) {
+          await repairBotGroupMembers(groups, id)
+        }
+      }).catch((error: unknown) => console.warn('[bot-groups] member removal failed', error))
+    }
+  }
   const results = await Promise.allSettled(
     groups.store.list().map(async ({ id }) => {
       const marked = await runKeyedSerializedOperation(groups.queues, id, async () => {
@@ -116,6 +130,7 @@ export async function removeBotFromGroups(
     } finally {
       active.delete(botId)
     }
+    repairMarkedGroups(true)
     throw failure.reason
   }
   return async (committed = true) => {
@@ -125,13 +140,10 @@ export async function removeBotFromGroups(
       } finally {
         active.delete(botId)
       }
+      repairMarkedGroups(true)
       return
     }
     active.delete(botId)
-    for (const id of markedGroups) {
-      void runRetirementAwareGroupOperation(groups, id, () =>
-        repairBotGroupMembers(groups, id)
-      ).catch((error: unknown) => console.warn('[bot-groups] member removal failed', error))
-    }
+    repairMarkedGroups()
   }
 }

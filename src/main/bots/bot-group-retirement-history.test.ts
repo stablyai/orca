@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
@@ -7,7 +9,11 @@ import {
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_THREAD } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_THREAD,
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { BotGroupRuntime, runtimeBotGroups } from './bot-group-runtime'
 import { retireMembers } from './bot-group-membership'
@@ -15,7 +21,7 @@ import { runRetirementAwareGroupOperation } from './bot-group-retiring'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { assertBotGroupSessionAgent } from './bot-group-session-access'
 
-it('freezes journal rows produced while an old member is stopping', async () => {
+it('retries a failed stop and freezes rows produced while the old member stops', async () => {
   const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000002'
   const rig = await createQueuedMessageTestRig({ sessionId })
   const db = new OrchestrationDb(':memory:')
@@ -78,11 +84,16 @@ it('freezes journal rows produced while an old member is stopping', async () => 
     })
     const close = rig.host.close.bind(rig.host)
     let firstClose = true
+    let writeLastReply = true
     vi.spyOn(rig.host, 'close').mockImplementation(async (...args) => {
-      if (!firstClose) {
+      if (firstClose) {
+        firstClose = false
+        throw new Error('temporary stop failure')
+      }
+      if (!writeLastReply) {
         return close(...args)
       }
-      firstClose = false
+      writeLastReply = false
       await journal.appendItem(
         { ...identity, ordinal: 1 },
         {
@@ -99,9 +110,12 @@ it('freezes journal rows produced while an old member is stopping', async () => 
       )
       return close(...args)
     })
-    await runRetirementAwareGroupOperation(groups, group.id, () =>
-      retireMembers(groups, { ...group, members: [] })
-    )
+    const retire = () =>
+      runRetirementAwareGroupOperation(groups, group.id, () =>
+        retireMembers(groups, { ...groups.store.get(group.id), members: [] })
+      )
+    await expect(retire()).rejects.toThrow('temporary stop failure')
+    await retire()
     expect(groups.store.message('post')?.turns[0].frozenItems).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -220,6 +234,8 @@ it('releases the group queue until a real pending acquire has exited', async () 
   })
   const db = new OrchestrationDb(':memory:')
   setStructuredAgentSessionHost(rig.host)
+  let send: ReturnType<typeof rig.send> | undefined
+  let retiring: Promise<unknown> | undefined
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the ports used for group retirement.
     const runtime = {
@@ -247,11 +263,11 @@ it('releases the group queue until a real pending acquire has exited', async () 
     })
     await rig.host.close(sessionId, 'evict')
     holdAcquire = true
-    const send = rig.send('Start', undefined, {
+    send = rig.send('Start', undefined, {
       fence: rig.store.getConversation(sessionId)!.currentFence
     })
     await vi.waitFor(() => expect(acquired).toBe(true))
-    const retiring = runRetirementAwareGroupOperation(groups, 'room', () =>
+    retiring = runRetirementAwareGroupOperation(groups, 'room', () =>
       retireMembers(groups, { ...groups.store.get('room'), members: [] })
     )
     await vi.waitFor(() => expect(groups.store.get('room').members[0].retiring).toBe(true))
@@ -265,6 +281,7 @@ it('releases the group queue until a real pending acquire has exited', async () 
     expect(groups.store.get('room').members).toEqual([])
   } finally {
     release()
+    await Promise.allSettled([retiring, send?.result])
     setStructuredAgentSessionHost(null)
     await rig.dispose()
     db.close()
@@ -280,6 +297,32 @@ it('keeps an unfinished write witness across a host crash', async () => {
     await expect(rig.host.reads.captureStreamedEventWrites(sessionId)()).rejects.toThrow(
       'history could not be verified'
     )
+  } finally {
+    await rig.dispose()
+  }
+})
+
+it('settles an attach failure when the write witness cannot be created', async () => {
+  const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000012'
+  const rig = await createQueuedMessageTestRig({ sessionId, restartable: true })
+  try {
+    await rig.host.close(sessionId, 'evict')
+    const witnessDirectory = join(rig.root, 'journal-write-failures')
+    await rm(witnessDirectory, { recursive: true, force: true })
+    await writeFile(witnessDirectory, '')
+    const operationId = hostTestOperationId()
+    const params = hostTestAttachParams(rig.store.getRecord(sessionId)!.lease.runtimeFence, {
+      envelope: {
+        sessionId,
+        clientOperationId: operationId,
+        expectedRuntimeFence: rig.store.getRecord(sessionId)!.lease.runtimeFence,
+        payloadFingerprint: ''
+      }
+    })
+    await expect(rig.host.attach({ callerKey: 'client-1' }, params)).rejects.toThrow()
+    expect(rig.store.getOperationRow('client-1', operationId)?.outcome.status).toBe('failed')
+    expect(rig.store.getRecord(sessionId)?.lease.claimStatus).not.toBe('live')
+    expect(rig.host.collaboratorsForTests().sessions.get(sessionId)?.child).toBeFalsy()
   } finally {
     await rig.dispose()
   }

@@ -236,6 +236,17 @@ it('repairs persisted room and thread sessions while preserving history and auto
       repairBotGroupMembers(groups, 'room')
     )
     expect(again.members[0].sessionId).toBe(session)
+    const roomMessages = groups.store.roomMessages.bind(groups.store)
+    const racingRead = vi.spyOn(groups.store, 'roomMessages').mockImplementationOnce((...args) => {
+      bot.agent = 'antigravity'
+      return roomMessages(...args)
+    })
+    const racedId = '8c270fcc-830a-44ce-b641-22758c3ba090'
+    await expect(
+      groups.send({ groupId: 'room', revision: again.revision, messageId: racedId, text: 'Race' })
+    ).rejects.toThrow('does not match the bot agent')
+    expect(groups.store.message(racedId)).toBeNull()
+    racingRead.mockRestore()
     bot.agent = 'antigravity'
     const sent = await groups.send({
       groupId: 'room',
@@ -376,10 +387,28 @@ it('restores an uncommitted removal after restart while preserving independent r
     { id: 'bot', name: 'Bot', agent: 'codex', hostId: 'local', avatar: null },
     { id: 'other', name: 'Other', agent: 'codex', hostId: 'local', avatar: null }
   ]
+  let releaseHome = () => {}
+  let homeStarted = () => {}
+  const homeGate = new Promise<void>((resolve) => {
+    releaseHome = resolve
+  })
+  const homeEntered = new Promise<void>((resolve) => {
+    homeStarted = resolve
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these ports cover removal and sending.
   const runtime = {
     getOrchestrationDb: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
+    bots: {
+      assertEnabled: () => {},
+      enabled: () => true,
+      list: () => bots,
+      createGroupHome: async () => {
+        homeStarted()
+        await homeGate
+        return { folder: '/new', folderWorkspaceId: 'folder:new' }
+      }
+    },
+    deleteFolderWorkspace: async () => {},
     notifyBotGroupsChanged: () => {}
   } as unknown as OrcaRuntimeService
   try {
@@ -413,7 +442,15 @@ it('restores an uncommitted removal after restart while preserving independent r
       ],
       replyMode: { kind: 'all' }
     })
-    await groups.removeBot('bot')
+    const creating = groups.create({ name: 'New room', botIds: ['bot'] })
+    await homeEntered
+    const rollbackRemoval = await groups.removeBot('bot')
+    releaseHome()
+    await expect(creating).rejects.toThrow()
+    await expect(groups.create({ name: 'New room', botIds: ['bot'] })).rejects.toThrow()
+    await expect(groups.newThread('room')).rejects.toThrow()
+    expect(groups.store.list()).toHaveLength(1)
+    expect(groups.store.get('room').threads).toHaveLength(1)
     // A restarted process has the same persistent database but no in-flight deletion.
     const restartedRuntime = Object.assign(Object.create(Object.getPrototypeOf(runtime)), runtime)
     const restarted = new BotGroupRuntime(restartedRuntime)
@@ -450,7 +487,30 @@ it('restores an uncommitted removal after restart while preserving independent r
       'bot-group-member-independent'
     )
     await vi.waitFor(() => expect(recovered.deliveries.size).toBe(0))
+    await rollbackRemoval(false)
+
+    groups.store.put({
+      ...groups.store.get('room'),
+      members: [
+        { botId: 'bot', sessionId: 'bot-group-member-remove', agent: 'codex' },
+        { botId: 'other', sessionId: 'bot-group-member-other', agent: 'codex' }
+      ],
+      threads: []
+    })
+    const finishOther = await groups.removeBot('other')
+    const finishBot = await groups.removeBot('bot')
+    bots.splice(1, 1)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await finishOther()
+    await runKeyedSerializedOperation(groups.queues, 'room', async () => {})
+    expect(groups.store.get('room').members).toHaveLength(2)
+    await finishBot(false)
+    await vi.waitFor(() =>
+      expect(groups.store.get('room').members.map((member) => member.botId)).toEqual(['bot'])
+    )
+    warning.mockRestore()
   } finally {
+    releaseHome()
     rig.failWrites = false
     db.close()
   }

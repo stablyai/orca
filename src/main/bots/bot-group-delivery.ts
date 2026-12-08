@@ -105,6 +105,12 @@ export async function sendBotGroupMessage(
       { id: input.messageId, text: input.text, images },
       groups.store.get(group.id).name
     )
+    for (const turn of turns) {
+      assertBotGroupMemberAgent(groups, turn.sessionId)
+      if (groups.runtime.bots.list().find((bot) => bot.id === turn.botId)?.agent !== turn.agent) {
+        throw new Error('The group member session does not match the bot agent')
+      }
+    }
     const stored = groups.store.append(
       {
         id: input.messageId,

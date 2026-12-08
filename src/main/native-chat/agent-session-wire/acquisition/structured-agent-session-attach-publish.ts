@@ -122,13 +122,16 @@ export async function publishAttachedChild(
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }
-  await input.recordOutcome()
   const { candidate } = attempt
+  if (candidate) {
+    await context.runtimeState.beginEventSinkWitness(sessionId)
+  }
+  await input.recordOutcome()
   const conversation = context.sessions.get(sessionId)
   if (!candidate || !conversation) {
     return false
   }
-  await context.runtimeState.adoptEventSink(sessionId, candidate.sink)
+  context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)

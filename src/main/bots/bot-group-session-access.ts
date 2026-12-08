@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { BotGroupMemberAgentMismatchError } from '../../shared/bots/bot-group-member-error'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { InvalidArgumentError } from '../runtime/rpc/core'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
@@ -35,7 +36,7 @@ export function assertBotGroupMemberAgent(groups: BotGroupRuntime, sessionId: st
   const bot = groups.runtime.bots.list().find((entry) => entry.id === found?.member.botId)
   const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
   if (!bot || !record || found?.member.retiring || record.provider !== bot.agent) {
-    throw new Error('The group member session does not match the bot agent')
+    throw new BotGroupMemberAgentMismatchError()
   }
 }
 

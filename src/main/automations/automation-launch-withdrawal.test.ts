@@ -148,11 +148,13 @@ describe('a launch step that timed out is withdrawn', () => {
     })
     const busy = hold(undefined)
     const appended: string[] = []
+    const get = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a group-room run reads only queues, runtime.bots and store before its post
     const groups = {
       queues: new Map([['room-1', busy.held]]),
       runtime: { bots: { list: () => [bot] } },
       store: {
+        get,
         automationMemberOf: () => ({
           member: { botId: bot.id },
           group: { id: 'room-1' },
@@ -184,6 +186,7 @@ describe('a launch step that timed out is withdrawn', () => {
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })
     expect(appended).toEqual([])
+    expect(get).not.toHaveBeenCalled()
     service.stop()
   })
 

@@ -16,6 +16,7 @@ import { startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { botRemovalInProgress } from './bot-group-removal'
 import {
   closeSessions,
   stopRetiringMembers,
@@ -30,7 +31,7 @@ export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]
   }
   return ids.map((id) => {
     const bot = groups.runtime.bots.list().find((bot) => bot.id === id)
-    if (!bot) {
+    if (!bot || botRemovalInProgress(groups, id)) {
       throw new BotFailureError('groupBotGone')
     }
     if (bot.hostId !== 'local') {
@@ -62,6 +63,7 @@ export async function createBotGroup(
       replyMode: { kind: 'bot', botId: bots[0].id },
       createdAt: Date.now()
     }
+    requireGroupBots(groups, input.botIds)
     groups.store.put(group)
     groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
@@ -158,6 +160,10 @@ export function createBotGroupThread(
       threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
     }
     try {
+      requireGroupBots(
+        groups,
+        previous.members.map((member) => member.botId)
+      )
       groups.store.put(group)
     } catch (error) {
       await closeSessions(groups, members)

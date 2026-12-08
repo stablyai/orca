@@ -9,6 +9,7 @@ type Retirement = {
   state: 'pending' | 'verified' | 'failed'
   promise: Promise<void>
   error?: unknown
+  retryable?: boolean
 }
 const retirements = new WeakMap<BotGroupRuntime, Map<string, Retirement>>()
 
@@ -80,6 +81,7 @@ export async function stopRetiringMembers(
       state: 'pending',
       promise: Promise.resolve()
     }
+    let verifying = false
     retirement.promise = (async () => {
       await host.flushStreamedEvents(member.sessionId)
       const result = await closeStructuredAgentSessionChild(member.sessionId, {
@@ -90,6 +92,7 @@ export async function stopRetiringMembers(
       if (!stopped) {
         throw new Error(result.reason ?? 'Could not stop a retiring group member session')
       }
+      verifying = true
       await written()
     })().then(
       () => {
@@ -98,6 +101,7 @@ export async function stopRetiringMembers(
       (error: unknown) => {
         retirement.state = 'failed'
         retirement.error = error
+        retirement.retryable = !verifying
       }
     )
     active.set(member.sessionId, retirement)
@@ -112,6 +116,9 @@ export async function stopRetiringMembers(
   for (const member of leaving) {
     const retirement = active.get(member.sessionId)
     if (retirement?.state === 'failed') {
+      if (retirement.retryable) {
+        active.delete(member.sessionId)
+      }
       throw retirement.error
     }
   }

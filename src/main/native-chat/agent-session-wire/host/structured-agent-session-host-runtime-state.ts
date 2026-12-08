@@ -251,8 +251,11 @@ export class StructuredAgentSessionHostRuntimeState {
     return minted
   }
 
-  async adoptEventSink(sessionId: string, sink: DeferredStructuredAgentSessionEventSink) {
-    await this.writeWitness.begin(sessionId)
+  beginEventSinkWitness(sessionId: string): Promise<void> {
+    return this.writeWitness.begin(sessionId)
+  }
+
+  adoptEventSink(sessionId: string, sink: DeferredStructuredAgentSessionEventSink): void {
     const replaced = this.eventSinks.get(sessionId)
     if (replaced && replaced !== sink) {
       this.writeWitness.fail(sessionId)
