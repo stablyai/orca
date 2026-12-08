@@ -12,8 +12,12 @@ import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/age
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeAccountPinFor } from '../../../claude-accounts/profiles/routing/claude-account-pins'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import {
+  agentSessionAccountHome,
+  requireLegacyAgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,
@@ -123,7 +127,8 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
-    const keptAccountHome = keptClaudeAgentAccountHome(record)
+    const kept = keptClaudeAgentAccountRecipe(record)
+    const keptAccountHome = kept && agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, kept.home)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
     const pin = claudeAccountPinFor(record.location)
@@ -243,8 +248,10 @@ export function claudeStructuredLaunchPart(
       { runtimeOnPath: false }
     )
     const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
+    // A kept agent is reattached on its own account, never this launch's, so it publishes that one.
     const accountRecipe =
       bound ??
+      kept ??
       (await prepareClaudeLaunchAccount(
         router,
         baseEnv,
