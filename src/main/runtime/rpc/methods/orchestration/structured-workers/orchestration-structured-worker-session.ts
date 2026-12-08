@@ -1,3 +1,7 @@
+import {
+  bindLaunchClaudeAccount,
+  confirmLaunchClaudeAccount
+} from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import {
   closeStructuredAgentSessionChild,
@@ -139,6 +143,8 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  /** `--account`: bound before the chat first launches, so it and every relaunch run there. */
+  claudeAccountId?: string
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -163,6 +169,9 @@ export async function createStructuredWorkerSession(args: {
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    if (args.claudeAccountId) {
+      bindLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
+    }
     created = await createStructuredAgentSessionForWorktree({
       runtime: args.runtime,
       ensureHost: async () => {
@@ -194,6 +203,7 @@ export async function createStructuredWorkerSession(args: {
         `The structured ${args.agent} session for this worker was refused: ${created.refusal.message}`
       )
     }
+    confirmLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
     if (!record || !structuredWorkerHostScope(record.location)) {

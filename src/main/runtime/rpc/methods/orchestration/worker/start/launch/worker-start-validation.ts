@@ -22,8 +22,12 @@ import {
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
+import { CLAUDE_LAUNCH_ACCOUNT_AGENT_REFUSAL } from '../../../../../../../agent-launch/agent-launch-claude-account'
 
-type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
+type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences> & {
+  /** `--account`: the saved Claude account this worker's chat runs on. */
+  claudeAccountId?: string
+}
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
@@ -88,6 +92,49 @@ export function validateFederatedWorkerStartPlacement(
   }
 }
 
+/** Flags naming something on this computer, refused beside --on before any effect. */
+export function refuseLocalOnlyFlagsWithOn(params: {
+  account?: string
+  origin?: unknown
+  on?: string
+}): void {
+  // `--account` names an account on this computer; a remote server keeps its own accounts.
+  if (params.account && params.on) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--account can't be combined with --on: it names a Claude account saved on this computer. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
+  if (params.origin !== undefined && params.on) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
+}
+
+/** `--account` starts a new Claude chat; a reused terminal keeps the account it runs on. */
+function withClaudeLaunchAccount(
+  prepared: { agent: TuiAgent | undefined; launch: WorkerStartLaunch },
+  params: Pick<WorkerStartInput, 'account' | 'terminal'>
+): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
+  if (!params.account) {
+    return prepared
+  }
+  if (params.terminal) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--account starts a new chat on that account; --terminal continues the agent already running there on its own account. Omit one of them.'
+    )
+  }
+  if (prepared.agent !== 'claude') {
+    throw new OrchestrationError('invalid_argument', CLAUDE_LAUNCH_ACCOUNT_AGENT_REFUSAL)
+  }
+  return { ...prepared, launch: { ...prepared.launch, claudeAccountId: params.account } }
+}
+
 export async function prepareLocalWorkerStart(args: {
   params: WorkerStartInput
   createsWorktree: boolean
@@ -111,7 +158,7 @@ export async function prepareLocalWorkerStart(args: {
       'Creation and setup options apply only to new-child or new-top-level worktrees.'
     )
   }
-  return resolveWorkerStartAgent({
+  const prepared = await resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
     createsWorktree,
@@ -122,6 +169,7 @@ export async function prepareLocalWorkerStart(args: {
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
+  return withClaudeLaunchAccount(prepared, params)
 }
 
 export async function prepareFederationAttachmentWorkerStart(args: {

@@ -11,6 +11,7 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import { assertClaudeLaunchAccountUsable } from '../../../../agent-launch/agent-launch-claude-account'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -60,7 +61,8 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(params.claudeAccountId ? { claudeAccountId: params.claudeAccountId } : {})
   }
 }
 
@@ -124,5 +126,8 @@ export async function resolveUnlaunchedIntent(
         )
       : preflight
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
+  if (intent.claudeAccountId) {
+    await assertClaudeLaunchAccountUsable(intent.claudeAccountId)
+  }
   return { intent, decidedMode }
 }

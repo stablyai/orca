@@ -58,7 +58,9 @@ describe('automatic-switch-onward invariants', () => {
     }
     const claude = onwardAdapterMethods('claude', () => settings)
     const record = agentSessionRecordFixture({ sessionId: 'chat-1', provider: 'claude' })
-    installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-acct' : null))
+    installClaudeAccountPins({
+      bot: (ws) => (ws === record.location.workspaceId ? 'bot-acct' : null)
+    })
     // The pinned account signed out and has not signed in again, so the chat stays held.
     expect(claude.isSignedOutContinueBlocked?.(record, NOW, 'bot-acct', 'c')).toBe(true)
     // Unpinned, the same chat follows the host's freshly signed-in selection.
@@ -86,7 +88,9 @@ describe('automatic-switch-onward invariants', () => {
     const claude = onwardAdapterMethods('claude', () => settings)
     const record = agentSessionRecordFixture({ sessionId: 'chat-1', provider: 'claude' })
     expect(claude.isSignedOutContinueBlocked?.(record, NOW, undefined, 'c')).toBe(false)
-    installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-acct' : null))
+    installClaudeAccountPins({
+      bot: (ws) => (ws === record.location.workspaceId ? 'bot-acct' : null)
+    })
     expect(claude.isSignedOutContinueBlocked?.(record, NOW, undefined, 'c')).toBe(true)
   })
 

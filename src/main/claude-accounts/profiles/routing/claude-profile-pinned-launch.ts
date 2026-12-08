@@ -33,6 +33,22 @@ export function pinnedClaudeAccountProfile(
   return router.describe(accountId)
 }
 
+/** Whether a launch pinned to `accountId` could start now, read without side effects. */
+export async function pinnedClaudeAccountState(
+  router: Pick<PinRouter, 'savedAccount' | 'accountLogin' | 'coveredBySystemDefault' | 'envReady'>,
+  accountId: string
+): Promise<'usable' | 'missing' | 'signedOut'> {
+  const saved = router.savedAccount(accountId)
+  if (!saved || saved.managedAuthRuntime === 'wsl') {
+    return 'missing'
+  }
+  // System default's login is read from the login shell's environment.
+  await router.envReady
+  return router.accountLogin(accountId) || router.coveredBySystemDefault(accountId)
+    ? 'usable'
+    : 'signedOut'
+}
+
 /** Its own folder, or null when its login lives in System default; refused when signed out. */
 function pinnedClaudeProfile(router: PinRouter, accountId: string): ClaudeProfileDescriptor | null {
   const profile = pinnedClaudeAccountProfile(router, accountId)

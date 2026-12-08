@@ -22,7 +22,7 @@ const CHATS: Record<string, { workspaceId: string; home: LegacyAgentSessionAccou
 afterEach(() => installClaudeAccountPins(undefined))
 
 it("does not lend a pinned chat's launch home to an unpinned chat in the same pass", async () => {
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? 'bot-account' : null))
+  installClaudeAccountPins({ bot: (ws) => (ws === 'bot-home' ? 'bot-account' : null) })
   const record = (id: string) => ({
     provider: 'claude',
     location: { workspaceId: CHATS[id].workspaceId, wslDistro: null },
@@ -46,7 +46,7 @@ it("does not lend a pinned chat's launch home to an unpinned chat in the same pa
 
 it("drops an attribution and its account move once the chat's pin changes", async () => {
   let pin = 'bot-b'
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? pin : null))
+  installClaudeAccountPins({ bot: (ws) => (ws === 'bot-home' ? pin : null) })
   const record = {
     provider: 'claude',
     location: { workspaceId: 'bot-home', wslDistro: null },
@@ -73,7 +73,7 @@ it("drops an attribution and its account move once the chat's pin changes", asyn
 
 it("drops the old pin's quota hold when the next pass attributes under a new pin", async () => {
   let pin = 'bot-b'
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? pin : null))
+  installClaudeAccountPins({ bot: (ws) => (ws === 'bot-home' ? pin : null) })
   const record = {
     provider: 'claude',
     location: { workspaceId: 'bot-home', wslDistro: null },

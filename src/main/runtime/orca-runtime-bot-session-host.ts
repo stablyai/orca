@@ -20,6 +20,7 @@ import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 import { installClaudeAccountPins } from '../claude-accounts/profiles/routing/claude-account-pins'
+import { launchClaudeAccountOf } from './orchestration/db/launch-accounts/launch-claude-account-lookup'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -50,10 +51,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
-    // Every chat in a bot's home (Home Chat, other chats, automation runs) runs on its own account.
-    installClaudeAccountPins(
-      (workspaceId) => this.wiredBotLookup.byHome(workspaceId)?.claudeAccountId ?? null
-    )
+    // A chat started with `--account` runs on that account; every other chat in a bot's home (Home
+    // Chat, other chats, automation runs) runs on the bot's own account.
+    installClaudeAccountPins({
+      bot: (workspaceId) => this.wiredBotLookup.byHome(workspaceId)?.claudeAccountId ?? null,
+      // Opens an existing DB on demand: a chat restored at startup can launch before anything
+      // else has opened it, and a missed binding would start it on the host selection.
+      launch: (sessionId) => launchClaudeAccountOf(this.getExistingOrchestrationDb(), sessionId)
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),

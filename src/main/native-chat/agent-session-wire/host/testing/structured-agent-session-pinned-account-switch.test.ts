@@ -171,9 +171,9 @@ async function withUsageLimitedChat(
 }
 
 const pinBotHome = () =>
-  installClaudeAccountPins((workspaceId) =>
-    workspaceId === LOCATION.workspaceId ? 'bot-account' : null
-  )
+  installClaudeAccountPins({
+    bot: (workspaceId) => (workspaceId === LOCATION.workspaceId ? 'bot-account' : null)
+  })
 
 it("never moves the host's account when a chat pinned to a bot account hits its limit", async () => {
   await withUsageLimitedChat(async ({ tick, switches, selected, handledCuts }) => {
