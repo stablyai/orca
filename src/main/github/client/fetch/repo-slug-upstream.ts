@@ -1,5 +1,15 @@
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
+import { githubRepositorySlugArg } from '../../repositories/github-repository-host'
+import {
+  resolveGitHubRepoExecution,
+  type GitHubRepoExecOptions
+} from '../../repositories/github-api-repository'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import {
+  getGitHubForkParent,
+  getGitHubForkParentWithoutUpstream
+} from '../../repositories/github-fork-parent'
 import {
   getRemoteUrlForRepo,
   githubRepoContext
@@ -21,12 +31,6 @@ import {
   getGitHubApiRepositoryForRemote,
   getOriginGitHubApiRepository
 } from '../../repositories/github-api-repository-remote-probe'
-import { githubRepositorySlugArg } from '../../repositories/github-repository-host'
-import {
-  resolveGitHubRepoExecution,
-  type GitHubRepoExecOptions
-} from '../../repositories/github-api-repository'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
 import { withSharedRemoteUrlReads } from '../../../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../../../git/remotes/stable-missing-git-remote-error'
@@ -102,7 +106,10 @@ export async function fetchGitHubForkParent(
     const localGitOptions = hostedReviewLocalGitOptionArgs(options)[0] ?? {}
     const execution = await resolveGitHubRepoExecution(
       repoPath,
-      undefined,
+      () =>
+        getGitHubApiRepositoryForRemote(repoPath, 'origin', connectionId, localGitOptions, {
+          requireVerifiedProbe: true
+        }),
       connectionId,
       localGitOptions
     )
@@ -161,30 +168,26 @@ export async function probeRepoUpstream(
       if (hostResolved && (forgeHost === 'gitlab.com' || forgeHost === 'bitbucket.org')) {
         return { upstream: null, origin }
       }
-      const execution = await resolveGitHubRepoExecution(
-        repoPath,
-        undefined,
-        connectionId,
-        localGitOptions
-      )
-      origin = execution.ownerRepo
+      origin = await getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions)
       // Missing auth for an arbitrary custom host does not prove it is another forge.
       if (!origin || !resolveParent) {
         return { upstream: undefined, origin }
       }
+      const probeOptions = { requireVerifiedProbe: true }
       const upstream = await getGitHubApiRepositoryForRemote(
         repoPath,
         'upstream',
         connectionId,
-        localGitOptions
+        localGitOptions,
+        probeOptions
       )
-      if (upstream && !sameOwnerRepo(upstream, origin)) {
+      if (!upstream) {
+        return { upstream: await getGitHubForkParentWithoutUpstream(context, probeOptions), origin }
+      }
+      if (!sameOwnerRepo(upstream, origin)) {
         return { upstream, origin }
       }
-      return {
-        upstream: await queryGitHubForkParent(origin, execution.ghOptions),
-        origin
-      }
+      return { upstream: await getGitHubForkParent(origin, context), origin }
     } catch {
       return { upstream: undefined, origin }
     }
