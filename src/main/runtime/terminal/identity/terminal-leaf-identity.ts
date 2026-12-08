@@ -1,4 +1,5 @@
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
@@ -158,6 +159,7 @@ export class TerminalLeafIdentity {
     this.context.handleTouches.leavesReplaced(previous, replaced.kept, inputs, this.leafBindings)
     this.leafRecords = replaced.next
     if (changedProcesslessLeaves === undefined) {
+      recordLayoutFallback('window_graph.processless_leaves_full_scan')
       for (const key of this.processlessLeafHandles.keys()) {
         if (this.leafRecords.get(key)?.ptyId !== null) {
           this.setProcesslessLeafHandle(key, undefined)

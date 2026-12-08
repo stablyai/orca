@@ -1,6 +1,7 @@
 // The window graph with main's panes in place of the window's for the workspaces main owns.
 
 import type { RuntimeSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   terminalHoldsPane,
   type BoundTerminal,
@@ -40,6 +41,7 @@ function filterNonMainTabs(
   if (cached && cached.worktreeIds === worktreeIds) {
     return cached.filtered
   }
+  recordLayoutFallback('window_graph.non_main_filter_rebuild')
   const filtered = tabs.filter((surface) => !worktreeIds.has(surface.worktreeId))
   nonMainTabsCache.set(tabs, { worktreeIds, filtered })
   return filtered
@@ -56,6 +58,7 @@ function filterNonMainLeaves(
   if (cached && cached.worktreeIds === worktreeIds) {
     return cached.filtered
   }
+  recordLayoutFallback('window_graph.non_main_filter_rebuild')
   const filtered = leaves.filter((surface) => !worktreeIds.has(surface.worktreeId))
   nonMainLeavesCache.set(leaves, { worktreeIds, filtered })
   return filtered
@@ -93,6 +96,7 @@ export function composeMainTerminalSurfaces(
   const mountedLeaves = graph.mountedLeaves
   let mounted: ReadonlyMap<string, MountedLeaf> | null = mountedByKey ?? null
   if (mounted === null && mountedLeaves && mountedLeaves.length > 0) {
+    recordLayoutFallback('window_graph.mounted_map_rebuild')
     const built = new Map<string, MountedLeaf>()
     for (const leaf of mountedLeaves) {
       built.set(`${leaf.tabId}::${leaf.leafId}`, leaf)

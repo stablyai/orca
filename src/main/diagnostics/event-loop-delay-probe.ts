@@ -3,6 +3,7 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { createLayoutFallbackDeltaReader } from '../../shared/workspace-layout/layout-fallback-counters'
 import { subscribeSystemPowerLifecycle } from '../power/system-power-lifecycle'
 import {
   describeSyncCall,
@@ -219,7 +220,9 @@ function mainThreadCpuMs(): number {
 }
 
 function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
+  const readFallbacks = processKind === 'main' ? createLayoutFallbackDeltaReader() : null
   return (window: EventLoopStallWindow): void => {
+    const fb = readFallbacks?.()
     startSpan('eventLoop.stalls', {
       attributes: {
         'eventLoop.process': processKind,
@@ -247,6 +250,9 @@ function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
               ),
               'eventLoop.longGapSyncCallMs': Math.round(window.longGapSyncCall.durationMs)
             }
+          : {}),
+        ...(fb
+          ? { 'layout.fallbackTotal': fb.total, 'layout.fallbacks': JSON.stringify(fb.fallbacks) }
           : {}),
         // A busy machine starves main without main doing anything; Windows reports no load average.
         ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] })
