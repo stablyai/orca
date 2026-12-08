@@ -48,6 +48,7 @@ export async function claudeLaunchResumesTranscript(input: {
   cwd?: string
   /** Ephemeral runs write no transcript, so an unreadable folder still starts fresh. */
   ephemeral?: boolean
+  followDesktopSelection?: boolean
   hasTranscript?: (lookup: {
     providerSessionId: string
     claudeConfigDir: string
@@ -66,12 +67,14 @@ export async function claudeLaunchResumesTranscript(input: {
   if (here === 'present') {
     return true
   }
-  if (input.leafUuid === null) {
+  if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
   const otherHomes = router
     ? [input.recordHome, ...router.accountHomes(), router.systemDefaultHome()]
-    : []
+    : input.followDesktopSelection
+      ? [input.recordHome]
+      : []
   let otherUnreadable = false
   for (const home of otherHomes.filter((home) => home !== claudeConfigDir)) {
     const found = await presence(home)

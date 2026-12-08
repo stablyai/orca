@@ -49,6 +49,18 @@ export class PiRpcDialogCallbacks {
     )
   }
 
+  get hasPending(): boolean {
+    return this.pending.size > 0
+  }
+
+  liveSubagents(): string[] {
+    return this.childWork[0]?.liveIds() ?? []
+  }
+
+  liveCommands(): string[] {
+    return this.childWork[1]?.liveIds() ?? []
+  }
+
   /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
   close(): void {
     this.cancelAll()

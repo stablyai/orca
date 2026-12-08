@@ -39,11 +39,8 @@ import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
-import {
-  getReviewStatusLabel,
-  ReviewIcon,
-  STALE_REVIEW_SHIMMER
-} from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { workspaceReferenceReview } from '../review/workspace-reference-details'
@@ -168,20 +165,27 @@ function CardTitlePrSlot({
     : undefined
   if (reviewItems && !titleReview) {
     return (
-      <span
-        {...staleProps}
-        data-worktree-title-pr-slot=""
-        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+      <WorktreeCardReferenceDetailsHover
+        card={card}
+        hasHoverDetails={hasHoverDetails}
+        linkedItems="reviews"
       >
-        <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
-          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
-        </span>
-        {reviewStale ? (
-          <span className="sr-only">
-            {t('workspace.links.lastKnownStatus', 'Last known status')}
+        <span
+          {...staleProps}
+          tabIndex={0}
+          data-worktree-title-pr-slot=""
+          className="inline-flex min-w-4 shrink-0 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
+            <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
           </span>
-        ) : null}
-      </span>
+          {reviewStale ? (
+            <span className="sr-only">
+              {t('workspace.links.lastKnownStatus', 'Last known status')}
+            </span>
+          ) : null}
+        </span>
+      </WorktreeCardReferenceDetailsHover>
     )
   }
   const baseLabel = getReviewStatusLabel(titleReview!, t)

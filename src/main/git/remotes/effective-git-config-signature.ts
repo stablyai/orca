@@ -19,6 +19,19 @@ const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
 const globalGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
 const cachedGlobalIncludes = new BoundedMap<string, CachedGlobalIncludes>({ maxEntries: 64 })
 
+/** Sign global/XDG/system protected Git config (for safe.directory policy revalidation and effective config). */
+export async function readGlobalAndSystemGitConfigSignature(
+  repoPath: string,
+  knownLocation?: { gitDir: string }
+): Promise<string | undefined> {
+  const inFlightKey = `${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitConfigEnvSignatureKey()}`
+  return withDeadline(
+    runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
+      readUncachedGlobalAndSystemSignature(repoPath, knownLocation)
+    )
+  )
+}
+
 /**
  * Sign repo-local + global/XDG/system Git config (including `insteadOf`, `init.defaultBranch`, and includes).
  * Delegates repo-local signing to `readLocalGitConfigSignature` so existing repo-local-only callers keep their TTL contract.
@@ -30,12 +43,7 @@ export async function readEffectiveLocalGitConfigSignature(
   if (localSig === undefined) {
     return undefined
   }
-  const inFlightKey = `${context.repoPath}\0${gitConfigEnvSignatureKey()}`
-  const globalSig = await withDeadline(
-    runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
-      readUncachedGlobalAndSystemSignature(context.repoPath)
-    )
-  )
+  const globalSig = await readGlobalAndSystemGitConfigSignature(context.repoPath)
   if (globalSig === undefined) {
     return undefined
   }
@@ -59,8 +67,11 @@ function withDeadline(read: Promise<string | undefined>): Promise<string | undef
   })
 }
 
-async function readUncachedGlobalAndSystemSignature(repoPath: string): Promise<string | undefined> {
-  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath)
+async function readUncachedGlobalAndSystemSignature(
+  repoPath: string,
+  knownLocation: { gitDir: string } | undefined
+): Promise<string | undefined> {
+  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath, knownLocation)
   if (!roots) {
     return undefined
   }

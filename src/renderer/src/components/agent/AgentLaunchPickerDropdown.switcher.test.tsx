@@ -154,3 +154,26 @@ it('renders the 38px full-width search bar, clear button, and Legacy badge in sw
   await act(async () => fireEvent.click(clear))
   expect(input.value).toBe('')
 })
+
+it('shows agent icon and model label on search rows without repeating the agent name', async () => {
+  const antigravity = entry('claude', 'Antigravity', {
+    agent: 'antigravity',
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: [{ id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: false, efforts: [] }]
+    }
+  })
+  renderDropdown({ variant: 'switcher', entries: [...ENTRIES, antigravity] })
+  const input = search()
+
+  await act(async () => fireEvent.change(input, { target: { value: 'agy neon' } }))
+  const neonRow = screen.getByRole('option', { name: /Gemini 4 Neon/ })
+  expect(neonRow.querySelector('svg, img')).not.toBeNull()
+  expect(neonRow.textContent).toBe('Gemini 4 Neon')
+
+  await act(async () => fireEvent.change(input, { target: { value: 'codex' } }))
+  const codexModelRow = screen.getByRole('option', { name: /GPT-6\.2-Sol/ })
+  expect(codexModelRow.querySelector('svg, img')).not.toBeNull()
+  expect(codexModelRow.textContent).toBe('GPT-6.2-Sol')
+})
