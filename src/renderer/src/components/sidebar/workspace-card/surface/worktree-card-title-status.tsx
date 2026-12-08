@@ -262,7 +262,7 @@ export function WorktreeCardTitleStatusProvider({
   )
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
   const at = slot.kind === 'status' ? slot.at : null
-  // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
+  // Why: v1 shows sleeping mail on its lane dot. v2 has no lane, so the title row draws that dot and bolds the title.
   const unread =
     (v2 && sleepingMail) ||
     titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
