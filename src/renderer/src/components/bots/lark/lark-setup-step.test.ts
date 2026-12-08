@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import {
+  INITIAL_LARK_SETUP_STEP,
+  formatLarkCountdown,
+  larkAdminApprovalUrl,
+  larkDeveloperConsoleUrl,
+  larkManualPermissionsJson,
+  reduceLarkSetupStep
+} from './lark-setup-step'
+
+const SAMPLE_APP = {
+  appId: 'cli_a1b2c3d4e5f60001',
+  region: 'feishu' as const,
+  botId: 'bot-scout',
+  botName: 'Scout',
+  tenantName: 'Northstar Labs',
+  ownerOpenId: 'ou_owner_maya',
+  ownerName: 'Maya Lin',
+  wsState: 'connected' as const
+}
+
+describe('lark-setup-step', () => {
+  it('transitions region -> qr -> domain switch -> pending-admin -> connected -> not_you', () => {
+    let step = INITIAL_LARK_SETUP_STEP
+    step = reduceLarkSetupStep(step, { type: 'pick_region', region: 'lark' })
+    expect(step).toEqual({ kind: 'region', region: 'lark', error: null })
+
+    step = reduceLarkSetupStep(step, {
+      type: 'qr_started',
+      session: {
+        sessionId: 'sess-1',
+        verificationUriComplete:
+          'https://accounts.larksuite.com/oauth/v1/app/registration?code=ABCD',
+        intervalSec: 5,
+        expiresAt: 1_700_000_600_000,
+        region: 'lark'
+      }
+    })
+    expect(step.kind).toBe('qr')
+
+    step = reduceLarkSetupStep(step, { type: 'qr_domain_switched', region: 'feishu' })
+    expect(step.kind === 'qr' && step.region).toBe('feishu')
+
+    step = reduceLarkSetupStep(step, { type: 'pending_admin', app: SAMPLE_APP })
+    expect(step.kind).toBe('pending-admin')
+
+    step = reduceLarkSetupStep(step, { type: 'connected', app: SAMPLE_APP })
+    expect(step.kind).toBe('connected')
+
+    step = reduceLarkSetupStep(step, { type: 'not_you' })
+    expect(step).toEqual({ kind: 'region', region: 'feishu', error: null })
+  })
+
+  it('transitions manual -> pairing and handles QR expiry', () => {
+    let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, { type: 'open_manual' })
+    expect(step.kind).toBe('manual')
+
+    step = reduceLarkSetupStep(step, {
+      type: 'pairing_needed',
+      app: SAMPLE_APP,
+      pairingCode: '482913'
+    })
+    expect(step.kind === 'pairing' && step.pairingCode).toBe('482913')
+
+    let qr = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+      type: 'qr_started',
+      session: {
+        sessionId: 'sess-2',
+        verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=XYZ',
+        intervalSec: 5,
+        expiresAt: 1_700_000_600_000,
+        region: 'feishu'
+      }
+    })
+    qr = reduceLarkSetupStep(qr, { type: 'qr_expired' })
+    expect(qr.kind === 'qr' && qr.expired).toBe(true)
+  })
+
+  it('formats countdowns, URLs, and permissions JSON cleanly', () => {
+    expect(formatLarkCountdown(582_000)).toBe('9:42')
+    expect(formatLarkCountdown(0)).toBe('0:00')
+    expect(larkDeveloperConsoleUrl('feishu')).toBe('https://open.feishu.cn/app')
+    expect(larkAdminApprovalUrl('lark', 'cli_a1b2c3d4e5f60001')).toBe(
+      'https://www.larksuite.com/admin/app/cli_a1b2c3d4e5f60001'
+    )
+    expect(larkManualPermissionsJson()).toContain('"im:message.group_msg"')
+  })
+})

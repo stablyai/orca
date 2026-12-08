@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, Plus } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from './BotHowToAsk'
 import type { BotConnector } from './bot-connectors'
 import { BotAppBrandLogo, BotAppBrandMark } from './apps/BotAppBrandLogo'
@@ -186,7 +187,7 @@ export function ConnectorSetupHeader({
   bare = false,
   corner
 }: {
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: { id: string; Icon: BotConnector['Icon'] }
   title: string
   /** Translated, with the text to type in <code>; see BotHowToAsk. */
   intro: string
@@ -254,4 +255,44 @@ export function useReadOnOpen<T>(open: boolean, read: () => T): T {
     return next.value
   }
   return at.value
+}
+
+const STEP_CARD_STYLE = {
+  done: ['bg-muted/40 px-3 py-2.5', 'bg-status-success text-white'],
+  active: ['gap-2.5 bg-card px-3.5 py-3', 'bg-primary text-primary-foreground'],
+  upcoming: ['gap-2 bg-muted/40 px-3.5 py-3 opacity-70', 'border border-border bg-card']
+} as const
+
+export function StepCard({
+  n,
+  title,
+  state,
+  meta,
+  children
+}: {
+  n: 1 | 2
+  title: string
+  state: keyof typeof STEP_CARD_STYLE
+  meta?: React.ReactNode
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const [frame, badge] = STEP_CARD_STYLE[state]
+  return (
+    <div className={cn('flex flex-col rounded-[10px] border border-border', frame)}>
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden
+          className={cn(
+            'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+            badge
+          )}
+        >
+          {state === 'done' ? <Check className="size-3 stroke-[2.75]" /> : n}
+        </span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium">{title}</span>
+        {meta ? <span className="shrink-0 text-xs text-muted-foreground">{meta}</span> : null}
+      </div>
+      {children}
+    </div>
+  )
 }
