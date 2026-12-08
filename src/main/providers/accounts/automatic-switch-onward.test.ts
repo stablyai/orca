@@ -1,24 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { ANTIGRAVITY_AUTH_ACCOUNT_IDS } from '../../antigravity/agy-usage-limit-accounts'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
-import type { AccountSwitchSettings } from './automatic-switch-reason'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
 import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
 
-function makeRecord(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRecord {
-  return {
-    id: 'chat-1',
-    provider: 'codex',
-    location: { executionHostId: 'host', workspaceId: 'ws', wslDistro: null },
-    accountHome: { kind: 'default' },
-    ...overrides
-  } as AgentSessionRecord
+const unblockedAdapter: AutomaticSwitchAdapter = {
+  provider: 'codex',
+  label: 'Codex',
+  after: () => 0,
+  idle: () => true,
+  stateKey: () => '',
+  switch: async () => undefined,
+  isSignedOutContinueBlocked: () => false
 }
 
 function makeUsageLimitAuto(launchAccountId: string) {
@@ -27,8 +28,8 @@ function makeUsageLimitAuto(launchAccountId: string) {
     subscribe: () => () => {},
     isWorkspaceAsleep: () => false,
     launchAccountId: () => launchAccountId,
-    automaticSwitchAdapters: new Map([
-      ['codex' as const, { isSignedOutContinueBlocked: () => false } as never]
+    automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+      ['codex', unblockedAdapter]
     ])
   }
 }
@@ -58,12 +59,16 @@ describe('automatic-switch-onward invariants', () => {
     const updatedAt = vi
       .spyOn(AGY_HOST_SELECTION, 'updatedAt')
       .mockImplementation((id) => (id === 'acct-b' ? NOW + 5_000 : undefined))
+    const baseSettings = getDefaultSettings('/tmp')
     const agyEnterprise = onwardAdapterMethods(
       'antigravity',
-      () => ({}) as AccountSwitchSettings,
+      () => baseSettings,
       () => `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:acct-b`
     )
-    const record = makeRecord({ provider: 'antigravity' })
+    const record = agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      provider: 'antigravity'
+    })
     expect(
       agyEnterprise.isSignedOutContinueBlocked?.(
         record,
@@ -76,7 +81,7 @@ describe('automatic-switch-onward invariants', () => {
 
     const agyDirect = onwardAdapterMethods(
       'antigravity',
-      () => ({}) as AccountSwitchSettings,
+      () => baseSettings,
       () => ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
     )
     expect(
@@ -104,7 +109,9 @@ describe('automatic-switch-onward invariants', () => {
     // (a) B launched at fence 2, failed notSignedIn, then user re-signs in to B.
     const holdsA = new UsageLimitAccountHolds()
     holdsA.beginPass(NOW)
-    const recordB = makeRecord({
+    const recordB = agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      provider: 'codex',
       accountHome: homeB,
       launchedAccount: { fence: 2, accountHome: homeB, accountId: 'acct-b' }
     })
@@ -124,7 +131,9 @@ describe('automatic-switch-onward invariants', () => {
     // (b) Start refusal on B (launchedAccount still at fence 1 = A), then switch to C frees immediately.
     const holdsB = new UsageLimitAccountHolds()
     holdsB.beginPass(NOW)
-    const recordRefused = makeRecord({
+    const recordRefused = agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      provider: 'codex',
       accountHome: homeA,
       launchedAccount: { fence: 1, accountHome: homeA, accountId: 'acct-a' }
     })
