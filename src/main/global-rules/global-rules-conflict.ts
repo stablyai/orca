@@ -1,10 +1,14 @@
-import { copyFile, lstat, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, readFile, readlink, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type {
   GlobalRulesConflictResolution,
+  GlobalRulesTargetId,
   GlobalRulesTargetSpec
 } from '../../shared/global-rules/global-rules-types'
 import {
   atomicWritePreservingSymlink,
+  errorCode,
   isMissingError,
   mergeImportedRules,
   symlinkPointsToCanonical
@@ -12,11 +16,42 @@ import {
 import { sha256Buffer, type GlobalRulesManifest } from './global-rules-manifest'
 import { buildBackupFilePath, collapseHomeDisplayPath, pathsEqual } from './global-rules-paths'
 
+const BACKUP_WRITE_MAX_ATTEMPTS = 8
+
 export type ExistingTargetResolution = {
   alreadyLinked?: true
   backupPath?: string
+  stashedPath?: string
   canonicalContent: string
   canonicalExists: boolean
+}
+
+async function writeExclusiveBackup(
+  backupDir: string,
+  targetId: GlobalRulesTargetId,
+  now: Date,
+  data: string | Buffer
+): Promise<string> {
+  await mkdir(backupDir, { recursive: true })
+  for (let attempt = 0; attempt < BACKUP_WRITE_MAX_ATTEMPTS; attempt += 1) {
+    const candidate = buildBackupFilePath(backupDir, targetId, now)
+    try {
+      await writeFile(candidate, data, { flag: 'wx' })
+      return candidate
+    } catch (error) {
+      if (errorCode(error) === 'EEXIST') {
+        continue
+      }
+      throw error
+    }
+  }
+  throw new Error(`Could not allocate a unique backup path for ${targetId}.`)
+}
+
+async function stashExistingTarget(targetPath: string): Promise<string> {
+  const stashedPath = join(dirname(targetPath), `.orca-replace-${process.pid}-${randomUUID()}.tmp`)
+  await rename(targetPath, stashedPath)
+  return stashedPath
 }
 
 export async function resolveExistingTargetForLink(args: {
@@ -64,19 +99,34 @@ export async function resolveExistingTargetForLink(args: {
     if (onConflict === 'refuse') {
       throw new Error(`A symlink already exists at ${display}.`)
     }
-    const existingText = await readFile(targetPath, 'utf8').catch(() => null)
-    if (existingText !== null && (onConflict === 'backup-and-replace' || existingText.trim())) {
-      await mkdir(backupDir, { recursive: true })
-      backupPath = buildBackupFilePath(backupDir, spec.id, now)
-      await writeFile(backupPath, existingText, 'utf8')
+    let existingText: string | null = null
+    try {
+      existingText = await readFile(targetPath, 'utf8')
+    } catch (error) {
+      if (!isMissingError(error)) {
+        throw error
+      }
+      if (onConflict === 'import-and-replace') {
+        throw new Error(`Cannot import from ${display}: symlink target does not exist.`)
+      }
+      const rawTarget = await readlink(targetPath)
+      backupPath = await writeExclusiveBackup(
+        backupDir,
+        spec.id,
+        now,
+        `# Dangling symlink backup\n# Original link: ${display}\n# Target: ${rawTarget}\n`
+      )
+    }
+    if (existingText !== null) {
+      backupPath = await writeExclusiveBackup(backupDir, spec.id, now, existingText)
       if (onConflict === 'import-and-replace') {
         canonicalContent = mergeImportedRules(canonicalContent, existingText, display)
         await atomicWritePreservingSymlink(canonicalPath, canonicalContent)
         canonicalExists = true
       }
     }
-    await unlink(targetPath)
-    return { backupPath, canonicalContent, canonicalExists }
+    const stashedPath = await stashExistingTarget(targetPath)
+    return { backupPath, stashedPath, canonicalContent, canonicalExists }
   }
 
   if (entry.isDirectory()) {
@@ -99,21 +149,19 @@ export async function resolveExistingTargetForLink(args: {
       await atomicWritePreservingSymlink(canonicalPath, canonicalContent)
       canonicalExists = true
     }
-    await unlink(targetPath)
-    return { canonicalContent, canonicalExists }
+    const stashedPath = await stashExistingTarget(targetPath)
+    return { stashedPath, canonicalContent, canonicalExists }
   }
 
   if (onConflict === 'refuse') {
     throw new Error(`An existing file already exists at ${display}.`)
   }
-  await mkdir(backupDir, { recursive: true })
-  backupPath = buildBackupFilePath(backupDir, spec.id, now)
-  await copyFile(targetPath, backupPath)
+  backupPath = await writeExclusiveBackup(backupDir, spec.id, now, targetBuffer)
   if (onConflict === 'import-and-replace') {
     canonicalContent = mergeImportedRules(canonicalContent, targetBuffer.toString('utf8'), display)
     await atomicWritePreservingSymlink(canonicalPath, canonicalContent)
     canonicalExists = true
   }
-  await unlink(targetPath)
-  return { backupPath, canonicalContent, canonicalExists }
+  const stashedPath = await stashExistingTarget(targetPath)
+  return { backupPath, stashedPath, canonicalContent, canonicalExists }
 }

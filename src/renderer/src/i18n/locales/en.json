@@ -2929,6 +2929,8 @@
       "placeholder": "# Global agent rules\n\nWrite rules here that every linked agent should follow across projects…",
       "editorLabel": "Global rules content",
       "unsavedChanges": "Unsaved changes",
+      "discardTitle": "Discard unsaved global rules?",
+      "discardDescription": "You have unsaved global rules. Leaving will discard them.",
       "fileReady": "Saved at {{path}}",
       "fileNotCreated": "File will be created at {{path}} when saved or when you link an agent.",
       "agentsTitle": "Synced agents",

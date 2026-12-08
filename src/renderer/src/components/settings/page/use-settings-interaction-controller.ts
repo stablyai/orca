@@ -36,11 +36,13 @@ export type SettingsInteractionModel = Pick<
   | 'hasUnsavedBranchPromptChanges'
   | 'hasUnsavedChatPromptChanges'
   | 'hasUnsavedCommitPromptChanges'
+  | 'hasUnsavedGlobalRulesChanges'
   | 'highlightedSettingsTarget'
   | 'setFontSuggestions'
   | 'setHasUnsavedBranchPromptChanges'
   | 'setHasUnsavedChatPromptChanges'
   | 'setHasUnsavedCommitPromptChanges'
+  | 'setHasUnsavedGlobalRulesChanges'
   | 'setHighlightedSettingsTarget'
   | 'setSettingsSearchQuery'
   | 'setSourceControlAiPromptDiscardSignal'
@@ -63,11 +65,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     hasUnsavedBranchPromptChanges,
     hasUnsavedChatPromptChanges,
     hasUnsavedCommitPromptChanges,
+    hasUnsavedGlobalRulesChanges,
     highlightedSettingsTarget,
     setFontSuggestions,
     setHasUnsavedBranchPromptChanges,
     setHasUnsavedChatPromptChanges,
     setHasUnsavedCommitPromptChanges,
+    setHasUnsavedGlobalRulesChanges,
     setHighlightedSettingsTarget,
     setSettingsSearchQuery,
     setSourceControlAiPromptDiscardSignal,
@@ -92,8 +96,10 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const shortcutsEscapeConfirmUntilRef = useRef(0)
   const sourceControlAiWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
-  const hasUnsavedSourceControlAiPromptChanges =
+  const hasUnsavedPromptEditorChanges =
     hasUnsavedCommitPromptChanges || hasUnsavedBranchPromptChanges || hasUnsavedChatPromptChanges
+  const hasUnsavedSourceControlAiPromptChanges =
+    hasUnsavedPromptEditorChanges || hasUnsavedGlobalRulesChanges
   // The once-registered close guard reads current dirty state through a ref.
   const hasUnsavedSourceControlAiPromptChangesRef = useRef(hasUnsavedSourceControlAiPromptChanges)
   hasUnsavedSourceControlAiPromptChangesRef.current = hasUnsavedSourceControlAiPromptChanges
@@ -226,21 +232,29 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   // Ask without clearing drafts because a later close guard may still veto.
   const promptDiscardSourceControlAiPromptChanges = useCallback(
     (signal?: AbortSignal): Promise<boolean> => {
+      const onlyGlobalRulesDirty = hasUnsavedGlobalRulesChanges && !hasUnsavedPromptEditorChanges
       return confirm({
         signal,
-        title: translate(
-          'auto.components.settings.Settings.17bdee4ff1',
-          'Discard unsaved AI settings?'
-        ),
-        description: translate(
-          'auto.components.settings.Settings.43b68e10f0',
-          'You have unsaved AI settings. Leaving will discard them.'
-        ),
+        title: onlyGlobalRulesDirty
+          ? translate('settings.globalRules.discardTitle', 'Discard unsaved global rules?')
+          : translate(
+              'auto.components.settings.Settings.17bdee4ff1',
+              'Discard unsaved AI settings?'
+            ),
+        description: onlyGlobalRulesDirty
+          ? translate(
+              'settings.globalRules.discardDescription',
+              'You have unsaved global rules. Leaving will discard them.'
+            )
+          : translate(
+              'auto.components.settings.Settings.43b68e10f0',
+              'You have unsaved AI settings. Leaving will discard them.'
+            ),
         confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
         confirmVariant: 'destructive'
       })
     },
-    [confirm]
+    [confirm, hasUnsavedGlobalRulesChanges, hasUnsavedPromptEditorChanges]
   )
 
   const confirmDiscardSourceControlAiPromptChanges = useCallback(
@@ -254,6 +268,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
         setHasUnsavedCommitPromptChanges(false)
         setHasUnsavedBranchPromptChanges(false)
         setHasUnsavedChatPromptChanges(false)
+        setHasUnsavedGlobalRulesChanges(false)
       }
       return shouldDiscard
     },
@@ -263,7 +278,8 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       setSourceControlAiPromptDiscardSignal,
       setHasUnsavedCommitPromptChanges,
       setHasUnsavedBranchPromptChanges,
-      setHasUnsavedChatPromptChanges
+      setHasUnsavedChatPromptChanges,
+      setHasUnsavedGlobalRulesChanges
     ]
   )
 

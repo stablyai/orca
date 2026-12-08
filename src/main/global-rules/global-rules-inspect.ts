@@ -4,7 +4,12 @@ import type {
   GlobalRulesTargetSpec,
   GlobalRulesTargetState
 } from '../../shared/global-rules/global-rules-types'
-import { isMissingError, readPreview, symlinkPointsToCanonical } from './global-rules-fs'
+import {
+  isMissingError,
+  pathsReferToSameFile,
+  readPreview,
+  symlinkPointsToCanonical
+} from './global-rules-fs'
 import { sha256Buffer, type GlobalRulesManifest } from './global-rules-manifest'
 import {
   collapseHomeDisplayPath,
@@ -37,7 +42,7 @@ export async function inspectGlobalRulesTarget(args: {
     displayPath
   }
 
-  if (pathsEqual(targetPath, canonicalPath, platform)) {
+  if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
     return { ...base, status: 'linked', linkMode: 'symlink' }
   }
 

@@ -15,9 +15,13 @@ import { GlobalRulesTargetRow } from './GlobalRulesTargetRow'
 import { useGlobalRulesController } from './use-global-rules-controller'
 
 export function GlobalRulesPane({
-  target
+  target,
+  onDirtyChange,
+  discardSignal
 }: {
   target: RuntimeClientTarget
+  onDirtyChange?: (dirty: boolean) => void
+  discardSignal?: number
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [showOtherAgents, setShowOtherAgents] = useState(false)
@@ -40,7 +44,7 @@ export function GlobalRulesPane({
     runLink,
     runUnlink,
     handleLinkAllDetected
-  } = useGlobalRulesController(target)
+  } = useGlobalRulesController(target, { onDirtyChange, discardSignal })
 
   const handleEditorKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -170,9 +174,22 @@ export function GlobalRulesPane({
         }
       >
         <div className="space-y-2.5 py-4">
+          {loadError ? (
+            <div
+              className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              role="alert"
+            >
+              <span>{loadError}</span>
+              <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>
+                <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+                {t('settings.globalRules.retry', 'Retry')}
+              </Button>
+            </div>
+          ) : null}
           <Textarea
             variant="code"
             value={draft}
+            disabled={saving || busyTargetId !== null}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleEditorKeyDown}
             placeholder={t(
@@ -271,7 +288,7 @@ export function GlobalRulesPane({
         target={conflictTarget}
         canonicalDisplayPath={state.canonicalDisplayPath}
         backupDisplayPath={state.backupDisplayPath}
-        busy={busyTargetId !== null}
+        busy={busyTargetId !== null || saving}
         onClose={() => setConflictTarget(null)}
         onResolve={(resolution) => {
           if (conflictTarget) {

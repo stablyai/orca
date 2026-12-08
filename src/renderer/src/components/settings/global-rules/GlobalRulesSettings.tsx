@@ -8,9 +8,13 @@ import { GlobalRulesPane } from './GlobalRulesPane'
 import { useGlobalRulesCapabilityStatus } from './use-global-rules-capability'
 
 export function GlobalRulesSettings({
-  target
+  target,
+  onDirtyChange,
+  discardSignal
 }: {
   target: RuntimeClientTarget
+  onDirtyChange?: (dirty: boolean) => void
+  discardSignal?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useSettingsHostLabel(target)
@@ -55,5 +59,7 @@ export function GlobalRulesSettings({
     )
   }
 
-  return <GlobalRulesPane target={target} />
+  return (
+    <GlobalRulesPane target={target} onDirtyChange={onDirtyChange} discardSignal={discardSignal} />
+  )
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  copyFile,
+  chmod,
   lstat,
   mkdir,
   readFile,
@@ -12,19 +12,29 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import {
-  GLOBAL_RULES_TARGET_IDS,
-  type GlobalRulesTargetId
-} from '../../shared/global-rules/global-rules-types'
-import {
-  readGlobalRulesManifest,
-  sha256Buffer,
-  writeGlobalRulesManifest
-} from './global-rules-manifest'
-import { pathsEqual } from './global-rules-paths'
+import { sha256Buffer } from './global-rules-manifest'
+import { normalizeComparablePath, pathsEqual } from './global-rules-paths'
 
 const CONFLICT_PREVIEW_MAX_CHARS = 500
-const SYMLINK_FALLBACK_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 'EROFS'])
+const hostWriteQueues = new Map<string, Promise<unknown>>()
+
+export async function withGlobalRulesLock<T>(
+  canonicalPath: string,
+  platform: NodeJS.Platform,
+  fn: () => Promise<T>
+): Promise<T> {
+  const key = normalizeComparablePath(canonicalPath, platform)
+  const previous = hostWriteQueues.get(key) ?? Promise.resolve()
+  const next = previous.catch(() => undefined).then(fn)
+  hostWriteQueues.set(key, next)
+  try {
+    return await next
+  } finally {
+    if (hostWriteQueues.get(key) === next) {
+      hostWriteQueues.delete(key)
+    }
+  }
+}
 
 export function errorCode(error: unknown): string | undefined {
   return error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -44,8 +54,32 @@ async function resolveRealOrNormalized(
   try {
     return await realpath(filePath)
   } catch {
+    try {
+      const entry = await lstat(filePath)
+      if (entry.isSymbolicLink()) {
+        const rawTarget = await readlink(filePath)
+        return resolve(dirname(filePath), rawTarget)
+      }
+    } catch {
+      // Fall through to lexical normalization.
+    }
     return platform === 'win32' ? filePath : resolve(filePath)
   }
+}
+
+export async function pathsReferToSameFile(
+  left: string,
+  right: string,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  if (pathsEqual(left, right, platform)) {
+    return true
+  }
+  const [realLeft, realRight] = await Promise.all([
+    resolveRealOrNormalized(left, platform),
+    resolveRealOrNormalized(right, platform)
+  ])
+  return pathsEqual(realLeft, realRight, platform)
 }
 
 export async function symlinkPointsToCanonical(
@@ -69,21 +103,45 @@ export async function symlinkPointsToCanonical(
   }
 }
 
-export async function atomicWritePreservingSymlink(
-  filePath: string,
-  content: string
-): Promise<void> {
-  let writeDestination = filePath
+async function resolveWriteDestination(filePath: string): Promise<string> {
   try {
     const entry = await lstat(filePath)
     if (entry.isSymbolicLink()) {
       try {
-        writeDestination = await realpath(filePath)
+        return await realpath(filePath)
       } catch {
         const rawTarget = await readlink(filePath)
-        writeDestination = resolve(dirname(filePath), rawTarget)
+        return resolve(dirname(filePath), rawTarget)
       }
     }
+  } catch (error) {
+    if (!isMissingError(error)) {
+      throw error
+    }
+  }
+  return filePath
+}
+
+export async function ensureCanonicalFileExists(canonicalPath: string): Promise<void> {
+  const writeDestination = await resolveWriteDestination(canonicalPath)
+  await mkdir(dirname(writeDestination), { recursive: true })
+  try {
+    await writeFile(writeDestination, '', { encoding: 'utf8', flag: 'wx' })
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') {
+      throw error
+    }
+  }
+}
+
+export async function atomicWritePreservingSymlink(
+  filePath: string,
+  content: string
+): Promise<void> {
+  const writeDestination = await resolveWriteDestination(filePath)
+  let destinationMode: number | undefined
+  try {
+    destinationMode = (await stat(writeDestination)).mode & 0o777
   } catch (error) {
     if (!isMissingError(error)) {
       throw error
@@ -94,6 +152,9 @@ export async function atomicWritePreservingSymlink(
   const tempPath = join(dir, `.AGENTS.md.${process.pid}.${randomUUID()}.tmp`)
   try {
     await writeFile(tempPath, content, 'utf8')
+    if (destinationMode !== undefined) {
+      await chmod(tempPath, destinationMode)
+    }
     await rename(tempPath, writeDestination)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined)
@@ -151,96 +212,8 @@ export function mergeImportedRules(
   if (!trimmedCanonical) {
     return `${trimmedImport}\n`
   }
-  if (trimmedCanonical === trimmedImport || trimmedCanonical.includes(trimmedImport)) {
+  if (trimmedCanonical === trimmedImport) {
     return existingCanonical
   }
   return `${trimmedCanonical}\n\n<!-- Imported from ${sourceLabel} -->\n${trimmedImport}\n`
-}
-
-export async function refreshManagedCopies(args: {
-  platform: NodeJS.Platform
-  canonicalPath: string
-  canonicalContent: string
-  manifestPath: string
-  now: Date
-}): Promise<void> {
-  const { platform, canonicalPath, canonicalContent, manifestPath, now } = args
-  const manifest = await readGlobalRulesManifest(manifestPath)
-  const newHash = sha256Buffer(canonicalContent)
-  let changed = false
-
-  for (const targetId of GLOBAL_RULES_TARGET_IDS) {
-    const record = manifest.copies[targetId]
-    if (!record) {
-      continue
-    }
-    if (pathsEqual(record.targetPath, canonicalPath, platform)) {
-      delete manifest.copies[targetId]
-      changed = true
-      continue
-    }
-    try {
-      const entry = await lstat(record.targetPath)
-      if (!entry.isFile() || entry.isSymbolicLink()) {
-        delete manifest.copies[targetId]
-        changed = true
-        continue
-      }
-      const existing = await readFile(record.targetPath)
-      // Never overwrite a fallback copy that the user modified outside Orca.
-      if (sha256Buffer(existing) !== record.sha256 || record.sha256 === newHash) {
-        continue
-      }
-      await atomicWritePreservingSymlink(record.targetPath, canonicalContent)
-      manifest.copies[targetId] = {
-        targetPath: record.targetPath,
-        sha256: newHash,
-        updatedAtMs: now.getTime()
-      }
-      changed = true
-    } catch (error) {
-      if (isMissingError(error)) {
-        delete manifest.copies[targetId]
-        changed = true
-      }
-    }
-  }
-
-  if (changed) {
-    await writeGlobalRulesManifest(manifestPath, manifest)
-  }
-}
-
-export async function placeLinkOrManagedCopy(args: {
-  targetId: GlobalRulesTargetId
-  canonicalPath: string
-  targetPath: string
-  manifestPath: string
-  symlinkFn: (target: string, path: string, type: 'file') => Promise<void>
-  now: Date
-}): Promise<void> {
-  const { targetId, canonicalPath, targetPath, manifestPath, symlinkFn, now } = args
-  await mkdir(dirname(targetPath), { recursive: true })
-  try {
-    await symlinkFn(canonicalPath, targetPath, 'file')
-    const manifest = await readGlobalRulesManifest(manifestPath)
-    if (manifest.copies[targetId]) {
-      delete manifest.copies[targetId]
-      await writeGlobalRulesManifest(manifestPath, manifest)
-    }
-  } catch (error) {
-    const code = errorCode(error)
-    if (!code || !SYMLINK_FALLBACK_CODES.has(code)) {
-      throw error
-    }
-    await copyFile(canonicalPath, targetPath)
-    const copied = await readFile(targetPath)
-    const manifest = await readGlobalRulesManifest(manifestPath)
-    manifest.copies[targetId] = {
-      targetPath,
-      sha256: sha256Buffer(copied),
-      updatedAtMs: now.getTime()
-    }
-    await writeGlobalRulesManifest(manifestPath, manifest)
-  }
 }

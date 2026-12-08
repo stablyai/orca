@@ -1,3 +1,4 @@
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
@@ -169,7 +170,21 @@ export function renderSettingsPage(
               <SettingsHostScopePicker
                 scope={model.settingsHostScope}
                 environments={model.runtimeEnvironments}
-                onChoose={model.setSettingsHostChoice}
+                onChoose={(choice) => {
+                  if (
+                    runtimeTargetEnvironmentId(choice) ===
+                    runtimeTargetEnvironmentId(model.settingsHostScope.target)
+                  ) {
+                    return
+                  }
+                  void interactions
+                    .confirmDiscardSourceControlAiPromptChanges()
+                    .then((confirmed) => {
+                      if (confirmed) {
+                        model.setSettingsHostChoice(choice)
+                      }
+                    })
+                }}
               />
             ) : null
           }

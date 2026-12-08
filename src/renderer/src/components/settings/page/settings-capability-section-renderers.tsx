@@ -79,6 +79,8 @@ export function renderGlobalRulesSettingsSection(
         <GlobalRulesSettings
           key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
           target={model.settingsHostScope.target}
+          onDirtyChange={model.setHasUnsavedGlobalRulesChanges}
+          discardSignal={model.sourceControlAiPromptDiscardSignal}
         />
       )}
     </SettingsSection>

@@ -1,4 +1,4 @@
-import { lstat, readFile, symlink, unlink } from 'node:fs/promises'
+import { lstat, readFile, rename, rm, symlink, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -10,13 +10,15 @@ import {
   type GlobalRulesTargetSpec
 } from '../../shared/global-rules/global-rules-types'
 import { resolveExistingTargetForLink } from './global-rules-conflict'
+import { placeLinkOrManagedCopy, refreshManagedCopies } from './global-rules-copies'
 import {
   atomicWritePreservingSymlink,
+  ensureCanonicalFileExists,
   isMissingError,
-  placeLinkOrManagedCopy,
+  pathsReferToSameFile,
   readCanonicalInfo,
-  refreshManagedCopies,
-  symlinkPointsToCanonical
+  symlinkPointsToCanonical,
+  withGlobalRulesLock
 } from './global-rules-fs'
 import { inspectGlobalRulesTarget } from './global-rules-inspect'
 import {
@@ -102,15 +104,17 @@ export async function saveGlobalRulesContent(
   const manifestPath = resolveGlobalRulesManifestPath(homeDir, platform)
   const now = (deps.now ?? (() => new Date()))()
 
-  await atomicWritePreservingSymlink(canonicalPath, content)
-  await refreshManagedCopies({
-    platform,
-    canonicalPath,
-    canonicalContent: content,
-    manifestPath,
-    now
+  return withGlobalRulesLock(canonicalPath, platform, async () => {
+    await atomicWritePreservingSymlink(canonicalPath, content)
+    await refreshManagedCopies({
+      platform,
+      canonicalPath,
+      canonicalContent: content,
+      manifestPath,
+      now
+    })
+    return readGlobalRulesState(deps)
   })
-  return readGlobalRulesState(deps)
 }
 
 export async function linkGlobalRulesTarget(
@@ -130,64 +134,75 @@ export async function linkGlobalRulesTarget(
   const symlinkFn =
     deps.symlinkFn ?? ((target: string, path: string, type: 'file') => symlink(target, path, type))
 
-  const [canonical, manifest] = await Promise.all([
-    readCanonicalInfo(canonicalPath),
-    readGlobalRulesManifest(manifestPath)
-  ])
-
-  if (pathsEqual(targetPath, canonicalPath, platform)) {
-    if (!canonical.exists) {
-      await atomicWritePreservingSymlink(canonicalPath, '')
+  return withGlobalRulesLock(canonicalPath, platform, async () => {
+    if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
+      await ensureCanonicalFileExists(canonicalPath)
+      return { state: await readGlobalRulesState(deps) }
     }
-    return { state: await readGlobalRulesState(deps) }
-  }
 
-  const resolved = await resolveExistingTargetForLink({
-    spec,
-    homeDir,
-    platform,
-    canonicalPath,
-    backupDir,
-    targetPath,
-    canonicalContent: canonical.content,
-    canonicalExists: canonical.exists,
-    manifest,
-    onConflict,
-    now
-  })
+    const [canonical, manifest] = await Promise.all([
+      readCanonicalInfo(canonicalPath),
+      readGlobalRulesManifest(manifestPath)
+    ])
 
-  if (!resolved.canonicalExists) {
-    await atomicWritePreservingSymlink(canonicalPath, '')
-  }
-  if (!resolved.alreadyLinked) {
-    await placeLinkOrManagedCopy({
-      targetId,
-      canonicalPath,
-      targetPath,
-      manifestPath,
-      symlinkFn,
-      now
-    })
-  }
-  if (onConflict === 'import-and-replace') {
-    await refreshManagedCopies({
+    const resolved = await resolveExistingTargetForLink({
+      spec,
+      homeDir,
       platform,
       canonicalPath,
-      canonicalContent: resolved.canonicalContent,
-      manifestPath,
+      backupDir,
+      targetPath,
+      canonicalContent: canonical.content,
+      canonicalExists: canonical.exists,
+      manifest,
+      onConflict,
       now
     })
-  }
 
-  return {
-    state: await readGlobalRulesState(deps),
-    ...(resolved.backupPath
-      ? {
-          backupPath: resolved.backupPath,
-          backupDisplayPath: collapseHomeDisplayPath(resolved.backupPath, homeDir, platform)
-        }
-      : {})
-  }
+    try {
+      if (!resolved.canonicalExists) {
+        await ensureCanonicalFileExists(canonicalPath)
+      }
+      if (!resolved.alreadyLinked) {
+        await placeLinkOrManagedCopy({
+          targetId,
+          canonicalPath,
+          targetPath,
+          manifestPath,
+          symlinkFn,
+          now
+        })
+      }
+    } catch (error) {
+      if (resolved.stashedPath) {
+        await rename(resolved.stashedPath, targetPath).catch(() => undefined)
+      }
+      throw error
+    }
+    if (resolved.stashedPath) {
+      await rm(resolved.stashedPath, { force: true }).catch(() => undefined)
+    }
+
+    if (onConflict === 'import-and-replace') {
+      await refreshManagedCopies({
+        platform,
+        canonicalPath,
+        canonicalContent: resolved.canonicalContent,
+        manifestPath,
+        now
+      })
+    }
+
+    return {
+      state: await readGlobalRulesState(deps),
+      ...(resolved.backupPath
+        ? {
+            backupPath: resolved.backupPath,
+            backupDisplayPath: collapseHomeDisplayPath(resolved.backupPath, homeDir, platform)
+          }
+        : {})
+    }
+  })
 }
 
 export async function unlinkGlobalRulesTarget(
@@ -202,47 +217,61 @@ export async function unlinkGlobalRulesTarget(
   const manifestPath = resolveGlobalRulesManifestPath(homeDir, platform)
   const targetPath = resolveGlobalRulesTargetPath(targetId, homeDir, env, platform)
 
-  if (pathsEqual(targetPath, canonicalPath, platform)) {
-    throw new Error(`Cannot unlink ${spec.displayName}: it points directly to the canonical file.`)
-  }
-
-  let entry: Awaited<ReturnType<typeof lstat>> | null = null
-  try {
-    entry = await lstat(targetPath)
-  } catch (error) {
-    if (!isMissingError(error)) {
-      throw error
+  return withGlobalRulesLock(canonicalPath, platform, async () => {
+    if (pathsEqual(targetPath, canonicalPath, platform)) {
+      throw new Error(
+        `Cannot unlink ${spec.displayName}: it points directly to the canonical file.`
+      )
     }
-  }
 
-  const manifest = await readGlobalRulesManifest(manifestPath)
-  const display = collapseHomeDisplayPath(targetPath, homeDir, platform)
-
-  if (entry) {
-    if (entry.isSymbolicLink()) {
-      if (!(await symlinkPointsToCanonical(targetPath, canonicalPath, platform))) {
-        throw new Error(`Refused to remove ${display}: it does not link to ~/.agents/AGENTS.md.`)
+    let entry: Awaited<ReturnType<typeof lstat>> | null = null
+    try {
+      entry = await lstat(targetPath)
+    } catch (error) {
+      if (!isMissingError(error)) {
+        throw error
       }
-      await unlink(targetPath)
-    } else if (entry.isFile()) {
-      const record = manifest.copies[targetId]
-      const isOwnedCopy =
-        record !== undefined &&
-        pathsEqual(record.targetPath, targetPath, platform) &&
-        sha256Buffer(await readFile(targetPath)) === record.sha256
-      if (!isOwnedCopy) {
-        throw new Error(`Refused to remove ${display}: file is not managed by Orca.`)
-      }
-      await unlink(targetPath)
-    } else {
-      throw new Error(`Refused to remove ${display}: unsupported file type.`)
     }
-  }
 
-  if (manifest.copies[targetId]) {
-    delete manifest.copies[targetId]
-    await writeGlobalRulesManifest(manifestPath, manifest)
-  }
+    if (
+      entry &&
+      !entry.isSymbolicLink() &&
+      (await pathsReferToSameFile(targetPath, canonicalPath, platform))
+    ) {
+      throw new Error(
+        `Cannot unlink ${spec.displayName}: it points directly to the canonical file.`
+      )
+    }
 
-  return { state: await readGlobalRulesState(deps) }
+    const manifest = await readGlobalRulesManifest(manifestPath)
+    const display = collapseHomeDisplayPath(targetPath, homeDir, platform)
+
+    if (entry) {
+      if (entry.isSymbolicLink()) {
+        if (!(await symlinkPointsToCanonical(targetPath, canonicalPath, platform))) {
+          throw new Error(`Refused to remove ${display}: it does not link to ~/.agents/AGENTS.md.`)
+        }
+        await unlink(targetPath)
+      } else if (entry.isFile()) {
+        const record = manifest.copies[targetId]
+        const isOwnedCopy =
+          record !== undefined &&
+          pathsEqual(record.targetPath, targetPath, platform) &&
+          sha256Buffer(await readFile(targetPath)) === record.sha256
+        if (!isOwnedCopy) {
+          throw new Error(`Refused to remove ${display}: file is not managed by Orca.`)
+        }
+        await unlink(targetPath)
+      } else {
+        throw new Error(`Refused to remove ${display}: unsupported file type.`)
+      }
+    }
+
+    if (manifest.copies[targetId]) {
+      delete manifest.copies[targetId]
+      await writeGlobalRulesManifest(manifestPath, manifest)
+    }
+
+    return { state: await readGlobalRulesState(deps) }
+  })
 }

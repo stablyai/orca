@@ -14,15 +14,20 @@ import type {
   GlobalRulesTargetState
 } from '../../../../../shared/global-rules/global-rules-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  globalRulesErrorMessage,
+  partitionGlobalRulesTargets
+} from './global-rules-controller-helpers'
 
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message
+export function useGlobalRulesController(
+  target: RuntimeClientTarget,
+  options?: {
+    onDirtyChange?: (dirty: boolean) => void
+    discardSignal?: number
   }
-  return fallback
-}
-
-export function useGlobalRulesController(target: RuntimeClientTarget) {
+) {
+  const onDirtyChange = options?.onDirtyChange
+  const discardSignal = options?.discardSignal
   const t = useTranslate()
   const [state, setState] = useState<GlobalRulesState | null>(null)
   const [draft, setDraft] = useState('')
@@ -35,9 +40,21 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
   const mountedRef = useRef(true)
   const stateRef = useRef<GlobalRulesState | null>(null)
   const draftRef = useRef('')
+  const tRef = useRef(t)
+  const lastDiscardSignalRef = useRef(discardSignal)
+
+  const targetEnvironmentId = target.kind === 'environment' ? target.environmentId : null
+  const stableTarget = useMemo<RuntimeClientTarget>(
+    () =>
+      targetEnvironmentId === null
+        ? { kind: 'local' }
+        : { kind: 'environment', environmentId: targetEnvironmentId },
+    [targetEnvironmentId]
+  )
 
   stateRef.current = state
   draftRef.current = draft
+  tRef.current = t
 
   useEffect(() => {
     mountedRef.current = true
@@ -46,11 +63,18 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
     }
   }, [])
 
+  const invalidatePendingLoads = useCallback(() => {
+    generationRef.current += 1
+    setLoading(false)
+  }, [])
+
   const applyLoadedState = useCallback((next: GlobalRulesState, preserveDirtyDraft = false) => {
     const prev = stateRef.current
     const shouldReplaceDraft = !preserveDirtyDraft || !prev || prev.content === draftRef.current
+    stateRef.current = next
     setState(next)
     if (shouldReplaceDraft) {
+      draftRef.current = next.content
       setDraft(next.content)
     }
   }, [])
@@ -60,20 +84,22 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
     setLoading(true)
     setLoadError(null)
     try {
-      const next = await readGlobalRules(target)
+      const next = await readGlobalRules(stableTarget)
       if (!mountedRef.current || generationRef.current !== generation) {
         return
       }
-      setState(next)
-      setDraft(next.content)
+      applyLoadedState(next)
     } catch (error) {
       if (!mountedRef.current || generationRef.current !== generation) {
         return
       }
       setLoadError(
-        errorMessage(
+        globalRulesErrorMessage(
           error,
-          t('settings.globalRules.loadFailed', 'Could not read global rules from this host.')
+          tRef.current(
+            'settings.globalRules.loadFailed',
+            'Could not read global rules from this host.'
+          )
         )
       )
     } finally {
@@ -81,7 +107,7 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         setLoading(false)
       }
     }
-  }, [target, t])
+  }, [applyLoadedState, stableTarget])
 
   useEffect(() => {
     void load()
@@ -89,35 +115,72 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
 
   const isDirty = state !== null && draft !== state.content
 
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false)
+    }
+  }, [onDirtyChange])
+
+  useEffect(() => {
+    if (discardSignal !== lastDiscardSignalRef.current) {
+      lastDiscardSignalRef.current = discardSignal
+      if (stateRef.current) {
+        draftRef.current = stateRef.current.content
+        setDraft(stateRef.current.content)
+      }
+    }
+  }, [discardSignal])
+
   const handleSave = useCallback(async () => {
-    if (!state || saving) {
+    if (!stateRef.current || saving) {
       return
     }
+    invalidatePendingLoads()
     setSaving(true)
     try {
-      const next = await saveGlobalRules(target, draft)
+      const next = await saveGlobalRules(stableTarget, draftRef.current)
       if (!mountedRef.current) {
         return
       }
-      setState(next)
-      setDraft(next.content)
-      toast.success(t('settings.globalRules.savedToast', 'Global rules saved'))
+      setLoadError(null)
+      applyLoadedState(next)
+      toast.success(tRef.current('settings.globalRules.savedToast', 'Global rules saved'))
     } catch (error) {
       toast.error(
-        errorMessage(error, t('settings.globalRules.saveFailed', 'Failed to save global rules.'))
+        globalRulesErrorMessage(
+          error,
+          tRef.current('settings.globalRules.saveFailed', 'Failed to save global rules.')
+        )
       )
     } finally {
       if (mountedRef.current) {
         setSaving(false)
       }
     }
-  }, [draft, saving, state, target, t])
+  }, [applyLoadedState, invalidatePendingLoads, saving, stableTarget])
 
   const runLink = useCallback(
     async (row: GlobalRulesTargetState, onConflict: GlobalRulesConflictResolution = 'refuse') => {
+      invalidatePendingLoads()
       setBusyTargetId(row.id)
       try {
-        const result = await linkGlobalRulesTarget(target, row.id, onConflict)
+        if (
+          onConflict === 'import-and-replace' &&
+          stateRef.current !== null &&
+          draftRef.current !== stateRef.current.content
+        ) {
+          const saved = await saveGlobalRules(stableTarget, draftRef.current)
+          if (!mountedRef.current) {
+            return
+          }
+          stateRef.current = saved
+          setState(saved)
+        }
+        const result = await linkGlobalRulesTarget(stableTarget, row.id, onConflict)
         if (!mountedRef.current) {
           return
         }
@@ -125,20 +188,20 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         setConflictTarget(null)
         toast.success(
           result.backupDisplayPath
-            ? t(
+            ? tRef.current(
                 'settings.globalRules.linkedWithBackupToast',
                 'Synced {{agent}} (backup saved to {{backup}})',
                 { agent: row.displayName, backup: result.backupDisplayPath }
               )
-            : t('settings.globalRules.linkedToast', 'Synced {{agent}}', {
+            : tRef.current('settings.globalRules.linkedToast', 'Synced {{agent}}', {
                 agent: row.displayName
               })
         )
       } catch (error) {
         toast.error(
-          errorMessage(
+          globalRulesErrorMessage(
             error,
-            t('settings.globalRules.linkFailed', 'Could not link {{agent}}.', {
+            tRef.current('settings.globalRules.linkFailed', 'Could not link {{agent}}.', {
               agent: row.displayName
             })
           )
@@ -149,28 +212,29 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         }
       }
     },
-    [applyLoadedState, target, t]
+    [applyLoadedState, invalidatePendingLoads, stableTarget]
   )
 
   const runUnlink = useCallback(
     async (row: GlobalRulesTargetState) => {
+      invalidatePendingLoads()
       setBusyTargetId(row.id)
       try {
-        const result = await unlinkGlobalRulesTarget(target, row.id)
+        const result = await unlinkGlobalRulesTarget(stableTarget, row.id)
         if (!mountedRef.current) {
           return
         }
         applyLoadedState(result.state, true)
         toast.success(
-          t('settings.globalRules.unlinkedToast', 'Unlinked {{agent}}', {
+          tRef.current('settings.globalRules.unlinkedToast', 'Unlinked {{agent}}', {
             agent: row.displayName
           })
         )
       } catch (error) {
         toast.error(
-          errorMessage(
+          globalRulesErrorMessage(
             error,
-            t('settings.globalRules.unlinkFailed', 'Could not unlink {{agent}}.', {
+            tRef.current('settings.globalRules.unlinkFailed', 'Could not unlink {{agent}}.', {
               agent: row.displayName
             })
           )
@@ -181,43 +245,32 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         }
       }
     },
-    [applyLoadedState, target, t]
+    [applyLoadedState, invalidatePendingLoads, stableTarget]
   )
 
-  const { primaryTargets, otherTargets, linkableDetected } = useMemo(() => {
-    const all = state?.targets ?? []
-    const primary: GlobalRulesTargetState[] = []
-    const other: GlobalRulesTargetState[] = []
-    for (const entry of all) {
-      if (entry.installed || entry.status !== 'unlinked') {
-        primary.push(entry)
-      } else {
-        other.push(entry)
-      }
-    }
-    const linkable = primary.filter(
-      (entry) => entry.installed && (entry.status === 'unlinked' || entry.status === 'stale-copy')
-    )
-    return { primaryTargets: primary, otherTargets: other, linkableDetected: linkable }
-  }, [state])
+  const { primaryTargets, otherTargets, linkableDetected } = useMemo(
+    () => partitionGlobalRulesTargets(state?.targets ?? []),
+    [state]
+  )
 
   const handleLinkAllDetected = useCallback(async () => {
     if (linkableDetected.length === 0 || busyTargetId !== null) {
       return
     }
+    invalidatePendingLoads()
     setBusyTargetId('all')
     let latestState: GlobalRulesState | null = null
     let syncedCount = 0
     try {
       for (const row of linkableDetected) {
-        const result = await linkGlobalRulesTarget(target, row.id, 'refuse')
+        const result = await linkGlobalRulesTarget(stableTarget, row.id, 'refuse')
         latestState = result.state
         syncedCount += 1
       }
       if (mountedRef.current && latestState) {
         applyLoadedState(latestState, true)
         toast.success(
-          t('settings.globalRules.syncedAllToast', 'Synced {{count}} agents', {
+          tRef.current('settings.globalRules.syncedAllToast', 'Synced {{count}} agents', {
             count: syncedCount,
             defaultValue_one: 'Synced {{count}} agent'
           })
@@ -228,9 +281,9 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         applyLoadedState(latestState, true)
       }
       toast.error(
-        errorMessage(
+        globalRulesErrorMessage(
           error,
-          t('settings.globalRules.syncAllFailed', 'Some agents could not be synced.')
+          tRef.current('settings.globalRules.syncAllFailed', 'Some agents could not be synced.')
         )
       )
     } finally {
@@ -238,7 +291,7 @@ export function useGlobalRulesController(target: RuntimeClientTarget) {
         setBusyTargetId(null)
       }
     }
-  }, [applyLoadedState, busyTargetId, linkableDetected, target, t])
+  }, [applyLoadedState, busyTargetId, invalidatePendingLoads, linkableDetected, stableTarget])
 
   return {
     state,

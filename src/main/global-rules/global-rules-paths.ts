@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { join, posix, resolve, win32 } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import type { GlobalRulesTargetId } from '../../shared/global-rules/global-rules-types'
 
 const CANONICAL_DIR_NAME = '.agents'
@@ -118,7 +119,7 @@ export function resolveGlobalRulesTargetPath(
   }
 }
 
-export function normalizeComparablePath(
+function normalizeDisplayPath(
   filePath: string,
   platform: NodeJS.Platform = process.platform
 ): string {
@@ -127,9 +128,16 @@ export function normalizeComparablePath(
       .resolve(filePath)
       .replace(/^\\\\\?\\/, '')
       .replace(/[\\/]+$/, '')
-      .toLowerCase()
   }
-  return resolve(filePath).replace(/\/+$/, '') || '/'
+  return posix.resolve(filePath).replace(/\/+$/, '') || '/'
+}
+
+export function normalizeComparablePath(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const normalized = normalizeDisplayPath(filePath, platform)
+  return platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 export function pathsEqual(
@@ -145,16 +153,18 @@ export function collapseHomeDisplayPath(
   homeDir: string = homedir(),
   platform: NodeJS.Platform = process.platform
 ): string {
-  const normalizedHome = normalizeComparablePath(homeDir, platform)
-  const normalizedPath = normalizeComparablePath(filePath, platform)
+  const displayHome = normalizeDisplayPath(homeDir, platform)
+  const displayPath = normalizeDisplayPath(filePath, platform)
+  const normalizedHome = normalizeComparablePath(displayHome, platform)
+  const normalizedPath = normalizeComparablePath(displayPath, platform)
   if (normalizedPath === normalizedHome) {
     return '~'
   }
   const sep = platform === 'win32' ? '\\' : '/'
   const prefix = normalizedHome.endsWith(sep) ? normalizedHome : `${normalizedHome}${sep}`
   if (normalizedPath.startsWith(prefix)) {
-    const relativePart = filePath.slice(homeDir.replace(/[\\/]+$/, '').length)
-    return `~${relativePart.replace(/\\/g, '/')}`
+    const relativePart = displayPath.slice(displayHome.length).replace(/\\/g, '/')
+    return relativePart.startsWith('/') ? `~${relativePart}` : `~/${relativePart}`
   }
   return filePath
 }
@@ -162,8 +172,9 @@ export function collapseHomeDisplayPath(
 export function buildBackupFilePath(
   backupDir: string,
   targetId: GlobalRulesTargetId,
-  now: Date = new Date()
+  now: Date = new Date(),
+  suffix: string = randomBytes(4).toString('hex')
 ): string {
   const stamp = now.toISOString().replace(/[:.]/g, '-')
-  return join(backupDir, `${targetId}-${stamp}.md`)
+  return join(backupDir, `${targetId}-${stamp}-${suffix}.md`)
 }

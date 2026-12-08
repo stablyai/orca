@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -6,13 +7,14 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveGlobalRulesTargetPath } from './global-rules-paths'
+import { collapseHomeDisplayPath, resolveGlobalRulesTargetPath } from './global-rules-paths'
 import {
   linkGlobalRulesTarget,
   readGlobalRulesState,
@@ -21,6 +23,23 @@ import {
 } from './global-rules-service'
 
 const roots: string[] = []
+
+function canCreateFileSymlinks(): boolean {
+  const probeDir = mkdtempSync(join(tmpdir(), 'orca-symlink-probe-'))
+  try {
+    const target = join(probeDir, 'target')
+    const link = join(probeDir, 'link')
+    writeFileSync(target, 'ok', 'utf8')
+    symlinkSync(target, link, 'file')
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(probeDir, { recursive: true, force: true })
+  }
+}
+
+const itWithSymlinks = it.runIf(canCreateFileSymlinks())
 
 function makeHome(): string {
   const dir = mkdtempSync(join(tmpdir(), 'orca-global-rules-'))
@@ -79,83 +98,101 @@ describe('global-rules-paths', () => {
         'win32'
       )
     ).toBe('D:\\copilot\\copilot-instructions.md')
+    expect(
+      collapseHomeDisplayPath(
+        '\\\\?\\C:\\Users\\alice\\.codex\\AGENTS.md',
+        'C:\\Users\\alice',
+        'win32'
+      )
+    ).toBe('~/.codex/AGENTS.md')
   })
 })
 
 describe('global-rules-service', () => {
-  it('creates canonical ~/.agents/AGENTS.md, links and unlinks via symlink while preserving canonical content', async () => {
-    const homeDir = makeHome()
-    const deps = { homeDir, env: {}, detectedAgents: ['claude', 'codex'] as const }
+  itWithSymlinks(
+    'creates canonical ~/.agents/AGENTS.md, links and unlinks via symlink while preserving canonical content',
+    async () => {
+      const homeDir = makeHome()
+      const deps = { homeDir, env: {}, detectedAgents: ['claude', 'codex'] as const }
 
-    const saved = await saveGlobalRulesContent('# Rules\nAlways run tests.\n', deps)
-    expect(saved.exists).toBe(true)
-    expect(saved.content).toBe('# Rules\nAlways run tests.\n')
-    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
-      '# Rules\nAlways run tests.\n'
-    )
+      const saved = await saveGlobalRulesContent('# Rules\nAlways run tests.\n', deps)
+      expect(saved.exists).toBe(true)
+      expect(saved.content).toBe('# Rules\nAlways run tests.\n')
+      expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
+        '# Rules\nAlways run tests.\n'
+      )
 
-    const linked = await linkGlobalRulesTarget('claude', 'refuse', deps)
-    const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
-    expect(lstatSync(claudeFile).isSymbolicLink()).toBe(true)
-    expect(readFileSync(claudeFile, 'utf8')).toBe('# Rules\nAlways run tests.\n')
-    expect(linked.state.targets.find((t) => t.id === 'claude')?.status).toBe('linked')
+      const linked = await linkGlobalRulesTarget('claude', 'refuse', deps)
+      const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
+      expect(lstatSync(claudeFile).isSymbolicLink()).toBe(true)
+      expect(readFileSync(claudeFile, 'utf8')).toBe('# Rules\nAlways run tests.\n')
+      expect(linked.state.targets.find((t) => t.id === 'claude')?.status).toBe('linked')
 
-    const unlinked = await unlinkGlobalRulesTarget('claude', deps)
-    expect(existsSync(claudeFile)).toBe(false)
-    expect(unlinked.state.targets.find((t) => t.id === 'claude')?.status).toBe('unlinked')
-    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
-      '# Rules\nAlways run tests.\n'
-    )
-  })
-
-  it('refuses to overwrite or unlink an existing user-owned file, and backs up before import/replace', async () => {
-    const homeDir = makeHome()
-    const deps = {
-      homeDir,
-      env: {},
-      now: () => new Date('2026-12-07T12:00:00.000Z')
+      const unlinked = await unlinkGlobalRulesTarget('claude', deps)
+      expect(existsSync(claudeFile)).toBe(false)
+      expect(unlinked.state.targets.find((t) => t.id === 'claude')?.status).toBe('unlinked')
+      expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
+        '# Rules\nAlways run tests.\n'
+      )
     }
+  )
 
-    mkdirSync(join(homeDir, '.claude'), { recursive: true })
-    const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
-    writeFileSync(claudeFile, 'User rule: prefer concise answers.\n', 'utf8')
-    await saveGlobalRulesContent('Shared rule: use strict TypeScript.\n', deps)
+  itWithSymlinks(
+    'refuses to overwrite or unlink an existing user-owned file, and backs up before import/replace',
+    async () => {
+      const homeDir = makeHome()
+      const deps = {
+        homeDir,
+        env: {},
+        now: () => new Date('2026-12-07T12:00:00.000Z')
+      }
 
-    const before = await readGlobalRulesState(deps)
-    const claudeRow = before.targets.find((t) => t.id === 'claude')
-    expect(claudeRow?.status).toBe('conflict')
-    expect(claudeRow?.conflictPreview).toBe('User rule: prefer concise answers.')
+      mkdirSync(join(homeDir, '.claude'), { recursive: true })
+      const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
+      writeFileSync(claudeFile, 'User rule: prefer concise answers.\n', 'utf8')
+      await saveGlobalRulesContent('Shared rule: use strict TypeScript.\n', deps)
 
-    await expect(linkGlobalRulesTarget('claude', 'refuse', deps)).rejects.toThrow(/already exists/i)
-    await expect(unlinkGlobalRulesTarget('claude', deps)).rejects.toThrow(/not managed by Orca/i)
-    expect(readFileSync(claudeFile, 'utf8')).toBe('User rule: prefer concise answers.\n')
+      const before = await readGlobalRulesState(deps)
+      const claudeRow = before.targets.find((t) => t.id === 'claude')
+      expect(claudeRow?.status).toBe('conflict')
+      expect(claudeRow?.conflictPreview).toBe('User rule: prefer concise answers.')
 
-    const imported = await linkGlobalRulesTarget('claude', 'import-and-replace', deps)
-    expect(imported.backupPath).toBe(
-      join(homeDir, '.agents', '.orca-rule-backups', 'claude-2026-12-07T12-00-00-000Z.md')
-    )
-    expect(readFileSync(imported.backupPath!, 'utf8')).toBe('User rule: prefer concise answers.\n')
-    expect(lstatSync(claudeFile).isSymbolicLink()).toBe(true)
-    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
-      'Shared rule: use strict TypeScript.\n\n<!-- Imported from ~/.claude/CLAUDE.md -->\nUser rule: prefer concise answers.\n'
-    )
+      await expect(linkGlobalRulesTarget('claude', 'refuse', deps)).rejects.toThrow(
+        /already exists/i
+      )
+      await expect(unlinkGlobalRulesTarget('claude', deps)).rejects.toThrow(/not managed by Orca/i)
+      expect(readFileSync(claudeFile, 'utf8')).toBe('User rule: prefer concise answers.\n')
 
-    mkdirSync(join(homeDir, '.codex'), { recursive: true })
-    const codexFile = join(homeDir, '.codex', 'AGENTS.md')
-    writeFileSync(codexFile, 'Throwaway codex rule.\n', 'utf8')
-    const replaced = await linkGlobalRulesTarget('codex', 'backup-and-replace', deps)
-    expect(replaced.backupPath).toBe(
-      join(homeDir, '.agents', '.orca-rule-backups', 'codex-2026-12-07T12-00-00-000Z.md')
-    )
-    expect(readFileSync(replaced.backupPath!, 'utf8')).toBe('Throwaway codex rule.\n')
-    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).not.toContain(
-      'Throwaway codex rule.'
-    )
-    expect(readdirSync(join(homeDir, '.agents', '.orca-rule-backups')).sort()).toEqual([
-      'claude-2026-12-07T12-00-00-000Z.md',
-      'codex-2026-12-07T12-00-00-000Z.md'
-    ])
-  })
+      const imported = await linkGlobalRulesTarget('claude', 'import-and-replace', deps)
+      expect(imported.backupPath).toMatch(/claude-2026-12-07T12-00-00-000Z-[0-9a-f]+\.md$/)
+      expect(readFileSync(imported.backupPath!, 'utf8')).toBe(
+        'User rule: prefer concise answers.\n'
+      )
+      expect(lstatSync(claudeFile).isSymbolicLink()).toBe(true)
+      expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toBe(
+        'Shared rule: use strict TypeScript.\n\n<!-- Imported from ~/.claude/CLAUDE.md -->\nUser rule: prefer concise answers.\n'
+      )
+
+      mkdirSync(join(homeDir, '.codex'), { recursive: true })
+      const codexFile = join(homeDir, '.codex', 'AGENTS.md')
+      writeFileSync(codexFile, 'Throwaway codex rule.\n', 'utf8')
+      const replaced = await linkGlobalRulesTarget('codex', 'backup-and-replace', deps)
+      expect(replaced.backupPath).toMatch(/codex-2026-12-07T12-00-00-000Z-[0-9a-f]+\.md$/)
+      expect(readFileSync(replaced.backupPath!, 'utf8')).toBe('Throwaway codex rule.\n')
+      expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).not.toContain(
+        'Throwaway codex rule.'
+      )
+
+      // Same-timestamp second backup for the same target must create a distinct file.
+      await unlinkGlobalRulesTarget('codex', deps)
+      writeFileSync(codexFile, 'Second codex rule.\n', 'utf8')
+      const replacedAgain = await linkGlobalRulesTarget('codex', 'backup-and-replace', deps)
+      expect(replacedAgain.backupPath).not.toBe(replaced.backupPath)
+      expect(readFileSync(replaced.backupPath!, 'utf8')).toBe('Throwaway codex rule.\n')
+      expect(readFileSync(replacedAgain.backupPath!, 'utf8')).toBe('Second codex rule.\n')
+      expect(readdirSync(join(homeDir, '.agents', '.orca-rule-backups'))).toHaveLength(3)
+    }
+  )
 
   it('tracks Windows copy-fallback ownership, refreshes unmodified copies, and refuses to clobber user edits', async () => {
     const homeDir = makeHome()
@@ -185,16 +222,56 @@ describe('global-rules-service', () => {
     await expect(unlinkGlobalRulesTarget('gemini', deps)).rejects.toThrow(/not managed by Orca/i)
   })
 
-  it('preserves a user dotfiles symlink when saving ~/.agents/AGENTS.md', async () => {
-    const homeDir = makeHome()
-    const dotfilesFile = join(homeDir, 'dotfiles-AGENTS.md')
-    writeFileSync(dotfilesFile, 'initial\n', 'utf8')
-    mkdirSync(join(homeDir, '.agents'), { recursive: true })
-    const canonical = join(homeDir, '.agents', 'AGENTS.md')
-    symlinkSync(dotfilesFile, canonical)
+  itWithSymlinks(
+    'preserves a user dotfiles symlink, its mode, and refuses to create a cycle with a canonical alias',
+    async () => {
+      const homeDir = makeHome()
+      const dotfilesDir = join(homeDir, 'dotfiles')
+      mkdirSync(dotfilesDir, { recursive: true })
+      const dotfilesFile = join(dotfilesDir, 'AGENTS.md')
+      writeFileSync(dotfilesFile, 'Do not run tests.\n', 'utf8')
+      if (process.platform !== 'win32') {
+        chmodSync(dotfilesFile, 0o600)
+      }
+      mkdirSync(join(homeDir, '.agents'), { recursive: true })
+      const canonical = join(homeDir, '.agents', 'AGENTS.md')
+      symlinkSync(dotfilesFile, canonical)
 
-    await saveGlobalRulesContent('updated via orca\n', { homeDir, env: {} })
-    expect(lstatSync(canonical).isSymbolicLink()).toBe(true)
-    expect(readFileSync(dotfilesFile, 'utf8')).toBe('updated via orca\n')
+      await saveGlobalRulesContent('updated via orca\n', { homeDir, env: {} })
+      expect(lstatSync(canonical).isSymbolicLink()).toBe(true)
+      expect(readFileSync(dotfilesFile, 'utf8')).toBe('updated via orca\n')
+      if (process.platform !== 'win32') {
+        expect(statSync(dotfilesFile).mode & 0o777).toBe(0o600)
+      }
+
+      // CODEX_HOME pointing at the canonical symlink's referent must be recognized as already linked.
+      const aliasDeps = { homeDir, env: { CODEX_HOME: dotfilesDir } }
+      const state = await readGlobalRulesState(aliasDeps)
+      expect(state.targets.find((t) => t.id === 'codex')?.status).toBe('linked')
+      await linkGlobalRulesTarget('codex', 'backup-and-replace', aliasDeps)
+      expect(lstatSync(dotfilesFile).isSymbolicLink()).toBe(false)
+      expect(readFileSync(dotfilesFile, 'utf8')).toBe('updated via orca\n')
+    }
+  )
+
+  it('restores the existing target when replacement placement fails and does not drop substring imports', async () => {
+    const homeDir = makeHome()
+    const failingSymlink = async (): Promise<void> => {
+      const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      throw error
+    }
+    const deps = { homeDir, env: {}, symlinkFn: failingSymlink }
+    await saveGlobalRulesContent('Do not run tests.\n', deps)
+    mkdirSync(join(homeDir, '.claude'), { recursive: true })
+    const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
+    writeFileSync(claudeFile, 'run tests.\n', 'utf8')
+
+    await expect(linkGlobalRulesTarget('claude', 'import-and-replace', deps)).rejects.toThrow(
+      /disk full/
+    )
+    expect(readFileSync(claudeFile, 'utf8')).toBe('run tests.\n')
+    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toContain(
+      '<!-- Imported from ~/.claude/CLAUDE.md -->\nrun tests.'
+    )
   })
 })
