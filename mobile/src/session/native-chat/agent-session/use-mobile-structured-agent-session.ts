@@ -223,7 +223,7 @@ export function useMobileStructuredAgentSession(
     ...args,
     appendComposerText: args.appendComposerText,
     sessionKey,
-    chatAgent: agent,
+    chatAgent: agent ?? undefined,
     agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
     journalItems: state.items,
     transcriptShown: messages.length > 0,
