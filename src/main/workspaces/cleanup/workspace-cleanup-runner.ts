@@ -266,7 +266,6 @@ export class WorkspaceCleanupRunner {
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
-    let aborted = false
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
       const pass = await this.progress.beginPass(trigger, startedAt)
@@ -296,13 +295,15 @@ export class WorkspaceCleanupRunner {
         rows.push({ ...ref, reason, ...outcome })
       }
     } catch (cause) {
-      aborted = cause instanceof WorkspaceCleanupScanCancelledError && this.abort.signal.aborted
-      error = aborted ? undefined : errorMessage(cause)
+      if (!(cause instanceof WorkspaceCleanupScanCancelledError && this.abort.signal.aborted)) {
+        error = errorMessage(cause)
+      }
     } finally {
       passAutomationIndex.dispose()
     }
+    const stopped = this.abort.signal.aborted
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
-    const sweep = aborted ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
+    const sweep = stopped ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
@@ -312,7 +313,7 @@ export class WorkspaceCleanupRunner {
       chatHistory: sweep.chatHistory,
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
-    if (!aborted) {
+    if (!stopped || run.counts.removed > 0 || run.counts.archived > 0) {
       this.progress.noteRun(run)
       // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
       const shouldNotify = (await this.recordRun(run, rows)) || this.reportedRunning

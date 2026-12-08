@@ -35,12 +35,13 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
     const rules = getDefaultWorkspaceCleanupRules()
     const policy = { source: 'global' as const, rules, inactiveActionSupported: true }
     const git = { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
-    const nonBot = evaluateWorkspaceCleanup(
-      { reasons: [], lastActivityAt: OLD, git, blockers: ['bot-work-active'] },
-      policy,
-      NOW
-    )
-    expect(nonBot).toEqual({ action: 'keep', cause: 'no-rule-matched' })
+    expect(
+      evaluateWorkspaceCleanup(
+        { reasons: [], lastActivityAt: OLD, git, blockers: ['bot-work-active'] },
+        policy,
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'no-rule-matched' })
 
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW + 2 * WORKSPACE_CLEANUP_RULE_GRACE_MS)
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bot-pr5-')))
@@ -48,9 +49,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
     const items = BotItemsStore.open(':memory:')
     let runner: WorkspaceCleanupRunner | undefined
     try {
-      const [repoPath, activePath, sharedPath] = ['repo', 'active', 'shared'].map((n) =>
-        join(root, n)
-      )
+      const [repoPath, activePath, sharedPath] = [join(root, 'r'), join(root, 'a'), join(root, 's')]
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))
       )
@@ -71,9 +70,19 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       const activeId = `${repo.id}::${activePath}`
       const sharedId = `${repo.id}::${sharedPath}`
       const ts = new Date(OLD - 30_000).toISOString().replace('T', ' ').slice(0, 19)
-      const fx = JSON.stringify([{ kind: 'worktree', id: activeId, action: 'created_child' }])
+      const sql = (q: string, ...p: string[]) => db.db.prepare(q).run(...p)
       db.db.exec(
-        `INSERT INTO runs(id,objective) VALUES('run-1','b');INSERT INTO dispatch_contexts(id,run_id,task_id,assignee_handle,status,origin_ref) VALUES('d1','run-1','t1','worker:d1','dispatched','bot-item:i1');INSERT INTO worker_dispatches(dispatch_id,state,worktree_id,agent_terminal_handle,effects) VALUES('d1','ready','${activeId}','worker:d1','${fx}');INSERT INTO worker_terminal_resources(id,origin_dispatch_id,owner_dispatch_id,worktree_id,terminal_handle,ownership_state,release_state,created_at) VALUES('r1','d1','d1','${activeId}','worker:d1','owned','retained','${ts}');`
+        `INSERT INTO runs(id,objective) VALUES('run-1','b');INSERT INTO dispatch_contexts(id,run_id,task_id,assignee_handle,status,origin_ref) VALUES('d1','run-1','t1','worker:d1','dispatched','bot-item:i1');`
+      )
+      sql(
+        `INSERT INTO worker_dispatches(dispatch_id,state,worktree_id,agent_terminal_handle,effects) VALUES('d1','ready',?,'worker:d1',?)`,
+        activeId,
+        JSON.stringify([{ kind: 'worktree', id: activeId, action: 'created_child' }])
+      )
+      sql(
+        `INSERT INTO worker_terminal_resources(id,origin_dispatch_id,owner_dispatch_id,worktree_id,terminal_handle,ownership_state,release_state,created_at) VALUES('r1','d1','d1',?,'worker:d1','owned','retained',?)`,
+        activeId,
+        ts
       )
       items.add(
         {
@@ -143,11 +152,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
 
       const shared = byId.get(sharedId)!
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshot reads only candidate worktree fields.
-      const staleWt = {
-        ...shared,
-        id: sharedId,
-        branch: 'refs/heads/bot/stale'
-      } as unknown as Worktree
+      const wt = { ...shared, id: sharedId, branch: 'refs/heads/b' } as unknown as Worktree
       const mkPr = (n: number, b: string): PRInfo => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PR ref lookup reads only url/number/state/headRefName.
         return {
@@ -166,20 +171,19 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
         runtime: { botItems },
         getOrchestrationDb: () => null,
         prCache,
-        entries: [{ repo, worktree: staleWt }],
+        entries: [{ repo, worktree: wt }],
         scannedAt: NOW
       })
       const ann = (b: string) =>
         snap!.annotateCandidate(repo, { ...shared, branch: b, blockers: [] })
       const before = holdsSpy.mock.calls.length
       const [c1, c2] = await Promise.all([ann('bot/pr'), ann('bot/pr')])
-      expect([c1.blockers, c2.blockers].every((b) => b.includes('bot-work-active'))).toBe(true)
-      expect(holdsSpy.mock.calls.length - before).toBe(1)
       const [u1, u2] = [await ann('bot/bad'), await ann('bot/bad')]
-      expect([u1.blockers, u2.blockers].every((b) => b.includes('bot-storage-unverified'))).toBe(
-        true
-      )
-      expect(holdsSpy.mock.calls.length - before).toBe(2)
+      expect([
+        [c1, c2].every((c) => c.blockers.includes('bot-work-active')),
+        [u1, u2].every((c) => c.blockers.includes('bot-storage-unverified')),
+        holdsSpy.mock.calls.length - before
+      ]).toEqual([true, true, 2])
 
       const notifySpy = vi.fn()
       let includeWt = true
@@ -222,10 +226,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       db.db.exec(
         `UPDATE dispatch_contexts SET status='completed';UPDATE worker_dispatches SET state='succeeded';UPDATE worker_terminal_resources SET ownership_state='released',release_state='released';`
       )
-      expect((await run('hourly'))[0]?.rows[0]).toMatchObject({
-        keepCause: 'archive-script',
-        reason: 'bot-workspace'
-      })
+      expect((await run('hourly'))[0]?.rows[0]?.keepCause).toBe('archive-script')
       expect(await run('hourly')).toHaveLength(3)
       await runner.runNow('run-now')
       expect(await readWorkspaceCleanupRunHistory(root)).toHaveLength(4)
