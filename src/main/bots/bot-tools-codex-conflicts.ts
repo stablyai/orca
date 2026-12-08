@@ -5,7 +5,7 @@ import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-j
 import { isCodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
 import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
 
-export type CodexServerKind = 'command' | 'url'
+type CodexServerKind = 'command' | 'url'
 
 const CONFIG_READ_TIMEOUT_MS = 10_000
 /** The key that says how a thread's server runs: a command (stdio) or a URL. */
@@ -15,9 +15,7 @@ const REFUSED_SERVER =
   /\bis not supported for (?:stdio|streamable_http)\s+in `mcp_servers\.([^`.]+)`/
 
 /** The servers `threadConfig` adds, by name, with how each runs. */
-export function codexServerKinds(
-  threadConfig: Record<string, unknown>
-): Map<string, CodexServerKind> {
+function codexServerKinds(threadConfig: Record<string, unknown>): Map<string, CodexServerKind> {
   const kinds = new Map<string, CodexServerKind>()
   for (const key of Object.keys(threadConfig)) {
     const match = SERVER_KIND_KEY.exec(key)
@@ -39,14 +37,14 @@ function loadedKind(server: unknown): CodexServerKind | null {
 }
 
 /** Each server Codex's loaded config has, by name, with how it runs (null: neither). */
-export type CodexLoadedServers = ReadonlyMap<string, CodexServerKind | null>
+type CodexLoadedServers = ReadonlyMap<string, CodexServerKind | null>
 
 /**
  * The servers Codex's loaded config at `cwd` has. It reads every layer Codex loads there (any
  * config.toml form, a project's .codex/config.toml, managed config, launch flags), which a read of
  * the account config.toml can't see. Null when the config can't be read.
  */
-export async function codexLoadedServers(
+async function codexLoadedServers(
   rpc: Pick<CodexAppServerRpc, 'request'>,
   cwd: string
 ): Promise<CodexLoadedServers | null> {
@@ -70,7 +68,7 @@ export async function codexLoadedServers(
 }
 
 /** Of `added`, the servers `loaded` has under the same name as the other kind. */
-export function codexRefusedOf(
+function codexRefusedOf(
   loaded: CodexLoadedServers,
   added: ReadonlyMap<string, CodexServerKind>
 ): string[] {
@@ -102,7 +100,7 @@ async function codexRefusedServerNames(
  * `threadConfig` without the `names` servers' keys. A key turning one off stays (a read-only run
  * turns off every server Codex loads, the owner's same-named one too): it adds no server.
  */
-export function withoutCodexServers(
+function withoutCodexServers(
   threadConfig: Record<string, unknown>,
   names: readonly string[]
 ): Record<string, unknown> {
@@ -157,7 +155,8 @@ export function codexRefusedThreadServer(
  */
 export async function openWithoutRefusedCodexServers<T>(
   threadConfig: Record<string, unknown> | undefined,
-  open: (threadConfig: Record<string, unknown> | undefined) => Promise<T>
+  open: (threadConfig: Record<string, unknown> | undefined) => Promise<T>,
+  onRefused?: (name: string) => void
 ): Promise<{ opened: T; leftOut: string[] }> {
   const leftOut: string[] = []
   let config = threadConfig
@@ -170,6 +169,7 @@ export async function openWithoutRefusedCodexServers<T>(
         throw error
       }
       leftOut.push(name)
+      onRefused?.(name)
       config = withoutCodexServers(config, [name])
     }
   }
