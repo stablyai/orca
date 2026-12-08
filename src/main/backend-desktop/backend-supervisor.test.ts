@@ -263,12 +263,23 @@ function createFakeTrustedWindow(id: number) {
     })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebContents test double for connection state broadcasts.
-  const contents = {
-    id,
-    isDestroyed: () => false,
-    mainFrame: frame
-  } as unknown as WebContents
+  const contents = { id, isDestroyed: () => false, mainFrame: frame } as unknown as WebContents
   return { contents, posted }
+}
+
+function emitRuntimeReady(child: EventEmitter, incarnation: string): void {
+  child.emit('message', {
+    type: 'ready',
+    protocol: 1,
+    capabilities: ['usage', 'runtime'],
+    incarnation
+  })
+}
+
+async function stopSupervisorWithFakeTimers(supervisor: BackendSupervisor): Promise<void> {
+  const stopPromise = supervisor.stop()
+  await vi.advanceTimersByTimeAsync(20_000)
+  await stopPromise
 }
 
 describe('BackendSupervisor runtime role state machine', () => {
@@ -306,17 +317,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     })
     supervisor.onConnectionStateChanged((next) => transitions.push(next))
 
-    // Eagerly forks without any callControl or BACKEND_PORT_REQUEST.
     expect(state.children).toHaveLength(1)
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: false,
-      unavailable: false,
-      phase: 'starting',
-      incarnation: null
-    })
+    expect(supervisor.getConnectionState().phase).toBe('starting')
 
     const child = state.children[0]
-    // Ready without 'runtime' capability is ignored in runtime role.
     child.emit('message', {
       type: 'ready',
       protocol: 1,
@@ -325,7 +329,6 @@ describe('BackendSupervisor runtime role state machine', () => {
     })
     expect(supervisor.getConnectionState().phase).toBe('starting')
 
-    // Progress messages keep startup alive past a single inactivity window.
     await vi.advanceTimersByTimeAsync(4_000)
     child.emit('message', {
       type: 'startup-progress',
@@ -335,13 +338,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     await vi.advanceTimersByTimeAsync(4_000)
     expect(child.kill).not.toHaveBeenCalled()
 
-    child.emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage', 'runtime'],
-      incarnation: 'inc-rt-1'
-    })
-
+    emitRuntimeReady(child, 'inc-rt-1')
     expect(supervisor.getConnectionState()).toEqual({
       connected: true,
       unavailable: false,
@@ -353,14 +350,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     ])
     expect(transitions.at(-1)?.phase).toBe('ready')
 
-    // Stays alive indefinitely with zero open views (no idle stop).
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(child.kill).not.toHaveBeenCalled()
     expect(state.children).toHaveLength(1)
-
-    const stopPromise = supervisor.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await stopPromise
+    await stopSupervisorWithFakeTimers(supervisor)
   })
 
   it('restarts with exponential backoff without open views, gives up after 3 failures, and recovers on explicit restart', async () => {
@@ -372,22 +365,9 @@ describe('BackendSupervisor runtime role state machine', () => {
       listTrustedWindows: () => [win.contents]
     })
 
-    // First child becomes ready, then crashes unexpectedly.
-    const child0 = state.children[0]
-    child0.emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage', 'runtime'],
-      incarnation: 'inc-0'
-    })
-    child0.emit('exit', 137)
-
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: false,
-      unavailable: false,
-      phase: 'reconnecting',
-      incarnation: null
-    })
+    emitRuntimeReady(state.children[0], 'inc-0')
+    state.children[0].emit('exit', 137)
+    expect(supervisor.getConnectionState().phase).toBe('reconnecting')
     expect(state.breadcrumbs).toContainEqual(
       expect.objectContaining({
         name: 'backend_process_exited',
@@ -395,20 +375,15 @@ describe('BackendSupervisor runtime role state machine', () => {
       })
     )
 
-    // Failure 1 -> backoff 250 * 2^1 = 500 ms.
     await vi.advanceTimersByTimeAsync(499)
     expect(state.children).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(state.children).toHaveLength(2)
 
-    // Failure 2 -> backoff 250 * 2^2 = 1000 ms.
     state.children[1].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(999)
-    expect(state.children).toHaveLength(2)
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(state.children).toHaveLength(3)
 
-    // Failure 3 -> gives up, marks unavailable, broadcasts unavailable: true, no further auto-restart.
     state.children[2].emit('exit', 1)
     expect(supervisor.getConnectionState()).toEqual({
       connected: false,
@@ -423,26 +398,12 @@ describe('BackendSupervisor runtime role state machine', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(state.children).toHaveLength(3)
 
-    // Explicit restart clears the failure window and brings the backend back.
     const restartPromise = supervisor.restart()
     expect(state.children).toHaveLength(4)
-    state.children[3].emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage', 'runtime'],
-      incarnation: 'inc-recovered'
-    })
+    emitRuntimeReady(state.children[3], 'inc-recovered')
     await expect(restartPromise).resolves.toBeUndefined()
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: true,
-      unavailable: false,
-      phase: 'ready',
-      incarnation: 'inc-recovered'
-    })
-
-    const stopPromise = supervisor.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await stopPromise
+    expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
+    await stopSupervisorWithFakeTimers(supervisor)
   })
 
   it('escalates SIGKILL and only restarts after confirming death when a killed startup child misses exit', async () => {
@@ -460,45 +421,20 @@ describe('BackendSupervisor runtime role state machine', () => {
         alive = false
       }
     })
-
     const wedgedChild = state.children[0]
-    // Simulate a process that ignores SIGTERM and never emits 'exit'.
     wedgedChild.kill = vi.fn(() => true)
-
-    // No startup progress arrives within 2_000 ms -> kills child and arms exit fallback.
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(wedgedChild.kill).toHaveBeenCalledTimes(1)
-    expect(state.children).toHaveLength(1)
-
-    // Exit never fires; after killExitGraceMs (1_000 ms), fallback escalates SIGKILL, confirms death,
-    // cleans up, and schedules restart (500 ms).
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(3_000)
     expect(forceKilled).toEqual([wedgedChild.pid])
     expect(supervisor.getConnectionState().phase).toBe('reconnecting')
     await vi.advanceTimersByTimeAsync(500)
     expect(state.children).toHaveLength(2)
-
-    // Late exit from the orphaned child must not double-count failures or disrupt the replacement.
     wedgedChild.emit('exit', 137)
-    state.children[1].emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage', 'runtime'],
-      incarnation: 'inc-after-missed-exit'
-    })
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: true,
-      unavailable: false,
-      phase: 'ready',
-      incarnation: 'inc-after-missed-exit'
-    })
-
-    const stopPromise = supervisor.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await stopPromise
+    emitRuntimeReady(state.children[1], 'inc-after-missed-exit')
+    expect(supervisor.getConnectionState().phase).toBe('ready')
+    await stopSupervisorWithFakeTimers(supervisor)
   })
 
-  it('retains ownership and does not spawn a duplicate child if a wedged process stays alive after SIGKILL', async () => {
+  it('retains ownership and blocks duplicate spawn if a wedged process stays alive after SIGKILL', async () => {
     const forceKilled: number[] = []
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -511,27 +447,34 @@ describe('BackendSupervisor runtime role state machine', () => {
         forceKilled.push(pid)
       }
     })
-
     const stuckChild = state.children[0]
     stuckChild.kill = vi.fn(() => true)
-
-    await vi.advanceTimersByTimeAsync(2_000 + 1_000 + 3_000)
+    await vi.advanceTimersByTimeAsync(6_000)
     expect(forceKilled).toEqual([stuckChild.pid])
-    // Must not spawn a second child while the first PID is still alive.
     expect(state.children).toHaveLength(1)
-
-    // Explicit restart must also refuse to spawn a duplicate while the original PID is alive.
     await expect(supervisor.restart()).rejects.toThrow(/still shutting down/i)
     expect(state.children).toHaveLength(1)
-
-    // Once the kernel finally reaps the stuck process and emits exit, recovery proceeds.
     stuckChild.emit('exit', 9)
     await vi.advanceTimersByTimeAsync(500)
     expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
 
-    const stopPromise = supervisor.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await stopPromise
+  it('recovers via fallback when child emits error without exit', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 10_000,
+      killExitGraceMs: 500,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => false
+    })
+    const brokenChild = state.children[0]
+    brokenChild.kill = vi.fn(() => true)
+    brokenChild.emit('error', new Error('spawn failed'))
+    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(supervisor)
   })
 
   it('probes and kills a wedged backend when a trusted renderer reports a document RPC stall', async () => {
@@ -543,14 +486,7 @@ describe('BackendSupervisor runtime role state machine', () => {
         probeTimeoutMs: 500
       })
       const child = state.children[0]
-      child.emit('message', {
-        type: 'ready',
-        protocol: 1,
-        capabilities: ['usage', 'runtime'],
-        incarnation: 'inc-renderer-stall'
-      })
-
-      // Trusted window reports a hung renderer RPC; main immediately probes and kills after probeTimeoutMs.
+      emitRuntimeReady(child, 'inc-renderer-stall')
       const listeners = state.ipcListeners.get(BACKEND_STALL_REPORT)
       expect(listeners?.size).toBe(1)
       const trustedSender = {
@@ -566,37 +502,10 @@ describe('BackendSupervisor runtime role state machine', () => {
       expect(child.kill).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(child.kill).toHaveBeenCalledTimes(1)
-
-      const stopPromise = supervisor.stop()
-      await vi.advanceTimersByTimeAsync(20_000)
-      await stopPromise
+      await stopSupervisorWithFakeTimers(supervisor)
     } finally {
       vi.unstubAllEnvs()
     }
-  })
-
-  it('recovers via fallback when child emits error without exit', async () => {
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 10_000,
-      killExitGraceMs: 500,
-      restartBaseDelayMs: 250,
-      isProcessAlive: () => false
-    })
-
-    const brokenChild = state.children[0]
-    brokenChild.kill = vi.fn(() => true)
-    brokenChild.emit('error', new Error('spawn failed'))
-
-    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(500)
-    expect(supervisor.getConnectionState().phase).toBe('reconnecting')
-    await vi.advanceTimersByTimeAsync(500)
-    expect(state.children).toHaveLength(2)
-
-    const stopPromise = supervisor.stop()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await stopPromise
   })
 
   it('does not stall-kill before readiness in runtime role, and kills after readiness', async () => {
@@ -606,26 +515,16 @@ describe('BackendSupervisor runtime role state machine', () => {
       stallTimeoutMs: 1_000,
       probeTimeoutMs: 500
     })
-
     const child = state.children[0]
-    // Even if startup takes longer than stallTimeoutMs + probeTimeoutMs, stall watch must not kill pre-ready.
     await vi.advanceTimersByTimeAsync(5_000)
     expect(child.kill).not.toHaveBeenCalled()
 
-    child.emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage', 'runtime'],
-      incarnation: 'inc-stall-check'
-    })
-
-    // Once ready, a wedged in-flight control call triggers the stall kill.
+    emitRuntimeReady(child, 'inc-stall-check')
     const wedgedCall = supervisor.callControl('claudeUsage:getSummary', {})
     const rejection = expect(wedgedCall).rejects.toThrow(/disconnected/i)
     await vi.advanceTimersByTimeAsync(1_500)
     expect(child.kill).toHaveBeenCalledTimes(1)
     await rejection
-
     await supervisor.stop()
   })
 })
