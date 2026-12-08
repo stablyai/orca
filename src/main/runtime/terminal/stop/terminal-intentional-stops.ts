@@ -1,7 +1,11 @@
 import { SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS } from '../../../ipc/pty/delivery/visibility-state'
 
-/** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement. */
-export type TerminalIntentionalStopKind = 'reversible' | 'replaced'
+/** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement; replaced-resume also holds an active worker Dispatch for its resumed agent. */
+export type TerminalIntentionalStopKind = 'reversible' | 'replaced' | 'replaced-resume'
+
+export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalStopKind[]): boolean {
+  return stops.includes('replaced') || stops.includes('replaced-resume')
+}
 
 type IntentionalStopOwners = { inFlight: number; stopped: boolean }
 

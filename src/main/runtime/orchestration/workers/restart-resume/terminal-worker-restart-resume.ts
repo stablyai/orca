@@ -8,6 +8,7 @@ import {
   claimWorkerRestartResume,
   isWorkerRestartOffered,
   openWorkerRestartStage,
+  readReplacedWorkerRestartClaim,
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
@@ -63,20 +64,30 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     return true
   }
 
-  /** The pane is starting again in place after its process vanished with the daemon; the window's
-   *  restore resumes the conversation there, which `observePaneAgents` then binds. */
+  /** The pane is starting again in place after its process vanished with the daemon or was
+   *  replaced with resume; the replacement resumes the conversation there, which
+   *  `observePaneAgents` then binds. */
   holdInPlace(
     dispatchId: string,
     paneKey: string,
     lostIncarnation: string | null,
-    fail: () => void
+    fail: () => void,
+    options: { replaced?: boolean } = {}
   ): boolean {
     if (this.held.has(dispatchId)) {
       return true
     }
-    const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
-    if (!this.hold(dispatchId, fail, offered)) {
-      return false
+    if (options.replaced === true) {
+      const claim = readReplacedWorkerRestartClaim(this.deps.getDb(), dispatchId)
+      if (!claim) {
+        return false
+      }
+      this.held.set(dispatchId, { claim, fail })
+    } else {
+      const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+      if (!this.hold(dispatchId, fail, offered)) {
+        return false
+      }
     }
     const worker = this.held.get(dispatchId)!
     // An offer outlives a pane that never shows its agent: Resume then reopens it in a new terminal.
