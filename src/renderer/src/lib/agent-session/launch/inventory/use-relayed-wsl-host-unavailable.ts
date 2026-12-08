@@ -22,14 +22,22 @@ export function useRelayedWslHostReach(
   environmentId: string | null | undefined
 ): RelayedWslHostReach {
   // Re-render on each new list: a host can stop after it was first listed as ready.
-  useSyncExternalStore(subscribeRelayedWslHosts, relayedWslHostsSnapshot, relayedWslHostsSnapshot)
+  const listed = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
   const machineId = environmentId
     ? (parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? null)
     : null
   const answer = useRuntimeHostStatusViewSelector(machineId, (entry) => {
     const fact =
       environmentId && machineId
-        ? relayedWslHostUnavailable(environmentId, new Map(entry ? [[machineId, entry]] : []))
+        ? relayedWslHostUnavailable(
+            environmentId,
+            new Map(entry ? [[machineId, entry]] : []),
+            listed
+          )
         : null
     return fact ? (fact.pending ? CHECKING : fact.reason) : null
   })
