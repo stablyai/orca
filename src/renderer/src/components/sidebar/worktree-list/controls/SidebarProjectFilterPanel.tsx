@@ -38,18 +38,21 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
     return 1
   }
 
-  const [displayName = '', path = ''] = keywords ?? []
+  // A grouped row carries every host copy's path, so a search for any one of them finds it.
+  const [displayName = '', ...paths] = keywords ?? []
   const displayNameIndex = indexOfRepoSearchText(displayName, query)
   if (displayNameIndex !== -1) {
     return 2 + 1 / (displayNameIndex + 1)
   }
 
-  const pathIndex = indexOfRepoSearchText(path, query)
-  if (pathIndex !== -1) {
-    return 1 + 1 / (pathIndex + 1)
+  let bestPathScore = 0
+  for (const path of paths) {
+    const pathIndex = indexOfRepoSearchText(path, query)
+    if (pathIndex !== -1) {
+      bestPathScore = Math.max(bestPathScore, 1 + 1 / (pathIndex + 1))
+    }
   }
-
-  return 0
+  return bestPathScore
 }
 
 type SidebarProjectFilterPanelProps = {

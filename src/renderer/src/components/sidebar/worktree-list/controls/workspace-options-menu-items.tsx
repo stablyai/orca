@@ -217,6 +217,7 @@ export function WorkspaceOptionsMenuItems({
 }): JSX.Element {
   const t = useTranslate()
   const repoCount = useUserManagedRepos().length
+  const hasProjectFilter = useAppStore((s) => s.filterRepoIds.length > 0)
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
@@ -232,6 +233,7 @@ export function WorkspaceOptionsMenuItems({
     newCardStyle,
     hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
     projectCount: repoCount,
+    hasProjectFilter,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
 

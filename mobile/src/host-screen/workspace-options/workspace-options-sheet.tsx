@@ -190,6 +190,7 @@ function WorkspaceOptionsContent({
         newCardStyle: state.view.newCardStyle,
         hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
         projectCount: controller.sectionsResult.uniqueRepos.length,
+        hasProjectFilter: state.view.filters.filterRepoIds.length > 0,
         // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
         mayHaveServerHosts:
           state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
