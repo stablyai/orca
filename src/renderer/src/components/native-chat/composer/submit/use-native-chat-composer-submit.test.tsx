@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
+import { useNativeChatComposerError } from '../controls/use-native-chat-composer-notice'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import { useNativeChatComposerSubmit } from './use-native-chat-composer-submit'
 
@@ -56,35 +57,64 @@ it('leaves goal mode with the draft kept when goals are off, so the next send is
   expect(sendStructured).toHaveBeenCalledWith(draft, [])
 })
 
-it('reports the mention hold reason on Enter and keeps the draft unchanged', () => {
+it('reports the mention hold reason on Enter, clears it when the hold ends, and preserves unrelated errors', () => {
   const draftScopeKey = 'mention-hold-enter'
   const draft = '@bot hello'
   updateNativeChatComposerDraft(draftScopeKey, { text: draft }, 'immediate')
-  const onError = vi.fn()
   const sendStructured = vi.fn(async () => true)
   const setDraft = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: held submit reads only onError.
-  const structuredTransport = { onError } as unknown as NativeChatStructuredComposerTransport
-  const { result } = renderHook(() =>
-    useNativeChatComposerSubmit({
-      structuredTransport,
-      agent: 'codex',
-      draftScopeKey,
-      draft,
-      caret: draft.length,
-      textareaRef: { current: null },
-      imageAttachments: [],
-      disabled: false,
-      held: true,
-      heldReason: "Checking the bot's chat…",
-      sendPty: () => {},
-      sendStructured,
-      setDraft,
-      setCaret: () => {}
-    })
+  const causes = {
+    working: false,
+    stopping: false,
+    prompt: false,
+    sending: false,
+    rewinding: false,
+    command: false,
+    queued: false,
+    background: false,
+    retry: false
+  }
+  const { result, rerender } = renderHook(
+    (props: { held: boolean }) => {
+      const error = useNativeChatComposerError(causes, 'session-1')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: held submit reads only onError.
+      const structuredTransport = {
+        onError: error.reportComposerError
+      } as unknown as NativeChatStructuredComposerTransport
+      const submit = useNativeChatComposerSubmit({
+        structuredTransport,
+        agent: 'codex',
+        draftScopeKey,
+        draft,
+        caret: draft.length,
+        textareaRef: { current: null },
+        imageAttachments: [],
+        disabled: false,
+        held: props.held,
+        heldReason: props.held ? "Checking the bot's chat…" : undefined,
+        sendPty: () => {},
+        sendStructured,
+        setDraft,
+        setCaret: () => {}
+      })
+      return { ...error, ...submit }
+    },
+    { initialProps: { held: true } }
   )
   act(() => result.current.send())
-  expect(onError).toHaveBeenCalledWith("Checking the bot's chat…")
+  expect(result.current.composerError?.text).toBe("Checking the bot's chat…")
   expect(sendStructured).not.toHaveBeenCalled()
   expect(setDraft).not.toHaveBeenCalled()
+
+  // Ending the mention hold clears the mention-hold error automatically.
+  rerender({ held: false })
+  expect(result.current.composerError).toBeNull()
+
+  // An unrelated error reported before the hold ends is preserved when the hold releases.
+  rerender({ held: true })
+  act(() => result.current.send())
+  expect(result.current.composerError?.text).toBe("Checking the bot's chat…")
+  act(() => result.current.reportComposerError('Unrelated send failure'))
+  rerender({ held: false })
+  expect(result.current.composerError?.text).toBe('Unrelated send failure')
 })
