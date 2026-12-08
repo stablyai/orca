@@ -95,17 +95,22 @@ export function projectWorkerFleet(args: {
   }
 
   const projections: ReturnType<typeof projectOrchestrationFleet>['workers'] = []
-  for (let offset = 0; offset < workers.length; offset += ORCHESTRATION_FLEET_PAGE_MAX) {
-    projections.push(
-      ...projectOrchestrationFleet({
-        workers: workers.slice(offset, offset + ORCHESTRATION_FLEET_PAGE_MAX),
-        statuses: args.statuses,
-        observeSession: args.observeSession,
-        modelWaitFor,
-        limit: ORCHESTRATION_FLEET_PAGE_MAX,
-        now: args.now
-      }).workers
-    )
+  let cursor: string | undefined
+  for (;;) {
+    const page = projectOrchestrationFleet({
+      workers,
+      statuses: args.statuses,
+      observeSession: args.observeSession,
+      modelWaitFor,
+      cursor,
+      limit: ORCHESTRATION_FLEET_PAGE_MAX,
+      now: args.now
+    })
+    projections.push(...page.workers)
+    if (!page.page.hasMore || !page.page.nextCursor) {
+      break
+    }
+    cursor = page.page.nextCursor
   }
   const fleet = {
     workers: projections,

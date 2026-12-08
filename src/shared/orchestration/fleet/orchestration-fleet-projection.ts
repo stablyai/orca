@@ -193,7 +193,8 @@ export function projectOrchestrationFleet(args: {
     : -1
   const start = cursorIndex >= 0 ? cursorIndex + 1 : 0
   const rows = args.workers.slice(start, start + limit)
-  const statusIndex = createFleetStatusIndex(args.statuses, rows)
+  // Index ownership across all fleet workers so pagination cannot split shared panes/handles into false unique owners.
+  const statusIndex = createFleetStatusIndex(args.statuses, args.workers)
   const now = args.now ?? Date.now()
   const workers = rows.map((worker) =>
     projectOrchestrationFleetWorker(
