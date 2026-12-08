@@ -8,6 +8,8 @@ type WorktreeCardTitleDisplayInput = {
   jiraIssueTitle?: string | null
   issueTitle?: string | null
   reviewTitle?: string | null
+  /** Replaces a bare-branch title, e.g. the project name where no project header names it. */
+  branchTitleFallback?: string | null
 }
 
 function normalizeComparableTitle(value: string | null | undefined): string | null {
@@ -45,7 +47,8 @@ export function getWorktreeCardTitleDisplay({
   linearIssueTitle,
   jiraIssueTitle,
   issueTitle,
-  reviewTitle
+  reviewTitle,
+  branchTitleFallback
 }: WorktreeCardTitleDisplayInput): string {
   const normalizedStoredDisplayName = normalizeComparableTitle(storedDisplayName)
   const normalizedBranchName = normalizeComparableTitle(branchName)
@@ -70,6 +73,7 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(jiraIssueTitle) ??
     normalizeTitle(issueTitle) ??
     normalizeTitle(reviewTitle) ??
+    normalizeComparableTitle(branchTitleFallback) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
 }

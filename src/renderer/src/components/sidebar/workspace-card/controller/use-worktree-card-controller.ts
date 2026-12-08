@@ -33,7 +33,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     issueEntry: review.issueEntry,
     linearIssueEntry: review.linearIssueEntry,
     linearIssueFallbackEntry: review.linearIssueFallbackEntry,
-    prDisplay: review.prDisplay
+    prDisplay: review.prDisplay,
+    branchTitleFallback:
+      props.projectTitleForBranch && worktree.isMainWorktree ? repo?.displayName : undefined
   })
 
   // A bot's worker line on a disconnected server can't know its live state, so it shows none.

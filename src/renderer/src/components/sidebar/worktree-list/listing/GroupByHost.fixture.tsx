@@ -10,46 +10,60 @@ import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confir
 import SidebarHeader from '../../chrome/SidebarHeader'
 import WorktreeList from './WorktreeList'
 
-const repo = (id: string, connectionId?: string): Repo => ({
+const repo = (id: string, displayName: string, connectionId?: string): Repo => ({
   id,
   path: `/work/${id}`,
-  displayName: 'orca',
+  displayName,
   badgeColor: '#3b82f6',
   addedAt: 0,
   connectionId
 })
 
-const REPOS = [repo('orca'), repo('orca-devbox', 'devbox'), repo('orca-build', 'build-server')]
+const REPOS = [
+  repo('orca', 'orca'),
+  repo('docs', 'docs'),
+  repo('api', 'api', 'devbox'),
+  repo('web', 'web', 'devbox'),
+  repo('perf', 'perf-lab', 'build-server')
+]
 
 const workspace = (
-  id: string,
   repoId: string,
+  branch: string,
   displayName: string,
-  minutesAgo: number
-): Worktree => ({
-  id: `${repoId}::/work/${id}`,
-  repoId,
-  path: `/work/${id}`,
-  head: 'abc123',
-  branch: `refs/heads/${id}`,
-  isBare: false,
-  isMainWorktree: false,
-  displayName,
-  comment: '',
-  linkedIssue: null,
-  linkedPR: null,
-  linkedLinearIssue: null,
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: Date.now() - minutesAgo * 60_000
-})
+  minutesAgo: number,
+  isMainWorktree = false
+): Worktree => {
+  const path = isMainWorktree ? `/work/${repoId}` : `/work/${repoId}-${branch}`
+  return {
+    id: `${repoId}::${path}`,
+    repoId,
+    path,
+    head: 'abc123',
+    branch: `refs/heads/${branch}`,
+    isBare: false,
+    isMainWorktree,
+    displayName,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: Date.now() - minutesAgo * 60_000
+  }
+}
 
+// Primary checkouts are named after their branch, so only the project name tells them apart.
 const WORKSPACES = [
-  workspace('host-chips', 'orca', 'Host chips', 2),
-  workspace('reconnect', 'orca-devbox', 'Reconnect lane', 4),
-  workspace('perf', 'orca-build', 'Nightly perf scan', 600)
+  workspace('orca', 'main', 'main', 2, true),
+  workspace('orca', 'host-chips', 'Host chips', 3),
+  workspace('docs', 'main', 'main', 5, true),
+  workspace('api', 'master', 'master', 4, true),
+  workspace('web', 'main', 'Storefront', 6, true),
+  workspace('perf', 'main', 'main', 600, true)
 ]
 
 const store = (view: Partial<AppState>): Partial<AppState> => ({
@@ -80,7 +94,7 @@ function Sidebar(): React.JSX.Element {
       <div
         data-sidebar-window=""
         className="flex flex-col overflow-hidden bg-worktree-sidebar text-worktree-sidebar-foreground"
-        style={{ height: 440 }}
+        style={{ height: 520 }}
       >
         <SidebarHeader collapsible onWorkspaceBoardMenuOpenChange={() => {}} />
         <div className="flex min-h-0 flex-1 flex-col">

@@ -24,13 +24,14 @@ export function useWorktreeCardLinkedDetails({
   issueEntry,
   linearIssueEntry,
   linearIssueFallbackEntry,
-  prDisplay
+  prDisplay,
+  branchTitleFallback
 }: Pick<WorktreeCardProps, 'worktree'> &
   Pick<Foundation, 'newCardStyle' | 'deleteState'> &
   Pick<
     ReviewDetails,
     'branch' | 'issueEntry' | 'linearIssueEntry' | 'linearIssueFallbackEntry' | 'prDisplay'
-  >) {
+  > & { branchTitleFallback?: string }) {
   const t = useTranslate()
   const issue: IssueInfo | null | undefined = worktree.linkedIssue
     ? issueEntry !== undefined
@@ -115,9 +116,17 @@ export function useWorktreeCardLinkedDetails({
         linearIssueTitle: linearIssue?.title,
         jiraIssueTitle: jiraIssueDisplay?.title,
         issueTitle: issue?.title,
-        reviewTitle: prDisplay?.title
+        reviewTitle: prDisplay?.title,
+        branchTitleFallback
       })
-    : coerceWorktreeCardVisibleTitle(worktree.displayName)
+    : branchTitleFallback
+      ? getWorktreeCardTitleDisplay({
+          storedDisplayName: worktree.displayName,
+          displayNameMode: worktree.displayNameMode,
+          branchName: branch,
+          branchTitleFallback
+        })
+      : coerceWorktreeCardVisibleTitle(worktree.displayName)
   const isDeleting = deleteState?.isDeleting ?? false
   const isQueuedForDeletion = deleteState?.phase === 'queued'
   const deleteLabel = isDeleting
