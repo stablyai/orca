@@ -1,6 +1,7 @@
 import { readRun, runLog, saveRun, type ColabRun, type RunPhase } from '../../shared/colab/history'
 import { withColab, type Colab } from '../../shared/colab/colab-client'
 import { inputFile, workspacePath } from '../../shared/colab/workspace-files'
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -73,6 +74,69 @@ export async function startRun(
       await saveRun(base, record)
     }
   }
+  async function runWorkload(cli: Colab, run: Run) {
+    await phase('uploading')
+    const parents = [
+      ...new Set(uploads.map(({ name }) => path.posix.dirname(name)).filter((p) => p !== '.'))
+    ]
+    if (parents.length) {
+      const data = Buffer.from(JSON.stringify(parents)).toString('base64')
+      await cli(['exec', '-s', id], {
+        input: `import base64, json, pathlib\nfor p in json.loads(base64.b64decode('${data}')):\n    pathlib.Path('/content', p).mkdir(parents=True, exist_ok=True)\n`
+      })
+    }
+    for (const { file, name } of uploads) {
+      await cli(['upload', '-s', id, '--', file, `content/${name}`])
+    }
+    if (req) {
+      // Use a fixed remote name for requirements irrespective of the source filename.
+      await cli(['upload', '-s', id, '--', req, 'content/.orca-requirements.txt'])
+      await cli(['exec', '-s', id, '--timeout', '0'], {
+        input:
+          "import subprocess, sys\nsubprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', '/content/.orca-requirements.txt'])\n"
+      })
+    }
+    let previousParent = '.'
+    for (const [index, file] of files.entries()) {
+      await phase(index === 0 ? 'training' : 'evaluating')
+      const script = workspacePath(plan.scripts[index])
+      const parent = path.posix.dirname(script)
+      if (parent !== previousParent) {
+        previousParent = parent
+        // colab exec sends the source to the same kernel, whose working directory is /content.
+        const encoded = Buffer.from(parent).toString('base64')
+        await cli(['exec', '-s', id], {
+          input: `import base64, os, sys
+if getattr(sys, '_orca_script_dir', None) in sys.path:
+    sys.path.remove(sys._orca_script_dir)
+sys._orca_script_dir = os.path.normpath(os.path.join('/content', base64.b64decode('${encoded}').decode()))
+sys.path.insert(0, sys._orca_script_dir)
+`
+        })
+      }
+      let entry = file
+      if (script.endsWith('.ipynb')) {
+        // Colab writes a sibling output notebook; give it a fresh workspace directory.
+        const destination = await mkdtemp(path.join(plan.root, 'colab-notebook-'))
+        entry = path.join(destination, path.posix.basename(script))
+        await copyFile(file, entry)
+        console.log(`Notebook output directory: ${destination}`)
+      } else if (file.endsWith('.ipynb')) {
+        entry = path.join(dir, 'entry.py')
+        await copyFile(file, entry)
+      }
+      await cli(['exec', '-s', id, '--timeout', '0', '-f', entry], {
+        onOutput: output.append
+      })
+    }
+    await phase('downloading')
+    await collect(cli, id, run, async (name, relative) => {
+      if (record) {
+        record.artifacts[name] = relative
+        await saveRun(base, record)
+      }
+    })
+  }
   try {
     await withColab(credentials, path.join(dir, 'sessions.json'), async (cli, email) => {
       if (!(await confirm(email))) {
@@ -99,50 +163,29 @@ export async function startRun(
       await saveRun(base, record)
       retain = true
       await cli(['new', '-s', id, ...(plan.gpu ? ['--gpu', plan.gpu] : [])])
-      await phase('uploading')
-      const parents = [
-        ...new Set(uploads.map(({ name }) => path.posix.dirname(name)).filter((p) => p !== '.'))
-      ]
-      if (parents.length) {
-        const data = Buffer.from(JSON.stringify(parents)).toString('base64')
-        await cli(['exec', '-s', id], {
-          input: `import base64, json, pathlib\nfor p in json.loads(base64.b64decode('${data}')):\n    pathlib.Path('/content', p).mkdir(parents=True, exist_ok=True)\n`
-        })
-      }
-      for (const { file, name } of uploads) {
-        await cli(['upload', '-s', id, '--', file, `content/${name}`])
-      }
-      if (req) {
-        // Use a fixed remote name for requirements irrespective of the source filename.
-        await cli(['upload', '-s', id, '--', req, 'content/.orca-requirements.txt'])
-        await cli(['exec', '-s', id, '--timeout', '0'], {
-          input:
-            "import subprocess, sys\nsubprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', '/content/.orca-requirements.txt'])\n"
-        })
-      }
-      for (const [index, file] of files.entries()) {
-        await phase(index === 0 ? 'training' : 'evaluating')
-        let entry = file
-        if (file.endsWith('.ipynb')) {
-          // Colab writes a sibling output notebook; give it a fresh workspace directory.
-          const destination = await mkdtemp(path.join(plan.root, 'colab-notebook-'))
-          entry = path.join(destination, path.basename(file))
-          await copyFile(file, entry)
-          console.log(`Notebook output directory: ${destination}`)
+      const controller = new AbortController()
+      const checkStop = () => {
+        if (existsSync(path.join(dir, 'stop-requested'))) {
+          controller.abort()
         }
-        await cli(['exec', '-s', id, '--timeout', '0', '-f', entry], { onOutput: output.append })
       }
-      await phase('downloading')
-      await collect(cli, id, run, async (name, relative) => {
-        if (record) {
-          record.artifacts[name] = relative
-          await saveRun(base, record)
+      const timer = setInterval(checkStop, 250)
+      const execute: Colab = (args, options) => cli(args, { ...options, signal: controller.signal })
+      try {
+        checkStop()
+        controller.signal.throwIfAborted()
+        await runWorkload(execute, run)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          throw error
         }
-      })
+      } finally {
+        clearInterval(timer)
+      }
       await phase('releasing')
       await cli(['stop', '-s', id])
       retain = false
-      await phase('completed')
+      await phase(controller.signal.aborted ? 'stopped' : 'completed')
     })
   } catch (error) {
     if (retain) {
@@ -153,10 +196,19 @@ export async function startRun(
     if (record) {
       output.flush()
     }
-    await unlock()
-    if (!retain) {
-      await rm(dir, { recursive: true, force: true })
+    try {
+      if (!retain) {
+        await rm(dir, { recursive: true, force: true })
+      }
+    } finally {
+      await unlock()
     }
+  }
+}
+
+function verifyRunAccount(run: Run, email: string) {
+  if (email.toLowerCase() !== run.email.toLowerCase()) {
+    throw new Error(`Restore credentials for ${run.email} to manage this run.`)
   }
 }
 
@@ -165,14 +217,47 @@ export async function finishRun(base: string, id: string, recover: boolean) {
     throw new Error('Invalid Colab run ID.')
   }
   const dir = path.join(base, id)
-  const unlock = await lockfile.lock(dir)
+  // The owner alone releases a live VM. Recovery still needs uninterrupted ownership.
+  async function acquire() {
+    try {
+      return await lockfile.lock(dir, { realpath: false })
+    } catch (error) {
+      if (recover || (error as NodeJS.ErrnoException).code !== 'ELOCKED') {
+        throw error
+      }
+      try {
+        const run: Run = JSON.parse(await readFile(path.join(dir, 'run.json'), 'utf8'))
+        await withColab(run.credentials, path.join(dir, 'sessions.json'), async (_, email) => {
+          verifyRunAccount(run, email)
+          await writeFile(path.join(dir, 'stop-requested'), '', { flag: 'a', mode: 0o600 })
+        })
+      } catch (writeError) {
+        if (
+          (writeError as NodeJS.ErrnoException).code !== 'ENOENT' ||
+          existsSync(path.join(dir, 'run.json'))
+        ) {
+          throw writeError
+        }
+      }
+      console.log(`Stop requested for ${id}. Waiting for the runtime to be released.`)
+      return lockfile.lock(dir, {
+        realpath: false,
+        retries: { retries: 240, factor: 1, minTimeout: 250, maxTimeout: 250 }
+      })
+    }
+  }
+  const unlock = await acquire()
   let stopped = false
   try {
+    if (!recover && !existsSync(path.join(dir, 'run.json'))) {
+      const prior = await readRun(base, id)
+      if (prior.phase === 'stopped' || prior.phase === 'completed') {
+        return
+      }
+    }
     const run: Run = JSON.parse(await readFile(path.join(dir, 'run.json'), 'utf8'))
     await withColab(run.credentials, path.join(dir, 'sessions.json'), async (cli, email) => {
-      if (email.toLowerCase() !== run.email.toLowerCase()) {
-        throw new Error(`Restore credentials for ${run.email} to manage this run.`)
-      }
+      verifyRunAccount(run, email)
       const previous = await readRun(base, id).catch((e: NodeJS.ErrnoException) => {
         if (e.code === 'ENOENT') {
           return undefined
@@ -195,9 +280,12 @@ export async function finishRun(base: string, id: string, recover: boolean) {
       }
     })
   } finally {
-    await unlock()
-    if (stopped) {
-      await rm(dir, { recursive: true, force: true })
+    try {
+      if (stopped) {
+        await rm(dir, { recursive: true, force: true })
+      }
+    } finally {
+      await unlock()
     }
   }
 }
