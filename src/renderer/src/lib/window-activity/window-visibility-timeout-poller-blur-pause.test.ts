@@ -53,6 +53,27 @@ describe('installWindowVisibilityTimeoutPoller pauseWhileBlurred', () => {
     stop()
   })
 
+  it('never reads an untimed bridge poller across inactive and active cycles', async () => {
+    const run = vi.fn(async () => {})
+    const poller = installWindowVisibilityTimeoutPoller({
+      run,
+      getDelayMs: () => null,
+      pauseWhileBlurred: () => true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    run.mockClear()
+    for (let cycle = 0; cycle < 5; cycle++) {
+      reportActive(false)
+      // A cadence change while inactive replans; with no timer wanted it must not arm a resume.
+      poller.replan()
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      reportActive(true)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    expect(run).not.toHaveBeenCalled()
+    poller()
+  })
+
   it('keeps polling while blurred when the caller is not a bridge repo', async () => {
     const { run, stop } = install(() => false)
     reportActive(false)
