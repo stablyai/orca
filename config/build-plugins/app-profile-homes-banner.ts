@@ -11,7 +11,7 @@ export function createAppProfileHomesBanner(): string {
   return `/* orca: app profile homes */
 ;(() => {
   let userData = null
-  if (process.platform === 'darwin' && process.versions.electron && !process.defaultApp) {
+  if (process.platform === 'darwin' && process.versions?.electron && !process.defaultApp) {
     const io = { readFileSync: require('node:fs').readFileSync, homedir: require('node:os').homedir }
     try {
       userData = (${earlyAppProfileUserData.toString()})(io, process.execPath, process.argv, process.env)
