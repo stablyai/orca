@@ -14,13 +14,13 @@ export function SourceControlHideTestFilesToggle({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const hideTestFiles = useAppStore((s) => s.settings?.sourceControlHideTestFiles === true)
-  // Only offered when there is something to hide, but kept while hiding so it can be undone.
+  // Icon and label show what a click does, like the view-mode toggle; kept while hiding so it can be undone.
   if (!panelActions.hasTestFiles && !hideTestFiles) {
     return null
   }
   return (
     <SourceControlHeaderIconButton
-      icon={hideTestFiles ? FlaskConicalOff : FlaskConical}
+      icon={hideTestFiles ? FlaskConical : FlaskConicalOff}
       label={
         hideTestFiles
           ? t('auto.components.right.sidebar.SourceControl.showTestFilesTooltip', 'Show test files')
