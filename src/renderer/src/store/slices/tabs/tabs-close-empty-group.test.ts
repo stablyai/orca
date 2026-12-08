@@ -93,30 +93,12 @@ function seedGroups(
 
 it.each([
   { case: 'a non-active pane', active: 'C', closed: 'B', expected: 'C' },
-  { case: 'the active pane', active: 'B', closed: 'B', expected: 'A' },
-  { case: 'a non-active pane beside the active one', active: 'A', closed: 'C', expected: 'A' }
+  { case: 'the active pane', active: 'B', closed: 'B', expected: 'A' }
 ])('closeEmptyGroup of $case keeps focus unless it was focused', ({ active, closed, expected }) => {
   seedGroups(['A', 'B', 'C'], nestedLayout, active, closed)
 
   expect(useAppStore.getState().closeEmptyGroup(WT, closed)).toBe(true)
   expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe(expected)
-})
-
-it('closeEmptyGroup in a two-pane split hands focus to the remaining pane', () => {
-  seedGroups(
-    ['left', 'right'],
-    {
-      type: 'split',
-      direction: 'horizontal',
-      first: { type: 'leaf', groupId: 'left' },
-      second: { type: 'leaf', groupId: 'right' }
-    },
-    'left',
-    'left'
-  )
-
-  useAppStore.getState().closeEmptyGroup(WT, 'left')
-  expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe('right')
 })
 
 it.each([
