@@ -37,7 +37,7 @@ it('refuses a create of an id an --account launch is still creating, while no ch
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal comes before the handler reads the context; the host install is mocked.
   const ctx = {
     caller: { kind: 'desktop' },
-    runtime: { getExistingOrchestrationDb: () => null }
+    runtime: { getExistingOrchestrationDbForReceipts: () => null }
   } as unknown as RpcContext
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree create's fields; the refusal reads only the envelope.
   const params = {
@@ -65,7 +65,8 @@ it('clears a binding a crash left for the id of a new Claude chat before creatin
   const ctx = {
     caller: { kind: 'desktop' },
     runtime: {
-      getExistingOrchestrationDb: () => ({
+      getExistingOrchestrationDbForReceipts: () => ({
+        getLaunchClaudeAccount: () => 'work',
         recordLaunchClaudeAccount: () => {},
         deleteLaunchClaudeAccount: (sessionId: string) => deleted.push(sessionId)
       })
