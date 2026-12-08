@@ -80,6 +80,7 @@ export function applyChatTabBatch(
         return {
           value: { refused, written: false },
           persist: false,
+          rollback: () => viewRestores.forEach((restore) => restore()),
           writtenHostIds,
           writtenWorkspaces
         }

@@ -2,17 +2,13 @@
 // it reports, per changed workspace. Main writes them into its own layout records; it never loads the window's layout.
 
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { WorkspaceSessionEntriesPatch } from '../../workspace-session/workspace-session-entries-patch'
-import type {
-  WorkspaceSessionPatch,
-  WorkspaceSessionState
-} from '../../workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import {
   VIEW_SESSION_FIELDS,
   type DesktopLayoutView,
   type LayoutContentFacts
 } from './workspace-layout-beside'
-import { pickStoredFields } from './stored-record-fields'
+import { pickStoredFields, setSafeProp } from './stored-record-fields'
 import { structuralValuesEqual } from '../../collections/structural-value-equality'
 import { loadWorkspaceLayoutWithoutReport } from './workspace-layout-load'
 import { loadTiedSlice, tieWorkspaces } from './workspace-layout-load-ties'
@@ -23,16 +19,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { recordLayoutFallback } from '../layout-fallback-counters'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
-/** Layout fields keyed by workspace key; terminal layouts are keyed by their row (terminal tab) id. */
-const WORKSPACE_KEYED: readonly string[] = [
-  'tabsByWorktree',
-  'unifiedTabs',
-  'tabGroups',
-  'tabGroupLayouts',
-  'openFilesByWorktree',
-  'browserTabsByWorktree'
-]
-const ROW_KEYED: readonly string[] = ['terminalLayoutsByTabId']
+export { viewRecordWorkspacesOf } from './window-view-record-workspaces'
 
 type RecordMaps = {
   /** Workspace key → group id → the window's active and recent tabs. */
@@ -96,16 +83,18 @@ function leafIds(layout: WorkspaceLayoutModel, keys: readonly string[]): string[
   )
 }
 
+export type WindowViewRecordMapName = keyof RecordMaps
+
+/** The view/fact map names actually present on `record`. */
+export function presentViewRecordMaps(record: WindowViewRecord): WindowViewRecordMapName[] {
+  return RECORD_MAPS.filter((map) => record[map] !== undefined)
+}
+
 function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const out: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
-      Object.defineProperty(out, key, {
-        value: record[key],
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setSafeProp(out, key, record[key]!)
     }
   }
   return out
@@ -116,18 +105,44 @@ function loadWindowWorkspaces(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
   workspaces: readonly string[] | null,
-  alreadySliced = false
+  options?: { skipSlice?: boolean }
 ): LoadedWorkspaceLayout {
   const context = nameBasedLoadContext()
-  if (alreadySliced) {
+  if (options?.skipSlice) {
     return loadWorkspaceLayoutWithoutReport(hostId, session, context)
   }
-  const tied = workspaces ? tieWorkspaces([session], workspaces, []) : null
+  const tied = workspaces ? tieWorkspaces([session], workspaces, [], { adaptiveCap: true }) : null
   const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
   if (!slice) {
     recordLayoutFallback('window_view_record.whole_loader_load')
   }
   return slice?.loaded ?? loadWorkspaceLayoutWithoutReport(hostId, session, context)
+}
+
+/** Extract `maps` for `covered` workspaces directly from an already-loaded layout. */
+function windowViewRecordFromLoaded(
+  loaded: LoadedWorkspaceLayout,
+  covered: readonly string[],
+  maps: readonly WindowViewRecordMapName[] = RECORD_MAPS
+): WindowViewRecord {
+  const { layout, desktopView, facts } = loaded
+  const needRows = maps.includes('panes') || maps.includes('terminalRows')
+  const rows = needRows ? terminalTabIds(layout, covered) : []
+  const entries = maps.map((map): [WindowViewRecordMapName, unknown] => {
+    const val =
+      map === 'panes'
+        ? picked(desktopView.panes, rows)
+        : map === 'terminalRows'
+          ? picked(facts.terminalRows, rows)
+          : map === 'scrollback'
+            ? picked(facts.scrollback, leafIds(layout, covered))
+            : picked<unknown>(
+                map === 'tabLabels' || map === 'browserTabs' ? facts[map] : desktopView[map],
+                covered
+              )
+    return [map, val]
+  })
+  return { workspaces: [...covered], ...Object.fromEntries(entries) }
 }
 
 /**
@@ -139,43 +154,29 @@ export function windowViewRecordOf(
   session: WorkspaceSessionState,
   workspaces: readonly string[] | null,
   changed: ReadonlySet<string> | null = null,
-  options?: { alreadySliced?: boolean }
+  options?: {
+    skipSlice?: boolean
+    maps?: readonly WindowViewRecordMapName[]
+  }
 ): WindowViewRecord {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { workspaces: [] }
   }
   const keys = workspaces ? [...workspaces] : null
-  const maps = RECORD_MAPS.filter(
-    (map) => !changed || MAP_SOURCES[map].some((field) => changed.has(field))
-  )
+  const maps =
+    options?.maps ??
+    RECORD_MAPS.filter((map) => !changed || MAP_SOURCES[map].some((field) => changed.has(field)))
   if (maps.length === 0 && keys) {
     return { workspaces: keys }
   }
-  const { layout, desktopView, facts } = loadWindowWorkspaces(
-    hostId,
-    session,
-    keys,
-    options?.alreadySliced === true
-  )
-  // Every workspace includes one known only by a visit, whose owner rows main keeps.
+  const loaded = loadWindowWorkspaces(hostId, session, keys, options)
   const covered = keys ?? [
     ...new Set([
-      ...Object.keys(layout.workspaces),
+      ...Object.keys(loaded.layout.workspaces),
       ...Object.keys(session.lastVisitedAtByWorktreeId ?? {})
     ])
   ]
-  const rows = terminalTabIds(layout, covered)
-  const all: RecordMaps = {
-    groups: picked(desktopView.groups, covered),
-    lastFocusedAt: picked(desktopView.lastFocusedAt, covered),
-    editorDrafts: picked(desktopView.editorDrafts, covered),
-    panes: picked(desktopView.panes, rows),
-    scrollback: picked(facts.scrollback, leafIds(layout, covered)),
-    terminalRows: picked(facts.terminalRows, rows),
-    tabLabels: picked(facts.tabLabels, covered),
-    browserTabs: picked(facts.browserTabs, covered)
-  }
-  return Object.assign({ workspaces: covered }, ...maps.map((map) => ({ [map]: all[map] })))
+  return windowViewRecordFromLoaded(loaded, covered, maps)
 }
 
 function replaced<T>(
@@ -188,12 +189,7 @@ function replaced<T>(
     delete next[key]
   }
   for (const [key, value] of Object.entries(added)) {
-    Object.defineProperty(next, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true
-    })
+    setSafeProp(next, key, value)
   }
   return next
 }
@@ -286,63 +282,4 @@ export function parseWindowViewRecord(value: unknown): WindowViewRecord | undefi
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked shape; entry values are the window's own view records, written as stored records.
   return value as WindowViewRecord
-}
-
-/**
- * The workspaces a window's entries patch changed layout records of or visited, which its view record covers; null
- * when a layout field went whole. `window`: the window's own copy of the partition, which says where each row is listed.
- */
-export function viewRecordWorkspacesOf(
-  windows: readonly WorkspaceSessionPatch[],
-  patch: WorkspaceSessionEntriesPatch
-): Set<string> | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
-  const changed = new Set<string>()
-  if (
-    Object.keys(patch.fields).some(
-      (field) => WORKSPACE_KEYED.includes(field) || ROW_KEYED.includes(field)
-    )
-  ) {
-    return null
-  }
-  // A visit keeps an empty workspace's owner rows, so a recorded close survives relaunch.
-  for (const key of Object.keys(patch.fields.lastVisitedAtByWorktreeId ?? {})) {
-    changed.add(key)
-  }
-  let listedIn: Map<string, string[]> | null = null
-  for (const [field, changes] of Object.entries(patch.entries)) {
-    const keys = [...Object.keys(changes?.set ?? {}), ...(changes?.remove ?? [])]
-    if (WORKSPACE_KEYED.includes(field) || field === 'lastVisitedAtByWorktreeId') {
-      keys.forEach((key) => changed.add(key))
-    } else if (ROW_KEYED.includes(field)) {
-      listedIn ??= workspacesListingRows(windows)
-      for (const rowId of keys) {
-        const homes = listedIn.get(rowId)
-        if (!homes) {
-          return null
-        }
-        homes.forEach((home) => changed.add(home))
-      }
-    }
-  }
-  return changed
-}
-
-/** Row id → every workspace whose rows list it in any of the copies: a row two workspaces list is changed in both. */
-function workspacesListingRows(windows: readonly WorkspaceSessionPatch[]): Map<string, string[]> {
-  const listed = new Map<string, string[]>()
-  const lists = windows.flatMap((window) => Object.entries(window.tabsByWorktree ?? {}))
-  for (const [key, rows] of lists) {
-    for (const row of rows) {
-      const homes = listed.get(row.id)
-      if (!homes) {
-        listed.set(row.id, [key])
-      } else if (!homes.includes(key)) {
-        homes.push(key)
-      }
-    }
-  }
-  return listed
 }

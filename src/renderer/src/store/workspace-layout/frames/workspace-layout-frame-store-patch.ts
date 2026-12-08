@@ -6,7 +6,6 @@ import {
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
@@ -33,7 +32,11 @@ import {
   type FrameEditorDraftStoreState
 } from './frame-editor-draft-patch'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
-import { shownOutside } from './frame-records-shown-outside'
+import {
+  advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntityOutside,
+  shownOutside
+} from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
 
@@ -74,6 +77,7 @@ export function buildLayoutFrameStorePatch(
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
+  advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
   const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
   const keyedThrough = <V>(
@@ -157,7 +161,6 @@ export function buildLayoutFrameStorePatch(
     )
   )
 
-  const keySet = new Set(keys)
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
@@ -172,21 +175,7 @@ export function buildLayoutFrameStorePatch(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const pendingEntities = pendingEditorEntityIds()
-  // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
-  let unframedEntities: Set<string> | null = null
-  const getUnframedEntities = (): Set<string> => {
-    if (unframedEntities === null) {
-      recordLayoutFallback('renderer_frame.unframed_entities_full_scan')
-      unframedEntities = new Set(
-        Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
-          keySet.has(key)
-            ? []
-            : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
-        )
-      )
-    }
-    return unframedEntities
-  }
+  const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
     return (
@@ -194,7 +183,7 @@ export function buildLayoutFrameStorePatch(
       stillShown.has(entity) ||
       !shown.has(entity) ||
       pendingEntities.has(entity) ||
-      getUnframedEntities().has(entity)
+      editorEntityElsewhere(entity)
     )
   }
   const keptFiles: AppState['openFiles'] = []
