@@ -22,15 +22,13 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-async function waitUntilDead(pid: number, timeoutMs = 5_000): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (!pidAlive(pid)) {
-      return true
-    }
-    await new Promise((r) => setTimeout(r, 50))
-  }
-  return !pidAlive(pid)
+async function expectDead(pid: number): Promise<void> {
+  await vi.waitFor(
+    () => {
+      expect(pidAlive(pid)).toBe(false)
+    },
+    { timeout: 5_000, interval: 50 }
+  )
 }
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe
@@ -137,7 +135,7 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
     )
     await expect(abortPromise).rejects.toThrow()
     expect(grandchildPid).toBeGreaterThan(0)
-    expect(await waitUntilDead(grandchildPid)).toBe(true)
+    await expectDead(grandchildPid)
 
     // Timeout also kills both git and its grandchild process.
     let timeoutGrandchildPid = 0
@@ -156,7 +154,7 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
     )
     await expect(timeoutPromise).rejects.toThrow(/timed out/i)
     expect(timeoutGrandchildPid).toBeGreaterThan(0)
-    expect(await waitUntilDead(timeoutGrandchildPid)).toBe(true)
+    await expectDead(timeoutGrandchildPid)
   })
 
   it('recovers and kills the orphaned POSIX group when the worker dies mid-stream', async () => {
@@ -187,7 +185,7 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
 
     await expect(streamPromise).rejects.toMatchObject({ code: WORKER_CHILD_ABANDONED_CODE })
     expect(grandchildPid).toBeGreaterThan(0)
-    expect(await waitUntilDead(grandchildPid)).toBe(true)
+    await expectDead(grandchildPid)
 
     // Subsequent status read succeeds cleanly (falls back to main while worker restarts).
     let recovered = ''
