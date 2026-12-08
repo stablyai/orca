@@ -9,6 +9,7 @@ import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitPathForDisplay } from '../../panel/header/editor-path-display'
+import { formatDiffLineCountsLabel } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
 
 export function DiffSectionHeader({
   path,
@@ -85,9 +86,12 @@ export function DiffSectionHeader({
           {dirty && <span className="font-medium ml-1">M</span>}
           {(added > 0 || removed > 0) && (
             <span className="diff-section-header-counts tabular-nums ml-2">
-              {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
-              {added > 0 && removed > 0 && <span> </span>}
-              {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              <span aria-hidden="true">
+                {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
+                {added > 0 && removed > 0 && <span> </span>}
+                {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              </span>
+              <span className="sr-only">{formatDiffLineCountsLabel(added, removed, t)}</span>
             </span>
           )}
         </span>
