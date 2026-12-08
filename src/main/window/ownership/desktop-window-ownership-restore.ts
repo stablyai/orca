@@ -1,4 +1,6 @@
 import type { BrowserWindow } from 'electron'
+import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type {
   PlannedSecondaryRestoreWindow,
@@ -17,8 +19,9 @@ export function registerDesktopWindowOwnershipRestore(params: {
     readonly fullScreen?: boolean
     readonly showOnReady: boolean
   }) => BrowserWindow
+  readonly nativeSettings?: NativeSettingsProjection | null
 }): () => void {
-  const { ownership, openSecondaryWindow } = params
+  const { ownership, openSecondaryWindow, nativeSettings } = params
   const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
     const restored = ownership.getRestoredWindowRecord(record.windowKey)
     if (!restored || restored.kind !== record.kind) {
@@ -37,6 +40,20 @@ export function registerDesktopWindowOwnershipRestore(params: {
       return null
     }
     const restoredClaims = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims
+    if (
+      planned.kind === 'bot' &&
+      planned.ui?.botChatFolds === undefined &&
+      nativeSettings &&
+      restoredClaims &&
+      restoredClaims.length > 0
+    ) {
+      // Upgrade restore records saved before botChatFolds became per-window without copying unrelated bots.
+      const legacyChatFolds = pickBotChatFoldsForClaims(
+        nativeSettings.getUI().botChatFolds,
+        restoredClaims
+      )
+      appWindowList.ui.update(planned.windowKey, { botChatFolds: legacyChatFolds })
+    }
     const title = restoredClaims ? ownership.describeClaimsTitle(restoredClaims) : null
     return openSecondaryWindow({
       kind: planned.kind,

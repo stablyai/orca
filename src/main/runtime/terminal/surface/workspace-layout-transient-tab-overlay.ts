@@ -1,6 +1,7 @@
 // Transient content-tab pruning and orphan-browser group re-resolution for the runtime layout overlay.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { restoresSavedContentTab } from '../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import {
   loadWorkspaceLayoutParts,
@@ -160,6 +161,7 @@ export function pruneTransientTabsInWorkspace(
         return { workspace: reloadedWs, prunedTabIds, sliceLoaded: part }
       }
     }
+    recordLayoutFallback('runtime_overlay.transient_collision_whole_load')
     const full = loadWorkspaceLayoutWithoutReport(hostId, session, context)
     return { workspace: full.layout.workspaces[wsKey]!, prunedTabIds, sliceLoaded: full }
   }

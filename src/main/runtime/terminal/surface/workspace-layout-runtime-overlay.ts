@@ -2,6 +2,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { leafShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -105,6 +106,7 @@ function collectGenerationOverlayKeys(
     }
     return
   }
+  recordLayoutFallback('runtime_overlay.unindexed_scan')
   const generationOf = store.getPtyBindingGeneration!
   for (const [wsKey, ws] of Object.entries(baseLoad.loaded.layout.workspaces)) {
     for (const tab of ws.tabs) {
@@ -176,6 +178,7 @@ export function createPartitionOverlay(
 
   // Legacy surface tombstones retire panes after loadWorkspace/loadLeaves; fall back directly for exact parity.
   if (hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
+    recordLayoutFallback('runtime_overlay.tombstone_whole_load')
     const fallbackLoaded = loadWorkspaceLayoutWithoutReport(
       hostId,
       session,
@@ -208,6 +211,7 @@ export function createPartitionOverlay(
   if (transientKeys !== null) {
     transientKeys.forEach((wsKey) => overlaidKeys.add(wsKey))
   } else {
+    recordLayoutFallback('runtime_overlay.unindexed_scan')
     for (const [wsKey, ws] of Object.entries(baseLoad.loaded.layout.workspaces)) {
       if (hasTransientContentTab(ws)) {
         overlaidKeys.add(wsKey)
@@ -264,7 +268,13 @@ export function createPartitionOverlay(
       let workspaces: Record<string, WorkspaceLayout> | null = null
       let lastFocusedAt: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt'] | null = null
       let tabLabels: LoadedWorkspaceLayoutRead['facts']['tabLabels'] | null = null
-      const ensureWorkspaces = () => (workspaces ??= { ...base.layout.workspaces })
+      const defineWorkspace = (key: string, value: WorkspaceLayout) =>
+        Object.defineProperty((workspaces ??= { ...base.layout.workspaces }), key, {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true
+        })
       for (const key of overlaidKeys) {
         const baseWs = base.layout.workspaces[key]
         const outcome = baseWs ? computeOutcome(key, baseWs) : undefined
@@ -272,12 +282,7 @@ export function createPartitionOverlay(
           continue
         }
         if (outcome.workspace !== baseWs) {
-          Object.defineProperty(ensureWorkspaces(), key, {
-            value: outcome.workspace,
-            enumerable: true,
-            configurable: true,
-            writable: true
-          })
+          defineWorkspace(key, outcome.workspace)
         }
         ;({ lastFocusedAt, tabLabels } = patchBesideOverlay(
           base,
@@ -288,12 +293,7 @@ export function createPartitionOverlay(
         ))
       }
       for (const key of loneEmptyGroupKeys) {
-        Object.defineProperty(ensureWorkspaces(), key, {
-          value: buildLoneEmptyGroupWorkspace(session, baseLoad, key, held![key]!),
-          enumerable: true,
-          configurable: true,
-          writable: true
-        })
+        defineWorkspace(key, buildLoneEmptyGroupWorkspace(session, baseLoad, key, held![key]!))
       }
       if (!workspaces && !lastFocusedAt && !tabLabels) {
         return (materialized = base)
