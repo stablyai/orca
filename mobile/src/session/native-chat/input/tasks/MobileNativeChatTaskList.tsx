@@ -1,5 +1,13 @@
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, Circle, CircleCheck, CircleDot, ListChecks } from 'lucide-react-native'
+import {
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  CircleDot,
+  CircleMinus,
+  CircleX,
+  ListChecks
+} from 'lucide-react-native'
 import {
   diffNativeChatTaskLists,
   nativeChatCompletedTaskCount,
@@ -31,6 +39,14 @@ function occurrenceKeyed<T>(items: readonly T[], content: (item: T) => string): 
   })
 }
 
+const TASK_ICONS = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  skipped: CircleMinus,
+  failed: CircleX,
+  pending: Circle
+} as const
+
 function TaskRow({
   task,
   label,
@@ -47,11 +63,14 @@ function TaskRow({
   const statusWord = {
     completed: copy.completed,
     in_progress: copy.inProgress,
-    pending: copy.pending
+    pending: copy.pending,
+    skipped: copy.skipped,
+    failed: copy.failed
   }
-  const Icon =
-    task.status === 'completed' ? CircleCheck : task.status === 'in_progress' ? CircleDot : Circle
+  const Icon = TASK_ICONS[task.status]
   const active = task.status === 'in_progress'
+  const iconColor =
+    task.status === 'failed' ? colors.statusRed : active ? colors.textPrimary : colors.textMuted
   return (
     <View
       style={styles.taskRow}
@@ -61,18 +80,14 @@ function TaskRow({
       })}
     >
       <View style={[styles.taskIcon, { height: toolType(fontScale).row.lineHeight }]}>
-        <Icon
-          size={14 * fontScale}
-          color={active ? colors.textPrimary : colors.textMuted}
-          strokeWidth={2}
-        />
+        <Icon size={14 * fontScale} color={iconColor} strokeWidth={2} />
       </View>
       <Text
         style={[
           styles.taskText,
           toolType(fontScale).row,
           active && styles.taskActive,
-          !label && task.status === 'completed' && styles.struck
+          !label && (task.status === 'completed' || task.status === 'skipped') && styles.struck
         ]}
       >
         {label ?? nativeChatTaskLabel(task)}
@@ -124,12 +139,12 @@ function FullList({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <View style={open ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        </View>
         <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
           {nativeChatTaskListCopy(t).showAll}
         </Text>
+        <View style={open ? styles.caretOpen : undefined}>
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open ? <OpenedChecklist list={list} fontScale={fontScale} /> : null}
     </View>

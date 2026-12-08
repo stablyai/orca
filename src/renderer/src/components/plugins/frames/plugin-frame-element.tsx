@@ -57,13 +57,36 @@ export function usablePluginFrameGuest(
 
 const focusRefused = new WeakSet<HTMLElement>()
 
+/** Belt to `inert`: while `refusing()`, focus landing in `element` is handed straight back. */
+export function refuseFocusWhile(element: HTMLElement, refusing: () => boolean): () => void {
+  const onFocus = (event: FocusEvent): void => {
+    if (refusing() && event.target instanceof HTMLElement) {
+      event.target.blur()
+    }
+  }
+  element.addEventListener('focusin', onFocus)
+  return () => element.removeEventListener('focusin', onFocus)
+}
+
 /** Belt to `inert`: if anything focuses the hidden guest anyway, hand focus straight back. */
 function refuseFocus(element: HTMLElement | null): void {
   if (!element || focusRefused.has(element)) {
     return
   }
   focusRefused.add(element)
-  element.addEventListener('focus', () => element.blur())
+  refuseFocusWhile(element, () => true)
+}
+
+/**
+ * Hands focus back to Orca before a frame under `container` is hidden, as a browser guest does
+ * before it is detached: a focused guest that disappears can let macOS bring another app forward.
+ */
+export function moveFocusOutOfPluginFrames(container: HTMLElement): void {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && container.contains(active)) {
+    active.blur()
+    window.focus()
+  }
 }
 
 type PluginFrameViewProps = {
@@ -106,8 +129,8 @@ export function PluginFrameView({
             refuseFocus(element)
           }}
           partition={guest.partition}
-          // Why unthrottled: a zero-size guest still has to answer events and pings promptly.
-          webpreferences={`${ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE},backgroundThrottling=false`}
+          // Stays throttled: one unthrottled guest keeps the whole owner window's compositor unthrottled.
+          webpreferences={ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE}
           src={guest.url}
           title={title}
           tabIndex={-1}

@@ -36,14 +36,16 @@ import {
   aiVaultScanWorkload,
   noteAiVaultScanWorkChanged
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import type {
-  AiVaultScanOptions,
-  FileWithMtime,
-  SessionFileCandidate,
-  SessionFileDiscovery
+import {
+  fileVersionStamp,
+  type AiVaultScanOptions,
+  type FileWithMtime,
+  type SessionFileCandidate,
+  type SessionFileDiscovery
 } from '../session-scanner-types'
 import {
   AI_VAULT_SCOPE_CWD_SOURCES,
+  matchesScopeCwd,
   scopeOnlyScan,
   scopeWalksAgentFiles
 } from './session-scope-cwd'
@@ -290,7 +292,7 @@ async function mayBeInScope(
     if (read !== null) {
       storeSessionScopeCwd(file.path, {
         mtimeMs: file.mtimeMs,
-        sizeBytes: file.sizeBytes ?? null,
+        sizeBytes: fileVersionStamp(file) ?? null,
         platform,
         cwd: read.cwd,
         ...(file.sidecar === undefined ? {} : { sidecar: file.sidecar })
@@ -298,7 +300,7 @@ async function mayBeInScope(
     }
     known = resolve()
   }
-  return typeof known === 'string' || (known.cwd !== null && inScope(known.cwd, file.path))
+  return typeof known === 'string' || matchesScopeCwd(candidate, known.cwd, inScope, signal)
 }
 
 function stampMatchesFile(
@@ -306,12 +308,11 @@ function stampMatchesFile(
   file: FileWithMtime,
   platform: NodeJS.Platform
 ): boolean {
+  const fileStamp = fileVersionStamp(file)
   return (
     stamp.platform === platform &&
     stamp.mtimeMs === file.mtimeMs &&
-    (stamp.sizeBytes === null ||
-      file.sizeBytes === undefined ||
-      stamp.sizeBytes === file.sizeBytes) &&
+    (stamp.sizeBytes === null || fileStamp === undefined || stamp.sizeBytes === fileStamp) &&
     sidecarUnchanged(stamp.sidecar, file.sidecar)
   )
 }

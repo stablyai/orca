@@ -1,4 +1,9 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
+import {
+  canResumeEvictedIdleWorker,
+  restoredMailNeedsRunningAgent,
+  wakeStructuredMailQueue
+} from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -164,8 +169,8 @@ export function createStructuredMailboxPointerHost(
       return observeMailSend(sessionId, operationId)
     },
 
-    wakeQueue(sessionId) {
-      getStructuredAgentSessionHost()?.wakeQueuedMessages(sessionId)
+    wakeQueue(sessionId, mailboxHandle) {
+      return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle)
     },
 
     async withdraw(sessionId, operationId) {
@@ -274,6 +279,16 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
+              const running =
+                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
+              if (
+                input.mailboxHandle &&
+                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
+                !running &&
+                !canResumeEvictedIdleWorker(host, input.sessionId, input.mailboxHandle)
+              ) {
+                throw new StructuredMailNoRunningAgentError()
+              }
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
@@ -285,6 +300,9 @@ export function createStructuredMailboxPointerHost(
       } catch (error) {
         if (error instanceof StructuredMailObsoleteError) {
           return { kind: 'obsolete' }
+        }
+        if (error instanceof StructuredMailNoRunningAgentError) {
+          return { kind: 'refused' }
         }
         throw error
       }
@@ -303,3 +321,4 @@ export function createStructuredMailboxPointerHost(
 }
 
 class StructuredMailObsoleteError extends Error {}
+class StructuredMailNoRunningAgentError extends Error {}

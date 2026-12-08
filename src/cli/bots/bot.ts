@@ -122,12 +122,42 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, (value) => formatBotChats(value))
   },
+  'bot chats open': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    // The host resolves the name, so no bot's waits and items are built just to find one.
+    const bot = getOptionalStringFlag(flags, 'bot')
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      title: string | null
+      focused: boolean
+    }>(client, 'bots.chats.open', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatId,
+      ...(flags.has('focus') ? { focus: true } : {})
+    })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
+    )
+  },
   'bot list': async ({ client, json }) => {
+    const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
-    }>('bots.roster', { ...callerChat(), allComputers: true })
+    }>('bots.roster', {
+      ...callerChat(),
+      ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
+      allComputers: true
+    })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)

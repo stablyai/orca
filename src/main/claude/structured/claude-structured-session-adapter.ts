@@ -1,6 +1,10 @@
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
-import { manageClaudeMcp } from './lifecycle/claude-structured-mcp'
+import {
+  claudeSessionCommands,
+  manageClaudeMcpWithSkills,
+  refreshClaudeMcpSkills
+} from './mcp-skills/claude-mcp-skill-session'
 import { claudeAcquireFailure } from '../sdk-transport/claude-startup-failure'
 import { claudeStartPublication, openClaudeStart } from './startup/claude-structured-start-ending'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
@@ -9,7 +13,8 @@ import type {
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as controlActions from './turns/claude-structured-control-actions'
-import { claudeHeldSends, claudeHoldsDispatch } from './turns/claude-command-lifecycle'
+import { claudeHoldsDispatch } from './turns/claude-command-lifecycle'
+import * as liveChild from './lifecycle/claude-live-child-reads'
 import * as acquisitionRelease from './lifecycle/claude-structured-acquisition-release'
 import { acquireClaudeSession } from './lifecycle/claude-structured-session-acquisition'
 import { supportsClaudeStructuredLocation } from './launch/claude-structured-location-support'
@@ -48,6 +53,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   private readonly exits = new Map<string, ClaudeSessionExit>()
   private readonly settledExitErrors = new Map<string, Error>()
   private readonly endings = new AgentSessionStartEndings()
+  private readonly pendingBackgroundWrites = new Set<Promise<void>>()
   private readonly exitLifecycle: claudeExit.ClaudeExitLifecycle
   private readonly naming: ClaudeConversationNaming | undefined
   /** Sessions a reader shows prompt suggestions for; a process for any other is paused. */
@@ -65,6 +71,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       settledExitErrors: this.settledExitErrors,
       endings: this.endings,
       deps,
+      trackBackgroundWrite: this.trackBackgroundWrite,
       emit: (session, event) => this.emit(session, event)
     }
   }
@@ -99,15 +106,13 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
         handleExit: (sessionId, attempt, error) =>
           claudeExit.observeClaudeSessionExit(this.exitLifecycle, sessionId, attempt, error),
         finishClose: (sessionId, attempt) =>
-          claudeExit.finishClaudeCloseAfterExit({
-            sessions: this.sessions,
-            exits: this.exits,
-            closeExit: (sessionId) => this.releaseProviderSession({ sessionId }),
+          claudeExit.finishClaudeCloseAfterExit(this.exitLifecycle, {
+            closeExit: (id) => this.releaseProviderSession({ sessionId: id }),
             sessionId,
             connection: attempt.connection,
-            deps: { ...this.deps, settledExitErrors: this.settledExitErrors },
             afterClose: (close) => this.afterClose(sessionId, close)
           }),
+        trackBackgroundWrite: this.trackBackgroundWrite,
         settleExit: (sessionId, exit) =>
           claudeExit.settleClaudeUnexpectedExit(this.exitLifecycle, sessionId, exit)
       }
@@ -132,6 +137,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
 
   /** Await exit publication after cleanup/cursor writes; unproven exits stay indexed for retry. */
   drainObservedExits = (): Promise<void> => claudeExit.drainClaudeObservedExits(this.exits)
+  drainPendingWrites = () =>
+    claudeExit.drainClaudePendingWrites(this.pendingBackgroundWrites, this.exits)
+  private trackBackgroundWrite = (write: Promise<void>) =>
+    claudeExit.trackClaudeBackgroundWrite(this.pendingBackgroundWrites, write)
 
   private emit(session: ClaudeSession | null, event: ClaudeStructuredSessionEvent): void {
     eventDelivery.emitClaudeStructuredSessionEvent({
@@ -175,6 +184,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
         this.deps.onDispatchSettledLate?.({ sessionId: request.sessionId, ...settlement }),
       ...(this.deps.requestTimeoutMs === undefined ? {} : { timeoutMs: this.deps.requestTimeoutMs })
     })
+  interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> = (request) =>
+    controlActions.interruptClaudeTurnOnly(request, this.sessions, this.deps.requestTimeoutMs)
   awaitStoppedRequestEnd = claudeStoppedRequestEndWait(this.sessions)
   routePromptCancel = claudePromptCancelRoute
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (request) =>
@@ -195,9 +206,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
-  readCommands = (id: string) => this.sessions.get(id)?.commands.commands
+  readCommands = (id: string) => claudeSessionCommands(this.sessions.get(id))
+  refreshCommands = (id: string) => refreshClaudeMcpSkills(this.sessions.get(id))
   manageMcp: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = (record, operation) =>
-    manageClaudeMcp(this.sessions, record.sessionId, operation)
+    manageClaudeMcpWithSkills(this.sessions, record.sessionId, operation)
   readonly atRestCommands: ClaudeStructuredSessionAdapterDeps['atRestCommands']
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
@@ -206,20 +218,11 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
   runningPermissionMode = keptPermission.runningMode(this.sessions)
+  permissionModeRefusedByPolicy = keptPermission.refusedByPolicy(this.sessions)
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined => {
-    const session = this.sessions.get(sessionId) ?? this.exits.get(sessionId)?.session
-    const held = session && claudeHeldSends(session)
-    return held ?? (this.settledExitErrors.has(sessionId) ? new Set() : undefined)
-  }
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean => {
-    const session = this.sessions.get(sessionId)
-    return (
-      session?.acquisitionGeneration === acquisitionGeneration &&
-      session.connection.pid !== undefined &&
-      session.connection.exitVerdict.root === 'live'
-    )
-  }
+  promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
+  heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)
+  holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) =>
@@ -281,6 +284,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       acquisitions: this.acquisitions,
       exits: this.exits,
       settledExitErrors: this.settledExitErrors,
+      trackBackgroundWrite: this.trackBackgroundWrite,
       onExitProven: (sessionId, exit) =>
         claudeExit.settleClaudeUnexpectedExit(this.exitLifecycle, sessionId, exit),
       ...this.deps
@@ -309,7 +313,5 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     })
   }
 
-  private session(sessionId: string): ClaudeSession {
-    return claudeExit.liveClaudeSession(this.exitLifecycle, sessionId)
-  }
+  private session = (id: string) => claudeExit.liveClaudeSession(this.exitLifecycle, id)
 }

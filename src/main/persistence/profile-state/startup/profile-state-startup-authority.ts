@@ -51,7 +51,7 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
-  return createLiveProfileStateStore(
+  const result = await createLiveProfileStateStore(
     {
       ...options,
       assignOnboardingAgentSurfaceCohort
@@ -65,6 +65,16 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
+  // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
+  if (process.platform === 'win32') {
+    await import('../../../workspaces/catalog/windows-separator-startup')
+      .then(({ rekeyWindowsSeparatorWorktreesForStartup }) =>
+        rekeyWindowsSeparatorWorktreesForStartup(result.store, options)
+      )
+      .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
+  }
+  return result
 }
 
 function getOnboardingAgentSurfaceAssignment(

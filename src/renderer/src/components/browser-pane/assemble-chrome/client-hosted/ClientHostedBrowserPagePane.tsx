@@ -48,6 +48,7 @@ import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '../../host-guest/viewpor
 import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
 import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'
+import { createGuestHistoryVisitCounter, reportsGuestUrl } from './client-hosted-guest-history'
 
 export function ClientHostedBrowserPagePane(props: Props) {
   const {
@@ -115,8 +116,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
 
   useBrowserClientHostedPopupNotices(browserTab.id)
   useBrowserClientHostedPermissionNotices(browserTab.id)
-  useClientHostedBrowserIntroTour(isActive && !attachmentError && placement !== null)
-  useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
+  useClientHostedBrowserIntroTour(runtimeEnvironmentId, isActive && !attachmentError && !!placement)
+  const openFind = useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
   useBrowserPageWebviewShortcuts({
     ...shortcutOwner,
     isActiveRef,
@@ -206,6 +207,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
     })
     webviewRef.current = webview
     setAttachmentError(null)
+    const countsHistoryVisit = createGuestHistoryVisitCounter()
     const receiveMetadata = (state: BrowserGuestMetadata | null): void => {
       if (!state || state.kind === 'retired') {
         guestLoss.lose('unreadable')
@@ -218,6 +220,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         return
       }
       const url = redactKagiSessionToken(state.url)
+      const bump = countsHistoryVisit(state.kind, url)
       const metadata = {
         url,
         title:
@@ -240,13 +243,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         loadFailureRef.current = state.loadError
       }
       const activeLoadFailure = loadFailureRef.current
-      const observeUrl =
-        presentDocument &&
-        !activeLoadFailure &&
-        (state.kind === 'navigation' ||
-          state.kind === 'in-page' ||
-          state.kind === 'stop' ||
-          state.kind === 'snapshot')
+      const observeUrl = presentDocument && !activeLoadFailure && reportsGuestUrl(state.kind)
       if (observeUrl) {
         if (pending.url !== metadata.url) {
           setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
@@ -270,7 +267,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
       })
       if (observeUrl || (state.kind === 'title' && presentDocument && !activeLoadFailure)) {
         const title = getBrowserDisplayTitle(metadata.title, metadata.url)
-        recordHistoryFromGuest(metadata.url, title, current.faviconUrl)
+        recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump })
       }
     }
     const onNavigate = (): void => setFindOpen(false)
@@ -359,7 +356,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
           dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
           navigateToUrl={navigateToUrl}
           annotateTools={annotate.tools}
-          onOpenFind={() => setFindOpen(true)}
+          onOpenFind={openFind}
         />
       </div>
       <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>

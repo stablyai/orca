@@ -26,6 +26,7 @@ export type AiVaultScanOptions = {
   defaultCodexHomeDir?: string
   wslHomeDirs?: readonly string[]
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
+  geminiSessionsDir?: string
   antigravityBrainDir?: string
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
@@ -33,6 +34,8 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
+  /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
+  cursorWorkspaceStorageDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
   cursorAcpSessions?: {
     folders: readonly { configDir: string; sessionIds: readonly string[] }[]
@@ -46,6 +49,7 @@ export type AiVaultScanOptions = {
   zcodeDbPath?: string
   grokSessionsDir?: string
   devinTranscriptsDir?: string
+  devinAccountCliDirs?: readonly string[]
   /** Hermes home whose state.db and profiles/<name>/state.db are scanned. */
   hermesHome?: string
   rovoSessionsDir?: string
@@ -62,6 +66,7 @@ export type AiVaultScanOptions = {
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
+  dshSessionsDir?: string
   /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
@@ -88,11 +93,20 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
+  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
+  revision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
+export function fileVersionStamp(
+  file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
+): number | undefined {
+  return file.sizeBytes ?? file.revision
 }
 
 export type SessionFileCandidate = {
@@ -122,6 +136,7 @@ export type SessionFileDiscovery = {
   /** Synthetic candidates read from Orca's own chat journal database. */
   orcaJournal?: boolean
   files: FileWithMtime[]
+  sqliteContainer?: { path: string; fullyEnumerated: boolean }
   // Discovered beyond `files`, kept only for a scoped scan's in-scope walk.
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.

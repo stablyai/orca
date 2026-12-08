@@ -21,14 +21,17 @@ import {
 } from '../../../../../../src/shared/bots/bot-item-note-lines'
 import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-status-name'
 import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
+import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
+import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { scaledType, stylesSheet } from './mobile-native-chat-message-styles'
 
@@ -235,11 +238,13 @@ function QuietLine({
 
 function CommentLine({
   line,
+  rowId,
   fontScale,
   belowAnother,
   ownerName
 }: {
   line: BotItemNoteLine & { kind: 'comment' }
+  rowId: string
   fontScale: number
   belowAnother: boolean
   ownerName?: string | null
@@ -249,22 +254,39 @@ function CommentLine({
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
+  const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const images = line.images?.length ? line.images : null
+  const visible = useMobileNativeChatRowVisible(images ? rowId : null)
   // The comment's images go with its mail, so the [Image #N] its send wrote go, as on desktop.
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
     // A message, so a row gap below what the note drew above it, not the lines' 3 pt.
-    <View style={[messageStyles.userBubble, styles.comment, belowAnother && styles.belowAnother]}>
-      <View style={styles.commentOn}>
-        <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
-        <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
-          {t('bots.items.chat.commentOn', 'On')}
-        </Text>
-        <ItemChip item={line.item} fontScale={fontScale} open={open} />
-        {ownerName ? (
-          <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
+    <View style={[styles.commentColumn, belowAnother && styles.belowAnother]}>
+      {images ? (
+        <View style={styles.commentImages}>
+          <MobileBotItemCommentImages
+            images={images}
+            source={imageSource ?? null}
+            inChat
+            visible={visible}
+          />
+        </View>
+      ) : null}
+      <View style={[messageStyles.userBubble, styles.comment]}>
+        <View style={styles.commentOn}>
+          <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
+          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
+            {t('bots.items.chat.commentOn', 'On')}
+          </Text>
+          <ItemChip item={line.item} fontScale={fontScale} open={open} />
+          {ownerName ? (
+            <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
+          ) : null}
+        </View>
+        {text.trim() ? (
+          <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
         ) : null}
       </View>
-      <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
     </View>
   )
 }
@@ -305,6 +327,7 @@ export function MobileNativeChatBotItemNoteRow({
           <CommentLine
             key={`comment:${line.item.uid}`}
             line={line}
+            rowId={rowId}
             fontScale={fontScale}
             belowAnother={index > 0}
             ownerName={firstActivityIndex === -1 && index === 0 ? ownerName : null}
@@ -386,10 +409,9 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
-  comment: {
-    alignSelf: 'flex-end',
-    gap: spacing.xs
-  },
+  commentColumn: { alignItems: 'flex-end', gap: spacing.xs },
+  commentImages: { width: '88%' },
+  comment: { gap: spacing.xs },
   // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
   belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
   commentOn: {

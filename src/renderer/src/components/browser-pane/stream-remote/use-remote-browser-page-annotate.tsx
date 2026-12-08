@@ -29,9 +29,12 @@ export function useRemoteBrowserPageAnnotate({
   chromeShortcutScope,
   busy,
   frameUrl,
+  hasFrame: hasFrameProp,
   frameCleanMark,
+  subscribeFrames,
   stagedPage,
   grabSupported,
+  grabNavigateSupported,
   imageRef,
   remoteViewportRef,
   markupPortalContainer,
@@ -48,11 +51,16 @@ export function useRemoteBrowserPageAnnotate({
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   busy: boolean
-  frameUrl: string | null
+  frameUrl?: string | null
+  hasFrame?: boolean
   /** The shown frame's `cleanMark`; hosts that predate it send none. */
-  frameCleanMark: number | undefined
+  frameCleanMark?: number | undefined
+  subscribeFrames?: (
+    listener: (frame: { url: string | null; cleanMark: number | undefined }) => void
+  ) => () => void
   stagedPage: boolean
   grabSupported: boolean
+  grabNavigateSupported: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportRef: React.MutableRefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
@@ -69,7 +77,7 @@ export function useRemoteBrowserPageAnnotate({
 
   // Hosts without the picker, and pages the host has not created yet, have nothing to pick on.
   const toolsAvailable = grabSupported && !stagedPage
-  const hasFrame = frameUrl !== null
+  const hasFrame = hasFrameProp ?? frameUrl !== null
   const isBlankTab = isBlankBrowserUrl(browserTab.url)
   const canPickElements =
     toolsAvailable && !busy && hasFrame && !browserTab.loadError && !isBlankTab
@@ -80,9 +88,10 @@ export function useRemoteBrowserPageAnnotate({
         target: runtimeTarget,
         worktree: runtimeWorktree,
         remotePage: () => lifecycle.tokens.remotePage,
-        inputQueue
+        inputQueue,
+        navigateSupported: grabNavigateSupported
       }),
-    [inputQueue, lifecycle, runtimeTarget, runtimeWorktree]
+    [grabNavigateSupported, inputQueue, lifecycle, runtimeTarget, runtimeWorktree]
   )
   const annotate = useBrowserGuestAnnotateTools({
     browserPageId: browserTab.id,
@@ -106,8 +115,9 @@ export function useRemoteBrowserPageAnnotate({
   const drawCapture = useRemoteStreamedDrawCapture(
     transport,
     grabActiveRef,
-    { url: frameUrl, cleanMark: frameCleanMark },
-    remoteDocumentKey
+    { url: frameUrl ?? null, cleanMark: frameCleanMark },
+    remoteDocumentKey,
+    subscribeFrames
   )
   const toolSwitch = useBrowserPageAnnotateTools({
     grab: annotate.grab,

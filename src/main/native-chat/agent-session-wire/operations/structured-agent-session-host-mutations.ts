@@ -43,7 +43,7 @@ import { noteBackgroundStopRequested } from '../termination/background-stop-requ
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
   admitStructuredAgentSessionSend,
-  type StructuredSendAdmissionParams
+  type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
@@ -78,9 +78,9 @@ export function sendStructuredAgentSessionTurn(
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
     /** The journal has the message: called as soon as its admission commits. */
-    admitted?: () => void
+    admitted?: () => void | Promise<void>
   } & Parameters<typeof sendTellingAdmitted>[2] &
-    Pick<StructuredSendAdmissionParams, 'expectedContinuationLaunch' | 'admitting'>,
+    StructuredSendHostParams,
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
@@ -112,7 +112,7 @@ export function sendStructuredAgentSessionTurn(
               admitStructuredAgentSessionSend(context, ctx, params)
             )
             if (sent.ok) {
-              params.admitted?.()
+              await params.admitted?.()
             } else {
               forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }

@@ -6,6 +6,20 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { MUTATION_RECEIPT_COLUMN_LIST } from '../row-column-lists'
 import { retryNotReplayable } from './replay-only-request'
 
+export function getLocalMutationCallerFingerprint(this: OrchestrationDb): string | null {
+  if (this.localMutationCallerFingerprint) {
+    return this.localMutationCallerFingerprint
+  }
+  const existing = this.db
+    .prepare('SELECT caller_fingerprint FROM mutation_caller_identities WHERE transport = ?')
+    .get('local_authenticated_transport')
+  if (existing && typeof existing.caller_fingerprint === 'string') {
+    this.localMutationCallerFingerprint = existing.caller_fingerprint
+    return this.localMutationCallerFingerprint
+  }
+  return null
+}
+
 export function getOrCreateLocalMutationCallerFingerprint(this: OrchestrationDb): string {
   if (this.localMutationCallerFingerprint) {
     return this.localMutationCallerFingerprint
@@ -74,6 +88,7 @@ export function beginMutationReceipt(
       .run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
     const row = this.getMutationReceipt(params.callerFingerprint, params.requestId)
     this.db.exec('COMMIT')
+    this.receiptWriteListener?.()
     return { disposition: 'started', row: row as MutationReceiptRow }
   } catch (error) {
     this.db.exec('ROLLBACK')
@@ -89,21 +104,24 @@ export function completeMutationReceipt(
     method: string
     payloadHash: string
     receipt: string
+    expectedReceipt?: string | null
   }
 ): MutationReceiptRow {
+  const expected = params.expectedReceipt === undefined ? [] : [params.expectedReceipt]
   const result = this.db
     .prepare(
       `UPDATE mutation_receipts
        SET state = 'completed', receipt = ?, updated_at = datetime('now')
        WHERE caller_fingerprint = ? AND request_id = ? AND method = ?
-         AND payload_hash = ?`
+         AND payload_hash = ?${expected.length ? ' AND receipt IS ?' : ''}`
     )
     .run(
       params.receipt,
       params.callerFingerprint,
       params.requestId,
       params.method,
-      params.payloadHash
+      params.payloadHash,
+      ...expected
     )
   const row = this.getMutationReceipt(params.callerFingerprint, params.requestId)
   if (result.changes !== 1 || !row) {
@@ -112,6 +130,7 @@ export function completeMutationReceipt(
       `Mutation request ${params.requestId} no longer matches its pending operation.`
     )
   }
+  this.receiptWriteListener?.()
   return row
 }
 
@@ -146,6 +165,7 @@ export function checkpointPendingMutationReceipt(
       `Mutation request ${params.requestId} no longer matches its pending operation.`
     )
   }
+  this.receiptWriteListener?.()
   return row
 }
 
@@ -160,6 +180,7 @@ export function discardPendingMutationReceipt(
        WHERE caller_fingerprint = ? AND request_id = ? AND state = 'pending'`
     )
     .run(callerFingerprint, requestId)
+  this.receiptWriteListener?.()
 }
 
 export function countPendingMutationReceipts(
@@ -205,6 +226,7 @@ export function getMutationReceipt(
 }
 
 export type MutationReceiptStoreMethods = {
+  getLocalMutationCallerFingerprint: typeof getLocalMutationCallerFingerprint
   getOrCreateLocalMutationCallerFingerprint: typeof getOrCreateLocalMutationCallerFingerprint
   beginMutationReceipt: typeof beginMutationReceipt
   completeMutationReceipt: typeof completeMutationReceipt
@@ -217,6 +239,7 @@ export type MutationReceiptStoreMethods = {
 
 export function attachMutationReceiptStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    getLocalMutationCallerFingerprint,
     getOrCreateLocalMutationCallerFingerprint,
     beginMutationReceipt,
     completeMutationReceipt,
@@ -226,4 +249,61 @@ export function attachMutationReceiptStore(ctor: { prototype: object }): void {
     settlePendingMutationReceipts,
     getMutationReceipt
   })
+}
+
+export type SentSessionRequestReceiptKey = { callerFingerprint: string; requestId: string }
+
+export function recordSentSessionRequestPublication(
+  db: OrchestrationDb,
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey,
+  publication: string
+): void {
+  db.db
+    .prepare(
+      `INSERT INTO sent_session_request_publications (caller_fingerprint, request_id, publication)
+       VALUES (?, ?, ?)`
+    )
+    .run(callerFingerprint, requestId, publication)
+}
+
+export function readSentSessionRequestPublication(
+  db: OrchestrationDb,
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey
+): { publication: string; mailNudged: boolean } | undefined {
+  const row = db.db
+    .prepare(
+      `SELECT publication, mail_nudged FROM sent_session_request_publications
+       WHERE caller_fingerprint = ? AND request_id = ?`
+    )
+    .get(callerFingerprint, requestId)
+  if (typeof row?.publication === 'string') {
+    return { publication: row.publication, mailNudged: row.mail_nudged === 1 }
+  }
+  return undefined
+}
+
+export function noteSentSessionRequestMailNudged(
+  db: OrchestrationDb,
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey,
+  publication: string
+): void {
+  db.db
+    .prepare(
+      `UPDATE sent_session_request_publications SET mail_nudged = 1
+       WHERE caller_fingerprint = ? AND request_id = ? AND publication = ? AND mail_nudged = 0`
+    )
+    .run(callerFingerprint, requestId, publication)
+}
+
+export function retireSentSessionRequestPublication(
+  db: OrchestrationDb,
+  { callerFingerprint, requestId }: SentSessionRequestReceiptKey,
+  publication: string
+): void {
+  db.db
+    .prepare(
+      `DELETE FROM sent_session_request_publications
+       WHERE caller_fingerprint = ? AND request_id = ? AND publication = ?`
+    )
+    .run(callerFingerprint, requestId, publication)
 }

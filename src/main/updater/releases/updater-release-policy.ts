@@ -115,11 +115,17 @@ export function requiresTeamRelease(
 export function teamAllowsUpdate(
   policy: TeamUpdatePolicy | undefined,
   approval: TeamUpdateApproval | null,
+  currentVersion: string,
   version: string,
   routineRelease: boolean
 ): boolean {
   if (policy?.disableUpdates === true && !policy.emergency) {
-    return false
+    // A required minimumVersion outranks disableUpdates, matching isTeamUpdatesDisabled;
+    // only releases that satisfy the minimum may pass the veto.
+    const minimum = requiredMinimumVersion(policy, currentVersion)
+    if (minimum === undefined || compareVersions(version, minimum) < 0) {
+      return false
+    }
   }
   return (
     !managesUpdates(policy) ||

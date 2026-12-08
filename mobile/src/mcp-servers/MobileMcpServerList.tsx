@@ -3,11 +3,14 @@
 import { useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
-import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -33,7 +36,6 @@ export function MobileMcpServerList(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
-  onSignIn: (server: PhoneMcpServer) => void
   onAdd: () => void
   onMove: (entry: PhoneDiscoveredMcpServer) => void
   onCopy: (entry: PhoneDiscoveredMcpServer) => void
@@ -51,7 +53,6 @@ export function MobileMcpServerList(props: {
       workspaceNames={props.workspaceNames}
       online={props.online}
       onOpen={() => props.onOpen(server)}
-      onSignIn={() => props.onSignIn(server)}
     />
   )
   return (
@@ -105,7 +106,6 @@ function McpServerRow(props: {
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   onOpen: () => void
-  onSignIn: () => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -121,8 +121,11 @@ function McpServerRow(props: {
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
   const line =
     server.plugin?.name ?? [mcpServerAddress(server, false), where].filter(Boolean).join(' · ')
+  const problemText = botToolProblemText(problem, t)
+  // Orca's own sentence wraps in full; host text keeps one line.
+  const ownWords = failed && botToolProblemOwnWords(problem) && problemText !== undefined
   const failureText =
-    problem?.detail?.trim() ||
+    problemText?.trim() ||
     (server.transport === 'command'
       ? t('mcpServers.commandFailed', 'Command not found')
       : t('mcpServers.cantReach', 'Can’t reach {{host}}', {
@@ -130,6 +133,7 @@ function McpServerRow(props: {
         }))
   return (
     <ListRow
+      emphasis="content"
       title={mcpServerTitle(server)}
       subtitle={
         needsSignIn
@@ -148,22 +152,20 @@ function McpServerRow(props: {
         ) : undefined
       }
       subtitleColor={failed ? colors.statusRed : undefined}
-      subtitleLines={1}
+      subtitleLines={ownWords ? 0 : 1}
       leading={<McpServerMark server={server} />}
+      leadingAlign={ownWords ? 'firstLine' : 'center'}
+      // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
+      // Orca's own sentence takes the row's full width, so it has no value beside it.
       value={
-        canOrcaSignIn ? undefined : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        ownWords
+          ? undefined
+          : canOrcaSignIn
+            ? t('mcpServers.signIn', 'Sign in')
+            : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      accessory={
-        canOrcaSignIn ? (
-          <MobileStateButton
-            inRow
-            label={t('mcpServers.signIn', 'Sign in')}
-            disabled={!props.online}
-            onPress={props.onSignIn}
-          />
-        ) : undefined
-      }
-      navigates={!canOrcaSignIn}
+      valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
+      navigates
       onPress={props.onOpen}
     />
   )
@@ -192,6 +194,7 @@ function DiscoveredRow(props: {
       : null
   return (
     <ListRow
+      emphasis="content"
       title={entry.name}
       subtitle={[agents, only].filter(Boolean).join(' · ')}
       subtitleLines={1}

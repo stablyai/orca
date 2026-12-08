@@ -71,9 +71,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   opencode2: OPENCODE_PROFILE,
   // agy reports its skills as commands; installed skills stay listed as skills beside them.
+  // agy also reads Gemini CLI's `~/.gemini/skills` (its chat homes link it).
   antigravity: {
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
+    readsSkillFoldersOf: ['gemini'],
     keepsScannedSkills: true
   },
   grok: {
@@ -116,6 +118,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   kilo: null,
   'mimo-code': null,
   omp: null,
+  // No folder scan until Gemini's ACP is checked to load a picked skill.
+  gemini: null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.
   droid: {
     skillPrefix: '/',
@@ -134,7 +138,16 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   codebuddy: {
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
-  }
+  },
+  // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
+  dsh: {
+    skillPrefix: '/',
+    skillSourceOwner: 'dsh',
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  },
+  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
+  'qoder-cn': null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

@@ -9,46 +9,44 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
-import { keptAcpLaunchPermission } from '../process/acp-kept-launch-permission'
-import { relayAcpStructuredLaunch } from './acp-structured-relay-launch'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
+import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
-import { acpRunRequests, acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
-import { withAcpUrlElicitation } from '../requests/acp-url-elicitation'
-import { AcpLoadHistory } from '../history/acp-history-replay'
-import { asReattachHistory } from '../history/acp-reattach-history'
+import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
 import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
+  sharedServers?: AcpSharedServerPool
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: (
     connection: AcpStructuredConnection,
     launch: AcpStructuredLaunch,
-    /** The terminal host's relay running it; none for a direct spawn. */
-    relayId: string | undefined
+    release?: () => void
   ) => void
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
@@ -85,77 +83,40 @@ export async function acquireAcpStructuredSession(input: {
   const { spec } = launch
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
-  const slot: {
-    lane: AcpStructuredLane | null
-    reattaching: boolean
-    history: AcpLoadHistory | null
-  } = { lane: null, reattaching: false, history: null }
+  const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
-  const early: (() => void)[] = []
-  const whenLane = (deliver: () => void): void => {
-    if (slot.lane) {
-      deliver()
-    } else if (early.length < 2_048) {
-      // Frames before the lane exists, bounded.
-      early.push(deliver)
-    }
-  }
-  const { connect, processLaunch, shared, relayed, spawning } = await relayAcpStructuredLaunch(
-    input,
+  const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
+  const {
+    connection,
+    launch: spawnedLaunch,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow
+  } = await spawnAcpStructuredConnection({
+    deps,
+    acquire,
+    run,
     launch,
-    closedBeforeSpawn
-  )
-  const sharedTools = shared.take(relayed?.reattached === true)
-  const launchPermission = await keptAcpLaunchPermission(spec, relayed, launch, run)
-  // Cancellation owns no connection yet: the relayed agent goes as a tracked one would.
-  if (relayed && input.abandoned()) {
-    await relayed.managed.close().catch(() => undefined)
-  }
-  const fullAccess = launchPermission.permission === 'full-access'
-  const connection = shared.connecting(connect)(processLaunch, {
-    ...(relayed ? { relayed } : {}),
-    clientInfo: acpClientInfo(spec),
-    // Only a chat can show a URL request's card, so other connections never advertise it.
-    clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-    retryBusyPrompts: spec.agent === 'omp',
-    ...(spec.signIn ? { signIn: spec.signIn } : {}),
-    ...acpRunRequests(launch, () => session, prompts),
-    onExtensionNotification: (method, params) =>
-      whenLane(() => {
-        relayed?.turns.observeSessionUpdate(params)
-        if (slot.reattaching) {
-          slot.history?.keep(method, params)
-        }
-        const sent = slot.reattaching ? asReattachHistory(params) : params
-        slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-      }),
-    onDiagnostic: (message) =>
-      deps.logger?.warn('ACP agent protocol diagnostic', {
-        scope: 'acp-diagnostic',
-        sessionId,
-        message
-      }),
-    // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-    onClose: (error) => {
-      session?.historyCatchUp?.abort()
-      input.onConnectionLost(session, error)
-    },
-    // Read final diagnostics at process exit, which may follow stdout EOF.
-    onExit: () => {
-      sharedTools?.end()
-      session?.historyCatchUp?.abort()
-      input.onExit(session)
-    }
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track,
+    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
   })
-  if (!spec.permissionModeConfig) {
-    options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
-  }
-  // From here, cancellation closes this connection even before exit is proven.
-  input.track(connection, spawning, relayed?.child.relayId)
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -166,6 +127,25 @@ export async function acquireAcpStructuredSession(input: {
           slot.history?.keep('session/update', update)
         }
         routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        if (event.kind === 'known') {
+          const isReplay =
+            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
+            true
+          slot.observeChildUpdate(event.notification.update, isReplay)
+          const providerSessionId = slot.lane.translator.providerSessionId
+          if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            titleTracker.observeUpdate({
+              sessionId,
+              providerSessionId,
+              update: event.notification.update,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              resumed: session?.resumed === true,
+              requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
+              providerTitle: deps.providerTitle,
+              onTitleChanged: deps.onTitleChanged
+            })
+          }
+        }
         if (
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
@@ -178,10 +158,12 @@ export async function acquireAcpStructuredSession(input: {
       }
     })
   )
+  // A shared server outlives one chat, so use startTime 0 (no live OS process matches it) to prevent
+  // single-chat recovery from signalling the shared server's PID.
   const identity = providerSpawnedProcessIdentity(
     acquire,
     `${spec.agent} ACP agent`,
-    keptAcpStartTime(relayed, deps.readProcessStartTime)
+    connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
@@ -193,8 +175,10 @@ export async function acquireAcpStructuredSession(input: {
       agent: spec.agent,
       agentName,
       generation,
-      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
-      onAgentTurnEnded: relayed?.turns.agentTurnEnded,
+      ...((relayed?.child.relayId ?? connection.relayId)
+        ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
+        : {}),
+      onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -209,23 +193,19 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
-    slot.lane = lane
-    slot.reattaching = attaching
-    // What the agent replays is kept for catch-up, never written as it arrives.
-    slot.history =
-      attaching && spec.historyCatchUp
-        ? new AcpLoadHistory(providerSessionId, () =>
-            logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
-              scope: 'acp-history-catch-up',
-              sessionId,
-              reason: 'replay-too-large'
-            })
-          )
-        : null
-    if (attaching) {
-      lane.translator.beginLoad()
-    }
-    early.splice(0).forEach((deliver) => deliver())
+    slot.open({
+      launch: spawnedLaunch,
+      lane,
+      providerSessionId,
+      attaching,
+      now,
+      onReplayOverflow: () =>
+        logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
+          scope: 'acp-history-catch-up',
+          sessionId,
+          reason: 'replay-too-large'
+        })
+    })
     return lane
   }
   await connection.spawned
@@ -255,13 +235,14 @@ export async function acquireAcpStructuredSession(input: {
     journalClosed: null,
     ended: false,
     exitObservedAt: null,
+    releaseSpawnWindow,
     open: (signal) =>
       initializeAcpStructuredSession({
         acquire: run,
         signal,
         deps,
         generation,
-        launch,
+        launch: spawnedLaunch,
         connection,
         options,
         prompts,
@@ -269,30 +250,28 @@ export async function acquireAcpStructuredSession(input: {
         abandoned: () => signal.aborted,
         lanes: {
           create: makeLane,
-          clear: () => {
-            slot.lane = null
-            slot.history = null
-          },
-          finishLoad: () => {
-            slot.reattaching = false
-            const replayed = slot.history?.frames() ?? null
-            slot.history = null
-            return replayed
-          }
+          clear: () => slot.clear(),
+          finishLoad: () => slot.finishLoad(),
+          setReadingPaused: (paused) => slot.setReadingPaused(paused)
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
         poisoned: input.poisoned,
         onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
       })
+        .catch((error: unknown) => {
+          if (childState.acpStartupFailure(child, error)) {
+            spec.onAuthObserved?.(false, launch)
+          }
+          throw error
+        })
         // Before the first turn, so no tool of this session runs without its identity.
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
         .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
     dispose: () => {
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
-      slot.lane?.dispose()
-      early.length = 0
+      slot.dispose()
     }
   }
   session = child
@@ -302,7 +281,9 @@ export async function acquireAcpStructuredSession(input: {
       process,
       acquisitionGeneration: generation,
       // The chat keeps the home this launch moved it to.
-      ...(launch.launchedAccountHome ? { movedAccountHome: launch.launchedAccountHome } : {})
+      ...(spawnedLaunch.launchedAccountHome
+        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
+        : {})
     },
     session: child
   }
