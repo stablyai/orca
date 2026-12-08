@@ -19,8 +19,7 @@ import {
 } from './host-routing/local-git-runtime-route'
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
-import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
-import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
+import { gitProxyEnvironment } from './git-environment/git-proxy-bypass-args'
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
@@ -54,11 +53,12 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
   }
   const network = classifyGitCommand(args) === 'network'
   // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
-  const proxiedEnv = network && !resolved.wsl ? withSettingsProxyEnv(env) : env
+  const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(env) : null
+  const proxiedEnv = gitProxy?.env ?? env
   const policyEnv = network
     ? (await buildNetworkSshPolicyEnv({ ...options, env: proxiedEnv }, args)).env
     : proxiedEnv
-  const proxyBypassArgs = network && !resolved.wsl ? gitProxyBypassConfigArgs() : []
+  const proxyBypassArgs = gitProxy?.bypassArgs ?? []
   return withGitAdmission(
     proxyBypassArgs.length ? [...proxyBypassArgs, ...args] : args,
     policyEnv === options.env ? options : { ...options, env: policyEnv }

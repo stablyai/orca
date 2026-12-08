@@ -45,8 +45,7 @@ import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
-import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
-import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
+import { gitProxyEnvironment } from './git-environment/git-proxy-bypass-args'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -100,14 +99,11 @@ async function gitExecFileAsyncUnlocked(
         }
       }
       // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
-      if (classifyGitCommand(args) === 'network' && !resolved.wsl) {
-        const env = withSettingsProxyEnv(effectiveOptions.env)
-        if (env !== effectiveOptions.env) {
-          effectiveOptions = { ...effectiveOptions, env }
-        }
+      const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(effectiveOptions.env) : null
+      if (gitProxy && gitProxy.env !== effectiveOptions.env) {
+        effectiveOptions = { ...effectiveOptions, env: gitProxy.env }
       }
-      const proxyBypassArgs =
-        classifyGitCommand(args) === 'network' && !resolved.wsl ? gitProxyBypassConfigArgs() : []
+      const proxyBypassArgs = gitProxy?.bypassArgs ?? []
       const spawnCommand = proxyBypassArgs.length
         ? { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
         : resolved

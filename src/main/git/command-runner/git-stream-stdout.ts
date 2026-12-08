@@ -36,8 +36,7 @@ import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-gi
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
-import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
-import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
+import { gitProxyEnvironment } from './git-environment/git-proxy-bypass-args'
 
 export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
 
@@ -93,10 +92,11 @@ function streamInSpan(
     resolved = resolveGitCommand(args, gitOptions)
     const network = classifyGitCommand(args) === 'network'
     // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
-    if (network && !resolved.wsl) {
-      gitOptions.env = withSettingsProxyEnv(gitOptions.env)
+    const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(gitOptions.env) : null
+    if (gitProxy) {
+      gitOptions.env = gitProxy.env
     }
-    const proxyBypassArgs = network && !resolved.wsl ? gitProxyBypassConfigArgs() : []
+    const proxyBypassArgs = gitProxy?.bypassArgs ?? []
     if (proxyBypassArgs.length > 0) {
       resolved = { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
     }
