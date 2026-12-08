@@ -373,6 +373,7 @@ export function NativeChatQuestionCard({
                 <NativeChatQuestionAnswerField
                   step={index}
                   multiline={freeTextInput?.multiline === true}
+                  submitOnEnter={freeTextInput?.submitOnEnter === true}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
                   disabled={isSubmitting}

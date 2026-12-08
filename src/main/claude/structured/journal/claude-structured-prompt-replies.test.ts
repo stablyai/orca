@@ -45,10 +45,15 @@ function askUserQuestion() {
 describe('Claude question replies', () => {
   it('gives every Other answer a multiline field', () => {
     const { questions } = askUserQuestion()
-    expect(questions.map((question) => question.freeTextInput?.multiline)).toEqual([
-      true,
-      true,
-      true
+    expect(
+      questions.map((question) => [
+        question.freeTextInput?.multiline,
+        question.freeTextInput?.submitOnEnter
+      ])
+    ).toEqual([
+      [true, true],
+      [true, true],
+      [true, true]
     ])
   })
 
