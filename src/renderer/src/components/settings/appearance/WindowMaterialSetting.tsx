@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { RotateCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   hostWindowMaterial,
@@ -9,10 +7,9 @@ import {
   type WindowMaterial,
   type WindowMaterialHost
 } from '../../../../../shared/app-lifecycle/windows/window-material'
-import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { useMountedRef } from '@/hooks/useMountedRef'
+import { SettingsRestartBanner } from '../form-controls/SettingsRestartBanner'
 import { readPrefersReducedTransparency } from '@/hooks/theme/use-reduce-visual-effects'
 import {
   activeWindowMaterial,
@@ -80,54 +77,6 @@ function windowMaterialHint(
     : description
 }
 
-function RestartBanner(): React.JSX.Element {
-  const t = useTranslate()
-  const [relaunching, setRelaunching] = useState(false)
-  const mountedRef = useMountedRef()
-
-  const relaunch = async (): Promise<void> => {
-    if (relaunching) {
-      return
-    }
-    setRelaunching(true)
-    try {
-      await window.api.app.relaunch()
-    } catch {
-      if (mountedRef.current) {
-        setRelaunching(false)
-      }
-    }
-  }
-
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-yellow-500/50 bg-yellow-500/10 px-3 py-2.5">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-sm font-medium text-yellow-700 dark:text-yellow-300">
-          {t('auto.components.settings.TerminalWindowSection.c65bb9ce63', 'Restart required')}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'settings.windowMaterial.restartDescription',
-            'Restart Orca to apply the window material change.'
-          )}
-        </p>
-      </div>
-      <Button
-        size="sm"
-        variant="default"
-        className="shrink-0 gap-1.5"
-        disabled={relaunching}
-        onClick={() => void relaunch()}
-      >
-        <RotateCw className={`size-3 ${relaunching ? 'animate-spin' : ''}`} />
-        {relaunching
-          ? t('auto.components.settings.TerminalWindowSection.907131d741', 'Restarting…')
-          : t('auto.components.settings.TerminalWindowSection.8abdab9f7c', 'Restart now')}
-      </Button>
-    </div>
-  )
-}
-
 /** Desktop main window only; the web client cannot create or restart the host's window. */
 export function WindowMaterialSetting({
   settings,
@@ -171,7 +120,14 @@ export function WindowMaterialSetting({
           </Select>
         }
       />
-      {restartPending ? <RestartBanner /> : null}
+      {restartPending ? (
+        <SettingsRestartBanner
+          description={t(
+            'settings.windowMaterial.restartDescription',
+            'Restart Orca to apply the window material change.'
+          )}
+        />
+      ) : null}
     </>
   )
 }

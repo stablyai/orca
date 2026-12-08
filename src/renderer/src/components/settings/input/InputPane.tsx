@@ -5,6 +5,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isDefaultPrimarySelectionMiddleClickPasteUserAgent } from '@/hooks/clipboard/primary-selection/usePrimarySelectionPaste'
 import { useTranslate } from '@/i18n/use-translate'
+import { MacPressAndHoldSetting } from './MacPressAndHoldSetting'
 
 type InputPaneProps = {
   settings: GlobalSettings
@@ -70,6 +71,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
           }
         />
       </SearchableSetting>
+      <MacPressAndHoldSetting />
     </SettingsGroup>
   )
 }

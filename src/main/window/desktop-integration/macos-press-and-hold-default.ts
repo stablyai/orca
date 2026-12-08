@@ -1,8 +1,13 @@
 import { mkdirSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess, runProcessSync } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import type {
+  PressAndHoldMode,
+  PressAndHoldModeState
+} from '../../../shared/keybindings/macos-press-and-hold-mode'
 
 // Opt out of the accent picker once so terminal keys repeat (#14746); later user choices win.
 // The separate defaults process may affect only the next launch. Reverting this also requires deleting the key.
@@ -54,12 +59,19 @@ export function isOrcaPreferencesDomain(domain: string): boolean {
   return domain === ORCA_BUNDLE_ID || domain.startsWith(`${ORCA_BUNDLE_ID}.`)
 }
 
+function infoPlistPath(execPath: string): string {
+  return join(dirname(dirname(execPath)), 'Info.plist')
+}
+
+function parseBundleIdentifier(plist: string): string | null {
+  const match = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)
+  const identifier = match?.[1]?.trim()
+  return identifier ? identifier : null
+}
+
 export function readBundleIdentifierFromExecutablePath(execPath: string): string | null {
   try {
-    const plist = readFileSync(join(dirname(dirname(execPath)), 'Info.plist'), 'utf8')
-    const match = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)
-    const identifier = match?.[1]?.trim()
-    return identifier ? identifier : null
+    return parseBundleIdentifier(readFileSync(infoPlistPath(execPath), 'utf8'))
   } catch {
     return null
   }
@@ -199,9 +211,105 @@ export function applyMacPressAndHoldDefaultAtStartup(userDataPath: string): Pres
     writeDomainPreference: writeDomainPressAndHoldPreference,
     now: () => new Date().toISOString()
   })
+  launchedBeforeDefault = decision === 'applied'
   const reported = REPORTED_DECISIONS[decision]
   if (reported) {
     console.log(`[press-and-hold] ${reported}`)
   }
   return decision
+}
+
+/** Absent means repeat: startup writes false when the key is missing. */
+export function interpretPressAndHoldValue(result: ProcessResult): PressAndHoldMode | null {
+  if (result.timedOut) {
+    return null
+  }
+  if (result.code === DEFAULTS_MISSING_STATUS) {
+    return 'repeat'
+  }
+  if (result.code !== 0) {
+    return null
+  }
+  const value = result.stdout.trim()
+  if (value === '1') {
+    return 'accent-menu'
+  }
+  return value === '0' ? 'repeat' : null
+}
+
+/** The only gate before writing: macOS and Orca's own bundle domain, never the shared Electron one. */
+export async function resolveSettableOrcaDomain(
+  platform: NodeJS.Platform,
+  execPath: string
+): Promise<string | null> {
+  if (platform !== 'darwin') {
+    return null
+  }
+  try {
+    const domain = parseBundleIdentifier(await readFile(infoPlistPath(execPath), 'utf8'))
+    return domain && isOrcaPreferencesDomain(domain) ? domain : null
+  } catch {
+    return null
+  }
+}
+
+// AppKit reads the key once at launch, so the first read is the mode this process runs with.
+let launchMode: PressAndHoldMode | null = null
+// A launch that just wrote the default still runs with the system value, so its active mode is unknown.
+let launchedBeforeDefault = false
+
+async function readPressAndHoldValue(domain: string): Promise<PressAndHoldMode | null> {
+  try {
+    return interpretPressAndHoldValue(
+      await runProcess({
+        program: DEFAULTS_BINARY,
+        args: ['read', domain, PRESS_AND_HOLD_KEY],
+        timeoutMs: DEFAULTS_TIMEOUT_MS
+      })
+    )
+  } catch {
+    return null
+  }
+}
+
+/** Null when this build cannot own the preference: not macOS, or an unpackaged shared domain. */
+export async function readPressAndHoldModeState(): Promise<PressAndHoldModeState | null> {
+  const domain = await resolveSettableOrcaDomain(process.platform, process.execPath)
+  if (!domain) {
+    return null
+  }
+  const pending = await readPressAndHoldValue(domain)
+  if (!pending) {
+    return null
+  }
+  launchMode ??= pending
+  return { active: launchedBeforeDefault ? null : launchMode, pending }
+}
+
+export async function writePressAndHoldMode(mode: unknown): Promise<PressAndHoldModeState | null> {
+  const domain = await resolveSettableOrcaDomain(process.platform, process.execPath)
+  if (!domain || (mode !== 'repeat' && mode !== 'accent-menu')) {
+    return null
+  }
+  // Capture the launch mode before the first write can change what a read returns.
+  const before = await readPressAndHoldModeState()
+  if (!before) {
+    return null
+  }
+  try {
+    await runProcess({
+      program: DEFAULTS_BINARY,
+      args: [
+        'write',
+        domain,
+        PRESS_AND_HOLD_KEY,
+        '-bool',
+        mode === 'accent-menu' ? 'true' : 'false'
+      ],
+      timeoutMs: DEFAULTS_TIMEOUT_MS
+    })
+  } catch {
+    // The returned state reflects whatever defaults actually stored.
+  }
+  return readPressAndHoldModeState()
 }
