@@ -194,11 +194,22 @@ async function readScreenLines(handle) {
   return screen.terminal?.source === 'screen' ? (screen.terminal.tail ?? []) : null
 }
 
+// `unreadable` holds the `handle|stateStartedAt` keys whose read failed: their state is unknown, not closed.
 async function pendingPrompts() {
   const prompts = []
+  const unreadable = new Set()
   for (const { tab, status } of await waitingClaudeTerminals()) {
     const handle = status.terminalHandle
-    const lines = await readScreenLines(handle)
+    let lines
+    try {
+      lines = await readScreenLines(handle)
+    } catch (error) {
+      console.log(
+        `read ${handle} failed: ${error instanceof Error ? error.message : String(error)}`
+      )
+      unreadable.add(`${handle}|${status.stateStartedAt}`)
+      continue
+    }
     const dialog = lines && parsePermissionDialog(lines)
     if (!dialog) {
       continue
@@ -229,7 +240,7 @@ async function pendingPrompts() {
       handle
     })
   }
-  return prompts
+  return { prompts, unreadable }
 }
 
 const dialogKey = (dialog) => JSON.stringify([dialog.question, dialog.options, dialog.context])
@@ -446,10 +457,17 @@ function answerPrompt(body, client, { deadline, replyBy }) {
     if (Date.now() > deadline) {
       return TOO_LATE
     }
-    const prompt = (await pendingPrompts()).find((entry) => entry.id === body.promptId)
+    const { prompts, unreadable } = await pendingPrompts()
+    const prompt = prompts.find((entry) => entry.id === body.promptId)
     console.log(
       `answer ${body.decision} option=${body.optionId ?? '-'} prompt=${body.promptId} found=${Boolean(prompt)}`
     )
+    if (!prompt && unreadable.size > 0) {
+      return {
+        status: 503,
+        body: { error: "Couldn't read every waiting terminal, so nothing was sent. Try again." }
+      }
+    }
     if (!prompt) {
       return { status: 409, body: { error: 'This prompt is no longer waiting' } }
     }
@@ -516,14 +534,18 @@ async function watchForPrompts() {
       return push.retry && push.failures < MAX_PUSH_RETRIES && now >= push.nextAt
     })
     if (due.length > 0) {
-      const prompts = await pendingPrompts()
-      for (const key of due) {
+      const { prompts, unreadable } = await pendingPrompts()
+      for (const key of due.filter((entry) => !unreadable.has(entry))) {
         const prompt = prompts.find((entry) => `${entry.handle}|${entry.createdAt}` === key)
         if (prompt) {
           const push = pushes.get(key) ?? { delivered: new Set(), failures: 0, nextAt: 0 }
           pushes.set(key, push)
           dialogTries.delete(key)
-          push.registrations = registrationCount()
+          // A new registration starts a fresh retry budget; `delivered` still skips accepted devices.
+          if (push.registrations !== registrationCount()) {
+            push.registrations = registrationCount()
+            push.failures = 0
+          }
           // A registry write can fail mid-send; devices that took the alert stay in `delivered`.
           push.retry = await notifyWatch(prompt, push.delivered).catch((error) => {
             console.log(`push failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -564,11 +586,11 @@ function readBody(req) {
 }
 
 const listPrompts = async () =>
-  (await pendingPrompts()).map(({ spoken: _spoken, ...prompt }) => withoutHandle(prompt))
+  (await pendingPrompts()).prompts.map(({ spoken: _spoken, ...prompt }) => withoutHandle(prompt))
 
 // The Siri app speaks the first detail line, so lead with the short spoken action.
 const siriPrompts = async () =>
-  (await pendingPrompts()).map(({ spoken, detail, ...prompt }) =>
+  (await pendingPrompts()).prompts.map(({ spoken, detail, ...prompt }) =>
     withoutHandle({ ...prompt, detail: [spoken, ...detail.split('\n').slice(1)].join('\n') })
   )
 
