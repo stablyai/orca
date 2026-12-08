@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { browseServerDirectory } from '../../../../../../main/runtime/files/server-browse/runtime-server-environment-commands'
 import type * as DirectoryBrowserModule from '@/runtime/files/reads/runtime-server-directory-browser'
+import type { DirEntryCursor } from '../../../../../../shared/file-listing/file-dir-page'
 import {
   fetchHostDirectoryListing,
   filterHostEntries,
@@ -168,7 +169,7 @@ describe('Host paging over files.browseServerDir', () => {
       }
       // Why: a host answering in pages of 1, then 10, puts `target/` alone on the first page.
       callRuntimeRpc.mockImplementation(
-        (_target: unknown, _method: string, params: { path: string; after?: unknown }) =>
+        (_target: unknown, _method: string, params: { path: string; after?: DirEntryCursor }) =>
           browseServerDirectory(params.path, { ...params, limit: params.after ? 10 : 1 })
       )
       const first = await fetchHostDirectoryListing(runtime, dir, all)
