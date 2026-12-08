@@ -36,7 +36,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,25 @@
+@@ -6,12 +6,26 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -45,6 +45,7 @@ index e586cd6..458e087 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +exports.getProcessCreationTime = native === undefined ? undefined : native.getProcessCreationTime;
++exports.terminateProcessByIdentity = native === undefined ? undefined : native.terminateProcessByIdentity;
 +exports.supportedProcessDataFlags = native === undefined ? undefined : native.supportedProcessDataFlags;
 +exports.createKillOnCloseJob = native === undefined ? undefined : native.createKillOnCloseJob;
 +exports.assignProcessToJob = native === undefined ? undefined : native.assignProcessToJob;
@@ -81,7 +82,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,30 @@
+@@ -5,13 +5,31 @@
  
  import { promisify } from 'util';
  
@@ -90,6 +91,7 @@ index 7b53aad..10f51c3 100644
 +const orcaNativeBuild = `${__dirname}/../build/orca-napi-win32-${process.arch}/windows_process_tree.node`;
 +const native = process.platform === 'win32' ? require(require('fs').existsSync(orcaNativeBuild) ? orcaNativeBuild : '../build/Release/windows_process_tree.node') : undefined;
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
++export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined = native?.terminateProcessByIdentity;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
 +/** A kill-on-close job, without breakaway unless asked; undefined off win32 or in an addon built before it. */
@@ -100,7 +102,7 @@ index 7b53aad..10f51c3 100644
 +/** Clears kill-on-close, then closes the job, so its members outlive it; false keeps the job open. */
 +export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
 +/** Starts a child suspended in a job, outside the caller's jobs where they allow it. */
-+export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
++export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
 +export const resumeSpawned: ((process: unknown) => boolean) | undefined = native?.resumeSpawned;
 +export const terminateSpawned: ((process: unknown) => boolean) | undefined = native?.terminateSpawned;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
@@ -141,7 +143,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,41 @@
+@@ -50,9 +52,42 @@
    worker->Queue();
  }
  
@@ -165,6 +167,7 @@ index 5253960..da7acb8 100644
 +
  Napi::Object Init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("getProcessCreationTime", Napi::Function::New(env, ReadProcessCreationTime));
++  exports.Set("terminateProcessByIdentity", Napi::Function::New(env, TerminateProcessByIdentity));
    exports.Set("getProcessList", Napi::Function::New(env, GetProcessList));
    exports.Set("getProcessCpuUsage", Napi::Function::New(env, GetProcessCpuUsage));
 +  exports.Set("spawnOutsideJob", Napi::Function::New(env, SpawnOutsideJob));
@@ -604,7 +607,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,556 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -705,11 +708,29 @@ index 0000000..77778b2
 +  delete spawned;
 +}
 +
++// A FILETIME count (100 ns since 1601) in Unix milliseconds; 0 when it predates 1970.
++ULONGLONG UnixMsFromFileTime(const FILETIME& filetime) {
++  ULARGE_INTEGER value{};
++  value.LowPart = filetime.dwLowDateTime;
++  value.HighPart = filetime.dwHighDateTime;
++  constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;
++  constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;
++  if (value.QuadPart < WINDOWS_EPOCH_OFFSET_100NS) {
++    return 0;
++  }
++  return (value.QuadPart - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;
++}
++
 +// On the JS thread.
 +void DeliverExit(Napi::Env env, Napi::Function callback, SpawnedProcess* spawned) {
 +  DWORD code = 1;
++  ULONGLONG released_at_ms = 0;
 +  if (spawned->process != nullptr) {
 +    GetExitCodeProcess(spawned->process, &code);
++    // Record the upper bound while the process handle still holds its PID.
++    FILETIME now{};
++    GetSystemTimeAsFileTime(&now);
++    released_at_ms = UnixMsFromFileTime(now);
 +  }
 +  if (spawned->wait != nullptr) {
 +    UnregisterWaitEx(spawned->wait, nullptr);
@@ -725,7 +746,12 @@ index 0000000..77778b2
 +  }
 +  if (env != nullptr && callback != nullptr) {
 +    try {
-+      callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      if (released_at_ms > 0) {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code)),
++                       Napi::Number::New(env, static_cast<double>(released_at_ms))});
++      } else {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      }
 +    } catch (const Napi::Error& error) {
 +      error.ThrowAsJavaScriptException();
 +    }
@@ -941,7 +967,7 @@ index 0000000..77778b2
 +// so a job the caller sits in (a kill-on-close host job) never holds what the
 +// child leaves behind. It joins `job` before it runs any code. Its stdio are
 +// three named pipes, `<pipePrefix>-0` (stdin), `-1` (stdout) and `-2` (stderr),
-+// which the caller connects to before resumeSpawned. onExit(code) runs once.
++// which the caller connects to before resumeSpawned. onExit(code, releasedAtMs?) runs once.
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
 +  JobHandle* job = JobArg(args);
@@ -1109,12 +1135,41 @@ index 0000000..77778b2
 +  }
 +  return Napi::Boolean::New(env, TerminateProcess(spawned->process, 1) != FALSE);
 +}
++
++// terminateProcessByIdentity(pid, creationTimeMs): boolean.
++// Holds one handle from creation-time check through TerminateProcess so PID reuse cannot hit another process.
++Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args) {
++  Napi::Env env(args.Env());
++  if (args.Length() != 2 || !args[0].IsNumber() || !args[1].IsNumber()) {
++    return Napi::Boolean::New(env, false);
++  }
++  const double pid = args[0].As<Napi::Number>().DoubleValue();
++  const double expected = args[1].As<Napi::Number>().DoubleValue();
++  if (!(pid >= 1 && pid <= MAXDWORD) || pid != static_cast<DWORD>(pid) ||
++      !(expected >= 1 && expected <= 9007199254740991.0) ||
++      expected != static_cast<double>(static_cast<ULONGLONG>(expected))) {
++    return Napi::Boolean::New(env, false);
++  }
++  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE,
++                               static_cast<DWORD>(pid));
++  if (process == nullptr) {
++    return Napi::Boolean::New(env, false);
++  }
++  bool terminated = false;
++  FILETIME creation{}, exit_time{}, kernel{}, user{};
++  if (GetProcessTimes(process, &creation, &exit_time, &kernel, &user) &&
++      UnixMsFromFileTime(creation) == static_cast<ULONGLONG>(expected)) {
++    terminated = TerminateProcess(process, 1) != FALSE;
++  }
++  CloseHandle(process);
++  return Napi::Boolean::New(env, terminated);
++}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
 index 0000000..e93d028
 --- /dev/null
 +++ b/src/process_job.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +
 +#ifndef SRC_PROCESS_JOB_H_
@@ -1130,6 +1185,7 @@ index 0000000..e93d028
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args);
 +Napi::Value ResumeSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateSpawned(const Napi::CallbackInfo& args);
++Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args);
 +
 +#endif  // SRC_PROCESS_JOB_H_
 diff --git a/src/process_launch.cc b/src/process_launch.cc
@@ -1328,7 +1384,7 @@ diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.
 index 70e242b..bea544b 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,26 @@
+@@ -7,9 +7,27 @@
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -1344,6 +1400,7 @@ index 70e242b..bea544b 100644
 +   */
 +  export const supportedProcessDataFlags: number | undefined;
 +  export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined;
++  export const terminateProcessByIdentity: ((pid: number, creationTimeMs: number) => boolean) | undefined;
 +
 +  /** A kill-on-close job, without breakaway unless asked; null when Windows refused it. */
 +  export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined;

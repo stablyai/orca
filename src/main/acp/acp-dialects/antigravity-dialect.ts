@@ -4,16 +4,15 @@ import {
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { AcpAgentError, AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
+import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import {
-  ACP_FORM_ELICITATION_METHOD,
-  acpFormElicitationPresentation
-} from '../requests/acp-form-elicitation'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
+import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
+import {
+  antigravityQuestionForm,
+  antigravityQuestionRequest
+} from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
@@ -37,61 +36,6 @@ import {
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
-
-// The server's question forms open with only a count; each field's title is the real question.
-const QUESTION_FORM_MESSAGE = /^The agent has (?:a question|\d+ questions)\.$/
-const formMessageSchema = lazyZodSchema(() =>
-  z.looseObject({ mode: z.literal('form'), message: z.string() })
-)
-
-function questionForm(method: string, params: unknown): AcpRequestPresentation | undefined {
-  if (method !== ACP_FORM_ELICITATION_METHOD) {
-    return undefined
-  }
-  const form = formMessageSchema.safeParse(params).data
-  return form && QUESTION_FORM_MESSAGE.test(form.message)
-    ? acpFormElicitationPresentation({ ...form, message: '' })
-    : undefined
-}
-
-// Formless servers ask via interaction_ permissions; never auto-approve them, even in yolo mode.
-function questionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  if (!request?.toolCall.toolCallId.startsWith('interaction_')) {
-    return undefined
-  }
-  const body = {
-    kind: 'question' as const,
-    question: request.toolCall.title ?? 'Question',
-    options: request.options.map((option) => ({ id: option.optionId, label: option.name })),
-    resolution: pendingAcpResolution
-  }
-  return {
-    body,
-    reply: (response) => {
-      if (response === null) {
-        return { outcome: { outcome: 'cancelled' } }
-      }
-      const answers =
-        response.kind === 'answers'
-          ? response.answers
-          : legacyAgentSessionQuestionAnswers(body, response.optionId)
-      const [answer] = answers ?? []
-      const optionId = answer?.optionIds[0]
-      // The server accepts one offered choice and no free text.
-      if (
-        answers?.length !== 1 ||
-        answer?.optionIds.length !== 1 ||
-        answer.other?.trim() ||
-        !body.options.some((option) => option.id === optionId)
-      ) {
-        throw new AcpRpcError(-32602, 'Question answer must choose one offered option')
-      }
-      return { outcome: { outcome: 'selected', optionId } }
-    }
-  }
-}
 
 const WARNING_MAX_CHARS = 512
 const securityWarningSchema = lazyZodSchema(() =>
@@ -256,8 +200,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
   request: (method, params) =>
-    questionForm(method, params) ??
-    questionRequest(method, params) ??
+    antigravityQuestionForm(method, params) ??
+    antigravityQuestionRequest(method, params) ??
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
@@ -331,10 +275,13 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
   escapeContextCommands: (text) => text.replace(CONTEXT_COMMAND_SLASH, '$1/\u200b'),
+  // agy 1.5.25 concatenates text blocks, for the model and in its transcript alike.
+  gluesTextBlocks: true,
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   listedSelection: antigravityListedFamilySelection

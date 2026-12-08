@@ -149,9 +149,12 @@ describe.each([
   it('finishes the delete when the hook already removed the worktree', async () => {
     archiveHook = removeWorktreeInHook
 
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
+    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
-    // Same -d policy as a normal delete: the merged branch goes.
+    // Same merge-proof policy as a normal delete: the merged branch goes.
     expect(await branchHead('feature')).toBe('')
   })
 
@@ -163,6 +166,8 @@ describe.each([
     archiveHook = removeWorktreeInHook
 
     await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'feature', head }
     })
     expect(await branchHead('feature')).toBe(head)
@@ -186,7 +191,10 @@ describe.each([
     await git(['checkout', '-q', '--detach'], worktreePath)
     archiveHook = removeWorktreeInHook
 
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
+    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
     expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
   })
 
@@ -215,7 +223,10 @@ describe('runtime archive after the hook removed the worktree', () => {
 
     await expect(
       deleteThroughRuntime(registered, { ...archive, beforeCheckoutDelete: markArchived })
-    ).resolves.toEqual({})
+    ).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'skipped'
+    })
     expect(calls).toEqual(['stopPtys', 'markArchived', 'gate:true', 'purge'])
     expect(await branchHead('feature')).toBe(registered.head)
   })

@@ -817,4 +817,31 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(host.list([relayId]).relays).toHaveLength(0)
     expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
   })
+
+  it('selects refusal reason from the single verification snapshot when saved info.exit was null', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-verify-reason-${Date.now()}`
+    chatKeys.push(chatKey)
+    const { dir, host, client } = await createTestHost({
+      prefix: 'orca-relay-verify-reason-',
+      closeResults: [{ root: 'exited', tree: 'live' }]
+    })
+    const channel = providerRelayChannel(client)
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    const staleLiveInfo = host.list([relayId]).relays[0]
+    expect(staleLiveInfo.exit).toBeNull()
+    const staleRelay = { channel, info: staleLiveInfo, daemonInstance: INSTANCE }
+
+    // While verified live, attach failure reports attach-failed.
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
+    ).rejects.toMatchObject({ code: 'attach-failed' })
+
+    // Once the relay exits with unproven tree close, the same stale info reports tree-close-unproven.
+    await expect(host.close(relayId, undefined)).resolves.toBe(false)
+    expect(host.list([relayId]).relays[0]).toMatchObject({ treeCloseUnproven: true })
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
+    ).rejects.toMatchObject({ code: 'tree-close-unproven' })
+  })
 })

@@ -53,8 +53,10 @@ import {
   type PreparationRearmHolder
 } from '../../workspaces/creation/preparation/worktree-create-preparation'
 import {
+  BranchNamespaceConflictError,
   getBranchConflictKind,
-  getBranchConflictKindStrict
+  getBranchConflictKindStrict,
+  resolveBranchConflictOrFlatten
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { readDefaultBaseRefWithLocalGit } from '../../git/refs/resolution/repo-default-base-ref'
 import { WorktreeCreateCollisionError } from '../../../shared/new-workspace/worktree-create-collision'
@@ -1295,12 +1297,20 @@ async function performLocalWorktreeCreate(
       username,
       localWorktreeGitOptions
     )
-    const conflict = await getBranchConflictKind(
-      repo.path,
-      branchName,
-      baseBranch,
-      localWorktreeGitOptions
-    )
+    let conflict: 'local' | 'remote' | null
+    try {
+      conflict = await getBranchConflictKind(
+        repo.path,
+        branchName,
+        baseBranch,
+        localWorktreeGitOptions
+      )
+    } catch (error) {
+      if (!(error instanceof BranchNamespaceConflictError)) {
+        throw error
+      }
+      conflict = error.conflictKind
+    }
     if (conflict === null) {
       selectedReuseBranchName = branchName
     }
@@ -1409,10 +1419,10 @@ async function performLocalWorktreeCreate(
         username,
         localWorktreeGitOptions
       )
-      const tryExistingBranch = async (): Promise<boolean> => {
+      const tryExistingBranch = async (candidateBranch: string): Promise<boolean> => {
         checkoutExistingBranch = await canCheckoutExistingLocalBranch(
           repo.path,
-          branchName,
+          candidateBranch,
           baseBranch,
           localWorktreeGitOptions
         )
@@ -1424,26 +1434,36 @@ async function performLocalWorktreeCreate(
       )
       const allowImplicitReuse = args.branchIntent !== 'create-new' && !exactName
       checkoutExistingBranch =
-        allowImplicitReuse && preferExistingBranch && (await tryExistingBranch())
-      lastBranchConflictKind = exactName
-        ? exactNameBranchConflict(
-            await getBranchConflictKindStrict(
+        allowImplicitReuse && preferExistingBranch && (await tryExistingBranch(branchName))
+      if (exactName) {
+        lastBranchConflictKind = exactNameBranchConflict(
+          await getBranchConflictKindStrict(
+            repo.path,
+            branchName,
+            undefined,
+            localWorktreeGitOptions
+          ),
+          branchName
+        )
+      } else if (checkoutExistingBranch) {
+        lastBranchConflictKind = null
+      } else {
+        const branchResolution = await resolveBranchConflictOrFlatten({
+          branchName,
+          checkConflict: (candidateBranch) =>
+            getBranchConflictKind(
               repo.path,
-              branchName,
-              undefined,
-              localWorktreeGitOptions
-            ),
-            branchName
-          )
-        : checkoutExistingBranch
-          ? null
-          : await getBranchConflictKind(
-              repo.path,
-              branchName,
+              candidateBranch,
               allowImplicitReuse ? baseBranch : undefined,
               localWorktreeGitOptions,
-              allowImplicitReuse && !preferExistingBranch ? tryExistingBranch : undefined
+              allowImplicitReuse && (!preferExistingBranch || candidateBranch !== branchName)
+                ? () => tryExistingBranch(candidateBranch)
+                : undefined
             )
+        })
+        branchName = branchResolution.branchName
+        lastBranchConflictKind = branchResolution.conflict
+      }
       if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
         // Path retries must retain the adopted branch.
         selectedExistingLocalBranchName = branchName
