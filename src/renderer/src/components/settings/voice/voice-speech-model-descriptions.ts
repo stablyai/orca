@@ -24,10 +24,7 @@ export function speechModelDescription(
         { languages }
       )
     case 'parakeet-tdt-0.6b-v2-int8':
-      return t(
-        'components.settings.voice.models.about.parakeetV2',
-        'Fast. English only, and the most accurate at it.'
-      )
+      return t('components.settings.voice.models.about.parakeetV2', 'Fast. English only.')
     case 'parakeet-unified-en-0.6b':
       return t(
         'components.settings.voice.models.about.parakeetUnifiedEn',

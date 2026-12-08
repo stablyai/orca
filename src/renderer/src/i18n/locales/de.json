@@ -26691,7 +26691,7 @@
           "columnSize": "Größe",
           "about": {
             "parakeetV3": "Schnell. {{languages}} europäische Sprachen.",
-            "parakeetV2": "Schnell. Nur Englisch, darin am genauesten.",
+            "parakeetV2": "Schnell. Nur Englisch.",
             "parakeetUnifiedEn": "Nur Englisch. Wörter erscheinen, während du sprichst.",
             "qwen3Asr": "Erkennt automatisch {{languages}} Sprachen, darunter Kantonesisch und Hindi.",
             "whisperTiny": "Kleinster Download. Gut zum Ausprobieren.",

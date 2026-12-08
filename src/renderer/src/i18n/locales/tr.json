@@ -26691,7 +26691,7 @@
           "columnSize": "Boyut",
           "about": {
             "parakeetV3": "Hızlı. {{languages}} Avrupa dili.",
-            "parakeetV2": "Hızlı. Yalnızca İngilizce, bunda en doğrusu.",
+            "parakeetV2": "Hızlı. Yalnızca İngilizce.",
             "parakeetUnifiedEn": "Yalnızca İngilizce. Kelimeler siz konuşurken görünür.",
             "qwen3Asr": "Kantonca ve Hintçe dahil olmak üzere {{languages}} dili otomatik olarak algılar.",
             "whisperTiny": "En küçük indirme. Dikteyi denemek için iyi.",

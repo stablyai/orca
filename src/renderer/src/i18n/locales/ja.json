@@ -25389,7 +25389,7 @@
           "columnSize": "サイズ",
           "about": {
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
-            "parakeetV2": "高速。英語専用で、英語では最も正確です。",
+            "parakeetV2": "高速。英語専用。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
             "qwen3Asr": "広東語やヒンディー語を含む {{languages}} 言語を自動的に検出します。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",

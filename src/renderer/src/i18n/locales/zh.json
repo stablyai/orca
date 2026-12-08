@@ -25378,7 +25378,7 @@
           "columnSize": "大小",
           "about": {
             "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
-            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV2": "速度快，仅支持英语",
             "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
             "qwen3Asr": "自动检测 {{languages}} 种语言，包括粤语和印地语",
             "whisperTiny": "下载最小，适合试用听写",
