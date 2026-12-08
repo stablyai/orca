@@ -209,3 +209,29 @@ describe('scanWorkspaceRepos', () => {
     }
   )
 })
+
+describe('scanWorkspaceRepos metadata hardening', () => {
+  it('TC-005-15 异常：refs 文件是符号链接时只认提交号形状的值，外部文件内容不外泄', async () => {
+    const root = await makeRoot()
+    const repoDir = join(root, 'repo')
+    await mkdir(join(repoDir, '.git', 'refs', 'heads'), { recursive: true })
+    await writeFile(join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/leak\n')
+    const outside = join(root, 'secret.txt')
+    await writeFile(outside, 'secret-token\n')
+    await symlink(outside, join(repoDir, '.git', 'refs', 'heads', 'leak'))
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: 'repo', branch: 'leak', head: null })
+  })
+
+  it('TC-005-16 异常：detached HEAD 不是提交号时 head 为 null', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, '.git'), { recursive: true })
+    await writeFile(join(root, '.git', 'HEAD'), 'garbage\n')
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ relPath: '', branch: null, head: null })
+  })
+})

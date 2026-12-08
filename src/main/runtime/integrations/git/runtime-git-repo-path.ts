@@ -1,5 +1,6 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, normalize, resolve, sep } from 'node:path'
+import { isAbsolute, join, normalize, sep } from 'node:path'
+import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 
 /**
  * The directory a runtime git command reads: the worktree itself, or a repository inside it.
@@ -76,7 +77,10 @@ async function isRepositoryRoot(dir: string): Promise<boolean> {
     }
     const text = await readFile(dotGit, 'utf8')
     const match = /^gitdir:\s*(.+)$/m.exec(text.trim())
-    return match ? await hasRepositoryLayout(resolve(dir, match[1].trim())) : false
+    // The shared resolver translates guest-rooted (.git written inside WSL) pointers on Windows,
+    // the same way repository discovery reads them.
+    const gitDir = match ? resolveGitMetadataPath(dir, match[1]) : null
+    return gitDir !== null && (await hasRepositoryLayout(gitDir))
   } catch {
     return false
   }
@@ -90,12 +94,18 @@ async function isRepositoryRoot(dir: string): Promise<boolean> {
  */
 async function hasRepositoryLayout(gitDir: string): Promise<boolean> {
   try {
-    const head = await stat(join(gitDir, 'HEAD'))
-    if (!head.isFile()) {
+    const head = await readFile(join(gitDir, 'HEAD'), 'utf8').catch(() => null)
+    // Head must be what Git itself accepts: a symref below refs/, or a full object id. A file
+    // holding anything else is not a repository marker; Git would walk up to an enclosing one.
+    const headText = head?.trim() ?? ''
+    if (!/^ref:\s*refs\//.test(headText) && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(headText)) {
       return false
     }
     const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
-    const commonDir = common === null ? gitDir : resolve(gitDir, common.trim())
+    const commonDir = common === null ? gitDir : resolveGitMetadataPath(gitDir, common.trim())
+    if (commonDir === null) {
+      return false
+    }
     const objects = await stat(join(commonDir, 'objects'))
     const refs = await stat(join(commonDir, 'refs'))
     return objects.isDirectory() && refs.isDirectory()

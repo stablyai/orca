@@ -6,7 +6,8 @@ import {
 } from '../../text/surrogate-safe-text-slice'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
-const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
+// The username may be empty (`https://:token@host`), which Git's credential helper still treats as a password.
+const URL_USERPASS_PATTERN = /[^\s/@:?#]*:[^\s/?#]+@/y
 const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/@:?#]+@/gi
 const SUBMODULE_PUSH_FAILURE_PATTERN = /Unable to push submodule ['"](.+?)['"]/i
 const SUBMODULE_PUSH_FAILURE_SENTINEL_PATTERN =

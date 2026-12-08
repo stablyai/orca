@@ -81,8 +81,13 @@ async function readBranchAndHead(
     }
     return { branch: ref.replace(/^refs\/heads\//, ''), head: await readRefValue(gitDir, ref) }
   }
-  // Detached HEAD: the file is the commit itself.
-  return { branch: null, head: text || null }
+  // Detached HEAD: the file is the commit itself, and only an object id is one.
+  return { branch: null, head: isGitObjectId(text) ? text : null }
+}
+
+/** A full SHA-1 or SHA-256 object id; anything else is not a commit a detached HEAD can name. */
+function isGitObjectId(value: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
 }
 
 /** A HEAD `ref:` value that may be read below `refs/`: a relative ref name with no way out. */
@@ -156,7 +161,9 @@ async function readRefValue(gitDir: string, ref: string): Promise<string | null>
       return null
     }
     if (!value.startsWith('ref: ')) {
-      return value
+      // A ref file may be a symlink to any file on disk; only a value shaped like the commit id
+      // Git writes is reported, so external content can never ride back as `head`.
+      return isGitObjectId(value) ? value : null
     }
     current = value.slice('ref: '.length).trim()
   }
@@ -189,6 +196,8 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
   // Why the real path: the root can itself be a symlink to the checkout (a linked workspace), and
   // the per-entry `lstat` guard below would reject the link this scan was asked to read.
   const root = await realpath(rootPath)
+  // One trailing separator, so a filesystem root (`/`, `C:\`) still prefixes its own children.
+  const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`
   const found: ScannedWorkspaceRepo[] = []
   const queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
@@ -203,7 +212,7 @@ export async function scanWorkspaceRepos(rootPath: string): Promise<ScannedWorks
     // still reports a directory here. Resolving the path and refusing anything outside the root's
     // real path keeps that swap from reading a repository the workspace does not contain.
     const real = await realpath(dir).catch(() => null)
-    if (real === null || (real !== root && !real.startsWith(`${root}${sep}`))) {
+    if (real === null || (real !== root && !real.startsWith(rootPrefix))) {
       continue
     }
     if (await isGitDirectory(dir)) {
