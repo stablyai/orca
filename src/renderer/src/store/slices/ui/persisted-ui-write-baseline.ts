@@ -18,7 +18,6 @@ export type PersistedUIWriteBaseline = {
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
   groupBy: PersistedUIState['groupBy']
-  groupByHost: boolean
   sortBy: PersistedUIState['sortBy']
   projectOrderBy: PersistedUIState['projectOrderBy']
   showSleepingWorkspaces: boolean
@@ -55,7 +54,6 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
   groupBy: true,
-  groupByHost: true,
   sortBy: true,
   projectOrderBy: true,
   showSleepingWorkspaces: true,
