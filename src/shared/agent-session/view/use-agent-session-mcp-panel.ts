@@ -113,6 +113,11 @@ export function createAgentSessionMcpPanelHook({
     // Bumped as each action starts and ends, so a read that overlapped one can't show older state.
     const actions = useRef(0)
     const mounted = useRef(true)
+    // What an action started from, since a read may land before its reply does.
+    const listed = useRef<readonly AgentSessionMcpServer[]>([])
+    useEffect(() => {
+      listed.current = state.servers
+    }, [state.servers])
     const feedback = useRef(reconnectFeedback)
     feedback.current = reconnectFeedback
     const stillFailing = (operation: AgentSessionMcpOperation, reply: AgentSessionMcpResult) =>
@@ -125,7 +130,11 @@ export function createAgentSessionMcpPanelHook({
     }, [])
 
     const apply = useCallback(
-      (reply: AgentSessionMcpResult, operation: AgentSessionMcpOperation) => {
+      (
+        reply: AgentSessionMcpResult,
+        operation: AgentSessionMcpOperation,
+        before?: readonly AgentSessionMcpServer[]
+      ) => {
         if (!mounted.current) {
           return
         }
@@ -162,7 +171,7 @@ export function createAgentSessionMcpPanelHook({
                 }
           }
           const signIn = reply.signIn
-            ? withAgain(reply.signIn, current.servers)
+            ? withAgain(reply.signIn, before ?? current.servers)
             : current.signIn && signInStands(current.signIn, reply.servers, operation)
               ? current.signIn
               : null
@@ -207,6 +216,7 @@ export function createAgentSessionMcpPanelHook({
         }
         busy.current = true
         actions.current += 1
+        const before = listed.current
         setState((current) => ({ ...current, pending: operation, failure: null }))
         const reply = await request(operation).catch((): AgentSessionMcpResult => ({
           status: 'failed',
@@ -218,7 +228,7 @@ export function createAgentSessionMcpPanelHook({
         if (reply.status === 'ok' && reply.signIn && mounted.current) {
           openUrl(reply.signIn.url)
         }
-        apply(reply, operation)
+        apply(reply, operation, before)
         // Agents refuse an action that half-happened (a server enabled but needing sign-in); show
         // where it ended up.
         if (reply.status === 'failed') {

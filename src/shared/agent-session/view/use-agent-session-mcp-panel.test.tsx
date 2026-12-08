@@ -103,4 +103,49 @@ describe('signing in again to a connected server', () => {
     await act(async () => result.current.retry())
     expect(result.current.signIn).toEqual({ ...signIn, again: true })
   })
+
+  it('is again when a read lands while the sign-in request waits for its reply', async () => {
+    let servers: AgentSessionMcpServer[] = [figma]
+    let reply: (result: AgentSessionMcpResult) => void = () => {}
+    const request = vi.fn((operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> =>
+      operation.action === 'signIn'
+        ? new Promise((resolve) => {
+            reply = resolve
+          })
+        : Promise.resolve({ status: 'ok', servers })
+    )
+    const { result } = renderHook(() => useAgentSessionMcpPanel(request, vi.fn()))
+    await act(async () => {})
+    let signingIn: Promise<void> = Promise.resolve()
+    await act(async () => {
+      signingIn = result.current.run({ action: 'signIn', server: 'figma' })
+    })
+
+    servers = [{ ...figma, status: 'needs-auth' }]
+    await act(async () => result.current.retry())
+    reply({ status: 'ok', servers, signIn })
+    await act(async () => signingIn)
+
+    servers = [figma]
+    await act(async () => result.current.retry())
+    expect(result.current.signIn).toEqual({ ...signIn, again: true })
+  })
+
+  it('ends an ordinary sign-in once its server connects', async () => {
+    let servers: AgentSessionMcpServer[] = [{ ...figma, status: 'needs-auth' }]
+    const request = vi.fn(
+      async (operation: AgentSessionMcpOperation): Promise<AgentSessionMcpResult> =>
+        operation.action === 'signIn'
+          ? { status: 'ok', servers, signIn }
+          : { status: 'ok', servers }
+    )
+    const { result } = renderHook(() => useAgentSessionMcpPanel(request, vi.fn()))
+    await act(async () => {})
+    await act(async () => result.current.run({ action: 'signIn', server: 'figma' }))
+    expect(result.current.signIn).toEqual(signIn)
+
+    servers = [figma]
+    await act(async () => result.current.retry())
+    expect(result.current.signIn).toBeNull()
+  })
 })
