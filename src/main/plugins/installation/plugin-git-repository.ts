@@ -205,6 +205,8 @@ async function readPluginGitCommitOnce<T>(
 ): Promise<{ commit: string; value: T }> {
   const { ref } = input
   const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
+  // clone --branch accepts short names; fetch preserves an explicit branch/tag namespace.
+  const fetchDirectly = exactCommit || ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/')
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_CLONE_TEMP_PREFIX))
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
@@ -221,7 +223,7 @@ async function readPluginGitCommitOnce<T>(
   try {
     await mkdir(hooks)
     await mkdir(repository)
-    if (exactCommit) {
+    if (fetchDirectly) {
       await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
       await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
       await download(pluginGitFetchCommitArgs(ref, blobless))
@@ -232,7 +234,7 @@ async function readPluginGitCommitOnce<T>(
       )
     }
     const commit = await runPluginGit(
-      ['rev-parse', '--verify', `${exactCommit ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
+      ['rev-parse', '--verify', `${fetchDirectly ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
       repository
     )
     if (!SHA1_COMMIT_PATTERN.test(commit)) {

@@ -72,6 +72,14 @@ export function resolvePluginGitRefFromRemote(
     const tag = newestPluginVersionTag(refs.tags.keys())
     return tag ? { kind: 'latest-tag', ref: tag, commit: refs.tags.get(tag)! } : null
   }
+  if (ref.startsWith('refs/heads/')) {
+    const commit = refs.branches.get(ref.slice('refs/heads/'.length))
+    return commit ? { kind: 'branch', ref, commit } : null
+  }
+  if (ref.startsWith('refs/tags/')) {
+    const commit = refs.tags.get(ref.slice('refs/tags/'.length))
+    return commit ? { kind: 'tag', ref, commit } : null
+  }
   const tagCommit = refs.tags.get(ref)
   if (tagCommit) {
     return { kind: 'tag', ref, commit: tagCommit }
