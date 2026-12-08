@@ -15,10 +15,10 @@ function encodeLineBreaks(text: string, node: JSONContent, parentNode?: JSONCont
   const first = siblings?.[0] === node
   const last = siblings?.at(-1) === node
   return text
+    .replace(BLANK_LINE_LF, '&#10;')
     .replace(/^\n/, first ? '&#10;' : '\n')
     .replace(/\n$/, last ? '&#10;' : '\n')
     .replace(/\r/g, '&#13;')
-    .replace(BLANK_LINE_LF, '&#10;')
 }
 
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
