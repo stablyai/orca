@@ -1,9 +1,15 @@
 // Automatically closes a finished bot side chat when it is idle, off-screen, and owes nothing.
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { setImmediate } from 'node:timers/promises'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { findLinkForSession } from '../external-conversations/external-conversation-links'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -16,14 +22,11 @@ import {
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import {
-  botChatLastActivityAt,
-  closeDeletedBotOrphanChat,
+  createDeletedBotOrphanSweeper,
   hasQueuedRecoverableSubmission,
-  isDeletedBotOrphanChat,
-  isProtectedBackgroundRun,
-  isThreadLinkedChat,
-  sideChatOwesNothingSync
+  isProtectedBackgroundRun
 } from './bot-finished-chat-eligibility'
+import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
 
@@ -32,7 +35,48 @@ export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 const START_PASS_LIMIT = 200
 
+const botChatLastActivityAt = (
+  record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn' | 'reopenedAt'>
+): number => Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
+
 const rootOf = (id: string) => (isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : id)
+
+const sideChatOwesNothingSync = (
+  runtime: OrcaRuntimeService,
+  botId: string,
+  fromIds: readonly OrcaSessionId[],
+  matchIds: ReadonlySet<string>
+): boolean => {
+  const db = runtime.getExistingOrchestrationDb
+    ? runtime.getExistingOrchestrationDb()
+    : runtime.getOrchestrationDb()
+  return sideChatOwesNoRunsOrAutomations(
+    db,
+    runtime.listAutomations?.() ?? [],
+    botId,
+    fromIds,
+    matchIds
+  )
+}
+
+function isThreadLinkedChat(
+  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
+  ids: readonly string[]
+): boolean {
+  const seam = runtime.getExternalConversationSeam?.()
+  if (seam && ids.some((id) => Boolean(seam.linkForSession(id)))) {
+    return true
+  }
+  try {
+    const store = runtime.requireStore?.()
+    if (store && ids.some((id) => Boolean(findLinkForSession(store, id)))) {
+      return true
+    }
+  } catch {
+    // Store not ready; fall back to seam check above.
+  }
+  return false
+}
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
  *  and nobody is viewing it. Returns true only when the chat was closed. */
@@ -94,30 +138,18 @@ export async function closeFinishedBotChat(
     return false
   }
   const itemsRev = runtime.botItems?.itemWrites?.value
-  if (why === 'task') {
-    const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
-    if (!itemsStore) {
-      return false
-    }
+  if (why === 'task' || runtime.botItems?.existingStore) {
     try {
-      if (!(await itemsStore.hasItemsInChats(bot.id, chatIds))) {
-        return false
-      }
-      const open = await itemsStore.openInChats(bot.id, chatIds, 1)
-      if (open.total !== 0) {
-        return false
-      }
-    } catch {
-      return false
-    }
-  } else if (runtime.botItems?.existingStore) {
-    try {
-      const itemsStore = await runtime.botItems.existingStore()
-      if (itemsStore) {
-        const open = await itemsStore.openInChats(bot.id, chatIds, 1)
-        if (open.total !== 0) {
+      const itemsStore = await runtime.botItems?.existingStore?.()
+      if (!itemsStore) {
+        if (why === 'task') {
           return false
         }
+      } else if (
+        (why === 'task' && !(await itemsStore.hasItemsInChats(bot.id, chatIds))) ||
+        (await itemsStore.openInChats(bot.id, chatIds, 1)).total !== 0
+      ) {
+        return false
       }
     } catch {
       return false
@@ -178,12 +210,25 @@ async function sweepOpenBotChats(
   const botsByWorkspace = new Map<string, (typeof bots)[number]>(
     bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot])
   )
-  const liveBotWorkspaceIds = new Set(botsByWorkspace.keys())
+  const orphans = createDeletedBotOrphanSweeper(
+    runtime,
+    new Set(botsByWorkspace.keys()),
+    QUIET_BOT_CHAT_CLOSE_MS,
+    {
+      lastActivityAt: botChatLastActivityAt,
+      isThreadLinked: (ids) => isThreadLinkedChat(runtime, ids),
+      owesNothing: (fromIds, matchIds) => sideChatOwesNothingSync(runtime, '', fromIds, matchIds)
+    },
+    options.botsRoot
+  )
   const start = options.cursor ? options.cursor.offset % openIds.length : 0
   let visited = 0
   let checked = 0
   let closed = 0
   for (; visited < openIds.length && checked < limit; visited += 1) {
+    if (visited > 0 && visited % 64 === 0) {
+      await setImmediate()
+    }
     const sessionId = openIds[(start + visited) % openIds.length]
     if (!isOrcaSessionId(sessionId)) {
       continue
@@ -194,42 +239,17 @@ async function sweepOpenBotChats(
     }
     const bot = botsByWorkspace.get(record.location.workspaceId)
     const isQuiet = currentTime - botChatLastActivityAt(record) >= QUIET_BOT_CHAT_CLOSE_MS
-    if (!bot) {
-      if (
-        !isQuiet ||
-        !isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, options.botsRoot)
-      ) {
-        continue
-      }
-      checked += 1
-      try {
-        if (
-          await closeDeletedBotOrphanChat(
-            runtime,
-            sessionId,
-            QUIET_BOT_CHAT_CLOSE_MS,
-            options.botsRoot
-          )
-        ) {
-          closed += 1
-        }
-      } catch (error: unknown) {
-        host.deps.logger.warn(options.warnMessage, {
-          scope: 'bot-finished-chat-close',
-          sessionId,
-          error
-        })
-      }
-      continue
-    }
-    if (!options.includeTask && !isQuiet) {
+    if (!bot ? !isQuiet || !orphans.isCandidate(record) : !options.includeTask && !isQuiet) {
       continue
     }
     checked += 1
     try {
-      if (options.includeTask && (await closeFinishedBotChat(runtime, bot.id, sessionId, 'task'))) {
-        closed += 1
-      } else if (isQuiet && (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet'))) {
+      const didClose = !bot
+        ? await orphans.close(sessionId)
+        : (options.includeTask &&
+            (await closeFinishedBotChat(runtime, bot.id, sessionId, 'task'))) ||
+          (isQuiet && (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet')))
+      if (didClose) {
         closed += 1
       }
     } catch (error: unknown) {

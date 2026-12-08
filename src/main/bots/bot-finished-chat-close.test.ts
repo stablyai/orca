@@ -629,14 +629,9 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChatsOnStart(runtime)).toBe(2)
 
     const place = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
-    expect([
-      place(OLD_LOOK),
-      place(OLD_TIDY),
-      place(LATEST_LOOK),
-      place(RUNNING_LOOK),
-      place(LATEST_TIDY),
-      place(HOME)
-    ]).toEqual(['closed', 'closed', 'background', 'background', 'background', 'tab'])
+    expect(
+      [OLD_LOOK, OLD_TIDY, LATEST_LOOK, RUNNING_LOOK, LATEST_TIDY, HOME].map((id) => place(id))
+    ).toEqual(['closed', 'closed', 'background', 'background', 'background', 'tab'])
   })
 
   it('closes quiet orphaned deleted-bot tabs even with no live bots while leaving live user folders untouched', async () => {

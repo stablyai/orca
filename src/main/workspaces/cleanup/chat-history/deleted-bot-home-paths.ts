@@ -3,9 +3,7 @@ import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { botHomeFolder, botsRootFolder } from '../../../bots/bot-home'
-import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 function comparableFolderPath(value: string): string {
@@ -41,6 +39,14 @@ export function isDirectChildOfFolder(candidate: string, parent: string): boolea
   )
 }
 
+export const lookupFolderWorkspace = (
+  store: Pick<RuntimeStore, 'getFolderWorkspace' | 'getFolderWorkspaces'>,
+  id: string
+) =>
+  typeof store.getFolderWorkspace === 'function'
+    ? store.getFolderWorkspace(id)
+    : store.getFolderWorkspaces?.().find((entry) => entry.id === id)
+
 /** True when `candidate` is a direct child of any accepted spelling of this host's bots root. */
 export function isLocalBotHomeDirectory(
   candidate: string | undefined,
@@ -49,36 +55,22 @@ export function isLocalBotHomeDirectory(
   if (!candidate) {
     return false
   }
-  if (typeof botsRoots !== 'string' && botsRoots != null) {
-    return botsRoots.some((root) => isDirectChildOfFolder(candidate, root))
-  }
-  const root = typeof botsRoots === 'string' ? botsRoots : resolveChatHistoryBotsRoot(botsRoots)
-  return root !== null && isDirectChildOfFolder(candidate, root)
+  const roots =
+    typeof botsRoots === 'string'
+      ? [botsRoots]
+      : botsRoots != null
+        ? botsRoots
+        : [resolveChatHistoryBotsRoot(botsRoots)].filter((r): r is string => r !== null)
+  return roots.some((root) => isDirectChildOfFolder(candidate, root))
 }
 
-/** What Orca still lists: checkouts, folder projects, live/pending bots, workspaces, and renamed paths. */
-export function listedWorkspacePaths(store: RuntimeStore, botsRoot?: string | null): string[] {
+/** Home folders of every local live or pending bot so they remain protected even before workspace registration. */
+export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const root = resolveChatHistoryBotsRoot(botsRoot)
-  const botHomes =
-    root && !parseWslUncPath(root)
-      ? (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? [])
-          .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
-          .map((bot) => botHomeFolder(bot, root))
-      : []
-  const metas = [
-    ...Object.entries(store.getAllWorktreeMeta()),
-    ...Object.entries(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))
-  ]
-  const worktreePaths = metas.flatMap(([id, meta]) =>
-    [id, ...(meta.priorWorktreeIds ?? [])].flatMap((entry) => {
-      const path = splitWorktreeId(entry)?.worktreePath
-      return path ? [path] : []
-    })
-  )
-  return [
-    ...store.getRepos().map((repo) => repo.path),
-    ...(store.getFolderWorkspaces?.() ?? []).map((folder) => folder.folderPath),
-    ...botHomes,
-    ...worktreePaths
-  ].filter((path) => !parseWslUncPath(path))
+  if (!root || parseWslUncPath(root)) {
+    return []
+  }
+  return (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? [])
+    .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
+    .map((bot) => botHomeFolder(bot, root))
 }

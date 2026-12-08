@@ -140,30 +140,22 @@ const EXPIRED_ROW_SWEEP_SQL = [
        OR NOT EXISTS (SELECT 1 FROM runs WHERE id = removed_orchestration_work.run_id))`,
     128
   ),
-  // Delete old settled bot_requests before their outcomes/notices so an interrupted pass never re-opens a request.
+  // Only prune dropped bot_requests (> 30d); answered/posted/unanswered rows stay so reopened chats keep their cards.
   sweep(
     'bot_requests',
     `${expired('bot_requests.created_at')}
      AND COALESCE(bot_requests.awaiting, 0) = 0
      AND NOT EXISTS (
        SELECT 1 FROM dispatch_contexts d WHERE d.for_message_id = bot_requests.message_id)
-     AND (
-       (EXISTS (
-         SELECT 1 FROM bot_request_outcomes o
-         WHERE o.message_id = bot_requests.message_id AND ${expired('o.recorded_at')})
-        AND (
-          EXISTS (
-            SELECT 1 FROM bot_request_outcomes o
-            WHERE o.message_id = bot_requests.message_id AND o.outcome = 'dropped')
-          OR NOT EXISTS (
-            SELECT 1 FROM messages m WHERE m.id = bot_requests.message_id AND m.read = 0)
-        ))
-       OR (bot_requests.purpose = 'status'
-         AND NOT EXISTS (
-           SELECT 1 FROM messages m WHERE m.id = bot_requests.message_id AND m.read = 0)
-         AND NOT EXISTS (
-           SELECT 1 FROM open_bot_requests obr WHERE obr.message_id = bot_requests.message_id))
-     )`,
+     AND NOT EXISTS (
+       SELECT 1 FROM open_bot_requests obr WHERE obr.message_id = bot_requests.message_id)
+     AND NOT EXISTS (
+       SELECT 1 FROM messages m WHERE m.id = bot_requests.message_id AND m.read = 0)
+     AND EXISTS (
+       SELECT 1 FROM bot_request_outcomes o
+       WHERE o.message_id = bot_requests.message_id
+         AND o.outcome = 'dropped'
+         AND ${expired('o.recorded_at')})`,
     64,
     BOT_REQUEST_RETENTION_AGE
   ),
@@ -178,8 +170,16 @@ const EXPIRED_ROW_SWEEP_SQL = [
   sweep(
     'bot_request_pending_notices',
     `${expired('bot_request_pending_notices.noticed_at')}
-     AND NOT EXISTS (
-       SELECT 1 FROM bot_requests r WHERE r.message_id = bot_request_pending_notices.message_id)`,
+     AND (
+       NOT EXISTS (
+         SELECT 1 FROM bot_requests r WHERE r.message_id = bot_request_pending_notices.message_id)
+       OR EXISTS (
+         SELECT 1 FROM bot_request_outcomes o
+         WHERE o.message_id = bot_request_pending_notices.message_id)
+       OR NOT EXISTS (
+         SELECT 1 FROM messages m
+         WHERE m.id = bot_request_pending_notices.message_id AND m.read = 0)
+     )`,
     128,
     BOT_REQUEST_RETENTION_AGE
   )

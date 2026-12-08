@@ -582,13 +582,9 @@ describe('settled Run retention', () => {
     expect(count('messages WHERE run_id = ?', run.id)).toBe(153)
   })
 
-  it('prunes old settled bot_requests and outcomes while keeping open, unread, awaiting, dispatched, and recent rows', () => {
+  it('prunes old dropped bot_requests, orphaned outcomes, and transient pending notices while preserving answered and active rows', () => {
     db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
-      objective: 'dispatch-link',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null
-    })
+    const run = db.createRun({ objective: 'dl', coordinatorHandle: null, coordinatorPaneKey: null })
     const task = db.createTask({ spec: 'answer', runId: run.id })
     const dispatch = db.createDispatchContext({
       taskId: task.id,
@@ -598,7 +594,6 @@ describe('settled Run retention', () => {
     })
     const insertReq = (
       id: string,
-      purpose: 'question' | 'handoff' | 'status',
       opts: {
         outcome?: 'answered' | 'dropped'
         recentOutcome?: boolean
@@ -608,21 +603,23 @@ describe('settled Run retention', () => {
         linked?: boolean
       }
     ) => {
-      db!.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: purpose, subject: id })
+      db!.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: 'handoff', subject: id })
       if (opts.read === 1) {
         db!.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(id)
       }
       db!.db
         .prepare(
           `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at, awaiting)
-           VALUES (?, 'root', 'bot-a', 'bot-b', ?, 0, '{}', ?, ?)`
+           VALUES (?, 'root', 'bot-a', 'bot-b', 'handoff', 0, '{}', ?, ?)`
         )
-        .run(id, purpose, LONG_AGO, opts.awaiting ?? null)
+        .run(id, LONG_AGO, opts.awaiting ?? null)
       if (opts.outcome) {
-        const sql = opts.recentOutcome
-          ? "INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, datetime('now'))"
-          : `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, '${LONG_AGO}')`
-        db!.db.prepare(sql).run(id, opts.outcome)
+        const at = opts.recentOutcome ? "datetime('now')" : `'${LONG_AGO}'`
+        db!.db
+          .prepare(
+            `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, ${at})`
+          )
+          .run(id, opts.outcome)
       }
       if (opts.notice) {
         db!.db
@@ -636,15 +633,18 @@ describe('settled Run retention', () => {
       }
     }
 
-    insertReq('old-answered-read', 'question', { outcome: 'answered', read: 1, notice: true })
-    insertReq('old-dropped-unread', 'handoff', { outcome: 'dropped', read: 0 })
-    insertReq('old-status-read', 'status', { read: 1 })
-    insertReq('old-unsettled', 'question', { read: 1 })
-    insertReq('old-answered-unread', 'question', { outcome: 'answered', read: 0 })
-    insertReq('old-awaiting', 'question', { outcome: 'answered', read: 1, awaiting: 1 })
-    insertReq('old-dispatched', 'question', { outcome: 'answered', read: 1, linked: true })
-    insertReq('recent-settled', 'question', { outcome: 'answered', recentOutcome: true, read: 1 })
-    insertReq('old-status-unread', 'status', { read: 0 })
+    insertReq('old-dropped-read', { outcome: 'dropped', read: 1, notice: true })
+    db.db
+      .prepare(
+        `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
+      )
+      .run()
+    insertReq('old-answered', { outcome: 'answered', read: 1, notice: true })
+    insertReq('old-unsettled', { read: 0, notice: true })
+    insertReq('old-dropped-unread', { outcome: 'dropped', read: 0 })
+    insertReq('old-dropped-awaiting', { outcome: 'dropped', read: 1, awaiting: 1 })
+    insertReq('old-dropped-dispatched', { outcome: 'dropped', read: 1, linked: true })
+    insertReq('recent-dropped', { outcome: 'dropped', recentOutcome: true, read: 1 })
 
     expireRows()
 
@@ -653,20 +653,15 @@ describe('settled Run retention', () => {
         .prepare(`SELECT message_id FROM ${table} ORDER BY message_id`)
         .all()
         .map((r) => String(r.message_id))
-    expect(ids('bot_requests')).toEqual([
-      'old-answered-unread',
-      'old-awaiting',
-      'old-dispatched',
-      'old-status-unread',
-      'old-unsettled',
-      'recent-settled'
-    ])
-    expect(ids('bot_request_outcomes')).toEqual([
-      'old-answered-unread',
-      'old-awaiting',
-      'old-dispatched',
-      'recent-settled'
-    ])
-    expect(count('bot_request_pending_notices')).toBe(0)
+    const preserved = [
+      'old-answered',
+      'old-dropped-awaiting',
+      'old-dropped-dispatched',
+      'old-dropped-unread',
+      'recent-dropped'
+    ]
+    expect(ids('bot_requests')).toEqual([...preserved, 'old-unsettled'].sort())
+    expect(ids('bot_request_outcomes')).toEqual(preserved)
+    expect(ids('bot_request_pending_notices')).toEqual(['old-unsettled'])
   })
 })

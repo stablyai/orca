@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { botWorkStoreFile } from './bot-work-ops'
-import { BOT_WORK_CLOSED_RETENTION_MS, BotWorkStore, type BotWorkBind } from './bot-work-store'
+import {
+  BOT_WORK_CLOSED_RETENTION_MS,
+  BOT_WORK_PRUNE_BATCH_LIMIT,
+  BotWorkStore,
+  type BotWorkBind
+} from './bot-work-store'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
 
@@ -188,14 +194,14 @@ describe('BotWorkStore', () => {
     ).toBe(0)
   })
 
-  it('prunes old closed rows in bounded batches using idx_bot_work_closed_at while keeping live and recent rows', () => {
+  it('prunes old closed rows via idx_bot_work_closed_at in bounded batches and drains under continuous worker reads', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bot-work-prune-'))
     dirs.push(dir)
     const path = botWorkStoreFile(dir)
     const store = openStore(path)
     const now = Date.parse('2026-06-01T12:00:00.000Z')
     const oldAt = now - BOT_WORK_CLOSED_RETENTION_MS - 60_000
-    const recentAt = now - BOT_WORK_CLOSED_RETENTION_MS + 60_000
+    const recentAt = now - BOT_WORK_CLOSED_RETENTION_MS + 10 * 60_000
     const addr = (id: string) => ({ source: 'slack' as const, externalId: `T1:C1:${id}` })
 
     for (let i = 0; i < 5; i += 1) {
@@ -221,19 +227,42 @@ describe('BotWorkStore', () => {
     expect(store.live('bot-1', addr('live'))?.rowId).toBe(live.rowId)
 
     const raw = new SyncDatabase(path)
-    const remaining = raw
-      .prepare('SELECT id FROM bot_work ORDER BY id')
-      .all()
-      .map((r) => String(r.id))
     const plan = raw
       .prepare(
         'EXPLAIN QUERY PLAN SELECT rowid FROM bot_work WHERE closed_at IS NOT NULL AND closed_at < ? ORDER BY closed_at ASC LIMIT ?'
       )
       .all(now - BOT_WORK_CLOSED_RETENTION_MS, 256)
       .map((r) => String(r.detail))
-    raw.close()
-
-    expect(remaining.sort()).toEqual([live.rowId, recent.rowId].sort())
     expect(plan.some((line) => line.includes('idx_bot_work_closed_at'))).toBe(true)
+
+    raw.exec('BEGIN IMMEDIATE')
+    const insert = raw.prepare(
+      `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id, host, created_at, closed_at, close_reason)
+       VALUES (?, 'bot-1', 'slack', ?, 1, 't', ?, 'local', ?, ?, 'stopped')`
+    )
+    for (let i = 0; i < BOT_WORK_PRUNE_BATCH_LIMIT * 2 + 10; i += 1) {
+      insert.run(`exp-${i}`, `T1:C1:exp-${i}`, `d-exp-${i}`, oldAt - 1_000, oldAt + i)
+    }
+    raw.exec('COMMIT')
+
+    try {
+      for (let step = 0; step <= 12; step += 1) {
+        expect(
+          handleBotsDbRequest(
+            { id: step, store: 'work', path, op: 'liveRows', args: ['bot-1'] },
+            now + step * 10_000
+          ).ok
+        ).toBe(true)
+      }
+    } finally {
+      closeBotsDbStores()
+    }
+
+    const remaining = raw
+      .prepare('SELECT id FROM bot_work ORDER BY id')
+      .all()
+      .map((r) => String(r.id))
+    raw.close()
+    expect(remaining.sort()).toEqual([live.rowId, recent.rowId].sort())
   })
 })

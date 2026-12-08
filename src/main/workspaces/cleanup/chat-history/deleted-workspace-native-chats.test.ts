@@ -59,9 +59,7 @@ it('drops a swept chat from the status readers, so its usage-limit stop goes too
     location: {},
     createdAt: 1
   } as unknown as AgentSessionRecord
-
   const result = await forgetHostNativeChats([chat], async () => true)
-
   expect(result.deleted).toBe(1)
   expect(host.mutations.removeStatus).toHaveBeenCalledWith([{ sessionId: 'swept', agent: 'codex' }])
 })
@@ -69,14 +67,13 @@ it('drops a swept chat from the status readers, so its usage-limit stop goes too
 it('sweeps deleted-bot native chats and transcripts while keeping live bots, kept folders, recent chats, and user folders', async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-deleted-bot-chats-'))
   const botsRoot = join(root, 'bots')
-  const userProjects = join(root, 'projects')
   const deletedBotHome = join(botsRoot, 'deleted-bot')
   const liveBotHome = join(botsRoot, 'live-bot')
   const pendingBotHome = join(botsRoot, 'pending-bot')
   const keptFolderBotHome = join(botsRoot, 'kept-folder-bot')
-  const deletedUserFolder = join(userProjects, 'deleted-user-folder')
+  const deletedUserFolder = join(root, 'projects', 'deleted-user-folder')
   mkdirSync(keptFolderBotHome, { recursive: true })
-  mkdirSync(userProjects, { recursive: true })
+  mkdirSync(join(root, 'projects'), { recursive: true })
 
   const now = Date.parse('2026-06-01T12:00:00.000Z')
   const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -102,58 +99,47 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
     getAllWorktreeMetaForHost: () => ({})
   } as unknown as RuntimeStore
 
-  const chats = [
-    folderChat('deleted-bot-old', 'folder:fw-deleted', deletedBotHome, oldAt),
-    folderChat('deleted-bot-recent', 'folder:fw-deleted', deletedBotHome, recentAt),
-    folderChat('live-bot-old', 'folder:fw-live', liveBotHome, oldAt),
-    folderChat('pending-bot-old', 'folder:fw-pending', pendingBotHome, oldAt),
-    folderChat('kept-folder-old', 'folder:fw-kept', keptFolderBotHome, oldAt),
-    folderChat('user-folder-old', 'folder:fw-user', deletedUserFolder, oldAt)
-  ]
   const forgotten: string[] = []
   const deletedTranscripts: string[] = []
   const scopePathsSeen: string[] = []
+  const modifiedAt = new Date(oldAt).toISOString()
+  const collect =
+    <T>(out: string[], idOf: (item: T) => string) =>
+    async (items: T[], allow: (item: T) => Promise<boolean>) => {
+      for (const item of items) {
+        if (await allow(item)) {
+          out.push(idOf(item))
+        }
+      }
+      return { deleted: out.length, failed: 0, freedBytes: 0 }
+    }
   const swept = await sweepDeletedWorkspaceChatHistory({
     store,
     now,
     botsRoot,
-    listNativeChats: () => chats,
-    forgetNativeChats: async (group, shouldForget) => {
-      for (const chat of group) {
-        if (await shouldForget(chat)) {
-          forgotten.push(chat.sessionId)
-        }
-      }
-      return { deleted: forgotten.length, failed: 0, freedBytes: 0 }
-    },
+    listNativeChats: () => [
+      folderChat('deleted-bot-old', 'folder:fw-deleted', deletedBotHome, oldAt),
+      folderChat('deleted-bot-recent', 'folder:fw-deleted', deletedBotHome, recentAt),
+      folderChat('live-bot-old', 'folder:fw-live', liveBotHome, oldAt),
+      folderChat('pending-bot-old', 'folder:fw-pending', pendingBotHome, oldAt),
+      folderChat('kept-folder-old', 'folder:fw-kept', keptFolderBotHome, oldAt),
+      folderChat('user-folder-old', 'folder:fw-user', deletedUserFolder, oldAt)
+    ],
+    forgetNativeChats: collect(forgotten, (chat) => chat.sessionId),
     listSessions: async (scopePaths) => {
       scopePathsSeen.push(...scopePaths)
-      const modifiedAt = new Date(oldAt).toISOString()
       return [
-        {
-          agent: 'claude',
-          filePath: claudeTranscript,
-          cwd: deletedBotHome,
-          modifiedAt,
-          executionHostId: LOCAL_EXECUTION_HOST_ID
-        },
-        {
-          agent: 'claude',
-          filePath: userTranscript,
-          cwd: deletedUserFolder,
-          modifiedAt,
-          executionHostId: LOCAL_EXECUTION_HOST_ID
-        }
-      ]
+        [claudeTranscript, deletedBotHome],
+        [userTranscript, deletedUserFolder]
+      ].map(([filePath, cwd]) => ({
+        agent: 'claude' as const,
+        filePath,
+        cwd,
+        modifiedAt,
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      }))
     },
-    deleteSessions: async (targets, shouldDelete) => {
-      for (const target of targets) {
-        if (await shouldDelete(target)) {
-          deletedTranscripts.push(target.filePath)
-        }
-      }
-      return { deleted: deletedTranscripts.length, failed: 0, freedBytes: 0 }
-    },
+    deleteSessions: collect(deletedTranscripts, (target) => target.filePath),
     isEnabled: () => true,
     isOrcaChatsEnabled: () => true
   })
