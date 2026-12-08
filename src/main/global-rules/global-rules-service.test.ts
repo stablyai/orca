@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { collapseHomeDisplayPath, resolveGlobalRulesTargetPath } from './global-rules-paths'
 import { mergeImportedRules } from './global-rules-merge'
+import { rollbackPlacedEntryOrThrow } from './global-rules-place'
 import {
   readGlobalRulesManifest,
   sha256Buffer,
@@ -383,6 +384,32 @@ describe('global-rules-service', () => {
       `${fencedExample}\n\n<!-- Imported from ~/.claude/CLAUDE.md -->\nAlways write tests.\n`
     )
     expect(mergeImportedRules(merged, 'Always write tests.\n', '~/.claude/CLAUDE.md')).toBe(merged)
+
+    const withInlineCommentCode = [
+      '# Rules',
+      'Use `<!--` and `` `<!--` `` for HTML comments.',
+      '',
+      '<!-- Imported from ~/.claude/CLAUDE.md -->',
+      'Always write tests.'
+    ].join('\n')
+    expect(
+      mergeImportedRules(withInlineCommentCode, 'Always write tests.\n', '~/.claude/CLAUDE.md')
+    ).toBe(withInlineCommentCode)
+
+    const withRealComment = [
+      '# Rules',
+      '<!--',
+      '',
+      '<!-- Imported from ~/.claude/CLAUDE.md -->',
+      'Always write tests.',
+      '',
+      '-->'
+    ].join('\n')
+    expect(
+      mergeImportedRules(withRealComment, 'Always write tests.\n', '~/.claude/CLAUDE.md')
+    ).toBe(
+      `${withRealComment}\n\n<!-- Imported from ~/.claude/CLAUDE.md -->\nAlways write tests.\n`
+    )
   })
 
   it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
@@ -464,5 +491,35 @@ describe('global-rules-service', () => {
     expect(readFileSync(join(homeDir, '.gemini', 'GEMINI.md'), 'utf8')).toBe(
       'concurrent user file\n'
     )
+  })
+
+  it('preserves a concurrent replacement file during symlink rollback', async () => {
+    const homeDir = makeHome()
+    const targetPath = join(homeDir, 'CLAUDE.md')
+    writeFileSync(targetPath, 'external replacement\n', 'utf8')
+
+    await expect(
+      rollbackPlacedEntryOrThrow(
+        targetPath,
+        new Error('manifest failed'),
+        async (displacedPath) => {
+          expect(lstatSync(displacedPath).isSymbolicLink()).toBe(false)
+          return false
+        }
+      )
+    ).rejects.toThrow(/manifest failed/)
+    expect(readFileSync(targetPath, 'utf8')).toBe('external replacement\n')
+
+    // If another writer occupies targetPath before restore, the displaced file stays preserved.
+    await expect(
+      rollbackPlacedEntryOrThrow(targetPath, new Error('manifest failed'), async () => {
+        writeFileSync(targetPath, 'newer external file\n', 'utf8')
+        return false
+      })
+    ).rejects.toThrow(/Preserved concurrent replacement at/)
+    expect(readFileSync(targetPath, 'utf8')).toBe('newer external file\n')
+    const rollbackFiles = readdirSync(homeDir).filter((name) => name.startsWith('.orca-rollback.'))
+    expect(rollbackFiles).toHaveLength(1)
+    expect(readFileSync(join(homeDir, rollbackFiles[0]), 'utf8')).toBe('external replacement\n')
   })
 })

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, link, lstat, readlink, rm, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, link, lstat, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { errorCode } from './global-rules-fs'
 
 export const HARDLINK_FALLBACK_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 'EXDEV'])
@@ -70,6 +70,41 @@ export async function restoreStashedOrAnnotateError(
   }
   if (onRestored) {
     await onRestored().catch(() => undefined)
+  }
+  throw originalError
+}
+
+// Atomically move the path aside before inspecting so a concurrent replacement is never deleted.
+export async function rollbackPlacedEntryOrThrow(
+  targetPath: string,
+  originalError: unknown,
+  shouldDelete: (displacedPath: string) => Promise<boolean>
+): Promise<never> {
+  const rollbackPath = join(
+    dirname(targetPath),
+    `.orca-rollback.${process.pid}.${randomUUID()}.tmp`
+  )
+  try {
+    await rename(targetPath, rollbackPath)
+  } catch {
+    throw originalError
+  }
+  let safeToDelete = false
+  try {
+    safeToDelete = await shouldDelete(rollbackPath)
+  } catch {
+    safeToDelete = false
+  }
+  if (safeToDelete) {
+    await rm(rollbackPath, { force: true }).catch(() => undefined)
+    throw originalError
+  }
+  const restored = await moveIntoEmptyPath(rollbackPath, targetPath).catch(() => false)
+  if (!restored) {
+    const message = originalError instanceof Error ? originalError.message : String(originalError)
+    throw new Error(`${message} Preserved concurrent replacement at ${rollbackPath}.`, {
+      cause: originalError
+    })
   }
   throw originalError
 }

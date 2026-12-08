@@ -28,6 +28,25 @@ function isFenceClose(line: string, char: '`' | '~', minLength: number): boolean
 
 type FenceState = { char: '`' | '~'; length: number }
 
+function findClosingBacktickRun(line: string, fromIndex: number, ticks: number): number {
+  let index = fromIndex
+  while (index < line.length) {
+    if (line[index] !== '`') {
+      index += 1
+      continue
+    }
+    let runLength = 0
+    while (index + runLength < line.length && line[index + runLength] === '`') {
+      runLength += 1
+    }
+    if (runLength === ticks) {
+      return index
+    }
+    index += runLength
+  }
+  return -1
+}
+
 function updateHtmlCommentState(line: string, inComment: boolean): boolean {
   let active = inComment
   let index = 0
@@ -39,14 +58,28 @@ function updateHtmlCommentState(line: string, inComment: boolean): boolean {
       }
       active = false
       index = closeIndex + 3
-    } else {
-      const openIndex = line.indexOf('<!--', index)
-      if (openIndex === -1) {
-        return false
-      }
-      active = true
-      index = openIndex + 4
+      continue
     }
+    const ch = line[index]
+    if (ch === '\\' && index + 1 < line.length) {
+      index += 2
+      continue
+    }
+    if (ch === '`') {
+      let ticks = 0
+      while (index + ticks < line.length && line[index + ticks] === '`') {
+        ticks += 1
+      }
+      const closeIndex = findClosingBacktickRun(line, index + ticks, ticks)
+      index = closeIndex === -1 ? index + ticks : closeIndex + ticks
+      continue
+    }
+    if (line.startsWith('<!--', index)) {
+      active = true
+      index += 4
+      continue
+    }
+    index += 1
   }
   return active
 }

@@ -17,6 +17,7 @@ import { pathsEqual, resolveGlobalRulesTargetPath } from './global-rules-paths'
 import {
   HARDLINK_FALLBACK_CODES,
   moveIntoEmptyPath,
+  rollbackPlacedEntryOrThrow,
   writePrivateTempFile
 } from './global-rules-place'
 
@@ -252,18 +253,13 @@ export async function placeLinkOrManagedCopy(args: {
         await writeGlobalRulesManifest(manifestPath, manifest)
       }
     } catch (error) {
-      try {
-        const placedEntry = await lstat(targetPath)
-        if (
+      await rollbackPlacedEntryOrThrow(targetPath, error, async (displacedPath) => {
+        const placedEntry = await lstat(displacedPath)
+        return (
           placedEntry.isSymbolicLink() &&
-          (await symlinkDirectlyTargetsCanonical(targetPath, canonicalPath, platform))
-        ) {
-          await rm(targetPath, { force: true })
-        }
-      } catch {
-        // Best-effort cleanup of the symlink created before manifest cleanup failed.
-      }
-      throw error
+          (await symlinkDirectlyTargetsCanonical(displacedPath, canonicalPath, platform))
+        )
+      })
     }
     return
   }
@@ -296,17 +292,13 @@ export async function placeLinkOrManagedCopy(args: {
     }
     await writeGlobalRulesManifest(manifestPath, manifest)
   } catch (error) {
-    try {
-      const placedEntry = await lstat(targetPath)
-      if (placedEntry.isFile() && !placedEntry.isSymbolicLink()) {
-        const placedHash = sha256Buffer(await readFile(targetPath))
-        if (placedHash === canonicalHash) {
-          await rm(targetPath, { force: true })
-        }
-      }
-    } catch {
-      // Best-effort cleanup of the unrecorded fallback copy.
-    }
-    throw error
+    await rollbackPlacedEntryOrThrow(targetPath, error, async (displacedPath) => {
+      const placedEntry = await lstat(displacedPath)
+      return (
+        placedEntry.isFile() &&
+        !placedEntry.isSymbolicLink() &&
+        sha256Buffer(await readFile(displacedPath)) === canonicalHash
+      )
+    })
   }
 }
