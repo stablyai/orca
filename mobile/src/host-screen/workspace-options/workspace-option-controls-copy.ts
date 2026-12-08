@@ -22,8 +22,7 @@ export const groupByChoices = (t: Translate) =>
     none: t('hostScreen.workspaceOptionControls.none', 'None'),
     'workspace-status': t('hostScreen.workspaceOptionControls.status', 'Status'),
     'pr-status': t('hostScreen.workspaceOptionControls.pr', 'PR'),
-    repo: t('hostScreen.workspaceOptionControls.project', 'Project'),
-    host: t('hostScreen.workspaceOptionControls.host', 'Host')
+    repo: t('hostScreen.workspaceOptionControls.project', 'Project')
   })
 
 export const sortByChoices = (t: Translate) =>

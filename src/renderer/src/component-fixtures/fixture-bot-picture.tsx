@@ -4,8 +4,10 @@ import { stubBots } from './fixture-bots'
 import type { Bot } from '../../../shared/bot-types'
 import type {
   AvatarGenerationApi,
-  AvatarGenerationCapability
+  AvatarGenerationCapability,
+  AvatarImageAgent
 } from '../../../shared/avatar-generation/avatar-generation-contract'
+import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
 import { BotPictureButton } from '@/components/bots/BotPictureButton'
 import { NewBotDialog } from '@/components/bots/NewBotDialog'
@@ -168,30 +170,43 @@ export async function artBase64(): Promise<string> {
  *  second, once the fixture has left the picker. */
 export function stubGeneration(
   capability: AvatarGenerationCapability,
-  result: 'image' | 'running' | 'usage-limit' | 'no-image' | 'late-failure' | 'late-image'
+  result:
+    | 'image'
+    | 'running'
+    | 'usage-limit'
+    | 'no-image'
+    | 'signed-out'
+    | 'late-failure'
+    | 'late-image',
+  options?: { remembered?: AvatarImageAgent }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
     resetAvatarRequestsForTests()
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, avatarGenerationAgent: options?.remembered }
+        : state.settings
+    }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
-      generate: async () => {
+      generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})
         }
-        if (result === 'usage-limit' || result === 'no-image') {
-          return { ok: false, error: result, agent: 'codex' }
+        if (result === 'usage-limit' || result === 'no-image' || result === 'signed-out') {
+          return { ok: false, error: result, agent }
         }
         if (result === 'late-failure') {
           await settle(2500)
-          return { ok: false, error: 'timed-out', agent: 'codex' }
+          return { ok: false, error: 'timed-out', agent }
         }
         if (result === 'late-image') {
           await settle(1200)
         }
         return {
           ok: true,
-          agent: 'codex',
+          agent,
           image: { mimeType: 'image/png', base64: await artBase64() }
         }
       },
