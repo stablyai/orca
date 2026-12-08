@@ -17,8 +17,13 @@ const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number
 const BACKGROUND_REPORT_MAX_CHARS = 500
 
 type BackgroundedCall =
-  | { state: 'running'; turn?: string; liveInTurn: boolean }
-  | { state: 'settled'; update: AcpBackgroundTaskUpdate; liveInTurn: boolean }
+  | { state: 'running'; turn?: string; liveInTurn: boolean; call?: AgentJournalToolCallItem }
+  | {
+      state: 'settled'
+      update: AcpBackgroundTaskUpdate
+      liveInTurn: boolean
+      call?: AgentJournalToolCallItem
+    }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
@@ -42,8 +47,10 @@ export class AcpToolBackgroundHandoff {
     options?: { turn?: string; liveInTurn?: boolean; startedAt?: number }
   ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
     const liveInTurn = options?.liveInTurn === true
+    const retainedCall: AgentJournalToolCallItem = { ...body, input, output: undefined }
     this.entries.set(callId, {
       state: 'running',
+      call: retainedCall,
       ...(liveInTurn && options?.turn !== undefined
         ? { turn: options.turn, liveInTurn: true }
         : { liveInTurn: false })
@@ -76,6 +83,11 @@ export class AcpToolBackgroundHandoff {
 
   has(toolCallId: string): boolean {
     return this.entries.has(toolCallId)
+  }
+
+  /** Retained call metadata (name, input, settled state) for a handed-off tool call. */
+  call(toolCallId: string): AgentJournalToolCallItem | undefined {
+    return this.entries.peek(toolCallId)?.call
   }
 
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work so they never pin an idle session busy. */
@@ -115,7 +127,19 @@ export class AcpToolBackgroundHandoff {
     }
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     const liveInTurn = held.state === 'running' && held.liveInTurn
-    this.entries.set(normalized.toolCallId, { state: 'settled', update: settled, liveInTurn })
+    const settledCall: AgentJournalToolCallItem | undefined = held.call
+      ? {
+          ...held.call,
+          state: failed ? 'failed' : 'completed',
+          ...(exitCode === undefined ? {} : { exitCode })
+        }
+      : undefined
+    this.entries.set(normalized.toolCallId, {
+      state: 'settled',
+      update: settled,
+      liveInTurn,
+      ...(settledCall ? { call: settledCall } : {})
+    })
     return settled
   }
 
@@ -137,7 +161,12 @@ export class AcpToolBackgroundHandoff {
         summary: '',
         error: ''
       }
-      this.entries.set(taskId, { state: 'settled', update, liveInTurn: true })
+      this.entries.set(taskId, {
+        state: 'settled',
+        update,
+        liveInTurn: true,
+        ...(entry.call ? { call: entry.call } : {})
+      })
       updates.push(update)
     }
     return updates
@@ -149,7 +178,12 @@ export class AcpToolBackgroundHandoff {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== fromTurn) {
         continue
       }
-      this.entries.set(taskId, { state: 'running', turn: toTurn, liveInTurn: true })
+      this.entries.set(taskId, {
+        state: 'running',
+        turn: toTurn,
+        liveInTurn: true,
+        ...(entry.call ? { call: entry.call } : {})
+      })
     }
   }
 
@@ -160,7 +194,11 @@ export class AcpToolBackgroundHandoff {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
         continue
       }
-      this.entries.set(taskId, { state: 'running', liveInTurn: false })
+      this.entries.set(taskId, {
+        state: 'running',
+        liveInTurn: false,
+        ...(entry.call ? { call: entry.call } : {})
+      })
       demoted.push(taskId)
     }
     return demoted

@@ -226,7 +226,7 @@ export function acpSessionUpdate(
       }
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
-        applyIdleWork()
+        applyIdleWork(tools.backgroundedCall(update.toolCallId))
         return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
       }
       const events = tools.translate(update, dialect, join.join, at)

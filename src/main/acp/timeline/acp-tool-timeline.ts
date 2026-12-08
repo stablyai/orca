@@ -151,13 +151,11 @@ export class AcpToolTimeline {
   }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
-  backgroundTask(
-    raw: ToolCallUpdate,
-    dialect: AcpDialect,
-    at: number
-  ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText)
-  }
+  backgroundTask = (raw: ToolCallUpdate, dialect: AcpDialect, at: number) =>
+    this.backgrounded.update(raw, dialect, at, outputText)
+
+  /** Retained call metadata for a backgrounded call, when originally observed in this session. */
+  backgroundedCall = (toolCallId: string) => this.backgrounded.call(toolCallId)
 
   join(toolCallId: string): ProviderTimelineJoin {
     const turn = this.turn(toolCallId)

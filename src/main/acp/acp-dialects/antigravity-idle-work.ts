@@ -14,10 +14,8 @@ const BACKGROUND_TASK_LINE =
 const EXPLICIT_TASK_ID = /\btask(?:[\s_]+id)?:\s*"?([^\s"'`,;)\]]+)"?/i
 const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
 const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
-const WAKEUP_MESSAGE_FINISHED_TASK =
-  /^\[Message\][^\n]*\bcontent=\s*Task id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/gim
-const WAKEUP_BARE_FINISHED_TASK =
-  /^Task id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/i
+const WAKEUP_HEADER_FINISHED_TASK =
+  /^(?:\[Message\][^\n]*\bcontent=\s*)?Task id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/i
 const TERMINAL_TASK_STATUS =
   /^\s*Status:\s*(?:DONE|COMPLETED|FAILED|ERROR|KILLED|CANCELLED|CANCELED|STOPPED|EXITED)\b/im
 const RUNNING_TASK_STATUS = /^\s*Status:\s*RUNNING\b/im
@@ -268,16 +266,32 @@ export function antigravityToolIdleWork(
   return undefined
 }
 
-function unwrapSystemMessage(text: string): string | undefined {
-  const trimmed = text.trim()
-  if (!trimmed.startsWith(SYSTEM_MESSAGE_OPEN) || !trimmed.endsWith(SYSTEM_MESSAGE_CLOSE)) {
+function unwrapSystemMessages(text: string): string[] | undefined {
+  let rest = text.trim()
+  if (!rest.startsWith(SYSTEM_MESSAGE_OPEN)) {
     return undefined
   }
-  const inner = trimmed.slice(SYSTEM_MESSAGE_OPEN.length, -SYSTEM_MESSAGE_CLOSE.length)
-  if (inner.includes(SYSTEM_MESSAGE_OPEN) || inner.includes(SYSTEM_MESSAGE_CLOSE)) {
-    return undefined
+  const bodies: string[] = []
+  while (rest.length > 0) {
+    if (!rest.startsWith(SYSTEM_MESSAGE_OPEN)) {
+      return undefined
+    }
+    const afterOpen = rest.slice(SYSTEM_MESSAGE_OPEN.length)
+    const closeIdx = afterOpen.indexOf(SYSTEM_MESSAGE_CLOSE)
+    if (closeIdx === -1) {
+      return undefined
+    }
+    const inner = afterOpen.slice(0, closeIdx)
+    if (inner.includes(SYSTEM_MESSAGE_OPEN)) {
+      return undefined
+    }
+    const trimmed = inner.trim()
+    if (trimmed) {
+      bodies.push(trimmed)
+    }
+    rest = afterOpen.slice(closeIdx + SYSTEM_MESSAGE_CLOSE.length).trim()
   }
-  return inner.trim()
+  return bodies.length > 0 ? bodies : undefined
 }
 
 /** Settle tracked background tasks when Antigravity delivers a completion system wakeup. */
@@ -287,20 +301,15 @@ export function antigravityNotificationIdleWork(
   if (update.sessionUpdate !== 'user_message_chunk' || update.content.type !== 'text') {
     return undefined
   }
-  const body = unwrapSystemMessage(update.content.text)
-  if (!body) {
+  const bodies = unwrapSystemMessages(update.content.text)
+  if (!bodies) {
     return undefined
   }
   const settled: string[] = []
-  if (body.startsWith('[Message]')) {
-    for (const match of body.matchAll(WAKEUP_MESSAGE_FINISHED_TASK)) {
-      const id = match[1]?.trim()
-      if (id) {
-        settled.push(id)
-      }
-    }
-  } else {
-    const id = WAKEUP_BARE_FINISHED_TASK.exec(body)?.[1]?.trim()
+  for (const body of bodies) {
+    // Only inspect each envelope's header line so command stdout cannot spoof task completion.
+    const firstLine = body.split(/\r?\n/, 1)[0] ?? ''
+    const id = WAKEUP_HEADER_FINISHED_TASK.exec(firstLine)?.[1]?.trim()
     if (id) {
       settled.push(id)
     }

@@ -410,30 +410,118 @@ describe('Antigravity idle work tracking', () => {
     }
     expect(translator.idleWork.activeIds(500)).toEqual(['conv/task-99', 'conv/task-100'])
 
-    // A completion wakeup for task-100 whose output body quotes task-99 must settle only task-100.
+    // A completion wakeup for task-100 whose output body quotes a [Message]-prefixed completion line
+    // for task-99 must settle only task-100.
     notify(
       {
         sessionUpdate: 'user_message_chunk',
         content: {
           type: 'text',
-          text: '<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-08T00:00:00Z sender=conv/task-100 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv/task-100" finished with result:\nTest log: Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>'
+          text: '<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-08T00:00:00Z sender=conv/task-100 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv/task-100" finished with result:\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>'
         }
       },
       550
     )
     expect(translator.idleWork.activeIds(600)).toEqual(['conv/task-99'])
 
-    // Real <SYSTEM_MESSAGE> completion wakeup settles task-99.
+    // Batched <SYSTEM_MESSAGE> envelopes settle each envelope's header task ID.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-3',
+        name: 'run_command',
+        title: 'npm run lint',
+        kind: 'execute',
+        status: 'completed',
+        rawInput: { CommandLine: 'npm run lint', WaitMsBeforeAsync: 500 },
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-101',
+          exitCode: 0
+        }
+      },
+      620
+    )
+    expect(translator.idleWork.activeIds(630)).toEqual(['conv/task-99', 'conv/task-101'])
     notify(
       {
         sessionUpdate: 'user_message_chunk',
         content: {
           type: 'text',
-          text: '<SYSTEM_MESSAGE>\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished with result:\nCommand exited with code 0.\n</SYSTEM_MESSAGE>'
+          text: [
+            '<SYSTEM_MESSAGE>',
+            '[Message] sender=conv/task-99 content=Task id "conv/task-99" finished with result:',
+            'Command exited with code 0.',
+            '</SYSTEM_MESSAGE>',
+            '<SYSTEM_MESSAGE>',
+            '[Message] sender=conv/task-101 content=Task id "conv/task-101" finished with result:',
+            'Command exited with code 0.',
+            '</SYSTEM_MESSAGE>'
+          ].join('\n')
         }
       },
       650
     )
     expect(translator.idleWork.hasActive(700)).toBe(false)
+  })
+
+  it('preserves schedule metadata across turn-end handoff for both crons and one-shot timers', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 1_000)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-cron-handoff',
+        name: 'schedule',
+        title: 'Schedule cron',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { CronExpression: '*/5 * * * *', Prompt: 'Heartbeat' }
+      },
+      2_000
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-timer-handoff',
+        name: 'schedule',
+        title: 'Schedule timer',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { DurationSeconds: 120, Prompt: 'Check status' }
+      },
+      2_500
+    )
+    // Turn ends while both schedule calls are still in_progress, handing them off.
+    translator.promptResult('m1', { stopReason: 'end_turn' }, 3_000)
+
+    // Both complete after end_turn with minimal text (no background task id banner).
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'sched-cron-handoff',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'Scheduled cron.' } }]
+      },
+      10_000
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'sched-timer-handoff',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'Scheduled timer.' } }]
+      },
+      10_000
+    )
+
+    expect(translator.idleWork.activeIds(120_000)).toEqual([
+      'schedule:sched-cron-handoff',
+      'schedule:sched-timer-handoff'
+    ])
+    // One-shot timer expires after DurationSeconds + 60s grace, while recurring cron stays active.
+    expect(translator.idleWork.activeIds(10_000 + 120_000 + 60_000)).toEqual([
+      'schedule:sched-cron-handoff'
+    ])
   })
 })
