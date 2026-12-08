@@ -13,6 +13,7 @@ import type {
   WorkspacePort,
   WorkspacePortScanResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
+import type { ShellOpenUrlOptions } from '../../../../../shared/shell/opening/shell-open-types'
 
 export type LocalhostLinkRepo = {
   id: string
@@ -48,7 +49,8 @@ export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  openSystem: (url: string) => Promise<void>,
+  systemOpenOptions?: ShellOpenUrlOptions
 ): void {
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
@@ -61,8 +63,13 @@ export function openOwnedSystemHttpLink(
   void import('@/lib/workspace-ports/server-port-forward-open')
     .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
       sourceOwner.kind === 'ssh'
-        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
-        : openServerLoopbackInSystemBrowser(url, sourceOwner.runtimeEnvironmentId, worktreeId)
+        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId, systemOpenOptions)
+        : openServerLoopbackInSystemBrowser(
+            url,
+            sourceOwner.runtimeEnvironmentId,
+            worktreeId,
+            systemOpenOptions
+          )
     )
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
 }

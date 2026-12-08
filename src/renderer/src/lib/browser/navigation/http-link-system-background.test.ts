@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const openUrl = vi.hoisted(() => vi.fn(async () => undefined))
+const openSshLoopbackInSystemBrowser = vi.hoisted(() => vi.fn(async () => undefined))
+const openServerLoopbackInSystemBrowser = vi.hoisted(() => vi.fn(async () => undefined))
 
 vi.mock('../workspace/workspace-browser-open-failure-toast', () => ({
   showBrowserOpenFailure: vi.fn()
+}))
+vi.mock('@/lib/workspace-ports/server-port-forward-open', () => ({
+  openSshLoopbackInSystemBrowser,
+  openServerLoopbackInSystemBrowser
 }))
 
 import { openHttpLink, registerHttpLinkStoreAccessor } from './http-link-routing'
@@ -12,6 +18,8 @@ import { openRoutedHttpLink } from './http-link-destinations'
 describe('system browser background link opening', () => {
   beforeEach(() => {
     openUrl.mockClear()
+    openSshLoopbackInSystemBrowser.mockClear()
+    openServerLoopbackInSystemBrowser.mockClear()
     registerHttpLinkStoreAccessor(() => ({
       settings: { openLinksInApp: false },
       setActiveWorktree: vi.fn(),
@@ -93,5 +101,33 @@ describe('system browser background link opening', () => {
     expect(openUrl).toHaveBeenCalledWith('https://example.com/modifier', { background: true })
     expect(openUrl).toHaveBeenCalledWith('https://example.com/pref-system', { background: true })
     expect(openUrl).toHaveBeenCalledWith('https://example.com/pref-error', { background: true })
+  })
+
+  it('preserves { background: true } across SSH and paired-server loopback forwarding', async () => {
+    openHttpLink('http://localhost:3000/a', {
+      forceSystemBrowser: true,
+      backgroundSystemBrowser: true,
+      sourceOwner: { kind: 'ssh', connectionId: 'ssh-1' }
+    })
+    openHttpLink('http://localhost:4000/b', {
+      forceSystemBrowser: true,
+      backgroundSystemBrowser: true,
+      worktreeId: 'wt-1',
+      sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'env-1' }
+    })
+
+    await vi.waitFor(() => {
+      expect(openSshLoopbackInSystemBrowser).toHaveBeenCalledWith(
+        'http://localhost:3000/a',
+        'ssh-1',
+        { background: true }
+      )
+      expect(openServerLoopbackInSystemBrowser).toHaveBeenCalledWith(
+        'http://localhost:4000/b',
+        'env-1',
+        'wt-1',
+        { background: true }
+      )
+    })
   })
 })

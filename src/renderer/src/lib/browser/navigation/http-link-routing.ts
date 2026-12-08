@@ -301,7 +301,7 @@ function executeHttpLink(
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystem)
+    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystem, systemOpenOptions)
   }
   return 'system-browser'
 }

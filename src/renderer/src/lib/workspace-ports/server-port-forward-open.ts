@@ -19,6 +19,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { RestoredPortForwardMove } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
 import { openForwardedUrlInSystemBrowser } from './forwarded-url-system-browser-open'
+import type { ShellOpenUrlOptions } from '../../../../shared/shell/opening/shell-open-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   serverForwardsPorts,
@@ -54,7 +55,8 @@ export async function openServerLoopbackInSystemBrowser(
   rawUrl: string,
   environmentId: string,
   /** The workspace the link or page belongs to; null for the server's own listeners. */
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  options?: ShellOpenUrlOptions
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -76,7 +78,7 @@ export async function openServerLoopbackInSystemBrowser(
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host)
+    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host, options)
     return
   }
   // Paired servers dial only localhost/127.0.0.1/::1; fail before probing or creating an unused forward.
@@ -114,8 +116,13 @@ export async function openServerLoopbackInSystemBrowser(
     return
   }
   // Main verifies the tunnel attaches, so a listed forward whose server is gone is never opened.
-  await openThroughEnsuredForward(rawUrl, port, host, 'paired', () =>
-    api.ensure({ environmentId, remotePort: port, verify: true })
+  await openThroughEnsuredForward(
+    rawUrl,
+    port,
+    host,
+    'paired',
+    () => api.ensure({ environmentId, remotePort: port, verify: true }),
+    options
   )
 }
 
@@ -123,7 +130,8 @@ export async function openServerLoopbackInSystemBrowser(
  *  one first when needed. Never opens this computer's own localhost. Call only from a person's gesture. */
 export async function openSshLoopbackInSystemBrowser(
   rawUrl: string,
-  targetId: string
+  targetId: string,
+  options?: ShellOpenUrlOptions
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -133,7 +141,7 @@ export async function openSshLoopbackInSystemBrowser(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host)
+  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host, options)
 }
 
 async function openSshTargetLoopback(
@@ -141,13 +149,19 @@ async function openSshTargetLoopback(
   remoteHost: string,
   port: number,
   targetId: string,
-  host: string
+  host: string,
+  options?: ShellOpenUrlOptions
 ): Promise<void> {
   const ensure = window.api.ssh?.ensurePortForward
   if (ensure && sshForwardsPorts(targetId)) {
     // Main reuses a forward only while it still rides the live connection.
-    await openThroughEnsuredForward(rawUrl, port, host, 'ssh', () =>
-      ensure({ targetId, remoteHost, remotePort: port })
+    await openThroughEnsuredForward(
+      rawUrl,
+      port,
+      host,
+      'ssh',
+      () => ensure({ targetId, remoteHost, remotePort: port }),
+      options
     )
     return
   }
@@ -156,7 +170,7 @@ async function openSshTargetLoopback(
     useAppStore.getState().portForwardsByConnection[targetId] ?? []
   )
   if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh')
+    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh', options)
     return
   }
   toast.error(
@@ -190,7 +204,8 @@ async function openThroughEnsuredForward(
   port: number,
   host: string,
   forwardKind: 'ssh' | 'paired',
-  ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>
+  ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>,
+  options?: ShellOpenUrlOptions
 ): Promise<void> {
   let target: { url: string; forward: PortForwardEntry } | null
   let created: boolean
@@ -207,7 +222,12 @@ async function openThroughEnsuredForward(
     showPortForwardFailure(port, host)
     return
   }
-  const opened = await openForwardedUrlInSystemBrowser(target.url, target.forward, forwardKind)
+  const opened = await openForwardedUrlInSystemBrowser(
+    target.url,
+    target.forward,
+    forwardKind,
+    options
+  )
   if (opened && created) {
     toast.success(
       translate(
