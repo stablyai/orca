@@ -36,9 +36,7 @@ function upsertDecl(
 export async function applyDotenvImportBatch(args: {
   batch: DotenvImportBatch
   project: Project
-  latestConfig: ProjectConfig | undefined
-  getLatestConfig?: () => ProjectConfig | undefined
-  readConfig?: () => Promise<ProjectConfig | undefined>
+  readConfig?: () => Promise<ProjectConfig>
   updateProject: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -47,17 +45,7 @@ export async function applyDotenvImportBatch(args: {
   hostId?: ExecutionHostId
   onBindingDeleted?: (bindingKey: string) => Promise<void>
 }): Promise<void> {
-  const {
-    batch,
-    project,
-    latestConfig,
-    getLatestConfig,
-    readConfig,
-    updateProject,
-    saveBinding,
-    hostId,
-    onBindingDeleted
-  } = args
+  const { batch, project, readConfig, updateProject, saveBinding, hostId, onBindingDeleted } = args
 
   if (batch.scope === 'global') {
     await applyGlobalDotenvImportBatch(batch)
@@ -70,19 +58,27 @@ export async function applyDotenvImportBatch(args: {
     throw new Error(`Invalid folder scope path "${rawPathScope}".`)
   }
   const sealedNames = new Set(batch.secrets.map((s) => s.name))
+  const hasPlainEnvVars = Object.keys(batch.envVars).length > 0
   const withoutSealed = (vars: Record<string, string> | undefined): Record<string, string> =>
     Object.fromEntries(Object.entries(vars ?? {}).filter(([name]) => !sealedNames.has(name)))
 
-  const buildEnvPatch = (base: ProjectConfig | undefined): Partial<ProjectConfig> => {
+  const buildEnvPatch = (
+    base: ProjectConfig,
+    includePlainEnvVars: boolean
+  ): Partial<ProjectConfig> => {
     const patch: Partial<ProjectConfig> = {}
-    if (Object.keys(batch.envVars).length === 0 && batch.secrets.length === 0) {
+    if ((!includePlainEnvVars || !hasPlainEnvVars) && batch.secrets.length === 0) {
       return patch
     }
+    const plainVars = includePlainEnvVars ? batch.envVars : {}
     if (pathScope) {
-      const nextScoped = { ...base?.scopedEnvVars }
+      if (!includePlainEnvVars && !base.scopedEnvVars?.[pathScope]) {
+        return patch
+      }
+      const nextScoped = { ...base.scopedEnvVars }
       const nextFolderVars = {
-        ...withoutSealed(base?.scopedEnvVars?.[pathScope]),
-        ...batch.envVars
+        ...withoutSealed(base.scopedEnvVars?.[pathScope]),
+        ...plainVars
       }
       if (Object.keys(nextFolderVars).length === 0) {
         delete nextScoped[pathScope]
@@ -91,32 +87,31 @@ export async function applyDotenvImportBatch(args: {
       }
       patch.scopedEnvVars = nextScoped
     } else {
+      if (!includePlainEnvVars && !base.envVars) {
+        return patch
+      }
       patch.envVars = {
-        ...withoutSealed(base?.envVars),
-        ...batch.envVars
+        ...withoutSealed(base.envVars),
+        ...plainVars
       }
     }
     return patch
   }
 
-  const readFreshConfig = async (): Promise<ProjectConfig | undefined> => {
-    try {
-      const fresh = readConfig
-        ? await readConfig()
-        : await readProjectConfigOnHost(project.id, hostId)
-      if (fresh !== undefined) {
-        return fresh
-      }
-    } catch {
-      // Fall back to renderer store state if host listing is unavailable.
+  const readFreshConfig = async (): Promise<ProjectConfig> => {
+    const fresh = readConfig
+      ? await readConfig()
+      : await readProjectConfigOnHost(project.id, hostId)
+    if (fresh === undefined) {
+      throw new Error('Could not read project configuration from host.')
     }
-    return getLatestConfig?.() ?? latestConfig
+    return fresh
   }
 
   if (batch.secrets.length === 0) {
     const freshConfig = await readFreshConfig()
     const updated = await updateProject(project.id, {
-      config: { ...freshConfig, ...buildEnvPatch(freshConfig) }
+      config: { ...freshConfig, ...buildEnvPatch(freshConfig, true) }
     })
     if (updated === false) {
       throw new Error('Could not save imported items.')
@@ -130,17 +125,17 @@ export async function applyDotenvImportBatch(args: {
 
   const preBaseConfig = await readFreshConfig()
   const priorDeclByKey = new Map(
-    (preBaseConfig?.secretDeclarations ?? []).map((d) => [
+    (preBaseConfig.secretDeclarations ?? []).map((d) => [
       scopedSecretBindingKey(d.name, d.pathScope),
       d
     ])
   )
   const priorScopeVars = pathScope
-    ? { ...preBaseConfig?.scopedEnvVars?.[pathScope] }
-    : { ...preBaseConfig?.envVars }
+    ? { ...preBaseConfig.scopedEnvVars?.[pathScope] }
+    : { ...preBaseConfig.envVars }
 
-  // Phase 1: validate and commit all declarations + env patch before writing any binding; keep sealed secrets sealed until writes succeed.
-  const preDecls = [...(preBaseConfig?.secretDeclarations ?? [])]
+  // Phase 1: commit declarations and remove superseded plaintext; publish new plain env vars only after bindings succeed.
+  const preDecls = [...(preBaseConfig.secretDeclarations ?? [])]
   let needsDirectTransition = false
   for (const s of batch.secrets) {
     const prior = priorDeclByKey.get(scopedSecretBindingKey(s.name, pathScope))
@@ -161,7 +156,7 @@ export async function applyDotenvImportBatch(args: {
   const preConfig: ProjectConfig = {
     ...preBaseConfig,
     secretDeclarations: preDecls,
-    ...buildEnvPatch(preBaseConfig)
+    ...buildEnvPatch(preBaseConfig, false)
   }
   const preUpdated = await updateProject(project.id, { config: preConfig })
   if (preUpdated === false) {
@@ -187,29 +182,34 @@ export async function applyDotenvImportBatch(args: {
         createdBindings.push(bindingKey)
       }
     }
-    if (needsDirectTransition) {
+    if (needsDirectTransition || hasPlainEnvVars) {
       const latestAfterWrite = await readFreshConfig()
-      const finalDecls = [...(latestAfterWrite?.secretDeclarations ?? [])]
-      for (const s of batch.secrets) {
-        if (s.agentExposure !== 'direct') {
-          continue
-        }
-        const existing = finalDecls.find(
-          (d) => d.name === s.name && (d.pathScope ?? '') === (pathScope ?? '')
-        )
-        upsertDecl(
-          finalDecls,
-          {
-            ...(existing ?? { name: s.name, required: false }),
-            ...(pathScope ? { pathScope } : {}),
-            agentExposure: 'direct'
-          },
-          pathScope
-        )
+      const finalConfig: ProjectConfig = {
+        ...latestAfterWrite,
+        ...(hasPlainEnvVars ? buildEnvPatch(latestAfterWrite, true) : {})
       }
-      const finalUpdated = await updateProject(project.id, {
-        config: { ...latestAfterWrite, secretDeclarations: finalDecls }
-      })
+      if (needsDirectTransition) {
+        const finalDecls = [...(latestAfterWrite.secretDeclarations ?? [])]
+        for (const s of batch.secrets) {
+          if (s.agentExposure !== 'direct') {
+            continue
+          }
+          const existing = finalDecls.find(
+            (d) => d.name === s.name && (d.pathScope ?? '') === (pathScope ?? '')
+          )
+          upsertDecl(
+            finalDecls,
+            {
+              ...(existing ?? { name: s.name, required: false }),
+              ...(pathScope ? { pathScope } : {}),
+              agentExposure: 'direct'
+            },
+            pathScope
+          )
+        }
+        finalConfig.secretDeclarations = finalDecls
+      }
+      const finalUpdated = await updateProject(project.id, { config: finalConfig })
       if (finalUpdated === false) {
         throw new Error('Could not save imported items.')
       }
@@ -227,8 +227,13 @@ export async function applyDotenvImportBatch(args: {
         deletedBindingKeys.add(bindingKey)
       }
     }
-    const currentConfig = await readFreshConfig()
-    const rollbackDecls = [...(currentConfig?.secretDeclarations ?? [])]
+    let currentConfig: ProjectConfig
+    try {
+      currentConfig = await readFreshConfig()
+    } catch {
+      throw error
+    }
+    const rollbackDecls = [...(currentConfig.secretDeclarations ?? [])]
     for (const s of batch.secrets) {
       const bindingKey = scopedSecretBindingKey(s.name, pathScope)
       if (
@@ -254,11 +259,7 @@ export async function applyDotenvImportBatch(args: {
           (d) => d.name === s.name && (d.pathScope ?? '') === (pathScope ?? '')
         )
         if (prior) {
-          if (idx !== -1) {
-            rollbackDecls[idx] = prior
-          } else {
-            rollbackDecls.push(prior)
-          }
+          upsertDecl(rollbackDecls, prior, pathScope)
         } else if (idx !== -1) {
           rollbackDecls.splice(idx, 1)
         }
@@ -266,8 +267,8 @@ export async function applyDotenvImportBatch(args: {
     }
     const touchedEnvKeys = new Set([...Object.keys(batch.envVars), ...sealedNames])
     const currentScopeVars = pathScope
-      ? { ...currentConfig?.scopedEnvVars?.[pathScope] }
-      : { ...currentConfig?.envVars }
+      ? { ...currentConfig.scopedEnvVars?.[pathScope] }
+      : { ...currentConfig.envVars }
     for (const key of touchedEnvKeys) {
       if (Object.hasOwn(priorScopeVars, key)) {
         currentScopeVars[key] = priorScopeVars[key]!
@@ -275,18 +276,16 @@ export async function applyDotenvImportBatch(args: {
         delete currentScopeVars[key]
       }
     }
-    const envRollback: Partial<ProjectConfig> = pathScope
-      ? {
-          scopedEnvVars: (() => {
-            const nextScoped = { ...currentConfig?.scopedEnvVars }
-            if (Object.keys(currentScopeVars).length === 0) {
-              delete nextScoped[pathScope]
-            } else {
-              nextScoped[pathScope] = currentScopeVars
-            }
-            return nextScoped
-          })()
-        }
+    const nextScoped = pathScope ? { ...currentConfig.scopedEnvVars } : undefined
+    if (nextScoped && pathScope) {
+      if (Object.keys(currentScopeVars).length === 0) {
+        delete nextScoped[pathScope]
+      } else {
+        nextScoped[pathScope] = currentScopeVars
+      }
+    }
+    const envRollback: Partial<ProjectConfig> = nextScoped
+      ? { scopedEnvVars: nextScoped }
       : { envVars: currentScopeVars }
     await Promise.resolve(
       updateProject(project.id, {

@@ -137,8 +137,6 @@ export function ProjectSecretsSection({
       applyDotenvImportBatch({
         batch,
         project,
-        latestConfig: getLatestConfig(),
-        getLatestConfig,
         readConfig: () => readProjectConfigOnHost(project.id, selectedHostId),
         updateProject,
         saveBinding: state.saveBinding,

@@ -137,12 +137,25 @@ export function inspectDirectoryOperandSync(args: {
   const resolved = path.isAbsolute(rawTarget)
     ? path.resolve(rawTarget)
     : path.resolve(cwd!, rawTarget)
+  const relPrefix = computeDescendantRelPrefix(resolved, cwd, rawTarget)
+  const checkProtectedPath = (candidate: string): DirectoryInspectionBlock | null => {
+    const fileMatch = evaluateFileProtectionPath(candidate, activeRules)
+    if (fileMatch && fileMatch.mode !== 'allow') {
+      return {
+        mode: fileMatch.mode,
+        rule: fileMatch.rule,
+        target: candidate,
+        reason: `Blocked by Orca File Protection (${fileMatch.mode}, rule "${fileMatch.rule.pattern}"): ${verb} "${rawTarget}" would touch protected file "${candidate}".`
+      }
+    }
+    return null
+  }
   let st: fs.Stats
   try {
     st = fs.statSync(resolved)
   } catch (error) {
     if (allowMissing && (error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
-      return null
+      return checkProtectedPath(relPrefix || rawTarget)
     }
     return {
       mode: fallbackMode,
@@ -151,18 +164,8 @@ export function inspectDirectoryOperandSync(args: {
       reason: `Blocked by Orca File Protection: ${verb} "${rawTarget}" could not be inspected.`
     }
   }
-  const relPrefix = computeDescendantRelPrefix(resolved, cwd, rawTarget)
   if (!st.isDirectory()) {
-    const fileMatch = evaluateFileProtectionPath(relPrefix || rawTarget, activeRules)
-    if (fileMatch && fileMatch.mode !== 'allow') {
-      return {
-        mode: fileMatch.mode,
-        rule: fileMatch.rule,
-        target: relPrefix || rawTarget,
-        reason: `Blocked by Orca File Protection (${fileMatch.mode}, rule "${fileMatch.rule.pattern}"): ${verb} "${rawTarget}" would touch protected file "${relPrefix || rawTarget}".`
-      }
-    }
-    return null
+    return checkProtectedPath(relPrefix || rawTarget)
   }
   const scan = findProtectedDescendantSync(resolved, activeRules, relPrefix)
   if (scan.status === 'hit') {

@@ -271,6 +271,27 @@ describe('file-protection-rules', () => {
       evaluateAgentToolFileAccess('Bash', { command: 'tar -xf backup.tar -C config' }, rules, root)
         .allowed
     ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'tar -xf backup.tar -C clean report.txt' },
+        rules,
+        root
+      ).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'tar -xf backup.tar -C clean .env' },
+        rules,
+        root
+      ).allowed
+    ).toBe(false)
+    await fs.mkdir(path.join(root, 'notes #1'), { recursive: true })
+    await fs.writeFile(path.join(root, 'notes #1', '.env'), 'SECRET=1')
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'rg TOKEN notes\\ #1' }, rules, root).allowed
+    ).toBe(false)
     if (process.platform !== 'win32') {
       await fs.mkdir(path.join(root, 'logs:archive'), { recursive: true })
       await fs.writeFile(path.join(root, 'logs:archive', '.env'), 'SECRET=1')

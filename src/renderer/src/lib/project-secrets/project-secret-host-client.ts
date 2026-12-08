@@ -28,16 +28,32 @@ function resolveTarget(hostId?: ExecutionHostId) {
 export async function readProjectConfigOnHost(
   projectId: string,
   hostId?: ExecutionHostId
-): Promise<ProjectConfig | undefined> {
+): Promise<ProjectConfig> {
   const target = resolveTarget(hostId)
   if (target.kind === 'local') {
-    const listed = await window.api?.projects?.list?.()
-    return Array.isArray(listed) ? listed.find((p) => p.id === projectId)?.config : undefined
+    if (!window.api?.projects?.list) {
+      throw new Error('Could not read project configuration from host.')
+    }
+    const listed = await window.api.projects.list()
+    if (!Array.isArray(listed)) {
+      throw new Error('Could not read project configuration from host.')
+    }
+    const found = listed.find((p) => p.id === projectId)
+    if (!found) {
+      throw new Error('Project was not found on the selected host.')
+    }
+    return found.config ?? {}
   }
   const res = await callRuntimeRpc<{ projects: Project[] }>(target, 'project.list', undefined, {
     timeoutMs: 15_000
   })
-  return res.projects.find((p) => p.id === projectId)?.config
+  const found = Array.isArray(res?.projects)
+    ? res.projects.find((p) => p.id === projectId)
+    : undefined
+  if (!found) {
+    throw new Error('Project was not found on the selected host.')
+  }
+  return found.config ?? {}
 }
 
 export async function listProjectSecretBindings(

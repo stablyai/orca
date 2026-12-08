@@ -76,37 +76,61 @@ function buildAntigravityGuardCommand(scriptPath: string): string {
   return `ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${scriptPath}" antigravity`
 }
 
+async function readExistingRegistryRaw(
+  registryPath: string
+): Promise<{ raw: string | null; existed: boolean }> {
+  try {
+    return { raw: await fs.readFile(registryPath, 'utf8'), existed: true }
+  } catch (error) {
+    return { raw: null, existed: (error as NodeJS.ErrnoException | null)?.code !== 'ENOENT' }
+  }
+}
+
+async function restoreRegistryLocked(
+  registryPath: string,
+  previous: { raw: string | null; existed: boolean }
+): Promise<void> {
+  if (previous.raw !== null) {
+    await writePrivateSecretStoreFile(registryPath, previous.raw).catch(() => {})
+  } else if (!previous.existed) {
+    await fs.rm(registryPath, { force: true }).catch(() => {})
+  }
+}
+
 async function updateProfilesRegistryLocked(
   registryPath: string,
   settingsPath: string,
-  softScrubEnabled: boolean
+  softScrubEnabled: boolean,
+  existingRaw: string | null
 ): Promise<boolean> {
   const normalizedSettings = path.resolve(settingsPath)
   const profiles: Record<string, boolean> = {}
-  try {
-    const parsed = JSON.parse(await fs.readFile(registryPath, 'utf8')) as {
-      profiles?: Record<string, unknown>
-    }
-    if (parsed?.profiles && typeof parsed.profiles === 'object') {
-      for (const [key, val] of Object.entries(parsed.profiles)) {
-        if (typeof val !== 'boolean') {
-          continue
-        }
-        const resolvedKey = path.resolve(key)
-        if (resolvedKey === normalizedSettings) {
-          continue
-        }
-        const parentExists = await fs
-          .stat(path.dirname(resolvedKey))
-          .then(() => true)
-          .catch(() => false)
-        if (parentExists) {
-          profiles[resolvedKey] = val
+  if (existingRaw !== null) {
+    try {
+      const parsed = JSON.parse(existingRaw) as {
+        profiles?: Record<string, unknown>
+      }
+      if (parsed?.profiles && typeof parsed.profiles === 'object') {
+        for (const [key, val] of Object.entries(parsed.profiles)) {
+          if (typeof val !== 'boolean') {
+            continue
+          }
+          const resolvedKey = path.resolve(key)
+          if (resolvedKey === normalizedSettings) {
+            continue
+          }
+          const parentExists = await fs
+            .stat(path.dirname(resolvedKey))
+            .then(() => true)
+            .catch(() => false)
+          if (parentExists) {
+            profiles[resolvedKey] = val
+          }
         }
       }
+    } catch {
+      // Corrupt registry; rebuild from current profile.
     }
-  } catch {
-    // First write or corrupt registry; rebuild from current profile.
   }
   profiles[normalizedSettings] = softScrubEnabled
   await writePrivateSecretStoreFile(registryPath, JSON.stringify({ profiles }, null, 2))
@@ -125,47 +149,55 @@ export async function syncFileProtectionHooks(
       await writeExecutableScriptAtomically(scriptPath, buildFileProtectionGuardScript())
       const release = await acquireRegistryLockWithRetry(`${registryPath}.lock`)
       try {
+        const previousRegistry = await readExistingRegistryRaw(registryPath)
         const anyProfileEnabled = await updateProfilesRegistryLocked(
           registryPath,
           settingsPath,
-          softScrubEnabled
+          softScrubEnabled,
+          previousRegistry.raw
         )
 
-        const hooksJsonPath = getAntigravityHookConfigPath()
-        const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
-        if (!existingConfig) {
-          return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
-        }
-        if (expectedRaw === null) {
-          try {
-            await fs.stat(path.join(os.homedir(), '.gemini'))
-          } catch {
-            return { ok: true }
+        try {
+          const hooksJsonPath = getAntigravityHookConfigPath()
+          const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
+          if (!existingConfig) {
+            await restoreRegistryLocked(registryPath, previousRegistry)
+            return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
           }
-        }
-        const existing: Record<string, unknown> = { ...existingConfig }
-
-        if (anyProfileEnabled) {
-          existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
-            PreToolUse: [
-              {
-                matcher: '*',
-                hooks: [
-                  {
-                    type: 'command',
-                    command: buildAntigravityGuardCommand(scriptPath),
-                    timeout: 5
-                  }
-                ]
-              }
-            ]
+          if (expectedRaw === null) {
+            try {
+              await fs.stat(path.join(os.homedir(), '.gemini'))
+            } catch {
+              return { ok: true }
+            }
           }
-        } else {
-          delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
-        }
+          const existing: Record<string, unknown> = { ...existingConfig }
 
-        await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
-        return { ok: true }
+          if (anyProfileEnabled) {
+            existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
+              PreToolUse: [
+                {
+                  matcher: '*',
+                  hooks: [
+                    {
+                      type: 'command',
+                      command: buildAntigravityGuardCommand(scriptPath),
+                      timeout: 5
+                    }
+                  ]
+                }
+              ]
+            }
+          } else {
+            delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+          }
+
+          await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
+          return { ok: true }
+        } catch (error) {
+          await restoreRegistryLocked(registryPath, previousRegistry)
+          throw error
+        }
       } finally {
         await release()
       }

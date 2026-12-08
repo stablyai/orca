@@ -39,6 +39,7 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
   const [filterQuery, setFilterQuery] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const reloadRequestId = useRef(0)
+  const publishedRequestId = useRef(0)
 
   const reload = useCallback(async () => {
     const requestId = ++reloadRequestId.current
@@ -46,9 +47,10 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       window.api?.cliVault?.getGlobalSecrets ? window.api.cliVault.getGlobalSecrets() : null,
       window.api?.projects?.list ? window.api.projects.list() : []
     ])
-    if (requestId !== reloadRequestId.current) {
+    if (requestId < publishedRequestId.current) {
       return
     }
+    publishedRequestId.current = requestId
     setGlobalSnapshot(globalData)
     const projects = Array.isArray(listedProjects) ? listedProjects : []
     const withBindings = await Promise.all(
@@ -63,14 +65,16 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         }
       })
     )
-    if (requestId !== reloadRequestId.current) {
+    if (requestId < publishedRequestId.current) {
       return
     }
     setProjectEntries(withBindings)
   }, [])
 
   useEffect(() => {
-    void reload()
+    void reload().catch((error) => {
+      toast.error(error instanceof Error ? error.message : String(error))
+    })
   }, [reload])
 
   const projects = useMemo(() => projectEntries.map((e) => e.project), [projectEntries])
@@ -142,10 +146,6 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       applyDotenvImportBatch({
         batch,
         project: targetProject,
-        latestConfig: targetProject.config,
-        getLatestConfig: () =>
-          useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
-          targetProject.config,
         readConfig: () => readProjectConfigOnHost(targetProject.id, LOCAL_EXECUTION_HOST_ID),
         updateProject: (projectId, updates) =>
           useAppStore.getState().updateProject(projectId, updates, LOCAL_EXECUTION_HOST_ID),

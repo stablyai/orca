@@ -49,11 +49,8 @@ function readBalancedParen(
     }
     if (ch === '(') {
       depth += 1
-    } else if (ch === ')') {
-      depth -= 1
-      if (depth === 0) {
-        return { body: str.slice(startAfterOpen, i), endIdx: i }
-      }
+    } else if (ch === ')' && --depth === 0) {
+      return { body: str.slice(startAfterOpen, i), endIdx: i }
     }
   }
   return null
@@ -81,7 +78,24 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
   const extraBodies: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
+  let inWord = false
   let unreliable = false
+  const flush = (): void => {
+    segments.push(current)
+    current = ''
+    inWord = false
+  }
+  const consumeSub = (sub: { body: string; endIdx: number } | null, markWord: boolean): number => {
+    if (!sub) {
+      unreliable = true
+      return -1
+    }
+    extraBodies.push(sub.body)
+    if (markWord) {
+      inWord = true
+    }
+    return sub.endIdx
+  }
 
   for (let i = 0; i < commandStr.length; i += 1) {
     const ch = commandStr[i]!
@@ -103,24 +117,15 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
         current += ch + commandStr[++i]!
         continue
       }
-      if (ch === '$' && next === '(') {
-        const sub = readBalancedParen(commandStr, i + 2)
-        if (!sub) {
-          unreliable = true
+      if ((ch === '$' && next === '(') || ch === '`') {
+        const end = consumeSub(
+          ch === '`' ? readBacktick(commandStr, i + 1) : readBalancedParen(commandStr, i + 2),
+          false
+        )
+        if (end < 0) {
           break
         }
-        extraBodies.push(sub.body)
-        i = sub.endIdx
-        continue
-      }
-      if (ch === '`') {
-        const sub = readBacktick(commandStr, i + 1)
-        if (!sub) {
-          unreliable = true
-          break
-        }
-        extraBodies.push(sub.body)
-        i = sub.endIdx
+        i = end
         continue
       }
       current += ch
@@ -128,56 +133,49 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
     }
     if (ch === '"' || ch === "'") {
       quote = ch
+      inWord = true
       current += ch
       continue
     }
     if (ch === '\\' && i + 1 < commandStr.length) {
-      current += ch + commandStr[++i]!
+      const escaped = commandStr[++i]!
+      if (escaped !== '\n') {
+        inWord = true
+      }
+      current += ch + escaped
       continue
     }
-    if (ch === '#' && (current.length === 0 || /\s/.test(current.at(-1)!))) {
+    if (ch === '#' && !inWord) {
       while (i + 1 < commandStr.length && commandStr[i + 1] !== '\n') {
         i += 1
       }
       continue
     }
-    if (ch === '$' && next === '(') {
-      const sub = readBalancedParen(commandStr, i + 2)
-      if (!sub) {
-        unreliable = true
+    if ((ch === '$' && next === '(') || ch === '`') {
+      const end = consumeSub(
+        ch === '`' ? readBacktick(commandStr, i + 1) : readBalancedParen(commandStr, i + 2),
+        true
+      )
+      if (end < 0) {
         break
       }
-      extraBodies.push(sub.body)
-      i = sub.endIdx
-      continue
-    }
-    if (ch === '`') {
-      const sub = readBacktick(commandStr, i + 1)
-      if (!sub) {
-        unreliable = true
-        break
-      }
-      extraBodies.push(sub.body)
-      i = sub.endIdx
+      i = end
       continue
     }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
-      segments.push(current)
-      current = ''
+      flush()
       i += 1
       continue
     }
     if (ch === '&') {
       const prev = i > 0 ? commandStr[i - 1] : ''
       if (prev !== '>' && prev !== '<' && next !== '>') {
-        segments.push(current)
-        current = ''
+        flush()
         continue
       }
     }
     if (ch === ';' || ch === '|' || ch === '\n' || ch === '(' || ch === ')') {
-      segments.push(current)
-      current = ''
+      flush()
       continue
     }
     if (ch === '{') {
@@ -195,21 +193,19 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
         isFuncHeader ||
         ((next === undefined || /\s/.test(next)) && (wi === words.length || isCoprocNamed))
       if (isCmdGroupStart) {
-        segments.push(current)
-        current = ''
+        flush()
         continue
       }
     }
-    if (ch === '}') {
-      const isCmdGroupEnd =
-        (current.trim() === '' || /\s$/.test(current)) &&
-        (next === undefined || /[\s;&|<>)]/.test(next))
-      if (isCmdGroupEnd) {
-        segments.push(current)
-        current = ''
-        continue
-      }
+    if (
+      ch === '}' &&
+      (current.trim() === '' || /\s$/.test(current)) &&
+      (next === undefined || /[\s;&|<>)]/.test(next))
+    ) {
+      flush()
+      continue
     }
+    inWord = !/\s/.test(ch)
     current += ch
   }
   if (quote !== null) {
@@ -219,9 +215,7 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
   for (const body of extraBodies) {
     const nested = splitShellSegments(body)
     segments.push(...nested.segments)
-    if (nested.unreliable) {
-      unreliable = true
-    }
+    unreliable ||= nested.unreliable
   }
   return { segments, unreliable }
 }
@@ -280,10 +274,11 @@ function pickNonEmptyString(
   keys: readonly string[],
   preserveWhitespace = false
 ): string | undefined {
-  if (typeof input !== 'object' || input === null) {
+  const rec =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
+  if (!rec) {
     return undefined
   }
-  const rec = input as Record<string, unknown>
   for (const key of keys) {
     const val = rec[key]
     if (typeof val === 'string' && val.trim()) {

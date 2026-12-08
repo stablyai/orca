@@ -125,13 +125,16 @@ function findDescendant(dirPath, active, initialPrefix) {
 function inspectDir(rawTarget, cwd, active, verb, allowMissing) {
   if (!path.isAbsolute(rawTarget) && !cwd) return \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" cannot be verified because working directory is unknown.\`
   const abs = path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(cwd, rawTarget)
-  let st
-  try { st = fs.statSync(abs) } catch (err) { return allowMissing && err && err.code === 'ENOENT' ? null : \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not be inspected.\` }
   const pref = computePrefix(abs, cwd, rawTarget)
-  if (!st.isDirectory()) {
-    const fm = evalPath(pref || rawTarget, active)
-    return fm && fm.mode !== 'allow' ? \`Blocked by Orca File Protection (\${fm.mode}, rule "\${fm.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${pref || rawTarget}".\` : null
+  const checkPath = (cand) => {
+    const fm = evalPath(cand, active)
+    return fm && fm.mode !== 'allow' ? \`Blocked by Orca File Protection (\${fm.mode}, rule "\${fm.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${cand}".\` : null
   }
+  let st
+  try { st = fs.statSync(abs) } catch (err) {
+    return allowMissing && err && err.code === 'ENOENT' ? checkPath(pref || rawTarget) : \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not be inspected.\`
+  }
+  if (!st.isDirectory()) return checkPath(pref || rawTarget)
   const res = findDescendant(abs, active, pref)
   if (res.status === 'hit') return \`Blocked by Orca File Protection (\${res.mode}, rule "\${res.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${res.target}".\`
   if (res.status === 'incomplete') return \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not verify all descendants (\${res.reason}).\`

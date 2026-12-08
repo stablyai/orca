@@ -20,35 +20,36 @@ function readTick(s, start) {
 }
 function splitSegments(str) {
   const out = [], extra = []
-  let cur = '', q = null, unreliable = false
+  let cur = '', q = null, inWord = false, unreliable = false
+  const flush = () => { out.push(cur); cur = ''; inWord = false }
   for (let i = 0; i < str.length; i += 1) {
     const ch = str[i], next = str[i + 1]
     if (q === "'") { if (ch === "'") q = null; cur += ch; continue }
     if (q === '"') {
       if (ch === '"') { q = null; cur += ch; continue }
       if (ch === '\\\\' && i + 1 < str.length) { cur += ch + str[++i]; continue }
-    if (ch === '#' && (cur.length === 0 || /\\s/.test(cur[cur.length - 1]))) { while (i + 1 < str.length && str[i + 1] !== '\\n') i += 1; continue }
       if (ch === '$' && next === '(') { const r = readParen(str, i + 2); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
       if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
       cur += ch; continue
     }
-    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue }
-    if (ch === '\\\\' && i + 1 < str.length) { cur += ch + str[++i]; continue }
-    if (ch === '#' && (cur.length === 0 || /\\s/.test(cur[cur.length - 1]))) { while (i + 1 < str.length && str[i + 1] !== '\\n') i += 1; continue }
-    if (ch === '$' && next === '(') { const r = readParen(str, i + 2); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-    if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
-    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) { out.push(cur); cur = ''; i += 1; continue }
-    if (ch === '&') { const prev = i > 0 ? str[i - 1] : ''; if (prev !== '>' && prev !== '<' && next !== '>') { out.push(cur); cur = ''; continue } }
-    if (ch === ';' || ch === '|' || ch === '\\n' || ch === '(' || ch === ')') { out.push(cur); cur = ''; continue }
+    if (ch === '"' || ch === "'") { q = ch; inWord = true; cur += ch; continue }
+    if (ch === '\\\\' && i + 1 < str.length) { const esc = str[++i]; if (esc !== '\\n') inWord = true; cur += ch + esc; continue }
+    if (ch === '#' && !inWord) { while (i + 1 < str.length && str[i + 1] !== '\\n') i += 1; continue }
+    if (ch === '$' && next === '(') { const r = readParen(str, i + 2); if (!r) { unreliable = true; break } extra.push(r.body); inWord = true; i = r.end; continue }
+    if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); inWord = true; i = r.end; continue }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) { flush(); i += 1; continue }
+    if (ch === '&') { const prev = i > 0 ? str[i - 1] : ''; if (prev !== '>' && prev !== '<' && next !== '>') { flush(); continue } }
+    if (ch === ';' || ch === '|' || ch === '\\n' || ch === '(' || ch === ')') { flush(); continue }
     if (ch === '{') {
       const tr = cur.trim(), ws = tr ? tr.split(/\\s+/) : []
       let wi = 0
       while (wi < ws.length && SHELL_KEYWORDS.has(ws[wi].toLowerCase())) wi += 1
       const isFn = wi < ws.length && ws[wi].toLowerCase() === 'function' && wi + 2 === ws.length
       const isCo = wi > 0 && ws[wi - 1].toLowerCase() === 'coproc' && wi + 1 === ws.length
-      if (isFn || ((next === undefined || /\\s/.test(next)) && (wi === ws.length || isCo))) { out.push(cur); cur = ''; continue }
+      if (isFn || ((next === undefined || /\\s/.test(next)) && (wi === ws.length || isCo))) { flush(); continue }
     }
-    if (ch === '}' && (cur.trim() === '' || /\\s$/.test(cur)) && (next === undefined || /[\\s;&|<>)]/.test(next))) { out.push(cur); cur = ''; continue }
+    if (ch === '}' && (cur.trim() === '' || /\\s$/.test(cur)) && (next === undefined || /[\\s;&|<>)]/.test(next))) { flush(); continue }
+    inWord = !/\\s/.test(ch)
     cur += ch
   }
   if (q !== null) unreliable = true
@@ -163,7 +164,7 @@ function extractRecOperands(base, toks, cmdIdx) {
   }
   if (base === 'tar') {
     if (tarMode === 'extract') {
-      if (pos.length > 0) return pos.map((target) => ({ target, allowMissing: false }))
+      if (pos.length > 0) return pos.map((target) => ({ target, allowMissing: true }))
       return [{ target: tarDir || '.', allowMissing: false }]
     }
     return pos.map((target) => ({ target, allowMissing: false }))

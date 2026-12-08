@@ -223,7 +223,7 @@ export function extractRecursiveDirOperands(
   if (cmdBase === 'tar') {
     if (tarMode === 'extract') {
       if (positionals.length > 0) {
-        return positionals.map((target) => ({ target, allowMissing: false }))
+        return positionals.map((target) => ({ target, allowMissing: true }))
       }
       return [{ target: tarDir || '.', allowMissing: false }]
     }
