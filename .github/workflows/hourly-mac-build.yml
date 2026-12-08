@@ -319,7 +319,7 @@ jobs:
             --repo "$HOURLY_REPO" \
             --title "$NAME" \
             --draft \
-            --notes "Automated hourly macOS and Windows dev build from commit \`$short_sha\`.
+            --notes "Automated hourly macOS, Windows, and Linux dev build from commit \`$short_sha\`.
 
           Built from [\`stablyai/orca@$short_sha\`](https://github.com/stablyai/orca/commit/$SHA).
 
@@ -468,7 +468,7 @@ jobs:
               echo "::warning::Could not prune $tag"
           done <<<"$stale"
 
-  # Wait for mac tag/version before Windows upload; local ./ workflow consistently follows the dispatch ref.
+  # Wait for mac tag/version before Windows/Linux uploads; local ./ workflows consistently follow the dispatch ref.
   build-hourly-win:
     needs:
       - build-hourly-mac
@@ -479,6 +479,25 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/dev-channel-win-build.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.build-hourly-mac.outputs.tag }}
+      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
+      version: ${{ needs.build-hourly-mac.outputs.version }}
+      orcad_template: true
+      javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  build-hourly-linux:
+    needs:
+      - build-hourly-mac
+      - release-javascript
+    # Publish Linux only into the existing live mac release.
+    if: needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-build.yml
     secrets: inherit
     with:
       channel: hourly
