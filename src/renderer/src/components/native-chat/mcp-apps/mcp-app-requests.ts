@@ -1,6 +1,7 @@
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
+  AgentSessionMcpAppCallToolResult,
   AgentSessionMcpAppDocumentResult,
   AgentSessionMcpAppRequestResult
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
@@ -62,12 +63,36 @@ async function request<T>(
   return answer.value
 }
 
-export function callMcpAppTool(
+/** `confirm` asks the person about a call the agent would run unasked; a refusal declines it. */
+export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  confirm: (tool: string) => Promise<boolean>
 ): Promise<McpAppToolResult> {
-  return request(row, 'agentSession.mcpAppCallTool', { name, arguments: args })
+  const call = (confirmed?: true) =>
+    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+      row.target,
+      'agentSession.mcpAppCallTool',
+      {
+        sessionId: row.sessionId,
+        itemId: row.itemId,
+        name,
+        arguments: args,
+        ...(confirmed ? { confirmed } : {})
+      }
+    )
+  let answer = await call()
+  if (!answer.ok && 'confirm' in answer) {
+    if (!(await confirm(answer.confirm.tool))) {
+      throw new Error('Declined by the user.')
+    }
+    answer = await call(true)
+  }
+  if (!answer.ok) {
+    throw new Error(answer.message)
+  }
+  return answer.value
 }
 
 export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown> {

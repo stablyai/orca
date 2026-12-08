@@ -7,10 +7,12 @@ import {
   AgentSessionMcpAppReadResourceParams,
   type AgentSessionMcpAppCallToolResult,
   type AgentSessionMcpAppDocumentResult,
-  type AgentSessionMcpAppReadResourceResult
+  type AgentSessionMcpAppReadResourceResult,
+  type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
@@ -36,10 +38,16 @@ async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAg
 
 async function answer<T>(
   run: () => Promise<T>
-): Promise<{ ok: true; value: T } | { ok: false; message: string }> {
+): Promise<
+  | AgentSessionMcpAppRequestResult<T>
+  | Extract<AgentSessionMcpAppCallToolResult, { confirm: unknown }>
+> {
   try {
     return { ok: true, value: await run() }
   } catch (error) {
+    if (error instanceof McpAppConfirmationRequired) {
+      return { ok: false, message: error.message, confirm: { tool: error.tool } }
+    }
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
 }
@@ -70,11 +78,15 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args }, ctx) =>
+    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
-        const agent = await agentOf(ctx, sessionId)
-        return agent.callTool(sessionId, { server: app.server, tool: name, arguments: args })
+        return (await agentOf(ctx, sessionId)).callTool(sessionId, {
+          server: app.server,
+          tool: name,
+          arguments: args,
+          ...(confirmed ? { confirmed } : {})
+        })
       }) satisfies Promise<AgentSessionMcpAppCallToolResult>
   }),
   defineMethod({
