@@ -91,7 +91,7 @@ export type WslMoveOrchestratorPorts = {
     record: WslMoveOrchestratorRecord,
     cause?: WslMovePreview | WslMoveResult
   ) => void
-  publish: (records: WslMoveOrchestratorRecord[]) => void
+  publish: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
   /** Runs a step the user asked for as their act on the distro (the WSL stopped-distro gates). */
   runAsUserAct: <T>(distro: string, act: () => Promise<T>) => Promise<T>
 }

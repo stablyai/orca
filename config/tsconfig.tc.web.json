@@ -117,6 +117,7 @@
     "../src/main/persistence/applying-settings/ui-state-update.ts",
     "../src/main/persistence/applying-settings/ui-selection-normalization.ts",
     "../src/main/persistence/applying-settings/ui-interaction-merge.ts",
+    "../src/main/credentials/protected-secret-async-cache.ts",
     "../src/main/credentials/protected-secret-persistence.ts",
     "../src/main/startup/serve-launch/serve-desktop-activation.ts",
     "../src/main/startup/serve-launch/serve-mode-argv.ts",

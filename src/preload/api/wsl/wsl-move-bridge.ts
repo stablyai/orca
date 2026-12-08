@@ -57,8 +57,10 @@ export type WslMoveApi = {
   }) => Promise<{ record: WslMoveOrchestratorRecord; release?: WslMoveUseLocallyResult } | null>
   /** T2: the window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
-  /** Returns the unsubscribe. */
-  onOrchestratorStatus: (listener: (records: WslMoveOrchestratorRecord[]) => void) => () => void
+  /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
+  onOrchestratorStatus: (
+    listener: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
+  ) => () => void
   /** Main asks for the window's slept-pane bindings before an automatic move. */
   onOrchestratorSleptPanesRequest: (listener: (requestId: string) => void) => () => void
   answerOrchestratorSleptPanes: (
@@ -88,8 +90,11 @@ export const wslMoveApi: WslMoveApi = {
   orchestratorProjectOpened: (distro) =>
     ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro),
   onOrchestratorStatus: (listener) => {
-    const handler = (_event: Electron.IpcRendererEvent, records: WslMoveOrchestratorRecord[]) =>
-      listener(records)
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      records: WslMoveOrchestratorRecord[],
+      choicesLoaded?: boolean
+    ) => listener(records, choicesLoaded !== false)
     ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
     return () => ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
   },

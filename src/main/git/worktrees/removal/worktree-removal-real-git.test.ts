@@ -456,7 +456,9 @@ describe('worktree removal against the real Git binary', () => {
       .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
       .mockResolvedValueOnce(true)
     try {
-      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+      await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+        /Worktree path appeared during deletion/
+      )
     } finally {
       missingSpy.mockRestore()
     }
@@ -464,7 +466,7 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(worktreePath)).toBe(true)
     expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
     expect(await readFile(ignoredFile, 'utf8')).toBe('local build artifact\n')
-    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await isRegistered(worktreePath)).toBe(true)
   })
 
   it('refuses to unregister a locked missing worktree', async () => {

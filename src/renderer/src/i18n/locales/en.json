@@ -536,6 +536,7 @@
       "thisWorkspace": "This workspace",
       "undo": "Undo",
       "checks": {
+        "canceled": "Checks canceled",
         "failing": "Checks failing",
         "passing": "Checks passing",
         "pending": "Checks pending"
@@ -576,7 +577,8 @@
       "search": "Search history",
       "title": "History",
       "today": "Today",
-      "yesterday": "Yesterday"
+      "yesterday": "Yesterday",
+      "showMore": "Show more ({{count}} remaining)"
     },
     "viewport": {
       "mobile-s": "Mobile S — 320 × 568",
@@ -6840,7 +6842,10 @@
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
             "deepseekUsageMenu": "DeepSeek Balance",
-            "copilotUsageMenu": "Copilot Usage"
+            "copilotUsageMenu": "Copilot Usage",
+            "resetMinuteSuffix": "m",
+            "resetHourSuffix": "h",
+            "resetDaySuffix": "d"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -14309,6 +14314,7 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "pinnedUpdateUnsupportedHelp": "Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.",
           "updatesDisabledByPolicyHelp": "Remote updates are off: your team disabled Orca updates.",
+          "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
@@ -21937,6 +21943,7 @@
         "downloadIncomplete": "The server update did not finish downloading.",
         "reconnectTimeout": "The server did not reconnect on the updated version.",
         "policyBlocked": "This server update is not allowed by your current update policy.",
+        "serverPolicyBlocked": "This server’s administrator policy does not allow this update.",
         "versionMismatch": "The downloaded server update changed before installation. Check again before retrying."
       },
       "webRuntimeSession": {
@@ -22429,11 +22436,15 @@
         "completed": "Completed",
         "inProgress": "In progress",
         "pending": "Pending",
+        "skipped": "Skipped",
+        "failed": "Failed",
         "empty": "No tasks",
         "added": "Added {{task}}",
         "removed": "Removed {{task}}",
         "started": "Started {{task}}",
         "finished": "Completed {{task}}",
+        "skippedTask": "Skipped {{task}}",
+        "failedTask": "Failed {{task}}",
         "reset": "Marked pending: {{task}}",
         "updated": "Updated {{task}}",
         "unchanged": "Tasks unchanged",
@@ -22685,7 +22696,9 @@
         "codeLanguagePlain": "Plain text",
         "codeLanguagePick": "Code block language",
         "retryUpload": "Retry upload",
-        "uploadingLabel": "Uploading"
+        "uploadFailed": "Upload failed",
+        "uploadingLabel": "Uploading",
+        "waitingForUpload": "Waiting for upload to finish…"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -26346,6 +26359,7 @@
         "kimiConfigInvalid": "Kimi has invalid configuration. Check the model and provider configuration on the execution host before retrying.",
         "kimiContinueSessionConflict": "Kimi received conflicting options: --continue, --session. Correct the generation recipe or CLI arguments before retrying.",
         "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
+        "claudeCliCannotRunToolFree": "Claude Code needs an update.",
         "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
         "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
       },
@@ -26464,6 +26478,9 @@
     },
     "multiRepo": {
       "heading": "Workspace repositories ({{count}})",
+      "updateHost": "Update Orca on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
+      "statusReadFailed": "Couldn't read this Task Folder's repositories. Commit and push are off until a refresh succeeds.",
+      "otherReposUnreadable": "This Task Folder's other repositories couldn't be read: {{reason}}",
       "clean": "Working tree clean",
       "emptyDiff": "No textual diff available",
       "includeRepo": "Include {{name}} in batch",
@@ -26715,6 +26732,9 @@
     "undo": "Undo"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account."
+    },
     "recentImages": {
       "pasted": "Pasted image",
       "open": "Open preview",
@@ -27076,7 +27096,11 @@
       "notReadYet": "Not read yet",
       "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
-      "gatewayOption": "Your configured Antigravity gateway"
+      "gatewayOption": "Your configured Antigravity gateway",
+      "selectedAccount": "the selected account",
+      "terminalAccountFallbackActual": "Antigravity opened on {{account}}",
+      "terminalAccountFallbackCurrent": "Antigravity opened without switching accounts",
+      "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -28048,6 +28072,18 @@
         "attemptsExhausted": "it didn't complete after several tries"
       },
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again."
+    },
+    "bridgePrompt": {
+      "label": "Move projects to the {{distro}} host",
+      "titleOne": "Move 1 project to the {{distro}} host",
+      "titleMany": "Move {{n}} projects to the {{distro}} host",
+      "why": "Git and terminals get faster and more reliable.",
+      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "move": "Move…",
+      "notNow": "Not now",
+      "dontAskAgain": "Don't ask again",
+      "choiceFailed": "Couldn't save your choice. Try again.",
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
     }
   },
   "onboarding": {

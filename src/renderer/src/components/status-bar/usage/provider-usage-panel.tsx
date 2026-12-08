@@ -7,10 +7,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import {
-  formatResetDuration,
-  validResetAt
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
@@ -35,7 +32,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -64,7 +61,7 @@ export function formatResetCreditExpiry(
   if (!expiresAt || validResetAt(expiresAt) === null) {
     return null
   }
-  const duration = formatResetDuration(expiresAt - Date.now())
+  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
   if (duration === 'now') {
     return count > 1
       ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')

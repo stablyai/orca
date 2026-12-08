@@ -300,6 +300,13 @@ export type SavedResumeDecision = {
   verdict: 'admitted' | 'chat-home' | 'chat-writing' | 'unverifiable'
 }
 
+/** Antigravity terminal opened on its current login because the selected account could not be restored. */
+export type AntigravityTerminalAccountNotice = {
+  selectedAccount?: string
+  actualAccount?: string
+  reason: string
+}
+
 /** Effective facts of a terminal launch; a refused shell carries no rejected agent metadata. */
 export type TerminalLaunchResult = {
   savedResumeDecision?: SavedResumeDecision
@@ -310,6 +317,7 @@ export type TerminalLaunchResult = {
   launchAgent?: TuiAgent
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
+  antigravityAccountNotice?: AntigravityTerminalAccountNotice
 }
 
 /** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
@@ -331,6 +339,11 @@ export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunc
     ...(result.launchConfig ? { launchConfig: result.launchConfig } : {}),
     ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
     ...(result.launchToken ? { launchToken: result.launchToken } : {}),
-    ...(result.resumeProviderSession ? { resumeProviderSession: result.resumeProviderSession } : {})
+    ...(result.resumeProviderSession
+      ? { resumeProviderSession: result.resumeProviderSession }
+      : {}),
+    ...(result.antigravityAccountNotice
+      ? { antigravityAccountNotice: result.antigravityAccountNotice }
+      : {})
   }
 }
