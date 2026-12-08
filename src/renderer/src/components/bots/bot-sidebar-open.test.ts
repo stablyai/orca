@@ -16,20 +16,21 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
-import { openBotFromSidebar, openBotHomePanelFromSidebar } from './bot-sidebar-open'
+import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 
 const HOME_ID = 'bot-home-1'
 const HOME_KEY = `folder:${HOME_ID}`
 
-const BOT = {
+const BOT: Bot = {
   id: 'bot-1',
   name: 'Alpha',
   hostId: 'local',
   folder: 'alpha',
   folderWorkspaceId: HOME_ID,
   agent: 'claude',
+  avatar: null,
   paused: false,
   createdAt: 1,
   updatedAt: 1,
@@ -39,7 +40,7 @@ const BOT = {
   linear: null,
   github: null,
   chatSessionId: 'home-chat'
-} as unknown as Bot
+}
 
 function seedHomeWorkspace(): void {
   useAppStore.setState({

@@ -2,8 +2,20 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
-import { useSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { openBotHomeTab, updateBot } from '@/lib/bot-catalog'
+import {
+  endSharedBotPendingOpen,
+  rememberSharedBotOpen,
+  useSharedBotPendingOpen
+} from '@/lib/shared-bot-pending-open'
+import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { useAppStore } from '@/store'
+import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -11,7 +23,6 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
-import { openBotFromSidebar, openBotHomePanelFromSidebar } from './bot-sidebar-open'
 import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
@@ -21,6 +32,7 @@ import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
+import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
@@ -31,8 +43,6 @@ import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
-
-export { openBotFromSidebar, openBotHomePanelFromSidebar }
 
 type BotRowFold = {
   folded: boolean
@@ -179,6 +189,52 @@ export function BotRow({
       ) : null}
     </>
   )
+}
+
+// Each row open; a Home open still out yields to any later sidebar open.
+let rowOpenClick = 0
+
+function startSidebarHomeOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+  void openBotHomeTab(bot, current ? { current } : undefined)
+    .then((opened) => {
+      if (opened) {
+        onOpened()
+      }
+    })
+    .catch((error: unknown) => {
+      toast.error(botErrorMessage(error))
+    })
+}
+
+/** Opens the bot's Home chat as clicking its sidebar row does; `onOpened` runs once Home opens. */
+export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  endSharedBotPendingOpen()
+  rowOpenClick += 1
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const active = useAppStore.getState().activeWorktreeId
+  // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
+  if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
+    const click = rowOpenClick
+    endTeammateView(home, 'agent-row', () => {
+      startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+    })
+    return true
+  }
+  // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
+  if (rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))) {
+    onOpened()
+    return true
+  }
+  const click = rowOpenClick
+  startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
+  return true
+}
+
+export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
+  openBotFromSidebar(bot, () => {
+    onOpened()
+    revealBotHome()
+  })
 }
 
 /** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the

@@ -2,6 +2,7 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+import { observeActiveChatOpen } from './chat-open-intent'
 
 /** What the window shows: its workspace and that workspace's focused tab. */
 export type ChatOpenView = {
@@ -36,13 +37,60 @@ export function chatOpenStillWanted(
   return !pickedHereSince || now.focusedSessionId === target.sessionId
 }
 
+export type ChatOpenPickFence = {
+  stillWanted: (sessionId?: string | null) => boolean
+  resetBaseline: () => void
+  stop: () => void
+}
+
+/** Watches same-workspace tab picks and latches cancellation on the first superseding pick,
+ *  so switching A -> B -> A while an open is in flight never restores permission. */
+export function watchChatOpenPickFence(target: {
+  worktreeId: string
+  sessionId?: string | null
+}): ChatOpenPickFence {
+  let baseline = readChatOpenView(useAppStore.getState())
+  let superseded = false
+  let unsubscribe: (() => void) | null = null
+  const check = (state: AppState, sessionId?: string | null): boolean => {
+    if (superseded) {
+      return false
+    }
+    const ok = chatOpenStillWanted(baseline, readChatOpenView(state), {
+      worktreeId: target.worktreeId,
+      sessionId: sessionId ?? target.sessionId ?? ''
+    })
+    if (!ok) {
+      superseded = true
+      unsubscribe?.()
+      unsubscribe = null
+    }
+    return ok
+  }
+  unsubscribe = observeActiveChatOpen((state) => {
+    check(state)
+  })
+  return {
+    stillWanted: (sessionId) => check(useAppStore.getState(), sessionId),
+    resetBaseline: () => {
+      if (!superseded) {
+        baseline = readChatOpenView(useAppStore.getState())
+      }
+    },
+    stop: () => {
+      unsubscribe?.()
+      unsubscribe = null
+    }
+  }
+}
+
 /** Deps that bring no `current` of their own yield to a tab the person picked since the open began. */
 export function withChatOpenPickFence<T extends { current?: () => boolean }>(
   deps: T,
   source: StructuredSessionOpenSource
-): T {
+): { deps: T; stop: () => void } {
   if (deps.current) {
-    return deps
+    return { deps, stop: () => {} }
   }
   const target =
     source.kind === 'history'
@@ -54,11 +102,11 @@ export function withChatOpenPickFence<T extends { current?: () => boolean }>(
         ? { worktreeId: source.worktreeId, sessionId: source.sessionId }
         : undefined
   if (!target) {
-    return deps
+    return { deps, stop: () => {} }
   }
-  const start = readChatOpenView(useAppStore.getState())
+  const fence = watchChatOpenPickFence(target)
   return {
-    ...deps,
-    current: () => chatOpenStillWanted(start, readChatOpenView(useAppStore.getState()), target)
+    deps: { ...deps, current: () => fence.stillWanted() },
+    stop: fence.stop
   }
 }

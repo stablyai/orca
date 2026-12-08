@@ -1,14 +1,12 @@
 import {
   openStructuredAgentSession,
-  structuredSessionOpenFailure
-} from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type {
-  StructuredSessionOpenSource,
-  StructuredSessionOpenResult,
-  StructuredSessionOpenDeps,
-  StructuredSessionOpenInventoryRecheck,
-  StructuredSessionOpenTarget,
-  StructuredSessionOpenTab
+  structuredSessionOpenFailure,
+  type StructuredSessionOpenSource,
+  type StructuredSessionOpenResult,
+  type StructuredSessionOpenDeps,
+  type StructuredSessionOpenInventoryRecheck,
+  type StructuredSessionOpenTarget,
+  type StructuredSessionOpenTab
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import {
   findStructuredAgentSessionTab,
@@ -180,7 +178,7 @@ export async function openDesktopStructuredSessionInteraction(
     intent?.stop()
     return pending.result
   }
-  const deps = withChatOpenPickFence(options.deps ?? defaultDeps, source)
+  const { deps, stop: stopPickFence } = withChatOpenPickFence(options.deps ?? defaultDeps, source)
   const current = () =>
     options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
   let initialized = true
@@ -215,6 +213,7 @@ export async function openDesktopStructuredSessionInteraction(
       }
     )
     .finally(() => {
+      stopPickFence()
       intent?.stop()
       if (key !== undefined && activationsInFlight.get(key)?.result === activation) {
         activationsInFlight.delete(key)

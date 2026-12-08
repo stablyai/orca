@@ -8,7 +8,7 @@ import {
   getLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { openBotFromSidebar } from './bot-sidebar-open'
+import { openBotFromSidebar } from './BotRow'
 import type { BotSearchEntry } from './BotSearchResultRow'
 import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
 import { botErrorMessage } from './bot-presentation'

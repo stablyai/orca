@@ -8,8 +8,9 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { useAppStore } from '@/store'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from './agent-session/open/chat-open-intent'
-import { chatOpenStillWanted, readChatOpenView } from './agent-session/open/chat-open-still-wanted'
-import { revealSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
+import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   activateStructuredAgentSessionById,
   activateStructuredAgentSessionTabOnOwner
@@ -57,14 +58,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  let baselineView = readChatOpenView(useAppStore.getState())
+  const pickFence = watchChatOpenPickFence({ worktreeId, sessionId: bot.chatSessionId })
   const stillWanted = (sessionId?: string | null): boolean =>
-    options?.current?.() !== false &&
-    !intent.moved() &&
-    chatOpenStillWanted(baselineView, readChatOpenView(useAppStore.getState()), {
-      worktreeId,
-      sessionId: sessionId ?? ''
-    })
+    options?.current?.() !== false && !intent.moved() && pickFence.stillWanted(sessionId)
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
@@ -88,11 +84,18 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     if (chatSessionId) {
       // An open Home switches here; one not in this window yet opens when the host's activation
       // arrives, which a shared agent's host sends to this window alone.
-      if (
-        !revealSharedBotChat(bot, worktreeId, chatSessionId) &&
-        !activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
-      ) {
-        baselineView = readChatOpenView(useAppStore.getState())
+      if (sharedBotHostOf(bot.hostId)) {
+        pickFence.stop()
+        intent.stop()
+        if (
+          !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
+            current: options?.current
+          }))
+        ) {
+          return false
+        }
+      } else if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
+        pickFence.resetBaseline()
         await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
         if (!stillWanted(chatSessionId)) {
           return false
@@ -112,6 +115,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     }
     return true
   } finally {
+    pickFence.stop()
     intent.stop()
   }
 }

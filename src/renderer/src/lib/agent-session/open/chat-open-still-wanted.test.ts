@@ -162,4 +162,68 @@ describe('a thread-chat open still waiting on its host', () => {
     await expect(opening).resolves.toBe(false)
     expect(useAppStore.getState().getActiveTab(BOT_PAGE)?.entityId).toBe('home-chat')
   })
+
+  it('stays superseded when the user switches A -> B -> A before a slow reveal finishes', async () => {
+    useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
+    const tabA = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      entityId: 'chat-a',
+      label: 'Chat A',
+      activate: true
+    })
+    const tabB = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      entityId: 'chat-b',
+      label: 'Chat B',
+      activate: false
+    })
+
+    const revealStarted = Promise.withResolvers<void>()
+    const reveal = Promise.withResolvers<unknown>()
+    const present = vi.fn()
+    const activate = vi.fn(() => true)
+
+    const opening = openDesktopStructuredSessionInteraction(
+      {
+        kind: 'history',
+        structuredSession: { workspaceId: BOT_PAGE, sessionId: THREAD_CHAT.sessionId }
+      },
+      {
+        target: { kind: 'local' },
+        deps: {
+          activate,
+          locate: async () => ({
+            location: { kind: 'chat', sessionId: THREAD_CHAT.sessionId, worktreeId: BOT_PAGE }
+          }),
+          tabs: (target) => {
+            const found = (
+              useAppStore.getState().unifiedTabsByWorktree[target.worktreeId] ?? []
+            ).find((tab) => tab.entityId === target.sessionId)
+            return found ? [{ id: found.id, sessionId: found.entityId }] : []
+          },
+          refresh: async () => {},
+          reveal: async () => {
+            revealStarted.resolve()
+            await reveal.promise
+            useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+              entityId: THREAD_CHAT.sessionId,
+              label: 'Slack thread',
+              activate: false
+            })
+            return { worktreeId: BOT_PAGE, sessionId: THREAD_CHAT.sessionId }
+          }
+        },
+        present
+      }
+    )
+
+    await revealStarted.promise
+    // Switch A -> B -> A while the thread reveal is pending; permission must not be restored.
+    useAppStore.getState().activateTab(tabB.id, { worktreeId: BOT_PAGE })
+    useAppStore.getState().activateTab(tabA.id, { worktreeId: BOT_PAGE })
+
+    reveal.resolve(undefined)
+    await expect(opening).resolves.toEqual({ kind: 'superseded' })
+    expect(activate).not.toHaveBeenCalled()
+    expect(present).not.toHaveBeenCalled()
+    expect(useAppStore.getState().getActiveTab(BOT_PAGE)?.entityId).toBe('chat-a')
+  })
 })
