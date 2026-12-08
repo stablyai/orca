@@ -668,6 +668,7 @@ describe('configured default model resolution', () => {
       }
       await completeAcpHandshakeLink(
         {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides every launch field completeAcpHandshakeLink reads.
           launch: {
             spec: ANTIGRAVITY_LAUNCH_SPEC,
             configuredModel,
@@ -681,6 +682,7 @@ describe('configured default model resolution', () => {
               : {}),
             resume: null
           } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides every connection method completeAcpHandshakeLink calls.
           connection: connection as unknown as Parameters<
             typeof completeAcpHandshakeLink
           >[0]['connection'],
