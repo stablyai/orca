@@ -8,6 +8,7 @@ import {
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -190,64 +191,17 @@ export async function closeFinishedBotChat(
   return outcome.stopped
 }
 
-/** One bounded pass at host start over tabbed + background chats in bot homes to clear backlog
- *  of finished task chats and quiet chats that owe nothing. */
-export async function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService): Promise<number> {
-  const host = getStructuredAgentSessionHost()
-  if (!host || host.deps.store.readOnly) {
-    return 0
-  }
-  const bots = runtime.bots.list()
-  if (bots.length === 0) {
-    return 0
-  }
-  const store = host.deps.store
-  const now = host.deps.now?.() ?? Date.now()
-  const candidates = store
-    .listConversations()
-    .filter(
-      (record) =>
-        store.isSessionTabVisible(record.sessionId) || store.isSessionInBackground(record.sessionId)
-    )
-  let checked = 0
-  let closed = 0
-  for (const record of candidates) {
-    if (checked >= START_PASS_LIMIT) {
-      break
-    }
-    const { sessionId } = record
-    if (!isOrcaSessionId(sessionId) || clearedInto(record) !== null) {
-      continue
-    }
-    const bot = botOfHomeWorkspace(bots, record.location.workspaceId)
-    if (!bot) {
-      continue
-    }
-    checked += 1
-    try {
-      if (await closeFinishedBotChat(runtime, bot.id, sessionId, 'task')) {
-        closed += 1
-      } else if (
-        now - botChatLastActivityAt(record) >= QUIET_BOT_CHAT_CLOSE_MS &&
-        (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet'))
-      ) {
-        closed += 1
-      }
-    } catch (error: unknown) {
-      host.deps.logger.warn('closing finished bot chat at host start failed', {
-        scope: 'bot-finished-chat-close',
-        sessionId,
-        error
-      })
-    }
-  }
-  return closed
-}
+export type QuietBotChatSweepCursor = { offset: number }
 
-/** One bounded pass over tabbed + background chats in bot homes older than 7 quiet days. */
-export async function closeQuietBotChats(
+async function sweepOpenBotChats(
   runtime: OrcaRuntimeService,
-  now?: number
+  options: {
+    now?: number
+    cursor?: QuietBotChatSweepCursor
+    limit?: number
+    includeTask: boolean
+    warnMessage: string
+  }
 ): Promise<number> {
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly) {
@@ -258,59 +212,96 @@ export async function closeQuietBotChats(
     return 0
   }
   const store = host.deps.store
-  const currentTime = now ?? host.deps.now?.() ?? Date.now()
-  const candidates = store
-    .listConversations()
-    .filter(
-      (record) =>
-        store.isSessionTabVisible(record.sessionId) || store.isSessionInBackground(record.sessionId)
-    )
+  const currentTime = options.now ?? host.deps.now?.() ?? Date.now()
+  const limit = options.limit ?? START_PASS_LIMIT
+  const botsByWorkspace = new Map<string, (typeof bots)[number]>(
+    bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot])
+  )
+  const openIds = [
+    ...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])
+  ]
+  const start = openIds.length > 0 && options.cursor ? options.cursor.offset % openIds.length : 0
+  let visited = 0
   let checked = 0
   let closed = 0
-  for (const record of candidates) {
-    if (checked >= START_PASS_LIMIT) {
-      break
-    }
-    const { sessionId } = record
-    if (!isOrcaSessionId(sessionId) || clearedInto(record) !== null) {
+  for (; visited < openIds.length && checked < limit; visited += 1) {
+    const sessionId = openIds[(start + visited) % openIds.length]
+    if (!isOrcaSessionId(sessionId)) {
       continue
     }
-    const bot = botOfHomeWorkspace(bots, record.location.workspaceId)
+    const record = store.getConversation(sessionId)
+    if (!record || clearedInto(record) !== null) {
+      continue
+    }
+    const bot = botsByWorkspace.get(record.location.workspaceId)
     if (!bot) {
       continue
     }
-    // Filter out recent chats in memory before counting against the close pass limit or opening DBs.
-    if (currentTime - botChatLastActivityAt(record) < QUIET_BOT_CHAT_CLOSE_MS) {
+    const isQuiet = currentTime - botChatLastActivityAt(record) >= QUIET_BOT_CHAT_CLOSE_MS
+    if (!options.includeTask && !isQuiet) {
       continue
     }
     checked += 1
     try {
-      if (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet')) {
+      if (options.includeTask && (await closeFinishedBotChat(runtime, bot.id, sessionId, 'task'))) {
+        closed += 1
+      } else if (isQuiet && (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet'))) {
         closed += 1
       }
     } catch (error: unknown) {
-      host.deps.logger.warn('closing quiet bot chat failed', {
+      host.deps.logger.warn(options.warnMessage, {
         scope: 'bot-finished-chat-close',
         sessionId,
         error
       })
     }
   }
+  if (options.cursor) {
+    options.cursor.offset = openIds.length > 0 ? (start + visited) % openIds.length : 0
+  }
   return closed
+}
+
+/** One bounded pass at host start over tabbed + background chats in bot homes to clear backlog
+ *  of finished task chats and quiet chats that owe nothing. */
+export function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService): Promise<number> {
+  return sweepOpenBotChats(runtime, {
+    includeTask: true,
+    warnMessage: 'closing finished bot chat at host start failed'
+  })
+}
+
+/** One bounded pass over tabbed + background chats in bot homes older than 7 quiet days.
+ *  Rotates via `cursor` so persistently blocked chats cannot starve later eligible ones. */
+export function closeQuietBotChats(
+  runtime: OrcaRuntimeService,
+  now?: number,
+  cursor?: QuietBotChatSweepCursor,
+  limit = START_PASS_LIMIT
+): Promise<number> {
+  return sweepOpenBotChats(runtime, {
+    now,
+    cursor,
+    limit,
+    includeTask: false,
+    warnMessage: 'closing quiet bot chat failed'
+  })
 }
 
 /** Piggybacks a daily quiet-chat close pass onto the existing idle-sweep tick without new timers. */
 export function createDailyQuietBotChatSweep(
   runtime: OrcaRuntimeService,
   intervalMs = QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
-  initialLastRunAt: number | null = null
+  initialLastRunAt: number | null = null,
+  limit = START_PASS_LIMIT
 ): (now: number) => Promise<number> {
   let lastRunAt = initialLastRunAt
+  const cursor: QuietBotChatSweepCursor = { offset: 0 }
   return async (now: number): Promise<number> => {
     if (lastRunAt !== null && now - lastRunAt < intervalMs) {
       return 0
     }
     lastRunAt = now
-    return closeQuietBotChats(runtime, now)
+    return closeQuietBotChats(runtime, now, cursor, limit)
   }
 }
