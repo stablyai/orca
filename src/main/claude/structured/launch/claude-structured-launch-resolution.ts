@@ -248,10 +248,10 @@ export function claudeStructuredLaunchPart(
       { runtimeOnPath: false }
     )
     const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
-    // A kept agent is reattached on its own account, never this launch's, so it publishes that one.
+    // A fresh spawn runs on the prepared account even when a kept agent exists: the reattach can
+    // still find it gone. The kept agent's own account is published only if it is reattached.
     const accountRecipe =
       bound ??
-      kept ??
       (await prepareClaudeLaunchAccount(
         router,
         baseEnv,
@@ -291,6 +291,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(kept ? { keptAccountRecipe: kept } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
