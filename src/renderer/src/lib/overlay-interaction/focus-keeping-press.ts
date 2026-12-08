@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { MouseEvent, PointerEvent } from 'react'
 
 /** Marks a control whose presses leave focus where it is, so outside-press focus release skips it. */
 export const KEEPS_FOCUS_ATTRIBUTE = 'data-keeps-focus'
@@ -29,4 +29,13 @@ export const keepPaneFocusPressProps = {
 
 export function isFocusKeepingPress(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null
+}
+
+/** A middle press on a tab only closes it on release, so it must not make the tab's pane active first. */
+export function isTabMiddlePress(event: Pick<PointerEvent, 'button' | 'target'>): boolean {
+  return (
+    event.button === 1 &&
+    event.target instanceof Element &&
+    event.target.closest('[data-tab-id]') !== null
+  )
 }

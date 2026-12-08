@@ -25,7 +25,10 @@ import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-command-editor-presence'
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
-import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
+import {
+  isFocusKeepingPress,
+  isTabMiddlePress
+} from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -212,8 +215,8 @@ export default function TabGroupPanel({
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
-        // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
-        if (!isFocusKeepingPress(event.target)) {
+        // Why: a focus-keeping press (the empty pane's Close pane button) or a middle-click on a tab must not make this pane active before it closes.
+        if (!isFocusKeepingPress(event.target) && !isTabMiddlePress(event)) {
           focusGroup()
         }
       }}
