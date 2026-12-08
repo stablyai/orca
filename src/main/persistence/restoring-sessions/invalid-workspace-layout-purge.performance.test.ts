@@ -21,6 +21,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { getLocalWorktreeMetadataPruneInputsGeneration } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/register-host-catalog-handlers'
@@ -338,8 +339,8 @@ describe('invalid-workspace-layout-purge performance contract', () => {
       getLocalWorktreeMetadataPruneInputsGeneration(built.targetRepoId) - pruneGenBefore
     const totalSessionWrites = [...sessionWritesByHost.values()].reduce((a, b) => a + b, 0)
 
-    // 1 local + 5 ssh partitions affected = 6 clones, 6 prune-input invalidations, 6 session writes.
-    expect(cloneCounter.clones).toBe(6)
+    // 1 local + 5 ssh partitions affected: switch-on avoids full structuredClone via copy-on-write (0 clones vs 6).
+    expect(cloneCounter.clones).toBe(ORCA_LAYOUT_OWNER_IS_MAIN ? 0 : 6)
     expect(pruneGenDelta).toBe(6)
     expect(totalSessionWrites).toBe(6)
 
@@ -407,8 +408,8 @@ describe('invalid-workspace-layout-purge performance contract', () => {
     const pruneGenDelta =
       getLocalWorktreeMetadataPruneInputsGeneration(built.targetRepoId) - pruneGenBefore
 
-    // 1 local + 1 ssh partition affected = 2 clones, 2 prune-input invalidations, 2 session writes.
-    expect(cloneCounter.clones).toBe(2)
+    // 1 local + 1 ssh partition affected: switch-on avoids full structuredClone via copy-on-write (0 clones vs 2).
+    expect(cloneCounter.clones).toBe(ORCA_LAYOUT_OWNER_IS_MAIN ? 0 : 2)
     expect(pruneGenDelta).toBe(2)
     expect(sessionWrites).toBe(2)
     const localAfter = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
@@ -485,10 +486,10 @@ describe('invalid-workspace-layout-purge performance contract', () => {
     const pruneGenDelta = getLocalWorktreeMetadataPruneInputsGeneration(sshRepoId) - pruneGenBefore
 
     expect(result).toEqual({ forgottenWorktreeIds: removedIds })
-    // 1 local + 1 ssh:host-0 partition = 2 clones, 3 session writes (2 partitions + 1 metadata save), 3 prune-input invalidations (2 session + 1 metadata).
-    expect(cloneCounter.clones).toBe(2)
-    expect(sessionWrites).toBe(3)
-    expect(pruneGenDelta).toBe(3)
+    // Switch-on avoids cloning, skips untouched local partition, and saves metadata with narrow domains.
+    expect(cloneCounter.clones).toBe(ORCA_LAYOUT_OWNER_IS_MAIN ? 0 : 2)
+    expect(sessionWrites).toBe(ORCA_LAYOUT_OWNER_IS_MAIN ? 1 : 3)
+    expect(pruneGenDelta).toBe(ORCA_LAYOUT_OWNER_IS_MAIN ? 2 : 3)
     const sshAfter = store.getWorkspaceSession(sshHostId)
     expect(sshAfter.tabsByWorktree[survivingSshId]).toBeDefined()
     for (const id of removedIds) {

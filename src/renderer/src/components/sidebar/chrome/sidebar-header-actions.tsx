@@ -170,7 +170,8 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          {hideAddProject ? null : (
+          {/* The activity view lists agents, not projects. */}
+          {hideAddProject || agentsViewActive ? null : (
             <div
               className={cn(
                 'flex shrink-0 items-center',

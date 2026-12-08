@@ -252,6 +252,7 @@ describe('Hide popped-out workspaces filter', () => {
       sortBy: 'manual',
       worktrees: [wtMain, wtProjPopped],
       repoMap,
+      repos: [repoA, repoB],
       prGroupOf: () => 'in-progress',
       repoOrder: new Map([
         ['repo-a', 0],
@@ -313,6 +314,7 @@ describe('Hide popped-out workspaces filter', () => {
       sortBy: 'manual',
       worktrees: [wtMain, wtProjPopped],
       repoMap,
+      repos: [repoA, repoB],
       prGroupOf: () => 'in-progress',
       repoOrder: new Map(),
       workspaceStatuses: [],

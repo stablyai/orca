@@ -133,9 +133,12 @@ export function useBotSidebarSearch({
           complete(entry.id)
           return
         }
-        if (openBotFromSidebar(entry.bot, onOpenBot)) {
-          complete(entry.id)
-        }
+        openBotFromSidebar(entry.bot, () => {
+          if (session === generation.current) {
+            onOpenBot()
+            complete(entry.id)
+          }
+        })
         return
       }
       if (

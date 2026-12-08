@@ -18,7 +18,7 @@ import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
 import { planSidebarRows } from '../sidebar-row-plan'
 import { getWorkspaceStatusGroupKey } from '../../workspace/status/workspace-statuses'
-import { getSectionGroupBy, type WorktreeGroupBy } from '../row-types'
+import type { WorktreeGroupBy } from '../row-types'
 import { OTHER_WINDOWS_GROUP_KEY } from '../sections/group-keys'
 import { applySidebarWindowMarkers } from './sidebar-window-markers'
 
@@ -105,10 +105,11 @@ function planRows(args: {
   const repoMap = new Map(args.repos.map((r) => [r.id, r]))
   const worktreeMap = new Map(args.worktrees.map((w) => [w.id, w]))
   const plan = planSidebarRows({
-    groupBy: getSectionGroupBy(args.groupBy),
+    groupBy: args.groupBy,
     sortBy: 'manual',
     worktrees: args.worktrees,
     repoMap,
+    repos: args.repos,
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [
       { id: 'in-progress', label: 'In progress', color: '#3b82f6', icon: 'circle' },

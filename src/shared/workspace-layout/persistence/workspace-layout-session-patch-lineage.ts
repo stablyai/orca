@@ -4,7 +4,7 @@ import type { WorkspaceSessionState } from '../../workspace-session/workspace-se
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { SessionRefsIndex } from './workspace-layout-session-refs-cache'
 
-export const MAX_SESSION_PATCH_DELTA_CHAIN = 16
+export const MAX_SESSION_PATCH_DELTA_CHAIN = 64
 
 type SessionDeltaLog = {
   nextRevision: number

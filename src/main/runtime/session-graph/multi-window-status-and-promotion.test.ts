@@ -330,5 +330,51 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         tabBAfterClose?.type === 'terminal' ? tabBAfterClose.agentStatus : undefined
       ).toBeUndefined()
     })
+
+    it('skips headless graph rebuild while frozen for quit, then restores it if quit is aborted after the authoritative window closed', async () => {
+      const { runtime } = setupTwoWorkspaces()
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-1',
+        mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10 }],
+        viewByWorkspace: { [WORKTREE_A]: { activeGroupId: 'group-a1' } }
+      })
+
+      runtime.windowOwnership.freezeForQuit()
+      runtime.markGraphUnavailable(1)
+      expect(runtime.canOpenRunTerminals()).toBe(false)
+      expect(() => runtime.assertGraphReady()).toThrow('runtime_unavailable')
+
+      // Aborting quit after the authoritative window closed must bring back the headless graph.
+      runtime.windowOwnership.resumeAfterQuitAborted()
+      expect(runtime.canOpenRunTerminals()).toBe(true)
+      expect(() => runtime.assertGraphReady()).not.toThrow()
+      const tabs = await runtime.listMobileSessionTabs(`id:${WORKTREE_A}`)
+      expect(tabs.tabs.some((tab) => tab.type === 'terminal' && tab.leafId === LEAF_A)).toBe(true)
+
+      // Aborting quit while an authoritative window is still live must keep it authoritative.
+      const { runtime: liveRuntime } = setupTwoWorkspaces()
+      await liveRuntime.syncWindowGraph(2, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-2',
+        mountedLeaves: [{ tabId: TAB_B, leafId: LEAF_B, paneRuntimeId: 20 }],
+        viewByWorkspace: { [WORKTREE_B]: { activeGroupId: 'group-b1' } }
+      })
+      liveRuntime.windowOwnership.freezeForQuit()
+      liveRuntime.windowOwnership.resumeAfterQuitAborted()
+      expect(liveRuntime.canOpenRunTerminals()).toBe(true)
+      expect(() => liveRuntime.assertGraphReady()).not.toThrow()
+      // Window 2 remains an accepted live publisher (not cleared by a headless rebuild).
+      expect(
+        liveRuntime.syncRendererAgentStatus(2, {
+          type: 'snapshot',
+          epoch: 'gen-2',
+          seq: 1,
+          rows: []
+        })
+      ).toEqual({ accepted: true })
+    })
   }
 )

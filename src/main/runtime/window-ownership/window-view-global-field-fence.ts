@@ -1,5 +1,6 @@
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import {
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   type WorkspaceDocHistoryEntry
@@ -146,10 +147,14 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   isPatch: boolean,
   onForeignRejected?: () => void
 ): void {
-  if (incomingMap === undefined) {
+  if (isPatch || !ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (incomingMap === undefined) {
+      return
+    }
+  } else if (incomingMap === undefined && storedMap === undefined) {
     return
   }
-  const merged = mergeOwnedRecord(storedMap, incomingMap, isOwned, onForeignRejected, isPatch)
+  const merged = mergeOwnedRecord(storedMap, incomingMap ?? {}, isOwned, onForeignRejected, isPatch)
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)
   } else {

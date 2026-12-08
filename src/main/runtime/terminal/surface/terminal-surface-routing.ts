@@ -12,7 +12,12 @@ import type {
   WorkspaceLayout
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  savedWorkspaceCatalog,
+  savedWorkspaceRoutingCatalog
+} from '../../../persistence/profile-save-domains'
+import type { StateWriteOptions } from '../../../persistence/loading-store/profile-writing/write-scheduling'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -27,7 +32,9 @@ export type TerminalSurfaceIndexDeps = {
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null
   cacheOwner?: () => Parameters<typeof loadChatTabLayout>[3]
-  onStateWritten?: (listener: (domains?: readonly string[]) => void) => (() => void) | undefined
+  onStateWritten?: (
+    listener: (domains?: readonly string[], options?: StateWriteOptions) => void
+  ) => (() => void) | undefined
   routeListingToken?: () => unknown
   generatedTitlesEnabled: () => boolean
   /** A layout operation ended, so main's surfaces may have changed. */
@@ -41,8 +48,12 @@ export function startSurfaceWatchers(
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
   const stopCommits = deps.reads()?.onLayoutOperationCommitted(() => deps.onChanged()) ?? null
   const stopState =
-    deps.onStateWritten?.((domains) => {
-      if (savedWorkspaceCatalog(domains)) {
+    deps.onStateWritten?.((domains, options) => {
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? savedWorkspaceRoutingCatalog(domains, options)
+          : savedWorkspaceCatalog(domains)
+      ) {
         onCatalogChanged()
       }
     }) ?? null

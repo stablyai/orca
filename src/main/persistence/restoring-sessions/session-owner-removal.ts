@@ -22,6 +22,7 @@ import { sessionFieldsRemovedWithWorkspace } from '../../orca-profiles/project-t
 import { markdownFileIdCandidates } from '../../orca-profiles/project-transfer/profile-session-markdown-transfer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { removeWorkspaceSessionOwnersStructurally } from './session-owner-removal-structural'
 
 const OWNER_PANE_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerPaneKey')
 const OWNER_ROW_FIELDS = sessionFieldsRemovedWithWorkspace('ownerRow')
@@ -116,13 +117,21 @@ export function removeWorkspaceSessionOwnerEverywhere(
   if (!partitions) {
     return
   }
-  const next: Record<string, WorkspaceSessionState> = {}
+  let next: Record<string, WorkspaceSessionState> | null = ORCA_LAYOUT_OWNER_IS_MAIN ? null : {}
   for (const [hostId, partition] of Object.entries(partitions)) {
-    if (partition) {
-      next[hostId] = removeWorkspaceSessionOwner(partition, ownerKey, options)!
+    if (!partition) {
+      continue
+    }
+    const updated = removeWorkspaceSessionOwner(partition, ownerKey, options)!
+    if (next) {
+      next[hostId] = updated
+    } else if (updated !== partition) {
+      next = { ...partitions, [hostId]: updated }
     }
   }
-  state.workspaceSessionsByHostId = next
+  if (next) {
+    state.workspaceSessionsByHostId = next
+  }
 }
 
 export function removeWorkspaceSessionOwner(
@@ -132,6 +141,13 @@ export function removeWorkspaceSessionOwner(
 ): WorkspaceSessionState | undefined {
   if (!session) {
     return session
+  }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const next = removeWorkspaceSessionOwnersStructurally(session, new Set([ownerKey]), options)
+    if (next !== session) {
+      noteSlicedSessionPatch(session, next, [ownerKey])
+    }
+    return next
   }
   const next = cloneWorkspaceSessionState(session)
   const removedTabIds = new Set<string>()
@@ -143,9 +159,6 @@ export function removeWorkspaceSessionOwner(
     (worktreeId) => worktreeId === ownerKey,
     removedFileIds
   )
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    noteSlicedSessionPatch(session, next, [ownerKey])
-  }
   return next
 }
 
@@ -157,6 +170,9 @@ export function removeWorkspaceSessionOwners(
 ): WorkspaceSessionState | undefined {
   if (!session || ownerKeys.size === 0) {
     return session
+  }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return removeWorkspaceSessionOwnersStructurally(session, ownerKeys, options)
   }
   const next = cloneWorkspaceSessionState(session)
   const removedTabIds = new Set<string>()
@@ -186,13 +202,21 @@ export function removeWorkspaceSessionOwnersEverywhere(
   if (!partitions) {
     return
   }
-  const next: Record<string, WorkspaceSessionState> = {}
+  let next: Record<string, WorkspaceSessionState> | null = ORCA_LAYOUT_OWNER_IS_MAIN ? null : {}
   for (const [hostId, partition] of Object.entries(partitions)) {
-    if (partition) {
-      next[hostId] = removeWorkspaceSessionOwners(partition, ownerKeys)!
+    if (!partition) {
+      continue
+    }
+    const updated = removeWorkspaceSessionOwners(partition, ownerKeys)!
+    if (next) {
+      next[hostId] = updated
+    } else if (updated !== partition) {
+      next = { ...partitions, [hostId]: updated }
     }
   }
-  state.workspaceSessionsByHostId = next
+  if (next) {
+    state.workspaceSessionsByHostId = next
+  }
 }
 
 /** The workspace a session record row names, if it names one. */

@@ -15,7 +15,7 @@ import type {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
-export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 8
+export const MAX_PARTIAL_RELOAD_DELTA_CHAIN = 64
 
 type PartitionDeltaLog = {
   nextRevision: number

@@ -5,6 +5,7 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveUseLocallyResult } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
@@ -62,7 +63,9 @@ export type WslMoveOrchestratorPorts = {
     distro: string,
     stillWanted: () => boolean,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
-    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>
+    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    initiator: WslMoveInitiator
   ) => Promise<WslMoveResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
   /** R38: reads the registry and, when ready, the host's catalog; never boots the distro. */

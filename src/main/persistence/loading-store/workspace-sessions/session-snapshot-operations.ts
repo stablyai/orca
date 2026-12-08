@@ -33,6 +33,7 @@ import {
   withStoreRewrites,
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -180,7 +181,14 @@ export class SessionSnapshotOperations {
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       next = keepWslMoveFrozenSessionsForStore(next, session)
     }
-    this.publishSession(next, resolved, undefined, undefined, false)
+    const pane = ORCA_LAYOUT_OWNER_IS_MAIN ? parsePaneKey(paneKey) : null
+    const written: WrittenWorkspaceScope | undefined = pane
+      ? {
+          workspaces: new Set(saved.worktreeId ? [saved.worktreeId] : []),
+          refs: new Set([rowShareRef(pane.tabId)])
+        }
+      : undefined
+    this.publishSession(next, resolved, written, undefined, false, session)
     return true
   }
 

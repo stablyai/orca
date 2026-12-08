@@ -209,8 +209,9 @@ test('floating tabs keep their preferred width and share constrained space befor
   await expect(panel.locator(`[data-tab-strip-slot="${third}"]`)).toContainText(
     'Another long conversation title'
   )
+  // Account for E′ 88px pill floor plus TabGroupHeaderStrip's 160px floating window-controls reserve.
   await panel.evaluate((element) => {
-    element.style.maxWidth = '480px'
+    element.style.maxWidth = '540px'
   })
   await expect.poll(width).toBeLessThan(singleWidth)
   await expect

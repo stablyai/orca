@@ -1,6 +1,8 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
+import { closeFinishedBotChatsOnStart } from '../../../bots/bot-finished-chat-close'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -31,7 +33,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   )
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
-  listAgentTasksByPaneKey = () => this.agentOrchestrationProjection.buildByPaneKey() ?? {}
+  listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
 
   /** Workspaces active in live secondary windows, so worktree.ps treats them as active too. */
   protected getSecondaryWindowActiveWorkspaces(): readonly {
@@ -140,7 +142,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
+      orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication()
@@ -309,6 +311,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         // Gives installed bots' older background chats their rows once the chat host is up.
         backfillBotBackgroundChats: () =>
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        closeFinishedBotChatsOnStart: () => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+          void closeFinishedBotChatsOnStart(this as unknown as OrcaRuntimeService).catch(
+            (error: unknown) =>
+              console.warn('[bots] could not close finished task chats at host start', error)
+          )
+        },
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

@@ -65,6 +65,24 @@ export function routeBotOpen(bot: RoutableBotHome, target: BotOpenTarget): boole
   return true
 }
 
+/** True when this window owns the bot's home workspace (and known Home tab) and can open it locally without awaiting cross-window routing. */
+export function isBotHomeTabOwnedLocally(
+  bot: RoutableBotHome & { readonly chatSessionId?: string | null }
+): boolean {
+  if (ownerRoutingDepth > 0) {
+    return true
+  }
+  const homeWorkspaceKey = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (!isWorkspaceOwnedByThisWindow(homeWorkspaceKey, bot.hostId)) {
+    return false
+  }
+  if (!bot.chatSessionId) {
+    return true
+  }
+  const tabId = structuredAgentSessionTabId(bot.chatSessionId)
+  return isTabOwnedByThisWindow(homeWorkspaceKey, tabId, bot.hostId)
+}
+
 /**
  * Route opening a bot's Home tab when its home workspace (or Home chat tab) is owned by another window.
  * Returns null when this window owns the home so the caller opens it locally.
@@ -75,19 +93,10 @@ export async function routeBotHomeTabToOwner(
   isCurrent?: () => boolean,
   options?: { readonly draft?: string; readonly itemId?: string }
 ): Promise<boolean | null> {
-  if (ownerRoutingDepth > 0) {
+  if (isBotHomeTabOwnedLocally(bot)) {
     return null
   }
   const homeWorkspaceKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (isWorkspaceOwnedByThisWindow(homeWorkspaceKey, bot.hostId)) {
-    if (!bot.chatSessionId) {
-      return null
-    }
-    const tabId = structuredAgentSessionTabId(bot.chatSessionId)
-    if (isTabOwnedByThisWindow(homeWorkspaceKey, tabId, bot.hostId)) {
-      return null
-    }
-  }
   const chatSessionId = bot.chatSessionId ?? (await resolveSessionId())
   if (isCurrent?.() === false) {
     return false

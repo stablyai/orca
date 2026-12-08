@@ -41,6 +41,7 @@ import {
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
@@ -184,6 +185,7 @@ export class SessionHostPartitionOperations {
     missingWorktreeIds: readonly string[]
   ): string[] {
     const context = this[sessionHostPartitionOperationsContext]
+    const before = ORCA_LAYOUT_OWNER_IS_MAIN ? context.runtime.state.workspaceSession : undefined
     const removed = pruneMissingLocalWorktreeSessions(
       context.runtime.state,
       scan,
@@ -193,7 +195,36 @@ export class SessionHostPartitionOperations {
       forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
       invalidateLocalWorktreeMetadataPruneInputs('missing-worktree-sessions-pruned')
-      scheduleSave(context.scheduling, [WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
+      let writtenScope: WrittenWorkspaceScope | undefined
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && before) {
+        const ownerKeys = new Set(
+          removed.flatMap((worktreeId) => [worktreeId, worktreeWorkspaceKey(worktreeId)])
+        )
+        const cachedRefs = cachedSessionRefsForSession(before, LOCAL_EXECUTION_HOST_ID)
+        const refs = new Set<string>()
+        if (cachedRefs) {
+          for (const key of ownerKeys) {
+            for (const ref of cachedRefs.refs.get(key) ?? []) {
+              refs.add(ref)
+            }
+          }
+          writtenScope = { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
+        }
+        if (context.runtime.state.workspaceSession !== before) {
+          noteSlicedSessionPatch(
+            before,
+            context.runtime.state.workspaceSession,
+            [...ownerKeys],
+            refs.size > 0 ? [...refs] : undefined
+          )
+        }
+      }
+      scheduleSave(
+        context.scheduling,
+        [WORKSPACE_SESSION_DOMAINS[0]],
+        LOCAL_EXECUTION_HOST_ID,
+        writtenScope
+      )
     }
     return removed
   }
@@ -233,36 +264,29 @@ export function removeWorkspaceSessionOwnersInPartition(
   const cachedRefs = ORCA_LAYOUT_OWNER_IS_MAIN
     ? cachedSessionRefsForSession(current, resolved)
     : null
-  const writtenScope: WrittenWorkspaceScope | undefined = (() => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !cachedRefs) {
-      return undefined
-    }
+  let writtenScope: WrittenWorkspaceScope | undefined
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && cachedRefs) {
     const refs = new Set<string>()
     for (const key of ownerKeys) {
       for (const ref of cachedRefs.refs.get(key) ?? []) {
         refs.add(ref)
       }
     }
-    return { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
-  })()
+    writtenScope = { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
+  }
   const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
   const session = removeWorkspaceSessionOwners(current, ownerKeys, {
     advanceTerminalTopologyRevision
   })
   noteRuntimeTopologyChangesForOwners(runtime, resolved, ownerKeys, advanceTerminalTopologyRevision)
-  if (!session) {
+  if (!session || (ORCA_LAYOUT_OWNER_IS_MAIN && session === current)) {
     // A lone chooser has no saved record: the save still tells the layout its workspace went.
-    return forgot
-      ? scheduleSave(
-          scheduling,
-          domains,
-          resolved,
-          ORCA_LAYOUT_OWNER_IS_MAIN ? { workspaces: ownerKeys } : undefined
-        )
-      : undefined
+    const emptyScope = ORCA_LAYOUT_OWNER_IS_MAIN ? { workspaces: ownerKeys } : undefined
+    return forgot ? scheduleSave(scheduling, domains, resolved, emptyScope) : undefined
   }
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    noteSlicedSessionPatch(current, session, [...ownerKeys])
+    const refs = writtenScope?.refs?.size ? [...writtenScope.refs] : undefined
+    noteSlicedSessionPatch(current, session, [...ownerKeys], refs)
   }
   // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
   invalidateLocalWorktreeMetadataPruneInputs('session-owner-removed')

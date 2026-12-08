@@ -4,23 +4,24 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { leafShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import {
-  tabsInOrder,
-  type LayoutLeaf,
-  type WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { runtimeLayoutLoadContext } from './projected-layout-partition'
+import {
+  applyPtyGenerations,
+  collectGenerationOverlayKeys
+} from './workspace-layout-runtime-overlay-generations'
 import {
   applyEditorViewsAndEmptyGroups,
   buildLoneEmptyGroupWorkspace,
   patchBesideOverlay
 } from './workspace-layout-held-view-overlay'
-import { recordPartialReloadDelta } from './workspace-layout-partition-merge'
+import {
+  partialReloadKeysBetween,
+  recordPartialReloadDelta
+} from './workspace-layout-partition-merge'
 import {
   hasTransientContentTab,
   workspaceFromPartitionLoad,
@@ -44,84 +45,8 @@ const EMPTY_KEYS: readonly string[] = []
 const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
   record !== undefined && Object.keys(record).length > 0
 
-function applyPtyGenerations(
-  hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState,
-  workspace: WorkspaceLayout,
-  store: RuntimeOverlayStore
-): WorkspaceLayout {
-  const generationOf = store.getPtyBindingGeneration
-  if (!generationOf) {
-    return workspace
-  }
-  let nextLeaves: Record<string, LayoutLeaf> | null = null
-  for (const tab of tabsInOrder(workspace)) {
-    if (tab.kind !== 'terminal') {
-      continue
-    }
-    const storedLayout = session.terminalLayoutsByTabId?.[tab.entityId]
-    let storedLeafIds: Set<string> | null = null
-    for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
-      const generation = generationOf.call(store, hostId, leafId)
-      if (generation === undefined) {
-        continue
-      }
-      if (storedLayout) {
-        storedLeafIds ??= new Set(collectLayoutLeafIdsInOrder(storedLayout.root))
-        // Reminted duplicate leaves (leafId !== storedId) do not inherit a binding generation.
-        if (!storedLeafIds.has(leafId)) {
-          continue
-        }
-      }
-      nextLeaves ??= { ...workspace.leaves }
-      const existing = nextLeaves[leafId]
-      Object.defineProperty(nextLeaves, leafId, {
-        value: existing
-          ? { ...existing, ptyGeneration: generation }
-          : { ptyGeneration: generation },
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
-    }
-  }
-  return nextLeaves ? { ...workspace, leaves: nextLeaves } : workspace
-}
-
 const hasWorkspaceInLoad = (load: PartitionLoad, key: string): boolean =>
   load.refs ? load.refs.rank.has(key) : Object.hasOwn(load.loaded.layout.workspaces, key)
-
-function collectGenerationOverlayKeys(
-  hostId: WorkspaceSessionPartitionId,
-  baseLoad: PartitionLoad,
-  store: RuntimeOverlayStore,
-  hostGenerations: ReadonlyMap<string, number> | undefined,
-  overlaidKeys: Set<string>
-): void {
-  if (hostGenerations !== undefined && baseLoad.refs) {
-    for (const leafId of hostGenerations.keys()) {
-      for (const wsKey of baseLoad.refs.byKey.keysFor(leafShareRef(leafId))) {
-        overlaidKeys.add(wsKey)
-      }
-    }
-    return
-  }
-  recordLayoutFallback('runtime_overlay.unindexed_scan')
-  const generationOf = store.getPtyBindingGeneration!
-  for (const [wsKey, ws] of Object.entries(baseLoad.loaded.layout.workspaces)) {
-    for (const tab of ws.tabs) {
-      if (
-        tab.kind === 'terminal' &&
-        collectLayoutLeafIdsInOrder(tab.panes.root).some(
-          (leafId) => generationOf.call(store, hostId, leafId) !== undefined
-        )
-      ) {
-        overlaidKeys.add(wsKey)
-        break
-      }
-    }
-  }
-}
 
 export type PartitionOverlay = {
   readonly isEmpty: boolean
@@ -143,7 +68,22 @@ function emptyOverlay(baseLoad: PartitionLoad): PartitionOverlay {
     loneEmptyGroupKeys: EMPTY_KEYS,
     overlayWorkspace: (key, baseWorkspace) =>
       baseWorkspace ?? workspaceFromPartitionLoad(baseLoad, key),
-    materializeLoaded: () => baseLoad.loaded
+    materializeLoaded: (previous) => {
+      const base = baseLoad.loaded
+      if (
+        previous &&
+        previous.loaded !== base &&
+        previous.changedKeys !== null &&
+        partialReloadKeysBetween(previous.loaded, base) === null
+      ) {
+        recordPartialReloadDelta(base, {
+          previous: previous.loaded,
+          keys: previous.changedKeys,
+          moved: false
+        })
+      }
+      return base
+    }
   }
 }
 
@@ -157,14 +97,15 @@ export function createPartitionOverlay(
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !store) {
     return emptyOverlay(baseLoad)
   }
+  const hasGenerationsIndex = store.getPtyBindingGenerations !== undefined
   const hostGenerations = store.getPtyBindingGenerations?.(hostId)
   const hasHeldLayoutsApi = store.getHeldLayouts !== undefined
   const held = store.getHeldLayouts?.(hostId)
   const mayHaveGenerations =
     store.getPtyBindingGeneration !== undefined &&
-    (hostGenerations !== undefined
-      ? hostGenerations.size > 0
-      : store.getPtyBindingGenerationVersion?.() !== 0)
+    (hasGenerationsIndex
+      ? (hostGenerations?.size ?? 0) > 0
+      : store.getPtyBindingGenerationVersion?.(hostId) !== 0)
   const heldEntries = hasHeldLayoutsApi && held ? Object.entries(held) : []
   const transientKeys = hasHeldLayoutsApi ? (baseLoad.refs?.transientTabKeys ?? null) : EMPTY_SET
   if (
@@ -296,6 +237,18 @@ export function createPartitionOverlay(
         defineWorkspace(key, buildLoneEmptyGroupWorkspace(session, baseLoad, key, held![key]!))
       }
       if (!workspaces && !lastFocusedAt && !tabLabels) {
+        if (
+          previous &&
+          previous.loaded !== base &&
+          previous.changedKeys !== null &&
+          partialReloadKeysBetween(previous.loaded, base) === null
+        ) {
+          recordPartialReloadDelta(base, {
+            previous: previous.loaded,
+            keys: previous.changedKeys,
+            moved: false
+          })
+        }
         return (materialized = base)
       }
       const overlaid: LoadedWorkspaceLayoutRead = {

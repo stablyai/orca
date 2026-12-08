@@ -1,13 +1,16 @@
 import type { Bot } from '../../../shared/bot-types'
-import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { revealSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { watchChatOpenIntent } from './agent-session/open/chat-open-intent'
+import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
+import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   activateStructuredAgentSessionById,
   activateStructuredAgentSessionTabOnOwner
@@ -15,15 +18,21 @@ import {
 import { readHostBots } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
-import { rememberSharedBotOpen, type BotHomeOpenOptions } from './shared-bot-pending-open'
+import {
+  readSharedBotPendingOpen,
+  rememberSharedBotOpen,
+  type BotHomeOpenOptions
+} from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
-import { isFromOwnerRouting, routeBotHomeTabToOwner } from './workspace/ownership/route-bot-open'
-
-type BotRpcOptions = Parameters<typeof callBotRpc>[3]
+import {
+  isBotHomeTabOwnedLocally,
+  isFromOwnerRouting,
+  routeBotHomeTabToOwner
+} from './workspace/ownership/route-bot-open'
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
   const { sessionId } = await callBotRpc<{ sessionId: string }>(
     bot,
     'bots.chat.open',
@@ -65,42 +74,110 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       console.error('Failed to open the bot chat:', error)
       return null
     })
-  const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-    draft: options?.draft
-  })
-  if (routed !== null) {
-    return routed
+  if (!isBotHomeTabOwnedLocally(bot)) {
+    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
+      draft: options?.draft
+    })
+    if (routed !== null) {
+      return routed
+    }
   }
+  const intent = watchChatOpenIntent()
+  const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  let callerCurrentActive = true
+  const callerCurrent = (): boolean =>
+    callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null
+  const openHomeNow = (): boolean => {
+    const before = callerCurrent()
+    const opened = intent.navigate(() => openBotHome(bot))
+    // Opening a pending shared agent's real Home ends its remembered-click state via
+    // onWorkspaceActivation; that hand-off itself is not a superseding navigation.
+    if (opened && before && !callerCurrent()) {
+      callerCurrentActive = false
+    }
+    return opened
+  }
+  const shared = sharedBotHostOf(bot.hostId) !== null
+  // Switch to the bot's page and known Home tab right away when its home is already in the catalog,
+  // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
+  let homeOpened = false
+  let activatedSessionId: string | null = null
+  if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
+    homeOpened = openHomeNow()
+    const knownSessionId = bot.chatSessionId
+    if (
+      homeOpened &&
+      !shared &&
+      knownSessionId &&
+      intent.navigate(() =>
+        activateStructuredAgentSessionById({ worktreeId, sessionId: knownSessionId })
+      )
+    ) {
+      activatedSessionId = knownSessionId
+    }
+  }
+  const pickFence = watchChatOpenPickFence({ worktreeId })
+  const stillWanted = (sessionId?: string | null): boolean =>
+    callerCurrent() && !intent.moved() && pickFence.stillWanted(sessionId)
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
-  const chatSessionId = await readChatSessionId()
-  // The home must be in the catalog before it can open.
-  await useAppStore.getState().fetchFolderWorkspaces({
-    runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
-  })
-  if (options?.current?.() === false || !openBotHome(bot)) {
-    return false
-  }
-  if (chatSessionId) {
-    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    // An open Home switches here; one not in this window yet opens when the host's activation
-    // arrives, which a shared agent's host sends to this window alone.
-    if (
-      !revealSharedBotChat(bot, worktreeId, chatSessionId) &&
-      !activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
-    ) {
-      activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+  try {
+    const chatSessionId = await readChatSessionId()
+    pickFence.setSessionId(chatSessionId)
+    if (!stillWanted(chatSessionId)) {
+      return false
     }
-    if (options?.draft) {
-      appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), options.draft)
-      // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
-      // later. The focus request after the activation only puts the caret after it, adding nothing.
-      requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-        revealDraft: true
+    if (!homeOpened) {
+      // The home must be in the catalog before it can open.
+      await useAppStore.getState().fetchFolderWorkspaces({
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
       })
+      if (!stillWanted(chatSessionId) || !openHomeNow()) {
+        return false
+      }
     }
+    if (chatSessionId) {
+      // An open Home switches here; one not in this window yet opens when the host's activation
+      // arrives, which a shared agent's host sends to this window alone.
+      if (shared) {
+        pickFence.stop()
+        intent.stop()
+        if (
+          !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
+            current: callerCurrent
+          }))
+        ) {
+          return false
+        }
+      } else if (
+        chatSessionId !== activatedSessionId &&
+        !intent.navigate(() =>
+          activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
+        )
+      ) {
+        pickFence.resetBaseline()
+        await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+        if (!stillWanted(chatSessionId)) {
+          return false
+        }
+      }
+      if (options?.draft) {
+        appendNativeChatDraftCache(
+          structuredAgentSessionDraftScopeKey(chatSessionId),
+          options.draft
+        )
+        // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
+        // later. The focus request after the activation only puts the caret after it, adding nothing.
+        requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
+          revealDraft: true
+        })
+      }
+    }
+    return true
+  } finally {
+    pickFence.stop()
+    intent.stop()
   }
-  return true
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */

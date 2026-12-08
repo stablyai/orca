@@ -8,7 +8,7 @@ import type {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
-import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-incremental'
+import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-splice'
 import {
   collectSurfaceDeltaKeys,
   composeMainTerminalSurfaces,

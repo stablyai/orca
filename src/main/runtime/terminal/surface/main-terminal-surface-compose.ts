@@ -12,7 +12,7 @@ import {
 import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { verifyComposedLeafCache } from './terminal-surface-oracle'
-import type { MainSurfacesDelta } from './terminal-surface-incremental'
+import type { MainSurfacesDelta } from './terminal-surface-splice'
 
 type MountedLeaf = NonNullable<RuntimeSyncWindowGraph['mountedLeaves']>[number]
 type ComposedLeaf = RuntimeSyncWindowGraph['leaves'][number]

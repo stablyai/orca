@@ -2,7 +2,13 @@ import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contrac
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  pushRecentTabId,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -74,7 +80,14 @@ export function createTabsMoveActions(
               activeTabId: opts?.activate ? tabId : group.activeTabId,
               tabOrder: targetOrder,
               recentTabIds: opts?.activate
-                ? pushRecentTabId(sanitizedTargetRecent, tabId)
+                ? ORCA_LAYOUT_OWNER_IS_MAIN
+                  ? recordRecentTabActivation(
+                      group.recentTabIds,
+                      targetOrder,
+                      group.activeTabId,
+                      tabId
+                    )
+                  : pushRecentTabId(sanitizedTargetRecent, tabId)
                 : sanitizedTargetRecent
             }
           }
@@ -95,10 +108,7 @@ export function createTabsMoveActions(
             nextLayoutByWorktree = replaceRecordEntries(state.layoutByWorktree, [
               [worktreeId, collapsed.layout]
             ])
-            // Why: only the emptied group's own focus moves; the target or an untouched active group keeps it.
-            if (nextActiveGroupId === undefined || nextActiveGroupId === sourceGroup.id) {
-              nextActiveGroupId = collapsed.activeGroupId
-            }
+            nextActiveGroupId = collapsed.activeGroupId
           }
         }
         const nextActiveGroupIdByWorktreeResolved = replaceRecordEntries(

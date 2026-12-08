@@ -8,7 +8,10 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
+import type {
+  DurableMutationOptions,
+  DurableProfileStateMutation
+} from '../../../persistence/loading-store/store-runtime-state'
 import type { WrittenWorkspaceScope } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistence/loading-store/workspace-sessions/terminal-session-cleanup'
 import { sessionPatchWrittenScope } from '../../../persistence/session-patch-written-scope'
@@ -23,7 +26,10 @@ export type SessionEditPorts = {
     hostId: WorkspaceSessionPartitionId,
     written?: WrittenWorkspaceScope
   ) => void
-  runDurableMutation: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
+  runDurableMutation: <T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ) => Promise<T>
 }
 
 function diffTopLevelPatch(
@@ -59,47 +65,64 @@ export async function commitWorkspaceSessionEditOnStore(
   if (!initialPorts) {
     throw new Error('workspace_session_unavailable')
   }
-  const refusal = await initialPorts.runDurableMutation<Error | undefined>(() => {
-    // SAFETY: Keep the original late lookup and failure if this capability disappears.
-    const live = getPorts()!
-    const stored = live.read(hostId)
-    const session = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? import.meta.env.MODE === 'test' || import.meta.env.MODE === 'e2e'
-        ? Object.freeze(stored)
-        : stored
-      : cloneWorkspaceSessionState(stored)
-    const next = edit(session)
-    if (next instanceof Error) {
-      return { value: next, persist: false }
-    }
-    if (!next) {
-      return { value: undefined, persist: false }
-    }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
-      const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
-      if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
-        const written = sessionPatchWrittenScope(session, patch)
-        live.writePatch(patch, hostId, written)
+  const refusal = await initialPorts.runDurableMutation<Error | undefined>(
+    () => {
+      // SAFETY: Keep the original late lookup and failure if this capability disappears.
+      const live = getPorts()!
+      const stored = live.read(hostId)
+      const session = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? import.meta.env.MODE === 'test' || import.meta.env.MODE === 'e2e'
+          ? Object.freeze(stored)
+          : stored
+        : cloneWorkspaceSessionState(stored)
+      const next = edit(session)
+      if (next instanceof Error) {
+        return {
+          value: next,
+          persist: false,
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { writtenHostIds: [] } : {})
+        }
+      }
+      if (!next) {
+        return {
+          value: undefined,
+          persist: false,
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { writtenHostIds: [] } : {})
+        }
+      }
+      let notifiedScopedPatch = false
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
+        const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
+        if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
+          const written = sessionPatchWrittenScope(session, patch)
+          live.writePatch(patch, hostId, written)
+          notifiedScopedPatch = written !== undefined
+        } else {
+          live.writeFull(next, hostId)
+        }
       } else {
         live.writeFull(next, hostId)
       }
-    } else {
-      live.writeFull(next, hostId)
-    }
-    const stagedRaw = live.read(hostId)
-    const staged = ORCA_LAYOUT_OWNER_IS_MAIN ? stagedRaw : cloneWorkspaceSessionState(stagedRaw)
-    return {
-      value: undefined,
-      rollback: () => {
-        const rollbackPorts = getPorts()!
-        const current = rollbackPorts.read(hostId)
-        const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
-        if (rolledBack !== current) {
-          rollbackPorts.writeFull(rolledBack, hostId)
+      const stagedRaw = live.read(hostId)
+      const staged = ORCA_LAYOUT_OWNER_IS_MAIN ? stagedRaw : cloneWorkspaceSessionState(stagedRaw)
+      return {
+        value: undefined,
+        // writePatch already delivered exact workspaces+refs to write listeners; passing [] avoids a second unscoped wipe.
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN
+          ? { writtenHostIds: notifiedScopedPatch ? [] : [hostId] }
+          : {}),
+        rollback: () => {
+          const rollbackPorts = getPorts()!
+          const current = rollbackPorts.read(hostId)
+          const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
+          if (rolledBack !== current) {
+            rollbackPorts.writeFull(rolledBack, hostId)
+          }
         }
       }
-    }
-  })
+    },
+    ORCA_LAYOUT_OWNER_IS_MAIN ? { batchable: true } : undefined
+  )
   if (refusal) {
     throw refusal
   }

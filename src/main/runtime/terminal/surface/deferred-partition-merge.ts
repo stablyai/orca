@@ -51,6 +51,7 @@ export type PendingPartitionMerge = {
   removedRows: Set<string>
   removedLeaves: Set<string>
   moved: boolean
+  viewDeltaKeys?: Set<string>
 }
 
 export type PartitionLoad = {
@@ -141,9 +142,13 @@ export function makeDeferredPartitionLoad(
         pending.moved ? refs.rank : null,
         allSubsumed
       )
+      const deltaKeys =
+        pending.viewDeltaKeys && pending.viewDeltaKeys.size > 0
+          ? [...new Set([...keys, ...pending.viewDeltaKeys])]
+          : keys
       recordPartialReloadDelta(merged, {
         previous: pending.baseLoaded,
-        keys,
+        keys: deltaKeys,
         moved: pending.moved
       })
       materialized = merged
@@ -203,7 +208,8 @@ export function buildPendingMerge(
   session: WorkspaceSessionState,
   slicesByKey: ReadonlyMap<string, WorkspacePartialSlice | null>,
   previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
-  moved: boolean
+  moved: boolean,
+  viewOnlyKeys?: readonly string[]
 ): PendingPartitionMerge {
   const basePending = previous.pending
   const baseLoaded = basePending ? basePending.baseLoaded : previous.loaded
@@ -212,6 +218,13 @@ export function buildPendingMerge(
     : new Map<string, WorkspacePartialSlice | null>()
   const removedRows = basePending ? new Set(basePending.removedRows) : new Set<string>()
   const removedLeaves = basePending ? new Set(basePending.removedLeaves) : new Set<string>()
+  let viewDeltaKeys = basePending?.viewDeltaKeys ? new Set(basePending.viewDeltaKeys) : undefined
+  if (viewOnlyKeys && viewOnlyKeys.length > 0) {
+    viewDeltaKeys ??= new Set<string>()
+    for (const key of viewOnlyKeys) {
+      viewDeltaKeys.add(key)
+    }
+  }
   for (const [key, slice] of slicesByKey) {
     if (!byKey.has(key)) {
       for (const ref of previousRefs.get(key) ?? []) {
@@ -232,6 +245,7 @@ export function buildPendingMerge(
     byKey,
     removedRows,
     removedLeaves,
-    moved: (basePending?.moved ?? false) || moved
+    moved: (basePending?.moved ?? false) || moved,
+    ...(viewDeltaKeys ? { viewDeltaKeys } : {})
   }
 }

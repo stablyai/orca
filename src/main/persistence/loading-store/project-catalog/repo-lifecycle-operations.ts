@@ -16,6 +16,11 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  collectRemovedRepoWorktreeMetaIds,
+  scheduleScopedRepoRemovalSaves
+} from './repo-removal-save-scope'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { RepoOrderPersistenceOperations } from '../../tracking-repos/repo-order-operations'
 import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from '../../tracking-repos/repo-worktree-pruning'
@@ -34,6 +39,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
+import { isRecordedWslMovedRepo } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -44,7 +50,7 @@ function removeLocalRepoSession(
   session: WorkspaceSessionState,
   repoId: string
 ): WorkspaceSessionState {
-  return isWslMoveProjectSessionFrozen({ repoId })
+  return isWslMoveProjectSessionFrozen({ repoId }) || isRecordedWslMovedRepo(repoId)
     ? session
     : removeRepoFromWorkspaceSession(session, repoId)
 }
@@ -59,6 +65,7 @@ function countSessionTerminalTabs(session: WorkspaceSessionState): number {
 type RepoLifecycleOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'gitUsernameCache'
+  | 'heldLayouts'
   | 'projectHostSetupOperations'
   | 'repoOrderOperations'
   | 'repoUpdateOperations'
@@ -99,50 +106,72 @@ export class RepoLifecycleOperations {
   removeProjectForHost(target: RepoHostTarget): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
-    const repoRemoved = this[repoLifecycleOperationsContext].runtime.state.repos.some(
+    const { runtime, scheduling } = this[repoLifecycleOperationsContext]
+    const { state } = runtime
+    const wasTwinRepo = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? state.repos.filter((repo) => repo.id === id).length > 1
+      : false
+    const prevLocal = ORCA_LAYOUT_OWNER_IS_MAIN ? state.workspaceSession : undefined
+    const prevByHost =
+      ORCA_LAYOUT_OWNER_IS_MAIN && state.workspaceSessionsByHostId
+        ? { ...state.workspaceSessionsByHostId }
+        : undefined
+    const repoRemoved = state.repos.some(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
-    this[repoLifecycleOperationsContext].runtime.state.repos = this[
-      repoLifecycleOperationsContext
-    ].runtime.state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
+    state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
     if (repoRemoved) {
       bumpLocalWorktreeScanGeneration(id)
     }
-    const idStillPresent = this[repoLifecycleOperationsContext].runtime.state.repos.some(
-      (r) => r.id === id
-    )
+    const idStillPresent = state.repos.some((r) => r.id === id)
     if (!idStillPresent) {
       retireLocalWorktreeScanGeneration(id)
       releaseWslStoppedWorktreeRescan(id)
       dropRepoRestoreHints(this, id)
-      delete this[repoLifecycleOperationsContext].runtime.state.sparsePresetsByRepo[id]
-      delete this[repoLifecycleOperationsContext].runtime.state.retiredWorktreeNamesByRepo?.[id]
+      delete state.sparsePresetsByRepo[id]
+      delete state.retiredWorktreeNamesByRepo?.[id]
     }
     syncProjectHostSetupCompatibilityState(this)
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
-    pruneWorktreeStateForRepo(this, id, idStillPresent || pairedHost ? hostId : null)
+    const pruneHostId = idStillPresent || pairedHost ? hostId : null
+    const removedWorktreeMetaIds = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? collectRemovedRepoWorktreeMetaIds(state.worktreeMeta, id, pruneHostId)
+      : undefined
+    pruneWorktreeStateForRepo(this, id, pruneHostId)
     if (!idStillPresent && !pairedHost) {
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSession = removeLocalRepoSession(
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSession,
+      state.workspaceSession = removeLocalRepoSession(state.workspaceSession, id)
+      state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
+        state.workspaceSessionsByHostId,
         id
       )
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId =
-        removeRepoFromHostWorkspaceSessions(
-          this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId,
-          id
-        )
     } else if (pairedHost) {
-      const session =
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId?.[hostId]
+      const session = state.workspaceSessionsByHostId?.[hostId]
       if (session) {
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId = {
-          ...this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId,
-          [hostId]: removeRepoFromWorkspaceSession(session, id)
+        const updated = removeRepoFromWorkspaceSession(session, id)
+        if (!ORCA_LAYOUT_OWNER_IS_MAIN || updated !== session) {
+          state.workspaceSessionsByHostId = {
+            ...state.workspaceSessionsByHostId,
+            [hostId]: updated
+          }
         }
       }
     }
-    scheduleSave(this[repoLifecycleOperationsContext].scheduling, REMOVE_PROJECT_DOMAINS)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      scheduleScopedRepoRemovalSaves({
+        scheduling,
+        runtime,
+        repoId: id,
+        prevLocal,
+        prevByHost,
+        removedWorktreeMetaIds: removedWorktreeMetaIds!,
+        wasTwinRepo,
+        idStillPresent,
+        pairedHost
+      })
+    } else {
+      scheduleSave(scheduling, REMOVE_PROJECT_DOMAINS)
+    }
     notifyOwnershipItemGone({ kind: 'project', hostId, repoId: id })
   }
 

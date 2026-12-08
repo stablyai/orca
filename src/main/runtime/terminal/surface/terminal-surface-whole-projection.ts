@@ -115,7 +115,7 @@ export class SurfaceRevisionLog {
       return
     }
     this.entries.push({ revision: this.revision, worktreeIds })
-    if (this.entries.length > 32) {
+    if (this.entries.length > 64) {
       this.entries.shift()
       this.fullRevision = this.entries[0]!.revision - 1
     }
