@@ -5,6 +5,7 @@ import type {
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   selectRightSidebarOwnerId,
   selectWorktreeCreationSurfaceShown,
@@ -226,11 +227,12 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         }
         const id = route.folderWorkspaceId
         // Cancel can display a workspace fallback while the stored route still belongs to creation.
+        const owner = !s.rightSidebarRouteDuringCreation ? selectRightSidebarOwnerId(s) : null
         const remember =
           tab &&
           id &&
-          !s.rightSidebarRouteDuringCreation &&
-          selectRightSidebarOwnerId(s) === id &&
+          owner &&
+          physicalWorkspaceOf(owner) === id &&
           s.rightSidebarTabByWorktree[id] !== tab
         if (
           !remember &&

@@ -4,6 +4,7 @@ import type { AppState } from '@/store/types'
 import { makePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 import { resolveActivatedWorktreeSurface } from '../worktrees/session/active-worktree-surface'
+import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 const PRIOR = 'folder:bot-home'
 
@@ -30,6 +31,44 @@ function priorMemory() {
   const s = useAppStore.getState()
   return { views: s.rightSidebarExplorerViewByWorktree, search: s.fileSearchStateByWorktree }
 }
+
+it('remembers a teammate tab under its Home key and excludes a creation-owned route', () => {
+  useAppStore.setState({
+    activeWorktreeId: personWorkspaceKey({
+      folderWorkspaceId: 'bot-home',
+      botId: 'ranger',
+      accountId: 'dana'
+    }),
+    rightSidebarTabByWorktree: { [PRIOR]: 'bot-activity' }
+  })
+  const route = (tab: 'bot-activity' | 'bot-chats' | 'explorer', owner = PRIOR): void => {
+    const state = useAppStore.getState()
+    state.setRightSidebarEffectiveTab(tab, {
+      requestId: state.rightSidebarRouteRequestId,
+      folderWorkspaceId: owner
+    })
+  }
+
+  useAppStore.getState().setRightSidebarTab('bot-chats')
+  route('bot-chats')
+  expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({ [PRIOR]: 'bot-chats' })
+
+  useAppStore.getState().setRightSidebarTab('bot-activity')
+  route('bot-activity', 'folder:other-home')
+  expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({ [PRIOR]: 'bot-chats' })
+
+  startCreation()
+  route('bot-activity')
+  expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({ [PRIOR]: 'bot-chats' })
+  useAppStore.getState().showRightSidebarFiles()
+  useAppStore.setState({ activePendingCreationId: null, pendingWorktreeCreations: {} })
+  route('explorer')
+  expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({ [PRIOR]: 'bot-chats' })
+
+  useAppStore.getState().showRightSidebarFiles()
+  route('explorer')
+  expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({ [PRIOR]: 'explorer' })
+})
 
 describe('Files and Search picks while a workspace is created', () => {
   it.each([
