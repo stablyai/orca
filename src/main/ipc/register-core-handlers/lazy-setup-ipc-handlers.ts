@@ -58,6 +58,14 @@ export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboardPopout:ackAgent'
 ] as const
 
+export const OAUTH_LOOPBACK_IPC_CHANNELS = [
+  'oauthLoopback:open',
+  'oauthLoopback:arm',
+  'oauthLoopback:wait',
+  'oauthLoopback:finish',
+  'oauthLoopback:cancel'
+] as const
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
@@ -87,6 +95,10 @@ export function registerLazySetupIpcHandlers(
   registerLazyIpcHandleGroup(SHELL_IPC_CHANNELS, async (ipc) => {
     const { registerShellHandlers } = await import('../shell/shell')
     registerShellHandlers(store, undefined, ipc)
+  })
+  registerLazyIpcHandleGroup(OAUTH_LOOPBACK_IPC_CHANNELS, async (ipc) => {
+    const { registerOauthLoopbackHandlers } = await import('../oauth-loopback-relay')
+    registerOauthLoopbackHandlers(ipc)
   })
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
