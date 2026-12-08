@@ -4,6 +4,9 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 export function withRequiredWorkspaceSessionMaps(
   session: WorkspaceSessionState
 ): WorkspaceSessionState {
+  if (session.tabsByWorktree && session.terminalLayoutsByTabId) {
+    return session
+  }
   return {
     ...session,
     tabsByWorktree: session.tabsByWorktree ?? {},

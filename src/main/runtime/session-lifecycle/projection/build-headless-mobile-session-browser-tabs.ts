@@ -164,7 +164,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
           onClosed: (closedPtyIds) => {
             ptyIdsToKill = closedPtyIds
           }
-        })
+        }),
+        { keepOnWriteFailure: true }
       )
     } catch (error) {
       console.error('[runtime] failed to persist terminal close:', error)

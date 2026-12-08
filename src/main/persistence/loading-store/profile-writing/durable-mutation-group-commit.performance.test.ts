@@ -164,7 +164,7 @@ function buildLargeScaleProfileState(directory: string) {
   }
 }
 
-it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions in 6 writes instead of 1,500', async () => {
+it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions in 24 writes instead of 1,500', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   appDir = mkdtempSync(join(tmpdir(), 'orca-group-commit-perf-app-'))
@@ -223,15 +223,15 @@ it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions 
     }
   }
 
-  // Burst 1: all 1,500 commands dispatched together (bounded to ceil(1500 / 256) = 6 writes).
+  // Burst 1: all 1,500 commands dispatched together (bounded to ceil(1500 / 64) = 24 writes).
   const outcomes = await Promise.all(
     burst.map(({ hostId, command }) => store.applyLayoutCommand(command, [hostId]))
   )
   expect(outcomes.every((outcome) => outcome.ok)).toBe(true)
-  expect(authority.captures).toHaveLength(6)
+  expect(authority.captures).toHaveLength(24)
 
   // Burst 2: commands arriving while a disk write is already in flight coalesce behind it
-  // (1 in-flight write + ceil(1499 / 256) = 7 writes total).
+  // (1 in-flight write + ceil(1499 / 64) = 25 writes total).
   authority.captures.length = 0
   const gate = authority.pause()
   const first = store.applyLayoutCommand(
@@ -261,5 +261,5 @@ it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions 
   gate.finish.resolve()
   const inflightOutcomes = await Promise.all([first, ...rest])
   expect(inflightOutcomes.every((outcome) => outcome.ok)).toBe(true)
-  expect(authority.captures).toHaveLength(7)
+  expect(authority.captures).toHaveLength(25)
 })

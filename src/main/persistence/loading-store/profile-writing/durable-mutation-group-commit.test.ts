@@ -1,228 +1,34 @@
 // Differential and invariant tests for bounded group commit on PrimaryStateWriteOperations.runDurableMutation:
 // 1) 30-seed randomized differential test against sequential one-at-a-time execution across 4 partitions,
-//    mixed layout + binding commands, refusals, view-only edits, closes, cross-partition moves, and injected failures.
+//    mixed layout + binding + runtime-close + clone-rollback + unflagged-no-rollback ops, and injected failures.
 // 2) Atomicity (layout + terminal bindings in one worker transaction), reply-means-saved, reverse-order rollback +
 //    republication, stay-closed-and-retry isolation for closes, and bounded batch flushing.
 
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
-import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
-import { Store } from '../store'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { MAX_DURABLE_MUTATION_BATCH_SIZE } from './primary-state-writes'
-import { DelayedAuthority } from './profile-state-delayed-authority-fixture'
+import {
+  cleanupMultiPartitionStores,
+  createMultiPartitionStore,
+  deterministicUuid,
+  executeOp,
+  mulberry32,
+  normalizeDynamicFields,
+  PARTITIONS,
+  releaseOpenStores,
+  snapshotStore,
+  WORKSPACES_BY_HOST,
+  type Op
+} from './durable-mutation-group-commit.test-fixture'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
 
-const PARTITIONS: readonly ExecutionHostId[] = [
-  LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId('host-a'),
-  toSshExecutionHostId('host-b'),
-  toSshExecutionHostId('host-c')
-]
-
-const WORKSPACES_BY_HOST: ReadonlyMap<ExecutionHostId, readonly [string, string]> = new Map([
-  [PARTITIONS[0]!, ['repo-local::/tmp/wt-local-1', 'repo-local::/tmp/wt-local-2']],
-  [PARTITIONS[1]!, ['repo-a::/tmp/wt-a-1', 'repo-a::/tmp/wt-a-2']],
-  [PARTITIONS[2]!, ['repo-b::/tmp/wt-b-1', 'repo-b::/tmp/wt-b-2']],
-  [PARTITIONS[3]!, ['repo-c::/tmp/wt-c-1', 'repo-c::/tmp/wt-c-2']]
-])
-
-const cleanups: (() => Promise<void>)[] = []
-let appDir = ''
-
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) {
-    await cleanup()
-  }
-  if (appDir) {
-    rmSync(appDir, { recursive: true, force: true })
-    appDir = ''
-  }
+  vi.useRealTimers()
+  await cleanupMultiPartitionStores()
 })
-
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function deterministicUuid(n: number): string {
-  return `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
-}
-
-function normalizeDynamicFields(value: unknown): unknown {
-  return JSON.parse(
-    JSON.stringify(value, (key, entry) => (key === 'createdAt' || key === 'closedAt' ? 0 : entry))
-  )
-}
-
-type TestHarness = {
-  store: Store
-  authority: DelayedAuthority
-  readDiskState: () => PersistedState
-}
-
-async function createMultiPartitionStore(): Promise<TestHarness> {
-  if (!appDir) {
-    appDir = mkdtempSync(join(tmpdir(), 'orca-group-commit-app-'))
-    installFakeAppEnvironment({ getPath: () => appDir })
-  }
-  const directory = mkdtempSync(join(tmpdir(), 'orca-group-commit-store-'))
-  const dbPath = join(directory, 'profile-state.db')
-  const inner = new ProfileStateSqliteAuthority(dbPath, 'group-commit-test')
-  const base = buildProfileStateCutoverFixture(directory)
-  const repos = [
-    { id: 'repo-local', path: '/tmp/repo-local', displayName: 'local', connectionId: null },
-    { id: 'repo-a', path: '/tmp/repo-a', displayName: 'host-a', connectionId: 'host-a' },
-    { id: 'repo-b', path: '/tmp/repo-b', displayName: 'host-b', connectionId: 'host-b' },
-    { id: 'repo-c', path: '/tmp/repo-c', displayName: 'host-c', connectionId: 'host-c' }
-  ]
-  const workspaceSessionsByHostId: Record<
-    string,
-    ReturnType<typeof getDefaultWorkspaceSession>
-  > = {}
-  for (const hostId of PARTITIONS.slice(1)) {
-    workspaceSessionsByHostId[hostId] = getDefaultWorkspaceSession()
-  }
-  inner.writeSerializedState(
-    Buffer.from(
-      JSON.stringify({
-        ...base,
-        repos,
-        workspaceSession: getDefaultWorkspaceSession(),
-        workspaceSessionsByHostId
-      })
-    )
-  )
-  const authority = new DelayedAuthority(inner)
-  const store = new Store({
-    dataFile: join(directory, 'orca-data.json'),
-    profileStateAuthority: authority
-  })
-  cleanups.push(async () => {
-    await store.freezeWritesAsync()
-    rmSync(directory, { recursive: true, force: true })
-  })
-  await store.flushPendingOrThrowAsync()
-  // Seed two initial terminal tabs per workspace so commands have live targets from round 1.
-  let seq = 1
-  for (const hostId of PARTITIONS) {
-    for (const workspace of WORKSPACES_BY_HOST.get(hostId)!) {
-      for (let i = 0; i < 2; i++) {
-        const tabId = `seed-tab-${seq}`
-        const leafId = deterministicUuid(seq)
-        seq++
-        await store.applyLayoutCommand({ type: 'createTerminalTab', workspace, tabId, leafId }, [
-          hostId
-        ])
-      }
-    }
-  }
-  authority.captures.length = 0
-  const readDiskState = (): PersistedState => {
-    const reader = new ProfileStateSqliteAuthority(dbPath, 'group-commit-test')
-    try {
-      return JSON.parse(reader.readSerializedState() ?? '{}')
-    } finally {
-      reader.close()
-    }
-  }
-  return { store, authority, readDiskState }
-}
-
-function snapshotStore(harness: TestHarness) {
-  const memorySessions = Object.fromEntries(
-    PARTITIONS.map((hostId) => [
-      hostId,
-      normalizeDynamicFields(harness.store.getWorkspaceSession(hostId))
-    ])
-  )
-  const heldLayouts = Object.fromEntries(
-    PARTITIONS.map((hostId) => [
-      hostId,
-      normalizeDynamicFields(harness.store.getHeldLayouts(hostId) ?? {})
-    ])
-  )
-  const disk = harness.readDiskState()
-  const diskSessions = {
-    local: normalizeDynamicFields(disk.workspaceSession),
-    remote: normalizeDynamicFields(disk.workspaceSessionsByHostId)
-  }
-  return { memorySessions, heldLayouts, diskSessions }
-}
-
-type Op =
-  | { kind: 'layout'; hostId: ExecutionHostId; command: LayoutCommand }
-  | {
-      kind: 'crossPartitionMove'
-      fromHostId: ExecutionHostId
-      toHostId: ExecutionHostId
-      command: Extract<LayoutCommand, { type: 'moveTabToWorkspace' }>
-    }
-  | {
-      kind: 'bindPty'
-      hostId: ExecutionHostId
-      worktreeId: string
-      tabId: string
-      leafId: string
-      ptyId: string
-    }
-  | {
-      kind: 'retirePty'
-      hostId: ExecutionHostId
-      worktreeId: string
-      tabId: string
-      leafId: string
-      ptyId: string
-    }
-
-function executeOp(store: Store, op: Op): Promise<unknown> {
-  switch (op.kind) {
-    case 'layout':
-      return store.applyLayoutCommand(op.command, [op.hostId])
-    case 'crossPartitionMove':
-      return store.moveTabToWorkspaceAcrossPartitions(op.command, op.fromHostId, op.toHostId)
-    case 'bindPty':
-      return store.persistPtyBinding(
-        {
-          worktreeId: op.worktreeId,
-          tabId: op.tabId,
-          leafId: op.leafId,
-          ptyId: op.ptyId,
-          mayCreate: false
-        },
-        op.hostId
-      )
-    case 'retirePty':
-      return store.retirePtyBinding(
-        {
-          worktreeId: op.worktreeId,
-          tabId: op.tabId,
-          leafId: op.leafId,
-          ptyId: op.ptyId
-        },
-        op.hostId
-      )
-  }
-}
 
 function generateRoundOps(
   rng: () => number,
@@ -360,7 +166,7 @@ function generateRoundOps(
           split: { besideGroupId: `group-beside-${id}`, direction: 'right' }
         }
       })
-    } else if (roll < 0.86 && knownTabs.length > 0) {
+    } else if (roll < 0.84 && knownTabs.length > 0) {
       const target = pick(knownTabs)
       if (target.leafId && rng() < 0.5) {
         ops.push({
@@ -385,7 +191,31 @@ function generateRoundOps(
           }
         })
       }
-    } else if (roll < 0.93 && knownTabs.length > 0) {
+    } else if (roll < 0.88 && knownTabs.length > 0) {
+      const target = pick(knownTabs)
+      ops.push({
+        kind: 'runtimeClose',
+        hostId: target.hostId,
+        worktreeId: target.workspace,
+        tabId: target.tabId
+      })
+    } else if (roll < 0.92) {
+      ops.push({
+        kind: 'cloneRollback',
+        hostId,
+        worktreeId: workspace,
+        paneKey: `clone-pane-${id}`,
+        marker: `clone-session-${id}`
+      })
+    } else if (roll < 0.95) {
+      ops.push({
+        kind: 'unflaggedNoRollback',
+        hostId,
+        worktreeId: workspace,
+        paneKey: `unflagged-pane-${id}`,
+        marker: `unflagged-session-${id}`
+      })
+    } else if (roll < 0.98 && knownTabs.length > 0) {
       const target = pick(knownTabs)
       const destHost = pick(PARTITIONS.filter((candidate) => candidate !== target.hostId))
       const destWs = pick(WORKSPACES_BY_HOST.get(destHost)!)
@@ -480,7 +310,6 @@ describe('durable mutation group commit', () => {
             await Promise.allSettled(ops.map((op) => executeOp(batched.store, op)))
             seq.authority.setFailAllWrites(false)
             batched.authority.setFailAllWrites(false)
-            // Drain stayed-closed retry saves scheduled by keptOnWriteFailure.
             await seq.store.flushPendingOrThrowAsync()
             await batched.store.flushPendingOrThrowAsync()
           } else {
@@ -499,10 +328,7 @@ describe('durable mutation group commit', () => {
           expect(snapshotStore(batched), `seed=${seed} round=${round}`).toEqual(snapshotStore(seq))
         }
 
-        // Release per-seed stores promptly to keep file descriptors bounded.
-        for (const cleanup of cleanups.splice(0)) {
-          await cleanup()
-        }
+        await releaseOpenStores()
       }
     } finally {
       errSpy.mockRestore()
@@ -543,7 +369,6 @@ describe('durable mutation group commit', () => {
       })
 
     await gate.started.promise
-    // Reply-means-saved contract: none of the commands may resolve before the worker acks.
     await Promise.resolve()
     expect(settled).toBe(0)
 
@@ -569,7 +394,6 @@ describe('durable mutation group commit', () => {
     const destGroupId = harness.store.getWorkspaceSession(toHost).tabGroups?.[toWs]?.[0]?.id
     expect(destGroupId).toBeTruthy()
 
-    // moveTabToWorkspace moves editor tabs across partitions.
     const opened = await harness.store.applyLayoutCommand(
       {
         type: 'openEditorTab',
@@ -613,12 +437,7 @@ describe('durable mutation group commit', () => {
       })
     const pPinAfter = harness.store
       .applyLayoutCommand(
-        {
-          type: 'setTabProps',
-          workspace: toWs,
-          tabId: 'moved-tab-1',
-          isPinned: true
-        },
+        { type: 'setTabProps', workspace: toWs, tabId: 'moved-tab-1', isPinned: true },
         [toHost]
       )
       .then((res) => {
@@ -691,11 +510,9 @@ describe('durable mutation group commit', () => {
       ])
 
       expect(results.every((entry) => entry.status === 'rejected')).toBe(true)
-      // Rollback republishes with null (whole-scope notification) after reverse unwind.
       expect(publishedHosts.at(-1)).toBeNull()
       expect(snapshotStore(harness)).toEqual(before)
 
-      // Next command commits cleanly after the rolled-back batch.
       const followUp = await harness.store.applyLayoutCommand(
         { type: 'createTerminalTab', workspace, tabId: 'after-rollback', leafId },
         [hostId]
@@ -751,13 +568,14 @@ describe('durable mutation group commit', () => {
 
   it('bounds each group-commit batch so batch 1 replies without waiting on batch 2, and isolates a mid-burst failure', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_700_000_000_000)
     try {
       const harness = await createMultiPartitionStore()
       const hostId = PARTITIONS[0]!
       const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
       const tabId = 'seed-tab-1'
 
-      // Block an initial write so all subsequent commands queue while the disk is busy.
       const gate0 = harness.authority.pause()
       const trigger = harness.store.applyLayoutCommand(
         { type: 'renameTab', workspace, tabId, kind: 'custom', title: 'trigger' },
@@ -786,7 +604,6 @@ describe('durable mutation group commit', () => {
         queued.push(p)
       }
 
-      // Release trigger write; pause batch 1 write, then pause and fail batch 2 write.
       const gate1 = harness.authority.pause()
       gate0.finish.resolve()
       await trigger
@@ -796,12 +613,10 @@ describe('durable mutation group commit', () => {
       gate1.finish.resolve()
       await gate2.started.promise
 
-      // Batch 1 must already have settled all MAX_DURABLE_MUTATION_BATCH_SIZE replies while batch 2 is still paused.
       await Promise.all(queued.slice(0, MAX_DURABLE_MUTATION_BATCH_SIZE))
       expect(batch1Settled).toBe(MAX_DURABLE_MUTATION_BATCH_SIZE)
       expect(batch2Settled).toBe(0)
 
-      // Batch 2 fails and rolls back cleanly to batch 1's final committed title.
       harness.authority.failNextWrite()
       gate2.finish.resolve()
       const batch2Results = await Promise.allSettled(queued.slice(MAX_DURABLE_MUTATION_BATCH_SIZE))

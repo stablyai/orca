@@ -47,7 +47,9 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     }
     const getWorkspaceSession = store.getWorkspaceSession.bind(store)
     const setWorkspaceSession = store.setWorkspaceSession.bind(store)
+    const liveOriginals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const originals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
+    const liveStaged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const staged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()
     let adopted = false
@@ -76,6 +78,9 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
             next = { ...next, sleepingAgentSessionsByPaneKey: sleeping }
           }
           if (next !== session) {
+            if (!liveOriginals.has(hostId)) {
+              liveOriginals.set(hostId, session)
+            }
             originals.set(hostId, originals.get(hostId) ?? cloneWorkspaceSessionState(session))
             setWorkspaceSession(next, hostId)
           }
@@ -84,7 +89,9 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
         }
         // Rollback needs the final stored state, not a full-session copy after every worker.
         for (const hostId of originals.keys()) {
-          staged.set(hostId, cloneWorkspaceSessionState(getWorkspaceSession(hostId)))
+          const current = getWorkspaceSession(hostId)
+          liveStaged.set(hostId, current)
+          staged.set(hostId, cloneWorkspaceSessionState(current))
         }
         return {
           value: dispatchIds,
@@ -96,11 +103,11 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
               if (!stagedSession || !current) {
                 continue
               }
-              const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(
-                original,
-                stagedSession,
-                current
-              )
+              const liveOriginal = liveOriginals.get(hostId)
+              const rolledBack =
+                liveOriginal && current === liveStaged.get(hostId)
+                  ? liveOriginal
+                  : rollbackWorkspaceSessionAfterFailedAsyncWrite(original, stagedSession, current)
               if (rolledBack !== current) {
                 setWorkspaceSession(rolledBack, hostId)
               }

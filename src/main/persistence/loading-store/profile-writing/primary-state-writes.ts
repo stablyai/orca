@@ -18,10 +18,11 @@ import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/work
 import {
   canJoinDurableMutationBatch,
   executeDurableMutationBatch,
+  MAX_DURABLE_MUTATION_BATCH_APPLY_MS,
   MAX_DURABLE_MUTATION_BATCH_SIZE
 } from './durable-mutation-batch'
 
-export { MAX_DURABLE_MUTATION_BATCH_SIZE }
+export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
 const primaryStateWriteOperationsContext = Symbol('PrimaryStateWriteOperations')
 export class PrimaryStateWriteOperations {
@@ -85,18 +86,24 @@ export class PrimaryStateWriteOperations {
           resolve: () => resolve(mutation.value)
         }
       },
+      keepOnWriteFailure,
       reject
     }
     const openBatch = context.queuedMutationBatch
     if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
       openBatch.entries.push(entry)
+      // Late joiners must still wait for snapshot file work staged after the batch opened.
+      if (runtime.pendingSnapshotFileWork) {
+        openBatch.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
+      }
       if (!keepOnWriteFailure) {
         openBatch.hasRollbackable = true
       }
     } else {
       const batch: QueuedDurableMutationBatch = {
         entries: [entry],
-        hasRollbackable: !keepOnWriteFailure
+        hasRollbackable: !keepOnWriteFailure,
+        pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
       }
       enqueuePrimaryStateOperation(this, () =>
         executeDurableMutationBatch(context, batch, {
