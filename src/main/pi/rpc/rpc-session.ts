@@ -133,7 +133,7 @@ export class PiRpcSession {
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) =>
-        frame.type === 'extension_ui_request'
+        frame.type === 'extension_ui_request' || frame.type === 'tool_approval_request'
           ? this.dialogs.receive(frame)
           : this.turns.receive(frame),
       onOversizedEvent: (type, prefix) => this.turns.skipped(type, prefix),
