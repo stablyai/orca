@@ -1738,7 +1738,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
         "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo.",
-        "copilotToggleDescription": "Mostra os créditos de IA restantes na sua conta do GitHub Copilot CLI."
+        "copilotToggleDescription": "Mostra os créditos de IA restantes na sua conta do GitHub Copilot CLI.",
+        "deepseekToggleDescription": "Mostra o saldo pré-pago da API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -3087,7 +3088,9 @@
       "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
     },
     "artifacts": {
-      "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe."
+      "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe.",
+      "hostReadFailed": "Não foi possível carregar as configurações de publicação de artefatos de {{host}}.",
+      "hostUnsupported": "A publicação de artefatos não está disponível em {{host}}."
     },
     "navigation": {
       "accounts": {
@@ -4994,7 +4997,8 @@
             "windowWeeks": "{{value0}}sem",
             "museUsageMenu": "Uso do Muse",
             "antigravityUsageMenu": "Uso do Antigravity",
-            "copilotUsageMenu": "Uso do Copilot"
+            "copilotUsageMenu": "Uso do Copilot",
+            "deepseekUsageMenu": "Saldo do DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -5448,6 +5452,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Saldo",
+            "currencyBalance": "Saldo ({{currency}})",
+            "granted": "Concedido: {{amount}}",
+            "insufficientBalance": "Saldo insuficiente para chamadas de API",
+            "insufficientShort": "Saldo insuficiente",
+            "noBalanceEntries": "Saldo não informado",
+            "splitShort": "(Recarregado: {{toppedUp}} · Concedido: {{granted}})",
+            "toppedUp": "Recarregado: {{amount}}"
           }
         }
       },
@@ -22206,20 +22220,20 @@
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
         "resumedAutomatically": "Retomado automaticamente.",
-        "changeInSettings": "Alterar nas configurações",
+        "changeInSettings": "Configurações",
         "dismissAll": "Descartar tudo",
         "open": "Abrir",
         "dismiss": "Descartar",
-        "retry": "Tentar novamente",
+        "retry": "Tentar de novo",
         "stateResumed": "Retomado",
         "stateNeedsYou": "Precisa de você",
         "stateResuming": "Retomando",
         "stateStopped": "Parado",
         "resumingOne": "Retomando {{name}}…",
         "failedOne": "Não foi possível retomar {{name}}",
-        "failedSome_one": "Não foi possível retomar {{count}} de {{total}}",
-        "failedSome_other": "Não foi possível retomar {{count}} de {{total}}",
-        "failedSome_many": "Não foi possível retomar {{count}} de {{total}}",
+        "failedSome_one": "Falha: {{count}}/{{total}}",
+        "failedSome_other": "Falha: {{count}}/{{total}}",
+        "failedSome_many": "Falha: {{count}}/{{total}}",
         "resumedOne": "Retomado: {{name}}",
         "resumedMany_one": "Retomado: {{count}} agente",
         "resumedMany_other": "Retomados: {{count}} agentes",
@@ -22229,7 +22243,16 @@
         "needYou_many": "{{count}} aguardam você",
         "resumedCount_one": "Retomado: {{count}}",
         "resumedCount_other": "Retomados: {{count}}",
-        "resumedCount_many": "Retomados: {{count}}"
+        "resumedCount_many": "Retomados: {{count}}",
+        "groupNeedsYou_one": "Precisa de você · {{count}}",
+        "groupNeedsYou_many": "Precisam de você · {{count}}",
+        "groupNeedsYou_other": "Precisam de você · {{count}}",
+        "groupResuming_one": "Retomando · {{count}}",
+        "groupResuming_many": "Retomando · {{count}}",
+        "groupResuming_other": "Retomando · {{count}}",
+        "groupStopped_one": "Parado · {{count}}",
+        "groupStopped_many": "Parados · {{count}}",
+        "groupStopped_other": "Parados · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Nenhuma distribuição WSL encontrada",
@@ -24034,6 +24057,8 @@
         "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
+        "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
         "signIn": "Entrar",
         "signsInClaudeAccount": "Faz login nesta conta do Claude",

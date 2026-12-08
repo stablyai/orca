@@ -187,7 +187,8 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Muestra el autor y la antigüedad de la línea del cursor. Haz clic para abrir el commit.",
-        "antigravityToggleDescription": "Muestra el uso de suscripción de Antigravity para el espacio de trabajo activo."
+        "antigravityToggleDescription": "Muestra el uso de suscripción de Antigravity para el espacio de trabajo activo.",
+        "deepseekToggleDescription": "Muestra el saldo prepago de la API de DeepSeek."
       },
       "menuBarIcon": {
         "description": "Mantén un acceso directo de Orca e indicador de actividad en la barra de menús de macOS.",
@@ -1281,7 +1282,9 @@
       "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
     },
     "artifacts": {
-      "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos."
+      "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
+      "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
+      "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
     },
     "navigation": {
       "accounts": {
@@ -5560,7 +5563,8 @@
             "addAnotherAccount": "Agregar otra cuenta…",
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
-            "antigravityUsageMenu": "Uso de Antigravity"
+            "antigravityUsageMenu": "Uso de Antigravity",
+            "deepseekUsageMenu": "Saldo de DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -6002,6 +6006,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Saldo",
+            "currencyBalance": "Saldo ({{currency}})",
+            "granted": "Concedido: {{amount}}",
+            "insufficientBalance": "Saldo insuficiente para llamadas a la API",
+            "insufficientShort": "Saldo insuficiente",
+            "noBalanceEntries": "No se ha informado del saldo",
+            "splitShort": "(Recargado: {{toppedUp}} · Concedido: {{granted}})",
+            "toppedUp": "Recargado: {{amount}}"
           }
         }
       },
@@ -20535,9 +20549,9 @@
         "stateStopped": "Detenido",
         "resumingOne": "Reanudando {{name}}…",
         "failedOne": "No se pudo reanudar {{name}}",
-        "failedSome_one": "No se pudo reanudar {{count}} de {{total}}",
-        "failedSome_other": "No se pudieron reanudar {{count}} de {{total}}",
-        "failedSome_many": "No se pudieron reanudar {{count}} de {{total}}",
+        "failedSome_one": "Error: {{count}} de {{total}}",
+        "failedSome_other": "Error: {{count}} de {{total}}",
+        "failedSome_many": "Error: {{count}} de {{total}}",
         "resumedOne": "Se reanudó {{name}}",
         "resumedMany_one": "Reanudado: {{count}} agente",
         "resumedMany_other": "Reanudados: {{count}} agentes",
@@ -20547,7 +20561,16 @@
         "needYou_many": "{{count}} te necesitan",
         "resumedCount_one": "Reanudado: {{count}}",
         "resumedCount_other": "Reanudados: {{count}}",
-        "resumedCount_many": "Reanudados: {{count}}"
+        "resumedCount_many": "Reanudados: {{count}}",
+        "groupNeedsYou_one": "Te necesita · {{count}}",
+        "groupNeedsYou_many": "Te necesitan · {{count}}",
+        "groupNeedsYou_other": "Te necesitan · {{count}}",
+        "groupResuming_one": "Reanudando · {{count}}",
+        "groupResuming_many": "Reanudando · {{count}}",
+        "groupResuming_other": "Reanudando · {{count}}",
+        "groupStopped_one": "Detenido · {{count}}",
+        "groupStopped_many": "Detenidos · {{count}}",
+        "groupStopped_other": "Detenidos · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",
@@ -22475,6 +22498,8 @@
         "signedIn": "Sesión iniciada. Vuelve a enviarlo.",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
+        "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",
+        "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», en la que no se ha iniciado sesión.",
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",
         "signIn": "Iniciar sesión",
         "signsInClaudeAccount": "Inicia sesión en esta cuenta de Claude",

@@ -12,6 +12,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
@@ -138,4 +139,6 @@ export type WslMoveDriverDeps = {
   progress: (event: WslMoveProgressEvent) => void
   newMigrationId: () => string
   now: () => Date
+  /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
+  initiator?: WslMoveInitiator
 }

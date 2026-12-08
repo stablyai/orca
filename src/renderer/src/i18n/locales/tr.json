@@ -948,7 +948,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
         "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster.",
-        "copilotToggleDescription": "GitHub Copilot CLI hesabınızın kalan yapay zekâ kredilerini gösterin."
+        "copilotToggleDescription": "GitHub Copilot CLI hesabınızın kalan yapay zekâ kredilerini gösterin.",
+        "deepseekToggleDescription": "DeepSeek API ön ödemeli bakiyesini gösterin."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -1664,7 +1665,9 @@
       "teamDisabled": "Computer Use ekibiniz tarafından kapatıldı."
     },
     "artifacts": {
-      "teamDisabled": "Artifact paylaşımı ekibiniz tarafından kapatıldı."
+      "teamDisabled": "Artifact paylaşımı ekibiniz tarafından kapatıldı.",
+      "hostReadFailed": "{{host}} üzerinden Artifact yayımlama ayarları yüklenemedi.",
+      "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
     },
     "navigation": {
       "accounts": {
@@ -6261,7 +6264,8 @@
             "windowWeeks": "{{value0}} hf",
             "museUsageMenu": "Muse kullanımı",
             "antigravityUsageMenu": "Antigravity Kullanımı",
-            "copilotUsageMenu": "Copilot kullanımı"
+            "copilotUsageMenu": "Copilot kullanımı",
+            "deepseekUsageMenu": "DeepSeek bakiyesi"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -6695,6 +6699,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Bakiye",
+            "currencyBalance": "Bakiye ({{currency}})",
+            "granted": "Verilen: {{amount}}",
+            "insufficientBalance": "API çağrıları için bakiye yetersiz",
+            "insufficientShort": "Bakiye yetersiz",
+            "noBalanceEntries": "Bakiye bildirilmedi",
+            "splitShort": "(Yüklenen: {{toppedUp}} · Verilen: {{granted}})",
+            "toppedUp": "Yüklenen: {{amount}}"
           }
         }
       },
@@ -21012,15 +21026,21 @@
         "stateStopped": "Durdu",
         "resumingOne": "Devam ettiriliyor: {{name}}…",
         "failedOne": "Devam ettirilemedi: {{name}}",
-        "failedSome_one": "Devam ettirilemedi: {{count}}/{{total}}",
-        "failedSome_other": "Devam ettirilemedi: {{count}}/{{total}}",
+        "failedSome_one": "Hata: {{count}}/{{total}}",
+        "failedSome_other": "Hata: {{count}}/{{total}}",
         "resumedOne": "Devam ettirildi: {{name}}",
         "resumedMany_one": "Devam ettirildi: {{count}} ajan",
         "resumedMany_other": "Devam ettirildi: {{count}} ajan",
         "needYou_one": "{{count}} sizi bekliyor",
         "needYou_other": "{{count}} sizi bekliyor",
         "resumedCount_one": "Sürdürüldü: {{count}}",
-        "resumedCount_other": "Sürdürüldü: {{count}}"
+        "resumedCount_other": "Sürdürüldü: {{count}}",
+        "groupNeedsYou_one": "Sizi bekliyor · {{count}}",
+        "groupNeedsYou_other": "Sizi bekliyor · {{count}}",
+        "groupResuming_one": "Devam ettiriliyor · {{count}}",
+        "groupResuming_other": "Devam ettiriliyor · {{count}}",
+        "groupStopped_one": "Durdu · {{count}}",
+        "groupStopped_other": "Durdu · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",
@@ -23008,6 +23028,8 @@
         "signedIn": "Oturum açıldı. Yeniden gönderin.",
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
+        "notSignedInOnAccount": "{{agent}} için “{{account}}” hesabında oturum açık değil.",
+        "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesapta oturum açık değil.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
         "signsInClaudeAccount": "Bu Claude hesabında oturum açar",
