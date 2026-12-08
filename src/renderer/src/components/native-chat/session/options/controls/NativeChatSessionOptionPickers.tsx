@@ -150,15 +150,13 @@ function SessionOptionPopover(props: {
   const effortLabel = effortChoice
     ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort')
     : null
-  // A steer stays with the running agent, so the hint waits until a send would switch.
-  const pendingSwitchHint =
-    pendingSwitch && !harnessSwitch?.nextSendSteers
-      ? t(
-          'components.native-chat.harnessSwitch.pendingNextTurn',
-          'Switches to {{agent}} for your next message',
-          { agent: structuredAgentLabel(pendingSwitch.agent) }
-        )
-      : null
+  const pendingSwitchHint = pendingSwitch
+    ? t(
+        'components.native-chat.harnessSwitch.pendingNextTurn',
+        'Switches to {{agent}} for your next message',
+        { agent: structuredAgentLabel(pendingSwitch.agent) }
+      )
+    : null
   const {
     accessibleName,
     tooltipLabel: baseTooltipLabel,

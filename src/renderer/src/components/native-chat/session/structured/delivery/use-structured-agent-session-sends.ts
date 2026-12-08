@@ -11,7 +11,6 @@ import type { AgentJournalSubmission } from '../../../../../../../shared/agent-s
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionQueueRequest,
-  structuredAgentSessionSendSteers,
   type StructuredAgentSessionQueueDelivery
 } from '../../../queue/structured-agent-session-queue-request'
 import {
@@ -34,6 +33,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
+  activeAgent: string
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -53,6 +53,7 @@ export function useStructuredAgentSessionSends(args: {
   sendOptions?: () => Readonly<Record<string, string>> | undefined
 }) {
   const {
+    activeAgent,
     cursor,
     fence,
     historyLoaded,
@@ -120,10 +121,14 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
-      const sendsTargetSelection = Boolean(
-        request?.targetSelection && !structuredAgentSessionSendSteers(isWorking, Boolean(delivery))
-      )
+      const switches =
+        request?.targetSelection !== undefined && request.targetSelection.agent !== activeAgent
+      const delivery =
+        switches && queue.capability === 'supported'
+          ? 'queue-if-active'
+          : structuredAgentSessionQueueRequest(queue, request?.alternate)
+      const steers = isWorking && !delivery
+      const sendsTargetSelection = Boolean(request?.targetSelection && (switches || !steers))
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -159,6 +164,7 @@ export function useStructuredAgentSessionSends(args: {
         : true
     },
     [
+      activeAgent,
       isWorking,
       queue,
       queuedMessageIds,
