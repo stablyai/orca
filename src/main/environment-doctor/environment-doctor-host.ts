@@ -18,6 +18,7 @@ import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
 import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
 import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
 import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
+import { withSettingsProxyEnv } from '../network/configured-proxy-child-env'
 import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './environment-doctor'
 
 const SETUP_TIMEOUT_MS = 30 * 60_000
@@ -31,7 +32,7 @@ export function createHostEnvironmentDoctorDeps(
   } = {}
 ): EnvironmentDoctorDeps {
   const baseEnv = async (): Promise<NodeJS.ProcessEnv> =>
-    (await buildLocalPreflightEnv()) ?? process.env
+    withSettingsProxyEnv((await buildLocalPreflightEnv()) ?? process.env) ?? process.env
   const run: EnvironmentDoctorDeps['run'] = async (program, args, options) => {
     // Git probes also force the C locale: folder detection reads Git's English "not a git repository".
     const env = options.guardGitPrompts

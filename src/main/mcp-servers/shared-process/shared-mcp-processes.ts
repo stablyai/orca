@@ -11,6 +11,7 @@ import {
   structuredAgentBaseEnvironment
 } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'
@@ -86,6 +87,11 @@ export async function prepareMcpCommandLaunch(
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
+  // Settings proxy sits under the server's own env, as terminals get it.
+  const proxyEnv = withSettingsProxyEnv(env)
+  if (proxyEnv) {
+    Object.assign(env, proxyEnv)
+  }
   // It serves every session, so it carries none's identity or AppImage mount environment.
   const env = stripInheritedOrcaIdentityEnv(baseEnv)
   removeAppImageRuntimeEnv(env)
