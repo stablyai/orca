@@ -24,6 +24,7 @@ import type * as BotToolsHost from '../bot-tools-host'
 import type * as BotToolsFile from '../bot-tools-file'
 import type * as BotToolDetailsModule from '../bot-tool-details'
 import type * as BotToolOwnedSignIn from '../tool-oauth/bot-tool-owned-sign-in'
+import type * as OrcaChatCard from '../../runtime/orca-chat-card'
 import * as setupHomes from '../../composio/composio-setup-homes'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -57,7 +58,8 @@ vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
 const toolMocks = vi.hoisted(() => ({
   readBotToolDetails: vi.fn<(...args: unknown[]) => Promise<BotToolDetails>>(),
   updateBotTool: vi.fn<(...args: unknown[]) => Promise<BotToolServer>>(),
-  addSortedBotTool: vi.fn<(...args: unknown[]) => Promise<BotOwnTool>>()
+  addSortedBotTool: vi.fn<(...args: unknown[]) => Promise<BotOwnTool>>(),
+  appendOrcaChatCard: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true)
 }))
 vi.mock('../bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
@@ -87,6 +89,10 @@ vi.mock('../bot-tool-details', async (importOriginal) => ({
 vi.mock('../tool-oauth/bot-tool-owned-sign-in', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolOwnedSignIn>()),
   addSortedBotTool: (...args: unknown[]) => toolMocks.addSortedBotTool(...args)
+}))
+vi.mock('../../runtime/orca-chat-card', async (importOriginal) => ({
+  ...(await importOriginal<typeof OrcaChatCard>()),
+  appendOrcaChatCard: (...args: unknown[]) => toolMocks.appendOrcaChatCard(...args)
 }))
 
 const AGENT: Bot = makeTestBot({
@@ -389,6 +395,94 @@ it('redacts URL icons on bots.tools.details, update, and add for teammates while
   })
   expect(teammateNamedAdded).toEqual({
     tool: { name: 'cal', detail: '', remote: true, icon: 'calendar', signIn: undefined }
+  })
+})
+
+it('omits URL icons from persisted tool-added chat cards while keeping named icons and owner responses', async () => {
+  toolMocks.appendOrcaChatCard.mockClear()
+  const privateIconUrl = 'https://private.example.com/icon.png?token=secret-icon'
+  const callLocalOwner = async (method: string, params: unknown): Promise<unknown> => {
+    const response = await dispatcher.dispatch(
+      { id: 'r', authToken: '', method, params },
+      { callerScope: OWNER }
+    )
+    if (!response.ok) {
+      throw new Error(`${method}: ${response.error.message}`)
+    }
+    return response.result
+  }
+
+  toolMocks.addSortedBotTool.mockResolvedValueOnce({
+    name: 'private-app',
+    detail: 'https://mcp.example.com/private',
+    remote: true,
+    icon: privateIconUrl
+  })
+  const urlAdded = await callLocalOwner('bots.tools.add', {
+    botId: AGENT.id,
+    callerSessionId: 'bot-chat-session',
+    source: 'https://mcp.example.com/private',
+    name: 'private-app',
+    icon: privateIconUrl
+  })
+  expect(urlAdded).toMatchObject({
+    tool: {
+      name: 'private-app',
+      detail: 'https://mcp.example.com/private',
+      remote: true,
+      icon: privateIconUrl
+    }
+  })
+  expect(toolMocks.appendOrcaChatCard).toHaveBeenCalledTimes(1)
+  const [urlCardSessionId, urlCardBody] = toolMocks.appendOrcaChatCard.mock.calls[0] ?? []
+  expect(urlCardSessionId).toBe('bot-chat-session')
+  expect(JSON.stringify(urlCardBody)).not.toContain('secret-icon')
+  expect(urlCardBody).toEqual({
+    kind: 'tool-added',
+    botId: AGENT.id,
+    tool: {
+      name: 'private-app',
+      detail: 'https://mcp.example.com/private',
+      remote: true
+    },
+    addedAt: expect.any(Number)
+  })
+  expect(urlCardBody).not.toHaveProperty('tool.icon')
+
+  toolMocks.addSortedBotTool.mockResolvedValueOnce({
+    name: 'cal',
+    detail: 'https://mcp.example.com/cal',
+    remote: true,
+    icon: 'calendar'
+  })
+  const namedAdded = await callLocalOwner('bots.tools.add', {
+    botId: AGENT.id,
+    callerSessionId: 'bot-chat-session',
+    source: 'https://mcp.example.com/cal',
+    name: 'cal',
+    icon: 'calendar'
+  })
+  expect(namedAdded).toMatchObject({
+    tool: {
+      name: 'cal',
+      detail: 'https://mcp.example.com/cal',
+      remote: true,
+      icon: 'calendar'
+    }
+  })
+  expect(toolMocks.appendOrcaChatCard).toHaveBeenCalledTimes(2)
+  const [namedCardSessionId, namedCardBody] = toolMocks.appendOrcaChatCard.mock.calls[1] ?? []
+  expect(namedCardSessionId).toBe('bot-chat-session')
+  expect(namedCardBody).toEqual({
+    kind: 'tool-added',
+    botId: AGENT.id,
+    tool: {
+      name: 'cal',
+      detail: 'https://mcp.example.com/cal',
+      remote: true,
+      icon: 'calendar'
+    },
+    addedAt: expect.any(Number)
   })
 })
 

@@ -2,7 +2,11 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
+import {
+  isBotToolIconName,
+  type BotOwnTool,
+  type BotToolServer
+} from '../../../../shared/bot-tools'
 import type { Bot, BotAgent } from '../../../../shared/bot-types'
 import {
   BotToolAdd,
@@ -214,7 +218,8 @@ export const BOT_TOOLS_METHODS = [
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
         const { name, detail, remote, icon } = tool
-        const cardTool = { name, detail, remote, ...(icon ? { icon } : {}) }
+        const cardIcon = icon && isBotToolIconName(icon) ? { icon } : undefined
+        const cardTool = { name, detail, remote, ...cardIcon }
         appendOrcaChatCard(
           caller,
           { kind: 'tool-added', botId: bot.id, tool: cardTool, addedAt: Date.now() },
