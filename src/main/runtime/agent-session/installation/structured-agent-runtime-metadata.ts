@@ -1,5 +1,6 @@
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { shouldPreTrustAgentWorkspace } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
@@ -107,9 +108,21 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     // New chats and their model catalog prefer a compatible host program, which a chat's account
     // home then pins; reads such as Orca's own sign-in keep the agent's account.
     resolveAccountHome: async (
-      { launchEnv, purpose, permissionMode },
-      { stateDirectory, hostLaunchEnvironment, hostSettings, launchArgs }
+      { launchEnv, purpose, permissionMode, workspacePath, location },
+      services
     ) => {
+      const { stateDirectory, hostLaunchEnvironment, hostSettings, launchArgs } = services
+      if (
+        purpose === 'launch' &&
+        workspacePath &&
+        spec.preTrustWorkspace &&
+        shouldPreTrustAgentWorkspace(
+          services.workspaceTrustSettings()?.agentWorkspaceTrustEnabled,
+          services.workspaceTrustRepoDecision(location)
+        )
+      ) {
+        await spec.preTrustWorkspace(await workspacePath(), launchEnv)
+      }
       // A host program without the chat's permission mode never takes it; `own` sets none.
       const host =
         spec.hostBackend &&

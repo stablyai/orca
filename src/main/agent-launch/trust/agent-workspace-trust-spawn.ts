@@ -98,6 +98,21 @@ export function applyAgentWorkspaceTrustToSpawn(
   })
 }
 
+async function applyStructuredWorkspaceTrust(
+  preset: 'codex' | 'antigravity',
+  workspacePath: string,
+  launchEnv: Record<string, string | undefined>,
+  codexHome?: string
+): Promise<void> {
+  await applyAgentWorkspaceTrust(preset, workspacePath, {
+    env: launchEnv,
+    claudeAuth: null,
+    wslDistro: null,
+    connectionId: null,
+    codexHome
+  })
+}
+
 /** Read-only Codex chats need explicit folder trust to load .codex config. */
 export async function applyStructuredCodexWorkspaceTrust(args: {
   workspacePath: string
@@ -109,11 +124,13 @@ export async function applyStructuredCodexWorkspaceTrust(args: {
   if (!shouldPreTrustAgentWorkspace(args.settings?.agentWorkspaceTrustEnabled, args.repoDecision)) {
     return
   }
-  await applyAgentWorkspaceTrust('codex', args.workspacePath, {
-    env: args.launchEnv,
-    claudeAuth: null,
-    wslDistro: null,
-    connectionId: null,
-    codexHome: args.codexHome
-  })
+  await applyStructuredWorkspaceTrust('codex', args.workspacePath, args.launchEnv, args.codexHome)
+}
+
+/** Chats never show agy's trust menu, so a new chat pre-trusts on the host as a terminal launch does. */
+export function applyStructuredAntigravityWorkspaceTrust(
+  workspacePath: string,
+  launchEnv: Record<string, string | undefined>
+): Promise<void> {
+  return applyStructuredWorkspaceTrust('antigravity', workspacePath, launchEnv)
 }

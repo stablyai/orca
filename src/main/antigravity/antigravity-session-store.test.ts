@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -12,9 +13,11 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from './antigravity-agy-orca-home'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
 import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
 import { findAntigravitySessionTranscript } from './antigravity-transcript-import'
@@ -495,5 +498,45 @@ describe('antigravity per-chat session store', () => {
       })
     ).rejects.toThrow('aborted-mid-prep')
     expect(new Set(await readdir(join(dataDir, 'agy-sessions')))).toEqual(beforeSlots)
+  })
+
+  it("mirrors the host's workspace trust into an Orca-owned home's chat slot and drops it once revoked", async () => {
+    const { root, dataDir, userHome } = await makeRoot('orca-agy-trust-')
+    const workspace = join(root, 'workspace')
+    const orcaHome = join(dataDir, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER)
+    const hostSettings = join(userHome, '.gemini', 'antigravity-cli', 'settings.json')
+    await mkdir(workspace)
+    await mkdir(join(orcaHome, ANTIGRAVITY_ACP_HOME), { recursive: true })
+    await mkdir(dirname(hostSettings), { recursive: true })
+    await writeFile(
+      join(orcaHome, ANTIGRAVITY_ACP_HOME, 'settings.json'),
+      JSON.stringify({ auth: { type: 'gemini-api-key' } })
+    )
+    const prepare = () =>
+      ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+        sessionId: 'chat-trust',
+        dataDirectory: dataDir,
+        cwd: workspace,
+        accountHome: { variable: 'GEMINI_HOME', path: orcaHome },
+        // Windows reads USERPROFILE, POSIX reads HOME.
+        env: { HOME: userHome, USERPROFILE: userHome },
+        antigravityChatAuth: { method: 'gemini-api-key' },
+        assertCurrent: () => undefined
+      })
+    const slotTrust = async () =>
+      JSON.parse(
+        await readFile(
+          join(antigravitySessionSlotDir(dataDir, 'chat-trust'), 'settings.json'),
+          'utf8'
+        )
+      ).trustedWorkspaces
+
+    await writeFile(hostSettings, JSON.stringify({ trustedWorkspaces: [workspace] }))
+    await prepare()
+    expect(await slotTrust()).toEqual([await realpath(workspace)])
+
+    await writeFile(hostSettings, JSON.stringify({ trustedWorkspaces: [] }))
+    await prepare()
+    expect(await slotTrust()).toBeUndefined()
   })
 })

@@ -24,6 +24,7 @@ import {
 
 type StoreLaunchBase = AcpSessionMigrationLaunch & {
   args?: string[]
+  cwd?: string
   env: Record<string, string>
   spec: {
     prepareSessionStore?: AcpLaunchSpec['prepareSessionStore']
@@ -125,6 +126,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
   const store = await prepareSessionStore({
     sessionId: launch.sessionId,
     dataDirectory: launch.dataDirectory,
+    ...(launch.cwd ? { cwd: launch.cwd } : {}),
     accountHome: launch.accountHome,
     env: launch.env,
     antigravityChatAuth: launch.antigravityChatAuth,

@@ -9,6 +9,11 @@ import {
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import {
+  antigravityHostSettingsPath,
+  mirrorAntigravityHostWorkspaceTrust
+} from '../agent-launch/trust/agent-trust-presets'
+import { applyStructuredAntigravityWorkspaceTrust } from '../agent-launch/trust/agent-workspace-trust-spawn'
 import { antigravityOrcaHomeFolder } from './antigravity-agy-orca-home'
 import { savedChatAuthOverridesAgyHost, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
@@ -191,11 +196,14 @@ export async function prepareAntigravityCopySlot(input: {
 
 export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   AcpLaunchSpec,
-  'prepareSessionStore' | 'prepareCopyStore'
+  'preTrustWorkspace' | 'prepareSessionStore' | 'prepareCopyStore'
 > = {
+  // A new chat's workspace is trusted on the host first, as a terminal launch does; the slot copies it.
+  preTrustWorkspace: applyStructuredAntigravityWorkspaceTrust,
   prepareSessionStore: async ({
     sessionId,
     dataDirectory,
+    cwd,
     accountHome,
     env,
     antigravityChatAuth,
@@ -204,13 +212,23 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   }) => {
     const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
-    const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
+    const { slotDir, commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,
       dataDirectory,
       sessionId,
       resumeNativeId,
       assertCurrent
     })
+    // agy reads trust from the slot's settings copy; an Orca-owned home's copy never has the host's.
+    if (cwd && ctx.isOrcaOwnedHome) {
+      await mirrorAntigravityHostWorkspaceTrust(
+        antigravityHostSettingsPath(ctx.userHome),
+        join(slotDir, 'settings.json'),
+        cwd
+      ).catch((error: unknown) => {
+        console.warn('[antigravity-trust] Failed to mirror workspace trust into the chat:', error)
+      })
+    }
     return {
       args: sessionSlotArgs(ctx.geminiDir, appDataArg),
       commitMigration,

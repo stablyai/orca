@@ -309,11 +309,15 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Pre-trusts a new chat's workspace; called only when the workspace trust setting allows it. */
+  preTrustWorkspace?(workspacePath: string, launchEnv: NodeJS.ProcessEnv): Promise<void>
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
     sessionId: string
     dataDirectory: string
+    /** The folder the chat starts in. */
+    cwd?: string
     accountHome?: AgentSessionAccountHome
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
