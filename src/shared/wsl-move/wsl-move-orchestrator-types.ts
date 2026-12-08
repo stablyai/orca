@@ -18,8 +18,11 @@ export type WslMoveOrchestratorTrigger =
   /** A backoff retry or deferred re-check; runs only while the host stays ready. */
   | 'timer'
 
-/** "Use on this computer again" (`released-here`) or a Remove of the distro's host (`removed`). */
-export type WslMoveOrchestratorDeclineCause = 'released-here' | 'removed'
+/**
+ * "Use on this computer again" (`released-here`), a Remove of the distro's host (`removed`), or
+ * "Don't ask again" on the distro's move prompt (`not-asked`).
+ */
+export type WslMoveOrchestratorDeclineCause = 'released-here' | 'removed' | 'not-asked'
 
 /** Why the orchestrator stopped trying on its own; each needs the user. */
 export type WslMoveOrchestratorParkReason =
@@ -81,10 +84,23 @@ export type WslMoveOrchestratorRecord = {
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
+  /**
+   * The user's answer to the move prompt, kept through every later state (a host Remove, a
+   * release, R38) so an automatic move never runs for a distro that answered. Only Retry clears it.
+   * This build always writes the key (null: no answer); a missing key is a record from before it,
+   * whose answer is read from its parked state.
+   */
+  answer?: WslMoveOrchestratorAnswer | null
+  /** The user's Retry asked for this move; a later wake that resumes it still starts it as theirs. */
+  userAsked?: true
 }
 
-/** What the user asked of a distro's move from its status line. */
-export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore'
+export type WslMoveOrchestratorAnswer =
+  | { choice: 'not-now'; until: number }
+  | { choice: 'not-asked' }
+
+/** What the user asked of a distro's move from its status line or its move prompt. */
+export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore' | 'decline'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */
