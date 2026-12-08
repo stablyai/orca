@@ -60,6 +60,9 @@ import { useWindowWidth } from './layout/use-window-width'
 import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
+
+const DEFAULT_WIDTH = getDefaultUIState().rightSidebarWidth
 
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
@@ -177,6 +180,7 @@ function RightSidebarInner(): React.JSX.Element {
     minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
     maxWidth,
     deltaSign: -1,
+    defaultWidth: DEFAULT_WIDTH,
     renderedExtraWidth: activityBarSideWidth,
     setWidth: setRightSidebarWidth
   })
