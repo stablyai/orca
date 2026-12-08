@@ -28,6 +28,7 @@ import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messa
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { withPullDeadline } from './peer-mail-pull-deadline'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
@@ -147,7 +148,7 @@ export class PeerMailRelay {
     ) {
       loop.restart = false
       try {
-        await this.pullOnce(environmentId, loop)
+        await withPullDeadline((signal) => this.pullOnce(environmentId, loop, signal))
         if (!this.isCurrent(environmentId, loop)) {
           break
         }
@@ -204,7 +205,7 @@ export class PeerMailRelay {
     }
   }
 
-  private async pullOnce(environmentId: string, loop: Loop): Promise<void> {
+  private async pullOnce(environmentId: string, loop: Loop, signal: AbortSignal): Promise<void> {
     // A re-pair is noticed here, not only by the next call through a link: its held Tasks fail now.
     const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
     settleRepairedServer(this.runtime, loop.db, server)
@@ -222,7 +223,7 @@ export class PeerMailRelay {
         },
         PULL_TIMEOUT_MS,
         undefined,
-        peerMailPullSend(loop, environmentId)
+        { ...peerMailPullSend(loop, environmentId), signal }
       )
       .catch((error: unknown) => {
         if (isRemoteServerUnreachable(error)) {
