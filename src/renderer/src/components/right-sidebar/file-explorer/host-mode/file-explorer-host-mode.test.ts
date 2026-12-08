@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as DirectoryBrowserModule from '@/runtime/files/reads/runtime-server-directory-browser'
 import {
   fetchHostDirectoryListing,
   filterHostEntries,
   getHostBrowseSource,
+  hostListingAnswers,
   planHostFileOpen,
   resolveHostEntry
 } from './file-explorer-host-mode'
@@ -69,19 +71,83 @@ describe('fetchHostDirectoryListing', () => {
     const listing = { resolvedPath: '/home/allen', entries: [dir], pathFlavor: 'posix' }
     browseHostDir.mockResolvedValue(listing)
 
-    await expect(fetchHostDirectoryListing({ kind: 'local' }, '/home/allen')).resolves.toBe(listing)
+    await expect(
+      fetchHostDirectoryListing({ kind: 'local' }, '/home/allen', {
+        query: 'x',
+        showDotfiles: false
+      })
+    ).resolves.toBe(listing)
     expect(browseHostDir).toHaveBeenCalledWith({ dirPath: '/home/allen' })
     expect(listFiles).not.toHaveBeenCalled()
     expect(search).not.toHaveBeenCalled()
   })
+})
 
-  it('lists runtime-owned hosts through the host runtime, not the desktop channel', async () => {
-    const listing = { resolvedPath: '/Data2/allen', entries: [dir], pathFlavor: 'posix' }
-    browseRuntimeDir.mockResolvedValue(listing)
+describe('Host paging over files.browseServerDir', () => {
+  const all = { query: '', showDotfiles: true }
+  const partial = {
+    resolvedPath: '/big',
+    entries: [dir],
+    pathFlavor: 'posix' as const,
+    total: 3,
+    hasMore: true
+  }
 
-    await expect(fetchHostDirectoryListing(runtime, '/Data2/allen')).resolves.toBe(listing)
-    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/Data2/allen')
-    expect(browseHostDir).not.toHaveBeenCalled()
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof DirectoryBrowserModule>(
+      '@/runtime/files/reads/runtime-server-directory-browser'
+    )
+    browseRuntimeDir.mockImplementation(actual.browseRuntimeServerDirectory)
+  })
+
+  it('treats an older host’s whole reply as complete, even mid-scroll, and filters it locally', async () => {
+    callRuntimeRpc.mockResolvedValue({
+      resolvedPath: '/big',
+      entries: [file, dir],
+      pathFlavor: 'posix'
+    })
+    const whole = { resolvedPath: '/big', entries: [dir, file], pathFlavor: 'posix' }
+
+    const asked = { query: 'notes', showDotfiles: false }
+
+    const listing = await fetchHostDirectoryListing(runtime, '/big', asked)
+    expect(listing).toEqual(whole)
+    expect(hostListingAnswers(listing, asked, all), 'cleared filter stays local').toBe(true)
+    await expect(fetchHostDirectoryListing(runtime, '/big', all, partial)).resolves.toEqual(whole)
+  })
+
+  it('asks a newer host for the filtered page after the last loaded entry and appends it', async () => {
+    callRuntimeRpc.mockResolvedValue({
+      resolvedPath: '/big',
+      entries: [file],
+      pathFlavor: 'posix',
+      total: 3,
+      hasMore: false
+    })
+
+    await expect(
+      fetchHostDirectoryListing(runtime, '/big', { query: ' Notes ', showDotfiles: false }, partial)
+    ).resolves.toEqual({ ...partial, entries: [dir, file], hasMore: false })
+    expect(callRuntimeRpc.mock.calls[0]?.[2]).toEqual({
+      path: '/big',
+      limit: expect.any(Number),
+      after: { name: 'src', isDirectory: true },
+      query: 'Notes',
+      hideDotfiles: true
+    })
+  })
+
+  it('refetches a partial listing only when the filter changes, and narrows a complete one locally', () => {
+    const complete = { ...partial, hasMore: false }
+    const typed = { query: 'ab', showDotfiles: true }
+    expect(hostListingAnswers(partial, typed, { query: 'AB ', showDotfiles: true })).toBe(true)
+    expect(hostListingAnswers(partial, typed, { query: 'abc', showDotfiles: true })).toBe(false)
+    expect(hostListingAnswers(complete, typed, { query: 'abc', showDotfiles: true })).toBe(true)
+    expect(hostListingAnswers(complete, typed, { query: 'a', showDotfiles: true })).toBe(false)
+    expect(
+      hostListingAnswers(complete, { query: '', showDotfiles: false }, all),
+      'dotfiles the host left out'
+    ).toBe(false)
   })
 })
 
@@ -244,7 +310,7 @@ describe('resolveHostEntry outside the workspace', () => {
       realPath: '/home/allen/linkdir',
       workspaceRelativePath: null
     })
-    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir')
+    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir', { limit: 1 })
     expect(hostAbsentRefusal).not.toHaveBeenCalled()
 
     const refusal = new Error('refused')

@@ -25481,7 +25481,9 @@
       "unsupportedEntry": "이 항목은 열 수 없습니다.",
       "entryMissing": "이 항목은 더 이상 존재하지 않습니다.",
       "entryUnverifiable": "이 항목에 접근할 수 없습니다: {{error}}",
-      "unavailable": "이 작업 공간에서는 호스트 탐색을 사용할 수 없습니다"
+      "unavailable": "이 작업 공간에서는 호스트 탐색을 사용할 수 없습니다",
+      "loadMore": "더 불러오기",
+      "loadedOfTotal": "{{loaded}} / {{total}}"
     },
     "trashFailed": {
       "titleRecycleBin": "'{{name}}'을(를) 휴지통으로 이동하지 못했습니다. 영구적으로 삭제하시겠습니까?",

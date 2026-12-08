@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useLayoutEffect, useMemo, useState } from 'react'
-import { CornerLeftUp, Folder, Link } from 'lucide-react'
+import { ChevronsDown, CornerLeftUp, Folder, Link } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
@@ -42,6 +42,7 @@ export function FileExplorerHostList({
   // Why: state, not a ref, so the virtualizer observes the scroller once it attaches.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const resolvedPath = browser.listing?.resolvedPath ?? null
+  const hasMore = browser.listing?.hasMore === true
   // Why: a new folder or filter starts at the top; reloading the same folder (refresh, a failed
   // navigation) keeps the user's place.
   useLayoutEffect(() => {
@@ -77,7 +78,7 @@ export function FileExplorerHostList({
           </span>
         </button>
       ) : null}
-      {browser.error !== null || !browser.listing || entries.length === 0 ? (
+      {browser.error !== null || !browser.listing || (entries.length === 0 && !hasMore) ? (
         <div className="h-full">{status}</div>
       ) : (
         // Why: host folders like /usr/lib hold tens of thousands of entries; only the viewport mounts.
@@ -99,6 +100,24 @@ export function FileExplorerHostList({
           )}
         />
       )}
+      {hasMore && browser.listing ? (
+        <button
+          type="button"
+          className={ROW_CLASS}
+          disabled={browser.loading}
+          onClick={browser.loadMore}
+          data-file-explorer-host-load-more=""
+        >
+          <ChevronsDown className="size-3 shrink-0 text-muted-foreground" />
+          <span className="truncate">{t('fileExplorer.host.loadMore', 'Load more')}</span>
+          <span className="ml-auto shrink-0 text-muted-foreground">
+            {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
+              loaded: browser.listing.entries.length.toLocaleString(),
+              total: (browser.listing.total ?? 0).toLocaleString()
+            })}
+          </span>
+        </button>
+      ) : null}
     </div>
   )
 }

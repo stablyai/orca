@@ -17,13 +17,15 @@ import { useFileExplorerHostMode } from './use-file-explorer-host-mode'
 export function FileExplorerHostModeProvider({
   activeWorktreeId,
   worktreePath,
+  showDotfiles,
   children
 }: {
   activeWorktreeId: string | null
   worktreePath: string | null
+  showDotfiles: boolean
   children: React.ReactNode
 }): React.JSX.Element {
-  const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath })
+  const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath, showDotfiles })
   return <HostModeContext.Provider value={hostMode}>{children}</HostModeContext.Provider>
 }
 

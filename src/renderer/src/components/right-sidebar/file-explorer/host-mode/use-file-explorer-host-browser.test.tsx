@@ -45,20 +45,29 @@ type Props = {
   visit?: string
   source?: HostBrowseSource | null
   worktreePath?: string
+  query?: string
 }
 
 const local: HostBrowseSource = { kind: 'local' }
+const unfiltered = { query: '', showDotfiles: true }
 
 let root: Root
 let latest: FileExplorerHostBrowser
 
 function Harness(props: Props): null {
-  const { active, visit = '1', source = local, worktreePath = '/home/allen/codes' } = props
+  const {
+    active,
+    visit = '1',
+    source = local,
+    worktreePath = '/home/allen/codes',
+    query = ''
+  } = props
   latest = useFileExplorerHostBrowser({
     source,
     worktreePath,
     visitKey: active ? visit : null,
-    worktreeId: 'wt-1'
+    worktreeId: 'wt-1',
+    filter: { query, showDotfiles: true }
   })
   return null
 }
@@ -122,7 +131,7 @@ describe('useFileExplorerHostBrowser', () => {
 
     await run(() => latest.navigate('C:\\'))
     await run(() => latest.navigateUp())
-    expect(fetchListingMock).toHaveBeenLastCalledWith(local, '/')
+    expect(fetchListingMock).toHaveBeenLastCalledWith(local, '/', unfiltered, undefined)
   })
 
   it('browses a runtime host and opens a granted outside file at its canonical path', async () => {
@@ -140,7 +149,12 @@ describe('useFileExplorerHostBrowser', () => {
       workspaceRelativePath: null
     })
     await run(() => latest.activateEntry({ name: 'other', isDirectory: true, isSymlink: false }))
-    expect(fetchListingMock).toHaveBeenLastCalledWith(runtime, '/Data2/allen921103/other')
+    expect(fetchListingMock).toHaveBeenLastCalledWith(
+      runtime,
+      '/Data2/allen921103/other',
+      unfiltered,
+      undefined
+    )
 
     resolveEntryMock.mockResolvedValueOnce({
       kind: 'file',
@@ -185,7 +199,12 @@ describe('useFileExplorerHostBrowser', () => {
       workspaceRelativePath: null
     })
     await run(() => latest.activateEntry({ name: 'data', isDirectory: false, isSymlink: true }))
-    expect(fetchListingMock).toHaveBeenLastCalledWith(local, '/home/allen/data')
+    expect(fetchListingMock).toHaveBeenLastCalledWith(
+      local,
+      '/home/allen/data',
+      unfiltered,
+      undefined
+    )
 
     resolveEntryMock.mockResolvedValueOnce({
       kind: 'file',
@@ -273,7 +292,9 @@ describe('useFileExplorerHostBrowser', () => {
     expect(latest.listing?.resolvedPath).toBe('/home/allen')
     expect(fetchListingMock, 'navigateUp lists the parent folder').toHaveBeenLastCalledWith(
       local,
-      '/home/allen'
+      '/home/allen',
+      unfiltered,
+      undefined
     )
   })
 
@@ -333,5 +354,94 @@ describe('useFileExplorerHostBrowser', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('paged listings', () => {
+    const runtime: HostBrowseSource = {
+      kind: 'runtime',
+      environmentId: 'env-1',
+      executionHostId: 'ssh:box'
+    }
+    const entry = (name: string) => ({ name, isDirectory: false, isSymlink: false })
+    const page = (names: string[], hasMore: boolean): HostDirectoryListing => ({
+      resolvedPath: '/big',
+      entries: names.map(entry),
+      pathFlavor: 'posix',
+      total: 5,
+      hasMore
+    })
+    const names = () => latest.listing?.entries.map((e) => e.name)
+
+    it('drops a next page that lands after the user navigated away', async () => {
+      await render({ active: true, source: runtime })
+      fetchListingMock.mockResolvedValueOnce(page(['a', 'b'], true))
+      await run(() => latest.navigate('/big'))
+      const more = Promise.withResolvers<HostDirectoryListing>()
+      fetchListingMock.mockImplementationOnce(() => more.promise)
+
+      await run(() => latest.loadMore())
+      expect(fetchListingMock).toHaveBeenLastCalledWith(
+        runtime,
+        '/big',
+        unfiltered,
+        page(['a', 'b'], true)
+      )
+      await run(() => latest.navigate('/elsewhere'))
+      await run(() => more.resolve(page(['a', 'b', 'c', 'd'], true)))
+
+      expect(latest.listing?.resolvedPath).toBe('/elsewhere')
+    })
+
+    it('asks the host to filter a partial listing once typing pauses, keeping only the latest answer', async () => {
+      vi.useFakeTimers()
+      try {
+        await render({ active: true, source: runtime })
+        fetchListingMock.mockResolvedValueOnce(page(['a', 'b'], true))
+        await run(() => latest.navigate('/big'))
+        const stale = Promise.withResolvers<HostDirectoryListing>()
+        fetchListingMock.mockImplementationOnce(() => stale.promise)
+
+        await render({ active: true, source: runtime, query: 'x' })
+        await act(async () => {
+          vi.advanceTimersByTime(300)
+        })
+        expect(fetchListingMock).toHaveBeenLastCalledWith(
+          runtime,
+          '/big',
+          { query: 'x', showDotfiles: true },
+          undefined
+        )
+        fetchListingMock.mockResolvedValueOnce(page(['xy'], false))
+        await render({ active: true, source: runtime, query: 'xy' })
+        await act(async () => {
+          vi.advanceTimersByTime(300)
+        })
+        await run(() => stale.resolve(page(['x1', 'x2'], true)))
+
+        expect(names()).toEqual(['xy'])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('filters a whole folder locally without asking the host again', async () => {
+      vi.useFakeTimers()
+      try {
+        await render({ active: true, source: runtime })
+        // Why: a host that predates paging ignores the page request and sends every entry.
+        fetchListingMock.mockResolvedValueOnce({ ...page(['a', 'b'], false), hasMore: undefined })
+        await run(() => latest.navigate('/big'))
+        const calls = fetchListingMock.mock.calls.length
+
+        await render({ active: true, source: runtime, query: 'b' })
+        await act(async () => {
+          vi.advanceTimersByTime(1000)
+        })
+
+        expect(fetchListingMock.mock.calls.length).toBe(calls)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 })

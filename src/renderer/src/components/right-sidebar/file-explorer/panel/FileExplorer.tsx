@@ -235,7 +235,11 @@ function FileExplorerFiles(): React.JSX.Element {
   }
 
   return (
-    <FileExplorerHostModeProvider activeWorktreeId={activeWorktreeId} worktreePath={worktreePath}>
+    <FileExplorerHostModeProvider
+      activeWorktreeId={activeWorktreeId}
+      worktreePath={worktreePath}
+      showDotfiles={showDotfiles}
+    >
       <div
         ref={rowScrolling.setExplorerShellRef}
         data-orca-explorer-shell

@@ -25154,7 +25154,9 @@
       "unsupportedEntry": "この項目は開けません。",
       "entryMissing": "この項目はもう存在しません。",
       "entryUnverifiable": "この項目にアクセスできませんでした: {{error}}",
-      "unavailable": "このワークスペースではホストの参照は使用できません"
+      "unavailable": "このワークスペースではホストの参照は使用できません",
+      "loadMore": "さらに読み込む",
+      "loadedOfTotal": "{{loaded}} / {{total}}"
     },
     "trashFailed": {
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",

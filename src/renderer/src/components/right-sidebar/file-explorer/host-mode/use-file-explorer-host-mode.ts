@@ -41,10 +41,12 @@ function getHostKey(source: HostBrowseSource | null): string | null {
 /** Host mode is a session-only visit to one workspace; leaving the workspace ends it. */
 export function useFileExplorerHostMode({
   activeWorktreeId,
-  worktreePath
+  worktreePath,
+  showDotfiles
 }: {
   activeWorktreeId: string | null
   worktreePath: string | null
+  showDotfiles: boolean
 }): FileExplorerHostMode {
   const [visit, setVisit] = useState<HostVisit | null>(null)
   const [filterQuery, setFilterQuery] = useState('')
@@ -77,7 +79,8 @@ export function useFileExplorerHostMode({
     visitKey: active ? `${visit.entry}` : null,
     source,
     worktreeId: activeWorktreeId,
-    worktreePath
+    worktreePath,
+    filter: { query: filterQuery, showDotfiles }
   })
 
   const enter = useCallback(() => {

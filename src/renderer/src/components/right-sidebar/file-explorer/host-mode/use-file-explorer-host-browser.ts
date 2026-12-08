@@ -12,8 +12,10 @@ import {
 } from '../../../../../../shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
+  hostListingAnswers,
   planHostFileOpen,
   resolveHostEntry,
+  type HostBrowseFilter,
   type HostBrowseSource
 } from './file-explorer-host-mode'
 import { openHostFile } from './file-explorer-host-open'
@@ -22,6 +24,7 @@ import { openHostFile } from './file-explorer-host-open'
 const HOST_LOADING_SHOW_DELAY_MS = 200
 // Why: once shown, a spinner that vanishes a few ms later flickers just the same.
 const HOST_LOADING_MIN_VISIBLE_MS = 400
+const HOST_FILTER_REFETCH_DEBOUNCE_MS = 300
 
 export type FileExplorerHostBrowser = {
   listing: HostDirectoryListing | null
@@ -33,12 +36,16 @@ export type FileExplorerHostBrowser = {
   navigate: (dirPath: string) => void
   navigateUp: () => void
   refresh: () => void
+  /** Appends the next page of a partial listing. */
+  loadMore: () => void
   activateEntry: (entry: DirEntry) => void
 }
 
 type HostBrowserSession = {
   key: string
   listing: HostDirectoryListing | null
+  /** The filter `listing` was fetched with. */
+  listedFor: HostBrowseFilter
   error: string | null
   pendingPath: string | null
 }
@@ -48,12 +55,14 @@ export function useFileExplorerHostBrowser({
   visitKey: sessionKey,
   source,
   worktreeId,
-  worktreePath
+  worktreePath,
+  filter
 }: {
   visitKey: string | null
   source: HostBrowseSource | null
   worktreeId: string | null
   worktreePath: string | null
+  filter: HostBrowseFilter
 }): FileExplorerHostBrowser {
   const [session, setSession] = useState<HostBrowserSession | null>(null)
   const current = session && session.key === sessionKey ? session : null
@@ -63,52 +72,63 @@ export function useFileExplorerHostBrowser({
   // Why: source objects are rebuilt each render; requests only need the latest host.
   const sourceRef = useRef(source)
   const sessionRef = useRef(session)
+  const filterRef = useRef(filter)
   useLayoutEffect(() => {
     sourceRef.current = source
     sessionRef.current = session
+    filterRef.current = filter
   })
 
-  const startListing = useCallback((key: string, dirPath: string, generation: number) => {
-    const source = sourceRef.current
-    if (!source) {
-      return
-    }
-    void fetchHostDirectoryListing(source, dirPath).then(
-      (next) => {
-        if (generation === listingGenerationRef.current) {
-          setSession({ key, listing: next, error: null, pendingPath: null })
-        }
-      },
-      (err: unknown) => {
-        if (generation !== listingGenerationRef.current) {
-          return
-        }
-        const message = extractIpcErrorMessage(err, 'Unknown error')
-        const previous = sessionRef.current
-        if (previous?.key === key && previous.listing) {
-          // Why: like Finder/MobaXterm, an unopenable folder leaves you where you were.
-          setSession({ ...previous, pendingPath: null })
-          toast.error(
-            translate(
-              'fileExplorer.host.folderOpenFailed',
-              'Could not open this folder: {{error}}',
-              {
-                error: message
-              }
-            )
-          )
-          return
-        }
-        setSession({ key, listing: null, error: message, pendingPath: null })
+  const startListing = useCallback(
+    (
+      key: string,
+      dirPath: string,
+      generation: number,
+      listedFor: HostBrowseFilter,
+      more?: HostDirectoryListing
+    ) => {
+      const source = sourceRef.current
+      if (!source) {
+        return
       }
-    )
-  }, [])
+      void fetchHostDirectoryListing(source, dirPath, listedFor, more).then(
+        (listing) => {
+          if (generation === listingGenerationRef.current) {
+            setSession({ key, listing, listedFor, error: null, pendingPath: null })
+          }
+        },
+        (err: unknown) => {
+          if (generation !== listingGenerationRef.current) {
+            return
+          }
+          const message = extractIpcErrorMessage(err, 'Unknown error')
+          const previous = sessionRef.current
+          if (previous?.key === key && previous.listing) {
+            // Why: like Finder/MobaXterm, an unopenable folder leaves you where you were.
+            setSession({ ...previous, pendingPath: null })
+            toast.error(
+              translate(
+                'fileExplorer.host.folderOpenFailed',
+                'Could not open this folder: {{error}}',
+                {
+                  error: message
+                }
+              )
+            )
+            return
+          }
+          setSession({ key, listing: null, listedFor, error: message, pendingPath: null })
+        }
+      )
+    },
+    []
+  )
 
   useEffect(() => {
     const generation = ++listingGenerationRef.current
     activationGenerationRef.current++
     if (sessionKey && worktreePath) {
-      startListing(sessionKey, worktreePath, generation)
+      startListing(sessionKey, worktreePath, generation, filterRef.current)
     }
   }, [sessionKey, startListing, worktreePath])
 
@@ -120,15 +140,47 @@ export function useFileExplorerHostBrowser({
       const generation = ++listingGenerationRef.current
       // Why: a slow click resolution must not pull the user back after they navigated away.
       activationGenerationRef.current++
+      const listedFor = filterRef.current
       setSession((prev) =>
         prev?.key === sessionKey
           ? { ...prev, pendingPath: dirPath }
-          : { key: sessionKey, listing: null, error: null, pendingPath: dirPath }
+          : { key: sessionKey, listing: null, listedFor, error: null, pendingPath: dirPath }
       )
-      startListing(sessionKey, dirPath, generation)
+      startListing(sessionKey, dirPath, generation, listedFor)
     },
     [sessionKey, startListing]
   )
+
+  const loadMore = useCallback(() => {
+    const previous = sessionRef.current
+    const listing = previous?.listing
+    if (previous?.key !== sessionKey || !listing?.hasMore || previous.pendingPath !== null) {
+      return
+    }
+    const generation = ++listingGenerationRef.current
+    setSession({ ...previous, pendingPath: listing.resolvedPath })
+    startListing(previous.key, listing.resolvedPath, generation, previous.listedFor, listing)
+  }, [sessionKey, startListing])
+
+  // Why: a partial listing cannot be filtered locally, so the host filters it once typing pauses;
+  // a request still in flight was sent with an older filter and is superseded.
+  const { query, showDotfiles } = filter
+  const settledListing = current?.listing
+  useEffect(() => {
+    const previous = sessionRef.current
+    const path = previous?.pendingPath ?? previous?.listing?.resolvedPath
+    if (
+      previous?.key !== sessionKey ||
+      !path ||
+      (previous.pendingPath === null &&
+        previous.listing &&
+        hostListingAnswers(previous.listing, previous.listedFor, { query, showDotfiles }))
+    ) {
+      return
+    }
+    const timer = setTimeout(() => navigate(path), HOST_FILTER_REFETCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [navigate, query, sessionKey, settledListing, showDotfiles])
 
   const listing = current?.listing ?? null
   const loading = sessionKey !== null && (current === null || current.pendingPath !== null)
@@ -247,6 +299,7 @@ export function useFileExplorerHostBrowser({
       navigate,
       navigateUp,
       refresh,
+      loadMore,
       activateEntry
     }),
     [
@@ -258,6 +311,7 @@ export function useFileExplorerHostBrowser({
       navigate,
       navigateUp,
       refresh,
+      loadMore,
       activateEntry
     ]
   )

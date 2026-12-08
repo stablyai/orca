@@ -26817,7 +26817,9 @@
       "unsupportedEntry": "This item cannot be opened.",
       "entryMissing": "This item no longer exists.",
       "entryUnverifiable": "Could not reach this item: {{error}}",
-      "unavailable": "Host browsing is not available for this workspace"
+      "unavailable": "Host browsing is not available for this workspace",
+      "loadMore": "Load more",
+      "loadedOfTotal": "{{loaded}} of {{total}}"
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",

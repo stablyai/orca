@@ -25323,7 +25323,9 @@
       "unsupportedEntry": "无法打开此项目。",
       "entryMissing": "此项目已不存在。",
       "entryUnverifiable": "无法访问此项目：{{error}}",
-      "unavailable": "此工作区不支持浏览主机"
+      "unavailable": "此工作区不支持浏览主机",
+      "loadMore": "加载更多",
+      "loadedOfTotal": "{{loaded}} / {{total}}"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",

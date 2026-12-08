@@ -25128,7 +25128,9 @@
       "unsupportedEntry": "Este elemento no se puede abrir.",
       "entryMissing": "Este elemento ya no existe.",
       "entryUnverifiable": "No se pudo acceder a este elemento: {{error}}",
-      "unavailable": "La exploración del host no está disponible para este espacio de trabajo"
+      "unavailable": "La exploración del host no está disponible para este espacio de trabajo",
+      "loadMore": "Cargar más",
+      "loadedOfTotal": "{{loaded}} de {{total}}"
     },
     "trashFailed": {
       "titleRecycleBin": "No se pudo mover '{{name}}' a la Papelera de reciclaje. ¿Eliminarlo permanentemente?",

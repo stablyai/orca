@@ -1,10 +1,11 @@
 import { joinPath } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { filterEntries } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
+import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import type {
-  HostBrowseEntryResolution,
-  HostDirectoryListing
+import {
+  filterHostBrowseEntries,
+  type HostBrowseEntryResolution,
+  type HostDirectoryListing
 } from '../../../../../../shared/file-listing/host-directory-browse'
 import type { RuntimeTerminalPathResolution } from '../../../../../../shared/terminal/runtime-terminal-file-path'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
@@ -54,18 +55,69 @@ function requireDesktopFs(): Required<
   return { browseHostDir, resolveHostBrowseEntry }
 }
 
+export type HostBrowseFilter = { query: string; showDotfiles: boolean }
+
+// Why 2,000: ~124 KB of JSON, which a 1 MB/s link moves in about the time a host lists 100k entries.
+const HOST_BROWSE_PAGE_SIZE = 2_000
+
+/**
+ * Remote hosts answer one filtered page, or with `more` the page after it, appended; local
+ * listings stay whole and the list filters them.
+ */
 export async function fetchHostDirectoryListing(
   source: HostBrowseSource,
-  dirPath: string
+  dirPath: string,
+  filter: HostBrowseFilter,
+  more?: HostDirectoryListing
 ): Promise<HostDirectoryListing> {
-  return source.kind === 'local'
-    ? requireDesktopFs().browseHostDir({ dirPath })
-    : browseRuntimeServerDirectory(source.environmentId, dirPath)
+  if (source.kind === 'local') {
+    return requireDesktopFs().browseHostDir({ dirPath })
+  }
+  const query = isRemoteFileBrowserFilterQueryTooLarge(filter.query) ? '' : filter.query.trim()
+  const last = more?.entries.at(-1)
+  const next = await browseRuntimeServerDirectory(source.environmentId, dirPath, {
+    limit: HOST_BROWSE_PAGE_SIZE,
+    ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {}),
+    ...(query ? { query } : {}),
+    ...(filter.showDotfiles ? {} : { hideDotfiles: true })
+  })
+  // Why: a host swapped for an older build between pages answers with the whole folder.
+  return more && next.hasMore !== undefined
+    ? {
+        ...more,
+        entries: [...more.entries, ...next.entries],
+        total: next.total,
+        hasMore: next.hasMore
+      }
+    : next
+}
+
+/** False when `filter` needs a new first page: `listing`, fetched for `listedFor`, may lack its entries. */
+export function hostListingAnswers(
+  listing: HostDirectoryListing,
+  listedFor: HostBrowseFilter,
+  filter: HostBrowseFilter
+): boolean {
+  // Why: an unpaged reply (local, or a host that predates paging) is the whole folder.
+  if (listing.hasMore === undefined) {
+    return true
+  }
+  const listedNeedle = listedFor.query.trim().toLowerCase()
+  const needle = filter.query.trim().toLowerCase()
+  if (needle === listedNeedle && listedFor.showDotfiles === filter.showDotfiles) {
+    return true
+  }
+  // A complete answer to a broader filter holds every entry of a narrower one.
+  return (
+    !listing.hasMore &&
+    needle.includes(listedNeedle) &&
+    (listedFor.showDotfiles || !filter.showDotfiles)
+  )
 }
 
 async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {
   try {
-    await browseRuntimeServerDirectory(environmentId, path)
+    await browseRuntimeServerDirectory(environmentId, path, { limit: 1 })
     return true
   } catch {
     return false
@@ -158,8 +210,7 @@ export function filterHostEntries(
   query: string,
   showDotfiles: boolean
 ): DirEntry[] {
-  return filterEntries(
-    showDotfiles ? entries : entries.filter((entry) => !entry.name.startsWith('.')),
-    query
-  )
+  return isRemoteFileBrowserFilterQueryTooLarge(query)
+    ? []
+    : filterHostBrowseEntries(entries, query, !showDotfiles)
 }

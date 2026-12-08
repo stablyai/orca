@@ -55,7 +55,11 @@ let root: Root
 let latest: FileExplorerHostMode
 
 function Harness({ worktreeId = 'wt-1' }: { worktreeId?: string }): null {
-  latest = useFileExplorerHostMode({ activeWorktreeId: worktreeId, worktreePath: '/repo' })
+  latest = useFileExplorerHostMode({
+    activeWorktreeId: worktreeId,
+    worktreePath: '/repo',
+    showDotfiles: true
+  })
   return null
 }
 

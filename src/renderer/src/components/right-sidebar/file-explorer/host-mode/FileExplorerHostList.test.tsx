@@ -20,6 +20,7 @@ function hostMode(entries: DirEntry[], overrides: Partial<FileExplorerHostMode['
     navigate: vi.fn(),
     navigateUp: vi.fn(),
     refresh: vi.fn(),
+    loadMore: vi.fn(),
     activateEntry: vi.fn(),
     ...overrides
   }
@@ -63,6 +64,18 @@ describe('FileExplorerHostList', () => {
     act(() => container.querySelectorAll('button')[2]?.click())
     expect(mode.browser.navigateUp).toHaveBeenCalledTimes(1)
     expect(mode.browser.activateEntry).toHaveBeenCalledWith(documents)
+  })
+
+  it('ends a partial listing with a Load more row instead of an empty state', async () => {
+    const partial = { resolvedPath: '/big', pathFlavor: 'posix' as const, total: 5, hasMore: true }
+    const mode = hostMode([], { listing: { ...partial, entries: [codes, documents] } })
+    await render({ ...mode, filterQuery: 'zzz' })
+
+    expect(container.textContent, 'no empty state while more pages exist').toBe(
+      'Parent directoryLoad more2 of 5'
+    )
+    act(() => container.querySelectorAll('button')[1]?.click())
+    expect(mode.browser.loadMore).toHaveBeenCalledTimes(1)
   })
 
   it('omits the Parent row at a filesystem root and hides dotfiles when asked', async () => {
