@@ -8,7 +8,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
@@ -25,7 +25,7 @@ pub struct ClaudeIndex {
     last: Option<i64>,
     failed: usize,
     degraded: Vec<Value>,
-    cutoff: Option<i64>,
+    pub cutoff: Option<i64>,
 }
 
 pub fn open(init: &Value) -> SearchResult<ClaudeIndex> {
@@ -177,13 +177,16 @@ impl ClaudeIndex {
                 configured_roots.push(root);
             }
         }
-        if let Some(db_path) = self.options["orcaJournalDbPath"].as_str().map(Path::new) {
+        let journal_db = self.options["orcaJournalDbPath"].as_str().map(Path::new);
+        let mut journal_listed = false;
+        if let Some(db_path) = journal_db {
             let journal = crate::orca_journal::discover_rows(db_path, |agent, id| {
                 files
                     .iter()
                     .any(|(file, _)| crate::orca_journal::native_covers(file, agent, id))
             });
-            files.extend(journal.into_iter().map(|file| (file, None)));
+            journal_listed = journal.is_some();
+            files.extend(journal.into_iter().flatten().map(|file| (file, None)));
         }
         // Row ids follow this order and decide search candidate cutoffs and ties.
         let order = candidate_order(files.iter().map(|(file, _)| file));
@@ -214,29 +217,55 @@ impl ClaudeIndex {
                 self.failed += 1;
             }
         }
-        if self.degraded.is_empty() {
-            let paths: Vec<String> = self
-                .db
-                .prepare("SELECT path FROM files")?
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for path in paths {
-                if !seen.contains(&path)
-                    && (configured_roots
-                        .iter()
-                        .any(|root| Path::new(&path).starts_with(root))
-                        || opencode2::reference(Path::new(&path), None)
-                            .is_some_and(|(db, _)| databases.iter().any(|source| source == db)))
-                {
-                    let tx = self.db.transaction()?;
-                    remove_file(&tx, &path)?;
-                    tx.commit()?;
+        let paths: Vec<String> = self
+            .db
+            .prepare("SELECT path FROM files")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let unlisted: Vec<_> = self
+            .degraded
+            .iter()
+            .map(|row| row["root"].clone())
+            .collect();
+        let mut enumerated = HashMap::new();
+        // Retire only proven absence: an unreadable source keeps its rows.
+        for path in paths.iter().filter(|path| !seen.contains(*path)) {
+            let gone = if let Some((db, _)) = crate::orca_journal::is_orca_journal_path(path) {
+                let db = Path::new(db);
+                journal_db == Some(db) && (journal_listed || absent(db))
+            } else if let Some((db, _)) = opencode2::reference(Path::new(path), None) {
+                absent(db)
+                    || databases.iter().any(|source| source == db)
+                        && *enumerated
+                            .entry(db.to_owned())
+                            .or_insert_with(|| opencode2::enumerated(db))
+            } else if let Some(root) = configured_roots
+                .iter()
+                .filter(|root| Path::new(path).starts_with(root))
+                .max_by_key(|root| root.as_os_str().len())
+            {
+                if unlisted.contains(&json!(root)) {
+                    false
+                } else if listed_in(Path::new(path), root).is_none() {
+                    let row = json!({"root":root,"reason":"unreadable"});
+                    if !self.degraded.contains(&row) {
+                        self.degraded.push(row);
+                    }
+                    false
+                } else {
+                    true
                 }
+            } else {
+                false
+            };
+            if gone {
+                let tx = self.db.transaction()?;
+                remove_file(&tx, path)?;
+                tx.commit()?;
             }
-            self.last = Some(
-                chrono::DateTime::<Utc>::from(std::time::SystemTime::now()).timestamp_millis(),
-            );
         }
+        self.last =
+            Some(chrono::DateTime::<Utc>::from(std::time::SystemTime::now()).timestamp_millis());
         self.db.execute_batch("PRAGMA shrink_memory;")?;
         Ok(())
     }
@@ -279,6 +308,35 @@ impl ClaudeIndex {
         tx.commit()?;
         self.reconcile()
     }
+}
+
+/// Whether the folder walk up to `root` names `path`; `None` when no listing can answer.
+fn listed_in(path: &Path, root: &Path) -> Option<bool> {
+    let (mut dir, mut child) = (path.parent()?, path.file_name()?);
+    while dir.starts_with(root) {
+        match fs::read_dir(dir) {
+            Ok(entries) => {
+                for entry in entries {
+                    if entry.ok()?.file_name() == child {
+                        return Some(true);
+                    }
+                }
+                return Some(false);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                child = dir.file_name()?;
+                dir = dir.parent()?;
+            }
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+fn absent(container: &Path) -> bool {
+    container
+        .parent()
+        .is_some_and(|root| listed_in(container, root) == Some(false))
 }
 
 fn remove_file(tx: &Transaction<'_>, path: &str) -> rusqlite::Result<()> {
@@ -523,4 +581,58 @@ fn write_message(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn retires_only_proven_absence() -> SearchResult<()> {
+        let home = std::env::temp_dir().join(format!("orca-prune-{}", uuid::Uuid::new_v4()));
+        let codex = home.join("codex");
+        fs::create_dir_all(codex.join("locked"))?;
+        let record = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"ID\",\"cwd\":\"/w\"}}\n";
+        for (path, id) in [("locked/rollout-a.jsonl", "a"), ("rollout-b.jsonl", "b")] {
+            fs::write(codex.join(path), record.replace("ID", id))?;
+        }
+        let database = home.join("opencode.db");
+        let source = Connection::open(&database)?;
+        source.execute_batch("CREATE TABLE session_v2(id TEXT,time_created INTEGER,time_updated INTEGER); CREATE TABLE session_message(id TEXT,session_id TEXT,type TEXT,data TEXT,time_created INTEGER,seq INTEGER); INSERT INTO session_v2 VALUES('s',1,2);")?;
+        let journal = home.join("journal.db");
+        let chats = Connection::open(&journal)?;
+        chats.execute_batch("CREATE TABLE agent_session_records(session_id TEXT,record_json TEXT,adopted_native_id TEXT); CREATE TABLE journal_chat_state(session_id TEXT,epoch TEXT,last_sequence INTEGER,last_activity_at INTEGER); CREATE TABLE journal_items(session_id TEXT,epoch TEXT,sequence INTEGER,hidden INTEGER,root INTEGER,kind TEXT,message_role TEXT,context_clear INTEGER);")?;
+        let mut options = json!({"claudeProjectsDir":home.join("none"),"opencodeDbPaths":[database],"orcaJournalDbPath":journal});
+        for (_, key, _) in provider_transcript::FILE_PROVIDERS {
+            options[key] = json!(home.join(key));
+        }
+        options["codexSessionsDir"] = json!(codex);
+        let mut index = open(&json!({"databasePath":home.join("index.db"),"roots":options}))?;
+        index.reconcile()?;
+        let forgotten = format!("{}#orca-journal:gone", journal.display());
+        index.db.execute(
+            "INSERT INTO files(path,byte_offset,mtime_ms) VALUES(?1,0,0)",
+            [&forgotten],
+        )?;
+        let has = |index: &ClaudeIndex, suffix: &str| -> rusqlite::Result<bool> {
+            index.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM files WHERE path LIKE '%'||?1)",
+                [suffix],
+                |r| r.get(0),
+            )
+        };
+        let locked = codex.join("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000))?;
+        fs::remove_file(codex.join("rollout-b.jsonl"))?;
+        source.execute_batch("DROP TABLE session_v2")?;
+        index.reconcile()?;
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755))?;
+        assert!(has(&index, "rollout-a.jsonl")?);
+        assert!(has(&index, "opencode.db#s")?);
+        assert!(!has(&index, "rollout-b.jsonl")?);
+        assert!(!has(&index, "#orca-journal:gone")?);
+        fs::remove_dir_all(home)?;
+        Ok(())
+    }
 }

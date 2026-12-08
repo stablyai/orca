@@ -936,13 +936,26 @@ impl ClaudeScanner {
         let mut state = ScanResults::default();
         let mut provider_counts = HashMap::new();
         let databases = opencode2::db_paths(options);
+        // Node walks every non-bucket file in a scoped scan and caps admitted sessions, not candidates.
+        // ponytail: parses out-of-scope files too; add Node's head-cwd prefilter if scoped scans are slow.
+        let mut walk = Vec::new();
+        let mut recent = Vec::new();
         let mut sqlite_files = opencode2::discover(&databases);
         newest(&mut sqlite_files);
         sqlite_files.truncate(per_root);
+        if !scopes.is_empty() {
+            walk.extend(sqlite_files.iter().cloned());
+            let listed: HashSet<_> = walk.iter().map(|file| file.path.clone()).collect();
+            walk.extend(
+                opencode2::discover_scoped(&databases, per_root, |cwd| known_scope(cwd, &scopes))
+                    .into_iter()
+                    .filter(|file| !listed.contains(&file.path)),
+            );
+        }
         if !sqlite_files.is_empty() {
             provider_counts.insert("opencode2", sqlite_files.len());
             if only {
-                unverified.extend(sqlite_files);
+                recent.extend(sqlite_files);
             } else {
                 global.extend(sqlite_files);
             }
@@ -1037,12 +1050,16 @@ impl ClaudeScanner {
                 provider_counts.insert(agent, files.len());
             }
             newest(&mut files);
-            files.truncate(per_root);
+            let mut older = files.split_off(files.len().min(per_root));
             if agent == "opencode" {
                 crate::opencode::without_database_copies(&mut files, &databases);
+                crate::opencode::without_database_copies(&mut older, &databases);
+            }
+            if !scopes.is_empty() {
+                walk.extend(files.iter().cloned().chain(older));
             }
             if only {
-                unverified.extend(files);
+                recent.extend(files);
             } else {
                 global.extend(files);
             }
@@ -1061,10 +1078,15 @@ impl ClaudeScanner {
                         .iter()
                         .chain(&verified)
                         .chain(&unverified)
+                        .chain(&recent)
                         .any(|file| crate::orca_journal::native_covers(file, agent, id))
             });
+            let journal = journal.unwrap_or_default();
+            if !scopes.is_empty() {
+                walk.extend(journal.iter().cloned());
+            }
             if only {
-                unverified.extend(journal);
+                recent.extend(journal);
             } else {
                 global.extend(journal);
             }
@@ -1073,12 +1095,18 @@ impl ClaudeScanner {
         let candidate_time = |file: &Transcript| sort_key(file).0 .0;
         global.sort_by_cached_key(&sort_key);
         global.truncate(cap.saturating_mul(2));
+        newest(&mut recent);
+        recent.truncate(cap.saturating_mul(2));
+        let sort_walk = candidate_order(walk.iter());
+        walk.sort_by_cached_key(&sort_walk);
         let mut owned = HashSet::new();
         owned.extend(
             global
                 .iter()
                 .chain(&verified)
                 .chain(&unverified)
+                .chain(&recent)
+                .chain(&walk)
                 .map(|file| file.path.clone()),
         );
         let mut work = Work {
@@ -1178,7 +1206,12 @@ impl ClaudeScanner {
                 files.truncate(scope_cap);
             }
             verified.extend(unverified);
+            verified.append(&mut recent);
             newest(&mut verified);
+            let mut merged = ScanRows::default();
+            for row in rows {
+                merged.add(row);
+            }
             for batch in verified.chunks(PARSE_BATCH_SIZE) {
                 if cancelled() {
                     return Err(CANCELLED);
@@ -1187,7 +1220,7 @@ impl ClaudeScanner {
                     if let Some(row) = Self::scan_file(file, parsed, host, &mut state) {
                         if !only || field(&row["cwd"]).is_some_and(|cwd| known_scope(cwd, &scopes))
                         {
-                            rows.push(row);
+                            merged.add(row);
                         }
                     }
                 }
@@ -1198,6 +1231,43 @@ impl ClaudeScanner {
                     reported = Instant::now();
                 }
             }
+            let listed: HashSet<String> = merged
+                .rows
+                .iter()
+                .flatten()
+                .filter_map(|row| row["id"].as_str().map(str::to_owned))
+                .collect();
+            let mut found: Vec<Value> = Vec::new();
+            for batch in walk.chunks(PARSE_BATCH_SIZE) {
+                if cancelled() {
+                    return Err(CANCELLED);
+                }
+                let next_modified = iso(sort_walk(&batch[0]).0 .0.into());
+                if found.len() >= cap
+                    && found
+                        .iter()
+                        .filter(|row| sort_time(row) > next_modified.as_str())
+                        .count()
+                        >= cap
+                {
+                    break;
+                }
+                for (file, parsed) in batch.iter().zip(parse_batch(self, batch)) {
+                    if let Some(row) = Self::scan_file(file, parsed, host, &mut state) {
+                        if field(&row["cwd"]).is_some_and(|cwd| known_scope(cwd, &scopes))
+                            && row["id"].as_str().is_some_and(|id| !listed.contains(id))
+                        {
+                            found.push(row);
+                        }
+                    }
+                }
+            }
+            found.sort_by(|a, b| sort_time(b).cmp(sort_time(a)));
+            found.truncate(cap);
+            for row in found {
+                merged.add(row);
+            }
+            let mut rows = merged.into_rows();
             rows.sort_by(|a, b| sort_time(b).cmp(sort_time(a)));
             drop(send);
             Ok((rows, verified))
@@ -1224,6 +1294,7 @@ impl ClaudeScanner {
                 let paths: HashSet<_> = global
                     .iter()
                     .chain(&verified)
+                    .chain(&walk)
                     .filter(|file| file.agent == agent)
                     .map(|file| &file.path)
                     .collect();

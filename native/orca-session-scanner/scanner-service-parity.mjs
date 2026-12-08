@@ -12,10 +12,12 @@ import {
   writeIdentifierFixture,
   writeFixture,
   seedJournalFixtures,
-  seedProviderFixtures
+  seedProviderFixtures,
+  seedScopedFixtures,
+  scopedProviderScans,
+  assertParity
 } from './scanner-provider-fixtures.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isDeepStrictEqual } from 'node:util'
 
 const [electronArg, rustArg, mode] = process.argv.slice(2)
 const controlOnly = mode === '--control-only'
@@ -64,6 +66,7 @@ async function transcript(path, text, options = {}) {
 }
 
 const workspace = join(fixture, 'workspace')
+const scoped = join(fixture, 'scoped')
 const deletedPath = join(projects, 'synthetic', 'phase-deleted.jsonl')
 const addedPath = join(projects, 'synthetic', 'phase-added.jsonl')
 const newestFixture = new Date('2025-12-30T00:01:00Z')
@@ -112,21 +115,6 @@ async function bulkTranscripts() {
       })
     }
   }
-}
-
-function assertParity(actual, expected, path = 'response') {
-  if (isDeepStrictEqual(actual, expected)) {
-    return
-  }
-  if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
-    assert.equal(Array.isArray(actual), Array.isArray(expected), path)
-    assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), path)
-    for (const key of Object.keys(expected)) {
-      assertParity(actual[key], expected[key], `${path}.${key}`)
-    }
-    return
-  }
-  assert.deepEqual(actual, expected, path)
 }
 
 async function run(binary, native, existingDatabase) {
@@ -257,6 +245,9 @@ async function run(binary, native, existingDatabase) {
         return messages.filter((message) => message.type !== 'progress')
       }
       answers.scan = await scan(roots)
+      if (providers) {
+        Object.assign(answers, await scopedProviderScans(scan, { ...roots, scopePaths: [scoped] }))
+      }
       if (bulk) {
         answers.scoped = await scan({ ...roots, limit: 12, scopePaths: [workspace] })
         answers.scopeOnly = await scan({
@@ -493,6 +484,9 @@ async function run(binary, native, existingDatabase) {
 try {
   if (providers) {
     await seedProviderFixtures({ roots, workspace, olderFixture })
+    if (!indexed) {
+      await seedScopedFixtures({ roots, scoped, other: join(fixture, 'other'), olderFixture })
+    }
     if (indexed) {
       seedJournalFixtures(roots.orcaJournalDbPath, workspace, olderFixture)
     }

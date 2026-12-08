@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -29,6 +31,51 @@ export const additional = [
     'project/2025-12-30T00-00-00-000Z_00000000-0000-4000-8000-000000000001.jsonl'
   ]
 ]
+
+/** Newer out-of-scope sessions that must not push an older in-scope one past a limit of 1. */
+export async function seedScopedFixtures({ roots, scoped, other, olderFixture }) {
+  const db = new DatabaseSync(roots.opencodeDbPaths[0])
+  const insert = db.prepare('INSERT INTO session_v2 VALUES(?,?,?,?,?)')
+  const base = olderFixture.getTime() - 60_000
+  const sessions = [
+    ['scoped-opencode2', scoped, 0],
+    ['other-opencode2-a', other, 1],
+    ['other-opencode2-b', other, 2]
+  ]
+  for (const [id, directory, offset] of sessions) {
+    insert.run(id, id, directory, base + offset * 1000, base + offset * 1000)
+  }
+  db.close()
+  const rollouts = [
+    ['scoped-codex', scoped, 0],
+    ['other-codex-a', other, 1],
+    ['other-codex-b', other, 2],
+    ['other-codex-c', other, 3]
+  ]
+  for (const [id, cwd, offset] of rollouts) {
+    // Half a second apart from the OpenCode rows: equal times would only test tie order.
+    const time = new Date(base + offset * 1000 - 500)
+    const timestamp = time.toISOString()
+    await writeFixture(
+      join(roots.codexSessionsDir, '2025', '12', '29', `rollout-${id}.jsonl`),
+      jsonLines([
+        { type: 'session_meta', timestamp, payload: { id, cwd } },
+        { type: 'event_msg', timestamp, payload: { type: 'user_message', message: id } }
+      ]),
+      time
+    )
+  }
+}
+
+// Rows and issues only: Node skips out-of-scope heads, so its read counters differ.
+export async function scopedProviderScans(scan, roots) {
+  const rows = async (extra) => {
+    const messages = await scan({ ...roots, limit: 1, limitPerAgent: 1, ...extra })
+    delete messages.at(-1).value.work
+    return messages
+  }
+  return { scopedProviders: await rows({}), scopeOnlyProviders: await rows({ scopeOnly: true }) }
+}
 
 export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
   const db = new DatabaseSync(roots.opencodeDbPaths[0])
@@ -397,4 +444,19 @@ function readSqlRows(path, sql) {
   } finally {
     db.close()
   }
+}
+
+export function assertParity(actual, expected, path = 'response') {
+  if (isDeepStrictEqual(actual, expected)) {
+    return
+  }
+  if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
+    assert.equal(Array.isArray(actual), Array.isArray(expected), path)
+    assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), path)
+    for (const key of Object.keys(expected)) {
+      assertParity(actual[key], expected[key], `${path}.${key}`)
+    }
+    return
+  }
+  assert.deepEqual(actual, expected, path)
 }

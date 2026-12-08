@@ -15,34 +15,21 @@ pub fn without_database_copies(files: &mut Vec<Transcript>, databases: &[PathBuf
     let mut stored = HashSet::new();
     for path in databases {
         let Ok(db) = db_open(path) else { continue };
-        let v2_only = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| {
-                matches!(
-                    name.to_ascii_lowercase().as_str(),
-                    "opencode-next.db" | "opencode-local.db"
-                )
-            });
-        for table in ["session", "session_v2"] {
-            if v2_only && table == "session" {
-                continue;
-            }
-            if !columns(&db, table).is_ok_and(|fields| {
-                ["id", "time_created", "time_updated"]
-                    .iter()
-                    .all(|key| fields.contains(*key))
-            }) {
-                continue;
-            }
-            let Ok(mut select) = db.prepare(&format!("SELECT id FROM {table}")) else {
-                continue;
-            };
-            let Ok(rows) = select.query_map([], |row| row.get::<_, String>(0)) else {
-                continue;
-            };
-            stored.extend(rows.flatten());
+        // Only session_v2 is read natively; v1 rows must not hide their JSON copies.
+        if !columns(&db, "session_v2").is_ok_and(|fields| {
+            ["id", "time_created", "time_updated"]
+                .iter()
+                .all(|key| fields.contains(*key))
+        }) {
+            continue;
         }
+        let Ok(mut select) = db.prepare("SELECT id FROM session_v2") else {
+            continue;
+        };
+        let Ok(rows) = select.query_map([], |row| row.get::<_, String>(0)) else {
+            continue;
+        };
+        stored.extend(rows.flatten());
     }
     files.retain(|file| {
         !file
@@ -184,4 +171,28 @@ pub fn read(file: &Transcript, full: bool, session: &mut Session<'_>) -> io::Res
         }
     }
     Ok((bytes, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v1_database_rows_keep_their_json_copies() -> Result<(), Box<dyn std::error::Error>> {
+        let path = std::env::temp_dir().join(format!("opencode-{}.db", uuid::Uuid::new_v4()));
+        rusqlite::Connection::open(&path)?.execute_batch(
+            "CREATE TABLE session(id TEXT,time_created INTEGER,time_updated INTEGER); INSERT INTO session VALUES('ses',1,2);",
+        )?;
+        let mut files = vec![Transcript {
+            path: PathBuf::from("/storage/session/p/ses.json"),
+            modified: std::time::SystemTime::UNIX_EPOCH,
+            agent: "opencode",
+            root: None,
+            revision: None,
+        }];
+        without_database_copies(&mut files, std::slice::from_ref(&path));
+        fs::remove_file(path)?;
+        assert_eq!(files.len(), 1);
+        Ok(())
+    }
 }

@@ -192,15 +192,17 @@ fn decode_stored_message(
     })
 }
 
-pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Vec<Transcript> {
-    let Some(conn) = open_readonly(db_path) else {
-        return Vec::new();
-    };
+/// `None` when the journal cannot be enumerated in full.
+pub fn discover_rows(
+    db_path: &Path,
+    covered: impl Fn(&str, &str) -> bool,
+) -> Option<Vec<Transcript>> {
+    let conn = open_readonly(db_path)?;
     if !table_exists(&conn, "agent_session_records")
         || !table_exists(&conn, "journal_chat_state")
         || !table_exists(&conn, "journal_items")
     {
-        return Vec::new();
+        return None;
     }
     let has_meta = table_exists(&conn, "agent_session_store_meta");
     let forgotten = if has_meta {
@@ -219,22 +221,21 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
              WHERE cc.session_id = r.session_id AND cc.epoch = c.epoch AND cc.hidden = 0
                AND cc.context_clear = 1), -1))"
     );
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return Vec::new();
-    };
-    let Ok(rows) = stmt.query_map([], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, Option<String>>(2)?,
-            row.get::<_, Option<i64>>(3)?,
-            row.get::<_, Option<i64>>(4)?,
-        ))
-    }) else {
-        return Vec::new();
-    };
+    let mut stmt = conn.prepare(&sql).ok()?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+            ))
+        })
+        .ok()?;
     let mut out = Vec::new();
-    for row in rows.filter_map(Result::ok) {
+    for row in rows {
+        let row = row.ok()?;
         let (session_id, record_json, adopted_native_id, last_activity, last_sequence) = row;
         let Ok(parsed): Result<Value, _> = serde_json::from_str(&record_json) else {
             continue;
@@ -270,7 +271,7 @@ pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Ve
         }
     }
     out.sort_by_key(|file| agents.iter().position(|agent| *agent == file.agent));
-    out
+    Some(out)
 }
 
 pub fn read_session(

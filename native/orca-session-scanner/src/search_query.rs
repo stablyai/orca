@@ -370,17 +370,26 @@ struct Filter<'a> {
     agents: &'a [String],
     since: Option<&'a str>,
     operators: &'a Operators,
+    cutoff: Option<i64>,
 }
 
 const SESSION_COLUMNS: &str =
-    "updated_at,message_count,content_hash,content_hash_count,cwd_key,cwd,file_path,agent,id";
+    "updated_at,message_count,content_hash,content_hash_count,cwd_key,cwd,file_path,agent,id,(SELECT max(mtime_ms) FROM files WHERE session_row_id=sessions.id)";
 
 impl Filter<'_> {
+    fn retained(&self, row: &Row<'_>) -> rusqlite::Result<bool> {
+        let mtime: Option<f64> = row.get(9)?;
+        Ok(self
+            .cutoff
+            .is_none_or(|cutoff| mtime.is_some_and(|mtime| mtime >= cutoff as f64)))
+    }
+
     fn accept(&self, row: &Row<'_>) -> rusqlite::Result<Option<Session>> {
         let updated: Option<String> = row.get(0)?;
-        let accepted = self
-            .since
-            .is_none_or(|since| updated.as_deref().is_some_and(|updated| updated >= since))
+        let accepted = self.retained(row)?
+            && self
+                .since
+                .is_none_or(|since| updated.as_deref().is_some_and(|updated| updated >= since))
             && (self.agents.is_empty() || self.agents.contains(&row.get(7)?))
             && matches_scope(self.paths, row.get::<_, Option<String>>(4)?.as_deref())
             && (!self.operators.active()
@@ -413,9 +422,10 @@ impl Filter<'_> {
             }
             // Node's SQL filters never count toward the scan ceiling.
             let updated: Option<String> = row.get(0)?;
-            if self
-                .since
-                .is_some_and(|since| updated.as_deref() < Some(since))
+            if !self.retained(row)?
+                || self
+                    .since
+                    .is_some_and(|since| updated.as_deref() < Some(since))
                 || !self.agents.is_empty() && !self.agents.contains(&row.get(7)?)
                 || !matches_scope(self.paths, row.get::<_, Option<String>>(4)?.as_deref())
             {
@@ -652,14 +662,24 @@ fn snippet(db: &Connection, expression: &str, id: i64) -> rusqlite::Result<(Stri
     Ok((out, false))
 }
 
-pub fn search(db: &Connection, request: &Value, host: &Value) -> SearchResult<Value> {
+pub fn search(
+    db: &Connection,
+    request: &Value,
+    host: &Value,
+    cutoff: Option<i64>,
+) -> SearchResult<Value> {
     let snapshot = db.unchecked_transaction()?;
-    let result = read_page(&snapshot, request, host)?;
+    let result = read_page(&snapshot, request, host, cutoff)?;
     snapshot.commit()?;
     Ok(result)
 }
 
-fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Value> {
+fn read_page(
+    db: &Connection,
+    request: &Value,
+    host: &Value,
+    cutoff: Option<i64>,
+) -> SearchResult<Value> {
     let started = Instant::now();
     if host["kind"] == "unknown" {
         return Ok(json!({"kind":"unavailable","reason":"scope-unknown"}));
@@ -763,6 +783,7 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
             agents: &agents,
             since,
             operators: &operators,
+            cutoff,
         };
         if recent {
             (rows, incomplete) = filter.recent(db)?;
@@ -864,10 +885,10 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
     };
     let mut hits = Vec::new();
     let mut truncated = 0;
-    let mut stmt=db.prepare_cached("SELECT session_id,file_path,title,cwd,branch,updated_at,message_count,resume_command,agent,codex_home FROM sessions WHERE id=?1")?;
+    let mut stmt=db.prepare_cached("SELECT session_id,file_path,title,cwd,branch,updated_at,message_count,resume_command,agent,codex_home FROM sessions WHERE id=?1 AND (?2 IS NULL OR EXISTS(SELECT 1 FROM files WHERE session_row_id=sessions.id AND mtime_ms>=?2))")?;
     for row in cursor.hits.iter().skip(cursor.o).take(limit) {
         let Some((session_id, path, title, cwd, branch, updated, count, resume, agent, codex_home)) =
-            stmt.query_row([row.s], |r| {
+            stmt.query_row(params![row.s, cutoff], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
@@ -946,7 +967,24 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
 
 #[cfg(test)]
 mod tests {
-    use super::identifier_terms;
+    use super::{identifier_terms, search};
+    use serde_json::json;
+
+    #[test]
+    fn retention_cutoff_hides_expired_rows_before_cleanup() {
+        let path = std::env::temp_dir().join(format!("orca-cutoff-{}.db", uuid::Uuid::new_v4()));
+        let init = json!({"databasePath":path,"roots":{}});
+        let db = crate::claude_index::open(&init).unwrap().db;
+        db.execute_batch("INSERT INTO sessions(agent,session_id,file_path,title,message_count,resume_command,updated_at) VALUES('claude','a','/a','a',1,'r','2026-01-01'); INSERT INTO files(path,byte_offset,mtime_ms,session_row_id) VALUES('/a',0,10,1);").unwrap();
+        let hits = |cutoff| {
+            search(&db, &json!({"query":"path:/a"}), &json!(null), cutoff).unwrap()["hits"]
+                .as_array()
+                .unwrap()
+                .len()
+        };
+        assert_eq!((hits(None), hits(Some(11))), (1, 0));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn identifier_terms_match_node_split() {

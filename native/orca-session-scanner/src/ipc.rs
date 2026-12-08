@@ -8,6 +8,7 @@ use std::os::fd::{FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const PROTOCOL: u64 = 2;
@@ -96,7 +97,6 @@ fn serve(
         }
     });
     let mut initialized = false;
-    let mut scanner = ClaudeScanner::default();
     let mut read_db: Option<rusqlite::Connection> = None;
     let scan_in_progress = Arc::new(Mutex::new(()));
     let mut index_tx: Option<mpsc::Sender<IndexCmd>> = None;
@@ -111,8 +111,18 @@ fn serve(
         "lastSweepCompletedAt": null,
         "generation": 0
     })));
-    let mut search_configured = false;
     let mut search_epoch = 0;
+    let mut search_cutoff = None;
+    let mut search_database: Option<String> = None;
+    let mut indexer: Option<JoinHandle<()>> = None;
+    // Scans run on their own lane so search requests are answered while one is in progress.
+    let (lane, jobs) = mpsc::channel::<Value>();
+    let scan_lane = {
+        let writer = Arc::clone(&writer);
+        let pending = Arc::clone(&pending);
+        let scan_in_progress = Arc::clone(&scan_in_progress);
+        std::thread::spawn(move || scan_jobs(jobs, &writer, &pending, &scan_in_progress))
+    };
     while let Ok(line) = incoming.recv() {
         let message = line?;
         let mut start_search_init: Option<Value> = None;
@@ -121,8 +131,8 @@ fn serve(
                 if initialized || message["protocol"].as_u64() != Some(PROTOCOL) {
                     break;
                 }
-                search_configured = !message["sessionSearch"].is_null();
-                scanner.configure_cache(&message["sessionParseCache"]);
+                let _ = lane.send(message.clone());
+                search_database = database_path(&message["sessionSearch"]);
                 if message["sessionSearch"]["settings"]["enabled"] == true {
                     start_search_init = Some(message["sessionSearch"].clone());
                 }
@@ -132,126 +142,112 @@ fn serve(
             _ if !initialized => continue,
             Some("shutdown") => break,
             Some("invalidate") => {
-                scanner.invalidate(&message["paths"]);
-                json!({"type": "invalidated", "generation": message["generation"]})
+                let _ = lane.send(message.clone());
+                Value::Null
             }
             Some("request") => {
                 let Some(id) = message["id"].as_i64() else {
                     continue;
                 };
                 let operation = &message["operation"];
-                let cancelled =
-                    || pending.lock().expect("pending requests").get(&id) == Some(&true);
-                let answer = if cancelled() {
-                    error(id, CANCELLED)
+                let cancelled = pending.lock().expect("pending requests").get(&id) == Some(&true);
+                if cancelled {
+                    finish(&pending, id, error(id, CANCELLED))
                 } else {
                     match operation.as_str() {
-                        Some(
-                            "searchSessions" | "searchStatus" | "searchReconcile" | "searchClear",
-                        ) if read_db.is_some() => {
-                            let db = read_db.as_ref().expect("configured read_db");
+                        Some("scan" | "titles") => {
+                            let _ = lane.send(message.clone());
+                            Value::Null
+                        }
+                        Some("searchReconcile" | "searchClear") if read_db.is_some() => {
                             let tx = index_tx.as_ref().expect("configured index_tx");
-                            let value = match operation.as_str() {
-                                Some("searchStatus") => {
-                                    Ok(last_status.lock().expect("status").clone())
-                                }
-                                Some("searchSessions") => crate::search_query::search(
-                                    db,
-                                    &message["request"],
-                                    &message["hostScope"],
-                                ),
-                                Some("searchReconcile") => {
-                                    let (done_tx, done_rx) = mpsc::channel();
-                                    let _ = tx.send(IndexCmd::ReconcileSync(done_tx));
-                                    done_rx
-                                        .recv()
-                                        .unwrap_or_else(|e| Err(e.to_string()))
-                                        .map(|_| Value::Null)
-                                        .map_err(Into::into)
-                                }
-                                _ => {
-                                    let (done_tx, done_rx) = mpsc::channel();
-                                    let _ = tx.send(IndexCmd::Clear(done_tx));
-                                    done_rx
-                                        .recv()
-                                        .unwrap_or_else(|e| Err(e.to_string()))
-                                        .map(|_| Value::Null)
-                                        .map_err(Into::into)
-                                }
-                            };
-                            search_reply(id, operation, value)
-                        }
-                        Some("searchSessions") => result(
-                            id,
-                            operation,
-                            json!({"kind": "unavailable", "reason": "disabled"}),
-                        ),
-                        Some("searchStatus") => result(
-                            id,
-                            operation,
-                            json!({
-                                "enabled": false,
-                                "phase": "idle",
-                                "filesIndexed": 0,
-                                "filesDue": 0,
-                                "filesFailed": 0,
-                                "degradedRoots": [],
-                                "lastReconcileAt": null,
-                                "lastSweepCompletedAt": null,
-                                "generation": 0
-                            }),
-                        ),
-                        Some("searchReconcile") => result(id, operation, Value::Null),
-                        Some("searchClear") => {
-                            if search_configured {
-                                result(id, operation, Value::Null)
+                            let (done_tx, done_rx) = mpsc::channel();
+                            let _ = tx.send(if operation == "searchClear" {
+                                IndexCmd::Clear(done_tx)
                             } else {
-                                error(id, "Agent Session History search is not available.")
-                            }
+                                IndexCmd::ReconcileSync(done_tx)
+                            });
+                            let operation = operation.clone();
+                            answer_later(&writer, &pending, id, move || {
+                                let value = done_rx
+                                    .recv()
+                                    .unwrap_or_else(|e| Err(e.to_string()))
+                                    .map(|_| Value::Null)
+                                    .map_err(Into::into);
+                                search_reply(id, &operation, value)
+                            });
+                            Value::Null
                         }
-                        Some("scan") => {
-                            let _scan = scan_in_progress.lock().expect("active scan");
-                            let mut send_error = None;
-                            match scanner.scan(&message["options"], cancelled, |work| {
-                                if send_error.is_none() && !cancelled() {
-                                    send_error = send(
-                                        &writer,
-                                        &json!({"type":"progress","id":id,"work":work}),
-                                    )
-                                    .err();
+                        // Clearing must delete the stored text even after search was turned off.
+                        Some("searchClear") if search_database.is_some() => {
+                            let path = search_database.clone().expect("search database");
+                            let retired = indexer.take();
+                            let operation = operation.clone();
+                            answer_later(&writer, &pending, id, move || {
+                                if let Some(retired) = retired {
+                                    let _ = retired.join();
                                 }
-                            }) {
-                                Ok((value, rows)) => {
-                                    if let Some(error) = send_error {
-                                        return Err(error);
-                                    }
-                                    for sessions in rows.chunks(200) {
-                                        if cancelled() {
-                                            break;
-                                        }
-                                        let page =
-                                            json!({"type":"sessions","id":id,"sessions":sessions});
-                                        send(&writer, &page)?;
-                                    }
-                                    result(id, operation, value)
+                                search_reply(
+                                    id,
+                                    &operation,
+                                    remove_database(&path).map(|_| Value::Null),
+                                )
+                            });
+                            Value::Null
+                        }
+                        other => {
+                            let answer = match other {
+                                Some("searchSessions") => match &read_db {
+                                    Some(db) => search_reply(
+                                        id,
+                                        operation,
+                                        crate::search_query::search(
+                                            db,
+                                            &message["request"],
+                                            &message["hostScope"],
+                                            search_cutoff,
+                                        ),
+                                    ),
+                                    None => result(
+                                        id,
+                                        operation,
+                                        json!({"kind": "unavailable", "reason": "disabled"}),
+                                    ),
+                                },
+                                Some("searchStatus") => result(
+                                    id,
+                                    operation,
+                                    if read_db.is_some() {
+                                        last_status.lock().expect("status").clone()
+                                    } else {
+                                        json!({
+                                            "enabled": false,
+                                            "phase": "idle",
+                                            "filesIndexed": 0,
+                                            "filesDue": 0,
+                                            "filesFailed": 0,
+                                            "degradedRoots": [],
+                                            "lastReconcileAt": null,
+                                            "lastSweepCompletedAt": null,
+                                            "generation": 0
+                                        })
+                                    },
+                                ),
+                                Some("searchReconcile") => result(id, operation, Value::Null),
+                                Some("searchClear") => {
+                                    error(id, "Agent Session History search is not available.")
                                 }
-                                Err(message) => error(id, message),
-                            }
+                                Some("subagents") => {
+                                    reply(id, operation, subagents(&message["request"]))
+                                }
+                                Some("firstPrompt") => {
+                                    reply(id, operation, first_prompt(&message["request"]))
+                                }
+                                _ => error(id, "Unknown scanner operation."),
+                            };
+                            finish(&pending, id, answer)
                         }
-                        Some("titles") => {
-                            reply(id, operation, scanner.titles(&message["requests"]))
-                        }
-                        Some("subagents") => reply(id, operation, subagents(&message["request"])),
-                        Some("firstPrompt") => {
-                            reply(id, operation, first_prompt(&message["request"]))
-                        }
-                        _ => error(id, "Unknown scanner operation."),
                     }
-                };
-                if pending.lock().expect("pending requests").remove(&id) == Some(true) {
-                    error(id, CANCELLED)
-                } else {
-                    answer
                 }
             }
             Some("sessionSearch") => {
@@ -259,7 +255,7 @@ fn serve(
                     let _ = tx.send(IndexCmd::Shutdown);
                 }
                 read_db = None;
-                search_configured = true;
+                search_database = database_path(&message["init"]);
                 if message["init"]["settings"]["enabled"] == true {
                     start_search_init = Some(message["init"].clone());
                 } else {
@@ -276,6 +272,7 @@ fn serve(
             search_epoch = init_val["epoch"].as_u64().unwrap_or(search_epoch + 1);
             let epoch = search_epoch;
             let mut idx = open(&init_val)?;
+            search_cutoff = idx.cutoff;
             let ro = open(&init_val)?.db;
             read_db = Some(ro);
             let (tx, rx) = mpsc::channel::<IndexCmd>();
@@ -288,7 +285,7 @@ fn serve(
             let roots_in = Arc::clone(&roots_in);
             let writer = Arc::clone(&writer);
             let scan_in_progress = Arc::clone(&scan_in_progress);
-            std::thread::spawn(move || {
+            indexer = Some(std::thread::spawn(move || {
                 let mut interval = STARTUP_SCAN_GRACE;
                 loop {
                     let command = rx.recv_timeout(interval);
@@ -338,13 +335,111 @@ fn serve(
                         Ok(IndexCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
                     }
                 }
-            });
+            }));
         }
     }
     if let Some(tx) = index_tx.take() {
         let _ = tx.send(IndexCmd::Shutdown);
     }
+    drop(lane);
+    let _ = scan_lane.join();
     Ok(())
+}
+
+type Pending = Mutex<HashMap<i64, bool>>;
+
+fn finish(pending: &Pending, id: i64, answer: Value) -> Value {
+    if pending.lock().expect("pending requests").remove(&id) == Some(true) {
+        error(id, CANCELLED)
+    } else {
+        answer
+    }
+}
+
+fn answer_later(
+    writer: &Arc<Mutex<impl Write + Send + 'static>>,
+    pending: &Arc<Pending>,
+    id: i64,
+    wait: impl FnOnce() -> Value + Send + 'static,
+) {
+    let writer = Arc::clone(writer);
+    let pending = Arc::clone(pending);
+    std::thread::spawn(move || {
+        let answer = wait();
+        let _ = send(&writer, &finish(&pending, id, answer));
+    });
+}
+
+fn database_path(init: &Value) -> Option<String> {
+    init["databasePath"].as_str().map(str::to_owned)
+}
+
+fn remove_database(path: &str) -> SearchResult<()> {
+    for suffix in ["", "-wal", "-shm"] {
+        match std::fs::remove_file(format!("{path}{suffix}")) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn scan_jobs(
+    jobs: Receiver<Value>,
+    writer: &Mutex<impl Write>,
+    pending: &Pending,
+    scan_in_progress: &Mutex<()>,
+) {
+    let mut scanner = ClaudeScanner::default();
+    for message in jobs {
+        let reply = match message["type"].as_str() {
+            Some("init") => {
+                scanner.configure_cache(&message["sessionParseCache"]);
+                continue;
+            }
+            Some("invalidate") => {
+                scanner.invalidate(&message["paths"]);
+                json!({"type": "invalidated", "generation": message["generation"]})
+            }
+            _ => {
+                let id = message["id"].as_i64().unwrap_or_default();
+                let operation = &message["operation"];
+                let cancelled =
+                    || pending.lock().expect("pending requests").get(&id) == Some(&true);
+                let answer = if cancelled() {
+                    error(id, CANCELLED)
+                } else if operation == "titles" {
+                    reply(id, operation, scanner.titles(&message["requests"]))
+                } else {
+                    let _scan = scan_in_progress.lock().expect("active scan");
+                    let scanned = scanner.scan(&message["options"], cancelled, |work| {
+                        if !cancelled() {
+                            let _ = send(writer, &json!({"type":"progress","id":id,"work":work}));
+                        }
+                    });
+                    match scanned {
+                        Ok((value, rows)) => {
+                            for sessions in rows.chunks(200) {
+                                if cancelled() {
+                                    break;
+                                }
+                                let page = json!({"type":"sessions","id":id,"sessions":sessions});
+                                if send(writer, &page).is_err() {
+                                    return;
+                                }
+                            }
+                            result(id, operation, value)
+                        }
+                        Err(message) => error(id, message),
+                    }
+                };
+                finish(pending, id, answer)
+            }
+        };
+        if send(writer, &reply).is_err() {
+            break;
+        }
+    }
 }
 
 enum IndexCmd {
@@ -413,4 +508,49 @@ fn result(id: i64, operation: &Value, value: Value) -> Value {
 
 fn error(id: i64, message: &str) -> Value {
     json!({"type": "error", "id": id, "message": message, "retryable": true})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixStream;
+
+    #[test]
+    fn search_requests_do_not_wait_and_clear_works_while_disabled() {
+        let home = std::env::temp_dir().join(format!("orca-ipc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).unwrap();
+        let database = home.join("index.db");
+        let (client, server) = UnixStream::pair().unwrap();
+        let reader = BufReader::new(server.try_clone().unwrap());
+        let running = std::thread::spawn(move || serve(reader, server).map_err(|e| e.to_string()));
+        let mut answers = BufReader::new(client.try_clone().unwrap()).lines();
+        let say = |message: Value| {
+            writeln!(&client, "{message}").unwrap();
+        };
+        let mut next_result = || loop {
+            let message: Value = serde_json::from_str(&answers.next().unwrap().unwrap()).unwrap();
+            if message["type"] == "result" {
+                return message;
+            }
+        };
+        let mut roots = json!({"claudeProjectsDir":home,"opencodeDbPaths":[]});
+        for (_, key, _) in crate::provider_transcript::FILE_PROVIDERS {
+            roots[key] = json!(home.join("none"));
+        }
+        let search = |enabled: bool| json!({"databasePath":database,"roots":roots,"settings":{"enabled":enabled}});
+        say(json!({"type":"init","protocol":PROTOCOL,"sessionSearch":search(true)}));
+        // The unanswered roots request keeps this reconcile busy for two seconds.
+        say(json!({"type":"request","id":1,"operation":"searchReconcile"}));
+        say(json!({"type":"request","id":2,"operation":"searchStatus"}));
+        assert_eq!(next_result()["id"], 2);
+        assert_eq!(next_result()["id"], 1);
+        assert!(database.exists());
+        say(json!({"type":"sessionSearch","init":search(false)}));
+        say(json!({"type":"request","id":3,"operation":"searchClear"}));
+        assert_eq!(next_result()["id"], 3);
+        assert!(!database.exists());
+        say(json!({"type":"shutdown"}));
+        running.join().unwrap().unwrap();
+        std::fs::remove_dir_all(home).unwrap();
+    }
 }

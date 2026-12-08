@@ -45,38 +45,75 @@ fn mtimes(updated: f64, created: f64) -> (f64, SystemTime) {
     (ms, time.unwrap_or(UNIX_EPOCH))
 }
 
+struct Listed {
+    id: String,
+    modified: SystemTime,
+    // `None` when the table has no directory column.
+    directory: Option<Option<String>>,
+}
+
+/// Newest first; `None` when the database cannot be enumerated in full.
+fn listed(path: &Path) -> Option<Vec<Listed>> {
+    let db = db_open(path).ok()?;
+    let fields = columns(&db, "session_v2").ok()?;
+    if !["id", "time_created", "time_updated"]
+        .iter()
+        .all(|key| fields.contains(*key))
+    {
+        return None;
+    }
+    let updated = "CASE WHEN time_updated > 0 THEN time_updated ELSE time_created END";
+    let mut filter = String::new();
+    for key in ["parent_id", "time_archived"] {
+        if fields.contains(key) {
+            filter.push_str(&format!(" AND {key} IS NULL"));
+        }
+    }
+    let scoped = fields.contains("directory");
+    let directory = if scoped { "directory" } else { "NULL" };
+    let mut query = db.prepare(&format!("SELECT id, time_created, time_updated, {directory} FROM session_v2 WHERE 1=1 {filter} ORDER BY {updated} DESC")).ok()?;
+    let rows = query
+        .query_map([], |row| {
+            let (_, modified) = mtimes(row.get::<_, Option<f64>>(2)?.unwrap_or(0.0), row.get(1)?);
+            Ok(Listed {
+                id: row.get(0)?,
+                modified,
+                directory: scoped.then(|| row.get(3).ok().flatten()),
+            })
+        })
+        .ok()?
+        .collect::<rusqlite::Result<_>>()
+        .ok();
+    rows
+}
+
+/// A successful, non-empty enumeration is the only proof that a missing row is gone.
+pub fn enumerated(path: &Path) -> bool {
+    db_name(path) && listed(path).is_some_and(|rows| !rows.is_empty())
+}
+
 pub fn discover(paths: &[PathBuf]) -> Vec<Transcript> {
+    collect(paths, usize::MAX, |_| true)
+}
+
+/// Newest `limit` in-scope sessions of each database, filtered before the limit.
+pub fn discover_scoped(
+    paths: &[PathBuf],
+    limit: usize,
+    in_scope: impl Fn(&str) -> bool,
+) -> Vec<Transcript> {
+    collect(paths, limit, |row| {
+        row.directory
+            .as_ref()
+            .is_none_or(|directory| directory.as_deref().is_some_and(&in_scope))
+    })
+}
+
+fn collect(paths: &[PathBuf], limit: usize, keep: impl Fn(&Listed) -> bool) -> Vec<Transcript> {
     let mut newest = HashMap::<String, Transcript>::new();
     for path in paths.iter().filter(|path| db_name(path)) {
-        let Ok(db) = db_open(path) else { continue };
-        let Ok(fields) = columns(&db, "session_v2") else {
-            continue;
-        };
-        if !["id", "time_created", "time_updated"]
-            .iter()
-            .all(|key| fields.contains(*key))
-        {
-            continue;
-        }
-        let updated = "CASE WHEN time_updated > 0 THEN time_updated ELSE time_created END";
-        let mut filter = String::new();
-        for key in ["parent_id", "time_archived"] {
-            if fields.contains(key) {
-                filter.push_str(&format!(" AND {key} IS NULL"));
-            }
-        }
-        let Ok(mut query) = db.prepare(&format!("SELECT id, time_created, time_updated FROM session_v2 WHERE 1=1 {filter} ORDER BY {updated} DESC")) else { continue };
-        let Ok(rows) = query.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, f64>(1)?,
-                row.get::<_, Option<f64>>(2)?.unwrap_or(0.0),
-            ))
-        }) else {
-            continue;
-        };
-        for (id, created, updated) in rows.flatten() {
-            let (_, modified) = mtimes(updated, created);
+        let rows = listed(path).unwrap_or_default();
+        for Listed { id, modified, .. } in rows.into_iter().filter(&keep).take(limit) {
             if newest
                 .get(&id)
                 .is_none_or(|prior| modified > prior.modified)
