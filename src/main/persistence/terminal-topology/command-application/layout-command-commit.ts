@@ -199,7 +199,12 @@ function written(
     return { value, persist: false }
   }
   if (sessionRestores.length === 0) {
-    return { value, persist: false, writtenWorkspaces }
+    return {
+      value,
+      persist: false,
+      rollback: () => viewRestores.forEach((restore) => restore()),
+      writtenWorkspaces
+    }
   }
   const restores = [...viewRestores, ...sessionRestores]
   return { value, rollback: () => restores.forEach((restore) => restore()), writtenWorkspaces }

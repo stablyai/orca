@@ -48,6 +48,13 @@ export type DurableProfileStateMutation<T> = {
   writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 }
 
+export type DurableMutationOptions = {
+  /** Opt into main-owned group commit (requires exact-reference rollback). */
+  batchable?: boolean
+  /** Keep applied state on write failure (no rollback); batches only with other keepOnWriteFailure entries. */
+  keepOnWriteFailure?: boolean
+}
+
 export type StoreRuntimeOptions = {
   dataFile?: string
   storageAuthority?: AutomationStorageAuthority
@@ -108,7 +115,10 @@ export class StoreRuntimeState {
   loadNeedsSave = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
-  runDurableMutation!: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
+  runDurableMutation!: <T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ) => Promise<T>
   settingsChangeListeners = new Set<
     (
       updates: Partial<GlobalSettings>,
