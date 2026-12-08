@@ -48,14 +48,18 @@ const STOPPED_DISTRO_READ: CodexStateDbBackfillPendingRead = {
   pending: 'unreadable'
 }
 
+// The worker timed out, was busy or died: unknown, and never cached, so the next check asks again.
+const NO_ANSWER_READ: CodexStateDbBackfillPendingRead = {
+  status: { kind: 'unreadable', stateDbPath: '', error: 'Codex state reader did not answer' },
+  pending: 'unreadable'
+}
+
 async function readHome(codexHomePath: string): Promise<CodexStateDbBackfillPendingRead> {
   if (parseWslUncPath(codexHomePath) && (await dependencies.isDistroBlocked(codexHomePath))) {
     return STOPPED_DISTRO_READ
   }
   const read = await readWorker(codexHomePath, true)
-  return read
-    ? { status: read.status, pending: read.pending ?? 'unreadable' }
-    : { status: { kind: 'unreadable', stateDbPath: '', error: 'no answer' }, pending: 'unreadable' }
+  return read ? { status: read.status, pending: read.pending ?? 'unreadable' } : NO_ANSWER_READ
 }
 
 /**
@@ -80,8 +84,9 @@ export async function readCodexStateDbBackfillOffMain(
   }
   const read = readHome(codexHomePath)
     .then((result) => {
-      // A stopped distro's answer is not kept: the next read after it starts must look again.
-      if (inFlightReads.get(key) === read && result !== STOPPED_DISTRO_READ) {
+      // Only real answers are kept; a stopped distro or a silent worker must be asked again.
+      const answered = result !== STOPPED_DISTRO_READ && result !== NO_ANSWER_READ
+      if (inFlightReads.get(key) === read && answered) {
         cachedReads.set(key, { read: result, at: dependencies.now() })
       }
       return result
@@ -101,11 +106,31 @@ export async function readCodexStateDbBackfillPendingStateOffMain(
   return (await readCodexStateDbBackfillOffMain(codexHomePath)).pending
 }
 
-/** Uncached for recovery's progress polls; the caller gates the distro before each poll. */
+/**
+ * Uncached for recovery's progress polls; the caller gates the distro before each poll. An abort
+ * (shutdown) stops waiting at once; the worker's own timeout still bounds the read itself.
+ */
 export async function readCodexStateDbBackfillStatusOffMain(
-  codexHomePath: string
+  codexHomePath: string,
+  signal?: AbortSignal
 ): Promise<CodexStateDbBackfillPollStatus> {
-  return (await readWorker(codexHomePath, false))?.status ?? { kind: 'no-answer' }
+  const noAnswer: CodexStateDbBackfillPollStatus = { kind: 'no-answer' }
+  if (signal?.aborted) {
+    return noAnswer
+  }
+  let onAbort: (() => void) | undefined
+  const aborted = new Promise<null>((resolve) => {
+    onAbort = () => resolve(null)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    const read = await Promise.race([readWorker(codexHomePath, false), aborted])
+    return read?.status ?? noAnswer
+  } finally {
+    if (onAbort) {
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
 }
 
 /** Recovery changed the index: the next pending check must read it again, joining no older read. */

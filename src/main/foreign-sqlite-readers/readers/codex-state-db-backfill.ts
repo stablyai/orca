@@ -10,10 +10,7 @@ export function readCodexStateDbBackfillInWorker(request: {
   sqliteHomeEnv: string | null
   countSessions: boolean
 }): CodexStateDbBackfillRead {
-  const status = readCodexStateDbBackfillStatus(
-    request.codexHomePath,
-    request.sqliteHomeEnv ?? undefined
-  )
+  const status = readCodexStateDbBackfillStatus(request.codexHomePath, request.sqliteHomeEnv)
   return {
     status,
     pending: request.countSessions

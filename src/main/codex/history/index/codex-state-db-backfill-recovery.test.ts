@@ -113,6 +113,22 @@ describe('runCodexStateDbBackfillRecovery', () => {
     expect(mocks.readWorker).toHaveBeenCalledTimes(3)
   })
 
+  it('stops at once on shutdown while a status read hangs', async () => {
+    mocks.readWorker.mockResolvedValueOnce(INCOMPLETE).mockReturnValueOnce(new Promise(() => {}))
+    const controller = new AbortController()
+    const terminate = vi.fn(async () => undefined)
+    const summary = runCodexStateDbBackfillRecovery(HOME, controller.signal, {
+      sleep: async () => undefined,
+      distroState: async () => 'running',
+      terminate,
+      now: () => 0
+    })
+    await vi.waitFor(() => expect(mocks.readWorker).toHaveBeenCalledTimes(2))
+    controller.abort()
+    await expect(summary).resolves.toEqual({ outcome: 'stopped', spawnCount: 1 })
+    expect(terminate).toHaveBeenCalledTimes(1)
+  })
+
   it('decides from a fresh read, not a cached one', async () => {
     mocks.readWorker.mockResolvedValueOnce(INCOMPLETE).mockResolvedValueOnce(COMPLETE)
     await readCodexStateDbBackfillPendingStateOffMain(HOME)

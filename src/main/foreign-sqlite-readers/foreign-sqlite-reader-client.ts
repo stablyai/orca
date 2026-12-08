@@ -1,4 +1,5 @@
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
+import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   ForeignSqliteReaderLane,
   type ForeignSqliteReaderLaneSettings
@@ -74,7 +75,9 @@ export class ForeignSqliteReaderClient {
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
   private readonly codexStateThreadInfo: ForeignSqliteReaderLane<CodexStateThreadInfo>
-  private readonly codexStateDbBackfill: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
+  // Separate lanes (and workers): one hung 9P read must not queue host-home reads behind it.
+  private readonly codexStateDbBackfillWsl: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
+  private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
 
   constructor(options: {
@@ -120,12 +123,15 @@ export class ForeignSqliteReaderClient {
       () => ({ ok: false, error: 'Could not read Codex state database.' }),
       settings('codexStateThreadInfo')
     )
-    this.codexStateDbBackfill = new ForeignSqliteReaderLane(
-      'codexStateDbBackfill',
-      parseCodexStateDbBackfillRead,
-      codexStateDbBackfillReadFailure,
-      settings('codexStateDbBackfill')
-    )
+    const backfillLane = () =>
+      new ForeignSqliteReaderLane(
+        'codexStateDbBackfill',
+        parseCodexStateDbBackfillRead,
+        codexStateDbBackfillReadFailure,
+        settings('codexStateDbBackfill')
+      )
+    this.codexStateDbBackfillWsl = backfillLane()
+    this.codexStateDbBackfillHost = backfillLane()
     this.browserHistory = new ForeignSqliteReaderLane(
       'browserHistory',
       parseBrowserHistoryReadResult,
@@ -170,7 +176,8 @@ export class ForeignSqliteReaderClient {
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()
     this.codexStateThreadInfo.dispose()
-    this.codexStateDbBackfill.dispose()
+    this.codexStateDbBackfillWsl.dispose()
+    this.codexStateDbBackfillHost.dispose()
     this.browserHistory.dispose()
   }
 
@@ -190,7 +197,10 @@ export class ForeignSqliteReaderClient {
   ): Promise<CodexStateDbBackfillRead | null> {
     // The generation keeps a read started after a forget from joining an older one in flight.
     const key = JSON.stringify([request, generation])
-    return this.codexStateDbBackfill
+    const lane = parseWslUncPath(request.codexHomePath)
+      ? this.codexStateDbBackfillWsl
+      : this.codexStateDbBackfillHost
+    return lane
       .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
       .then((result) => (result.ok ? result.value : null))
   }

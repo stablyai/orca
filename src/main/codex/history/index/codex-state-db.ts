@@ -39,7 +39,7 @@ function findNewestCodexStateDbPath(codexHomePath: string): string | null {
 
 // Codex's own order: the home's config, then CODEX_SQLITE_HOME, then the home itself. A shared
 // account home keeps its databases in the history store.
-function resolveCodexSqliteHome(codexHomePath: string, sqliteHomeEnv: string | undefined): string {
+function resolveCodexSqliteHome(codexHomePath: string, sqliteHomeEnv: string | null): string {
   let config = ''
   try {
     config = readAgentStateFileSync(join(codexHomePath, 'config.toml'))
@@ -56,10 +56,10 @@ function resolveCodexSqliteHome(codexHomePath: string, sqliteHomeEnv: string | u
     : configured
 }
 
-// The env is a parameter so the off-main worker reads main's live value, not its spawn-time copy.
+// No default: the worker's env is a spawn-time copy, so main's live value is always passed in.
 export function readCodexStateDbBackfillStatus(
   codexHomePath: string,
-  sqliteHomeEnv: string | undefined = process.env.CODEX_SQLITE_HOME
+  sqliteHomeEnv: string | null
 ): CodexStateDbBackfillStatus {
   const stateDbPath = findNewestCodexStateDbPath(
     resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)

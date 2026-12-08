@@ -128,6 +128,13 @@ describe('readCodexStateDbBackfillPendingStateOffMain', () => {
     expect(readWorker).toHaveBeenCalledTimes(1)
   })
 
+  it('never caches a read the worker did not answer', async () => {
+    readWorker.mockResolvedValueOnce(null)
+    await expect(readCodexStateDbBackfillPendingStateOffMain(WSL_HOME)).resolves.toBe('unreadable')
+    await expect(readCodexStateDbBackfillPendingStateOffMain(WSL_HOME)).resolves.toBe('pending')
+    expect(readWorker).toHaveBeenCalledTimes(2)
+  })
+
   it('treats a worker answer without a session count as unknown', async () => {
     readWorker.mockResolvedValueOnce({
       status: { kind: 'missing' },
@@ -149,6 +156,14 @@ describe('readCodexStateDbBackfillPendingStateOffMain', () => {
 })
 
 describe('readCodexStateDbBackfillStatusOffMain', () => {
+  it('stops waiting on a pending status read once aborted', async () => {
+    readWorker.mockReturnValueOnce(new Promise(() => {}))
+    const controller = new AbortController()
+    const read = readCodexStateDbBackfillStatusOffMain(WSL_HOME, controller.signal)
+    controller.abort()
+    await expect(read).resolves.toEqual({ kind: 'no-answer' })
+  })
+
   it('reports a worker that did not answer as no-answer, not unreadable', async () => {
     readWorker.mockResolvedValueOnce(null)
     await expect(readCodexStateDbBackfillStatusOffMain(WSL_HOME)).resolves.toEqual({

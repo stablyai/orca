@@ -44,7 +44,10 @@ type RecoveryDependencies = {
   resolveCommand: () => string
   // Both read on the SQLite reader worker; a WSL home's reads cross 9P.
   readBackfill: (codexHomePath: string) => Promise<CodexStateDbBackfillPendingRead>
-  readStatus: (codexHomePath: string) => Promise<CodexStateDbBackfillPollStatus>
+  readStatus: (
+    codexHomePath: string,
+    signal: AbortSignal
+  ) => Promise<CodexStateDbBackfillPollStatus>
   now: () => number
   sleep: (ms: number, signal: AbortSignal) => Promise<void>
   terminate: (child: CodexBackfillRecoveryChild, supervised: boolean) => Promise<void>
@@ -128,7 +131,7 @@ export async function runCodexStateDbBackfillRecovery(
           continue
         }
         // A worker 'no-answer' (busy 9P) says nothing of the index: keep the child, poll again.
-        const status = await dependencies.readStatus(codexHomePath)
+        const status = await dependencies.readStatus(codexHomePath, signal)
         if (status.kind === 'complete' || status.kind === 'unreadable') {
           await terminate()
           return finish(status.kind === 'complete' ? 'completed' : 'unreadable', spawnCount)
