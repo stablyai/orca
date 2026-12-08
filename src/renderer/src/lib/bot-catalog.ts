@@ -208,13 +208,18 @@ export async function createBot(
 
 const profileUpdates = new Map<string, Promise<void>>()
 
-export function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
-  // An agent switch can clear the pin, so it shares the profile's write order.
-  return updates.hermesProfile !== undefined || updates.agent !== undefined
-    ? runKeyedSerializedOperation(profileUpdates, botRefKey(target), () =>
-        saveBotUpdate(target, updates)
-      )
-    : saveBotUpdate(target, updates)
+export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  const endUpdate = beginBotHostUpdate(target.hostId)
+  try {
+    // An agent switch can clear the pin, so it shares the profile's write order.
+    return await (updates.hermesProfile !== undefined || updates.agent !== undefined
+      ? runKeyedSerializedOperation(profileUpdates, botRefKey(target), () =>
+          saveBotUpdate(target, updates)
+        )
+      : saveBotUpdate(target, updates))
+  } finally {
+    await endUpdate()
+  }
 }
 
 async function saveBotUpdate(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
@@ -226,26 +231,21 @@ async function saveBotUpdate(target: BotRef, updates: BotUpdateParams['updates']
     )
     publish(bots, undefined, hostId)
   }
-  const endUpdate = beginBotHostUpdate(hostId)
-  try {
-    if (!waitForProfile) {
-      publishUpdate(updates)
-    }
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
-      botId: target.id,
-      updates
-    })
-    if (waitForProfile) {
-      // Only publish the saved profile and agent here; other optimistic edits may still be pending.
-      publishUpdate({
-        hermesProfile: bot.hermesProfile ?? null,
-        ...(updates.agent !== undefined ? { agent: bot.agent } : {})
-      })
-    }
-    return stampBotHost(hostId, bot)
-  } finally {
-    await endUpdate()
+  if (!waitForProfile) {
+    publishUpdate(updates)
   }
+  const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    botId: target.id,
+    updates
+  })
+  if (waitForProfile) {
+    // Only publish the saved profile and agent here; other optimistic edits may still be pending.
+    publishUpdate({
+      hermesProfile: bot.hermesProfile ?? null,
+      ...(updates.agent !== undefined ? { agent: bot.agent } : {})
+    })
+  }
+  return stampBotHost(hostId, bot)
 }
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
