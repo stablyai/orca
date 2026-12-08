@@ -31,6 +31,7 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import { useCloseWhileLockEnabled } from '../../../../app-lock/use-close-while-lock-enabled'
 
 const NO_SUBSCRIBE = () => () => {}
 
@@ -218,6 +219,7 @@ function SelectTextScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  useCloseWhileLockEnabled(onClose)
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View

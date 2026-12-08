@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -6,6 +6,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import {
   APP_LOCK_DELAYS,
+  cachedAppLockPrefs,
   loadAppLockPrefs,
   saveAppLockDelay,
   saveAppLockEnabled,
@@ -13,17 +14,21 @@ import {
 } from '../app-lock/lock-prefs'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 
-// Named per option rather than pluralised: each delay is a fixed phrase a translator can word freely.
-const DELAY_LABELS: Record<number, [string, string]> = {
-  0: ['delayImmediately', 'Immediately'],
-  60_000: ['delay1Minute', 'After 1 minute'],
-  300_000: ['delay5Minutes', 'After 5 minutes'],
-  900_000: ['delay15Minutes', 'After 15 minutes']
-}
-
+// One literal t() call per option: the localization extractor cannot see a built key, and CI
+// requires these to reach the English runtime catalog.
 function delayLabel(t: Translate, delayMs: number): string {
-  const [key, fallback] = DELAY_LABELS[delayMs] ?? DELAY_LABELS[300_000]
-  return t(`settings.appLock.${key}`, fallback)
+  switch (delayMs) {
+    case 0:
+      return t('settings.appLock.delayImmediately', 'Immediately')
+    case 60_000:
+      return t('settings.appLock.delay1Minute', 'After 1 minute')
+    case 300_000:
+      return t('settings.appLock.delay5Minutes', 'After 5 minutes')
+    case 900_000:
+      return t('settings.appLock.delay15Minutes', 'After 15 minutes')
+    default:
+      return t('settings.appLock.delay5Minutes', 'After 5 minutes')
+  }
 }
 
 /**
@@ -35,6 +40,9 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
   const [prefs, setPrefs] = useState<AppLockPrefs | null>(null)
   const [hasCredential, setHasCredential] = useState<boolean | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  // One write at a time: a slow failure must not roll back a newer choice.
+  const savingRef = useRef(false)
 
   useEffect(() => {
     let disposed = false
@@ -49,41 +57,56 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
       }
       setPrefs(loaded)
       setHasCredential(level !== LocalAuthentication.SecurityLevel.NONE)
+      setError(loaded === null ? t('appLock.readFailed', 'Could not read the lock setting.') : null)
     })
     return () => {
       disposed = true
     }
-  }, [])
+  }, [t])
 
   const setEnabled = useCallback(
     async (enabled: boolean) => {
+      // Without a confirmed read there is nothing to edit: the switch and the row stay disabled.
+      if (savingRef.current || prefs === null) {
+        return
+      }
+      savingRef.current = true
+      setSaving(true)
       setPrefs((current) => (current === null ? current : { ...current, enabled }))
       try {
         await saveAppLockEnabled(enabled)
         setError(null)
       } catch {
-        setPrefs((current) => (current === null ? current : { ...current, enabled: !enabled }))
+        setPrefs(cachedAppLockPrefs())
         setError(t('settings.appLock.saveFailed', 'Could not save. Try again.'))
+      } finally {
+        savingRef.current = false
+        setSaving(false)
       }
     },
-    [t]
+    [prefs, t]
   )
 
   const setDelay = useCallback(
     async (delayMs: number) => {
-      const previous = prefs?.delayMs
+      if (savingRef.current || prefs === null) {
+        return
+      }
+      savingRef.current = true
+      setSaving(true)
       setPrefs((current) => (current === null ? current : { ...current, delayMs }))
       try {
         await saveAppLockDelay(delayMs)
         setError(null)
       } catch {
-        if (previous !== undefined) {
-          setPrefs((current) => (current === null ? current : { ...current, delayMs: previous }))
-        }
+        setPrefs(cachedAppLockPrefs())
         setError(t('settings.appLock.saveFailed', 'Could not save. Try again.'))
+      } finally {
+        savingRef.current = false
+        setSaving(false)
       }
     },
-    [prefs?.delayMs, t]
+    [prefs, t]
   )
 
   const enabled = prefs?.enabled === true
@@ -112,13 +135,13 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
             'settings.appLock.requireUnlockSubtitle',
             'Sessions stay connected and notifications keep arriving while locked.'
           )}
-          disabled={!canEnable}
+          disabled={prefs === null || !canEnable || saving}
           onPress={() => void setEnabled(!enabled)}
           accessory={
             <MobileSwitch
               value={enabled}
               onValueChange={(value) => void setEnabled(value)}
-              disabled={prefs === null || !canEnable}
+              disabled={prefs === null || !canEnable || saving}
               accessibilityLabel={t('settings.appLock.requireUnlock', 'Require unlock')}
             />
           }
@@ -132,6 +155,7 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
               title={delayLabel(t, delayMs)}
               selected={prefs?.delayMs === delayMs}
               accessibilityRole="radio"
+              disabled={saving}
               onPress={() => void setDelay(delayMs)}
             />
           ))}

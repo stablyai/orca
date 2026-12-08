@@ -8,10 +8,10 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { cachedAppLockPrefs, loadAppLockPrefs, type AppLockPrefs } from './lock-prefs'
 import { shouldLock } from './should-lock'
 
-let firstRead: Promise<AppLockPrefs> | null = null
+let firstRead: Promise<AppLockPrefs | null> | null = null
 
 // The splash waits on this read, so the app never paints its sessions and then covers them.
-export function appLockReady(): Promise<AppLockPrefs> {
+export function appLockReady(): Promise<AppLockPrefs | null> {
   firstRead ??= loadAppLockPrefs()
   return firstRead
 }
@@ -24,6 +24,8 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [locked, setLocked] = useState(false)
+  // The preference could not be read: the lock stays up and offers a retry instead of opening.
+  const [unknown, setUnknown] = useState(false)
   const [asking, setAsking] = useState(false)
   const askingRef = useRef(false)
   // Mirrors `locked` for the AppState listener, which would otherwise re-prompt while already locked.
@@ -62,6 +64,12 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       if (disposed) {
         return
       }
+      if (loaded === null) {
+        lockedRef.current = true
+        setUnknown(true)
+        setLocked(true)
+        return
+      }
       lockedRef.current = loaded.enabled
       setLocked(loaded.enabled)
     })
@@ -71,7 +79,14 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   }, [])
 
   const applyLockFromPrefs = useCallback(
-    (prefs: AppLockPrefs) => {
+    (prefs: AppLockPrefs | null) => {
+      // An unreadable preference is not permission to open, so it holds the lock.
+      if (prefs === null) {
+        lockedRef.current = true
+        setUnknown(true)
+        setLocked(true)
+        return
+      }
       if (
         !shouldLock({
           enabled: prefs.enabled,
@@ -88,6 +103,20 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     },
     [unlock]
   )
+
+  const retryRead = useCallback(async () => {
+    const prefs = await loadAppLockPrefs()
+    if (prefs === null) {
+      return
+    }
+    setUnknown(false)
+    if (!prefs.enabled) {
+      lockedRef.current = false
+      setLocked(false)
+      return
+    }
+    void unlock()
+  }, [unlock])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
@@ -135,10 +164,12 @@ export function AppLockGate({ children }: { children: ReactNode }) {
           <OrcaLogo size={44} />
           <Text style={styles.title}>{t('appLock.locked', 'Orca is locked')}</Text>
           <Text style={styles.subtitle}>
-            {t('appLock.lockedDetail', 'Unlock to see your sessions and send anything.')}
+            {unknown
+              ? t('appLock.readFailed', 'Could not read the lock setting.')
+              : t('appLock.lockedDetail', 'Unlock to see your sessions and send anything.')}
           </Text>
           <Pressable
-            onPress={() => void unlock()}
+            onPress={() => void (unknown ? retryRead() : unlock())}
             disabled={asking}
             accessibilityRole="button"
             accessibilityState={{ disabled: asking, busy: asking }}
@@ -148,7 +179,9 @@ export function AppLockGate({ children }: { children: ReactNode }) {
               asking && styles.buttonDisabled
             ]}
           >
-            <Text style={styles.buttonText}>{t('appLock.unlock', 'Unlock')}</Text>
+            <Text style={styles.buttonText}>
+              {unknown ? t('appLock.tryAgain', 'Try again') : t('appLock.unlock', 'Unlock')}
+            </Text>
           </Pressable>
         </View>
       ) : null}

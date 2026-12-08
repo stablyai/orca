@@ -68,7 +68,7 @@
       "delay1Minute": "After 1 minute",
       "delay5Minutes": "After 5 minutes",
       "delay15Minutes": "After 15 minutes",
-      "footer": "Asks for Face ID, a fingerprint, or your phoneΓÇÖs PIN when Orca opens or comes back from the background.",
+      "footer": "Asks for Face ID, a fingerprint, or your phone\u2019s PIN when Orca opens or comes back from the background.",
       "noCredential": "Set a PIN, pattern, or passcode on this phone first.",
       "saveFailed": "Could not save. Try again."
     },
@@ -469,7 +469,9 @@
     "locked": "Orca is locked",
     "lockedDetail": "Unlock to see your sessions and send anything.",
     "prompt": "Unlock Orca",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "tryAgain": "Try again",
+    "readFailed": "Could not read the lock setting."
   },
   "appMove": {
     "play": {

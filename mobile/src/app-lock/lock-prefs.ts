@@ -24,16 +24,17 @@ export function isAppLockDelay(value: number): boolean {
   return APP_LOCK_DELAYS.some((delay) => delay === value)
 }
 
-// Reads fail to "off": a phone that cannot read its own preferences must open, not present a lock
-// nobody can clear. The gate serialises the failure with every other read, so there is no flicker.
+// The last preferences a read confirmed. Kept apart from the shortcut so a failed read can be told
+// from an explicit "off": the gate locks on a failure rather than trusting a default.
 let cached: AppLockPrefs | null = null
 
-/** The last read preferences, or null before the first read. Lets the lock decide without a disk read. */
+/** The last confirmed preferences, or null before the first successful read. */
 export function cachedAppLockPrefs(): AppLockPrefs | null {
   return cached
 }
 
-export async function loadAppLockPrefs(): Promise<AppLockPrefs> {
+/** null means the read failed. An unset preference reads as off; only a real failure is null. */
+export async function loadAppLockPrefs(): Promise<AppLockPrefs | null> {
   try {
     const [[, enabled], [, delay]] = await AsyncStorage.multiGet([ENABLED_KEY, DELAY_KEY])
     const delayMs = delay === null ? Number.NaN : Number(delay)
@@ -44,16 +45,17 @@ export async function loadAppLockPrefs(): Promise<AppLockPrefs> {
     cached = prefs
     return prefs
   } catch {
-    return cached ?? DEFAULT_APP_LOCK_PREFS
+    return null
   }
 }
 
+// The cache follows the write, never leads it: a failed save must not change what the gate reads.
 export async function saveAppLockEnabled(enabled: boolean): Promise<void> {
-  cached = { ...(cached ?? DEFAULT_APP_LOCK_PREFS), enabled }
   await AsyncStorage.setItem(ENABLED_KEY, String(enabled))
+  cached = { ...(cached ?? DEFAULT_APP_LOCK_PREFS), enabled }
 }
 
 export async function saveAppLockDelay(delayMs: number): Promise<void> {
-  cached = { ...(cached ?? DEFAULT_APP_LOCK_PREFS), delayMs }
   await AsyncStorage.setItem(DELAY_KEY, String(delayMs))
+  cached = { ...(cached ?? DEFAULT_APP_LOCK_PREFS), delayMs }
 }
