@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
+import { botItemChangeMail } from './bot-items-mail-text'
 import { BotItemsStore } from './bot-items-store'
+import { BOT_ITEM_WAITING_CHECK_BACK_MS } from './bot-item-waiting-check-back'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
@@ -143,5 +145,79 @@ describe('Waiting items', () => {
     expect(() => store.ownerStatus({ uids: [uid], to: 'waiting' }, owner)).toThrow(
       /^Say what it waits on\.$/
     )
+  })
+
+  it('checks back once after 3 days on note-only Waiting items without resetting stale, skipping active waits, PR watches, and snoozes, and re-arms on a new Waiting episode', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
+    const store = open()
+    const noteOnly = addWorking(store)
+    const withWait = addWorking(store)
+    const withPrWatch = addWorking(store)
+    const snoozed = addWorking(store)
+    const usageLimit = addWorking(store)
+
+    store.set(noteOnly, { status: 'waiting', note: 'Alice deploy' }, BOT, t0)
+    store.set(withWait, { status: 'waiting', note: 'CI wait' }, BOT, t0)
+    store.set(withPrWatch, { status: 'waiting', note: 'PR review' }, BOT, t0)
+    store.link(withPrWatch, [{ kind: 'pr', ref: 'acme/app#42' }], BOT, {}, t0)
+    expect(
+      store.prWatchArm({
+        botId: BOT.botId,
+        chatId: BOT.chatId,
+        prSubject: 'acme/app#42',
+        itemUid: withPrWatch,
+        lastEventId: store.get(withPrWatch)!.lastEventId,
+        now: t0
+      }).watch
+    ).not.toBeNull()
+    store.set(snoozed, { status: 'waiting', note: 'Snoozed wait' }, BOT, t0)
+    store.ownerSnooze(
+      {
+        items: [{ uid: snoozed, othersLastEventId: store.get(snoozed)!.lastEventId }],
+        until: t0 + 5 * DAY
+      },
+      OWNER,
+      t0
+    )
+    store.usageLimitWait(usageLimit, 'Claude usage resets tomorrow', t0)
+
+    const activityBefore = store.get(noteOnly)!.lastActivityAt
+    expect(BOT_ITEM_WAITING_CHECK_BACK_MS).toBe(3 * DAY)
+
+    // Before 3 days: nothing checks back.
+    expect(store.waitingCheckBacks(t0 + 3 * DAY - 1, [withWait])).toEqual([])
+
+    // At 3 days: only noteOnly checks back, once; active wait, active PR watch, snoozed, and usage-limit are skipped.
+    expect(store.waitingCheckBacks(t0 + 3 * DAY, [withWait])).toEqual([
+      { uid: noteOnly, ownerBotId: BOT.botId }
+    ])
+    // Second pass in the same Waiting episode is a no-op.
+    expect(store.waitingCheckBacks(t0 + 4 * DAY, [withWait])).toEqual([])
+    // Check-back never resets last_activity_at (stale clock).
+    expect(store.get(noteOnly)!.lastActivityAt).toBe(activityBefore)
+
+    // Mail text names the item, wait note, and next actions.
+    const { mails } = store.owedMail(0)
+    expect(mails).toHaveLength(1)
+    const rendered = botItemChangeMail(mails[0]!.changes)
+    expect(rendered?.body).toContain(
+      `Item ${store.get(noteOnly)!.number} has waited 3 days on 'Alice deploy' with nothing set to wake you. Check it, then set a wait, move it, or close it.`
+    )
+    store.markMailSent(mails[0]!.changes.map(({ event }) => event.id))
+
+    // Once snooze expires, the snoozed item becomes eligible.
+    expect(store.waitingCheckBacks(t0 + 5 * DAY, [withWait])).toEqual([
+      { uid: snoozed, ownerBotId: BOT.botId }
+    ])
+
+    // Re-setting Waiting starts a new 3-day episode that checks back once at +3d.
+    const tNew = t0 + 5 * DAY
+    store.set(noteOnly, { status: 'waiting', note: 'Bob approval' }, BOT, tNew)
+    expect(store.waitingCheckBacks(tNew + 3 * DAY - 1, [withWait])).toEqual([])
+    expect(store.waitingCheckBacks(tNew + 3 * DAY, [withWait])).toEqual([
+      { uid: noteOnly, ownerBotId: BOT.botId }
+    ])
+    expect(store.waitingCheckBacks(tNew + 4 * DAY, [withWait])).toEqual([])
   })
 })

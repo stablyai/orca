@@ -47,6 +47,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   reassign: 'write',
   usageLimitWait: 'write',
   waitEnded: 'write',
+  waitingCheckBacks: 'write',
   orcaComment: 'write',
   ownerComment: 'write',
   ownerStatus: 'write',

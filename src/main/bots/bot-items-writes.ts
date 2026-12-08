@@ -7,6 +7,7 @@ import {
   type BotItemCommentImage
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { runWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
@@ -233,6 +234,14 @@ export class BotItemsWrites extends BotItemsEdits {
       )
       .all(BOT_ITEM_USAGE_LIMIT_WAIT)
       .map((row) => String(row.uid))
+  }
+
+  /** Note-only Waiting items past 3 days: one Orca check-back comment per Waiting episode. */
+  waitingCheckBacks(now = Date.now(), skipUids: readonly string[] = []) {
+    const tx = <T>(write: () => T) => this.transaction(write)
+    const append = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
+      this.appendEvent(u, 'commented', a, d, true, t)
+    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, append }, now, skipUids)
   }
 
   private moveToWorking(item: BotItemRecord, actor: BotItemActor, mail: boolean, now: number) {

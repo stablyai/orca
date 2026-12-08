@@ -59,8 +59,9 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   add: 'add',
   ownerStatus: 'ownerStatus',
   ownerSnooze: 'ownerSnooze',
-  // Writes to whichever items link an automation: not known until the worker reads them.
-  waitEnded: 'all'
+  // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
+  waitEnded: 'all',
+  waitingCheckBacks: 'all'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
