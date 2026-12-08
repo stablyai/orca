@@ -21,6 +21,8 @@ import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
   agentPickerDraft,
@@ -82,7 +84,16 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState(agent)
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(() => {
+    const ready = entries.filter((entry) => entry.rows.some(agentMenuRowReady))
+    const pool = ready.length > 0 ? ready : entries
+    return (
+      pool.find((entry) => entry.agent === agent)?.agent ??
+      pool.find((entry) => entry.surfaces.length > 0)?.agent ??
+      pool[0]?.agent ??
+      agent
+    )
+  })
   const railPane = useAgentPickerRailPane()
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
@@ -94,7 +105,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
   const pane =
     entries.find((entry) => entry.agent === paneAgent) ??
-    entries.find((entry) => entry.agent === agent) ??
+    entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
   const showPane = (next: Agent) => {
@@ -122,8 +133,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
+  const listedEntries = listAgentPickerEntries(entries, '', pane.agent)
+  const railEntries = searching
+    ? entries.filter(
+        (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
+      )
+    : listedEntries
   const rail: AgentPickerAgentRailProps = {
-    entries,
+    entries: railEntries,
     pane: terminalPane ? null : pane.agent,
     blankTerminal,
     defaultAgent: props.defaultAgent,
@@ -360,7 +377,7 @@ function AgentLaunchPickerPane({
         onPickAgent: pickAgent,
         choices,
         searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])],
-        onMatches: variant === 'switcher' ? onSearchMatches : undefined
+        onMatches: onSearchMatches
       }}
       onDraftChange={(draft, edit) => {
         // Same as chats clears the permission through a choice edit, so a changed one counts too.
