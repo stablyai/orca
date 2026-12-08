@@ -629,6 +629,42 @@ describe('what an app’s address needs', () => {
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
+
+  it('probes plain-http off-loopback servers for open MCP and refuses unauthenticated 401 without waiting on OAuth metadata', async () => {
+    const initialize = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        serverInfo: { name: 'lan', version: '1' }
+      }
+    })
+    const openFetch = async () =>
+      new Response(initialize, { status: 200, headers: { 'content-type': 'application/json' } })
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: openFetch })
+    ).toEqual({
+      kind: 'none'
+    })
+
+    const unauthorizedFetch = async () => new Response('unauthorized', { status: 401 })
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', { fetch: unauthorizedFetch })
+    ).toEqual({ kind: 'unsupported' })
+
+    let called = false
+    expect(
+      await discoverBotToolAuth('http://lan-mcp.internal:49374/mcp', {
+        clientRefusalIsUnsupported: true,
+        fetch: async () => {
+          called = true
+          return new Response('ok', { status: 200 })
+        }
+      })
+    ).toEqual({ kind: 'unsupported' })
+    expect(called).toBe(false)
+  })
 })
 
 describe('the fetch every sign-in request goes through', () => {

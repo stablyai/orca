@@ -2,11 +2,10 @@
 // telling clients when one changes outside an mcpServers.* call.
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
-import { botToolSignInUnreadable } from '../../shared/bot-tool-sign-in'
 import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
-import { adoptLostBotToolSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
+import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -36,15 +35,16 @@ export async function mcpServerSignInKey(
   if (stored.oauth(credentialId)) {
     return key
   }
-  if (!starting || !stored.unreadable(credentialId)) {
+  const lost = starting ? lostBotToolLogin(stored, server) : null
+  if (!lost) {
     return null
   }
   const replaced = await adoptLostBotToolSignIn(
     folder,
     credentialId,
     server.url,
-    'unreadable',
-    starting.signal
+    lost,
+    starting!.signal
   )
   // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
   return replaced ? key : null
@@ -62,7 +62,7 @@ export async function signOutMcpServer(
     return storedView(folder, id)
   }
   // One whose saved entry doesn't open here has no sign-in to end; an older phone still offers it.
-  if (!key && !botToolSignInUnreadable(before.signIn)) {
+  if (!key && before.signIn?.state !== 'lost') {
     throw noSignIn()
   }
   return before

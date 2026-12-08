@@ -79,7 +79,7 @@ export function answerToolGone(
   scope: 'bot' | 'host',
   kind: 'missing' | 'unreadable' | 'lost'
 ): void {
-  if (kind === 'unreadable' && scope === 'host') {
+  if (kind !== 'missing' && scope === 'host') {
     answerEachRequest(req, res, body, UNAVAILABLE_CODE, UNREADABLE)
     return
   }

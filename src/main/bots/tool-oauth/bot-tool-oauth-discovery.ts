@@ -187,7 +187,8 @@ export async function discoverBotToolAuth(
   url: string,
   options: BotToolDiscoveryOptions = {}
 ): Promise<BotToolAuthNeed> {
-  if (!isSecureOAuthEndpoint(new URL(url))) {
+  const secure = isSecureOAuthEndpoint(new URL(url))
+  if (!secure && options.clientRefusalIsUnsupported === true) {
     return { kind: 'unsupported' }
   }
   try {
@@ -202,6 +203,9 @@ export async function discoverBotToolAuth(
     if (!open && answer.status !== 401 && !clientRefusal) {
       // A 404, a refusal or a web page is not an MCP server answering without a sign-in.
       return { kind: 'unavailable' }
+    }
+    if (!secure) {
+      return open ? { kind: 'none' } : { kind: 'unsupported' }
     }
     // Some apps list tools to anyone and ask for a sign-in only when one runs: metadata decides.
     const server = await findAuthServer(

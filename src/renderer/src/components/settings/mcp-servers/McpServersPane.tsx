@@ -30,6 +30,7 @@ import { summarizeMcpWorkspaces } from './mcp-server-workspace-choice'
 import {
   mcpAgentNames,
   mcpAgentsSummary,
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
@@ -110,18 +111,24 @@ export function McpServersPane({
   }
   const row = (server: McpServerView, line: string): React.JSX.Element => {
     const title = mcpServerTitle(server.name)
+    const problem = problems[server.id]
     return (
       <McpServerListRow
         key={server.id}
         name={server.name}
         detail={server.detail}
         line={line}
-        status={mcpServerStatus(server, problems[server.id], hostName, t)}
+        status={mcpServerStatus(server, problem, hostName, t)}
         summary={summary(server)}
         onOpen={() => onOpenServer(server.id, title)}
         onSignIn={
-          mcpServerNeedsSignIn(server)
+          mcpServerNeedsSignIn(server, problem)
             ? () => setSigningIn({ id: server.id, name: server.name, detail: server.detail })
+            : undefined
+        }
+        onEnterKey={
+          mcpServerKeyMissing(server, problem) && !server.plugin
+            ? () => onOpenServer(server.id, title)
             : undefined
         }
       />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Translate } from '../i18n/mobile-i18n'
+import { McpServerSchema } from './mcp-server-operations'
 import {
   ALL_MCP_WORKSPACES,
   isAllMcpWorkspaces,
@@ -89,5 +90,22 @@ describe('mcpWorkspacesValue', () => {
     expect(
       mcpWorkspacesValue({ later: false, on: ['deleted-uuid'], off: [] }, names, plainT, 'en')
     ).toBe('None')
+  })
+})
+
+describe('McpServerSchema', () => {
+  it('parses keyMissing when true and ignores invalid values', () => {
+    const base = {
+      id: 'srv-1',
+      name: 'ai-memory',
+      detail: 'http://ai-memory:49374/mcp',
+      transport: 'http',
+      remote: false,
+      agentsOff: [],
+      workspaces: { later: true, on: [], off: [] },
+      sharedProcess: false
+    }
+    expect(McpServerSchema.parse({ ...base, keyMissing: true }).keyMissing).toBe(true)
+    expect(McpServerSchema.parse({ ...base, keyMissing: 'yes' }).keyMissing).toBeUndefined()
   })
 })

@@ -58,9 +58,21 @@ export type McpRowStatus = {
   replacesLine: boolean
 }
 
+/** Orca's own sign-in or saved key that doesn't open, where its server offers no sign-in. */
+export function mcpServerKeyMissing(server: McpServer, problem?: BotToolProblem): boolean {
+  return (
+    server.keyMissing === true ||
+    (botToolSignInUnreadable(server.signIn) && problem?.reason === 'lost-login')
+  )
+}
+
 /** Orca's own sign-in that the user must (re)do: the row offers Sign in. */
-export function mcpServerNeedsSignIn(server: McpServer): boolean {
-  return server.signIn !== undefined && server.signIn.state !== 'signed-in'
+export function mcpServerNeedsSignIn(server: McpServer, problem?: BotToolProblem): boolean {
+  return (
+    !mcpServerKeyMissing(server, problem) &&
+    server.signIn !== undefined &&
+    server.signIn.state !== 'signed-in'
+  )
 }
 
 export function mcpServerUnreadable(server: McpServer): boolean {
@@ -73,14 +85,21 @@ export function mcpServerStatus(
   hostName: string,
   t: Translate
 ): McpRowStatus | null {
-  if (mcpServerUnreadable(server)) {
+  if (mcpServerKeyMissing(server, problem)) {
+    return {
+      label: t('bots.toolApp.keyMissing', 'Saved key is missing'),
+      tone: 'attention',
+      replacesLine: false
+    }
+  }
+  if (mcpServerUnreadable(server) || server.signIn?.state === 'lost') {
     return {
       label: t('settings.mcpServers.signInAgain', 'Sign in again'),
       tone: 'attention',
       replacesLine: false
     }
   }
-  if (mcpServerNeedsSignIn(server) || (!server.signIn && problem?.kind === 'sign-in')) {
+  if (mcpServerNeedsSignIn(server, problem) || (!server.signIn && problem?.kind === 'sign-in')) {
     return {
       label: t('settings.mcpServers.status.needsSignIn', 'Needs sign-in'),
       tone: 'attention',

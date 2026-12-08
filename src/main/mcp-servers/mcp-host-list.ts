@@ -20,9 +20,9 @@ import {
 } from '../bots/bot-tool-details'
 import { botToolCredentialsFingerprint } from '../bots/bot-tool-credentials'
 import {
-  botOwnTools,
   botToolEntries,
   changeBotToolEntries,
+  listedBotOwnTools,
   readBotToolsSnapshot
 } from '../bots/bot-tools-file'
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
@@ -43,7 +43,7 @@ const gone = (): McpServersError =>
 export const nameTaken = (name: string): McpServersError =>
   new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
 
-function viewOf(entry: HostEntry, { signIn, ...tool }: BotOwnTool): McpServer {
+function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
   return {
     ...settingsOf(entry.extras),
     id: entry.id,
@@ -52,6 +52,7 @@ function viewOf(entry: HostEntry, { signIn, ...tool }: BotOwnTool): McpServer {
     transport: 'url' in entry.server ? 'http' : 'command',
     remote: tool.remote,
     ...(signIn ? { signIn } : {}),
+    ...(keyMissing ? { keyMissing } : {}),
     ...pluginViewOf(entry.extras)
   }
 }
@@ -127,10 +128,9 @@ export async function storedViews(folder: string, ids: readonly string[]): Promi
     }
     return entry
   })
-  const tools = botOwnTools(
+  const tools = await listedBotOwnTools(
     entries.map((entry) => entry.server),
-    folder,
-    { unreadable: true }
+    folder
   )
   return entries.map((entry, i) => viewOf(entry, tools[i]!))
 }
@@ -157,10 +157,9 @@ export async function readMcpHostList(
   folder = mcpHostListFolder()
 ): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles }> {
   const { entries, file } = await readHostEntries(folder)
-  const tools = botOwnTools(
+  const tools = await listedBotOwnTools(
     entries.map((entry) => entry.server),
-    folder,
-    { unreadable: true }
+    folder
   )
   return {
     servers: entries.map((entry, i) => viewOf(entry, tools[i]!)),

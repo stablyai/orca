@@ -27,13 +27,14 @@ import { useMcpServers, useStableMcpTarget } from './use-mcp-servers'
 import { useMcpHostPlatform, useMcpServerAgents } from './mcp-server-agents'
 import { useMcpHostWorkspaces, useMcpHostWorkspacesCatalog } from './use-mcp-host-workspaces'
 import {
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
   mcpServerTitle,
   mcpServerUnreadable
 } from './mcp-server-words'
-import { McpStatusLine } from './McpServerRows'
+import { McpKeyMissingRow, McpStatusLine } from './McpServerRows'
 import { McpServerLaunchGroup } from './McpServerLaunchGroup'
 import { McpServerAgentsGroup } from './McpServerAgentsGroup'
 import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
@@ -54,6 +55,7 @@ function SignInRow({
   const t = useTranslate()
   const needs = mcpServerNeedsSignIn(server)
   const unreadable = mcpServerUnreadable(server)
+  const lost = unreadable || server.signIn?.state === 'lost'
   return (
     <SettingsGroup>
       <div data-settings-row="" className="flex min-h-12 items-center gap-3 py-2">
@@ -70,7 +72,7 @@ function SignInRow({
                   : null
               }
               status={{
-                label: unreadable
+                label: lost
                   ? t('settings.mcpServers.signInAgain', 'Sign in again')
                   : t('settings.mcpServers.status.needsSignIn', 'Needs sign-in'),
                 tone: 'attention',
@@ -204,6 +206,7 @@ export function McpServerPage({
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [checkedConnection, setCheckedConnection] = useState(false)
+  const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
@@ -283,6 +286,8 @@ export function McpServerPage({
       })
   }
   const subtitle = plugin ? (server.plugin?.name ?? '') : mcpServerLine(server)
+  const problem = problems[server.id]
+  const keyMissing = mcpServerKeyMissing(server, problem)
 
   return (
     <>
@@ -312,7 +317,11 @@ export function McpServerPage({
           </p>
         </div>
       </div>
-      {server.signIn ? (
+      {keyMissing ? (
+        <McpKeyMissingRow
+          onEnterKey={!plugin ? () => setHeaderPromptCount((count) => count + 1) : undefined}
+        />
+      ) : server.signIn ? (
         <SignInRow
           target={target}
           hostName={hostName}
@@ -323,7 +332,7 @@ export function McpServerPage({
         <ConnectionCheckRow
           server={server}
           hostName={hostName}
-          problem={problems[server.id]}
+          problem={problem}
           checked={checkedConnection}
           checking={checkingProblems}
           onCheck={() => {
@@ -340,6 +349,7 @@ export function McpServerPage({
         server={server}
         platform={platform}
         readOnly={plugin}
+        promptHeaderCount={headerPromptCount}
         onSaved={(updated) => onTitle(mcpServerTitle(updated.name))}
       />
       {agents && agents.length > 0 ? (
