@@ -21,7 +21,12 @@ export function agentReadsSkill(
   sources: readonly SkillDiscoverySource[]
 ): boolean {
   const owner = skillOwnerAgent(agent)
-  const reader = getNativeChatAgentProfile(owner) ?? { skillSourceOwner: owner }
+  const profile = getNativeChatAgentProfile(owner)
+  // Only agents Orca can install to own-folder roots should fail shared-root coverage checks.
+  const reader =
+    profile && (!profile.skipsSharedSkillFolders || isSkillInstallProviderId(owner))
+      ? profile
+      : { skillSourceOwner: owner }
   const rootPaths = skill.rootPaths?.length ? skill.rootPaths : [skill.rootPath]
   return rootPaths.some((rootPath) =>
     sources.some(

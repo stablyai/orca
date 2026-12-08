@@ -166,6 +166,9 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
+  // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
+  skillDescription: ({ name, description }) =>
+    name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
   modelCommand: {
     // #setModelById (acp-agent.ts) takes listed provider/id values only.
     refusedByOption: (error) => errorDetails(error)?.startsWith('Unknown ACP model: ') === true,
