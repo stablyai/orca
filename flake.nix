@@ -2,7 +2,7 @@
   description = "Nix flake for Orca, the agentic development environment: the package, a NixOS module for its headless runtime server, and the desktop app.";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
   };
 
   outputs =
