@@ -29,6 +29,7 @@ import {
 } from '../native-chat/drafts/native-chat-launch-draft-source'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { writeLaunchSetupOptions } from '../native-chat/drafts/native-chat-composer-draft-memory'
+import { consumeLaunchSetupOptions } from '../native-chat/drafts/native-chat-launch-setup-consume'
 
 export type AgentPickerSetupIdentity = { model: string; effort?: string }
 const appSession: AgentPickerDraftOwner = {}
@@ -272,6 +273,7 @@ export function useAgentPickerSetup({
     draft: currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry)),
     getDraft,
     change,
+    consume: () => mode === 'launch' && consumeLaunchSetupOptions(launchKey, slot),
     activate: () => {
       setPicked(undefined)
       if (

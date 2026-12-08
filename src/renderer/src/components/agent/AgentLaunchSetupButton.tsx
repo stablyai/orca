@@ -89,9 +89,19 @@ export function AgentLaunchSetupButton({
               return false
             }
             const accepted = onUse(draft)
-            if (accepted !== false) {
-              changeOpen(false)
+            if (accepted === false) {
+              return false
             }
+            if (accepted instanceof Promise) {
+              void accepted.then((launched) => {
+                if (launched !== false) {
+                  setup.consume()
+                }
+              })
+            } else {
+              setup.consume()
+            }
+            changeOpen(false)
             return accepted
           }}
         />
