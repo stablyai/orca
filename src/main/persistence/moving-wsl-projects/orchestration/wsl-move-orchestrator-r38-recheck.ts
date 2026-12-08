@@ -10,12 +10,14 @@ import {
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
+import { withWslMoveUserListEdits } from './wsl-move-orchestrator-retake'
 import { readWslMoveFinishedMove, wslMoveAcceptedFinishedMove } from './wsl-move-orchestrator-step'
 
 export async function recheckWslMovedDistros(input: {
   ports: Pick<WslMoveOrchestratorPorts, 'finishedMove' | 'checkMovedDistro' | 'now'>
   distros: readonly string[]
   mayCheck: (key: string) => boolean
+  /** The record stored now. */
   recordFor: (key: string, distro: string) => WslMoveOrchestratorRecord
   changedUnder: (key: string, seen: WslMoveOrchestratorRecord) => boolean
   commit: (key: string, next: WslMoveOrchestratorRecord) => void
@@ -37,7 +39,8 @@ export async function recheckWslMovedDistros(input: {
     const next = applyWslMovedDistroVerdict(seen, verdict, ports.now())
     // Unchanged records are not written: a distro with no record keeps none.
     if (next !== seen && input.mayCheck(key) && !input.changedUnder(key, seen)) {
-      input.commit(key, next)
+      // The user's Remove or Add on host made during the registry read stays marked.
+      input.commit(key, withWslMoveUserListEdits(input.recordFor(key, distro), next))
     }
   }
 }

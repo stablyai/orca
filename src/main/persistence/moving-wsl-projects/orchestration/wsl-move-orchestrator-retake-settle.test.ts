@@ -108,6 +108,45 @@ describe('a re-take as the record carries it', () => {
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('pending')
   })
 
+  it('saves the settled move even when its telemetry throws', async () => {
+    const { ports, orchestrator } = open(retaking())
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    ports.track = vi.fn((_trigger, record) => {
+      if (record.state.kind === 'done') {
+        throw new Error('telemetry down')
+      }
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.whenIdle()
+    expect(ports.saved.get(wslMoveJournalKey('Ubuntu'))?.state.kind).toBe('done')
+    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('done')
+  })
+
+  it('keeps a Remove made during the startup registry check', async () => {
+    let orchestrator: WslMoveOrchestrator | undefined
+    const opened = open(
+      retaking({
+        state: { kind: 'done', migrationId: 'm0' },
+        userAsked: undefined,
+        userAskedAt: undefined,
+        retakeAutomations: undefined
+      }),
+      {
+        movedDistros: () => ['Ubuntu'],
+        finishedMove: () => ({ migrationId: 'm0', distroGuid: 'old' }),
+        checkMovedDistro: vi.fn(async () => {
+          await orchestrator?.userAction('Ubuntu', 'remove-not-found')
+          return 'replaced' as const
+        })
+      }
+    )
+    orchestrator = opened.orchestrator
+    await orchestrator.recheckMovedDistros()
+    const record = orchestrator.list()[0]
+    expect(record?.state.kind).toBe('distro-replaced')
+    expect(record?.newDistroProjects?.projects[0]?.removed).toBe(true)
+  })
+
   it('drops the ask and turns held automations on for a loaded record no longer waiting', async () => {
     const { ports, orchestrator } = open(
       retaking({ state: { kind: 'done', migrationId: 'm0' }, newDistroProjects: undefined })
