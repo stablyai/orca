@@ -189,9 +189,10 @@ export class BotItemsReads extends BotItemsTables {
     const activeAtMost = query.activeAtMost !== undefined ? ` AND ${activity} <= ?` : ''
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
+    const bound = asc ? '>=' : '<='
     const dir = asc ? 'ASC' : 'DESC'
     const cursor = query.cursor
-      ? ` AND (${activity} ${cmp} ? OR (${activity} = ? AND number ${cmp} ?))`
+      ? ` AND ${activity} ${bound} ? AND (${activity} ${cmp} ? OR (${activity} = ? AND number ${cmp} ?))`
       : ''
     const items = this.db
       .prepare(
@@ -205,7 +206,9 @@ export class BotItemsReads extends BotItemsTables {
           ? []
           : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)]),
         ...(query.activeAtMost !== undefined ? [query.activeAtMost] : []),
-        ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
+        ...(query.cursor
+          ? [query.cursor.at, query.cursor.at, query.cursor.at, query.cursor.number]
+          : []),
         query.limit
       )
       .map(itemRecordOf)

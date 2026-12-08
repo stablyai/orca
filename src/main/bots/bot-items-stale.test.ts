@@ -415,4 +415,80 @@ describe('bot item stale clock and surfacing', () => {
     const withNever = await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
     expect(withNever.key).toBe(NOTHING_LIVE_KEY)
   })
+
+  it('paginates past 12 older open-PR Planned items to surface stale item #13', async () => {
+    const store = openStore()
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const openPrUids = new Set<string>()
+    for (let i = 0; i < 12; i += 1) {
+      const { uid } = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Open PR planned ${i}`,
+          status: 'planned',
+          links: [{ kind: 'pr', ref: `acme/app#${i + 1}` }]
+        },
+        BOT,
+        now - (30 - i) * DAY
+      )
+      openPrUids.add(uid)
+    }
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Stale planned #13',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      now - 10 * DAY
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
+    const runtime = {
+      bots: { list: () => [{ id: BOT.botId, itemsStale: 5 }] },
+      botItems: {
+        store: () => ({
+          list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
+        }),
+        views: async (records: BotItemRecord[]) =>
+          records.map((record) => ({
+            ...record,
+            links: openPrUids.has(record.uid)
+              ? [
+                  {
+                    kind: 'pr' as const,
+                    ref: `acme/app#${record.number}`,
+                    pr: {
+                      shown: true as const,
+                      ref: `acme/app#${record.number}`,
+                      number: record.number,
+                      url: `https://github.com/acme/app/pull/${record.number}`,
+                      state: 'open' as const,
+                      checks: null,
+                      review: null,
+                      checkedAt: now
+                    }
+                  }
+                ]
+              : [],
+            wait: null,
+            chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+          }))
+      },
+      botWork: { listActive: async () => [] }
+    } as never
+
+    const section = await readBotActiveWork(runtime, BOT.botId, {
+      items: { kind: 'everyone' },
+      workers: false
+    })
+    expect(section.text).toContain('#13 planned: "Stale planned #13" (stale 10d)')
+    expect(section.text).toContain('(12 more:')
+  })
 })
