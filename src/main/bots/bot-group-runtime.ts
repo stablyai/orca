@@ -3,8 +3,10 @@ import type { BotGroupRead, BotGroupTurnRows } from '../../shared/bots/bot-group
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupModelsRead,
   BotGroupRenameThread,
   BotGroupSend,
+  BotGroupSetModel,
   BotGroupUpdate
 } from '../../shared/bots/bot-group'
 import type {
@@ -36,6 +38,7 @@ import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
+import { listBotGroupModels, setBotGroupMemberModel } from './bot-group-models'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
   assertGroupPeerScope,
@@ -260,6 +263,8 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
+  models = (input: z.infer<typeof BotGroupModelsRead>) => listBotGroupModels(this, input)
+  setModel = (input: z.infer<typeof BotGroupSetModel>) => setBotGroupMemberModel(this, input)
   read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
     const { groupId, threadId, includeReplies, replyRange } = params
     if (includeReplies && replyRange) {

@@ -8,6 +8,10 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
+  /** Per-group/room model override; takes precedence over bot.launch and defaults. */
+  modelOverride?: string
+  /** Interactive group rooms inherit the bot's Home Chat or user's chat default when no override is set. */
+  inheritChatDefault?: boolean
 } & (
   | {
       background: true

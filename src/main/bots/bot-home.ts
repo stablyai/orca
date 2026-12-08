@@ -6,6 +6,7 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
+import { parseBotJsonLaunch, type BotLaunch } from '../../shared/bots/bot-launch'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
@@ -179,6 +180,10 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           id: bot.id,
           name: bot.name,
           agent: bot.agent,
+          ...(bot.launch?.model ? { model: bot.launch.model } : {}),
+          ...(bot.launch?.options && Object.keys(bot.launch.options).length
+            ? { launchOptions: bot.launch.options }
+            : {}),
           avatar: bot.avatar,
           avatarColor: bot.avatarColor ?? clearedLook,
           avatarOutfit: bot.avatarOutfit ?? clearedLook,
@@ -211,23 +216,92 @@ export function seededBotHomeFiles(bot: Bot, soul?: string): BotHomeFile[] {
 
 export const BOT_MEMORY_SEED = `# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n`
 
+function mergePreservedFileLaunch(
+  storeLaunch: BotLaunch | undefined,
+  fileLaunch: BotLaunch | undefined
+): BotLaunch | undefined {
+  if (!fileLaunch) {
+    return storeLaunch
+  }
+  if (!storeLaunch) {
+    return fileLaunch
+  }
+  if (storeLaunch.model && fileLaunch.model && storeLaunch.model !== fileLaunch.model) {
+    return storeLaunch
+  }
+  const model = storeLaunch.model ?? fileLaunch.model
+  const options = { ...fileLaunch.options, ...storeLaunch.options }
+  return {
+    ...(model ? { model } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {})
+  }
+}
+
+async function readPreservedBotHomeLaunch(
+  fs: Pick<BotHomeFilesystem, 'readText'>,
+  folder: string,
+  bot: Pick<Bot, 'agent'>
+): Promise<BotLaunch | undefined> {
+  const text = await fs.readText(join(folder, 'bot.json'))
+  if (!text) {
+    return undefined
+  }
+  try {
+    const record: unknown = JSON.parse(text)
+    if (
+      typeof record === 'object' &&
+      record !== null &&
+      'agent' in record &&
+      typeof record.agent === 'string' &&
+      record.agent !== bot.agent
+    ) {
+      return undefined
+    }
+    return parseBotJsonLaunch(record)
+  } catch {
+    return undefined
+  }
+}
+
 /** Safe to repeat: seeded files are never overwritten and generated ones are written only on change. */
 export async function writeBotHome(
   fs: BotHomeFilesystem,
   folder: string,
   bot: Bot,
-  soul?: string
+  soul?: string,
+  options?: { preserveFileLaunch?: boolean }
 ): Promise<void> {
   await assertBotOwnsHome(fs, folder, bot.id)
+  const preservedLaunch =
+    options?.preserveFileLaunch !== false
+      ? mergePreservedFileLaunch(bot.launch, await readPreservedBotHomeLaunch(fs, folder, bot))
+      : bot.launch
+  const botForFiles: Bot = preservedLaunch ? { ...bot, launch: preservedLaunch } : bot
   await fs.makeDirectory(join(folder, 'memory'))
-  for (const file of seededBotHomeFiles(bot, soul)) {
+  for (const file of seededBotHomeFiles(botForFiles, soul)) {
     await fs.writeText(join(folder, file.path), file.text, { exclusive: true })
   }
-  for (const file of generatedBotHomeFiles(bot)) {
+  for (const file of generatedBotHomeFiles(botForFiles)) {
     const path = join(folder, file.path)
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
+  }
+}
+
+/** Reads a bot's model/launch override from its home `bot.json`, or undefined when absent/invalid. */
+export async function readBotHomeLaunch(
+  fs: Pick<BotHomeFilesystem, 'readText'>,
+  folder: string
+): Promise<BotLaunch | undefined> {
+  const text = await fs.readText(join(folder, 'bot.json'))
+  if (!text) {
+    return undefined
+  }
+  try {
+    return parseBotJsonLaunch(JSON.parse(text))
+  } catch {
+    return undefined
   }
 }
 

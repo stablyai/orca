@@ -35,6 +35,8 @@ type NativeChatModelComboboxProps = {
   busy: boolean
   /** Called for a model other than the current one; the list stays as it is. */
   onSelect: (value: string) => void
+  /** When true, clicking the highlighted current model still calls `onSelect` (e.g. to pin an inherited default). */
+  allowSelectCurrent?: boolean
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
@@ -48,6 +50,7 @@ export function NativeChatModelCombobox({
   readOnlyReason,
   busy,
   onSelect,
+  allowSelectCurrent = false,
   cliUpdate,
   placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
@@ -101,7 +104,7 @@ export function NativeChatModelCombobox({
         current={current}
         disabled={readOnly}
         onSelect={() => {
-          if (!current) {
+          if (allowSelectCurrent || !current) {
             onSelect(choice.value)
           }
         }}

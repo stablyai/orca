@@ -116,7 +116,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   useUiLanguageRevision()
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
-  const roomReplies = useContext(NativeChatRoomContext)?.replies
+  const roomContext = useContext(NativeChatRoomContext)
+  const roomReplies = roomContext?.replies
+  const roomModels = roomContext?.models
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
@@ -275,7 +277,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const right: NativeChatComposerControl[] = [
     {
       id: 'model',
-      content: (
+      content: roomModels ? (
+        roomModels(focusComposer)
+      ) : (
         <NativeChatSessionOptionPickers
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}

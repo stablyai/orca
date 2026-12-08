@@ -1,4 +1,5 @@
 // A model or option picked in one of a bot's own conversations belongs to that bot, not to the owner's chats.
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botLaunchWithPicks } from '../../shared/bots/bot-launch'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat/input/native-chat-session-options'
 import type { BotController } from './bot-controller'
@@ -19,6 +20,10 @@ export async function keepSessionPicksOnBot(
 ): Promise<boolean> {
   if (mutation.type !== 'apply-picks' || !mutation.sessionId || !bots.enabled()) {
     return false
+  }
+  // Group member overrides stay scoped to that group session instead of mutating global defaults or bot.launch.
+  if (isBotGroupMemberSession(mutation.sessionId)) {
+    return true
   }
   const bot = botOfSession(bots, mutation.sessionId, host)
   if (!bot) {

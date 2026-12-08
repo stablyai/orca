@@ -149,7 +149,9 @@ export function BotGroupChat({
     `bot-group:${roomId}`,
     group,
     bots,
-    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
+    (nextGroup) => apply({ kind: 'group', group: botGroupRoom(nextGroup, threadId) }),
+    threadId,
+    sessions
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined

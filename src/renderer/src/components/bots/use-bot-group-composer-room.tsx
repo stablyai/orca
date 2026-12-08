@@ -10,14 +10,18 @@ import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
 import { BotAvatar } from './BotAvatar'
+import { BotGroupModelPicker, type BotGroupModelEntry } from './BotGroupModelPicker'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
+import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** The group composer's room: `@` lists members, and who would answer the current draft. */
 export function useBotGroupComposerRoom(
   draftScope: string,
   group: BotGroup | undefined,
   bots: readonly Bot[],
-  onGroupChange: (group: BotGroup) => void
+  onGroupChange: (group: BotGroup) => void,
+  threadId?: string,
+  sessions?: ReadonlyMap<string, BotGroupSession>
 ): {
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
@@ -53,6 +57,15 @@ export function useBotGroupComposerRoom(
   // Keyed by the names so transcript markdown keeps its extension across transcript polls.
   const namesKey = memberBots.map((bot) => bot.name).join('\n')
   const mentionNames = useMemo(() => (namesKey ? namesKey.split('\n') : []), [namesKey])
+  const modelEntries = useMemo<BotGroupModelEntry[]>(() => {
+    if (!group) {
+      return []
+    }
+    return group.members.flatMap((member) => {
+      const bot = bots.find((entry) => entry.id === member.botId && entry.hostId === group.hostId)
+      return bot ? [{ bot, member, session: sessions?.get(member.sessionId) }] : []
+    })
+  }, [bots, group, sessions])
   const changeGroup = useLatestHandler(onGroupChange)
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
@@ -60,6 +73,20 @@ export function useBotGroupComposerRoom(
         replies: (draft) => (
           <BotGroupReplyPicker group={group} draft={draft} onChange={changeGroup} />
         ),
+        ...(modelEntries.length > 0
+          ? {
+              models: (focusComposer?: () => void) => (
+                <BotGroupModelPicker
+                  group={group}
+                  threadId={threadId}
+                  recipientId={recipientId}
+                  entries={modelEntries}
+                  onGroupChange={changeGroup}
+                  focusComposer={focusComposer}
+                />
+              )
+            }
+          : {}),
         mentions: [
           ...memberBots.map((bot) => ({
             name: bot.name,
@@ -73,7 +100,7 @@ export function useBotGroupComposerRoom(
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
       },
-    [changeGroup, group, memberBots, t]
+    [changeGroup, group, memberBots, modelEntries, recipientId, t, threadId]
   )
   return { room, mentionNames, recipientId }
 }
