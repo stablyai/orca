@@ -111,13 +111,34 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
 
 export function withoutKeptClaudeUsage<
   T extends Pick<ClaudeStreamJsonConnectionHandlers, 'onReattach'>
->(handlers: T, launch: ReturnType<typeof withClaudeAcquisitionUsage> | null): T {
+>(
+  handlers: T,
+  launched: ReturnType<typeof withClaudeAcquisitionUsage> | null,
+  launch: ClaudeStructuredLaunch
+): T {
   return {
     ...handlers,
     onReattach() {
       // Replay has no proof that the kept process used this launch's credentials.
-      delete launch?.reportUsage
+      delete launched?.reportUsage
+      publishKeptClaudeAccount(launch)
       return handlers.onReattach?.()
     }
+  }
+}
+
+/** A reattached kept agent runs on its own account, not the one this launch prepared for a fresh
+ *  spawn, so the acquisition publishes that one and its receipt never names another account. */
+export function publishKeptClaudeAccount(
+  launch: Pick<
+    ClaudeStructuredLaunch,
+    'account' | 'accountRecipe' | 'claudeConfigDir' | 'keptAccountRecipe'
+  >
+): void {
+  const kept = launch.keptAccountRecipe
+  if (kept) {
+    launch.account = kept.route === 'managed' ? 'managed' : 'system'
+    launch.accountRecipe = kept
+    launch.claudeConfigDir = kept.home
   }
 }
