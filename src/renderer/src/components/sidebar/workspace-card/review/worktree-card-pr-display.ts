@@ -62,6 +62,8 @@ function getLinkedReviewNumber(
       return links.linkedBitbucketPR
     case 'azure-devops':
       return links.linkedAzureDevOpsPR
+    case 'gitcode':
+      return null
     case 'gitea':
       return links.linkedGiteaPR
   }

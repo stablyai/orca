@@ -16,6 +16,7 @@ type RefreshHostedReviewCardArgs = {
   currentHeadOid?: string | null
   userRefresh?: boolean
   admissionTier?: 'interactive' | 'status' | 'background'
+  linkedGitCodePRUrl?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null
@@ -39,6 +40,7 @@ export function refreshHostedReviewCard(
     repoOwnerExecutionHostId: args.repoOwnerExecutionHostId,
     // Every caller follows a user act (Refresh, or a review created, linked or edited), so it may start a stopped WSL distro (E9).
     wakeWslDistro: true,
+    ...(args.linkedGitCodePRUrl ? { linkedGitCodePRUrl: args.linkedGitCodePRUrl } : {}),
     linkedGitHubPR: args.linkedGitHubPR ?? null,
     ...(fallbackGitHubPR !== null ? { fallbackGitHubPR } : {}),
     linkedGitLabMR: args.linkedGitLabMR ?? null,

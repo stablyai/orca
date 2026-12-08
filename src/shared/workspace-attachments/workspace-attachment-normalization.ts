@@ -8,7 +8,10 @@ import {
   normalizeStoredTaskSourceContext
 } from '../work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from './workspace-linked-item'
-import { getProvenWorkspaceReferenceIdentity } from './workspace-reference-identity'
+import {
+  getProvenWorkspaceReferenceIdentity,
+  getWorkspaceReferenceIdentity
+} from './workspace-reference-identity'
 import { isWorkspaceLinkedItemSourceContextMatch } from './workspace-linked-item-source-context'
 
 function nonEmpty(value: unknown): string | undefined {
@@ -32,6 +35,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     provider !== 'jira' &&
     provider !== 'bitbucket' &&
     provider !== 'azure-devops' &&
+    provider !== 'gitcode' &&
     provider !== 'gitea'
   ) {
     return null
@@ -140,6 +144,17 @@ export function getWorkspaceAttachmentUrlScope(item: WorkspaceAttachment): strin
   } catch {
     return ''
   }
+}
+
+export function matchesWorkspaceReferenceUrl(item: WorkspaceAttachment, url: string): boolean {
+  if (!item.url) {
+    return true
+  }
+  const candidate = { ...item, url }
+  if (item.provider === 'gitcode' || (item.provider === 'github' && item.type === 'pr')) {
+    return getWorkspaceReferenceIdentity(item) === getWorkspaceReferenceIdentity(candidate)
+  }
+  return getWorkspaceAttachmentUrlScope(item) === getWorkspaceAttachmentUrlScope(candidate)
 }
 
 /** One entry per proven external reference and source context; local repo IDs never split it. */

@@ -3,11 +3,14 @@ import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
   HostedReviewCreationEligibility,
-  HostedReviewCreationEligibilityArgs,
   HostedReviewLookupOutcome
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import { isTerminalGitCodeReview } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  isCrossRepositoryReview,
+  normalizeHostedReviewBaseRef
+} from '../../shared/source-control/hosted-review/hosted-review-refs'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
@@ -16,7 +19,10 @@ import {
 } from './forge-provider-detection'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
 import { getHostedReviewForBranch } from './hosted-review'
-import { blockedEligibilityToCreateResult } from './hosted-review-creation-blocking'
+import {
+  blockedEligibilityToCreateResult,
+  UNSUPPORTED_HOSTED_REVIEW_PROVIDER
+} from './hosted-review-creation-blocking'
 import {
   getCurrentBranchAndHead,
   getDefaultBaseRef,
@@ -25,24 +31,15 @@ import {
   hostedReviewExecutionContext,
   probeHostedReviewBaseRef,
   stripRefPrefix,
-  type HostedReviewBaseProbe
+  type HostedReviewBaseProbe,
+  type HostedReviewCreationEligibilityInput
 } from './hosted-review-creation-git-state'
-import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
+import { getProviderAuthBlock, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
-  getHostedReviewLocalGitOptions,
+  hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-
-// Ignore legacy wire connectionId; only the resolved execution host authorizes routing.
-type HostedReviewCreationEligibilityInput = Omit<
-  HostedReviewCreationEligibilityArgs,
-  'connectionId'
-> & {
-  executionHostId: ExecutionHostId
-  // Create enforces submitted base; renderer preview may correct a local-only parent.
-  enforceBaseOnRemote?: boolean
-} & HostedReviewExecutionOptions
 
 async function prepareHostedReviewBase(
   repoPath: string,
@@ -91,7 +88,11 @@ async function prepareHostedReviewBase(
       baseProbe
     )
     // Recheck stale renderer eligibility in main before submission.
-    const blocked = blockedEligibilityToCreateResult(eligibility, submittedBase)
+    const blocked = blockedEligibilityToCreateResult(
+      eligibility,
+      submittedBase,
+      input.repositoryRoute
+    )
     // Missing auth is the actionable root cause; retrying an unauthenticated lookup never succeeds.
     if (blocked && !blocked.ok && blocked.code === 'auth_required') {
       return blocked
@@ -135,18 +136,21 @@ export async function getHostedReviewCreationEligibility(
     : null
   const candidateBase = baseProbe?.ref ?? null
   const candidateBaseOnRemote = baseProbe?.onRemote === true
-  let defaultBaseRef: string | null
-  if (candidateBase && candidateBaseOnRemote) {
-    defaultBaseRef = candidateBase
-  } else {
-    const repoDefaultBaseRef = await getDefaultBaseRef(args.repoPath, args.executionHostId, args)
-    defaultBaseRef = repoDefaultBaseRef ?? candidateBase
-  }
+  const defaultBaseRef =
+    candidateBase && candidateBaseOnRemote
+      ? candidateBase
+      : ((await getDefaultBaseRef(args.repoPath, args.executionHostId, args)) ?? candidateBase)
   const baseBranch = defaultBaseRef ? normalizeHostedReviewBaseRef(defaultBaseRef) : null
   let review: Awaited<ReturnType<typeof getHostedReviewForBranch>> = null
   // Preserve lookup uncertainty separately from authoritative absence.
+  let gitCodeAccessFailure: HostedReviewCreationEligibility['gitCodeAccessFailure']
+  let repositoryRoute: HostedReviewCreationEligibility['repositoryRoute']
   let lookupFailed = false
   try {
+    if (provider === 'gitcode') {
+      const { gitCodeRepositoryPair } = await import('../gitcode/provider')
+      repositoryRoute = await gitCodeRepositoryPair(args)
+    }
     review = await getHostedReviewForBranch({
       repoPath: args.repoPath,
       branch,
@@ -162,14 +166,22 @@ export async function getHostedReviewCreationEligibility(
       // The acted-on worktree earns active pacing so external review creation promptly blocks duplicates (#11532).
       active: true,
       requireFreshAbsence: true,
+      ...(provider === 'gitcode' && args.enforceBaseOnRemote ? { force: true } : {}),
       ...hostedReviewExecutionContext(args)
     })
   } catch (error) {
     // Record unavailable and continue eligibility; do not turn failed lookup into no review.
     lookupFailed = true
+    if (provider === 'gitcode') {
+      const diagnostics = await import('../gitcode/connection-status')
+      gitCodeAccessFailure = diagnostics.gitCodeAccessFailure(error)
+    }
     console.warn('Hosted review lookup failed; treating existing-review as unavailable:', error)
   }
 
+  if (isTerminalGitCodeReview(review)) {
+    review = null
+  }
   const reviewLookupOutcome: HostedReviewLookupOutcome = review
     ? 'found'
     : lookupFailed
@@ -183,9 +195,15 @@ export async function getHostedReviewCreationEligibility(
           args
         ).catch(() => null)
       : null
+  const checks =
+    review?.provider === 'gitcode'
+      ? { status: review.status, mergeable: review.mergeable }
+      : undefined
   const baseResult = {
+    ...(repositoryRoute ? { repositoryRoute } : {}),
+    ...(gitCodeAccessFailure ? { gitCodeAccessFailure } : {}),
     provider,
-    review: review ? { number: review.number, url: review.url } : null,
+    review: review && { number: review.number, url: review.url, checks },
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
@@ -213,7 +231,7 @@ export async function getHostedReviewCreationEligibility(
       nextAction: null
     }
   }
-  if (baseBranch && branch === baseBranch) {
+  if (branch === baseBranch && !isCrossRepositoryReview(repositoryRoute)) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
   if (args.hasUncommittedChanges) {
@@ -228,19 +246,9 @@ export async function getHostedReviewCreationEligibility(
   if ((args.behind ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_sync', nextAction: 'sync' }
   }
-  const authenticated = await isProviderAuthenticated(
-    provider,
-    args.repoPath,
-    args.executionHostId,
-    args
-  )
-  if (!authenticated) {
-    return {
-      ...baseResult,
-      canCreate: false,
-      blockedReason: 'auth_required',
-      nextAction: 'authenticate'
-    }
+  const authBlock = await getProviderAuthBlock(provider, args.repoPath, args.executionHostId, args)
+  if (authBlock) {
+    return { ...baseResult, ...authBlock }
   }
   if ((args.ahead ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }
@@ -261,14 +269,6 @@ export async function getHostedReviewCreationEligibility(
     blockedReason: null,
     nextAction: null
   }
-}
-
-/** Consistent refusal for provider types this build cannot create. */
-export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
-  ok: false,
-  code: 'unsupported_provider',
-  error: 'Creating reviews for this provider is not supported yet.',
-  reason: 'provider_not_supported'
 }
 
 export async function createHostedReview(
@@ -299,11 +299,9 @@ export async function createHostedReview(
     return base
   }
   const resolvedInput = { ...input, base }
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const result =
-    Object.keys(localGitOptions).length > 0
-      ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
-      : await provider.createReview(repoPath, resolvedInput, executionHostId)
+  const result = hasHostedReviewLocalGitOptions(options)
+    ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
+    : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)

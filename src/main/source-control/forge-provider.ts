@@ -1,3 +1,4 @@
+import { gitCodeForgeProvider } from '../gitcode/provider'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
@@ -34,6 +35,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
 export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
   creationBaseBranch?: string
+  linkedReviewUrl?: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
   // The inspected checkout HEAD scopes implicit merged-review visibility.
@@ -300,6 +302,7 @@ export const FORGE_PROVIDERS = [
   gitHubForgeProvider,
   bitbucketForgeProvider,
   azureDevOpsForgeProvider,
+  gitCodeForgeProvider,
   giteaForgeProvider
 ] as const satisfies readonly ForgeProvider[]
 

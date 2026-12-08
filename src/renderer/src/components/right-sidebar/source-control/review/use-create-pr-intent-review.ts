@@ -15,6 +15,7 @@ import {
   localizedCreateException
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  isCrossRepositoryReview,
   hostedReviewBaseForGeneration,
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
@@ -30,6 +31,7 @@ import {
   type CreatePrIntentReviewOptions,
   type CreatePrIntentRunToken
 } from './create-pr-intent-flow'
+import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../ai/text-generation-defaults'
 import {
   createPrIntentRunIsCurrent,
@@ -77,13 +79,26 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
+      // Refreshed eligibility renders the inline composer once branch preparation finishes.
+      if (
+        eligibility.provider === 'gitcode' &&
+        (!eligibility.repositoryRoute || isCrossRepositoryReview(eligibility.repositoryRoute))
+      ) {
+        const message = resolveBlockedCreateReviewNoticeMessage(eligibility)
+        setCreatePrIntentNotice(operationStore, message ? { tone: 'destructive', message } : null)
+        return false
+      }
+
       const base = resolveCreatePrIntentReviewBase({
         currentBaseRef: token.baseRef,
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
         composerBaseRef: prBase
       }).trim()
       const baseBranch = stripBaseRef(base)
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
+      if (
+        !baseBranch ||
+        hostedReviewBaseMatchesHead(base, token.branch, eligibility.repositoryRoute)
+      ) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -208,6 +223,7 @@ export function useSourceControlCreatePrIntentReview({
           try {
             const result = await createHostedReview(activeRepo.path, {
               repoId: activeRepo.id,
+              repositoryRoute: eligibility.repositoryRoute,
               provider: eligibility.provider,
               base: fields.base,
               head: normalizeHostedReviewHeadRef(token.branch),

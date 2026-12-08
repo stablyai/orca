@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 
 export type LinkedReviewHints = {
+  linkedGitCodePRUrl?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null
@@ -52,6 +53,7 @@ function getHostedReviewCacheHostScope(
 // Branch results can differ from exact linked review; track provenance without changing cache key.
 export function linkedReviewHintKey(options?: LinkedReviewHints): string {
   const hints = [
+    ['gitcode', options?.linkedGitCodePRUrl ?? null],
     ['github', options?.linkedGitHubPR ?? options?.fallbackGitHubPR ?? null],
     ['gitlab', options?.linkedGitLabMR ?? null],
     ['bitbucket', options?.linkedBitbucketPR ?? null],

@@ -1,3 +1,4 @@
+import { GitCodeIntegrationCard } from '../../integrations/source-control/GitCodeIntegrationCard'
 import {
   AzureDevOpsIntegrationCard,
   GiteaIntegrationCard
@@ -39,7 +40,7 @@ export function IntegrationsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  useIntegrationProviderStatusRefresh(hostScope)
+  const preflightHost = useIntegrationProviderStatusRefresh(hostScope)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -62,6 +63,9 @@ export function IntegrationsPane({
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
             <AzureDevOpsIntegrationCard />
+          </ProviderRow>
+          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitcode}>
+            <GitCodeIntegrationCard host={preflightHost} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard />

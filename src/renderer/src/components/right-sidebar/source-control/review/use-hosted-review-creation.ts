@@ -126,7 +126,10 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
+      if (
+        !baseBranch ||
+        hostedReviewBaseMatchesHead(base, branchName, hostedReviewCreation.repositoryRoute)
+      ) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -149,6 +152,7 @@ export function useSourceControlHostedReviewCreation({
       try {
         const createInput = {
           repoId: activeRepo.id,
+          repositoryRoute: hostedReviewCreation.repositoryRoute,
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branchName),

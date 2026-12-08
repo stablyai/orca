@@ -14,6 +14,7 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
     currentHeadOid: z.string().nullable().optional(),
     // Only the caller's selected worktree; the host caps how many earn the fast tier.
     active: z.boolean().optional(),
+    linkedGitCodePRUrl: z.string().url().optional(),
     linkedGitHubPR: z.number().int().positive().nullable().optional(),
     fallbackGitHubPR: z.number().int().positive().nullable().optional(),
     linkedGitLabMR: z.number().int().positive().nullable().optional(),
@@ -51,6 +52,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     worktree: z.string().min(1, 'Missing worktree selector').optional(),
     // Keep provider open: clients echo a newer host’s eligibility token; the handler refuses unsupported providers.
     provider: z.string(),
+    repositoryRoute: z.object({ source: z.string().min(1), target: z.string().min(1) }).optional(),
     base: requiredString('Missing base branch'),
     head: z.string().optional(),
     title: requiredString('Missing title'),
@@ -58,4 +60,8 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     draft: z.boolean().optional(),
     useTemplate: z.boolean().optional()
   })
+)
+
+export const GitCodeConnection = lazyZodSchema(() =>
+  z.object({ repoId: z.string().min(1).optional() })
 )

@@ -147,6 +147,7 @@ export function registerHostedReviewHandlers(
           repoPath: repo.path,
           executionHostId: getStoredRepoExecutionHostId(repo),
           branch: args.branch,
+          ...(args.linkedGitCodePRUrl ? { linkedGitCodePRUrl: args.linkedGitCodePRUrl } : {}),
           linkedGitHubPR: args.linkedGitHubPR ?? null,
           fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
           linkedGitLabMR: args.linkedGitLabMR ?? null,
@@ -214,6 +215,7 @@ export function registerHostedReviewHandlers(
           }
         : undefined
     const input = {
+      repositoryRoute: args.repositoryRoute,
       provider: args.provider,
       base: args.base,
       head: args.head,

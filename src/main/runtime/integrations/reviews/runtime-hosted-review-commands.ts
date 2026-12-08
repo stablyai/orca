@@ -177,6 +177,7 @@ export class RuntimeHostedReviewCommands {
     force?: boolean
     userRefresh?: boolean
     reportReadOutcome?: boolean
+    linkedGitCodePRUrl?: string
     linkedGitHubPR?: number | null
     fallbackGitHubPR?: number | null
     linkedGitLabMR?: number | null
@@ -194,6 +195,7 @@ export class RuntimeHostedReviewCommands {
       ...(args.active === true ? { active: true } : {}),
       ...(args.force === true ? { force: true } : {}),
       ...(args.userRefresh === true ? { userRefresh: true } : {}),
+      ...(args.linkedGitCodePRUrl ? { linkedGitCodePRUrl: args.linkedGitCodePRUrl } : {}),
       linkedGitHubPR: args.linkedGitHubPR ?? null,
       fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
       linkedGitLabMR: args.linkedGitLabMR ?? null,
@@ -249,6 +251,7 @@ export class RuntimeHostedReviewCommands {
     const { repo, repoPath } = await this.deps.resolveTarget(args)
     const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
     const input = {
+      repositoryRoute: args.repositoryRoute,
       provider: args.provider,
       base: args.base,
       head: args.head,

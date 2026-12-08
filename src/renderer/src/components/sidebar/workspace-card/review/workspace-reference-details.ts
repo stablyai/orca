@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import {
   getWorkspaceAttachmentKey,
-  getWorkspaceAttachmentUrlScope
+  matchesWorkspaceReferenceUrl
 } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
@@ -104,13 +104,6 @@ export function getWorkspaceReferenceRuntimeVersion(workspace: Worktree, repo?: 
     getProviderRuntimeContextKey(null),
     ...[...new Set(environments)].sort().map((id) => [id, getRuntimeEnvironmentRevision(id)])
   ])
-}
-
-export function matchesWorkspaceReferenceUrl(item: WorkspaceAttachment, url: string): boolean {
-  return (
-    !item.url ||
-    getWorkspaceAttachmentUrlScope(item) === getWorkspaceAttachmentUrlScope({ ...item, url })
-  )
 }
 
 export function matchWorkspaceReferenceReview(

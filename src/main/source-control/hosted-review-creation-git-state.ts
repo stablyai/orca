@@ -1,3 +1,4 @@
+import type { HostedReviewCreationEligibilityArgs } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewBaseNeedsRemoteNames,
   isRemoteHeadRef,
@@ -312,3 +313,13 @@ export async function getHostedReviewUpstreamStatus(
   requireReachableGitRoute(executionHostId)
   return getUpstreamStatus(repoPath, undefined, getHostedReviewLocalGitOptions(options))
 }
+
+// Ignore legacy wire connectionId; only the resolved execution host authorizes routing.
+export type HostedReviewCreationEligibilityInput = Omit<
+  HostedReviewCreationEligibilityArgs,
+  'connectionId'
+> & {
+  executionHostId: ExecutionHostId
+  // Create enforces submitted base; renderer preview may correct a local-only parent.
+  enforceBaseOnRemote?: boolean
+} & HostedReviewExecutionOptions
