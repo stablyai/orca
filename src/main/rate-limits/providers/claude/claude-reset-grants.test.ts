@@ -332,6 +332,22 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sk-ant-oat01-SECRET')
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('test-token')
 
+    // Unknown hex-token-like reason strings are also rejected by the allowlist.
+    warnSpy.mockClear()
+    grantBody = {
+      cedar_ember: {
+        eligible: false,
+        ineligible_reason: 'abcdef0123456789abcdef0123456789',
+        grants: []
+      }
+    }
+    await fetchActiveClaudeRateLimits({ authPreparation: auth })
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('ineligible'),
+      expect.objectContaining({ reason: 'other' })
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('abcdef0123456789abcdef0123456789')
+
     // Abort while CLI version discovery is pending settles immediately without waiting for the probe.
     const probeStarted = Promise.withResolvers<void>()
     const pendingProbe = Promise.withResolvers<string | null>()
@@ -685,6 +701,18 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
       ).outcome
     ).toBe('staleOffer')
     expect(counts().postCount).toBe(0)
+
+    // Static 0% session window does not wipe atLimit: true when weekly is still at limit.
+    pct = 0
+    exhaustedList = []
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    service.ingestLiveClaudeRateLimits({
+      configDir: tempDir,
+      fiveHour: { used_percentage: 0, resets_at: Date.parse(EARLY) / 1000 },
+      sevenDay: { used_percentage: 35, resets_at: Date.parse(LATE) / 1000 }
+    })
+    expect((await service.getState()).claude?.claudeResetGrants?.atLimit).toBe(true)
+    pct = 100
 
     // Live reset to 0% also clears atLimit when server sent { at_limit: true, exhausted: [] }.
     exhaustedList = []

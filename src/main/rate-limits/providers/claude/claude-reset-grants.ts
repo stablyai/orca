@@ -21,7 +21,25 @@ const grantRetryUntilByScope = new Map<string, number>()
 let overflowGrantRetryUntil = 0
 const KNOWN_LIMIT_TYPES = new Map(CLAUDE_RESET_LIMIT_TYPES.map((t) => [t, t]))
 
-const SAFE_REASON_CODE_REGEX = /^[a-z][a-z0-9_]{0,31}$/
+const KNOWN_CLAUDE_RESET_REASONS = new Set([
+  'surface',
+  'cli_version',
+  'plan_ineligible',
+  'not_eligible',
+  'ineligible',
+  'cooldown',
+  'not_limited',
+  'already_used',
+  'not_next_grant',
+  'expired',
+  'paused',
+  'unknown_grant',
+  'unavailable',
+  'reset_unconfirmed',
+  'org_disabled',
+  'feature_disabled',
+  'rate_limited'
+])
 
 export function sanitizeClaudeResetReason(raw: unknown): string {
   if (typeof raw !== 'string') {
@@ -31,7 +49,7 @@ export function sanitizeClaudeResetReason(raw: unknown): string {
   if (!trimmed) {
     return 'unknown'
   }
-  return SAFE_REASON_CODE_REGEX.test(trimmed) ? trimmed : 'other'
+  return KNOWN_CLAUDE_RESET_REASONS.has(trimmed) ? trimmed : 'other'
 }
 
 export function claudeResetGrantUserAgent(version: string): string {
