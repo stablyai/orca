@@ -1552,7 +1552,6 @@
     "googleCookieClear": {
       "signInKeyword": "entrar",
       "unavailable": "Indisponível para este perfil no host selecionado.",
-      "explanation": "O Google vincula seus logins ao navegador em que foram feitos, portanto, o Orca não importa cookies do Google de outros navegadores. Se o Google estiver preso na conta errada ou continuar desconectando você, limpe os cookies do Google do perfil ativo e faça login no Google novamente no Orca. Outros sites permanecem conectados.",
       "action": "Limpar cookies do Google…",
       "confirmTitle": "Limpar cookies do Google de {{profile}}?",
       "confirmDescription": "Você será desconectado do Google no navegador do Orca para este perfil. Outros sites permanecem conectados.",
@@ -8803,15 +8802,11 @@
           "af8c83ed61": "Importe cookies do Chrome, Edge ou outros navegadores para que os agentes possam reutilizar seus logins.",
           "68ea76eb71": "Instale a skill Browser Use para que os agentes possam operar o navegador do Orca.",
           "96b91c6349": "Permita que agentes de código controlem este navegador com seus logins.",
-          "2ea4617e3a": "{{value0}} cookies importados de {{value1}}{{value2}}.",
           "2ccfc9cff8": "Importar",
           "0462565413": "Reimportar",
-          "8f2675c2f3": "{{value0}} cookies importados do arquivo.",
-          "5301857d88": "De {{value0}}",
           "finishSteps": "Permita que agentes de programação controlem este navegador com suas contas conectadas. Conclua as etapas abaixo.",
           "b3e79d1c51": "Importar Cookies do Navegador",
           "507fdae102": "Uso do Navegador por Agente",
-          "4ab048c0b8": "De um Arquivo…",
           "4451b3c0a6": "Instalar Skill Browser Use"
         },
         "MobilePane": {
@@ -8994,7 +8989,9 @@
           "runtimeSessionWarning": "{{value0}} continuará em execução no runtime atual. Deixe as tarefas terminarem ou reinicie os terminais antes de continuar.",
           "pendingRuntimeChange": "Alteração de runtime pendente. O novo trabalho do projeto usará o runtime selecionado depois que você aplicar.",
           "cancel": "Cancelar",
-          "applyRuntimeChange": "Aplicar alteração de runtime"
+          "applyRuntimeChange": "Aplicar alteração de runtime",
+          "distroMissingUnnamed": "A distribuição WSL deste projeto não está instalada. Escolha uma distribuição instalada ou mude este projeto para o Windows.",
+          "followsGlobalDefault": "Este projeto segue o padrão em Configurações > Runtime do projeto."
         },
         "ssh": {
           "search": {
@@ -9620,12 +9617,6 @@
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
           "796d846483": "Nenhum cookie importado",
           "c29648fe5b": "Ativo",
-          "b4c167764d": "{{value0}} cookies importados do arquivo para {{value1}}.",
-          "a3f8c2d1e0b4": "{{value0}} cookies importados de {{value1}} ({{value2}}) para {{value3}}.",
-          "b4e9d3f2a1c5": "{{value0}} cookies importados de {{value1}} para {{value2}}.",
-          "c5a273a809": "De {{value0}}",
-          "80bffd32bf": "Importar Cookies",
-          "bd7d68f138": "De um Arquivo…",
           "removeProfile": "Remover perfil",
           "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },
@@ -18619,7 +18610,8 @@
             "ptyAllocationLimit": "Seu sistema não consegue alocar mais dispositivos pty. Feche alguns terminais que você não está usando, no Orca ou em outro programa, e tente novamente.",
             "terminalProcessLimit": "Seu sistema não consegue iniciar outro processo de terminal. Feche terminais ou processos sem uso e tente novamente.",
             "hostTerminalCap": "O host já está executando o máximo de terminais permitido pelo Orca. Feche um terminal de que não precisa mais e tente novamente.",
-            "copyErrorDetails": "Copiar detalhes do erro"
+            "copyErrorDetails": "Copiar detalhes do erro",
+            "wslBridgeDistroMissing": "Os arquivos deste projeto estão nessa distribuição. Se você a removeu, reinstale ou importe-a, ou remova o projeto do Orca."
           },
           "CloseTerminalDialog": {
             "1d1a7a9c1f": "Cancelar",
@@ -19587,14 +19579,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Ocultar Dica",
-            "77351d22f5": "Configurações do Navegador",
-            "e0e125e074": "De Arquivo…",
-            "0c6d254eca": "De {{value0}}",
-            "244266c122": "Importar…",
-            "e52a955e6f": "Você sempre pode encontrar isso em Configurações > Navegador.",
-            "4f5ffaa6a1": "Importar dados do navegador",
-            "02e89014c5": "{{value0}} cookies importados de {{value1}}{{value2}}.",
-            "d40d584769": "{{value0}} cookies importados do arquivo."
+            "4f5ffaa6a1": "Importar dados do navegador"
           },
           "annotate": {
             "use": {
@@ -24777,11 +24762,11 @@
           "pairedScanStreamClosed": "O fluxo da varredura de limpeza de espaços de trabalho foi fechado"
         },
         "relativeTime": {
-          "never": "Nunca",
           "justNow": "Agora mesmo",
           "minutesAgo": "há {{value0}}m",
           "hoursAgo": "há {{value0}}h",
-          "daysAgo": "há {{value0}}d"
+          "daysAgo": "há {{value0}}d",
+          "unknown": "Atividade desconhecida"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -24820,7 +24805,6 @@
           "updatesAvailable": "Há atualizações. Atualizar"
         },
         "row": {
-          "sizeLabel": "Tamanho",
           "reviewLabel": "Revisão",
           "statusLabel": "Status",
           "signalsLabel": "Sinais",
@@ -25330,9 +25314,6 @@
           "deleteDescription": "Excluir remove o espaço de trabalho e a pasta dele.",
           "archive": "Arquivar",
           "delete": "Excluir",
-          "matchesCount": "Corresponde a {{count}} espaços de trabalho agora",
-          "hideMatches": "Ocultar",
-          "showMatches": "Mostrar",
           "merged": "Excluir espaços de trabalho com merge",
           "mergedDescription": "O pull request teve merge e tudo o que está no espaço de trabalho faz parte dele.",
           "unchanged": "Excluir espaços de trabalho sem alterações",
@@ -25346,9 +25327,6 @@
           "inactiveDescription_one": "Sem atividade há {{count}} dia.",
           "inactiveDescription_other": "Sem atividade há {{count}} dias.",
           "inactiveDescription_many": "Sem atividade há {{count}} dias.",
-          "matchesCount_one": "Corresponde a {{count}} espaço de trabalho agora",
-          "matchesCount_other": "Corresponde a {{count}} espaços de trabalho agora",
-          "matchesCount_many": "Corresponde a {{count}} espaços de trabalho agora",
           "checking": "Verificando quais espaços de trabalho correspondem…",
           "checkFailed": "Não foi possível verificar quais espaços de trabalho correspondem."
         },
@@ -25506,8 +25484,7 @@
         },
         "pinAndKeep": {
           "description": "Os espaços de trabalho selecionados serão fixados quando você confirmar. Espaços de trabalho fixados ficam fora da limpeza automática até você desafixá-los.",
-          "named": "Fixar e manter {{name}}",
-          "label": "Fixar e manter"
+          "named": "Fixar e manter {{name}}"
         },
         "chatHistory": {
           "title": "Histórico de chats"
@@ -25532,8 +25509,6 @@
         "workspaceCleanup": {
           "title": "Limpeza de espaços de trabalho",
           "description": "Regras apenas para {{name}}. Usar global segue Configurações / Limpeza de Espaços de Trabalho.",
-          "usingGlobal": "Usando global: {{rules}}",
-          "globalDefault": "Padrão global: {{rules}}",
           "useGlobal": "Usar global",
           "off": "Desativada",
           "custom": "Personalizada",

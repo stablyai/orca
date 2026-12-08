@@ -321,7 +321,6 @@
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil kullanılamıyor.",
-      "explanation": "Google oturum açma bilgilerini, girişin yapıldığı tarayıcıya bağlar; bu nedenle Orca diğer tarayıcılardan Google çerezlerini içe aktarmaz. Google yanlış hesapta takılı kalıyorsa veya sizi sürekli oturumdan çıkarıyorsa, etkin profilden Google çerezlerini temizleyin ve ardından Orca’da Google’a yeniden giriş yapın. Diğer siteler oturum açmış durumda kalır.",
       "action": "Google çerezlerini temizle…",
       "confirmTitle": "{{profile}} profilinden Google çerezleri temizlensin mi?",
       "confirmDescription": "Bu profilde Orca tarayıcısında Google oturumunuz kapatılacak. Diğer siteler oturum açmış durumda kalır.",
@@ -5625,7 +5624,8 @@
             "ptyAllocationLimit": "Sisteminiz daha fazla pty aygıtı ayıramıyor. Orca'da veya başka bir programda kullanmadığınız terminalleri kapatıp tekrar deneyin.",
             "terminalProcessLimit": "Sisteminiz başka bir terminal süreci başlatamıyor. Kullanmadığınız terminalleri kapatın veya kullanılmayan süreçlerden çıkıp tekrar deneyin.",
             "hostTerminalCap": "Bu ana makine zaten Orca'nın izin verdiği en yüksek sayıda terminali çalıştırıyor. Artık ihtiyacınız olmayan bir terminali kapatıp tekrar deneyin.",
-            "copyErrorDetails": "Hata ayrıntılarını kopyala"
+            "copyErrorDetails": "Hata ayrıntılarını kopyala",
+            "wslBridgeDistroMissing": "Bu projenin dosyaları o dağıtımda. Dağıtımı kaldırdıysanız yeniden yükleyin veya içe aktarın ya da projeyi Orca'dan kaldırın."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash konsol sınırına ulaşıldı",
@@ -9446,12 +9446,6 @@
           "8e636cae25": "\"{{value0}}\" profili kaldırıldı.",
           "796d846483": "Çerez içe aktarılmadı",
           "c29648fe5b": "Etkin",
-          "b4c167764d": "Dosyadan {{value0}} çerez, {{value1}} içine aktarıldı.",
-          "a3f8c2d1e0b4": "{{value1}} ({{value2}}) kaynağından {{value0}} çerez, {{value3}} içine aktarıldı.",
-          "b4e9d3f2a1c5": "{{value1}} kaynağından {{value0}} çerez, {{value2}} içine aktarıldı.",
-          "c5a273a809": "{{value0}} kaynağından",
-          "80bffd32bf": "Çerezleri İçe Aktar",
-          "bd7d68f138": "Dosyadan…",
           "removeProfile": "Profili kaldır",
           "removeFailed": "\"{{value0}}\" profili kaldırılamadı."
         },
@@ -9480,15 +9474,11 @@
           "af8c83ed61": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
           "68ea76eb71": "Ajanların Orca'nın tarayıcısını kullanabilmesi için Browser Use becerisini yükleyin.",
           "96b91c6349": "Kodlama ajanlarının bu tarayıcıyı sizin girişlerinizle kullanmasına izin verin.",
-          "2ea4617e3a": "{{value1}}{{value2}} kaynağından {{value0}} çerez içe aktarıldı.",
           "2ccfc9cff8": "İçe Aktar",
           "0462565413": "Yeniden içe aktar",
-          "8f2675c2f3": "Dosyadan {{value0}} çerez içe aktarıldı.",
-          "5301857d88": "{{value0}} kaynağından",
           "finishSteps": "Kodlama ajanlarının oturum açtığınız hesaplarla bu tarayıcıyı kullanmasına izin verin. Aşağıdaki adımları tamamlayın.",
           "b3e79d1c51": "Tarayıcı Çerezlerini İçe Aktar",
           "507fdae102": "Ajan Tarayıcı Kullanımı",
-          "4ab048c0b8": "Dosyadan…",
           "4451b3c0a6": "Browser Use Becerisini Yükle"
         },
         "BrowserUseSkillStep": {
@@ -13274,7 +13264,9 @@
           "runtimeSessionWarning": "{{value0}} mevcut çalışma zamanında çalışmaya devam edecek. Devam etmeden önce görevlerin bitmesini bekleyin veya terminalleri yeniden başlatın.",
           "pendingRuntimeChange": "Çalışma zamanı değişikliği bekliyor. Uygula demenizin ardından yeni proje çalışmaları seçilen çalışma zamanını kullanacak.",
           "cancel": "İptal",
-          "applyRuntimeChange": "Çalışma zamanı değişikliğini uygula"
+          "applyRuntimeChange": "Çalışma zamanı değişikliğini uygula",
+          "distroMissingUnnamed": "Bu projenin WSL dağıtımı yüklü değil. Yüklü bir dağıtım seçin veya bu projeyi Windows'a geçirin.",
+          "followsGlobalDefault": "Bu proje Ayarlar > Proje çalışma zamanı'ndaki varsayılanı izler."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 ayarlı; tanılama dosyaları oluşturma ve gönderme devre dışı.",
@@ -19233,14 +19225,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "İpucunu Gizle",
-            "77351d22f5": "Tarayıcı Ayarları",
-            "e0e125e074": "Dosyadan…",
-            "0c6d254eca": "{{value0}}'den",
-            "244266c122": "İçe Aktar…",
-            "e52a955e6f": "Bunu her zaman Ayarlar > Tarayıcı bölümünde bulabilirsiniz.",
-            "4f5ffaa6a1": "Tarayıcı verilerini içe aktar",
-            "02e89014c5": "{{value1}}{{value2}} konumundan {{value0}} çerez içe aktarıldı.",
-            "d40d584769": "Dosyadan {{value0}} çerez içe aktarıldı."
+            "4f5ffaa6a1": "Tarayıcı verilerini içe aktar"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Geri al",
@@ -23640,11 +23625,11 @@
           "pairedScanStreamClosed": "Çalışma alanı temizlik taramasının veri akışı kapatıldı"
         },
         "relativeTime": {
-          "never": "Hiçbir zaman",
           "justNow": "Az önce",
           "minutesAgo": "{{value0}}dk önce",
           "hoursAgo": "{{value0}}sa önce",
-          "daysAgo": "{{value0}}g önce"
+          "daysAgo": "{{value0}}g önce",
+          "unknown": "Etkinlik bilinmiyor"
         },
         "host": {
           "label": "Ana makine: {{value0}}",
@@ -23682,7 +23667,6 @@
           "updatesAvailable": "Güncellemeler var. Yenile"
         },
         "row": {
-          "sizeLabel": "Boyut",
           "reviewLabel": "İnceleme",
           "statusLabel": "Durum",
           "signalsLabel": "Sinyaller",
@@ -24205,9 +24189,6 @@
           "deleteDescription": "Silme işlemi hem çalışma alanını hem de klasörünü kaldırır.",
           "archive": "Arşivle",
           "delete": "Sil",
-          "matchesCount": "Şu anda {{count}} çalışma alanı eşleşiyor",
-          "hideMatches": "Gizle",
-          "showMatches": "Göster",
           "merged": "Merge edilmiş çalışma alanlarını sil",
           "mergedDescription": "Pull request merge edilmiş ve çalışma alanındaki tüm değişiklikleri içeriyor.",
           "unchanged": "Değişiklik yapılmamış çalışma alanlarını sil",
@@ -24220,8 +24201,6 @@
           "orchestrationWorkersDescription": "Orkestrasyon alt ajanının kullandığı çalışma alanları, koordinatör ajanı serbest bıraktıktan sonra silinir.",
           "inactiveDescription_one": "1 gündür etkinlik yok.",
           "inactiveDescription_other": "{{count}} gündür etkinlik yok.",
-          "matchesCount_one": "Şu anda 1 çalışma alanı eşleşiyor",
-          "matchesCount_other": "Şu anda {{count}} çalışma alanı eşleşiyor",
           "checking": "Hangi çalışma alanlarının eşleştiği denetleniyor…",
           "checkFailed": "Eşleşen çalışma alanları denetlenemedi."
         },
@@ -24369,8 +24348,7 @@
         },
         "pinAndKeep": {
           "description": "Onayladığınızda seçili çalışma alanları sabitlenir. Siz sabitlemeyi kaldırana kadar bu alanlar otomatik temizlemenin dışında kalır.",
-          "named": "{{name}} çalışma alanını sabitle ve koru",
-          "label": "Sabitle ve koru"
+          "named": "{{name}} çalışma alanını sabitle ve koru"
         },
         "chatHistory": {
           "title": "Sohbet geçmişi"
@@ -24395,8 +24373,6 @@
         "workspaceCleanup": {
           "title": "Çalışma alanı temizliği",
           "description": "Bu kurallar yalnızca {{name}} için geçerlidir. “Genel ayarları kullan” seçilirse Ayarlar / Çalışma alanı temizliği bölümündeki kurallar uygulanır.",
-          "usingGlobal": "Genel kurallar kullanılıyor: {{rules}}",
-          "globalDefault": "Genel varsayılan: {{rules}}",
           "useGlobal": "Genel ayarı kullan",
           "off": "Kapalı",
           "custom": "Özel",

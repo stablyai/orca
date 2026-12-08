@@ -4803,7 +4803,8 @@
             "terminalProcessLimit": "システムはこれ以上ターミナルプロセスを起動できません。使っていないターミナルを閉じるか、不要なプロセスを終了してから、もう一度お試しください。",
             "hostTerminalCap": "ホストではすでに Orca が許可する上限までターミナルが実行されています。不要になったターミナルを閉じてから、もう一度お試しください。",
             "ownerHostMismatch": "このターミナルの保存済みセッションは別のホスト接続に属しているため、Orca はここで再接続できません。続行するには、新規ターミナルを開いてください。",
-            "copyErrorDetails": "エラーの詳細をコピー"
+            "copyErrorDetails": "エラーの詳細をコピー",
+            "wslBridgeDistroMissing": "このプロジェクトのファイルはそのディストリビューション内にあります。削除した場合は、再インストールまたはインポートするか、Orca からプロジェクトを削除してください。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash のコンソール上限に達しました",
@@ -8513,12 +8514,6 @@
           "8e636cae25": "プロファイル「{{value0}}」が削除されました。",
           "796d846483": "Cookie はインポートされません",
           "c29648fe5b": "アクティブ",
-          "b4c167764d": "ファイルから {{value0}} 個の Cookie を {{value1}} にインポートしました。",
-          "a3f8c2d1e0b4": "{{value1}} ({{value2}}) から {{value0}} 件の Cookie を {{value3}} にインポートしました。",
-          "b4e9d3f2a1c5": "{{value1}} から {{value0}} 件の Cookie を {{value2}} にインポートしました。",
-          "c5a273a809": "{{value0}} から",
-          "80bffd32bf": "Cookie のインポート",
-          "bd7d68f138": "ファイルから…",
           "removeProfile": "プロファイルを削除",
           "removeFailed": "プロファイル「{{value0}}」を削除できませんでした。"
         },
@@ -8547,15 +8542,11 @@
           "af8c83ed61": "Chrome、Edge、またはその他のブラウザから Cookie をインポートすると、Agent がログインを再利用できるようになります。",
           "68ea76eb71": "Browser Use スキルをインストールすると、Agent が Orca のブラウザを操作できるようになります。",
           "96b91c6349": "コーディング Agent がログイン情報を使用してこのブラウザを操作できるようにします。",
-          "2ea4617e3a": "{{value1}}{{value2}} から {{value0}} Cookie をインポートしました。",
           "2ccfc9cff8": "インポート",
           "0462565413": "再インポート",
-          "8f2675c2f3": "ファイルから {{value0}} 個の Cookie をインポートしました。",
-          "5301857d88": "{{value0}} から",
           "finishSteps": "コーディング Agent がログイン状態のままこのブラウザを操作できるようにします。以下の手順を完了してください。",
           "b3e79d1c51": "ブラウザの Cookie をインポートする",
           "507fdae102": "Agent ブラウザの使用",
-          "4ab048c0b8": "ファイルから…",
           "4451b3c0a6": "ブラウザ使用スキルをインストールする"
         },
         "BrowserUseSkillStep": {
@@ -12373,7 +12364,9 @@
           "runtimeSessionWarning": "{{value0}}は現在のランタイムで実行を続けます。続行する前にタスクの完了を待つか、ターミナルを再起動してください。",
           "pendingRuntimeChange": "ランタイムの変更保留中。新規プロジェクト作業は、適用後に選択されたランタイムを使用します。",
           "cancel": "キャンセル",
-          "applyRuntimeChange": "ランタイムの変更を適用"
+          "applyRuntimeChange": "ランタイムの変更を適用",
+          "distroMissingUnnamed": "このプロジェクトの WSL ディストリビューションはインストールされていません。インストールされたディストリビューションを選択するか、このプロジェクトをWindowsに切り替えてください。",
+          "followsGlobalDefault": "このプロジェクトは [設定] > [プロジェクトランタイム] の既定値に従います。"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 が設定されています — 診断ファイルの作成と送信は無効です。",
@@ -18265,14 +18258,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "ヒントを隠す",
-            "77351d22f5": "ブラウザの設定",
-            "e0e125e074": "ファイルから…",
-            "0c6d254eca": "{{value0}} から",
-            "244266c122": "インポート…",
-            "e52a955e6f": "これは、[設定] > [ブラウザ] でいつでも見つけることができます。",
-            "4f5ffaa6a1": "ブラウザデータをインポートする",
-            "02e89014c5": "{{value1}}{{value2}} から {{value0}} Cookie をインポートしました。",
-            "d40d584769": "ファイルから {{value0}} 個の Cookie をインポートしました。"
+            "4f5ffaa6a1": "ブラウザデータをインポートする"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
@@ -22558,11 +22544,11 @@
           "pairedScanStreamClosed": "ワークスペースのクリーンアップスキャンのストリームが閉じられました"
         },
         "relativeTime": {
-          "never": "一度もない",
           "justNow": "ちょうど今",
           "minutesAgo": "{{value0}}分前",
           "hoursAgo": "{{value0}}時間前",
-          "daysAgo": "{{value0}}日前"
+          "daysAgo": "{{value0}}日前",
+          "unknown": "アクティビティ不明"
         },
         "host": {
           "label": "ホスト: {{value0}}",
@@ -22599,7 +22585,6 @@
           "updatesAvailable": "更新があります。更新する"
         },
         "row": {
-          "sizeLabel": "サイズ",
           "reviewLabel": "レビュー",
           "statusLabel": "ステータス",
           "signalsLabel": "シグナル",
@@ -23179,9 +23164,6 @@
           "deleteDescription": "削除するとワークスペースとそのフォルダーを削除します。",
           "archive": "アーカイブ",
           "delete": "削除",
-          "matchesCount": "現在 {{count}} 個のワークスペースが一致",
-          "hideMatches": "非表示",
-          "showMatches": "表示",
           "merged": "マージ済みのワークスペースを削除",
           "mergedDescription": "PR がマージされ、ワークスペースのすべての内容がそれに含まれています。",
           "unchanged": "変更のないワークスペースを削除",
@@ -23193,7 +23175,6 @@
           "orchestrationWorkers": "解放されたオーケストレーションワーカーのワークスペースを削除",
           "orchestrationWorkersDescription": "オーケストレーションのワーカーが使用したワークスペース（コーディネーターが解放した後）。",
           "inactiveDescription_other": "{{count}} 日間アクティビティがありません。",
-          "matchesCount_other": "現在 {{count}} 個のワークスペースが一致",
           "checking": "一致するワークスペースを確認中…",
           "checkFailed": "一致するワークスペースを確認できませんでした。"
         },
@@ -23292,8 +23273,7 @@
         },
         "pinAndKeep": {
           "description": "確定すると、選択したワークスペースがピン留めされます。ピン留めしたワークスペースは、ピン留めを解除するまで自動クリーンアップの対象外になります。",
-          "named": "{{name}} をピン留めして保持",
-          "label": "ピン留めして保持"
+          "named": "{{name}} をピン留めして保持"
         },
         "chatHistory": {
           "title": "チャット履歴"
@@ -23357,8 +23337,6 @@
         "workspaceCleanup": {
           "title": "ワークスペースのクリーンアップ",
           "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
-          "usingGlobal": "グローバルを使用中: {{rules}}",
-          "globalDefault": "グローバルのデフォルト: {{rules}}",
           "useGlobal": "グローバルを使用",
           "off": "オフ",
           "custom": "カスタム",
@@ -23821,7 +23799,6 @@
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストではこのプロファイルを利用できません。",
-      "explanation": "Google はログイン状態をログイン時のブラウザーに結び付けるため、Orca は他のブラウザーから Google Cookie をインポートしません。Google が誤ったアカウントのままになっている場合や、繰り返しログアウトされる場合は、アクティブなプロファイルの Google Cookie を消去してから、Orca で Google に再度ログインしてください。他のサイトはログインしたままになります。",
       "action": "Google Cookie を消去…",
       "confirmTitle": "{{profile}} の Google Cookie を消去しますか？",
       "confirmDescription": "このプロファイルでは Orca のブラウザーで Google からログアウトします。他のサイトはログインしたままになります。",

@@ -321,7 +321,6 @@
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
-      "explanation": "Google bindet Anmeldungen an den Browser, in dem sie erfolgt sind, daher importiert Orca keine Google-Cookies aus anderen Browsern. Wenn Google am falschen Konto hängt oder dich immer wieder abmeldet, lösche die Google-Cookies aus dem aktiven Profil und melde dich dann in Orca erneut bei Google an. Andere Websites bleiben angemeldet.",
       "action": "Google-Cookies löschen…",
       "confirmTitle": "Google-Cookies aus {{profile}} löschen?",
       "confirmDescription": "Du wirst in Orcas Browser für dieses Profil von Google abgemeldet. Andere Websites bleiben angemeldet.",
@@ -5616,7 +5615,8 @@
             "ptyAllocationLimit": "Das System kann keine weiteren pty-Geräte zuweisen. Einige ungenutzte Terminals in Orca oder einem anderen Programm schließen und anschließend erneut versuchen.",
             "terminalProcessLimit": "Das System kann keinen weiteren Terminal-Prozess starten. Ungenutzte Terminals schließen oder ungenutzte Prozesse beenden und anschließend erneut versuchen.",
             "hostTerminalCap": "Auf dem Host laufen bereits so viele Terminals, wie Orca zulässt. Ein nicht mehr benötigtes Terminal schließen und anschließend erneut versuchen.",
-            "copyErrorDetails": "Fehlerdetails kopieren"
+            "copyErrorDetails": "Fehlerdetails kopieren",
+            "wslBridgeDistroMissing": "Die Dateien dieses Projekts liegen in dieser Distribution. Wenn du sie entfernt hast, installiere oder importiere sie erneut, oder entferne das Projekt aus Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
@@ -9434,12 +9434,6 @@
           "8e636cae25": "Profil „{{value0}}“ entfernt.",
           "796d846483": "Keine Cookies importiert",
           "c29648fe5b": "Aktiv",
-          "b4c167764d": "{{value0}} Cookies aus einer Datei in {{value1}} importiert.",
-          "a3f8c2d1e0b4": "{{value0}} Cookies aus {{value1}} ({{value2}}) in {{value3}} importiert.",
-          "b4e9d3f2a1c5": "{{value0}} Cookies aus {{value1}} in {{value2}} importiert.",
-          "c5a273a809": "Aus {{value0}}",
-          "80bffd32bf": "Cookies importieren",
-          "bd7d68f138": "Aus Datei…",
           "removeProfile": "Profil entfernen",
           "removeFailed": "Profil „{{value0}}“ konnte nicht entfernt werden."
         },
@@ -9468,15 +9462,11 @@
           "af8c83ed61": "Cookies aus Chrome, Edge oder anderen Browsern importieren, damit Agenten bestehende Anmeldungen wiederverwenden können.",
           "68ea76eb71": "Den Browser Use-Skill installieren, damit Agenten den Browser von Orca bedienen können.",
           "96b91c6349": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen.",
-          "2ea4617e3a": "{{value0}} Cookies aus {{value1}}{{value2}} importiert.",
           "2ccfc9cff8": "Importieren",
           "0462565413": "Erneut importieren",
-          "8f2675c2f3": "{{value0}} Cookies aus Datei importiert.",
-          "5301857d88": "Aus {{value0}}",
           "finishSteps": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen. Dazu die folgenden Schritte abschließen.",
           "b3e79d1c51": "Browser-Cookies importieren",
           "507fdae102": "Browsersteuerung durch Agenten",
-          "4ab048c0b8": "Aus Datei…",
           "4451b3c0a6": "Browser Use-Skill installieren"
         },
         "BrowserUseSkillStep": {
@@ -13262,7 +13252,9 @@
           "runtimeSessionWarning": "Für {{value0}} wird die Ausführung in der aktuellen Laufzeitumgebung fortgesetzt. Vor dem Fortfahren Aufgaben abschließen lassen oder Terminals neu starten.",
           "pendingRuntimeChange": "Änderung der Laufzeitumgebung ausstehend. Neue Arbeiten im Projekt verwenden nach dem Anwenden die ausgewählte Laufzeitumgebung.",
           "cancel": "Abbrechen",
-          "applyRuntimeChange": "Änderung der Laufzeitumgebung anwenden"
+          "applyRuntimeChange": "Änderung der Laufzeitumgebung anwenden",
+          "distroMissingUnnamed": "Die WSL-Distribution dieses Projekts ist nicht installiert. Wähle eine installierte Distribution oder stelle dieses Projekt auf Windows um.",
+          "followsGlobalDefault": "Dieses Projekt folgt der Standardeinstellung unter Einstellungen > Projektlaufzeitumgebung."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 ist gesetzt – das Erstellen und Senden von Diagnosedateien ist deaktiviert.",
@@ -19224,14 +19216,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Hinweis ausblenden",
-            "77351d22f5": "Browser-Einstellungen",
-            "e0e125e074": "Aus Datei…",
-            "0c6d254eca": "Aus {{value0}}",
-            "244266c122": "Importieren…",
-            "e52a955e6f": "Diese Funktion ist jederzeit unter Einstellungen > Browser verfügbar.",
-            "4f5ffaa6a1": "Browserdaten importieren",
-            "02e89014c5": "{{value0}} Cookies aus {{value1}}{{value2}} importiert.",
-            "d40d584769": "{{value0}} Cookies aus Datei importiert."
+            "4f5ffaa6a1": "Browserdaten importieren"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Steuerung zurückholen",
@@ -23630,11 +23615,11 @@
           "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
-          "never": "Nie",
           "justNow": "Gerade eben",
           "minutesAgo": "vor {{value0}} Min.",
           "hoursAgo": "vor {{value0}} Std.",
-          "daysAgo": "vor {{value0}} Tagen"
+          "daysAgo": "vor {{value0}} Tagen",
+          "unknown": "Aktivität unbekannt"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -23672,7 +23657,6 @@
           "updatesAvailable": "Neuigkeiten verfügbar. Aktualisieren"
         },
         "row": {
-          "sizeLabel": "Größe",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signale",
@@ -24172,9 +24156,6 @@
           "deleteDescription": "„Löschen“ entfernt den Arbeitsbereich und seinen Ordner.",
           "archive": "Archivieren",
           "delete": "Löschen",
-          "matchesCount": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
-          "hideMatches": "Ausblenden",
-          "showMatches": "Anzeigen",
           "merged": "Gemergte Arbeitsbereiche löschen",
           "mergedDescription": "Der Pull Request ist gemergt und alles im Arbeitsbereich ist darin enthalten.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
@@ -24187,8 +24168,6 @@
           "orchestrationWorkersDescription": "Arbeitsbereiche, die ein Orchestrierungs-Worker verwendet hat, sobald der Koordinator ihn freigegeben hat.",
           "inactiveDescription_one": "Seit 1 Tag keine Aktivität.",
           "inactiveDescription_other": "Seit {{count}} Tagen keine Aktivität.",
-          "matchesCount_one": "Trifft derzeit auf 1 Arbeitsbereich zu",
-          "matchesCount_other": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
           "checking": "Es wird geprüft, welche Arbeitsbereiche die Regel erfüllen…",
           "checkFailed": "Es konnte nicht geprüft werden, welche Arbeitsbereiche die Regel erfüllen."
         },
@@ -24336,8 +24315,7 @@
         },
         "pinAndKeep": {
           "description": "Ausgewählte Arbeitsbereiche werden angeheftet, wenn du bestätigst. Angeheftete Arbeitsbereiche sind von der automatischen Bereinigung ausgenommen, bis du die Anheftung aufhebst.",
-          "named": "{{name}} anheften und behalten",
-          "label": "Anheften und behalten"
+          "named": "{{name}} anheften und behalten"
         },
         "chatHistory": {
           "title": "Chatverlauf"
@@ -24362,8 +24340,6 @@
         "workspaceCleanup": {
           "title": "Bereinigung von Arbeitsbereichen",
           "description": "Regeln nur für {{name}}. „Globale Einstellung verwenden“ folgt Einstellungen / Bereinigung von Arbeitsbereichen.",
-          "usingGlobal": "Globale Einstellung: {{rules}}",
-          "globalDefault": "Globaler Standard: {{rules}}",
           "useGlobal": "Globale Einstellung verwenden",
           "off": "Aus",
           "custom": "Benutzerdefiniert",
