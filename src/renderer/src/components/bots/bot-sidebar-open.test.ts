@@ -497,7 +497,9 @@ describe('bot sidebar and workspace open', () => {
     useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
       entityId: 'created-home-chat',
       label: 'Home',
-      activate: true
+      activate: true,
+      // Why: host sync mirrors the host's placement; a lone-pane split would read as a user pane switch.
+      placementFixed: true
     })
 
     hostActivate.resolve({})
