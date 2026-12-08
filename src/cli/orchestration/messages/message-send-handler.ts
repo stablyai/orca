@@ -7,11 +7,9 @@ import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import {
   getOptionalStringFlag,
-  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
-import { REPEATED_FLAG_SEPARATOR } from '../../arguments/args'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -63,16 +61,17 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (type === 'worker_done' && body?.trim() === '') {
       throw new RuntimeClientError('invalid_argument', WORKER_DONE_BLANK_BODY_ERROR)
     }
-    const rawForQuestion = getOptionalStringFlagAllowingEmpty(flags, 'for')
-    let forQuestion: string | string[] | undefined
-    if (rawForQuestion !== undefined) {
-      const parts = rawForQuestion.split(REPEATED_FLAG_SEPARATOR).map((part) => part.trim())
-      if (parts.some((part) => part === '')) {
-        throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
-      }
-      const unique = [...new Set(parts)]
-      forQuestion = unique.length === 1 ? unique[0] : unique
+    const forValues = [
+      ...new Set(
+        getRepeatedStringFlag(flags, 'for')
+          .map((value) => value.trim())
+          .filter(Boolean)
+      )
+    ]
+    if (flags.has('for') && forValues.length === 0) {
+      throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
     }
+    const forQuestion = forValues.length <= 1 ? forValues[0] : forValues
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     const toFlag = getOptionalStringFlag(flags, 'to')

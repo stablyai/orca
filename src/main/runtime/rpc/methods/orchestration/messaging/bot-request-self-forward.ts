@@ -38,7 +38,7 @@ export type SelfForwardPlan = {
   carried: string[]
   targets: ForwardedRequestTarget[]
   forLinks?: WorkerQuestionLink[]
-  ambiguousOpen?: { id: string; asker: string }[]
+  ambiguousOpen?: string[]
 }
 
 export function planSelfForward(
@@ -126,21 +126,7 @@ export function planSelfForward(
   if (open.length < 2) {
     return { carried: [], targets: [] }
   }
-  return {
-    carried: [],
-    targets: [],
-    ambiguousOpen: open.map((id) => {
-      const origRecord = botRequestRecord(db, id)
-      const origMsg = db.getMessageById(id)
-      return {
-        id,
-        asker:
-          origRecord && origMsg
-            ? botRequestSenderName(origRecord, origMsg.from_handle)
-            : 'another agent'
-      }
-    })
-  }
+  return { carried: [], targets: [], ambiguousOpen: open }
 }
 
 /** Mail payload for a bot request, pointing directly at carried original request id(s) on forwards. */
@@ -197,10 +183,8 @@ export function buildBotSendReceipt(
     }
   }
   if (plan.ambiguousOpen && plan.ambiguousOpen.length >= 2) {
-    const list = plan.ambiguousOpen.map((item) => `${item.id} (${item.asker})`).join(', ')
-    const reminder = `You have ${plan.ambiguousOpen.length} open requests in this turn (${list}), so none was forwarded automatically. Pass --for <id> to forward the ones this chat should answer.`
+    const reminder = `Multiple open requests (${plan.ambiguousOpen.join(', ')}), so none was forwarded automatically; pass --for <id>.`
     extra.openQuestion = reminder
-    extra.openQuestions = plan.ambiguousOpen.map((item) => item.id)
     next = `${next} ${reminder}`
   }
   return { message: exposeMessage(message), next, ...extra }
@@ -264,10 +248,10 @@ export function partitionUnreadDrops(
   db: OrchestrationDb,
   unread: readonly { request: { purpose: string }; message: MessageRow }[]
 ): {
-  directDrops: { messageId: string; questionLike: boolean; recordEmptyDrop: boolean }[]
+  directDrops: { messageId: string; questionLike: boolean }[]
   handoffs: { message: MessageRow; readIds: string[] }[]
 } {
-  const directDrops: { messageId: string; questionLike: boolean; recordEmptyDrop: boolean }[] = []
+  const directDrops: { messageId: string; questionLike: boolean }[] = []
   const handoffs: { message: MessageRow; readIds: string[] }[] = []
   for (const { request, message } of unread) {
     if (isBotRequestForward(db, message.id)) {
@@ -276,14 +260,10 @@ export function partitionUnreadDrops(
       const fwdHandoffs = originals
         .filter((id) => db.getBotRequest(id)?.purpose === 'handoff')
         .flatMap((id) => db.getMessageById(id) ?? [])
-      directDrops.push({
-        messageId: message.id,
-        questionLike: hasQuestion,
-        recordEmptyDrop: !hasQuestion && fwdHandoffs.length === 0
-      })
+      directDrops.push({ messageId: message.id, questionLike: hasQuestion })
       handoffs.push(...fwdHandoffs.map((orig) => ({ message: orig, readIds: [] })))
     } else if (request.purpose === 'question') {
-      directDrops.push({ messageId: message.id, questionLike: true, recordEmptyDrop: false })
+      directDrops.push({ messageId: message.id, questionLike: true })
     } else {
       handoffs.push({ message, readIds: [message.id] })
     }

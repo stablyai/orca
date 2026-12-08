@@ -15,32 +15,6 @@ CREATE INDEX IF NOT EXISTS idx_bot_request_forwards_original
   ON bot_request_forwards(original_message_id);
 `
 
-const FORWARDS_CTE = `
-  WITH RECURSIVE forwards(id) AS (
-    SELECT forward_message_id FROM bot_request_forwards WHERE original_message_id = ?
-    UNION
-    SELECT f.forward_message_id FROM bot_request_forwards f JOIN forwards p ON f.original_message_id = p.id
-  )`
-
-const ORIGINALS_TAIL = `
-  UNION
-  SELECT f.original_message_id FROM bot_request_forwards f JOIN chain c ON f.forward_message_id = c.id`
-
-function readSafe<T>(fallback: T, read: () => T): T {
-  try {
-    return read()
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('no such table') &&
-      error.message.includes('bot_request_forwards')
-    ) {
-      return fallback
-    }
-    throw error
-  }
-}
-
 const pluckIds = (rows: Record<string, unknown>[]): string[] =>
   rows.flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 
@@ -77,7 +51,7 @@ export function recordBotRequestForwards(
   }
 }
 
-/** Root original request IDs transitively carried by `forwardMessageIds` (optionally only open or unread forwards). */
+/** Original request IDs carried by `forwardMessageIds` (flattened to root at admission). */
 export function forwardedOriginalsOf(
   db: OrchestrationDbConnection,
   forwardMessageIds: readonly string[],
@@ -87,32 +61,32 @@ export function forwardedOriginalsOf(
     return []
   }
   const marks = forwardMessageIds.map(() => '?').join(',')
-  const seed = opts.onlyUnreadForwards
-    ? `SELECT f.original_message_id FROM bot_request_forwards f JOIN messages m ON m.id = f.forward_message_id WHERE m.id IN (${marks}) AND m.read = 0`
-    : `SELECT original_message_id FROM bot_request_forwards WHERE forward_message_id IN (${marks})`
-  const openJoin = opts.onlyOpen ? 'LEFT JOIN bot_request_outcomes o ON o.message_id = c.id' : ''
-  const openWhere = opts.onlyOpen ? 'o.message_id IS NULL AND ' : ''
-  return readSafe([], () =>
-    pluckIds(
-      db.db
-        .prepare(
-          `WITH RECURSIVE chain(id) AS (${seed}${ORIGINALS_TAIL})
-           SELECT DISTINCT c.id FROM chain c ${openJoin} LEFT JOIN messages m ON m.id = c.id
-           WHERE ${openWhere}NOT EXISTS (SELECT 1 FROM bot_request_forwards f2 WHERE f2.forward_message_id = c.id)
-           ORDER BY COALESCE(m.sequence, 0) ASC, c.id ASC`
-        )
-        .all(...forwardMessageIds)
-    )
+  const unreadJoin = opts.onlyUnreadForwards
+    ? 'JOIN messages fm ON fm.id = f.forward_message_id'
+    : ''
+  const unreadWhere = opts.onlyUnreadForwards ? ' AND fm.read = 0' : ''
+  const openJoin = opts.onlyOpen
+    ? 'LEFT JOIN bot_request_outcomes o ON o.message_id = f.original_message_id'
+    : ''
+  const openWhere = opts.onlyOpen ? ' AND o.message_id IS NULL' : ''
+  return pluckIds(
+    db.db
+      .prepare(
+        `SELECT DISTINCT f.original_message_id AS id
+         FROM bot_request_forwards f ${unreadJoin} ${openJoin}
+         LEFT JOIN messages m ON m.id = f.original_message_id
+         WHERE f.forward_message_id IN (${marks})${unreadWhere}${openWhere}
+         ORDER BY COALESCE(m.sequence, 0) ASC, f.original_message_id ASC`
+      )
+      .all(...forwardMessageIds)
   )
 }
 
 export function isBotRequestForward(db: OrchestrationDbConnection, messageId: string): boolean {
-  return readSafe(
-    false,
-    () =>
-      db.db
-        .prepare('SELECT 1 FROM bot_request_forwards WHERE forward_message_id = ? LIMIT 1')
-        .get(messageId) !== undefined
+  return (
+    db.db
+      .prepare('SELECT 1 FROM bot_request_forwards WHERE forward_message_id = ? LIMIT 1')
+      .get(messageId) !== undefined
   )
 }
 
@@ -121,16 +95,14 @@ export function hasOpenForwardForOriginal(
   originalMessageId: string,
   excludeForwardId?: string
 ): boolean {
-  return readSafe(false, () => {
-    const exclude = excludeForwardId ? ' AND f.forward_message_id <> ?' : ''
-    const sql = `SELECT 1 FROM bot_request_forwards f
-      LEFT JOIN bot_request_outcomes o ON o.message_id = f.forward_message_id
-      WHERE f.original_message_id = ?${exclude} AND o.message_id IS NULL LIMIT 1`
-    const row = excludeForwardId
-      ? db.db.prepare(sql).get(originalMessageId, excludeForwardId)
-      : db.db.prepare(sql).get(originalMessageId)
-    return row !== undefined
-  })
+  const exclude = excludeForwardId ? ' AND f.forward_message_id <> ?' : ''
+  const sql = `SELECT 1 FROM bot_request_forwards f
+    LEFT JOIN bot_request_outcomes o ON o.message_id = f.forward_message_id
+    WHERE f.original_message_id = ?${exclude} AND o.message_id IS NULL LIMIT 1`
+  const row = excludeForwardId
+    ? db.db.prepare(sql).get(originalMessageId, excludeForwardId)
+    : db.db.prepare(sql).get(originalMessageId)
+  return row !== undefined
 }
 
 export function findUnreadForwardInMailboxes(
@@ -142,18 +114,17 @@ export function findUnreadForwardInMailboxes(
     return null
   }
   const handles = [...mailboxes]
-  return readSafe(null, () => {
-    const row = db.db
-      .prepare(
-        `${FORWARDS_CTE}
-         SELECT m.id FROM forwards f JOIN messages m ON m.id = f.id
-         LEFT JOIN bot_request_outcomes o ON o.message_id = f.id
-         WHERE m.read = 0 AND o.message_id IS NULL AND m.to_handle IN (${handles.map(() => '?').join(',')})
-         LIMIT 1`
-      )
-      .get(originalMessageId, ...handles)
-    return typeof row?.id === 'string' ? row.id : null
-  })
+  const row = db.db
+    .prepare(
+      `SELECT m.id FROM bot_request_forwards f
+       JOIN messages m ON m.id = f.forward_message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = f.forward_message_id
+       WHERE f.original_message_id = ? AND m.read = 0 AND o.message_id IS NULL
+         AND m.to_handle IN (${handles.map(() => '?').join(',')})
+       LIMIT 1`
+    )
+    .get(originalMessageId, ...handles)
+  return typeof row?.id === 'string' ? row.id : null
 }
 
 /** Passively settles open forwards whose carried originals have all ended, without waking main chat. */
@@ -162,16 +133,14 @@ export function settleClosedForwardsOfOriginal(
   originalMessageId: string,
   outcome: BotRequestOutcome
 ): void {
-  const openForwards = readSafe<string[]>([], () =>
-    pluckIds(
-      db.db
-        .prepare(
-          `${FORWARDS_CTE}
-           SELECT f.id FROM forwards f LEFT JOIN bot_request_outcomes o ON o.message_id = f.id
-           WHERE o.message_id IS NULL`
-        )
-        .all(originalMessageId)
-    )
+  const openForwards = pluckIds(
+    db.db
+      .prepare(
+        `SELECT f.forward_message_id AS id FROM bot_request_forwards f
+         LEFT JOIN bot_request_outcomes o ON o.message_id = f.forward_message_id
+         WHERE f.original_message_id = ? AND o.message_id IS NULL`
+      )
+      .all(originalMessageId)
   )
   for (const forwardId of openForwards) {
     if (forwardedOriginalsOf(db, [forwardId], { onlyOpen: true }).length === 0) {
@@ -181,9 +150,6 @@ export function settleClosedForwardsOfOriginal(
       db.db
         .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
         .run(forwardId)
-      if (outcome === 'answered') {
-        db.db.prepare('UPDATE messages SET read = 1 WHERE id = ? AND read = 0').run(forwardId)
-      }
     }
   }
 }

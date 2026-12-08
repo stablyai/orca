@@ -58,6 +58,8 @@ vi.mock('./recipient-routing', async (original) =>
   )
 )
 
+const FIXED_MS = 1_800_000_000_000
+
 const mailSource = (mailbox: string, messageIds: readonly string[]) => ({
   kind: 'agent' as const,
   senders: [],
@@ -325,7 +327,7 @@ describe('self-chat request forwarding', () => {
       message_id: f2,
       session_id: DOCS_THREAD,
       operation_id: 'op_withdraw_1',
-      minted_at_ms: Date.now()
+      minted_at_ms: FIXED_MS
     }
     mail.db.reserveStructuredMailSend(row)
     mail.db.retireStructuredMailSend(row, {
@@ -437,7 +439,6 @@ describe('self-chat request forwarding', () => {
       type: 'handoff',
       subject: 'Handle work'
     })
-    expect(unlinked.openQuestions).toEqual([q1, q2])
     expect(unlinked.openQuestion).toContain(q1)
     expect(unlinked.openQuestion).toContain(q2)
     expect(unlinked.next).toContain(q1)
@@ -562,7 +563,7 @@ describe('self-chat request forwarding', () => {
       message_id: qId,
       session_id: DOCS_CHAT,
       operation_id: 'op_steer_home',
-      minted_at_ms: Date.now()
+      minted_at_ms: FIXED_MS
     }
     mail.db.reserveStructuredMailSend(row)
     runningSessions.add(DOCS_CHAT)
@@ -600,13 +601,73 @@ describe('self-chat request forwarding', () => {
     expect(getQuestionTaker(mail.db, qId)).toBe(`session:${DOCS_THREAD}`)
   })
 
-  it('tolerates bot_request_forwards table being absent on readers and old rows', async () => {
-    const qId = await askDocs('Legacy DB question')
-    mail.db.db.exec('DROP TABLE bot_request_forwards')
+  it('does not silently cancel an unread forward when the original question is answered first', async () => {
+    const qId = await askDocs('Check release checklist')
+    const fId: string = (
+      await mail.sent(DOCS_CHAT, {
+        to: 'bot:Docs',
+        chat: DOCS_THREAD,
+        type: 'handoff',
+        subject: 'Side job while question open'
+      })
+    ).message.id
+    expect(mail.db.getMessageById(fId)?.read).toBe(0)
 
-    expect(forwardedOriginalsOf(mail.db, [qId])).toEqual([])
-    expect(isBotRequestForward(mail.db, qId)).toBe(false)
-    await mail.reply(DOCS_CHAT, { id: qId, body: 'Still works without table.' })
-    expect(mailFor(RANGER_THREAD)).toMatchObject([{ body: 'Still works without table.' }])
+    // Main chat answers the original itself while the forward is still unread/queued.
+    await mail.reply(DOCS_CHAT, { id: qId, body: 'Answered directly from main chat.' })
+
+    // Forward outcome settles, but the forward stays unread so the other chat still receives it.
+    expect(mail.db.getBotRequestOutcome(qId)).toBe('answered')
+    expect(mail.db.getBotRequestOutcome(fId)).toBe('answered')
+    expect(mail.db.getMessageById(fId)?.read).toBe(0)
+    expect(mail.db.getUnreadMessages(`orca_session_id:${DOCS_THREAD}`).map((m) => m.id)).toContain(
+      fId
+    )
+  })
+
+  it('second-hop ordering invariant: re-forwarding marks the prior forward read so its late retirement cannot re-stamp the middle chat', async () => {
+    const qId = await askDocs('Three-hop handoff')
+    const f1: string = (
+      await mail.sent(DOCS_CHAT, {
+        to: 'bot:Docs',
+        chat: DOCS_THREAD,
+        type: 'handoff',
+        subject: 'Hop 1'
+      })
+    ).message.id
+
+    // Hop 1 is in flight on DOCS_THREAD (read = 0, taken_by = NULL on qId).
+    const row1 = {
+      mailbox_handle: `orca_session_id:${DOCS_THREAD}`,
+      message_id: f1,
+      session_id: DOCS_THREAD,
+      operation_id: 'op_hop1_steer',
+      minted_at_ms: FIXED_MS
+    }
+    mail.db.reserveStructuredMailSend(row1)
+    runningSessions.add(DOCS_THREAD)
+    journals[DOCS_THREAD] = [
+      message('hop1-card', { from: mailSource(`orca_session_id:${DOCS_THREAD}`, [f1]) })
+    ]
+
+    // DOCS_THREAD re-forwards to DOCS_REQUEST BEFORE retireStructuredMailSend runs for f1.
+    const f2: string = (
+      await mail.sent(DOCS_THREAD, {
+        to: 'bot:Docs',
+        chat: DOCS_REQUEST,
+        type: 'handoff',
+        subject: 'Hop 2'
+      })
+    ).message.id
+    expect(mail.db.getMessageById(f1)?.read).toBe(1)
+    expect(getQuestionTaker(mail.db, qId)).toBeNull()
+
+    // Late retirement of f1 on DOCS_THREAD must NOT re-stamp DOCS_THREAD onto qId.
+    mail.db.retireStructuredMailSend(row1, { read: true, taker: sessionMailTaker(DOCS_THREAD) })
+    expect(getQuestionTaker(mail.db, qId)).toBeNull()
+
+    // DOCS_REQUEST takes f2 -> custody transfers cleanly to DOCS_REQUEST.
+    mail.db.markAsRead([f2], sessionMailTaker(DOCS_REQUEST))
+    expect(getQuestionTaker(mail.db, qId)).toBe(`session:${DOCS_REQUEST}`)
   })
 })

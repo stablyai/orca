@@ -57,19 +57,13 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: dispatch:<id>` or `to: bot:<self> --chat <id|new>`, open request id(s) this send
        *  directs the recipient to answer (`--for <message id>`, repeatable on self-chat forwards). */
       forQuestion: z
-        .union([z.string(), z.array(z.string()).max(30)])
-        .transform((value) =>
-          Array.isArray(value) ? value.map((entry) => entry.trim()) : value.trim()
+        .union(
+          [
+            z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR),
+            z.array(z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR)).min(1).max(30)
+          ],
+          { error: SEND_FOR_QUESTION_EMPTY_ERROR }
         )
-        .superRefine((value, ctx) => {
-          if (
-            (typeof value === 'string' && value.length === 0) ||
-            (Array.isArray(value) &&
-              (value.length === 0 || value.some((entry) => entry.length === 0)))
-          ) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: SEND_FOR_QUESTION_EMPTY_ERROR })
-          }
-        })
         .optional(),
       /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,

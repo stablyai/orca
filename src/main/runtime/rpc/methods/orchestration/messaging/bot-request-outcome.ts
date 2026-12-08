@@ -315,16 +315,13 @@ export async function dropUnreadBotRequests(
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
     const { directDrops, handoffs } = partitionUnreadDrops(db, unread)
-    for (const { messageId, questionLike, recordEmptyDrop } of directDrops) {
+    for (const { messageId, questionLike } of directDrops) {
       runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
         const dropped: MailTaker = { kind: 'dropped', why }
         if (questionLike && db.getStructuredMailSendsForMessages([messageId]).length > 0) {
           stampQuestionTakes(db, [messageId], dropped)
         } else {
           db.markAsRead([messageId], dropped)
-        }
-        if (recordEmptyDrop) {
-          db.recordBotRequestOutcome(messageId, 'dropped')
         }
       })
     }
