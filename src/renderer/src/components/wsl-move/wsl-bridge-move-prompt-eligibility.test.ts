@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  wslBridgeMovePrompts,
+  type WslBridgeMovePromptInput
+} from './wsl-bridge-move-prompt-eligibility'
+
+type Project = WslBridgeMovePromptInput['repos'][number]
+const repo = (id: string, path: string): Project => ({ id, path })
+const folder = (id: string, folderPath: string): WslBridgeMovePromptInput['folders'][number] => ({
+  id,
+  folderPath
+})
+const parked = (
+  distro: string,
+  state: WslMoveOrchestratorRecord['state']
+): WslMoveOrchestratorRecord => ({ distro, state, attempts: 0, appVersion: '1', updatedAt: 0 })
+
+const NOW = 1_000_000
+
+function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMovePromptInput {
+  return {
+    enabled: true,
+    recordsLoaded: true,
+    records: {},
+    repos: [
+      repo('r1', '\\\\wsl.localhost\\Ubuntu\\home\\u\\a'),
+      repo('r2', '\\\\wsl$\\Ubuntu\\home\\u\\b'),
+      repo('win', 'C:\\src\\c')
+    ],
+    folders: [folder('f1', '\\\\wsl.localhost\\Ubuntu\\home\\u\\notes')],
+    settings: { wslDriveLegacyGitRepoIds: [] },
+    hostStatuses: [{ distro: 'Ubuntu', state: 'ready' }],
+    openedDistros: new Set(),
+    now: NOW,
+    ...overrides
+  }
+}
+
+describe('wslBridgeMovePrompts', () => {
+  it("shows one prompt for a running distro's bridge projects with the switch on", () => {
+    expect(wslBridgeMovePrompts(input())).toEqual([{ distro: 'Ubuntu', projects: 3 }])
+  })
+
+  it('shows for a distro whose project the user just opened, with no host running', () => {
+    expect(
+      wslBridgeMovePrompts(input({ hostStatuses: [], openedDistros: new Set(['ubuntu']) }))
+    ).toEqual([{ distro: 'Ubuntu', projects: 3 }])
+  })
+
+  it('stays hidden for a distro that is neither running nor just opened', () => {
+    expect(
+      wslBridgeMovePrompts(input({ hostStatuses: [{ distro: 'Ubuntu', state: 'distro-stopped' }] }))
+    ).toEqual([])
+  })
+
+  it('stays hidden with the switch off', () => {
+    expect(wslBridgeMovePrompts(input({ enabled: false }))).toEqual([])
+  })
+
+  it('stays hidden until main has said what the user chose', () => {
+    expect(wslBridgeMovePrompts(input({ recordsLoaded: false }))).toEqual([])
+  })
+
+  it('stays hidden with only Windows-drive projects', () => {
+    const repos = [
+      repo('c', 'C:\\src\\c'),
+      repo('mnt', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\d')
+    ]
+    expect(wslBridgeMovePrompts(input({ repos, folders: [] }))).toEqual([])
+  })
+
+  it('does not count repos kept on the legacy Windows-drive Git split', () => {
+    const repos = [repo('r1', '\\\\wsl.localhost\\Ubuntu\\home\\u\\a')]
+    expect(
+      wslBridgeMovePrompts(
+        input({ repos, folders: [], settings: { wslDriveLegacyGitRepoIds: ['r1'] } })
+      )
+    ).toEqual([])
+  })
+
+  it('stays hidden with no bridge projects', () => {
+    expect(wslBridgeMovePrompts(input({ repos: [], folders: [] }))).toEqual([])
+  })
+
+  it('stays hidden while Not now holds, and shows again once it lapses', () => {
+    const records = {
+      ubuntu: parked('Ubuntu', { kind: 'parked', reason: 'not-now', until: NOW + 1 })
+    }
+    expect(wslBridgeMovePrompts(input({ records }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ records, now: NOW + 1 }))).toHaveLength(1)
+  })
+
+  it("stays hidden after Don't ask again", () => {
+    const records = {
+      ubuntu: parked('Ubuntu', { kind: 'parked', reason: 'declined', cause: 'not-asked' })
+    }
+    expect(wslBridgeMovePrompts(input({ records, now: Number.MAX_SAFE_INTEGER }))).toEqual([])
+  })
+
+  it("keeps one distro's choice off another distro's prompt", () => {
+    const repos = [
+      repo('u', '\\\\wsl.localhost\\Ubuntu\\home\\u\\a'),
+      repo('d', '\\\\wsl.localhost\\Debian\\home\\u\\b')
+    ]
+    const records = {
+      ubuntu: parked('Ubuntu', { kind: 'parked', reason: 'declined', cause: 'not-asked' })
+    }
+    expect(
+      wslBridgeMovePrompts(
+        input({
+          repos,
+          folders: [],
+          records,
+          hostStatuses: [
+            { distro: 'Ubuntu', state: 'ready' },
+            { distro: 'Debian', state: 'ready' }
+          ]
+        })
+      )
+    ).toEqual([{ distro: 'Debian', projects: 1 }])
+  })
+
+  it('stays hidden while a move is deferred on running work; the host row explains that', () => {
+    const records = {
+      ubuntu: parked('Ubuntu', { kind: 'deferred', blockers: [], rechecks: 0 })
+    }
+    expect(wslBridgeMovePrompts(input({ records }))).toEqual([])
+  })
+})

@@ -1,12 +1,12 @@
-import { findInterpreterEntrypointToken } from './agent-command-line-entrypoint'
+import { findInterpreterEntrypoint } from './agent-command-line-entrypoint'
 
 const valueOptions = new Set(['-C', '--model', '--effort', '--permission-mode', '--resume'])
 
 export function isDoubaoNonInteractiveCommand(tokens: readonly string[]): boolean {
   const entrypoint = /(?:^|[\\/])node(?:\.exe)?$/i.test(tokens[0])
-    ? findInterpreterEntrypointToken(tokens, 'node')
+    ? findInterpreterEntrypoint(tokens, 'node')
     : null
-  const start = entrypoint ? tokens.indexOf(entrypoint, 1) + 1 : 1
+  const start = entrypoint ? entrypoint.index + 1 : 1
   for (let index = start; index < tokens.length; index += 1) {
     const token = tokens[index]
     if (

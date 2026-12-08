@@ -14,6 +14,7 @@ import {
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -153,7 +154,10 @@ function MobileNativeChatMessageImpl({
   useLayoutEffect(() => {
     pressedMessage.current = message
   }, [message])
-  const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
+  const openActions = useCallback(
+    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
+    [openSheet, rewindable]
+  )
   const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
@@ -202,7 +206,8 @@ function MobileNativeChatMessageImpl({
     joinsWorkRun ||
     (foldedAway && !receipt) ||
     isNativeChatProviderTurnStart(message) ||
-    isAgentSessionReplyBoundary(message)
+    isAgentSessionReplyBoundary(message) ||
+    isTaskListControlFrameMessage(message)
   if (barOnly || botItemRow) {
     return withStatus(barOnly ? null : botItemRow)
   }

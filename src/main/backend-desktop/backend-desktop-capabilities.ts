@@ -15,6 +15,12 @@ import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capt
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
+import {
+  DESKTOP_SECRETS_SEAL_METHOD,
+  DESKTOP_SECRETS_STATUS_METHOD,
+  DESKTOP_SECRETS_UNSEAL_METHOD
+} from '../../shared/backend/desktop-secrets-contract'
+import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole
@@ -43,7 +49,8 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
 }
 
 export function createBackendDesktopCapabilities(
-  store: UsageWorktreeSource
+  store: UsageWorktreeSource,
+  secretsHost: DesktopSecretsHost = createDesktopSecretsHost()
 ): (method: string, params: unknown) => Promise<unknown> {
   return async (method, params) => {
     if (method === 'usage.catalog') {
@@ -60,6 +67,15 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
+    }
+    if (method === DESKTOP_SECRETS_STATUS_METHOD) {
+      return secretsHost.status()
+    }
+    if (method === DESKTOP_SECRETS_SEAL_METHOD) {
+      return secretsHost.seal(params)
+    }
+    if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+      return secretsHost.unseal(params)
     }
     throw new Error('This desktop capability is not supported.')
   }

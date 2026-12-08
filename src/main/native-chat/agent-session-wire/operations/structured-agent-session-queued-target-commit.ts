@@ -1,6 +1,5 @@
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -56,10 +55,6 @@ export async function resolveQueuedStructuredAgentSessionTarget(
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
 }
-
-/** Dead compat stubs removed with the staging paths in follow-up PR 3. */
-export const stageResolvedStructuredAgentSessionTarget = async (..._args: unknown[]) => false
-export const stageQueuedStructuredAgentSessionTarget = async (..._args: unknown[]) => false
 
 async function failSwitch(
   session: StructuredAgentSessionHostSession,
@@ -273,7 +268,7 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(session, latest.lease.runtimeFence, submission, latestRefusal)
       }
       lookups.delete(sessionId)
-      const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
         options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
@@ -283,18 +278,6 @@ export function createHostSwitchHandoverHooks(
           latest.permissionMode
         )
       })
-      const body = await session.journal.reads.itemBody(
-        agentJournalSubmissionKey(submission.clientMessageId)
-      )
-      if (body?.kind === 'message') {
-        ctx.deps.onMessageAdmitted?.({
-          sessionId,
-          workspaceId: updated.location.workspaceId,
-          clientMessageId: submission.clientMessageId,
-          body,
-          joinsRunningTurn: false
-        })
-      }
       return 'ready'
     },
     clearSession: (sessionId: string) => {

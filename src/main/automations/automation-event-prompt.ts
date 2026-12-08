@@ -140,14 +140,17 @@ export function automationRunPrompt(
   ].join('\n')
 }
 
-/** A wait's run at its deadline: no event came, and the bot is told so in Orca's words. */
+/** A wait's run at its deadline or 30-day expiry: no event came, and the bot is told so in Orca's words. */
 export function automationDeadlinePrompt(
   prompt: string,
   by: number,
-  waitedForEvent: boolean
+  waitedForEvent: boolean,
+  expired = false
 ): string {
-  const line = waitedForEvent
-    ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
-    : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
+  const line = expired
+    ? `[Orca: nothing you were waiting for came within 30 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    : waitedForEvent
+      ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
+      : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
   return [prompt, '', line].join('\n')
 }

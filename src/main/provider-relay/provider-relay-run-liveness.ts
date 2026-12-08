@@ -31,6 +31,7 @@ import {
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import { currentPlacement } from './provider-relay-placed-records'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
 import {
@@ -45,7 +46,7 @@ export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
 export type ProviderRelayRunRecord = {
   sessionId: string
   provider: string
-  location: { executionHostId: string }
+  location: { executionHostId: string; wslDistro?: string | null }
   lastRunPlacement?: unknown
   /** The recorded owner (a store record's lease, or a conversation view's observation). */
   lease?: { ownerProcess: AgentSessionProcessIdentity | null }
@@ -117,7 +118,15 @@ async function decide(
       )
     : null
   if (client && listed) {
-    const { info, reportsOutputEnded } = listed
+    const { reportsOutputEnded } = listed
+    const info =
+      listed.info &&
+      (await settleEndedProviderRelayTree(
+        listed.info,
+        placement.agent,
+        waitMs,
+        record.location.wslDistro ? undefined : { client, instance: placement.daemon.instance }
+      ))
     if (
       info &&
       keptProviderRelayOutstanding(info) &&
@@ -155,6 +164,12 @@ async function decide(
         }
       }
       return 'kept'
+    }
+    if (ask !== null && info !== listed.info) {
+      // Settled from here: its daemon drops the relay if a retried close can prove it by now.
+      void providerRelayChannel(client)
+        .close(placement.relayId)
+        .catch(() => {})
     }
     forget()
     return 'gone'
