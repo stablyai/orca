@@ -112,9 +112,13 @@ export function attachGitStreamChildTermination(
       ownedGroupChild.once('close', groupTermination.close)
     } else if (ownedWorkerGroupChild) {
       ownedWorkerGroupChild.once('group-terminated', reportTermination)
-      ownedWorkerGroupChild.once('group-stop-unverified', reportTermination)
+      ownedWorkerGroupChild.once('group-stop-unverified', () => {
+        if (ownedWorkerGroupChild.closed) {
+          reportTermination()
+        }
+      })
       ownedWorkerGroupChild.once('close', () => {
-        if (!isStopping()) {
+        if (!isStopping() || ownedWorkerGroupChild.ownedGroupStopUnverified) {
           reportTermination()
         }
       })

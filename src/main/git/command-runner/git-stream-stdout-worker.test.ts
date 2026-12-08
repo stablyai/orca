@@ -200,8 +200,29 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
     expect(recovered).toContain('tracked.txt')
   })
 
-  it('releases admission when a worker-owned group stop ends with group-stop-unverified', async () => {
-    const fakeChild = new WorkerThreadChildProcess(1, () => true)
+  it('releases admission on group-stop-unverified only once closed (both event orders)', async () => {
+    // Order 1: group-stop-unverified arrives BEFORE close — admission stays held until close.
+    const heldChild = new WorkerThreadChildProcess(1, () => true)
+    let stopping = true
+    const { attachGitStreamChildTermination } = await import('./git-stream-child-spawn')
+    const heldLifecycle = attachGitStreamChildTermination(
+      { child: heldChild, ownedGroupChild: null, ownedWorkerGroupChild: heldChild },
+      () => stopping
+    )
+    let heldResolved = false
+    void heldLifecycle.terminated.then(() => {
+      heldResolved = true
+    })
+    heldChild.receive({ type: 'spawn', id: 1, pid: 999_998 })
+    heldChild.receive({ type: 'group-stop-unverified', id: 1 })
+    await Promise.resolve()
+    expect(heldResolved).toBe(false)
+    heldChild.receive({ type: 'close', id: 1, code: null, signal: 'SIGKILL', retained: true })
+    await heldLifecycle.terminated
+    expect(heldResolved).toBe(true)
+
+    // Order 2: close arrives BEFORE group-stop-unverified — admission releases when unverified arrives.
+    const fakeChild = new WorkerThreadChildProcess(2, () => true)
     const spawned = Promise.withResolvers<void>()
     vi.spyOn(workerProcesses, 'spawnWorkerReadyNow').mockReturnValue(true)
     vi.spyOn(workerProcesses, 'spawnProcessOnWorkerThread').mockImplementation(() => {
@@ -215,18 +236,15 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
     })
 
     await spawned.promise
-    // Trigger early stop via stdout chunk, then emit group-stop-unverified instead of group-terminated.
-    fakeChild.receive({ type: 'spawn', id: 1, pid: 999_999 })
-    fakeChild.receive({ type: 'stdout', id: 1, chunk: new Uint8Array(Buffer.from('1 .M ...\n')) })
+    fakeChild.receive({ type: 'spawn', id: 2, pid: 999_999 })
+    fakeChild.receive({ type: 'stdout', id: 2, chunk: new Uint8Array(Buffer.from('1 .M ...\n')) })
     const result = await streamPromise
     expect(result.stoppedEarly).toBe(true)
     expect(fakeChild.ownedGroupStopping).toBe(true)
 
-    // Emit close and group-stop-unverified (missed group-terminated); admission must still release.
-    fakeChild.receive({ type: 'close', id: 1, code: null, signal: 'SIGKILL', retained: true })
-    fakeChild.receive({ type: 'group-stop-unverified', id: 1 })
+    fakeChild.receive({ type: 'close', id: 2, code: null, signal: 'SIGKILL', retained: true })
+    fakeChild.receive({ type: 'group-stop-unverified', id: 2 })
 
-    // Verify a subsequent real streamed read is not blocked on admission.
     vi.spyOn(workerProcesses, 'spawnWorkerReadyNow').mockReturnValue(false)
     let out = ''
     await gitStreamStdout(['status', '--porcelain=v2', '--branch'], {
