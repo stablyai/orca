@@ -26,7 +26,7 @@ import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window
 // - Whole-app increment per window <= 300 MB
 // - Warm pop-out reopen median (3 samples) <= 2000 ms CI guard (~1.3x measured CI medians of 1381-1513 ms)
 // - Typing echo-parsed p95 <= 16 ms and drawn p95 <= 25 ms (60 Hz frame + 8 ms) while primary streams 1 MB/s
-// - Main event-loop lag p95 with 3 windows <= single-window p95 + 5 ms
+// - Main event-loop lag p95 with 3 settled windows <= single-window p95 + 5 ms (4 s settle after popoutC open; window-open lag is covered by the boot-lag p99 guard below)
 // - Main event-loop boot lag p99 median (3 warm reopens) <= 85 ms CI guard (~1.4x measured CI medians of 57-61 ms)
 // - 0 long frames (> 50 ms) in a pop-out while the primary streams 1 MB/s
 // - Tab pop-out warm open median <= 2000 ms CI guard (1.0 s desktop target) and boot lag p99 <= 85 ms CI guard
@@ -766,7 +766,7 @@ test(`typing echo-parsed p95 <= ${TYPING_PARSED_P95_BUDGET_MS} ms and drawn p95 
     type: 'multi-window-budget',
     description: `typing n=${measured!.typing.count} parsedP95=${measured!.typing.echoParsedP95} ms p50=${measured!.typing.p50} ms drawnP95=${measured!.typing.p95} ms p99=${measured!.typing.p99} ms @ ${Math.round(1000 / Math.max(framePeriodMs, 1))} Hz`
   })
-  expect(measured!.typing.count).toBeGreaterThanOrEqual(40)
+  expect(measured!.typing.count).toBeGreaterThanOrEqual(120)
   expect(measured!.typing.echoParsedP95).toBeLessThanOrEqual(TYPING_PARSED_P95_BUDGET_MS)
   expect(measured!.typing.p50).toBeLessThanOrEqual(TYPING_PARSED_P95_BUDGET_MS)
   expect(measured!.typing.p95).toBeLessThanOrEqual(TYPING_DRAWN_P95_60HZ_BUDGET_MS)

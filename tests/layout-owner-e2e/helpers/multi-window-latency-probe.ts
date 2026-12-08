@@ -3,8 +3,7 @@ import {
   medianMainLag,
   percentile,
   sendSyntheticKeyBurst,
-  summarizeTypingRepeats,
-  summarizeTypingSamples,
+  summarizePooledTypingSamples,
   type MainLagSummary,
   type TypingLatencyRepeat,
   type TypingLatencySummary
@@ -169,7 +168,7 @@ export async function measureTypingLatency(
     await sendSyntheticKeyBurst(app, { windowKey, keys: warmupKeys, gapMs, flushLineAtEnd: true })
   }
 
-  const repeatResults: TypingLatencyRepeat[] = []
+  const burstSamples: [number, number][][] = []
   for (let repeat = 0; repeat < repeatCount; repeat += 1) {
     await page.evaluate(() => {
       const store = window.__store?.getState()
@@ -247,9 +246,9 @@ export async function measureTypingLatency(
       delete window.__mwBudgetTyping
       return probe.samples
     })
-    repeatResults.push(summarizeTypingSamples(samples))
+    burstSamples.push(samples)
   }
-  return summarizeTypingRepeats(repeatResults)
+  return summarizePooledTypingSamples(burstSamples)
 }
 
 export function buildFillThenCatCommand(rows: number): string {

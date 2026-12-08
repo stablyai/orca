@@ -3,9 +3,7 @@ import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import {
   sendSyntheticKeyBurst,
-  summarizeTypingRepeats,
-  summarizeTypingSamples,
-  type TypingLatencyRepeat,
+  summarizePooledTypingSamples,
   type TypingLatencySummary
 } from './multi-window-typing-stats'
 
@@ -81,7 +79,7 @@ export async function measureComposerTypingLatency(
     await sendSyntheticKeyBurst(app, { windowKey, keys: warmupKeys, gapMs })
   }
 
-  const repeatResults: TypingLatencyRepeat[] = []
+  const burstSamples: [number, number][][] = []
   for (let repeat = 0; repeat < repeatCount; repeat += 1) {
     await page.evaluate(() => {
       const candidates = [
@@ -153,7 +151,7 @@ export async function measureComposerTypingLatency(
       delete window.__mwBudgetComposerTyping
       return probe.samples
     })
-    repeatResults.push(summarizeTypingSamples(samples))
+    burstSamples.push(samples)
   }
-  return summarizeTypingRepeats(repeatResults)
+  return summarizePooledTypingSamples(burstSamples)
 }

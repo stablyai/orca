@@ -64,16 +64,13 @@ export function summarizeTypingSamples(samples: readonly [number, number][]): Ty
   }
 }
 
-export function summarizeTypingRepeats(
-  repeats: readonly TypingLatencyRepeat[]
+export function summarizePooledTypingSamples(
+  burstSamples: readonly (readonly [number, number][])[]
 ): TypingLatencySummary {
+  const pooled = burstSamples.flat()
+  const repeats = burstSamples.map(summarizeTypingSamples)
   return {
-    count: Math.round(medianNumber(repeats.map((r) => r.count))),
-    p50: medianNumber(repeats.map((r) => r.p50)),
-    p95: medianNumber(repeats.map((r) => r.p95)),
-    p99: medianNumber(repeats.map((r) => r.p99)),
-    max: medianNumber(repeats.map((r) => r.max)),
-    echoParsedP95: medianNumber(repeats.map((r) => r.echoParsedP95)),
+    ...summarizeTypingSamples(pooled),
     repeats
   }
 }
