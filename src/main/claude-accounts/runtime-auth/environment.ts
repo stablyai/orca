@@ -12,6 +12,27 @@ export const CLAUDE_AUTH_ENV_VARS = [
   'AWS_BEARER_TOKEN_BEDROCK'
 ] as const
 
+/** Billing that bypasses Claude's account subscription windows. */
+export const CLAUDE_NON_SUBSCRIPTION_ENV = [
+  ...CLAUDE_AUTH_ENV_VARS,
+  'ANTHROPIC_BASE_URL',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX'
+] as const
+
+/** A saved account runs on its own subscription; ambient gateways and keys must not reroute it. */
+export function stripClaudeNonSubscriptionEnv(
+  env: Record<string, string | undefined>,
+  platform: NodeJS.Platform = process.platform
+): void {
+  for (const key of Object.keys(env)) {
+    const normalized = platform === 'win32' ? key.toUpperCase() : key
+    if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => name === normalized)) {
+      delete env[key]
+    }
+  }
+}
+
 export type ClaudeEnvPatch = {
   [CLAUDE_PROFILE_POINTER_ENV]?: string
   [CLAUDE_INJECTED_CONFIG_DIR_ENV]?: string
@@ -49,6 +70,10 @@ export function applyClaudeEnvPatch(
         delete baseEnv[key]
       }
     }
+  }
+
+  if (patch[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
+    stripClaudeNonSubscriptionEnv(baseEnv, options?.platform)
   }
 
   for (const key of [
