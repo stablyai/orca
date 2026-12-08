@@ -13,7 +13,7 @@ import {
 import { relay } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { resetScriptedRelays, scriptedRelays } from './codex-shared-server-relayed.test-fixture'
 
-const fixture = vi.hoisted(() => ({ kept: null as KeptProviderRelay | null }))
+const fixture = vi.hoisted((): { kept: KeptProviderRelay | null } => ({ kept: null }))
 vi.mock('../../../provider-relay/provider-relay-pooled-runs', async (original) => ({
   ...(await original<typeof PooledRuns>()),
   pooledRelayRunGate: async () => fixture.kept

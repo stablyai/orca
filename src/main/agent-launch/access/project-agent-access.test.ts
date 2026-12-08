@@ -2,7 +2,9 @@ import { agentAccessDenial } from '../../../shared/agent-accounts/access/agent-a
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import { isolateAccessSettings } from './project-agent-access-settings.test-fixture'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
@@ -10,6 +12,11 @@ import type {
 import type { AgentAccessPolicy } from '../../../shared/agent-accounts/access/agent-access-policy'
 import { assertProjectAgentAccess } from './project-agent-access'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, readFile: vi.fn(fs.readFile) }
+})
 
 const roots: string[] = []
 afterEach(async () => {
@@ -40,6 +47,7 @@ async function catalog() {
 
 it('verifies credentials on the execution host instead of trusting the globally selected account', async () => {
   const { root, alpha, beta, store } = await catalog()
+  await isolateAccessSettings(root)
   const profile = join(root, 'profile')
   await mkdir(profile)
   const account: ClaudeManagedAccount = {

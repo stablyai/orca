@@ -3,6 +3,7 @@ import { isAbsolute, relative, sep } from 'node:path'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   parseWorkspaceKey,
+  normalizeWorkspaceSessionKeyToWorkspaceId,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -10,7 +11,6 @@ import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

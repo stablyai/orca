@@ -9,10 +9,14 @@ import { claudeStateFileAsync } from '../../claude-accounts/sign-in/claude-accou
 export function claudeEnvironmentOverridesAccount(env: Readonly<NodeJS.ProcessEnv>): boolean {
   return (
     CLAUDE_AUTH_ENV_VARS.some((key) => Boolean(env[key])) ||
-    ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(
-      (key) => env[key] === '1' || env[key] === 'true'
+    Boolean(env.ANTHROPIC_AWS_API_KEY) ||
+    ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some((key) =>
+      /^(1|true|yes|on)$/i.test(env[key] ?? '')
     ) ||
-    /authorization|x-api-key|api-key|bearer/i.test(env.ANTHROPIC_CUSTOM_HEADERS ?? '')
+    (env.ANTHROPIC_CUSTOM_HEADERS ?? '').split(/\r?\n/).some((header) => {
+      const name = header.split(':', 1)[0].trim()
+      return /^(authorization|proxy-authorization|x-api-key|api-key)$/i.test(name)
+    })
   )
 }
 
@@ -36,7 +40,7 @@ export async function claudeSettingsOverrideAccount(
     try {
       text = await readFile(file, 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
         continue
       }
       return true

@@ -1,12 +1,20 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import { isolateAccessSettings } from './project-agent-access-settings.test-fixture'
 import { projectAgentAccessScope } from './project-agent-access-scope'
 import { assertProjectAgentAccess } from './project-agent-access'
 
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, readFile: vi.fn(fs.readFile) }
+})
+
 it('resolves physical and floating identities while retaining account restrictions and refusing unknown IDs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'access-identities-'))
+  await isolateAccessSettings(root)
   try {
     const cwd = join(root, 'project'),
       outside = join(root, 'outside'),
@@ -66,6 +74,22 @@ it('resolves physical and floating identities while retaining account restrictio
       env: { HOME: root, CLAUDE_CONFIG_DIR: home }
     }
     await expect(assertProjectAgentAccess(input)).resolves.toBeUndefined()
+    await expect(
+      assertProjectAgentAccess({
+        ...input,
+        env: { ...input.env, ANTHROPIC_CUSTOM_HEADERS: 'X-Client-Name: bearer-service' }
+      })
+    ).resolves.toBeUndefined()
+    for (const env of [
+      { ANTHROPIC_CUSTOM_HEADERS: 'X-Client: harmless\naUtHoRiZaTiOn: synthetic' },
+      { ANTHROPIC_CUSTOM_HEADERS: 'x-Api-Key: synthetic' },
+      { CLAUDE_CODE_USE_VERTEX: 'YES' },
+      { ANTHROPIC_AWS_API_KEY: 'synthetic' }
+    ]) {
+      await expect(
+        assertProjectAgentAccess({ ...input, env: { ...input.env, ...env } })
+      ).rejects.toThrow('could not be verified')
+    }
     await expect(
       assertProjectAgentAccess({ ...input, agent: 'codex', cwd: outside })
     ).resolves.toBeUndefined()
