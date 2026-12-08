@@ -5,12 +5,13 @@ import {
   type UsageReadingsSnapshot
 } from '../rate-limits/usage-readings-types'
 import { clampUsedPercent, type UsagePercentageDisplay } from './usage-percentage-display'
-import type {
-  UsagePaceBucket,
-  UsageRefillInfo,
-  UsageTrendAccountInput,
-  UsageTrendSample,
-  UsageWindowTrend
+import { estimateWindowRunOut, type UsageRunOutEstimate } from './usage-run-out'
+import {
+  computeUsageNextRefill,
+  type UsagePaceBucket,
+  type UsageTrendAccountInput,
+  type UsageTrendSample,
+  type UsageWindowTrend
 } from './usage-details-view'
 export type {
   UsagePaceBucket,
@@ -21,8 +22,6 @@ export type {
 } from './usage-details-view'
 
 const MIN_MS = 60_000
-const HOUR_MS = 60 * MIN_MS
-const REFILL_CLUSTER_MS = 5 * MIN_MS
 const DAY_ONE_THRESHOLD_SHARE = 0.05
 const TREND_SAMPLES = 24
 
@@ -123,27 +122,6 @@ function resolveAccountSeries(
   return { stored, all }
 }
 
-function computeNextRefill(
-  accounts: readonly UsageTrendAccountInput[],
-  nowMs: number
-): UsageRefillInfo | null {
-  if (accounts.length < 2) {
-    return null
-  }
-  const futureResets = accounts
-    .map((account) => account.resetsAt)
-    .filter((value): value is number => value !== null && value > nowMs)
-  if (futureResets.length === 0) {
-    return null
-  }
-  const earliest = Math.min(...futureResets)
-  const clustered = futureResets.filter((value) => value - earliest <= REFILL_CLUSTER_MS).length
-  return {
-    inMs: earliest - nowMs,
-    gainPercent: Math.max(1, Math.round((clustered / accounts.length) * 100))
-  }
-}
-
 export function buildUsageWindowTrend(input: {
   hostId: string
   provider: string
@@ -153,6 +131,8 @@ export function buildUsageWindowTrend(input: {
   nowMs: number
   accounts: readonly UsageTrendAccountInput[]
   readings: UsageReadingsSnapshot | null
+  estimate?: UsageRunOutEstimate
+  meanElapsedShare?: number | null
 }): UsageWindowTrend {
   const { hostId, provider, readingWindowKey, windowMinutes, display, nowMs, accounts, readings } =
     input
@@ -228,31 +208,49 @@ export function buildUsageWindowTrend(input: {
     }
   }
 
-  // Project forward from `nowMs` to `endMs` using observed burn rate.
+  // Project forward using the exact same average-rate estimate as RunOutCaption.
   const projection: UsageTrendSample[] = []
+  let runOutAtMs: number | null = null
   if (accountSeries.length > 0 && endMs > nowMs) {
     const nowUsed =
       accountSeries.reduce((sum, { all }) => sum + interpolateUsedAt(all, nowMs), 0) /
       accountSeries.length
-    const refStartMs = isDayOne ? startMs : solidStartMs
-    const refStartUsed = isDayOne
-      ? 0
-      : accountSeries.reduce((sum, { all }) => sum + interpolateUsedAt(all, solidStartMs), 0) /
-        accountSeries.length
-    const elapsedMs = Math.max(HOUR_MS * 0.25, nowMs - refStartMs)
-    const burnRatePerMs = Math.max(0, (nowUsed - refStartUsed) / elapsedMs)
-    const projSteps = 8
-    for (let i = 1; i <= projSteps; i += 1) {
-      const tMs = Math.round(nowMs + ((endMs - nowMs) * i) / projSteps)
-      const projUsed = Math.min(100, nowUsed + burnRatePerMs * (tMs - nowMs))
-      projection.push({
-        tMs,
-        pooled: Math.round(toDisplayValue(projUsed, display)),
-        evenPace: evenPaceAt(tMs, startMs, endMs, display),
-        projected: true,
-        recorded: false,
-        perAccount: []
+    const meanElapsed =
+      input.meanElapsedShare !== undefined
+        ? input.meanElapsedShare
+        : Math.max(0, Math.min(1, (nowMs - startMs) / windowMs))
+    const estimate =
+      input.estimate ??
+      estimateWindowRunOut({
+        memberCount: accountSeries.length,
+        pooledUsedPercent: nowUsed,
+        windowMinutes,
+        meanElapsedShare: meanElapsed,
+        soonestResetAt: validResets[0] ?? null,
+        meanResetRemainingMs: endMs - nowMs,
+        now: nowMs
       })
+    const pushLinear = (targetMs: number, targetUsed: number): void => {
+      for (let i = 1; i <= 8; i += 1) {
+        const tMs = Math.round(nowMs + ((targetMs - nowMs) * i) / 8)
+        const projUsed = nowUsed + ((targetUsed - nowUsed) * i) / 8
+        projection.push({
+          tMs,
+          pooled: Math.round(toDisplayValue(projUsed, display)),
+          evenPace: evenPaceAt(tMs, startMs, endMs, display),
+          projected: true,
+          recorded: false,
+          perAccount: []
+        })
+      }
+    }
+    if (estimate.kind === 'out') {
+      runOutAtMs = Math.max(nowMs + 1, Math.min(endMs, estimate.at))
+      pushLinear(runOutAtMs, 100)
+    } else if (estimate.kind === 'lasts' && meanElapsed !== null && meanElapsed > 0) {
+      pushLinear(endMs, Math.min(100, nowUsed / meanElapsed))
+    } else if (estimate.kind === 'limit') {
+      pushLinear(endMs, 100)
     }
   }
 
@@ -298,9 +296,10 @@ export function buildUsageWindowTrend(input: {
     dottedOrigin,
     samples,
     projection,
+    runOutAtMs,
     paceBuckets,
     evenPacePerBucket: +(100 / bucketCount).toFixed(1),
-    nextRefill: computeNextRefill(activeAccounts, nowMs),
+    nextRefill: computeUsageNextRefill(activeAccounts, nowMs),
     accountOrder: activeAccounts.map((a) => ({ id: a.id, label: a.label }))
   }
 }

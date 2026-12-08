@@ -99,7 +99,13 @@ describe('buildUsageWindowTrend', () => {
     expect(trend.projection.length).toBeGreaterThan(0)
     expect(trend.paceBuckets.some((b) => b.recorded && b.pooledBurn > 0)).toBe(true)
     expect(trend.evenPacePerBucket).toBeCloseTo(14.3, 1)
-    expect(trend.nextRefill).toEqual({ inMs: 2 * DAY_MS, gainPercent: 50 })
+    // Earliest resetting account is acct-a (80% used across 2 accounts -> +40% pooled refill).
+    expect(trend.nextRefill).toEqual({ inMs: 2 * DAY_MS, gainPercent: 40 })
+    // Projection reaches 100% used at runOutAtMs before the window reset (matching RunOutCaption).
+    expect(trend.runOutAtMs).not.toBeNull()
+    expect(trend.runOutAtMs!).toBeLessThan(trend.endMs)
+    expect(trend.projection.at(-1)?.tMs).toBe(trend.runOutAtMs)
+    expect(trend.projection.at(-1)?.pooled).toBe(100)
   })
 
   it('accumulates burn across a mid-bucket account reset instead of dropping to zero', () => {

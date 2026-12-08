@@ -6,13 +6,11 @@ import type {
   UsageWindowTrend
 } from '../../../../../shared/agent-usage/display/usage-trend'
 
-const VB_W = 320
 const VB_H = 120
 const PAD_L = 28
 const PAD_R = 8
 const PAD_T = 10
 const PAD_B = 20
-const PLOT_W = VB_W - PAD_L - PAD_R
 const PLOT_H = VB_H - PAD_T - PAD_B
 const SERIES_STROKE = [
   'stroke-chart-1',
@@ -41,10 +39,12 @@ export function fmtUsageTipTime(tMs: number, windowMinutes: number): string {
 
 export function UsageChartGrid({
   ticks,
-  yOf
+  yOf,
+  vbW = 320
 }: {
   ticks: readonly number[]
   yOf: (v: number) => number
+  vbW?: number
 }): React.JSX.Element {
   return (
     <>
@@ -55,7 +55,7 @@ export function UsageChartGrid({
             <line
               x1={PAD_L}
               y1={y}
-              x2={VB_W - PAD_R}
+              x2={vbW - PAD_R}
               y2={y}
               strokeWidth={1}
               className="stroke-border/60"
@@ -79,20 +79,24 @@ export function UsageChartGrid({
 export function UsageTrendChart({
   trend,
   display,
+  wide = false,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   display: UsagePercentageDisplay
+  wide?: boolean
   highlightedAccountId?: string | null
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const vbW = wide ? 540 : 280
+  const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
   const xOf = (tMs: number): number =>
-    +(PAD_L + Math.max(0, Math.min(1, (tMs - trend.startMs) / spanMs)) * PLOT_W).toFixed(1)
+    +(PAD_L + Math.max(0, Math.min(1, (tMs - trend.startMs) / spanMs)) * plotW).toFixed(1)
   const yOf = (pct: number): number =>
     +(PAD_T + (1 - Math.max(0, Math.min(100, pct)) / 100) * PLOT_H).toFixed(1)
 
@@ -125,7 +129,7 @@ export function UsageTrendChart({
   return (
     <div className="relative w-full">
       <svg
-        viewBox={`0 0 ${VB_W} ${VB_H}`}
+        viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
         className="h-[120px] w-full select-none overflow-visible"
@@ -140,7 +144,7 @@ export function UsageTrendChart({
           }
           const svgX = ctm
             ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x
-            : ((e.clientX - rect!.left) / rect!.width) * VB_W
+            : ((e.clientX - rect!.left) / rect!.width) * vbW
           let best = 0
           let bestD = Number.POSITIVE_INFINITY
           for (let i = 0; i < allPoints.length; i += 1) {
@@ -160,11 +164,11 @@ export function UsageTrendChart({
             <stop offset="100%" stopColor="var(--chart-2)" stopOpacity="0.02" />
           </linearGradient>
         </defs>
-        <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} />
+        <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
         <line
           x1={PAD_L}
           y1={yOf(display === 'remaining' ? 100 : 0)}
-          x2={VB_W - PAD_R}
+          x2={vbW - PAD_R}
           y2={yOf(display === 'remaining' ? 0 : 100)}
           strokeWidth={1}
           strokeDasharray="3 3"
@@ -232,6 +236,15 @@ export function UsageTrendChart({
             className="fill-chart-2 stroke-popover"
           />
         ) : null}
+        {trend.runOutAtMs !== null ? (
+          <circle
+            cx={xOf(trend.runOutAtMs)}
+            cy={yOf(display === 'remaining' ? 0 : 100)}
+            r={3}
+            strokeWidth={1.5}
+            className="fill-status-warning stroke-popover"
+          />
+        ) : null}
         {hovered && hoveredX !== null ? (
           <>
             <line
@@ -264,7 +277,7 @@ export function UsageTrendChart({
           {t('auto.components.status.bar.UsageDetails.axisNow', 'Now')}
         </text>
         <text
-          x={VB_W - PAD_R}
+          x={vbW - PAD_R}
           y={VB_H - 4}
           textAnchor="end"
           fontSize={9}
@@ -277,7 +290,7 @@ export function UsageTrendChart({
       {hovered ? (
         <div
           className="pointer-events-none absolute top-1 z-20 min-w-[150px] rounded-md border border-border bg-popover px-2 py-1.5 text-[11px] text-popover-foreground shadow-md"
-          style={hoveredX !== null && hoveredX > VB_W * 0.55 ? { left: 6 } : { right: 6 }}
+          style={hoveredX !== null && hoveredX > vbW * 0.55 ? { left: 6 } : { right: 6 }}
         >
           <div className="mb-1 flex items-center justify-between gap-2 font-medium">
             <span>{fmtUsageTipTime(hovered.tMs, trend.windowMinutes)}</span>

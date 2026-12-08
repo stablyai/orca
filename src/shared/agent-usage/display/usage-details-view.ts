@@ -1,3 +1,5 @@
+import { clampUsedPercent } from './usage-percentage-display'
+
 export type UsageDetailsView = 'ring' | 'trend' | 'pace'
 
 export const DEFAULT_USAGE_DETAILS_VIEW: UsageDetailsView = 'ring'
@@ -52,8 +54,32 @@ export type UsageWindowTrend = {
   dottedOrigin: UsageTrendSample | null
   samples: UsageTrendSample[]
   projection: UsageTrendSample[]
+  runOutAtMs: number | null
   paceBuckets: UsagePaceBucket[]
   evenPacePerBucket: number
   nextRefill: UsageRefillInfo | null
   accountOrder: { id: string; label: string }[]
+}
+
+export function computeUsageNextRefill(
+  accounts: readonly UsageTrendAccountInput[],
+  nowMs: number
+): UsageRefillInfo | null {
+  if (accounts.length < 2) {
+    return null
+  }
+  let earliest: UsageTrendAccountInput | null = null
+  for (const account of accounts) {
+    if (account.resetsAt === null || account.resetsAt <= nowMs) {
+      continue
+    }
+    if (!earliest || account.resetsAt < earliest.resetsAt!) {
+      earliest = account
+    }
+  }
+  if (!earliest || earliest.resetsAt === null || earliest.usedPercent === null) {
+    return null
+  }
+  const gainPercent = Math.round(clampUsedPercent(earliest.usedPercent) / accounts.length)
+  return gainPercent > 0 ? { inMs: earliest.resetsAt - nowMs, gainPercent } : null
 }
