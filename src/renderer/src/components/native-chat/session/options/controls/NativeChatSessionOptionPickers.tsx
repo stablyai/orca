@@ -136,6 +136,7 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
@@ -156,7 +157,13 @@ function SessionOptionPopover(props: {
         'Switches to {{agent}} for your next message',
         { agent: structuredAgentLabel(pendingSwitch.agent) }
       )
-    : null
+    : queuedSwitch
+      ? t(
+          'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
+          'Queued message switches to {{agent}}',
+          { agent: structuredAgentLabel(queuedSwitch.agent) }
+        )
+      : null
   const {
     accessibleName,
     tooltipLabel: baseTooltipLabel,

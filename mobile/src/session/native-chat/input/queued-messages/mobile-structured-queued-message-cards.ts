@@ -63,6 +63,7 @@ export function mobileQueuedMessageCards(
   t: Translate,
   facts: {
     agentWorking?: boolean
+    chatAgent?: string
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]

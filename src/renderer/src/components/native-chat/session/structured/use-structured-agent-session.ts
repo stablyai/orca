@@ -216,6 +216,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     batchCurrent: readCurrent && !conversationBusy,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
+    chatAgent: agent,
     steerInterrupts: sessionSupport.steerInterrupts,
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
