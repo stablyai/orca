@@ -198,15 +198,21 @@ export function clearIpynbOutputs(content: string): string {
   return serializeNotebook(root)
 }
 
-/** Gives every cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
+/** Gives every cell a distinct id before execution, including cells copied with an existing id. */
 export function withIpynbCellIds(content: string): string {
   const root = parseNotebookRoot(content)
   const cells = Array.isArray(root.cells) ? root.cells.filter(isRecord) : []
-  if (cells.every((cell) => typeof cell.id === 'string')) {
-    return content
-  }
+  const ids = new Set<string>()
+  let changed = false
   for (const cell of cells) {
-    cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
+    if (typeof cell.id !== 'string' || ids.has(cell.id)) {
+      cell.id = createBrowserUuid()
+      changed = true
+    }
+    ids.add(cell.id)
+  }
+  if (!changed) {
+    return content
   }
   root.nbformat_minor = Math.max(
     typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
