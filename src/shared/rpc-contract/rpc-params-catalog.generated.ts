@@ -2504,6 +2504,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':
     WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,

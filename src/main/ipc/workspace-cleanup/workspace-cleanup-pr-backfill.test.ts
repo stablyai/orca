@@ -156,7 +156,12 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       store.getGitHubCache().pr,
       repoRefs
     )
-    expect(after?.mergedReview).toEqual({ number: 2219, provider: 'github', containsHead: true })
+    expect(after?.mergedReview).toEqual({
+      number: 2219,
+      provider: 'github',
+      containsHead: true,
+      headOid
+    })
     expect(getWorkspaceCleanupMergeReasons(after)).toEqual(['merged'])
   })
 
@@ -337,7 +342,11 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       { 'repo-1::feat/linked-pr': { data: makePR({ headSha: 'b'.repeat(40) }) } },
       repoRefs
     )
-    expect(diverged?.mergedReview?.containsHead).toBe(false)
+    expect(diverged?.mergedReview).toEqual({
+      number: 2219,
+      provider: 'github',
+      containsHead: false
+    })
     expect(getWorkspaceCleanupMergeReasons(diverged)).toEqual([])
 
     // 2. Closed without merging.

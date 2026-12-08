@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   getDefaultWorkspaceCleanupRules,
-  mergeWorkspaceCleanupRulesInput,
+  type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -27,6 +27,7 @@ import {
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
+  resolveWorkspaceCleanupPreviewInput,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -60,8 +61,6 @@ export class WorkspaceCleanupRunner {
   private current: Promise<WorkspaceCleanupRun> | null = null
   private currentTrigger: WorkspaceCleanupRunTrigger | null = null
   private reportedRunning = false
-  // Every caller asking for the same rules while one evaluation runs shares it: reopened pages, several clients.
-  private readonly previews = new Map<string, Promise<WorkspaceCleanupPreview>>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private nextRunAt: number | null = null
   private nextTrigger: WorkspaceCleanupRunTrigger | null = null
@@ -124,33 +123,30 @@ export class WorkspaceCleanupRunner {
     return this.current ?? this.track(this.execute(trigger), trigger)
   }
 
-  /** What a run would do now, removing nothing; `rules` previews other global rules. */
-  preview(rules?: unknown): Promise<WorkspaceCleanupPreview> {
-    const effective =
-      rules !== undefined
-        ? mergeWorkspaceCleanupRulesInput(this.globalRules(), rules)
-        : this.globalRules()
-    const key = JSON.stringify(effective)
-    const shared = this.previews.get(key)
-    if (shared) {
-      return shared
-    }
-    const evaluation = this.evaluatePreview(effective)
-    this.previews.set(key, evaluation)
-    void evaluation
-      .catch(() => undefined)
-      .finally(() => {
-        if (this.previews.get(key) === evaluation) {
-          this.previews.delete(key)
-        }
-      })
-    return evaluation
-  }
-
-  private async evaluatePreview(rules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
+  /** What a run would do now, removing nothing; `rules` previews global rules and `repoOverride` previews one project's policy. */
+  async preview(
+    rules?: unknown,
+    repoOverride?: { repoId: string; policy: unknown }
+  ): Promise<WorkspaceCleanupPreview> {
+    const input = resolveWorkspaceCleanupPreviewInput(this.deps.store, rules, repoOverride)
     const evaluatedAt = Date.now()
-    const decided = await this.evaluate(rules, evaluatedAt)
-    return { evaluatedAt, rows: decided.map(({ ref, evaluation }) => ({ ...ref, evaluation })) }
+    const decided = await this.evaluate(
+      input.rules,
+      evaluatedAt,
+      undefined,
+      undefined,
+      input.repoOverride
+    )
+    return {
+      evaluatedAt,
+      rows: decided.map(({ workspace, ref, evaluation }) => ({
+        ...ref,
+        ...(workspace.folderSiblings.length > 1
+          ? { folderKey: workspace.localFolderKey ?? workspace.folderSiblings[0] }
+          : {}),
+        evaluation
+      }))
+    }
   }
 
   async report(): Promise<WorkspaceCleanupReport> {
@@ -244,7 +240,8 @@ export class WorkspaceCleanupRunner {
     globalRules: WorkspaceCleanupRules,
     now: number,
     readAutomationIndex?: () => BotAutomationIndex,
-    gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+    gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass,
+    repoOverride?: WorkspaceCleanupRepoOverride
   ): Promise<DecidedCleanupWorkspace[]> {
     return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
       evaluateWorkspaceCleanupPass({
@@ -256,6 +253,7 @@ export class WorkspaceCleanupRunner {
         reviewNow: () => Date.now(),
         readAutomationIndex,
         gitEvidenceReuse,
+        repoOverride,
         signal: this.abort.signal
       })
     )

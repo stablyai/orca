@@ -55,7 +55,7 @@ export function wslUsageBridgeMoveState(
     case 'waiting-for-host':
       return 'in_progress'
     case 'backoff':
-    case 'restore-offered':
+    case 'distro-replaced':
       return 'failed'
     case 'parked':
       // A hold Orca set after losing a record is its guess, not the user's decline.

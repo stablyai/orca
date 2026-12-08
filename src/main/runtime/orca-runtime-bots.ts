@@ -194,7 +194,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   /** The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread. */
-  private readonly botsDb = new BotsDbWorkerClient()
+  private readonly botsDb = this.createBotsDbWorkerClient()
 
   /** Which worker each bot conversation's code work went to. */
   readonly botWork = runtimeBotWork(this.botWorkRuntime, this.botsDb)
@@ -215,6 +215,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
+
+  /** Called while fields initialize, so an override must not read its own class's fields. Its worker
+   *  entry is build output; test runtimes run the same handler in process instead. */
+  protected createBotsDbWorkerClient(): BotsDbWorkerClient {
+    return new BotsDbWorkerClient()
+  }
 
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
