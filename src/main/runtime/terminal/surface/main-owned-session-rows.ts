@@ -2,6 +2,7 @@
 // so a write's cost does not grow with the number of workspaces.
 
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
@@ -152,9 +153,14 @@ export class MainOwnedSessionRows {
       this.checkedRevision = this.index.revisionNow()
     }
     const externalDirty = external?.dirty ?? null
+    const canIncremental =
+      changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+    if (!targetOnly && !canIncremental) {
+      recordLayoutFallback('session_rows.full_refresh')
+    }
     const candidates: Iterable<string> =
       targetOnly ??
-      (changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+      (canIncremental
         ? externalDirty.size === 0 && this.browserWorktrees.size === 0
           ? incrementalWorktrees
           : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
