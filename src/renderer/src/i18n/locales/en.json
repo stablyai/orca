@@ -24348,7 +24348,12 @@
         "replyingToYouName": "Replying to <name>your message</name>"
       },
       "harnessSwitch": {
-        "pendingNextTurn": "Switches to {{agent}} for your next message"
+        "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "thisServer": "this server",
+        "updateHostToSwitch": "Update Orca on {{host}} to switch to {{agent}}",
+        "hostOff": "{{host}} can't switch agents yet",
+        "serverOff": "This server can't switch agents yet",
+        "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
       },
       "sharedHeld": {
         "waiting": "Waiting for {{owner}}’s computer",

@@ -14,6 +14,13 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
 
+export type NativeChatHarnessSwitchUnavailableReason = 'host-unsupported' | 'host-unreachable'
+
+export type NativeChatHarnessSwitchUnavailable = {
+  environmentId: string
+  reason: NativeChatHarnessSwitchUnavailableReason
+}
+
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
@@ -40,6 +47,8 @@ export type NativeChatHarnessSwitchControl = {
   /** Set only while the pick names another agent than the chat runs. */
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** Why another agent can't be picked here; absent when it can. */
+  unavailable?: NativeChatHarnessSwitchUnavailable
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -52,17 +61,27 @@ export function useNativeChatHarnessSwitch(args: {
 }): NativeChatHarnessSwitchControl | null {
   const { sessionId, target, activeAgent, worktreeId, transportEnabled } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
-  const remoteSupported =
-    useStructuredAgentSessionHostCapabilityState(
-      target.kind === 'local' ? null : target,
-      AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
-      true
-    ) === 'supported'
-  const supported = target.kind === 'local' || remoteSupported
+  const remoteCapability = useStructuredAgentSessionHostCapabilityState(
+    target.kind === 'local' ? null : target,
+    AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+    true
+  )
+  const released = isAgentSessionProviderSwitchReleased()
+  const supported = target.kind === 'local' || remoteCapability === 'supported'
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const unavailable = useMemo<NativeChatHarnessSwitchUnavailable | undefined>(() => {
+    if (!released || environmentId === null || remoteCapability === 'supported') {
+      return undefined
+    }
+    return {
+      environmentId,
+      reason: remoteCapability === 'unknown' ? 'host-unreachable' : 'host-unsupported'
+    }
+  }, [released, environmentId, remoteCapability])
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
-  const watchesPick = supported && isAgentSessionProviderSwitchReleased()
+  const watchesPick = supported && released
   const subscribe = useCallback(
     (listener: () => void) =>
       watchesPick ? subscribeToNativeChatComposerDraft(scopeKey, listener) : () => {},
@@ -78,6 +97,9 @@ export function useNativeChatHarnessSwitch(args: {
       options?: Readonly<Record<string, string>>,
       modelLabel?: string
     ): Promise<boolean> => {
+      if (unavailable) {
+        return agent === activeAgent
+      }
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
@@ -88,16 +110,28 @@ export function useNativeChatHarnessSwitch(args: {
         ...(modelLabel ? { modelLabel } : {})
       })
     },
-    [scopeKey, transportEnabled]
+    [activeAgent, scopeKey, unavailable, transportEnabled]
   )
 
   return useMemo(() => {
+    if (unavailable) {
+      return {
+        activeAgent,
+        pendingSwitch: null,
+        selectedAgent: activeAgent,
+        switching: false,
+        target,
+        ...(worktreeId ? { worktreeId } : {}),
+        unavailable,
+        switchTo
+      }
+    }
     if (!supported) {
       return null
     }
     // Same-agent model and effort apply live, so a pick of the running agent sends only its id.
     const current = picked && picked.agent !== activeAgent ? picked : undefined
-    const released = transportEnabled && isAgentSessionProviderSwitchReleased()
+    const sendReleased = transportEnabled && released
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
@@ -106,7 +140,7 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(released
+      ...(sendReleased
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
           }
@@ -118,7 +152,17 @@ export function useNativeChatHarnessSwitch(args: {
           }
         : {})
     }
-  }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
+  }, [
+    unavailable,
+    supported,
+    released,
+    activeAgent,
+    picked,
+    target,
+    worktreeId,
+    switchTo,
+    transportEnabled
+  ])
 }
 
 function pickedSwitchSummary(
