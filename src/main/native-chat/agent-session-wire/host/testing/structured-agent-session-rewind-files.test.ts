@@ -176,7 +176,13 @@ describe('rewind with file restore', () => {
       await put('refactor/util.ts', 'util\n')
       await put('node_modules/dep/index.js', 'ignored\n')
     })
-    const refs = await git('for-each-ref', '--format=%(refname)', 'refs/orca/checkpoints/')
+    // This chat's per-turn checkpoints; upstream's rewind checkpoints (#57132) sit beside them under
+    // refs/orca/checkpoints/<scope>/ until the two systems are converged.
+    const refs = await git(
+      'for-each-ref',
+      '--format=%(refname)',
+      `refs/orca/checkpoints/${HOST_TEST_SESSION}/`
+    )
     expect(refs.split('\n')).toHaveLength(2)
     expect(await git('stash', 'list')).toBe('')
 
