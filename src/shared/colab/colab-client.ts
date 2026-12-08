@@ -4,7 +4,12 @@ import path from 'node:path'
 
 export type Colab = (
   args: string[],
-  options?: { capture?: boolean; input?: string; onOutput?: (text: string) => void }
+  options?: {
+    capture?: boolean
+    input?: string
+    signal?: AbortSignal
+    onOutput?: (text: string) => void
+  }
 ) => Promise<string>
 
 export async function withColab<T>(
@@ -60,8 +65,9 @@ export async function withColab<T>(
       }),
       { mode: 0o600, flag: 'wx' }
     )
-    const cli: Colab = (args, { capture = false, input, onOutput } = {}) =>
+    const cli: Colab = (args, { capture = false, input, onOutput, signal } = {}) =>
       new Promise((resolve, reject) => {
+        signal?.throwIfAborted()
         const child = spawn('colab', ['--auth', 'adc', '--config', config, ...args], {
           env: { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: snapshot, PYTHONUNBUFFERED: '1' },
           stdio: [
@@ -70,6 +76,10 @@ export async function withColab<T>(
             onOutput ? 'pipe' : 'inherit'
           ]
         })
+        const abort = () => {
+          child.kill('SIGKILL')
+        }
+        signal?.addEventListener('abort', abort, { once: true })
         let output = ''
         child.stdout?.setEncoding('utf8').on('data', (s: string) => {
           if (capture) {
@@ -89,11 +99,14 @@ export async function withColab<T>(
           onOutput?.(s)
         })
         child.on('error', reject)
-        child.on('close', (code, signal) => {
-          if (code === 0) {
+        child.on('close', (code, exitSignal) => {
+          signal?.removeEventListener('abort', abort)
+          if (signal?.aborted) {
+            reject(signal.reason)
+          } else if (code === 0) {
             resolve(output)
           } else {
-            reject(new Error(`colab ${args[0]} failed (${signal ?? code}).`))
+            reject(new Error(`colab ${args[0]} failed (${exitSignal ?? code}).`))
           }
         })
         child.stdin?.on('error', reject)
