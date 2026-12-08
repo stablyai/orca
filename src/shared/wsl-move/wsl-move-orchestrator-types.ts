@@ -87,8 +87,10 @@ export type WslMoveOrchestratorRecord = {
   /**
    * The user's answer to the move prompt, kept through every later state (a host Remove, a
    * release, R38) so an automatic move never runs for a distro that answered. Only Retry clears it.
+   * This build always writes the key (null: no answer); a missing key is a record from before it,
+   * whose answer is read from its parked state.
    */
-  answer?: WslMoveOrchestratorAnswer
+  answer?: WslMoveOrchestratorAnswer | null
 }
 
 export type WslMoveOrchestratorAnswer =

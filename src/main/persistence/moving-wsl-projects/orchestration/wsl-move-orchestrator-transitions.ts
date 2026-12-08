@@ -126,7 +126,15 @@ export function newWslMoveOrchestratorRecord(
   appVersion: string,
   now: number
 ): WslMoveOrchestratorRecord {
-  return { distro, state: { kind: 'pending' }, attempts: 0, appVersion, updatedAt: now }
+  // `answer: null` marks this build's record: a missing key means one from before the field.
+  return {
+    distro,
+    state: { kind: 'pending' },
+    attempts: 0,
+    appVersion,
+    updatedAt: now,
+    answer: null
+  }
 }
 
 /** Whether a trigger may preview the distro's move now. Never true while one runs. */
@@ -305,13 +313,15 @@ export function applyWslMoveOutcome(
     case 'transient':
       return failedAttempt(record, outcome.reason, now, appVersion)
     case 'parked':
-      return withWslMoveOrchestratorState(
-        record,
-        outcome.reason === 'not-now'
-          ? { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS }
-          : { kind: 'parked', reason: outcome.reason },
-        now
-      )
+      return outcome.reason === 'not-now'
+        ? withWslMoveOrchestratorState(
+            record,
+            { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
+            now,
+            // A cancel is not the user's answer; an answer they already gave stays.
+            { answer: wslMoveOrchestratorAnswerOf(record) ?? null }
+          )
+        : withWslMoveOrchestratorState(record, { kind: 'parked', reason: outcome.reason }, now)
     case 'waiting':
       return withWslMoveOrchestratorState(
         record,

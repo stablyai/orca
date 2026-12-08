@@ -96,6 +96,7 @@ const recordSchema = lazyZodSchema(() =>
         z.object({ choice: z.literal('not-now'), until: z.number() }),
         z.object({ choice: z.literal('not-asked') })
       ])
+      .nullable()
       .optional()
       .catch(undefined)
   })

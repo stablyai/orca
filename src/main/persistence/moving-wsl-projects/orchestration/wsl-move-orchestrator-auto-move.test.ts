@@ -147,7 +147,7 @@ describe('Stage 2 automatic moves', () => {
     await orchestrator.userAction('Ubuntu', 'retry')
     await orchestrator.whenIdle()
     expect(ports.start).toHaveBeenCalledTimes(1)
-    expect(orchestrator.list()[0]?.answer).toBeUndefined()
+    expect(orchestrator.list()[0]?.answer).toBeNull()
   })
 
   // The Add dialog promises a move exactly here: a decline the Add takes back, with no answer.
@@ -185,11 +185,47 @@ describe('Stage 2 automatic moves', () => {
     })
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'parked', reason: 'not-now' })
-    expect(orchestrator.list()[0]?.answer).toBeUndefined()
+    expect(orchestrator.list()[0]?.answer).toBeNull()
     // Freed by a Remove the user takes back, the never-answered distro may move again.
     await orchestrator.releasedByUser('Ubuntu', 'removed')
     orchestrator.hostAddedByUser('Ubuntu')
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(ports.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads a Not now saved before the answer field as an answer, through Remove and re-Add', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-legacy-answer-'))
+    try {
+      const store = createWslMoveOrchestratorStore(userDataPath, () => 42)
+      // As an older build wrote it: a not-now park and no `answer` key.
+      const legacy = new Map([
+        [
+          'ubuntu',
+          {
+            distro: 'Ubuntu',
+            state: {
+              kind: 'parked' as const,
+              reason: 'not-now' as const,
+              until: ports.clock.now + 1
+            },
+            attempts: 0,
+            appVersion: '1.0.0',
+            updatedAt: 0
+          }
+        ]
+      ])
+      store.save(legacy)
+      orchestrator.dispose()
+      ports = fakePorts({ load: store.load, save: store.save })
+      orchestrator = new WslMoveOrchestrator(ports)
+      await orchestrator.releasedByUser('Ubuntu', 'removed')
+      orchestrator.hostAddedByUser('Ubuntu')
+      ports.clock.now += WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ reason: 'not-now' })
+      expectNoMove()
+    } finally {
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
   })
 })

@@ -9,20 +9,26 @@ import type {
 } from './wsl-move-orchestrator-types'
 
 /**
- * The stored answer, or a "Don't ask again" a record from before the field shows in its state.
- * A `not-now` park alone is no answer: Orca's own cancel parks that way too.
+ * The stored answer. A record from before the field (no key) answered if its parked state says
+ * so, including a `not-now` park: blocking is the safe side. This build writes null for none, so
+ * its own internal cancel park is never read as the user's Not now.
  */
 export function wslMoveOrchestratorAnswerOf(
   record: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorAnswer | undefined {
-  if (record.answer) {
-    return record.answer
+  if (record.answer !== undefined) {
+    return record.answer ?? undefined
   }
   const { state } = record
   if (state.kind !== 'parked') {
     return undefined
   }
-  return state.cause === 'not-asked' ? { choice: 'not-asked' } : undefined
+  if (state.cause === 'not-asked') {
+    return { choice: 'not-asked' }
+  }
+  return state.reason === 'not-now' && state.until !== undefined
+    ? { choice: 'not-now', until: state.until }
+    : undefined
 }
 
 /** The parked state an answer stands for, where an event would otherwise free the distro. */

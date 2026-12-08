@@ -88,11 +88,11 @@ export function applyWslMoveUserAction(
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
   }
   // Restore keeps the answer; Retry is the user's own Move, which takes it back.
-  const kept = { ...record }
-  if (action === 'retry') {
-    delete kept.answer
-  }
-  return withWslMoveOrchestratorState(kept, { kind: 'pending' }, now, { attempts: 0, appVersion })
+  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
+    attempts: 0,
+    appVersion,
+    answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null)
+  })
 }
 
 /** "Don't ask again" outlives every later event; only the user's Move or Retry clears it. */
@@ -121,7 +121,8 @@ export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   }
   return (
     wslMoveOrchestratorAnswerOf(record) !== undefined ||
-    (state.kind === 'parked' && (state.reason === 'declined' || state.reason === 'not-now'))
+    (state.kind === 'parked' &&
+      (state.reason === 'declined' || state.reason === 'not-now' || state.cause === 'not-asked'))
   )
 }
 
