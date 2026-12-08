@@ -135,6 +135,7 @@ function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
     groupBy: 'repo',
     sortBy: 'recent',
     collapsedGroups: [],
+    botChatFolds: {},
     hideSleepingWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,
     hideDefaultBranchWorkspace: false,
@@ -152,10 +153,18 @@ function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
     'getSettings' | 'getUI' | 'updateUI' | 'onUIChanged' | 'recordFeatureInteraction'
   > = {
     getSettings: () => settings,
-    getUI: () => ({ ...ui, collapsedGroups: [...ui.collapsedGroups] }),
+    getUI: () => ({
+      ...ui,
+      collapsedGroups: [...ui.collapsedGroups],
+      ...(ui.botChatFolds ? { botChatFolds: { ...ui.botChatFolds } } : {})
+    }),
     updateUI: (updates: Partial<PersistedUIState>) => {
       ui = { ...ui, ...updates }
-      const snapshot = { ...ui, collapsedGroups: [...ui.collapsedGroups] }
+      const snapshot = {
+        ...ui,
+        collapsedGroups: [...ui.collapsedGroups],
+        ...(ui.botChatFolds ? { botChatFolds: { ...ui.botChatFolds } } : {})
+      }
       for (const listener of listeners) {
         listener(snapshot)
       }
@@ -247,6 +256,11 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'sortBy', initialValue: 'recent', nextValue: 'name' },
     { key: 'projectOrderBy', initialValue: 'manual', nextValue: 'recent' },
     { key: 'collapsedGroups', initialValue: [], nextValue: ['section:projects', 'group-1'] },
+    {
+      key: 'botChatFolds',
+      initialValue: {},
+      nextValue: { 'local\u0000bot-1\u0000chat-home': 'open' }
+    },
     { key: 'hideSleepingWorkspaces', initialValue: false, nextValue: true },
     { key: 'alwaysShowDefaultBranchWorkspace', initialValue: true, nextValue: false },
     { key: 'hideDefaultBranchWorkspace', initialValue: false, nextValue: true },
@@ -328,6 +342,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       groupBy: 'workspace-status',
       sortBy: 'name',
       collapsedGroups: ['projects', 'bots'],
+      botChatFolds: { 'local\u0000bot-1\u0000chat-home': 'open' },
       hideSleepingWorkspaces: true,
       hideBotCreatedWorkspaces: undefined,
       botSidebarView: {
@@ -355,9 +370,11 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(initialA.groupBy).toBe('workspace-status')
     expect(initialA.sortBy).toBe('name')
     expect(initialA.collapsedGroups).toEqual([])
+    expect(initialA.botChatFolds).toEqual({})
     expect(initialA.hideSleepingWorkspaces).toBe(true)
     expect(initialA.hideBotCreatedWorkspaces).toBe(true)
     expect(initialB.collapsedGroups).toEqual([])
+    expect(initialB.botChatFolds).toEqual({})
     expect(initialB.botSidebarView).toEqual({
       sortBy: 'recent',
       hidePausedBots: true,
@@ -555,6 +572,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       combinedDiffFileTreeWidth: 340,
       groupBy: 'pr-status',
       sortBy: 'name',
+      collapsedGroups: ['lineage:folder:bot-a'],
+      botChatFolds: { 'local\u0000bot-a\u0000chat-home': 'open' },
       hideSleepingWorkspaces: true
     })
     invokeSetUI(wsB1, {
@@ -614,6 +633,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(mainUI.nativeChatFontSize).toBeUndefined()
     expect(mainUI.groupBy).toBe('repo')
     expect(mainUI.sortBy).toBe('recent')
+    expect(mainUI.collapsedGroups).toEqual([])
+    expect(mainUI.botChatFolds).toEqual({})
     expect(mainUI.hideSleepingWorkspaces).toBe(false)
 
     expect(projAUI.rightSidebarOpen).toBe(true)
@@ -630,6 +651,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(projAUI.combinedDiffFileTreeWidth).toBe(340)
     expect(projAUI.groupBy).toBe('pr-status')
     expect(projAUI.sortBy).toBe('name')
+    expect(projAUI.collapsedGroups).toEqual(['lineage:folder:bot-a'])
+    expect(projAUI.botChatFolds).toEqual({ 'local\u0000bot-a\u0000chat-home': 'open' })
     expect(projAUI.hideSleepingWorkspaces).toBe(true)
 
     expect(wsBUI.rightSidebarOpen).toBe(false)

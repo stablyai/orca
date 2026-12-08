@@ -6,6 +6,7 @@ import {
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
@@ -173,14 +174,19 @@ export function buildLayoutFrameStorePatch(
   const pendingEntities = pendingEditorEntityIds()
   // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
   let unframedEntities: Set<string> | null = null
-  const getUnframedEntities = (): Set<string> =>
-    (unframedEntities ??= new Set(
-      Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
-        keySet.has(key)
-          ? []
-          : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
+  const getUnframedEntities = (): Set<string> => {
+    if (unframedEntities === null) {
+      recordLayoutFallback('renderer_frame.unframed_entities_full_scan')
+      unframedEntities = new Set(
+        Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
+          keySet.has(key)
+            ? []
+            : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
+        )
       )
-    ))
+    }
+    return unframedEntities
+  }
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
     return (

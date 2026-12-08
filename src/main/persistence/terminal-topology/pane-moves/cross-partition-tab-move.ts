@@ -11,6 +11,7 @@ import type {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
@@ -125,6 +126,9 @@ export function moveTabAcrossPartitions(
     leafIds: [],
     groupIds: [command.groupId]
   })
+  if (!fromLoad.sliced || !toLoad.sliced) {
+    recordLayoutFallback('cross_partition_move.whole_partition_load')
+  }
   const loadedFrom = fromLoad.loaded
   const loadedTo = toLoad.loaded
   if (!loadedFrom.layout.workspaces[command.workspace]) {

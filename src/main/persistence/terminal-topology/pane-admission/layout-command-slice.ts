@@ -3,6 +3,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type {
@@ -204,9 +205,13 @@ export function loadLayoutCommand(
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
     noteSliceUsedForOracle()
   }
-  return slice
-    ? { loaded: slice.loaded, sliced: true }
-    : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
+  if (slice) {
+    return { loaded: slice.loaded, sliced: true }
+  }
+  if (!forceFull) {
+    recordLayoutFallback(ids ? 'command_load.slice_fallback' : 'command_load.unsliced_command')
+  }
+  return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
 }
 
 export function slicedRecords(

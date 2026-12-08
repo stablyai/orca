@@ -20,6 +20,7 @@ import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { recordLayoutFallback } from '../layout-fallback-counters'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
 /** Layout fields keyed by workspace key; terminal layouts are keyed by their row (terminal tab) id. */
@@ -123,6 +124,9 @@ function loadWindowWorkspaces(
   }
   const tied = workspaces ? tieWorkspaces([session], workspaces, []) : null
   const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
+  if (!slice) {
+    recordLayoutFallback('window_view_record.whole_loader_load')
+  }
   return slice?.loaded ?? loadWorkspaceLayoutWithoutReport(hostId, session, context)
 }
 
@@ -244,11 +248,9 @@ export function unkeptViewRecordEntries(
     return {}
   }
   const unkept: Record<string, Set<string>> = {}
-  const add = (field: string, keys: Iterable<string>) => {
+  const add = (field: string, keys: readonly string[]) => {
     const set = (unkept[field] ??= new Set())
-    for (const key of keys) {
-      set.add(key)
-    }
+    keys.forEach((key) => set.add(key))
   }
   for (const map of RECORD_MAPS) {
     const sent: Record<string, unknown> | undefined = record[map]
