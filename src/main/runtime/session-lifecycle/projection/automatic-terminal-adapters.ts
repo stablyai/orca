@@ -158,20 +158,15 @@ export function createAntigravityAutomaticTerminalAdapter(
     hostAccount: () => AGY_HOST_SELECTION.current(),
     panes: async () => {
       await rt.agyPanePlans().catch(() => {})
+      const panes: AutomaticSwitchTerminalPane[] = []
       for (const ptyId of rt.agyTerminalNotes.keys()) {
-        if (!rt.ptysById.get(ptyId)?.connected) {
+        const pty = rt.ptysById.get(ptyId)
+        if (!pty?.connected) {
           rt.forgetAgyInvocation(ptyId)
           explicitlyNotedPtyIds.delete(ptyId)
+          continue
         }
-      }
-      for (const ptyId of explicitlyNotedPtyIds) {
-        if (!rt.ptysById.get(ptyId)?.connected || !rt.agyTerminalNotes.has(ptyId)) {
-          explicitlyNotedPtyIds.delete(ptyId)
-        }
-      }
-      const panes: AutomaticSwitchTerminalPane[] = []
-      for (const [, pty] of rt.ptysById) {
-        const terminal = pty.connected ? rt.agyTerminalOf(pty) : null
+        const terminal = rt.agyTerminalOf(pty)
         const paneKey = terminal ? rt.paneOfPty(pty).paneKey : null
         if (!terminal || !paneKey) {
           continue
@@ -184,6 +179,11 @@ export function createAntigravityAutomaticTerminalAdapter(
           session: terminal.session,
           ...(!terminal.session ? { cannotFollow: true } : {})
         })
+      }
+      for (const ptyId of explicitlyNotedPtyIds) {
+        if (!rt.ptysById.get(ptyId)?.connected || !rt.agyTerminalNotes.has(ptyId)) {
+          explicitlyNotedPtyIds.delete(ptyId)
+        }
       }
       return panes
     },
