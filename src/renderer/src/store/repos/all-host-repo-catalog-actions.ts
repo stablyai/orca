@@ -88,9 +88,13 @@ export function createAllHostRepoCatalogActions(
               ? normalizeCanonicalProjectOrder(catalog.canonicalProjectOrder)
               : null
           const effectiveCanonical = webCanonical ?? s.canonicalProjectOrder
+          const serverBaseHostId =
+            web && catalog.repos.length > 0
+              ? getRepoExecutionHostId(catalog.repos[0]!)
+              : result.hostId
           const baseRepos =
             web && effectiveCanonical.length === 0
-              ? applyServerBaseOrderForHost(reconciliation.repos, catalog.repos, result.hostId)
+              ? applyServerBaseOrderForHost(reconciliation.repos, catalog.repos, serverBaseHostId)
               : reconciliation.repos
           const nextBaseOrderIdentities = captureBaseRepoOrderIdentities(baseRepos)
           const finalizedRepos = applyRepoOrderPreservingCurrentRef(

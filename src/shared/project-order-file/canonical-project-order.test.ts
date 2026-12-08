@@ -6,7 +6,8 @@ import {
   applyRepoOrder,
   extractCanonicalProjectOrderKeys,
   getCanonicalProjectOrderKey,
-  mergeCanonicalProjectOrder
+  mergeCanonicalProjectOrder,
+  normalizeCanonicalProjectOrderKey
 } from './canonical-project-order'
 import {
   formatProjectOrderDocument,
@@ -315,14 +316,26 @@ describe('canonical-project-order', () => {
     }
   })
 
-  it('rejects invalid JSON, non-array projects, and over-limit files without silent truncation', () => {
+  it('rejects invalid JSON, non-array projects, malformed entries, and over-limit files without silent truncation', () => {
     expect(parseProjectOrderDocument('{not json').ok).toBe(false)
     expect(parseProjectOrderDocument('["a", "b"]').ok).toBe(false)
     expect(parseProjectOrderDocument('{"version":1,"projects":"oops"}').ok).toBe(false)
+    expect(parseProjectOrderDocument('{"version":1,"projects":[42,"folder:alpha"]}').ok).toBe(false)
     const overLimit = JSON.stringify({
       version: 1,
       projects: Array.from({ length: 10_001 }, (_, i) => `github:org/repo-${i}`)
     })
     expect(parseProjectOrderDocument(overLimit).ok).toBe(false)
+
+    // Literal whitespace (SSH) and %20 (HTTPS) must normalize identically, and length limits apply after normalization.
+    expect(normalizeCanonicalProjectOrderKey('git:git.example.com/Team/My App')).toBe(
+      normalizeCanonicalProjectOrderKey('git:git.example.com/Team/My%20App')
+    )
+    const longEncoded = normalizeCanonicalProjectOrderKey(
+      `git:git.example.com/team/${'%C3%A9'.repeat(100)}`
+    )
+    expect(longEncoded).not.toBeNull()
+    expect(normalizeCanonicalProjectOrderKey(longEncoded)).toBe(longEncoded)
+    expect(normalizeCanonicalProjectOrderKey(`folder:${'İ'.repeat(253)}`)).toBeNull()
   })
 })

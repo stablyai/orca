@@ -3,10 +3,9 @@ import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import {
-  applyCanonicalProjectOrder,
-  getCanonicalProjectOrderKey
-} from '../../../../../shared/project-order-file/canonical-project-order'
-import { getActiveCanonicalProjectOrder } from '../../../../project-order-file/active-canonical-project-order'
+  projectReposWithActiveCanonicalOrder,
+  recordCanonicalOrderIfApplied
+} from '../../../../project-order-file/active-canonical-project-order'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
@@ -58,14 +57,8 @@ export const REPO_METHODS = [
         .listVisibleRepos()
         .filter((repo) => !listed || listed.has(repo.id))
         .map((repo) => projectRepoVisibilityForClient(repo, context))
-      const activeCanonicalOrder = getActiveCanonicalProjectOrder()
-      const allowedKeys = listed ? new Set(visibleRepos.map(getCanonicalProjectOrderKey)) : null
-      const canonicalProjectOrder = allowedKeys
-        ? activeCanonicalOrder.filter((key) => allowedKeys.has(key))
-        : [...activeCanonicalOrder]
       const reply = {
-        repos: applyCanonicalProjectOrder(visibleRepos, canonicalProjectOrder),
-        canonicalProjectOrder,
+        ...projectReposWithActiveCanonicalOrder(visibleRepos, Boolean(listed)),
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(
@@ -227,7 +220,11 @@ export const REPO_METHODS = [
     name: 'repo.reorder',
     ...notShared('workspace'),
     params: RepoReorder,
-    handler: async (params, { runtime }) => runtime.reorderRepos(params.orderedIds)
+    handler: (params, { runtime }) =>
+      recordCanonicalOrderIfApplied(
+        runtime.reorderRepos(params.orderedIds),
+        params.canonicalOrderedKeys
+      )
   }),
   defineMethod({
     name: 'repo.setBaseRef',

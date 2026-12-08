@@ -1,7 +1,6 @@
 import {
   MAX_CANONICAL_PROJECT_ORDER_ENTRIES,
   PROJECT_ORDER_FILE_VERSION,
-  normalizeCanonicalProjectOrder,
   normalizeCanonicalProjectOrderKey
 } from './canonical-project-order'
 
@@ -96,17 +95,22 @@ export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDoc
   }
 
   const rawProjects = parsed.projects ?? []
-  if (rawProjects.length > MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
-    const uniqueCount = new Set(
-      rawProjects
-        .map((item) => normalizeCanonicalProjectOrderKey(item))
-        .filter((item): item is string => item !== null)
-    ).size
-    if (uniqueCount > MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
-      return {
-        ok: false,
-        error: `Project order file exceeds ${MAX_CANONICAL_PROJECT_ORDER_ENTRIES} entries`
+  const normalizedProjects: string[] = []
+  const seenProjects = new Set<string>()
+  for (const item of rawProjects) {
+    const key = normalizeCanonicalProjectOrderKey(item)
+    if (!key) {
+      return { ok: false, error: '"projects" entries must be non-empty project key strings' }
+    }
+    if (!seenProjects.has(key)) {
+      seenProjects.add(key)
+      if (normalizedProjects.length >= MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
+        return {
+          ok: false,
+          error: `Project order file exceeds ${MAX_CANONICAL_PROJECT_ORDER_ENTRIES} entries`
+        }
       }
+      normalizedProjects.push(key)
     }
   }
 
@@ -114,7 +118,7 @@ export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDoc
     ok: true,
     document: {
       version,
-      projects: normalizeCanonicalProjectOrder(rawProjects),
+      projects: normalizedProjects,
       extraFields,
       format
     }

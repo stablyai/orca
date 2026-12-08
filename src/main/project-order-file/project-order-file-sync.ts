@@ -6,7 +6,10 @@ import {
   type RecordProjectOrderFileResult
 } from '../../shared/project-order-file/canonical-project-order'
 import { formatProjectOrderDocument } from '../../shared/project-order-file/project-order-file-document'
-import { setActiveCanonicalProjectOrderProvider } from './active-canonical-project-order'
+import {
+  setActiveCanonicalProjectOrderProvider,
+  setActiveCanonicalProjectOrderRecorder
+} from './active-canonical-project-order'
 import {
   getProjectOrderFilePath,
   readProjectOrderFile,
@@ -31,6 +34,7 @@ export class ProjectOrderFileSync {
   private readonly onCanonicalOrderChanged?: (state: ProjectOrderFileState) => void
   private readonly watcher: ProjectOrderFileWatcher
   private readonly unregisterActiveProvider: (() => void) | null
+  private readonly unregisterActiveRecorder: (() => void) | null
 
   private state: ProjectOrderFileState = {
     status: 'missing',
@@ -53,16 +57,18 @@ export class ProjectOrderFileSync {
       options.registerAsActiveProvider !== false
         ? setActiveCanonicalProjectOrderProvider(() => this.state.projects)
         : null
+    this.unregisterActiveRecorder =
+      options.registerAsActiveProvider !== false
+        ? setActiveCanonicalProjectOrderRecorder((keys) => this.recordOrder(keys))
+        : null
     this.watcher = new ProjectOrderFileWatcher(
       this.filePath,
       options.debounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS,
       () => {
         void this.enqueue(async () => {
-          if (this.disposed) {
-            return
+          if (!this.disposed) {
+            await this.ensureWatchedAndRefresh(true)
           }
-          await this.refreshFromDiskInternal({ notifyListeners: true })
-          await this.watcher.ensure()
         })
       }
     )
@@ -85,24 +91,18 @@ export class ProjectOrderFileSync {
 
   async start(): Promise<void> {
     await this.enqueue(async () => {
-      if (this.disposed) {
-        return
+      if (!this.disposed) {
+        await this.ensureWatchedAndRefresh(false)
+        this.initialized = true
       }
-      await this.refreshFromDiskInternal({ notifyListeners: false })
-      this.initialized = true
-      await this.watcher.ensure()
     })
   }
 
   async getState(): Promise<ProjectOrderFileState> {
     await this.enqueue(async () => {
-      if (this.disposed) {
-        return
-      }
-      if (!this.initialized || this.watcher.activeCount === 0) {
-        await this.refreshFromDiskInternal({ notifyListeners: false })
+      if (!this.disposed && (!this.initialized || this.watcher.activeCount === 0)) {
+        await this.ensureWatchedAndRefresh(false)
         this.initialized = true
-        await this.watcher.ensure()
       }
     })
     return this.snapshotState()
@@ -115,88 +115,74 @@ export class ProjectOrderFileSync {
     let result: RecordProjectOrderFileResult = { ...this.snapshotState(), written: false }
     await this.enqueue(async () => {
       if (this.disposed) {
-        result = { ...this.snapshotState(), written: false, writeError: 'disposed' }
-        return
-      }
-      if (options?.isWriteHeld?.()) {
-        result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
+        result = this.recordResult(false, 'disposed')
         return
       }
       let initialResolvedPath: string | null = null
       for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
         if (options?.isWriteHeld?.()) {
-          result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
+          result = this.recordResult(false, 'wsl-move-write-held')
           return
         }
         const disk = await readProjectOrderFile(this.filePath)
         if (disk.status === 'missing') {
           this.lastWrittenContent = null
-          if (this.updateState({ status: 'missing', exists: false, projects: [] })) {
-            this.emitOrderChanged()
-          }
-          result = { ...this.snapshotState(), written: false }
+          this.setStateAndEmit({ status: 'missing', exists: false, projects: [] })
+          result = this.recordResult(false)
           return
         }
         if (disk.status === 'invalid') {
-          // Never overwrite a malformed file; expose invalid state so callers fall back to manual order.
-          if (
-            this.updateState({ status: 'invalid', exists: true, projects: [], error: disk.error })
-          ) {
-            this.emitOrderChanged()
-          }
-          result = { ...this.snapshotState(), written: false, writeError: disk.error }
+          this.setStateAndEmit({ status: 'invalid', exists: true, projects: [], error: disk.error })
+          result = this.recordResult(false, disk.error)
           return
         }
         if (initialResolvedPath === null) {
           initialResolvedPath = disk.snapshot.resolvedPath
         } else if (disk.snapshot.resolvedPath !== initialResolvedPath) {
-          // Symlink switched targets between conflict retries; never write into the new target.
-          await this.refreshFromDiskInternal({ notifyListeners: true })
-          await this.watcher.ensure()
-          result = {
-            ...this.snapshotState(),
-            written: false,
-            writeError: 'Project order symlink target changed before commit'
-          }
+          await this.ensureWatchedAndRefresh(true)
+          result = this.recordResult(false, 'Project order symlink target changed before commit')
           return
         }
 
         const merged = mergeCanonicalProjectOrder(disk.projects, visibleCanonicalKeys)
         if (merged.length > MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
-          this.updateState({ status: 'ok', exists: true, projects: disk.projects })
-          result = {
-            ...this.snapshotState(),
-            written: false,
-            writeError: `Project order file would exceed ${MAX_CANONICAL_PROJECT_ORDER_ENTRIES} entries`
-          }
+          this.setStateAndEmit({ status: 'ok', exists: true, projects: disk.projects })
+          result = this.recordResult(
+            false,
+            `Project order file would exceed ${MAX_CANONICAL_PROJECT_ORDER_ENTRIES} entries`
+          )
           return
         }
 
         if (canonicalProjectOrdersEqual(disk.projects, merged)) {
-          if (this.updateState({ status: 'ok', exists: true, projects: disk.projects })) {
-            this.emitOrderChanged()
-          }
+          this.setStateAndEmit({ status: 'ok', exists: true, projects: disk.projects })
           await this.watcher.ensure()
-          result = { ...this.snapshotState(), written: false }
+          result = this.recordResult(false)
           return
         }
 
-        const content = formatProjectOrderDocument(merged, disk.document)
+        let content: string
+        try {
+          content = formatProjectOrderDocument(merged, disk.document)
+        } catch (error) {
+          this.setStateAndEmit({ status: 'ok', exists: true, projects: disk.projects })
+          result = this.recordResult(
+            false,
+            error instanceof Error ? error.message : 'Failed to serialize project order'
+          )
+          return
+        }
         this.lastWrittenContent = content
         const writeResult = await writeProjectOrderFileAtomic(
           this.filePath,
           content,
           disk.snapshot,
-          {
-            isWriteHeld: options?.isWriteHeld
-          }
+          { isWriteHeld: options?.isWriteHeld }
         )
         if (writeResult.written) {
-          if (this.updateState({ status: 'ok', exists: true, projects: merged })) {
-            this.emitOrderChanged()
-          }
+          this.setStateAndEmit({ status: 'ok', exists: true, projects: merged })
           await this.watcher.ensure()
-          result = { ...this.snapshotState(), written: true }
+          result = this.recordResult(true)
           return
         }
 
@@ -205,22 +191,17 @@ export class ProjectOrderFileSync {
           continue
         }
         if (writeResult.reason === 'target-changed') {
-          // Abort without writing to the new symlink target; refresh state and watcher for the new target.
-          await this.refreshFromDiskInternal({ notifyListeners: true })
-          await this.watcher.ensure()
-          result = { ...this.snapshotState(), written: false, writeError: writeResult.error }
+          await this.ensureWatchedAndRefresh(true)
+          result = this.recordResult(false, writeResult.error)
           return
         }
         if (writeResult.reason === 'missing') {
-          if (this.updateState({ status: 'missing', exists: false, projects: [] })) {
-            this.emitOrderChanged()
-          }
-          result = { ...this.snapshotState(), written: false, writeError: writeResult.error }
+          this.setStateAndEmit({ status: 'missing', exists: false, projects: [] })
+          result = this.recordResult(false, writeResult.error)
           return
         }
-        // Keep the last valid disk state instead of publishing an unpersisted order.
-        this.updateState({ status: 'ok', exists: true, projects: disk.projects })
-        result = { ...this.snapshotState(), written: false, writeError: writeResult.error }
+        this.setStateAndEmit({ status: 'ok', exists: true, projects: disk.projects })
+        result = this.recordResult(false, writeResult.error)
         return
       }
     })
@@ -230,8 +211,13 @@ export class ProjectOrderFileSync {
   dispose(): void {
     this.disposed = true
     this.unregisterActiveProvider?.()
+    this.unregisterActiveRecorder?.()
     this.watcher.dispose()
     this.listeners.clear()
+  }
+
+  private recordResult(written: boolean, writeError?: string): RecordProjectOrderFileResult {
+    return { ...this.snapshotState(), written, ...(writeError ? { writeError } : {}) }
   }
 
   private snapshotState(): ProjectOrderFileState {
@@ -241,6 +227,21 @@ export class ProjectOrderFileSync {
       projects: [...this.state.projects],
       revision: this.state.revision,
       ...(this.state.error ? { error: this.state.error } : {})
+    }
+  }
+
+  private async ensureWatchedAndRefresh(notifyListeners: boolean): Promise<void> {
+    await this.watcher.ensure().catch(() => undefined)
+    await this.refreshFromDiskInternal({ notifyListeners })
+    await this.watcher.ensure().catch(() => undefined)
+  }
+
+  private setStateAndEmit(
+    next: Omit<ProjectOrderFileState, 'revision'>,
+    notifyListeners: boolean = true
+  ): void {
+    if (this.updateState(next) && notifyListeners) {
+      this.emitOrderChanged()
     }
   }
 
@@ -254,33 +255,28 @@ export class ProjectOrderFileSync {
     const disk = await readProjectOrderFile(this.filePath)
     if (disk.status === 'missing') {
       this.lastWrittenContent = null
-      const changed = this.updateState({ status: 'missing', exists: false, projects: [] })
-      if (changed && options.notifyListeners) {
-        this.emitOrderChanged()
-      }
+      this.setStateAndEmit(
+        { status: 'missing', exists: false, projects: [] },
+        options.notifyListeners
+      )
       return
     }
     if (disk.status === 'invalid') {
       this.lastWrittenContent = null
-      const changed = this.updateState({
-        status: 'invalid',
-        exists: true,
-        projects: [],
-        error: disk.error
-      })
-      if (changed && options.notifyListeners) {
-        this.emitOrderChanged()
-      }
+      this.setStateAndEmit(
+        { status: 'invalid', exists: true, projects: [], error: disk.error },
+        options.notifyListeners
+      )
       return
     }
     if (this.lastWrittenContent !== null && disk.rawContent === this.lastWrittenContent) {
       return
     }
     this.lastWrittenContent = null
-    const changed = this.updateState({ status: 'ok', exists: true, projects: disk.projects })
-    if (changed && options.notifyListeners) {
-      this.emitOrderChanged()
-    }
+    this.setStateAndEmit(
+      { status: 'ok', exists: true, projects: disk.projects },
+      options.notifyListeners
+    )
   }
 
   private updateState(next: Omit<ProjectOrderFileState, 'revision'>): boolean {

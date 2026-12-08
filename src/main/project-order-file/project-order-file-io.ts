@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import { constants as fsConstants } from 'node:fs'
+import { constants as fsConstants, type Stats } from 'node:fs'
 import {
   access,
   chmod,
   lstat,
-  readFile,
+  open,
   readlink,
   realpath,
   rename,
@@ -78,38 +78,74 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
 }
 
+const MAX_SYMLINK_HOPS = 16
+
 export async function resolveRealTargetPath(filePath: string): Promise<string> {
   try {
     return await realpath(filePath)
   } catch {
-    // If filePath is a dangling symlink, still resolve its intended target path for watchers.
-    try {
-      const linkInfo = await lstat(filePath)
-      if (linkInfo.isSymbolicLink()) {
-        const rawLink = await readlink(filePath)
-        return resolve(dirname(filePath), rawLink)
+    // Follow dangling symlink chains with cycle protection so watchers can observe the final missing target.
+    let current = filePath
+    const visited = new Set<string>([current])
+    for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop += 1) {
+      try {
+        const linkInfo = await lstat(current)
+        if (!linkInfo.isSymbolicLink()) {
+          return current
+        }
+        const next = resolve(dirname(current), await readlink(current))
+        if (visited.has(next)) {
+          return current
+        }
+        visited.add(next)
+        current = next
+      } catch {
+        return current
       }
-    } catch {
-      // Missing path; return original path.
     }
-    return filePath
+    return current
+  }
+}
+
+async function readBoundedUtf8File(
+  resolvedPath: string,
+  maxBytes: number
+): Promise<{ ok: true; rawContent: string; info: Stats } | { ok: false; error: string }> {
+  const fh = await open(resolvedPath, 'r')
+  try {
+    const info = await fh.stat()
+    if (!info.isFile()) {
+      return { ok: false, error: 'Project order path is not a regular file' }
+    }
+    if (info.size > maxBytes) {
+      return { ok: false, error: `Project order file exceeds ${maxBytes} bytes` }
+    }
+    const buf = Buffer.allocUnsafe(maxBytes + 1)
+    let offset = 0
+    while (offset < buf.length) {
+      const { bytesRead } = await fh.read(buf, offset, buf.length - offset, offset)
+      if (bytesRead === 0) {
+        break
+      }
+      offset += bytesRead
+    }
+    if (offset > maxBytes) {
+      return { ok: false, error: `Project order file exceeds ${maxBytes} bytes` }
+    }
+    return { ok: true, rawContent: buf.subarray(0, offset).toString('utf8'), info }
+  } finally {
+    await fh.close()
   }
 }
 
 export async function readProjectOrderFile(filePath: string): Promise<ReadProjectOrderFileResult> {
   try {
     const resolvedPath = await realpath(filePath)
-    const info = await stat(resolvedPath)
-    if (!info.isFile()) {
-      return { status: 'invalid', error: 'Project order path is not a regular file' }
+    const bounded = await readBoundedUtf8File(resolvedPath, PROJECT_ORDER_FILE_MAX_BYTES)
+    if (!bounded.ok) {
+      return { status: 'invalid', error: bounded.error }
     }
-    if (info.size > PROJECT_ORDER_FILE_MAX_BYTES) {
-      return {
-        status: 'invalid',
-        error: `Project order file exceeds ${PROJECT_ORDER_FILE_MAX_BYTES} bytes`
-      }
-    }
-    const rawContent = await readFile(resolvedPath, 'utf8')
+    const { rawContent, info } = bounded
     const parsed = parseProjectOrderDocument(rawContent)
     if (!parsed.ok) {
       return { status: 'invalid', error: parsed.error }
@@ -271,20 +307,11 @@ export async function writeProjectOrderFileAtomic(
     await unlink(tempPath).catch(() => undefined)
     const code = getErrorCode(error)
     if (code === 'EXDEV') {
-      const fallbackFailure = await verifyWritePreconditions(filePath, expected, isWriteHeld)
-      if (fallbackFailure) {
-        return fallbackFailure
-      }
-      try {
-        await writeFile(targetPath, content, 'utf8')
-        return { written: true }
-      } catch (fallbackError) {
-        const fallbackCode = getErrorCode(fallbackError)
-        return {
-          written: false,
-          reason: fallbackCode && READ_ONLY_CODES.has(fallbackCode) ? 'read-only' : 'io-error',
-          error: fallbackError instanceof Error ? fallbackError.message : 'Write failed'
-        }
+      // Refuse non-atomic in-place truncation across mount boundaries (e.g. single-file bind mounts) to keep existing content intact.
+      return {
+        written: false,
+        reason: 'io-error',
+        error: 'Cannot atomically replace project order file across mount points'
       }
     }
     return {

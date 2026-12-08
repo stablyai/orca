@@ -37,13 +37,14 @@ const GITHUB_KEY_PREFIX = 'github:'
 const GIT_KEY_PREFIX = 'git:'
 
 const ASCII_PERCENT_ESCAPE = /(%[0-7][0-9A-Fa-f])/g
+const MAX_RAW_CANONICAL_PROJECT_ORDER_KEY_LENGTH = MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH * 3
 
 function normalizeUrlPathUnicode(path: string): string {
   if (!path.includes('%')) {
-    return path.normalize('NFC')
+    return path.normalize('NFC').replace(/\s/gu, (ch) => encodeURIComponent(ch))
   }
   // Keep reserved ASCII percent-escapes (%2F, %20, %25, ...) verbatim while unifying UTF-8 NFC/NFD runs.
-  // Re-encode Unicode whitespace (e.g. %C2%A0) so a subsequent trim() cannot strip trailing characters and collide keys.
+  // Encode literal whitespace so SSH ("My App") and HTTPS ("My%20App") match and trim() cannot strip trailing characters.
   return path
     .split(ASCII_PERCENT_ESCAPE)
     .map((part, index) => {
@@ -55,7 +56,7 @@ function normalizeUrlPathUnicode(path: string): string {
           .normalize('NFC')
           .replace(/\s/gu, (ch) => encodeURIComponent(ch))
       } catch {
-        return part.normalize('NFC')
+        return part.normalize('NFC').replace(/\s/gu, (ch) => encodeURIComponent(ch))
       }
     })
     .join('')
@@ -65,29 +66,33 @@ export function normalizeCanonicalProjectOrderKey(value: unknown): string | null
   if (typeof value !== 'string') {
     return null
   }
-  const trimmed = value.trim().normalize('NFC')
-  if (!trimmed || trimmed.length > MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH) {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > MAX_RAW_CANONICAL_PROJECT_ORDER_KEY_LENGTH) {
     return null
   }
-  const lower = trimmed.toLowerCase()
+  const nfc = trimmed.normalize('NFC')
+  const lower = nfc.toLowerCase()
+  let normalized: string
   if (lower.startsWith(GIT_KEY_PREFIX)) {
     // Preserve path case on generic Git servers while normalizing scheme, host, and UTF-8 URL encoding.
-    const body = trimmed.slice(GIT_KEY_PREFIX.length)
+    const body = nfc.slice(GIT_KEY_PREFIX.length)
     const slashIdx = body.indexOf('/')
     if (slashIdx <= 0) {
-      return `${GIT_KEY_PREFIX}${body.toLowerCase()}`
+      normalized = `${GIT_KEY_PREFIX}${body.toLowerCase()}`
+    } else {
+      const host = body.slice(0, slashIdx).toLowerCase()
+      const path = normalizeUrlPathUnicode(body.slice(slashIdx + 1))
+      normalized = `${GIT_KEY_PREFIX}${host}/${path}`
     }
-    const host = body.slice(0, slashIdx).toLowerCase()
-    const path = normalizeUrlPathUnicode(body.slice(slashIdx + 1))
-    return `${GIT_KEY_PREFIX}${host}/${path}`
+  } else if (lower.startsWith(GITHUB_KEY_PREFIX)) {
+    normalized = `${GITHUB_KEY_PREFIX}${normalizeUrlPathUnicode(nfc.slice(GITHUB_KEY_PREFIX.length)).toLowerCase()}`
+  } else {
+    normalized = lower
   }
-  if (lower.startsWith(GITHUB_KEY_PREFIX)) {
-    return `${GITHUB_KEY_PREFIX}${normalizeUrlPathUnicode(trimmed.slice(GITHUB_KEY_PREFIX.length)).toLowerCase()}`
+  if (!normalized || normalized.length > MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH) {
+    return null
   }
-  if (lower.startsWith(FOLDER_KEY_PREFIX) || lower.startsWith(LOCAL_KEY_PREFIX)) {
-    return lower
-  }
-  return lower
+  return normalized
 }
 
 export function normalizeCanonicalProjectOrder(

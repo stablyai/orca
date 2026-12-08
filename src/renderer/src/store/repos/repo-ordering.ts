@@ -10,6 +10,7 @@ import {
 import { splitRepoReorderByHost } from './repo-reorder-host-split'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getRepoRowIdentity } from './repo-host-identity'
 import {
   applyRepoOrderPreservingCurrentRef,
@@ -165,6 +166,14 @@ export function createRepoOrderingActions(
             }
           }
         }
+        const webCanonicalKeys =
+          isWebClientLocation() &&
+          get().canonicalProjectOrderActive &&
+          !window.api.repos.recordProjectOrderFile
+            ? extractCanonicalProjectOrderKeys(
+                resolveVisibleReposForFileOrder(next, options?.visibleRepoRowIdentities)
+              )
+            : undefined
         const [groupOutcomes] = await Promise.all([
           Promise.allSettled(
             changedGroups.map(async (group) => {
@@ -181,7 +190,10 @@ export function createRepoOrderingActions(
                 : callRuntimeRpc<{ status: 'applied' | 'rejected' }>(
                     target,
                     'repo.reorder',
-                    { orderedIds: group.orderedIds },
+                    {
+                      orderedIds: group.orderedIds,
+                      ...(webCanonicalKeys ? { canonicalOrderedKeys: webCanonicalKeys } : {})
+                    },
                     { timeoutMs: 15_000 }
                   )
             })

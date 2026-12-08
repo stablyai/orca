@@ -91,6 +91,10 @@ export class ProjectOrderFileWatcher {
       await addWatchForPath(realPath)
     }
 
+    if (this.disposed) {
+      return
+    }
+
     for (const [dir, entry] of this.dirWatchers.entries()) {
       const next = desired.get(dir)
       if (!next || entry.ino !== next.ino || entry.dev !== next.dev) {
@@ -145,6 +149,9 @@ export class ProjectOrderFileWatcher {
   private async ensureDirectFileWatcher(targetPath: string): Promise<void> {
     try {
       const info = await stat(targetPath)
+      if (this.disposed) {
+        return
+      }
       if (!info.isFile()) {
         this.closeDirectFileWatcher()
         return

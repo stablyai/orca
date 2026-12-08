@@ -245,6 +245,28 @@ describe('ProjectOrderFileSync', () => {
     await vi.waitFor(() => {
       expect(events.some((event) => event.projects[0] === 'github:org/recreated')).toBe(true)
     })
+
+    // Multi-hop dangling symlink chain must watch the final missing target directory.
+    const hopDir = join(home, 'links')
+    const finalDir = join(home, 'final-sync')
+    await mkdir(hopDir, { recursive: true })
+    await mkdir(finalDir, { recursive: true })
+    const finalTarget = join(finalDir, 'order.json')
+    const midLink = join(hopDir, 'order.json')
+    await unlink(filePath)
+    await symlink(finalTarget, midLink)
+    await symlink(midLink, filePath)
+    await vi.waitFor(() => {
+      expect(sync.getCanonicalOrder()).toEqual([])
+    })
+    await writeFile(
+      finalTarget,
+      `${JSON.stringify({ version: 1, projects: ['github:org/multi-hop'] })}\n`,
+      'utf8'
+    )
+    await vi.waitFor(() => {
+      expect(sync.getCanonicalOrder()).toEqual(['github:org/multi-hop'])
+    })
   })
 
   it('exposes invalid status without overwriting a malformed project-order.json file', async () => {
