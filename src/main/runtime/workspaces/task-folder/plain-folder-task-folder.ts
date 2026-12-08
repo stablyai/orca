@@ -17,6 +17,7 @@ import type {
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { prepareTaskFolderMemberBaseRefresh } from './task-folder-member-base-refresh'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -108,6 +109,7 @@ export async function materializePlainFolderTaskFolder(args: {
   branchName: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  refreshLocalBaseRefOnWorktreeCreate?: boolean
 }): Promise<{
   taskFolderId: string
   taskFolderRoot: string
@@ -121,6 +123,7 @@ export async function materializePlainFolderTaskFolder(args: {
   const linkedRootEntries: string[] = []
   const rollbacks: MaterializedRollbackItem[] = []
   const safeBranchName = assertSafeGitArg(branchName, 'branch')
+  const updateMemberBases: (() => Promise<void>)[] = []
   const usedRelativePaths = new Set<string>()
   const occupiedTopLevel = new Set<string>(['.git', '.orca-task-folder.json'])
   const relTaskFromAnchor = path.relative(
@@ -192,9 +195,24 @@ export async function materializePlainFolderTaskFolder(args: {
             memberDefaultBase: companion.defaultBaseBranch,
             memberDefaultRemote: companion.defaultRemote
           })
+      const refresh =
+        args.refreshLocalBaseRefOnWorktreeCreate && !existingBranch
+          ? await prepareTaskFolderMemberBaseRefresh({
+              repoPath: companion.sourcePath,
+              taskBranch: safeBranchName,
+              resolvedBase,
+              hasRequestedBase: Boolean(
+                memberBaseBranches?.[companion.memberId] ||
+                baseBranch ||
+                companion.defaultBaseBranch
+              ),
+              defaultRemote: companion.defaultRemote
+            })
+          : undefined
+      const checkoutBase = refresh?.checkoutBase ?? resolvedBase
       const addArgs = existingBranch
         ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
-        : resolvedBase
+        : checkoutBase
           ? [
               'worktree',
               'add',
@@ -202,7 +220,7 @@ export async function materializePlainFolderTaskFolder(args: {
               safeBranchName,
               '--end-of-options',
               checkoutPath,
-              resolvedBase
+              checkoutBase
             ]
           : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
       await runTaskFolderGit(companion.sourcePath, addArgs)
@@ -213,6 +231,9 @@ export async function materializePlainFolderTaskFolder(args: {
         ...(!existingBranch ? { createdBranch: safeBranchName } : {})
       })
 
+      if (refresh) {
+        updateMemberBases.push(refresh.updateLocalBase)
+      }
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
 
       const rawGitDir = (
@@ -288,6 +309,9 @@ export async function materializePlainFolderTaskFolder(args: {
       'utf8'
     )
 
+    for (const update of updateMemberBases) {
+      await update()
+    }
     return { taskFolderId, taskFolderRoot: taskRootPath, members, linkedRootEntries }
   } catch (error) {
     await rollbackMaterialized(rollbacks, taskRootPath)
