@@ -137,7 +137,9 @@ export function createProviderAccountServices(
         console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
       })
     }
-    if (updates.cursorUsageEnabled === true) {
+    if (updates.cursorUsageEnabled === false) {
+      rateLimits.discardCursorUsage()
+    } else if (updates.cursorUsageEnabled === true) {
       void rateLimits.refreshCursor().catch((error: unknown) => {
         console.warn('[rate-limits] Failed to refresh Cursor usage after enabling it:', error)
       })

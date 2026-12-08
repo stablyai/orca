@@ -32,7 +32,9 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
       return
     }
     const cursorProviderSignal = this.providerUsageAbortSignal('cursor')
-    const cursorSignal = options?.force ? signal : AbortSignal.any([signal, cursorProviderSignal])
+    const cursorSignal = options?.force
+      ? AbortSignal.any([signal, this.cursorUsageAbortController.signal])
+      : AbortSignal.any([signal, this.cursorUsageAbortController.signal, cursorProviderSignal])
     const [{ readCursorAuthSession }, { fetchCursorRateLimits }] = await Promise.all([
       import('../providers/cursor/cursor-auth'),
       import('../providers/cursor/cursor-fetcher')

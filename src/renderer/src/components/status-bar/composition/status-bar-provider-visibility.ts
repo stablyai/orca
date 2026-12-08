@@ -79,7 +79,7 @@ export function hasUsageProviderSettings(
     settings?.minimaxCookieConfigured === true ||
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
-    (settings?.cursorUsageEnabled === true && settings?.cursorAuthConfigured === true) ||
+    (settings?.cursorUsageEnabled !== false && settings?.cursorAuthConfigured === true) ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
@@ -116,7 +116,7 @@ export function hasUsageProviderSettingsForProvider(
     return settings.grokAuthConfigured === true
   }
   if (providerId === 'cursor') {
-    return settings.cursorUsageEnabled === true && settings.cursorAuthConfigured === true
+    return settings.cursorUsageEnabled !== false && settings.cursorAuthConfigured === true
   }
   if (providerId === 'copilot') {
     return settings.copilotAuthConfigured === true

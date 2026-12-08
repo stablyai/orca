@@ -84,10 +84,17 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // Background usage updates can change sign-in state; reload status on arrival.
+  // Background usage updates can change sign-in state; reload status only when usage reading is opted in.
   useEffect(() => {
+    if (!cursorUsageEnabled) {
+      latestLoad.current += 1
+      setStatus(null)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
     void loadStatus()
-  }, [loadStatus, cursorUsage?.updatedAt])
+  }, [cursorUsageEnabled, loadStatus, cursorUsage?.updatedAt])
 
   // Let the snapshot effect reload status once; each extra read touches an externally owned keychain item.
   const handleRefreshUsage = async (): Promise<void> => {
@@ -183,76 +190,78 @@ export function CursorAccountsSection(): React.JSX.Element {
           />
         </SearchableSetting>
 
-        <div className="flex items-start gap-3 py-3">
-          <ShieldCheck
-            className={cn(
-              'mt-0.5 size-4 shrink-0',
-              signedIn && tokenFresh ? 'text-foreground' : 'text-muted-foreground'
-            )}
-          />
-          <div className="min-w-0 flex-1 space-y-1">
-            {loading ? (
-              <p className="text-xs text-muted-foreground">
-                {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
-              </p>
-            ) : signedIn ? (
-              <>
-                <p className="truncate text-xs font-medium">
-                  {status?.email ??
-                    status?.displayName ??
-                    t('auto.components.settings.CursorAccountsSection.signedIn', 'Signed in')}
-                </p>
+        {cursorUsageEnabled ? (
+          <div className="flex items-start gap-3 py-3">
+            <ShieldCheck
+              className={cn(
+                'mt-0.5 size-4 shrink-0',
+                signedIn && tokenFresh ? 'text-foreground' : 'text-muted-foreground'
+              )}
+            />
+            <div className="min-w-0 flex-1 space-y-1">
+              {loading ? (
                 <p className="text-xs text-muted-foreground">
-                  {tokenFresh
-                    ? sourceLabel
-                      ? t(
-                          'auto.components.settings.CursorAccountsSection.signedInFrom',
-                          'Signed in. Orca reads the session stored in {{source}}.',
-                          { source: sourceLabel }
-                        )
+                  {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
+                </p>
+              ) : signedIn ? (
+                <>
+                  <p className="truncate text-xs font-medium">
+                    {status?.email ??
+                      status?.displayName ??
+                      t('auto.components.settings.CursorAccountsSection.signedIn', 'Signed in')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {tokenFresh
+                      ? sourceLabel
+                        ? t(
+                            'auto.components.settings.CursorAccountsSection.signedInFrom',
+                            'Signed in. Orca reads the session stored in {{source}}.',
+                            { source: sourceLabel }
+                          )
+                        : t(
+                            'auto.components.settings.CursorAccountsSection.signedInGeneric',
+                            'Signed in. Orca reads the Cursor session stored on this computer.'
+                          )
                       : t(
-                          'auto.components.settings.CursorAccountsSection.signedInGeneric',
-                          'Signed in. Orca reads the Cursor session stored on this computer.'
-                        )
-                    : t(
-                        'auto.components.settings.CursorAccountsSection.expired',
-                        'Sign-in expired — run cursor-agent login on the computer running Orca, then click Refresh usage.'
-                      )}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-xs font-medium">
-                  {t(
-                    'auto.components.settings.CursorAccountsSection.signedOut',
-                    'No Cursor sign-in found on this computer'
-                  )}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.CursorAccountsSection.signedOutHelp',
-                    'Sign in with Cursor IDE, or run cursor-agent login in a terminal, then click Refresh usage here.'
-                  )}
-                </p>
-              </>
-            )}
-            {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+                          'auto.components.settings.CursorAccountsSection.expired',
+                          'Sign-in expired — run cursor-agent login on the computer running Orca, then click Refresh usage.'
+                        )}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-medium">
+                    {t(
+                      'auto.components.settings.CursorAccountsSection.signedOut',
+                      'No Cursor sign-in found on this computer'
+                    )}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      'auto.components.settings.CursorAccountsSection.signedOutHelp',
+                      'Sign in with Cursor IDE, or run cursor-agent login in a terminal, then click Refresh usage here.'
+                    )}
+                  </p>
+                </>
+              )}
+              {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+            </div>
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={refreshing}
+              onClick={() => void handleRefreshUsage()}
+              className="shrink-0"
+            >
+              {refreshing ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3" />
+              )}
+              {t('auto.components.settings.CursorAccountsSection.refreshUsage', 'Refresh usage')}
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!cursorUsageEnabled || refreshing}
-            onClick={() => void handleRefreshUsage()}
-            className="shrink-0"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.CursorAccountsSection.refreshUsage', 'Refresh usage')}
-          </Button>
-        </div>
+        ) : null}
 
         {cursorUsageEnabled && (pools.length > 0 || monthly) ? (
           <SearchableSetting

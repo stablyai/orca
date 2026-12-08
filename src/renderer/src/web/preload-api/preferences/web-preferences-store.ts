@@ -16,7 +16,8 @@ import {
   migrateStoredWebSettings,
   needsChatUiChoiceCarry,
   retainOriginalWebChatSetting,
-  runtimeChatPermissionSetting
+  runtimeChatPermissionSetting,
+  pickRuntimeBackedUsageUpdates
 } from './web-preference-normalization'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { followHostVoiceSettings } from '../agents/web-speech-api'
@@ -226,16 +227,11 @@ export async function syncRuntimeBackedSettings(
     if (visibilityDefaults) {
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
-    Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
-    if (typeof updates.minimaxGroupId === 'string') {
-      runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
-    }
-    if (typeof updates.minimaxUsageModels === 'string') {
-      runtimeUpdates.minimaxUsageModels = updates.minimaxUsageModels
-    }
-    if (updates.minimaxEndpoint === 'overseas' || updates.minimaxEndpoint === 'cn') {
-      runtimeUpdates.minimaxEndpoint = updates.minimaxEndpoint
-    }
+    Object.assign(
+      runtimeUpdates,
+      cardPreferences.updates(updates, requestedEnvironment.id),
+      pickRuntimeBackedUsageUpdates(updates)
+    )
     if (Array.isArray(updates.prBotAuthorOverrides)) {
       runtimeUpdates.prBotAuthorOverrides = normalizePRBotAuthorOverrides(
         updates.prBotAuthorOverrides

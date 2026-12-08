@@ -224,3 +224,22 @@ export function runtimeChatPermissionSetting(
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
 }
+
+export function pickRuntimeBackedUsageUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  return {
+    ...(typeof updates.minimaxGroupId === 'string'
+      ? { minimaxGroupId: updates.minimaxGroupId }
+      : {}),
+    ...(typeof updates.minimaxUsageModels === 'string'
+      ? { minimaxUsageModels: updates.minimaxUsageModels }
+      : {}),
+    ...(updates.minimaxEndpoint === 'overseas' || updates.minimaxEndpoint === 'cn'
+      ? { minimaxEndpoint: updates.minimaxEndpoint }
+      : {}),
+    ...(typeof updates.cursorUsageEnabled === 'boolean'
+      ? { cursorUsageEnabled: updates.cursorUsageEnabled }
+      : {})
+  }
+}

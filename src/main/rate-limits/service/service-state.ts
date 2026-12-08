@@ -26,6 +26,7 @@ import {
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-read'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -121,6 +122,7 @@ export abstract class RateLimitServiceState {
   } | null = null
   protected claudeFetchGeneration = 0
   protected claudeUsageAbortController = new AbortController()
+  protected cursorUsageAbortController = new AbortController()
   protected liveClaudeUsage: ProviderRateLimits | null = null
   // Why: cached display receipts cannot establish when the selected account was last checked.
   protected lastClaudeCheckCompletedAt: number | null = null
@@ -179,6 +181,18 @@ export abstract class RateLimitServiceState {
 
   protected isCursorUsageEnabled(): boolean {
     return this.cursorUsageEnabledResolver?.() ?? false
+  }
+
+  discardCursorUsage(): void {
+    this.cursorUsageAbortController.abort()
+    this.cursorUsageAbortController = new AbortController()
+    this.cursorAuthConfigured = false
+    this.activeFailureStreakByProvider.cursor = 0
+    this.providerUsageGate.clearSuspendedReading('cursor')
+    const next = providerDisabledUsageSnapshot('cursor')
+    if (this.state.cursor?.status !== 'unavailable' || this.state.cursor.error !== null) {
+      this.updateState({ ...this.state, cursor: next })
+    }
   }
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()

@@ -97,10 +97,46 @@ describe('Cursor usage opt-in gating', () => {
       expect(enabledState.cursorAuthConfigured).toBe(true)
 
       cursorUsageEnabled = false
+      service.discardCursorUsage()
       service.reconcileProviderUsage({ triggerRefresh: false })
       const disabledState = await service.getState()
       expect(disabledState.cursor?.status).toBe('unavailable')
       expect(disabledState.cursorAuthConfigured).toBe(false)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('aborts an in-flight forced refreshCursor and clears state when discardCursorUsage is called', async () => {
+    let cursorUsageEnabled = true
+    const service = new RateLimitService()
+    service.setCursorUsageEnabledResolver(() => cursorUsageEnabled)
+    // Simulate Cursor CLI disabled + status bar hidden (policy already disabled).
+    service.setProviderUsagePolicyResolver(() => 'disabled')
+
+    let capturedSignal: AbortSignal | undefined
+    const pendingFetch = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchCursorRateLimits).mockImplementationOnce((options) => {
+      capturedSignal = options?.signal
+      return pendingFetch.promise
+    })
+
+    try {
+      const refreshPromise = service.refreshCursor()
+      await vi.waitFor(() => {
+        expect(capturedSignal).toBeDefined()
+      })
+      expect(capturedSignal?.aborted).toBe(false)
+
+      cursorUsageEnabled = false
+      service.discardCursorUsage()
+      expect(capturedSignal?.aborted).toBe(true)
+
+      pendingFetch.resolve(okCursor())
+      await refreshPromise
+      const settled = await service.getState()
+      expect(settled.cursor?.status).toBe('unavailable')
+      expect(settled.cursorAuthConfigured).toBe(false)
     } finally {
       service.stop()
     }
