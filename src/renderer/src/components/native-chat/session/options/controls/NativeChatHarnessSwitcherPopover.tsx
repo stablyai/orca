@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Command, CommandList } from '@/components/ui/command'
+import { useTranslate } from '@/i18n/use-translate'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -53,8 +56,38 @@ function HarnessSwitcherBody({
   entries: AgentPickerEntry[]
   onPaneChange: (agent: Agent) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const draftScope = useAgentPickerDraftScope()
-  const { activeAgent, selectedAgent, pickedTargetSelection } = harnessSwitch
+  const { activeAgent, selectedAgent, pickedTargetSelection, switchBlockedEnvironmentId } =
+    harnessSwitch
+  const host = useAppStateValue((state) =>
+    switchBlockedEnvironmentId
+      ? runtimeEnvironmentById(
+          state.runtimeEnvironments,
+          switchBlockedEnvironmentId
+        )?.name.trim() || null
+      : null
+  )
+  const agentDisabledReason = useMemo(
+    () =>
+      switchBlockedEnvironmentId
+        ? (entry: AgentPickerEntry) =>
+            entry.agent === activeAgent
+              ? null
+              : host
+                ? t(
+                    'components.native-chat.harnessSwitch.updateHostToSwitch',
+                    'Update Orca on {{host}} to switch to {{agent}}',
+                    { host, agent: entry.label }
+                  )
+                : t(
+                    'components.native-chat.harnessSwitch.updateServerToSwitch',
+                    'Update Orca on this server to switch to {{agent}}',
+                    { agent: entry.label }
+                  )
+        : undefined,
+    [activeAgent, host, switchBlockedEnvironmentId, t]
+  )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
@@ -112,6 +145,7 @@ function HarnessSwitcherBody({
       disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
       variant="switcher"
+      agentDisabledReason={agentDisabledReason}
       onPaneChange={onPaneChange}
       onPick={pick}
       onClose={close}

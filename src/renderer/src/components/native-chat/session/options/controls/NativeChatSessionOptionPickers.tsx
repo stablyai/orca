@@ -207,7 +207,7 @@ function SessionOptionPopover(props: {
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
-      {harnessSwitch && !harnessSwitch.entries ? (
+      {harnessSwitch && !harnessSwitch.entries && !harnessSwitch.switchBlockedEnvironmentId ? (
         <HarnessSwitcherWarmUp harnessSwitch={harnessSwitch} />
       ) : null}
       <NativeChatSessionOptionPickerTrigger
@@ -226,7 +226,11 @@ function SessionOptionPopover(props: {
             options.some(sessionOptionDispatchUnconfirmed))
         }
         triggerRef={focusReturn.triggerRef}
-        onWarm={harnessSwitch ? requestHarnessWarmUp : undefined}
+        onWarm={
+          harnessSwitch && !harnessSwitch.switchBlockedEnvironmentId
+            ? requestHarnessWarmUp
+            : undefined
+        }
         // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && canOpen) {

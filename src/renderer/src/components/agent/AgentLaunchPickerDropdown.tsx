@@ -72,6 +72,8 @@ type AgentLaunchPickerDropdownProps = {
   blankTerminal?: AgentPickerChoice
   /** Visual variant; `switcher` matches the in-chat switcher mock with a fixed whole-row list. */
   variant?: AgentPickerRailVariant
+  /** Returns why a rail agent is locked out, or null when selectable. */
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   /** A row under the setup. */
   footer?: ReactNode
 }
@@ -164,7 +166,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
     matchingAgents: isSwitcher && searching ? matchingAgents : undefined,
+    agentDisabledReason: props.agentDisabledReason,
     onSelect: (next) => {
+      const nextEntry = entries.find((entry) => entry.agent === next)
+      if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
+        return
+      }
       setTerminalPane(false)
       showPane(next)
       if (props.selectAgentOnTab && next !== agent) {
@@ -269,6 +276,7 @@ function AgentLaunchPickerPane({
   leadingChoices,
   blankTerminal,
   variant,
+  agentDisabledReason,
   onPick,
   onClose,
   onShowAgent,
@@ -290,6 +298,7 @@ function AgentLaunchPickerPane({
   searchSlot: HTMLElement | null
   effortSlot: HTMLElement | null
 }) {
+  const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
   const setup = useAgentPickerSetup({
@@ -376,6 +385,12 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  const searchEntries = agentDisabledReason
+    ? entries.filter((candidate) => !agentDisabledReason(candidate))
+    : entries
+  const searchPlaceholder = agentDisabledReason
+    ? t('components.native-chat.composer.searchModels', 'Search models…')
+    : undefined
   return (
     <AgentLaunchSetupPanel
       entry={entry}
@@ -386,13 +401,14 @@ function AgentLaunchPickerPane({
       autoFocus={false}
       initialQuery={initialQuery}
       searchInputRef={searchInputRef}
+      searchPlaceholder={searchPlaceholder}
       onSearchQueryChange={onSearchQueryChange}
       frame={frame}
       searchSlot={searchSlot}
       effortSlot={effortSlot}
       density={variant === 'switcher' ? 'switcher' : 'model'}
       search={{
-        entries,
+        entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
