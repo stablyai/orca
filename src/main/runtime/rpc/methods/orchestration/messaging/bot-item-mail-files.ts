@@ -26,11 +26,13 @@ type ItemMail = {
 
 /** `chat` is the chat `routeBotMail` chose for the mail: the item's, a named `--chat`, or undefined
  *  for Home; the files are claimed for that same chat, so they never land in one chat while the mail
- *  goes to another. */
+ *  goes to another. `roomSession` (a group member's send) replaces it: the mail is delivered to the
+ *  target's chat in the room, so its files claim there, item or named chat notwithstanding. */
 export async function withItemMailFiles<T extends ItemMail>(
   runtime: OrcaRuntimeService,
   mail: T,
-  chat: string | undefined
+  chat: string | undefined,
+  roomSession?: string | null
 ): Promise<T> {
   const local = mail.params.files ?? []
   const uploaded = mail.attachments ?? []
@@ -58,9 +60,11 @@ export async function withItemMailFiles<T extends ItemMail>(
         claim: getAgentSessionAttachmentClaimer(),
         // The item's chat closing after it was chosen refuses the mail, which can no longer reach it.
         chat: async () =>
-          chat === undefined
-            ? { sessionId: await botHomeMailSession(runtime, bot), title: null }
-            : botChatTakingMail(runtime, bot, botChatRecordId(chat) ?? chat)
+          roomSession
+            ? { sessionId: roomSession, title: null }
+            : chat === undefined
+              ? { sessionId: await botHomeMailSession(runtime, bot), title: null }
+              : botChatTakingMail(runtime, bot, botChatRecordId(chat) ?? chat)
       },
       body,
       uploaded.filter(isAgentInlineImagePath),
