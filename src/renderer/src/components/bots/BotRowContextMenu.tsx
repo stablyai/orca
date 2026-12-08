@@ -21,7 +21,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { setBotPinnedAt, updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
@@ -48,7 +48,7 @@ export function useBotRowPin(bot: Bot): BotSidebarRowPin | undefined {
     : {
         pinned: bot.pinnedAt !== undefined,
         onToggle: () =>
-          void updateBot(bot, { pinnedAt: bot.pinnedAt === undefined ? Date.now() : null }).catch(
+          void setBotPinnedAt(bot, bot.pinnedAt === undefined ? Date.now() : null).catch(
             (error: unknown) => toast.error(botErrorMessage(error))
           )
       }

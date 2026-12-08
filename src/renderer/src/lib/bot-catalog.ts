@@ -34,6 +34,7 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { withKeptBotHomes } from './bot-host-kept-homes'
+import { withFailedPinReverted } from './bot-pin-revert'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -224,6 +225,25 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     return stampBotHost(hostId, bot)
   } finally {
     await endUpdate()
+  }
+}
+
+/** Pins or unpins the bot, shown at once; a failed save puts the shown pin back, unless a refresh
+ *  already did, so a failed host-list refresh can't leave the attempted pin showing. */
+export async function setBotPinnedAt(target: Bot, pinnedAt: number | null): Promise<Bot> {
+  try {
+    return await updateBot(target, { pinnedAt })
+  } catch (error) {
+    const reverted = withFailedPinReverted(
+      readHostBots(target.hostId),
+      target.id,
+      pinnedAt,
+      target.pinnedAt
+    )
+    if (reverted) {
+      publish(reverted, undefined, target.hostId)
+    }
+    throw error
   }
 }
 
