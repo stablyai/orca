@@ -1,7 +1,8 @@
 // The ::orca-webhook card: the hook's URL, masked, with Copy fetching the key-bearing one from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
 import { useContext, useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { Copy, Webhook } from 'lucide-react-native'
 import {
   webhookCardShows,
@@ -17,18 +18,17 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useNow } from '../../../../hooks/use-now'
 import { commentRelativeTime } from '../../../../source-control/review/pull-request/comments/pr-comment-relative-time'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
+import { TOOL_CODE_BOX_EDGE } from '../tool-results/mobile-native-chat-tool-styles'
 import { mobileWebhookCardSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
 import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 const URL_KEY_MASK = '••••••••'
 
@@ -72,9 +72,7 @@ export function MobileBotWebhookCard({
   directive: NativeChatBotCardValues['webhook']
   fontScale?: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const toolStyles = useThemedStyles(toolStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const say = mobileWebhookCardSay(t)
   const host = useMobileBotCardHost()
@@ -113,19 +111,18 @@ export function MobileBotWebhookCard({
   const hook = read.status === 'ready' ? read.hook : null
   const hookBot = useHostBotById(hook?.botId ?? '')
   const shows = webhookCardShows(read.status, chatBotId, hook?.botId ?? null)
-  const text = [styles.line, scaledType(typography.bodySize, fontScale)]
   if (shows === 'failed' || shows === 'elsewhere' || !hook) {
     if (shows === 'loading') {
       return (
         <MobileBotCardFrame
-          avatar={<Webhook size={14} color={colors.textMuted} />}
+          avatar={<Webhook size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
           title={say('title')}
           fontScale={fontScale}
         />
       )
     }
     return (
-      <Text style={text}>
+      <Text variant="subhead" style={zoomedText('subhead', fontScale)}>
         {webhookCardFallbackText(
           hook && hookBot ? { automationName: hook.automationName, botName: hookBot.name } : null
         )}
@@ -145,7 +142,7 @@ export function MobileBotWebhookCard({
   }
   return (
     <MobileBotCardFrame
-      avatar={<Webhook size={14} color={colors.textMuted} />}
+      avatar={<Webhook size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={say('starts', { automation: hook.automationName })}
       title={say('title')}
       meta={
@@ -156,8 +153,8 @@ export function MobileBotWebhookCard({
       fontScale={fontScale}
       testID={`bot-webhook-card:${directive.hookId}`}
     >
-      <View style={toolStyles.codeBox}>
-        <Text selectable style={[toolStyles.codeText, scaledType(typography.metaSize, fontScale)]}>
+      <View className="rounded-lg border-separator bg-card p-2" style={TOOL_CODE_BOX_EDGE}>
+        <Text selectable variant="mono" style={zoomedText('mono', fontScale)}>
           {`${hook.url}/${URL_KEY_MASK}`}
         </Text>
       </View>
@@ -178,7 +175,3 @@ export function MobileBotWebhookCard({
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: { color: colors.textPrimary }
-}))

@@ -1,35 +1,31 @@
-import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyles } from '../../theme/themed-styles'
-import { stylesSheet } from './mobile-markdown-styles'
+import { textStyles } from '../../ui/theme/tokens'
+import { stylesSheet, type MarkdownStyles } from './mobile-markdown-styles'
 
-const chatText = { fontSize: type.chatBody.fontSize, lineHeight: type.chatBody.lineHeight }
+const chatText = textStyles.body
 
-/** The chat's ramp on the same styles: prose on chatBody, headings and code on their roles. The text
- *  size setting multiplies it; at the default size it draws these sizes exactly. */
-export const chatStylesSheet = themedStyles((_colors, scheme) => {
+/** The chat's ramp on the same styles: prose on Paper's body, headings on headline and title, code on
+ *  mono. The text size setting multiplies it; at the default size it draws these sizes exactly. */
+export const chatStylesSheet = themedStyles((_colors, scheme): MarkdownStyles => {
   const base = stylesSheet.resolve(scheme)
   return {
     ...base,
-    root: { gap: spacing.md },
+    root: { gap: 12 },
     paragraph: { ...base.paragraph, ...chatText },
-    heading: { ...base.heading, ...type.chatHeading3 },
-    headingLarge: type.detailTitle,
-    headingTitle: type.chatHeading1,
-    // 16 above a heading and 6 under it, against the 12 between other blocks.
-    headingSpacing: { marginTop: spacing.xs, marginBottom: spacing.xsm - spacing.md },
-    inlineCode: { ...base.inlineCode, fontSize: type.code.fontSize },
-    sup: { ...base.sup, fontSize: type.chatMeta.fontSize },
-    sub: { ...base.sub, fontSize: type.chatMeta.fontSize },
+    heading: { ...base.heading, ...textStyles.body },
+    headingLarge: { ...textStyles.title },
+    headingTitle: { ...textStyles.title },
+    // 16 above a heading and 8 under it, against the 12 between other blocks.
+    headingSpacing: { marginTop: 4, marginBottom: -4 },
+    inlineCode: { ...base.inlineCode, fontSize: textStyles.footnote.fontSize },
+    sup: { ...base.sup, fontSize: textStyles.caption.fontSize },
+    sub: { ...base.sub, fontSize: textStyles.caption.fontSize },
     quoteText: { ...base.quoteText, ...chatText },
-    codeText: { ...base.codeText, fontSize: type.code.fontSize, lineHeight: type.code.lineHeight },
-    tableCell: {
-      ...base.tableCell,
-      fontSize: type.body.fontSize,
-      lineHeight: type.body.lineHeight
-    },
-    list: { gap: spacing.xsm },
-    calloutTitleText: { ...base.calloutTitleText, fontSize: type.chatBody.fontSize },
-    markerIcon: { width: type.chatBody.fontSize },
+    codeText: { ...base.codeText, ...textStyles.footnote },
+    tableCell: { ...base.tableCell, ...chatText },
+    list: { gap: 8 },
+    calloutTitleText: { ...base.calloutTitleText, fontSize: chatText.fontSize },
+    markerIcon: { width: 20 },
     listMarker: { ...base.listMarker, ...chatText },
     listText: { ...base.listText, ...chatText }
   }

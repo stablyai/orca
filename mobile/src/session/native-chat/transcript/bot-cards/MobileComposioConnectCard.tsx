@@ -2,7 +2,6 @@
 // the host waits for it, so the card ticks over on return. An app Composio can't sign in to yet shows the
 // owner's one-time setup in Composio, then Check again.
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Image } from 'react-native'
 import { ExternalLink } from 'lucide-react-native'
 import {
   COMPOSIO_PAGES,
@@ -11,9 +10,10 @@ import {
 } from '../../../../../../src/shared/composio/composio-apps'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { Image } from '../../../../ui/primitives'
+import { Spinner } from '../../../../ui/components/Progress'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { BOT_CARD_AVATAR_SIZE, MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardActions } from './MobileBotCardFrame'
 import {
   composioAppRead,
   composioCancelConnect,
@@ -33,7 +33,6 @@ import {
   MobileGoogleSetupMuted,
   MobileGoogleSetupNotes
 } from './MobileGoogleSetupCardParts'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type SignInCheck = { signIn: string | null; checking: boolean; again: boolean }
 
@@ -71,8 +70,6 @@ export function MobileComposioConnectCard({
 }: {
   scope: MobileComposioScope
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, hostKey, card, view, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
@@ -107,7 +104,9 @@ export function MobileComposioConnectCard({
       rereadMobileComposio(hostKey, card.botId)
     })
   const frame = {
-    avatar: <Image source={{ uri: composioLogoUrl(app.slug) }} style={styles.logo} />,
+    avatar: (
+      <Image source={{ uri: composioLogoUrl(app.slug) }} className="size-[18px] rounded-sm" />
+    ),
     heading: composioHeading(t),
     trailing: composioStep(t, card),
     fontScale
@@ -202,7 +201,7 @@ export function MobileComposioConnectCard({
       {connected ? null : pending ? (
         <>
           <MobileComposioLine
-            leading={<ActivityIndicator size="small" color={colors.textMuted} />}
+            leading={<Spinner />}
             text={t(
               'chat.botCards.composio.signInOnComposio',
               'Sign in to {{app}} on Composio’s page.',
@@ -254,9 +253,3 @@ export function MobileComposioConnectCard({
     </MobileGoogleSetupFrame>
   )
 }
-
-const LOGO = BOT_CARD_AVATAR_SIZE - 6
-
-const stylesSheet = themedStyleSheet(() => ({
-  logo: { width: LOGO, height: LOGO, borderRadius: 4 }
-}))

@@ -1,12 +1,19 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { AlertCircle } from 'lucide-react-native'
-import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
-import { spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Spinner } from '../../../ui/components/Progress'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionLabel } from './notices/native-chat-notice-copy'
 import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+
+/** The divider's row: its rules either side of the label. */
+export const DIVIDER_CLASS = 'flex-row items-center gap-3 py-2'
+/** One hairline rule; give it `HAIRLINE_RULE` for its height. */
+export const DIVIDER_RULE_CLASS = 'flex-1 bg-separator'
+export const HAIRLINE_RULE = { height: StyleSheet.hairlineWidth } as const
 
 /** A quiet line across the transcript with a label in the middle; a compaction's runs or fails. */
 export function MobileNativeChatDivider({
@@ -16,29 +23,27 @@ export function MobileNativeChatDivider({
   label: string
   state?: 'running' | 'failed'
 }): React.JSX.Element {
-  const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const failed = state === 'failed'
-  const rule = [mobileNativeChatDividerStyles.rule, failed && { backgroundColor: colors.statusRed }]
+  const rule = failed ? 'flex-1 bg-danger' : DIVIDER_RULE_CLASS
   return (
     <View
-      style={mobileNativeChatDividerStyles.divider}
+      className={DIVIDER_CLASS}
       accessibilityRole="text"
       accessibilityLabel={label}
       accessibilityLiveRegion={state === 'running' ? 'polite' : undefined}
     >
-      <View style={rule} />
-      {state === 'running' ? <LoadingSpinner size={12} color={colors.textMuted} /> : null}
-      {failed ? <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} /> : null}
+      <View className={rule} style={HAIRLINE_RULE} />
+      {state === 'running' ? <Spinner /> : null}
+      {failed ? <Icon icon={AlertCircle} size={16} color={colors.dangerText} /> : null}
       <Text
-        style={[
-          mobileNativeChatDividerStyles.dividerLabel,
-          failed && { color: colors.statusRed, flexShrink: 1, textAlign: 'center' }
-        ]}
+        variant="caption"
+        tone={failed ? 'danger' : 'muted'}
+        className={failed ? 'shrink text-center' : undefined}
       >
         {label}
       </Text>
-      <View style={rule} />
+      <View className={rule} style={HAIRLINE_RULE} />
     </View>
   )
 }
@@ -58,21 +63,3 @@ export function MobileNativeChatCompactionDivider({
     <MobileNativeChatDivider label={nativeChatCompactionLabel(look, t)} />
   )
 }
-
-export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => ({
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.sm
-  },
-  rule: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
-  dividerLabel: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  }
-}))

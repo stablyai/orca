@@ -1,7 +1,7 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -11,11 +11,12 @@ import {
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
-import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ICON_STROKE } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useNow } from '../../../../hooks/use-now'
-import { HALF_RULE_GAP, scaledType, turnLineHit } from './mobile-native-chat-message-styles'
+import { HALF_RULE_GAP, transcriptPressed, zoomedText } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -51,8 +52,7 @@ export function MobileNativeChatTurnStatus({
   /** The live line under it would only say "Working…" or "Waiting for <agent>…", so it is not drawn: the row spins in its place, with no hairline to divide. */
   live?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const settled = workedSeconds != null || Boolean(pendingLabel)
@@ -60,45 +60,44 @@ export function MobileNativeChatTurnStatus({
   const label =
     pendingLabel ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
-  const nameScale =
-    fontScale !== 1
-      ? scaledType(
-          type.chatAuthor.fontSize,
-          fontScale,
-          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
-        )
-      : null
-  const labelScale =
-    fontScale !== 1
-      ? bot?.showName
-        ? scaledType(
-            type.chatMeta.fontSize,
-            fontScale,
-            type.chatMeta.lineHeight - type.chatMeta.fontSize
-          )
-        : scaledType(
-            type.footnote.fontSize,
-            fontScale,
-            type.footnote.lineHeight - type.footnote.fontSize
-          )
-      : null
+  const labelVariant = bot?.showName ? 'caption' : 'footnote'
 
   const identity = bot ? (
-    <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
+    <View accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={24} />
     </View>
   ) : null
+  // A room names who spoke, as a chat's header names its agent.
+  const name = bot?.showName ? (
+    <Text
+      variant="footnote"
+      weight="semibold"
+      className="shrink"
+      style={zoomedText('footnote', fontScale)}
+      numberOfLines={1}
+    >
+      {bot.name}
+    </Text>
+  ) : null
+  // A long name truncates first, so the status stays whole on its one line.
+  const status = (
+    <Text
+      variant={labelVariant}
+      tone="muted"
+      className={bot?.showName ? 'max-w-[60%] shrink-0' : 'shrink'}
+      style={[TABULAR, zoomedText(labelVariant, fontScale)]}
+      numberOfLines={1}
+    >
+      {label}
+    </Text>
+  )
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [
-          styles.row,
-          styles.hit,
-          spaced && styles.spaced,
-          spaced && styles.hitSpaced,
-          pressed && styles.pressed
-        ]}
+        // The hairline stays on the 32 pt line inside the 44 pt target.
+        className="-my-1.5 min-h-11 flex-row items-center gap-2 px-4 py-1.5"
+        style={({ pressed }) => [spaced && HIT_SPACED, pressed && transcriptPressed]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -109,125 +108,52 @@ export function MobileNativeChatTurnStatus({
         }
       >
         {identity}
-        {bot?.showName ? (
-          <Text style={[styles.name, nameScale]} numberOfLines={1}>
-            {bot.name}
-          </Text>
-        ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        {name}
+        {status}
+        <View style={expanded ? CARET_OPEN : undefined}>
+          <ChevronRight
+            size={16 * fontScale}
+            color={colors.mutedForeground}
+            strokeWidth={ICON_STROKE}
+          />
         </View>
-        <View style={[styles.hitRule, spaced && styles.hitRuleSpaced]} />
+        <View
+          className="absolute right-0 bottom-1.5 left-0 bg-separator"
+          style={[HAIRLINE_HEIGHT, spaced && HIT_RULE_SPACED]}
+        />
       </Pressable>
     )
   }
 
   return (
     <View
-      style={[
-        styles.row,
-        spaced && styles.spaced,
-        !live && styles.bar,
-        !live && spaced && styles.barSpaced
-      ]}
+      className="min-h-8 flex-row items-center gap-2 border-separator px-4"
+      style={[spaced && SPACED, !live && HAIRLINE_BOTTOM, !live && spaced && BAR_SPACED]}
     >
       {identity}
-      {live ? <LoadingSpinner size={12 * fontScale} color={colors.textMuted} /> : null}
-      {bot?.showName ? (
-        <Text style={[styles.name, nameScale]} numberOfLines={1}>
-          {bot.name}
-        </Text>
-      ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+      {live ? <LoadingSpinner size={12 * fontScale} color={colors.mutedForeground} /> : null}
+      {name}
+      {status}
+      {trailing ? <View className="ml-auto">{trailing}</View> : null}
     </View>
   )
 }
 
 // One 32 pt turn line on the prose edge. In a room the 24 pt face fills the glyph slot, so the name sits
 // on the same text column as the event lines under it.
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    minHeight: spacing.xxl,
-    paddingHorizontal: layout.screenInset
-  },
-  bar: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  // The row before pads 8, so 8 more makes 16 above the line.
-  spaced: {
-    marginTop: spacing.sm
-  },
-  // The hairline sits half the 20 pt gap under the 32 pt line; the live line under it keeps the other half.
-  barSpaced: {
-    minHeight: spacing.xxl + HALF_RULE_GAP,
-    paddingBottom: HALF_RULE_GAP
-  },
-  // The hairline stays on the 32 pt line inside the 44 pt target.
-  hit: turnLineHit,
-  // A finished line: the hairline 10 under the 32 pt line, and the next row's text 10 under that
-  // (that row pads 8 of it).
-  // Its 44 pt target hangs 6 pt past the 32 pt line, so the line still starts 16 pt under the row before.
-  hitSpaced: {
-    marginTop: spacing.sm - spacing.xsm,
-    paddingBottom: spacing.xsm + spacing.lgx - spacing.sm,
-    // minHeight counts the padding, so the 32 pt line keeps its height inside it.
-    minHeight: spacing.xsm + spacing.xxl + spacing.xsm + spacing.lgx - spacing.sm
-  },
-  hitRuleSpaced: {
-    bottom: spacing.xsm + HALF_RULE_GAP - spacing.sm
-  },
-  hitRule: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: spacing.xsm,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
-  identity: {
-    marginRight: spacing.sm - spacing.xsm
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  },
-  // A room names who spoke, as a chat's header names its agent.
-  name: {
-    ...type.chatAuthor,
-    color: colors.textPrimary,
-    flexShrink: 1
-  },
-  label: {
-    ...type.footnote,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 1
-  },
-  // A long name truncates first, so the status stays whole on its one line.
-  labelBesideName: {
-    ...type.chatMeta,
-    flexShrink: 0,
-    maxWidth: '60%'
-  },
-  trailing: {
-    marginLeft: 'auto'
-  },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  }
-}))
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
+const CARET_OPEN = { transform: [{ rotate: '90deg' }] } as const
+const HAIRLINE_HEIGHT = { height: StyleSheet.hairlineWidth } as const
+const HAIRLINE_BOTTOM = { borderBottomWidth: StyleSheet.hairlineWidth } as const
+// A chat's turn line: the row before pads 8, so 8 more makes 16 above the line.
+const SPACED = { marginTop: 8 } as const
+// The hairline sits half the 20 pt gap under the 32 pt line; the live line under it keeps the other half.
+const BAR_SPACED = { minHeight: 32 + HALF_RULE_GAP, paddingBottom: HALF_RULE_GAP } as const
+// A finished line: the hairline 10 under the 32 pt line, the next row's text 10 under that (that
+// row pads 8 of it); its 44 pt target hangs 6 past the line, which still starts 16 under the row before.
+const HIT_SPACED = {
+  marginTop: 2,
+  paddingBottom: 6 + 20 - 8,
+  minHeight: 6 + 32 + 6 + 20 - 8
+} as const
+const HIT_RULE_SPACED = { bottom: 6 + HALF_RULE_GAP - 8 } as const

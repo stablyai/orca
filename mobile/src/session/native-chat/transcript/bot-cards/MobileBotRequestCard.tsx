@@ -2,7 +2,8 @@
 // to, how it stands and its answer, read from the host as that bot's row changes. One sent to an agent
 // on a computer paired to the chat's host names that computer and rereads with the host's changes.
 import { useEffect, useState } from 'react'
-import { Pressable, Text } from 'react-native'
+import { Pressable } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { ArrowUpRight, Send } from 'lucide-react-native'
 import {
   botRequestCardView,
@@ -15,20 +16,19 @@ import type {
 } from '../../../../../../src/shared/bots/bot-request-card'
 import { useHostBotById, useHostBotStatus } from '../../../../bots/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
 import { foldMobileBotRequestMail } from './mobile-bot-request-folded-mail'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> = {
   outcome: null,
@@ -95,8 +95,8 @@ function useRequestReading(
 }
 
 function SendIcon(): React.JSX.Element {
-  const colors = useMobileColors()
-  return <Send size={14} color={colors.textMuted} strokeWidth={2} />
+  const colors = useUiColors()
+  return <Send size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
 }
 
 const SEND_ICON = <SendIcon />
@@ -142,7 +142,6 @@ function ClientAskRequestRow({
   timestamp,
   fontScale
 }: RequestRowProps & { client: NonNullable<BotRequestCard['client']> }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const reading = useRequestReading(
     useMobileBotCardHost()?.client ?? null,
@@ -164,7 +163,7 @@ function ClientAskRequestRow({
             computer
           })
         : null
-  const text = scaledType(typography.bodySize, fontScale)
+  const text = zoomedText('subhead', fontScale)
   return (
     <MobileNativeChatEventRow
       testID={`bot-request-card:${cardId}`}
@@ -178,11 +177,13 @@ function ClientAskRequestRow({
       fontScale={fontScale}
       details={
         view.answer ? (
-          <Text selectable style={[styles.answer, text]}>
+          <Text selectable variant="subhead" style={text}>
             {view.answer}
           </Text>
         ) : card.subject ? (
-          <Text style={[styles.subject, text]}>{card.subject}</Text>
+          <Text variant="subhead" tone="muted" style={text}>
+            {card.subject}
+          </Text>
         ) : null
       }
     >
@@ -216,8 +217,7 @@ function HostBotRequestRow({
   fallback,
   fontScale
 }: RequestRowProps & { fallback: string }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const bot = useHostBotById(card.toBotId)
@@ -242,7 +242,7 @@ function HostBotRequestRow({
   }
   const view = botRequestCardView(card, reading, status ?? '', mobileBotRequestSay(t))
   const subject = view.sent ? card.subject : ''
-  const answer = scaledType(typography.bodySize, fontScale)
+  const answer = zoomedText('subhead', fontScale)
   // The request's own chat when the host names one other than Home; else Home.
   const openChat = host
     ? () =>
@@ -263,9 +263,9 @@ function HostBotRequestRow({
             accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', { name: bot.name })}
             hitSlop={12}
             onPress={openChat}
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => pressed && transcriptPressed}
           >
-            <ArrowUpRight size={14} color={colors.textMuted} />
+            <ArrowUpRight size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
           </Pressable>
         ) : null
       }
@@ -275,14 +275,20 @@ function HostBotRequestRow({
       details={
         view.sent ? (
           view.answer ? (
-            <Text selectable style={[styles.answer, answer]}>
+            <Text selectable variant="subhead" style={answer}>
               {view.answer}
             </Text>
           ) : null
         ) : (
           <>
-            <Text style={[styles.answer, answer]}>{view.line}</Text>
-            {card.subject ? <Text style={[styles.subject, answer]}>{card.subject}</Text> : null}
+            <Text variant="subhead" style={answer}>
+              {view.line}
+            </Text>
+            {card.subject ? (
+              <Text variant="subhead" tone="muted" style={answer}>
+                {card.subject}
+              </Text>
+            ) : null}
           </>
         )
       }
@@ -292,8 +298,3 @@ function HostBotRequestRow({
     </MobileNativeChatEventRow>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  answer: { color: colors.textPrimary },
-  subject: { color: colors.textMuted }
-}))

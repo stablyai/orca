@@ -4,6 +4,7 @@ import type {
   MobileSyntaxTokenKind
 } from '../../files/session-documents/mobile-file-syntax'
 import { themedStyleSheet, useThemedStyles, type ThemedStyles } from '../../theme/themed-styles'
+import { uiColorsForScheme } from '../../ui/theme/use-ui-colors'
 
 export function MobileSyntaxSegments({
   segments,
@@ -37,10 +38,11 @@ export function MobileSyntaxSegments({
   )
 }
 
+// Syntax colours are domain colours; plain text is Paper's foreground.
 const syntaxTokenStylesSheet: ThemedStyles<Record<MobileSyntaxTokenKind, TextStyle>> =
-  themedStyleSheet((colors) => ({
+  themedStyleSheet((colors, scheme) => ({
     plain: {
-      color: colors.textPrimary
+      color: uiColorsForScheme(scheme).foreground
     },
     comment: {
       color: colors.syntaxComment

@@ -1,5 +1,4 @@
 import { Fragment, memo, useContext, useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type {
@@ -22,9 +21,12 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { cn, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { StatusBadge } from '../../../../ui/components/Badge'
+import { ICON_STROKE, Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { transcriptPressed } from '../messages/mobile-native-chat-message-styles'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageBadge,
@@ -39,6 +41,8 @@ import {
 const STACK_SIZE = 16
 const STACK_STEP = 11
 const STACK_GAP = 1.5
+// A stacked sender glyph: an avatar stack below Paper's avatar sizes, as the row's 16 pt mark is.
+const STACK_SLOT = 'absolute items-center justify-center overflow-hidden'
 
 type MobileFoldedMailCardProps = {
   message: NativeChatMessage
@@ -64,7 +68,6 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   onLongPress,
   status
 }: MobileFoldedMailCardProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   const waiting = message.queued === true
@@ -109,7 +112,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       fontScale={fontScale}
       onLongPress={onLongPress}
       details={
-        <View style={styles.list}>
+        <View className="gap-1">
           {folded.items.map((item) => (
             <MobileFoldedMailItemRow
               key={item.messageId}
@@ -130,7 +133,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
           ) : null}
           {status}
           {canCopy ? (
-            <View style={styles.copy}>
+            <View className="mt-0.5 self-start">
               <MobileSourceCopyButton
                 text={text}
                 accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
@@ -155,7 +158,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       )}
     </MobileNativeChatEventRow>
   )
-  return waiting ? <View style={styles.waiting}>{row}</View> : row
+  return waiting ? <View className="opacity-70">{row}</View> : row
 })
 
 function MobileFoldedMailIconStack({
@@ -165,9 +168,8 @@ function MobileFoldedMailIconStack({
   senders: readonly AgentMessageSender[]
   overflow: number
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const surface = colors.chatCanvas
+  const colors = useUiColors()
+  const surface = colors.background
   const slotCount = senders.length + (overflow > 0 ? 1 : 0)
   const width = slotCount > 0 ? (slotCount - 1) * STACK_STEP + STACK_SIZE : STACK_SIZE
   return (
@@ -177,8 +179,8 @@ function MobileFoldedMailIconStack({
         return (
           <View
             key={sender.party.address}
+            className={STACK_SLOT}
             style={[
-              styles.stackSlot,
               {
                 left: index * STACK_STEP - ring,
                 top: -ring,
@@ -191,15 +193,14 @@ function MobileFoldedMailIconStack({
               }
             ]}
           >
-            <MobileFoldedSenderGlyph sender={sender} size={13} />
+            <MobileFoldedSenderGlyph sender={sender} size={16} />
           </View>
         )
       })}
       {overflow > 0 ? (
         <View
+          className={cn(STACK_SLOT, 'bg-fill')}
           style={[
-            styles.stackSlot,
-            styles.overflowChip,
             {
               left: senders.length * STACK_STEP - STACK_GAP,
               top: -STACK_GAP,
@@ -211,7 +212,9 @@ function MobileFoldedMailIconStack({
             }
           ]}
         >
-          <Text style={styles.overflowText}>+{overflow}</Text>
+          <Text variant="caption" weight="medium" tone="muted" style={TABULAR}>
+            +{overflow}
+          </Text>
         </View>
       ) : null}
     </View>
@@ -219,18 +222,18 @@ function MobileFoldedMailIconStack({
 }
 
 function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender; size: number }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const view = useMobileAgentMessageView(sender)
   if (sender.bot) {
-    return <Bot size={size} color={colors.textPrimary} strokeWidth={2} />
+    return <Bot size={size} color={colors.foreground} strokeWidth={ICON_STROKE} />
   }
   if (view.agentType) {
     return <MobileAgentIcon agentId={view.agentType} size={size} />
   }
   if (isSelfNamedScriptSender(sender)) {
-    return <Terminal size={Math.max(10, size - 2)} color={colors.textMuted} strokeWidth={2} />
+    return <Terminal size={size} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
   }
-  return <Bot size={size} color={colors.textMuted} strokeWidth={2} />
+  return <Bot size={size} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
 }
 
 function MobileFoldedSenderName({
@@ -261,8 +264,7 @@ function MobileFoldedMailItemRow({
   prose: ReturnType<typeof useNativeChatProseText>
   onLongPress?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const openSender = useContext(MobileAgentMessageOpenContext)
   const resolved = useMobileAgentMessageName(item.sender)
   const label = foldedMailSenderLabel(item.sender, resolved, unnamed)
@@ -271,48 +273,44 @@ function MobileFoldedMailItemRow({
   const canOpen = Boolean(openSender && agentMessageSenderCanOpen(item.sender))
 
   const rowContent = (
-    <View style={styles.itemRow}>
-      <View style={styles.itemIcon}>
-        <MobileFoldedSenderGlyph sender={item.sender} size={13} />
+    <View className="min-h-6 flex-row items-center gap-2">
+      <View className="size-4 shrink-0 items-center justify-center">
+        <MobileFoldedSenderGlyph sender={item.sender} size={16} />
       </View>
       {canOpen && !hasBody ? (
         <Pressable onPress={() => openSender?.(from, item.sender)}>
-          <Text numberOfLines={1} style={styles.itemSender}>
+          <Text variant="caption" weight="semibold" className="shrink-0" numberOfLines={1}>
             {label}
           </Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={styles.itemSender}>
+        <Text variant="caption" weight="semibold" className="shrink-0" numberOfLines={1}>
           {label}
         </Text>
       )}
-      {item.typeLabel ? (
-        <View style={styles.typePill}>
-          <Text style={styles.typePillText}>{item.typeLabel}</Text>
-        </View>
-      ) : null}
+      {item.typeLabel ? <StatusBadge label={item.typeLabel} className="shrink-0" /> : null}
       {item.subject ? (
-        <Text numberOfLines={1} style={styles.itemSubject}>
+        <Text variant="caption" tone="muted" className="min-w-0 flex-1" numberOfLines={1}>
           {item.subject}
         </Text>
       ) : null}
       {hasBody ? (
-        <View style={bodyOpen ? styles.chevronOpen : undefined}>
-          <ChevronRight size={12} color={colors.textMuted} strokeWidth={2} />
+        <View style={bodyOpen ? CHEVRON_OPEN : undefined}>
+          <Icon icon={ChevronRight} size={16} color={colors.mutedForeground} />
         </View>
       ) : null}
     </View>
   )
 
   return (
-    <View style={styles.itemContainer}>
+    <View className="gap-0.5">
       {hasBody ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: bodyOpen }}
           onPress={() => setBodyOpen((current) => !current)}
           onLongPress={onLongPress}
-          style={({ pressed }) => [pressed && pressedStyle]}
+          style={({ pressed }) => pressed && transcriptPressed}
         >
           {rowContent}
         </Pressable>
@@ -320,7 +318,7 @@ function MobileFoldedMailItemRow({
         rowContent
       )}
       {hasBody && bodyOpen ? (
-        <View style={styles.itemBody}>
+        <View className="ml-5 pt-0.5">
           <MobileNativeChatMarkdown
             content={item.body}
             rangeSelectable
@@ -333,67 +331,5 @@ function MobileFoldedMailItemRow({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  waiting: { opacity: 0.7 },
-  list: { gap: spacing.xs },
-  copy: { alignSelf: 'flex-start', marginTop: spacing.xxs },
-  stackSlot: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  },
-  overflowChip: {
-    backgroundColor: colors.bgRaised
-  },
-  overflowText: {
-    fontSize: 9,
-    fontWeight: '600',
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
-  itemContainer: { gap: spacing.xxs },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 22
-  },
-  itemIcon: {
-    width: 14,
-    height: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0
-  },
-  itemSender: {
-    fontSize: typography.metaSize,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    flexShrink: 0
-  },
-  typePill: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: radii.mark,
-    backgroundColor: colors.translucentFill,
-    flexShrink: 0
-  },
-  typePillText: {
-    fontSize: 10,
-    color: colors.textMuted
-  },
-  itemSubject: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: typography.metaSize,
-    color: colors.textMuted
-  },
-  chevronOpen: {
-    transform: [{ rotate: '90deg' }]
-  },
-  itemBody: {
-    marginLeft: 20,
-    paddingTop: spacing.xxs
-  }
-}))
+const CHEVRON_OPEN = { transform: [{ rotate: '90deg' }] } as const
+const TABULAR = { fontVariant: ['tabular-nums'] } as const

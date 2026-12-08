@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
@@ -20,11 +19,12 @@ import { formatNativeChatDuration } from '../../../../../../src/shared/native-ch
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { zoomedText } from './mobile-native-chat-message-styles'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
 function subagentDetails(
@@ -77,16 +77,14 @@ function SubagentRow({
   groupId: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
-  const type = scaledType(typography.bodySize, fontScale)
   return (
     <MobileNativeChatEventRow
       testID="subagent-row"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon icon={Bot} size={16} color={colors.mutedForeground} />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       label={agent.label}
       timestamp={agent.startedAt ?? null}
@@ -96,12 +94,12 @@ function SubagentRow({
         details ? (
           <>
             {details.text ? (
-              <Text selectable style={[styles.text, type]}>
+              <Text selectable variant="subhead" style={zoomedText('subhead', fontScale)}>
                 {details.text}
               </Text>
             ) : null}
             {details.facts ? (
-              <Text style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}>
+              <Text variant="caption" tone="muted" style={zoomedText('caption', fontScale)}>
                 {details.facts}
               </Text>
             ) : null}
@@ -123,8 +121,7 @@ export function MobileNativeChatSubagentGroup({
   block: NativeChatSubagentGroupBlock
   fontScale: number
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const header = useMemo(
     () => nativeChatSubagentGroupHeader(block.agents, mobileNativeChatSubagentGroupSay(t)),
@@ -134,7 +131,7 @@ export function MobileNativeChatSubagentGroup({
     return null
   }
   const rows = (
-    <View testID="subagent-group" style={styles.group}>
+    <View testID="subagent-group" className="gap-1">
       {block.agents.map((agent) => (
         <SubagentRow key={agent.id} agent={agent} groupId={block.groupId} fontScale={fontScale} />
       ))}
@@ -148,7 +145,7 @@ export function MobileNativeChatSubagentGroup({
   return (
     <MobileNativeChatEventRow
       testID="subagent-summary"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon icon={Bot} size={16} color={colors.mutedForeground} />}
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
@@ -170,9 +167,3 @@ export function MobileNativeChatSubagentGroup({
     </MobileNativeChatEventRow>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { gap: spacing.xs },
-  text: { color: colors.textPrimary },
-  facts: { color: colors.textMuted }
-}))

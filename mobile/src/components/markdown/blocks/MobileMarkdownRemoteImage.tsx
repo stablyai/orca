@@ -1,9 +1,8 @@
 import { useContext, useEffect, useState } from 'react'
-import { Image, Pressable, StyleSheet, Text } from 'react-native'
+import { Image, Pressable, Text } from 'react-native'
 import { ImageFadeIn } from '../../motion/ImageFadeIn'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
-import { stylesSheet } from '../mobile-markdown-styles'
-import { pressedStyle } from '../../../theme/mobile-theme'
+import { markdownPressed, stylesSheet } from '../mobile-markdown-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Size = { width: number; height: number }
@@ -46,9 +45,9 @@ export function MobileMarkdownRemoteImage({
       accessibilityRole="imagebutton"
       accessibilityLabel={alt || undefined}
       style={({ pressed }) => [
-        styles.frame,
+        FRAME,
         { maxWidth: width ?? size?.width },
-        pressed && pressedStyle
+        pressed && markdownPressed
       ]}
       disabled={!size}
       onPress={() => onOpenLink(uri)}
@@ -58,6 +57,4 @@ export function MobileMarkdownRemoteImage({
   )
 }
 
-const styles = StyleSheet.create({
-  frame: { width: '100%' }
-})
+const FRAME = { width: '100%' } as const

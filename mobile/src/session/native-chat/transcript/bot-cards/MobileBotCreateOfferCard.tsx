@@ -2,7 +2,8 @@
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
 import { useEffect, useMemo, useState } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
-import { Text, View } from 'react-native'
+import { Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
 import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
@@ -31,11 +32,9 @@ import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { workspaceLineageRead, type PhoneBot } from '../../../../bots/host-bots-operations'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
@@ -47,7 +46,8 @@ import {
   MobileBotCardFrame,
   MobileBotCardMeta
 } from './MobileBotCardFrame'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
 import {
   forgetOfferAgentChoices,
@@ -187,8 +187,7 @@ function MobileSameHostBotOfferCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const say = mobileBotCreateOfferSay(t)
   const host = useMobileBotCardHost()
@@ -219,7 +218,9 @@ function MobileSameHostBotOfferCard({
   )
   if (!proposer || !state || !host) {
     return (
-      <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
+      <Text variant="subhead" tone="muted" style={zoomedText('subhead', fontScale)}>
+        {fallback}
+      </Text>
     )
   }
   const { proposal } = offer
@@ -294,19 +295,23 @@ function MobileSameHostBotOfferCard({
             accessible
             accessibilityRole="image"
             accessibilityLabel={runs.label}
-            style={styles.agentIcon}
+            className="ml-auto"
           >
-            <MobileAgentIcon agentId={runs.agent} size={14} />
+            <MobileAgentIcon agentId={runs.agent} size={16} />
           </View>
         ) : null
       }
       meta={
-        <View style={styles.metaLine}>
-          {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
+        <View className="flex-row items-center gap-1">
+          {view.line.kind === 'created' ? (
+            <Check size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
+          ) : null}
           <MobileBotCardMeta fontScale={fontScale} lines={2}>
             {view.line.text}
           </MobileBotCardMeta>
-          <Chevron size={14} color={colors.textMuted} style={styles.chevron} />
+          <View className="ml-auto">
+            <Chevron size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
+          </View>
         </View>
       }
       fontScale={fontScale}
@@ -323,13 +328,10 @@ function MobileSameHostBotOfferCard({
       testID={`bot-create-offer-card:${cardId}`}
     >
       {open ? (
-        <View style={styles.details}>
+        <View className="gap-1 border-t border-separator pt-2">
           {botProposalDetails(proposal, (text) => botTemplateText(text, t)).map((detail) => (
-            <Text
-              key={detail.label}
-              style={[styles.detail, scaledType(typography.metaSize, fontScale)]}
-            >
-              <Text style={styles.detailLabel}>{`${say(detail.label)}  `}</Text>
+            <Text key={detail.label} variant="caption" style={zoomedText('caption', fontScale)}>
+              <Span className="text-muted-foreground">{`${say(detail.label)}  `}</Span>
               {detail.text}
             </Text>
           ))}
@@ -341,9 +343,9 @@ function MobileSameHostBotOfferCard({
         </MobileBotCardMeta>
       ) : null}
       {runs?.warning ? (
-        <View style={styles.warning}>
-          <View style={styles.warningDot} />
-          <View style={styles.warningText}>
+        <View className="flex-row items-center gap-2">
+          <View className="size-1.5 rounded-full bg-warning" />
+          <View className="min-w-0 flex-1">
             <MobileBotCardMeta fontScale={fontScale} lines={3}>
               {runs.warning}
             </MobileBotCardMeta>
@@ -360,7 +362,7 @@ function MobileSameHostBotOfferCard({
         </MobileBotCardMeta>
       ) : null}
       {(error ?? answer.error) ? (
-        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
+        <Text variant="caption" tone="danger" style={zoomedText('caption', fontScale)}>
           {error ?? answer.error}
         </Text>
       ) : null}
@@ -400,22 +402,3 @@ function MobileSameHostBotOfferCard({
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fallback: { color: colors.textMuted },
-  metaLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chevron: { marginLeft: 'auto' },
-  details: {
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  detail: { color: colors.textPrimary },
-  detailLabel: { color: colors.textMuted },
-  error: { color: colors.statusRed },
-  agentIcon: { marginLeft: 'auto' },
-  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
-  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
-  warningText: { flex: 1, minWidth: 0 }
-}))

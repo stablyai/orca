@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { View } from '../../../../ui/primitives'
 import { nativeChatProseToMarkdown } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-prose'
 import {
   isTextBlock,
@@ -9,9 +9,7 @@ import {
   useMobileNativeChatPacedText,
   type MobileNativeChatPacedText
 } from './use-mobile-native-chat-paced-text'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { NATIVE_CHAT_QUOTE_SOURCE_DATASET } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
 
@@ -29,7 +27,6 @@ export function MobileNativeChatPacedProse({
   paced: boolean
   children: (block: NativeChatBlock, index: number, shown: MobileNativeChatPacedText) => ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const source = useMemo(() => nativeChatProseToMarkdown(blocks), [blocks])
   const shown = useMobileNativeChatPacedText(rowKey, source, growingBlock?.type === 'text', paced)
   let end = 0
@@ -46,7 +43,7 @@ export function MobileNativeChatPacedProse({
   })
   // A paced (agent) reply is one quote source, as desktop's message row is, so a selection may span its blocks.
   return paced && blocks.length > 0 ? (
-    <View style={styles.content} {...QUOTE_SOURCE_PROPS}>
+    <View className="max-w-full gap-2" {...QUOTE_SOURCE_PROPS}>
       {rows}
     </View>
   ) : (

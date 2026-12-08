@@ -2,7 +2,8 @@ import { Bot, SquareTerminal } from 'lucide-react-native'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { agentMessageSenderIsSelfNamed } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Icon } from '../../../../ui/icon'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import type { useMobileAgentMessageView } from './mobile-agent-message-context'
 
 type Sender = AgentMessageSource['senders'][number]
@@ -15,12 +16,12 @@ export function MobileAgentMessageSenderMark({
   agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
   sender: Sender | undefined
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={14} />
+    <MobileAgentIcon agentId={agentType} size={16} />
   ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
+    <Icon icon={SquareTerminal} size={16} color={colors.mutedForeground} />
   ) : (
-    <Bot size={14} color={colors.textMuted} strokeWidth={2} />
+    <Icon icon={Bot} size={16} color={colors.mutedForeground} />
   )
 }

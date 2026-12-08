@@ -17,9 +17,7 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
-vi.mock('../../../../components/feedback/LoadingSpinner', () => ({
-  LoadingSpinner: 'LoadingSpinner'
-}))
+vi.mock('../../../../ui/components/Progress', () => ({ Spinner: 'Spinner' }))
 vi.mock('../MobileNativeChatDivider', () => ({
   MobileNativeChatDivider: 'MobileNativeChatDivider'
 }))
@@ -76,7 +74,7 @@ it('stays mounted and empty while hidden, its live region ready for the first st
   expect(region.props.accessibilityLiveRegion).toBe('polite')
   expect(region.props.accessibilityLabel).toBeUndefined()
   expect(all(root, 'Text')).toHaveLength(0)
-  expect(all(root, 'LoadingSpinner')).toHaveLength(0)
+  expect(all(root, 'Spinner')).toHaveLength(0)
 
   // The same region fills, so TalkBack hears the step as a change, not a new view.
   act(() => tree!.update(element({ ...base, activityText: 'Reading 3 files' })))

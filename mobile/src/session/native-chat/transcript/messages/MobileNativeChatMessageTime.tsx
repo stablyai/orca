@@ -1,9 +1,9 @@
 import { memo } from 'react'
-import { Text } from 'react-native'
 import { useMobileMessageTime } from './use-mobile-message-time'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { Text } from '../../../../ui/components/Text'
+import { zoomedText } from './mobile-native-chat-message-styles'
+
+const TABULAR = { fontVariant: ['tabular-nums'] } as const
 
 /** A message's time as drawn ("2:10 PM", or with its day once it is older) and in full. */
 export function useMobileNativeChatMessageTimeLabel(
@@ -25,24 +25,18 @@ export const MobileNativeChatMessageTime = memo(function MobileNativeChatMessage
   timestamp: number | null | undefined
   fontScale: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
   if (!time) {
     return null
   }
   return (
     <Text
-      style={[styles.time, scaledType(typography.metaSize, fontScale, 5)]}
+      variant="caption"
+      tone="muted"
+      style={[TABULAR, zoomedText('caption', fontScale)]}
       accessibilityLabel={time.full}
     >
       {time.short}
     </Text>
   )
 })
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  time: {
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
-}))

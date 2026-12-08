@@ -1,7 +1,8 @@
 // The plan a bot shows with `orca bot import plan`, as the desktop's card: what comes over, what changes and
 // what stays behind, a tick on each thing that can come. Import tells the bot the desktop's same sentence.
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { cn, Pressable, Text as Span, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
 import { Check, Download } from 'lucide-react-native'
 import {
   BOT_IMPORT_PLAN_GROUPS,
@@ -11,13 +12,12 @@ import {
 } from '../../../../../../src/shared/bots/bot-import-cards'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { transcriptPressed, zoomedText } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { ICON_STROKE } from '../../../../ui/icon'
 
 function groupTitle(t: Translate, group: BotImportPlanGroup, app: string): string {
   switch (group) {
@@ -43,8 +43,7 @@ export function MobileBotImportPlanCard({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const answer = useMobileBotOfferAnswer(plan.botId, cardId)
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set())
@@ -67,11 +66,11 @@ export function MobileBotImportPlanCard({
     }
     setUnticked(next)
   }
-  const meta = scaledType(typography.metaSize, fontScale, 4)
-  const body = scaledType(typography.bodySize, fontScale, 4)
+  const meta = zoomedText('caption', fontScale)
+  const body = zoomedText('subhead', fontScale)
   return (
     <MobileBotCardFrame
-      avatar={<Download size={14} color={colors.textMuted} />}
+      avatar={<Download size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />}
       heading={
         plan.again
           ? t('chat.botCards.importPlan.fromAgain', 'From {{app}}, again', { app: plan.app })
@@ -87,17 +86,23 @@ export function MobileBotImportPlanCard({
           return null
         }
         return (
-          <View key={group} style={styles.group}>
-            <Text style={[styles.groupTitle, meta]}>{groupTitle(t, group, plan.app)}</Text>
+          <View key={group} className="gap-1">
+            <Text variant="caption" weight="semibold" tone="muted" style={meta}>
+              {groupTitle(t, group, plan.app)}
+            </Text>
             {entries.map((item) => {
               const on = ticks(group) && !leftOut.has(item.index)
               const text = (
-                <View style={styles.itemText}>
-                  <Text style={[on ? styles.what : styles.whatOff, body]}>
+                <View className="min-w-0 flex-1">
+                  <Text variant="subhead" tone={on ? 'foreground' : 'muted'} style={body}>
                     {item.what}
-                    {item.to ? <Text style={styles.to}>{` → ${item.to}`}</Text> : null}
+                    {item.to ? (
+                      <Span className="text-muted-foreground">{` → ${item.to}`}</Span>
+                    ) : null}
                   </Text>
-                  <Text style={[styles.why, meta]}>{item.why}</Text>
+                  <Text variant="caption" tone="muted" style={meta}>
+                    {item.why}
+                  </Text>
                 </View>
               )
               return ticks(group) ? (
@@ -108,16 +113,21 @@ export function MobileBotImportPlanCard({
                   disabled={sent !== null}
                   hitSlop={4}
                   onPress={() => toggle(item.index)}
-                  style={({ pressed }) => [styles.item, pressed && pressedStyle]}
+                  className={ITEM}
+                  style={({ pressed }) => pressed && transcriptPressed}
                 >
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on ? <Check size={11} color={colors.bgBase} strokeWidth={3} /> : null}
+                  <View className={cn(BOX, on ? 'border-brand bg-brand' : 'border-border-strong')}>
+                    {on ? (
+                      <Check size={16} color={colors.brandForeground} strokeWidth={ICON_STROKE} />
+                    ) : null}
                   </View>
                   {text}
                 </Pressable>
               ) : (
-                <View key={item.index} style={styles.item}>
-                  <Text style={[styles.dash, body]}>–</Text>
+                <View key={item.index} className={ITEM}>
+                  <Text variant="subhead" tone="muted" className="w-5 text-center" style={body}>
+                    –
+                  </Text>
                   {text}
                 </View>
               )
@@ -134,7 +144,11 @@ export function MobileBotImportPlanCard({
               { chosen: chosen.length, total: bringable.length }
             )}
           </MobileBotCardMeta>
-          {answer.error ? <Text style={[styles.error, meta]}>{answer.error}</Text> : null}
+          {answer.error ? (
+            <Text variant="caption" tone="danger" style={meta}>
+              {answer.error}
+            </Text>
+          ) : null}
           <MobileBotCardActions>
             {answer.dismissed ? null : (
               <MobileNativeChatNoticePill
@@ -163,8 +177,8 @@ export function MobileBotImportPlanCard({
           </MobileBotCardActions>
         </>
       ) : (
-        <View style={styles.asked}>
-          <Check size={12} color={colors.textMuted} />
+        <View className="flex-row items-center gap-1">
+          <Check size={16} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
           <MobileBotCardMeta fontScale={fontScale}>
             {chosen.length === 1
               ? t('chat.botCards.importPlan.askedOne', 'Asked to import 1 item')
@@ -178,29 +192,6 @@ export function MobileBotImportPlanCard({
   )
 }
 
-const BOX = 16
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { gap: spacing.xs },
-  groupTitle: { color: colors.textSecondary, fontWeight: '600' },
-  item: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 3 },
-  box: {
-    width: BOX,
-    height: BOX,
-    marginTop: 2,
-    borderRadius: radii.mark,
-    borderWidth: 1.5,
-    borderColor: colors.textSecondary,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  boxOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  dash: { width: BOX, textAlign: 'center', color: colors.textMuted },
-  itemText: { flex: 1, minWidth: 0, gap: 1 },
-  what: { color: colors.textPrimary },
-  whatOff: { color: colors.textMuted },
-  to: { color: colors.textMuted },
-  why: { color: colors.textMuted },
-  asked: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  error: { color: colors.statusRed }
-}))
+// A tick box: Paper has no checkbox, so a 20 pt control (radius sm) that fills brand when on.
+const BOX = 'mt-0.5 size-5 items-center justify-center rounded-sm border'
+const ITEM = 'flex-row items-start gap-3 py-1'
