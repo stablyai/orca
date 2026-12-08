@@ -65,7 +65,6 @@ describe('native-chat staged remote uploads', () => {
     uploadMocks.prepare.mockReset().mockResolvedValue({ ok: true, target: TARGET })
     uploadMocks.upload.mockReset()
     uploadMocks.abort.mockReset()
-    progressListener = null
     vi.stubGlobal('window', {
       api: {
         fs: {
@@ -249,5 +248,86 @@ describe('native-chat staged remote uploads', () => {
     })
     await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(4))
     expect(uploadMocks.upload.mock.calls[3]![0]).toEqual(['/tmp/f4.bin'])
+    inflight.slice(1).forEach((d) => d.reject(new Error('cleanup')))
+    await Promise.resolve()
+  })
+
+  it('forwards byte progress, aborts on stall for fresh retry, and only aborts unshared uploads on dismiss', async () => {
+    const first = deferred<AgentSessionAttachmentPathUploadResult>()
+    const retry = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
+    stageNativeChatDraftFile(scope, '/tmp/stall.mov')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/stall.mov'])
+    const firstRequestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '@/tmp/stall.mov',
+      attachments: []
+    })
+    // Simulate composer clearing after send so only the send's lease retains the file.
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
+
+    const onProgress = vi.fn()
+    const stallAbort = new AbortController()
+    const attempt1 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { onProgress, signal: stallAbort.signal }
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    progressListener?.({
+      requestId: firstRequestId,
+      sourcePath: '/tmp/stall.mov',
+      sentBytes: 40,
+      totalBytes: 100
+    })
+    expect(onProgress).toHaveBeenCalledTimes(1)
+
+    // Stall aborts the hung upload and clears the cached promise so Retry starts a fresh upload.
+    stallAbort.abort('stalled')
+    await expect(attempt1).rejects.toThrow('Upload stalled.')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(firstRequestId))
+    expect(getNativeChatStagedUploadState('/tmp/stall.mov')).toMatchObject({
+      status: 'failed',
+      reason: 'Upload stalled'
+    })
+
+    // Retry starts a new upload; a second lease sharing the path prevents Dismiss from aborting it.
+    const otherLease = captureNativeChatStagedInput(scope, {
+      text: '@/tmp/stall.mov',
+      attachments: []
+    })
+    const dismissShared = new AbortController()
+    const attempt2 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { signal: dismissShared.signal }
+    )
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    const secondRequestId = String(uploadMocks.upload.mock.calls[1]?.[2] ?? '')
+
+    dismissShared.abort('dismiss')
+    await expect(attempt2).rejects.toThrow('Upload cancelled.')
+    expect(uploadMocks.abort).toHaveBeenCalledTimes(1)
+
+    // Once no other lease retains the path, Dismiss aborts the in-flight upload and clears state.
+    otherLease.release()
+    const dismissUnshared = new AbortController()
+    const attempt3 = captured.prepare(
+      { text: '@/tmp/stall.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { signal: dismissUnshared.signal }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    dismissUnshared.abort('dismiss')
+    await expect(attempt3).rejects.toThrow('Upload cancelled.')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(secondRequestId))
+    expect(getNativeChatStagedUploadState('/tmp/stall.mov')).toBeUndefined()
+    captured.release()
+    first.reject(new Error('aborted'))
+    retry.reject(new Error('aborted'))
+    await Promise.resolve()
   })
 })
