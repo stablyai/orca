@@ -156,6 +156,55 @@ export async function setAgentSessionRecordUserNameThrough(
   return { record, applied, changed }
 }
 
+export type CompareAndSetConversationNameOptions = {
+  replaceUserSource?: boolean
+}
+
+export function createNameIfCurrentCommand(
+  name: string | null,
+  expected?: string | null,
+  contextId: string | null = null,
+  options?: CompareAndSetConversationNameOptions
+): {
+  kind: 'name-if-current'
+  name: string | null
+  expected?: string | null
+  contextId: string | null
+  options?: CompareAndSetConversationNameOptions
+  now: number
+} {
+  return { kind: 'name-if-current', name, expected, contextId, options, now: Date.now() }
+}
+
+export function applyCompareAndSetAgentSessionRecordName(
+  record: AgentSessionRecord,
+  name: string | null,
+  expected: string | null | undefined,
+  contextId: string | null,
+  now: number,
+  options?: CompareAndSetConversationNameOptions
+): AgentSessionRecord | null {
+  const sourceMatches = options?.replaceUserSource
+    ? record.conversationNameSource === 'user'
+    : record.conversationNameSource !== 'user'
+  if (
+    !sourceMatches ||
+    (expected !== undefined && (record.conversationName ?? null) !== expected) ||
+    (record.providerContextBoundary?.operationId ?? null) !== contextId
+  ) {
+    return null
+  }
+  if (options?.replaceUserSource) {
+    const { conversationNameSource: _source, ...withoutUserSource } = record
+    return setAgentSessionRecordConversationName(
+      { ...withoutUserSource, updatedAt: now },
+      name,
+      now
+    )
+  }
+  return setAgentSessionRecordConversationName(record, name, now)
+}
+
 /** Automatic naming's write: applies only while the name is still `expected` and the user has not
  *  named the conversation, so a stale generation never replaces a rename — even one back to the
  *  same text. */
@@ -165,15 +214,21 @@ export async function compareAndSetAgentSessionRecordName(
   ) => Promise<AgentSessionRecord>,
   name: string | null,
   expected: string | null | undefined,
-  contextId: string | null = null
+  contextId: string | null = null,
+  options?: CompareAndSetConversationNameOptions
 ): Promise<AgentSessionRecord | null> {
   let matched = false
   const record = await mutate((current) => {
-    matched =
-      current.conversationNameSource !== 'user' &&
-      (expected === undefined || (current.conversationName ?? null) === expected) &&
-      (current.providerContextBoundary?.operationId ?? null) === contextId
-    return matched ? setAgentSessionRecordConversationName(current, name, Date.now()) : current
+    const next = applyCompareAndSetAgentSessionRecordName(
+      current,
+      name,
+      expected,
+      contextId,
+      Date.now(),
+      options
+    )
+    matched = next !== null
+    return next ?? current
   })
   return matched ? record : null
 }
@@ -182,5 +237,6 @@ export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,
   expected?: string | null,
-  contextId?: string | null
+  contextId?: string | null,
+  options?: CompareAndSetConversationNameOptions
 ) => Promise<AgentSessionRecord | null>

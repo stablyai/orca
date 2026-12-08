@@ -45,7 +45,7 @@ export function startStructuredChatNameRegenerate(args: {
   return true
 }
 
-/** Drop a typed title only after a name exists. Put it back when the compare-and-set misses. */
+/** Atomically replace a typed or automatic title only while expected title, source, and context match. */
 export async function writeGeneratedConversationName(args: {
   store: NamingStore
   record: AgentSessionRecord
@@ -53,42 +53,11 @@ export async function writeGeneratedConversationName(args: {
   contextId: string | null
 }): Promise<AgentSessionRecord | null> {
   const { store, record, name, contextId } = args
-  let expected = record.conversationName ?? null
-  const typed = record.conversationNameSource === 'user' ? record.conversationName : undefined
-  if (typed) {
-    const { applied } = await store.setUserConversationName(record.sessionId, typed, 'release')
-    if (!applied) {
-      return null
-    }
-    expected = null
-  }
-  const restore = async () => {
-    if (!typed) {
-      return
-    }
-    const current = store.getRecord(record.sessionId)
-    if (
-      current &&
-      current.conversationName === undefined &&
-      current.conversationNameSource !== 'user'
-    ) {
-      await store.setUserConversationName(record.sessionId, typed, 'rename')
-    }
-  }
-  try {
-    const named = await store.compareAndSetConversationName(
-      record.sessionId,
-      name,
-      expected,
-      contextId
-    )
-    if (!named) {
-      await restore()
-    }
-    return named
-  } catch (error) {
-    // A failed restore still reports the compare-and-set error. The slot stays empty only if both fail.
-    await restore().catch(() => undefined)
-    throw error
-  }
+  return store.compareAndSetConversationName(
+    record.sessionId,
+    name,
+    record.conversationName ?? null,
+    contextId,
+    record.conversationNameSource === 'user' ? { replaceUserSource: true } : undefined
+  )
 }

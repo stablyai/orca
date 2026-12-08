@@ -80,22 +80,22 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
   }
   const work = createStructuredChatNamingWork({
     applicable,
+    resolve: (request) => resolveLiveNamingRequest(deps.getStore(), request),
     prepare,
     execute: async (request, firstPrompt) => {
-      const live = resolveLiveNamingRequest(deps.getStore(), request)
-      if (!live || !applicable(live)) {
+      if (!applicable(request)) {
         return
       }
       const name = await generateName(
-        live.record,
+        request.record,
         firstPrompt,
-        live.record.conversationName ?? '',
-        live.automatic ? GENERATION_RETRY_DELAYS_MS : [],
-        () => applicable(live)
+        request.record.conversationName ?? '',
+        request.automatic ? GENERATION_RETRY_DELAYS_MS : [],
+        () => applicable(request)
       )
       const store = deps.getStore()
-      if (name && store && applicable(live)) {
-        await setName(store, live.record, name)
+      if (name && store && applicable(request)) {
+        await setName(store, request.record, name)
       }
     },
     changed: (record) => refresh(record.location.workspaceId, record.sessionId),

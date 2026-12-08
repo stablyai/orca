@@ -5,6 +5,7 @@ type NamingJob = { desired?: NamingRequest; executing?: NamingRequest; preparing
 
 export function createStructuredChatNamingWork(deps: {
   applicable: (request: NamingRequest) => boolean
+  resolve?: (request: NamingRequest) => NamingRequest | null
   prepare: (
     request: NamingRequest,
     desiredRequest: () => NamingRequest | undefined
@@ -19,15 +20,19 @@ export function createStructuredChatNamingWork(deps: {
     if (!job.executing && request?.firstPrompt !== undefined) {
       const firstPrompt = request.firstPrompt
       job.desired = undefined
-      job.executing = request
-      void deps
-        .execute(request, firstPrompt)
-        .catch((error: unknown) => deps.warn(sessionId, error))
-        .finally(() => {
-          job.executing = undefined
-          drain(sessionId, job)
-          deps.changed(request.record)
-        })
+      const live = deps.resolve ? deps.resolve(request) : request
+      if (live) {
+        job.executing = live
+        deps.changed(live.record)
+        void deps
+          .execute(live, firstPrompt)
+          .catch((error: unknown) => deps.warn(sessionId, error))
+          .finally(() => {
+            job.executing = undefined
+            drain(sessionId, job)
+            deps.changed(live.record)
+          })
+      }
     }
     if (!job.preparing && !job.executing && !job.desired) {
       jobs.delete(sessionId)
@@ -38,18 +43,20 @@ export function createStructuredChatNamingWork(deps: {
       const { sessionId } = record
       const job: NamingJob = jobs.get(sessionId) ?? { preparing: false }
       const pending = job.desired ?? job.executing
+      const sameContext =
+        pending?.record.providerContextBoundary?.operationId ===
+        record.providerContextBoundary?.operationId
       const explicitRequestSupersedesPendingAutomatic =
         !automatic && pending?.automatic === true && pending.firstPrompt === undefined
-      // Person-asked naming replaces an automatic run. An automatic run never replaces it.
-      if (automatic && pending && !pending.automatic) {
+      // Person-asked naming replaces an automatic run in the same context, never a newer /clear context.
+      if (automatic && pending && !pending.automatic && sameContext) {
         return
       }
       if (
         automatic &&
         pending &&
         deps.applicable(pending) &&
-        pending.record.providerContextBoundary?.operationId ===
-          record.providerContextBoundary?.operationId &&
+        sameContext &&
         !explicitRequestSupersedesPendingAutomatic
       ) {
         return

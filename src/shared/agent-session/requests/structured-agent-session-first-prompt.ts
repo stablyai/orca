@@ -28,11 +28,12 @@ export function firstStructuredAgentSessionPrompt(
 }
 
 export function structuredAgentSessionUserPrompts(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  limit = STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT
 ): string[] {
   const prompts: string[] = []
   for (const item of items) {
-    const prompt = structuredAgentSessionPromptFromItem(item)
+    const prompt = structuredAgentSessionPromptFromItem(item, limit)
     if (prompt) {
       prompts.push(prompt)
     }
@@ -70,10 +71,19 @@ export function createStructuredChatNamingPromptWindow(): {
 } {
   const head: string[] = []
   const tail: string[] = []
+  let headJoinedLength = 0
   let headUnits = 0
   let tailUnits = 0
   let overflow = false
   const cost = (prompt: string) => prompt.length + NAMING_PROMPT_NUMBER_SLACK
+  const nextJoinedLength = (prompt: string) => {
+    if (head.length === 0) {
+      return prompt.length
+    }
+    const firstTurnNumberPrefix = head.length === 1 ? 3 : 0
+    const nextNumberPrefix = String(head.length + 1).length + 2
+    return headJoinedLength + firstTurnNumberPrefix + 1 + nextNumberPrefix + prompt.length
+  }
   const trimTail = () => {
     const budget =
       STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT - headUnits - NAMING_PROMPT_SEPARATOR.length
@@ -87,8 +97,10 @@ export function createStructuredChatNamingPromptWindow(): {
   return {
     add(prompt: string) {
       const units = cost(prompt)
-      if (!overflow && headUnits + units <= STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT) {
+      const joinedLength = nextJoinedLength(prompt)
+      if (!overflow && joinedLength <= STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT) {
         head.push(prompt)
+        headJoinedLength = joinedLength
         headUnits += units
         return
       }
@@ -121,7 +133,10 @@ export function createStructuredChatNamingPromptWindow(): {
   }
 }
 
-function structuredAgentSessionPromptFromItem(item: AgentJournalRenderItem): string {
+function structuredAgentSessionPromptFromItem(
+  item: AgentJournalRenderItem,
+  limit = STRUCTURED_CHAT_NAME_PROMPT_LIMIT
+): string {
   const body = item.body
   if (
     body.kind !== 'message' ||
@@ -153,9 +168,9 @@ function structuredAgentSessionPromptFromItem(item: AgentJournalRenderItem): str
         splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
           .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
           .join(''),
-        STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
+        limit - prompt.length
       )
-      if (prompt.length >= STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {
+      if (prompt.length >= limit) {
         break
       }
     }

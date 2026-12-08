@@ -60,9 +60,10 @@ import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-r
 import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
-import type {
-  CompareAndSetConversationName,
-  SetAgentSessionStoreUserName
+import {
+  createNameIfCurrentCommand as nameIfCurrent,
+  type CompareAndSetConversationName,
+  type SetAgentSessionStoreUserName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
@@ -220,10 +221,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
-    this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
-
-  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
-    this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
+    this.titles.isHome(id) ? Promise.resolve(null) : this.updateRecord(id, nameIfCurrent(...rest))
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })

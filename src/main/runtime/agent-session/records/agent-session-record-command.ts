@@ -46,11 +46,13 @@ import {
   type AgentSessionRanOptions
 } from './agent-session-record-options'
 import {
+  applyCompareAndSetAgentSessionRecordName,
   setAgentSessionRecordConversationName,
   setAgentSessionRecordProviderConversationTitle,
   setAgentSessionRecordUserName,
   type AgentSessionUserNameExpectation,
-  type AgentSessionUserNameWrite
+  type AgentSessionUserNameWrite,
+  type CompareAndSetConversationNameOptions
 } from './agent-session-record-conversation-name'
 import {
   clearAgentSessionProviderHandoff,
@@ -80,6 +82,7 @@ export type AgentSessionRecordCommand =
       name: string | null
       expected?: string | null
       contextId: string | null
+      options?: CompareAndSetConversationNameOptions
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
@@ -162,17 +165,21 @@ export function applyAgentSessionRecordCommand(
       )
       return { record: result.record, result }
     }
-    case 'name-if-current':
-      if (
-        record.conversationNameSource === 'user' ||
-        (command.expected !== undefined &&
-          (record.conversationName ?? null) !== command.expected) ||
-        (record.providerContextBoundary?.operationId ?? null) !== command.contextId
-      ) {
+    case 'name-if-current': {
+      const updated = applyCompareAndSetAgentSessionRecordName(
+        record,
+        command.name,
+        command.expected,
+        command.contextId,
+        command.now,
+        command.options
+      )
+      if (!updated) {
         return { record, result: null }
       }
-      next = setAgentSessionRecordConversationName(record, command.name, command.now)
+      next = updated
       break
+    }
     case 'launch-directory':
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
