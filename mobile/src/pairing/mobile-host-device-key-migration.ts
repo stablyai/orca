@@ -1,7 +1,6 @@
 import { Platform } from 'react-native'
 import { DEVICE_KEY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { readActiveHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { migratePairedHostDeviceKey } from './mobile-device-key-registration'
 
 function readCapabilitiesFromStatus(result: unknown): string[] | undefined {
@@ -13,17 +12,10 @@ function readCapabilitiesFromStatus(result: unknown): string[] | undefined {
     : undefined
 }
 
-/** Silently registers an Ed25519 key for an already-paired host after a bearer v2 connect; next reconnect switches to key auth. */
+/** Register a paired phone's key, or refresh its generic label on hosts that support it. */
 export function watchHostDeviceKeyMigration(
   hostId: string,
-  client: Pick<
-    RpcClient,
-    | 'getState'
-    | 'onStateChange'
-    | 'sendRequest'
-    | 'getTranscriptHashB64'
-    | 'isDeviceKeyAuthenticated'
-  >
+  client: Pick<RpcClient, 'getState' | 'onStateChange' | 'sendRequest' | 'getTranscriptHashB64'>
 ): () => void {
   if (Platform.OS === 'web') {
     return () => {}
@@ -36,7 +28,7 @@ export function watchHostDeviceKeyMigration(
     if (stopped || inFlight || settled) {
       return
     }
-    if (client.getState() !== 'connected' || client.isDeviceKeyAuthenticated?.()) {
+    if (client.getState() !== 'connected') {
       return
     }
     if (!client.getTranscriptHashB64?.()) {
@@ -44,14 +36,6 @@ export function watchHostDeviceKeyMigration(
     }
     inFlight = true
     try {
-      const existing = await readActiveHostDeviceKey(hostId)
-      if (stopped) {
-        return
-      }
-      if (existing) {
-        settled = true
-        return
-      }
       const status = await client.sendRequest('status.get', undefined, {
         timeoutMs: 8_000,
         failWhenDisconnected: true

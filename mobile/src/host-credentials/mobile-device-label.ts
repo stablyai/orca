@@ -3,7 +3,7 @@ import { Platform } from 'react-native'
 
 export function resolveMobileDeviceLabel(): string {
   const constantName = typeof Constants?.deviceName === 'string' ? Constants.deviceName.trim() : ''
-  if (constantName) {
+  if (constantName && !/^(?:iPhone|iPad|Android|Unknown)$/i.test(constantName)) {
     return constantName.slice(0, 64)
   }
   const constants: object | null =

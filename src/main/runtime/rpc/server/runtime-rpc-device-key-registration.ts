@@ -33,13 +33,20 @@ export function registerSocketDeviceKey(
   if (!legacy) {
     throw new Error('unauthorized')
   }
-  const entry = registry.forkDeviceKey(
-    legacy.deviceId,
-    params.devicePublicKeyB64,
-    sanitizeDeviceLabel(params.deviceLabel, legacy.name),
-    { ephemeral: params.ephemeral === true }
-  )
+  const refresh = legacy.scope === 'mobile' && legacy.credentialKind === 'device-key'
+  if (refresh && legacy.devicePublicKeyB64 !== params.devicePublicKeyB64) {
+    throw new Error('bad_proof')
+  }
+  const entry = refresh
+    ? legacy
+    : registry.forkDeviceKey(
+        legacy.deviceId,
+        params.devicePublicKeyB64,
+        sanitizeDeviceLabel(params.deviceLabel, legacy.name),
+        { ephemeral: params.ephemeral === true }
+      )
   if (legacy.scope === 'mobile') {
+    registry.refreshMobileDeviceLabel(entry.deviceId, params.deviceLabel)
     onMobileRegistered?.()
   }
   return { deviceId: entry.deviceId, credentialRevision: entry.credentialRevision ?? 0 }

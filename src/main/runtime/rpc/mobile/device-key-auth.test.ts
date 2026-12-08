@@ -125,6 +125,47 @@ function freshRegistry(): DeviceRegistry {
 }
 
 describe('device-key authentication (host)', () => {
+  it('refreshes only its own generic mobile label without changing the saved credential', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-device-label-'))
+    const registry = new DeviceRegistry(dir)
+    const ticket = registry.addDevice('Mobile 8.12.2026 г.', 'mobile')
+    const key = nacl.sign.keyPair()
+    const publicKey = Buffer.from(key.publicKey).toString('base64')
+    const fork = registry.forkDeviceKey(ticket.deviceId, publicKey, 'Mobile 8.12.2026 г.')
+    const { connect } = harness(registry)
+    const keyed = connect((hash) => ({
+      deviceId: fork.deviceId,
+      deviceProofB64: sign(key, 'auth', hash)
+    }))
+    const stranger = nacl.sign.keyPair()
+    expect(() =>
+      registerSocketDeviceKey(registry, keyed.socket!, {
+        devicePublicKeyB64: Buffer.from(stranger.publicKey).toString('base64'),
+        deviceProofB64: sign(stranger, 'register', keyed.transcriptHashB64),
+        deviceLabel: 'Other phone'
+      })
+    ).toThrow('bad_proof')
+    expect(registry.getDevice(fork.deviceId)?.name).toBe('Mobile 8.12.2026 г.')
+
+    const before = new DeviceRegistry(dir).getDevice(fork.deviceId)
+    registerSocketDeviceKey(registry, keyed.socket!, {
+      devicePublicKeyB64: publicKey,
+      deviceProofB64: sign(key, 'register', keyed.transcriptHashB64),
+      deviceLabel: 'CC’s iPad\u202e\u0007'
+    })
+    expect(new DeviceRegistry(dir).getDevice(fork.deviceId)).toEqual({
+      ...before,
+      name: 'CC’s iPad',
+      lastSeenAt: expect.any(Number)
+    })
+    registerSocketDeviceKey(registry, keyed.socket!, {
+      devicePublicKeyB64: publicKey,
+      deviceProofB64: sign(key, 'register', keyed.transcriptHashB64),
+      deviceLabel: 'iPhone'
+    })
+    expect(registry.getDevice(fork.deviceId)?.name).toBe('CC’s iPad')
+  })
+
   it('forks a pre-ticket token row per installation, then authenticates the key and keeps the token working', () => {
     // Rows paired before single-use tickets may be shared by several installations.
     const dir = mkdtempSync(join(tmpdir(), 'orca-device-key-'))

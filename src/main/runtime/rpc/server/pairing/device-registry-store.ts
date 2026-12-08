@@ -6,6 +6,7 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -45,6 +46,25 @@ export class DeviceRegistryStore {
 
   getDevice(deviceId: string): DeviceEntry | null {
     return this.devices.find((d) => d.deviceId === deviceId) ?? null
+  }
+
+  refreshMobileDeviceLabel(deviceId: string, label: unknown): void {
+    this.adoptExternalEdits({ fresh: true })
+    const current = this.getDevice(deviceId)
+    if (
+      current?.scope !== 'mobile' ||
+      current.parentDeviceId !== undefined ||
+      !(
+        /^(?:Mobile(?: Device)?|Orca Mobile|iPhone|iPad|Android)$/.test(current.name) ||
+        /^Mobile \p{N}[\p{N}\p{P}\p{Zs}\p{Cf}]*(?:\p{Zs}\p{L}{1,3}\.)?$/u.test(current.name)
+      )
+    ) {
+      return
+    }
+    const name = sanitizeDeviceLabel(label, current.name)
+    if (name !== current.name) {
+      this.replaceRow(deviceId, (device) => ({ ...device, name }))
+    }
   }
 
   /** Plaintext token for an unscanned offer or delegated child created in this process. */

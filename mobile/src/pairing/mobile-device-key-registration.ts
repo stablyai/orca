@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
+  DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
 } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
@@ -135,6 +136,12 @@ export async function migratePairedHostDeviceKey(args: {
     return null
   }
   if (existing.state === 'active') {
+    if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
+      return submitDeviceKeyRegistration({
+        ...args,
+        keyPair: existing
+      })
+    }
     return {
       publicKeyB64: existing.publicKeyB64,
       secretKeyB64: existing.secretKeyB64,
