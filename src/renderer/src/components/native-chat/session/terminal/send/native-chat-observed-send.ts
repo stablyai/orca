@@ -20,10 +20,14 @@ export function sendNativeChatObservedWrites(
   writes: readonly NativeChatObservedWrite[],
   options: NativeChatSendOptions & { stopOnUnconfirmed?: boolean; settleDelayMs?: number }
 ) {
-  // Dismiss answer cards only after provider acknowledgment.
+  // Dismiss answer cards only after provider acknowledgment. A send that stops on an unconfirmed
+  // write needs the local provider's too, or a refused body is rewritten and reported accepted.
   const writeOptions = options.onDeliverySettled
     ? ({ requireWriteSettlement: true } as const)
-    : undefined
+    : options.stopOnUnconfirmed
+      ? ({ requireLocalWriteSettlement: true } as const)
+      : undefined
+  let finalWriteHandedOff = false
   return enqueueNativeChatPtySend(
     ptyId,
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
@@ -65,6 +69,7 @@ export function sendNativeChatObservedWrites(
             return
           }
           markWriteStarted()
+          finalWriteHandedOff = index === writes.length - 1
           void sendRuntimePtyInputVerified(ptyId, write.data, 'driving', writeOptions)
             .then((accepted) => {
               if (isCancelled()) {
@@ -78,7 +83,7 @@ export function sendNativeChatObservedWrites(
               }
               writeAt(index + 1)
             })
-            // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
+            // Lost acknowledgments must not replay bytes; without stopOnUnconfirmed the next write still follows.
             .catch(() => {
               if (isCancelled()) {
                 return
@@ -113,6 +118,7 @@ export function sendNativeChatObservedWrites(
         () => markSubmitted('not-submitted')
       )
     },
-    { onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options) }
+    // Why: an Enter awaiting its acknowledgment may have landed; a clear would hit the next input.
+    { onCancelUnsubmitted: () => finalWriteHandedOff || clearUnsubmittedAgentInput(ptyId, options) }
   )
 }

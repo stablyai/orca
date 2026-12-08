@@ -24134,6 +24134,7 @@
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
+      "messageMayNotHaveBeenSent": "Message may not have been sent",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"
