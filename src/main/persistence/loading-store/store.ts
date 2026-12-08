@@ -101,7 +101,7 @@ export class Store {
     this.domains = createStoreDomains(this.runtime)
     installStoreDomainContexts(this, this.domains)
     this.runtime.flushOrThrow = () => this.flushOrThrow()
-    this.runtime.runDurableMutation = (mutate) => this.runDurableMutation(mutate)
+    this.runtime.runDurableMutation = (mutate, options) => this.runDurableMutation(mutate, options)
     let loaded: PersistedState
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {

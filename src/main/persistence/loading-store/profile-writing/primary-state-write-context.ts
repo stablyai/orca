@@ -1,5 +1,24 @@
+import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
+
+export type AdmittedDurableMutation = {
+  persist: DurableProfileStateMutation<unknown>['persist']
+  rollback?: () => void
+  resolve: () => void
+}
+
+export type QueuedDurableMutationEntry = {
+  admit: (
+    run: <T>(mutate: () => DurableProfileStateMutation<T>) => DurableProfileStateMutation<T>
+  ) => AdmittedDurableMutation
+  reject: (error: unknown) => void
+}
+
+export type QueuedDurableMutationBatch = {
+  entries: QueuedDurableMutationEntry[]
+  hasRollbackable: boolean
+}
 
 export type PrimaryStateWriteOperationsContext = {
   runtime: PrimaryStateWriteOperationsRuntime
@@ -13,4 +32,5 @@ export type PrimaryStateWriteOperationsContext = {
       pendingSnapshotFileWork: Promise<void> | null
     }
   }
+  queuedMutationBatch?: QueuedDurableMutationBatch
 }

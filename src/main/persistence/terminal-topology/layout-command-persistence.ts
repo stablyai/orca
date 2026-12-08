@@ -126,7 +126,7 @@ export class LayoutCommandPersistence {
     const applied: Promise<LayoutApplyOutcome> =
       ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
         ? keptOnWriteFailure(
-            (mutate) => context.runtime.runDurableMutation(mutate),
+            (mutate) => context.runtime.runDurableMutation(mutate, { keepOnWriteFailure: true }),
             writingOnly(resolved, admitted),
             context.writeLater
           )
