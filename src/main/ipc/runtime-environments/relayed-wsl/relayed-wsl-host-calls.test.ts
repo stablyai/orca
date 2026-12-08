@@ -7,9 +7,14 @@ import {
   toRelayedWslHostEnvironmentId
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { snapshots, sent, disconnected } = vi.hoisted(() => {
+const { snapshots, sent, disconnected, replyMeta } = vi.hoisted(() => {
   const calls: unknown[][] = []
-  return { snapshots: new Map<string, unknown>(), sent: calls, disconnected: new Set<string>() }
+  return {
+    snapshots: new Map<string, unknown>(),
+    sent: calls,
+    disconnected: new Set<string>(),
+    replyMeta: { runtimeId: 'wsl-runtime' }
+  }
 })
 vi.mock('../connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: (id: string) => snapshots.get(id) ?? null
@@ -26,7 +31,7 @@ vi.mock('./relayed-wsl-host-connection', () => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
       const result = args[0] === 'status.get' ? { runtimeId: 'wsl-runtime' } : { hosts: [] }
-      return { id: 'r', ok: true, result, _meta: { runtimeId: 'windows' } }
+      return { id: 'r', ok: true, result, _meta: { ...replyMeta } }
     }
   })
 }))
@@ -64,6 +69,7 @@ beforeEach(() => {
   sent.length = 0
   disconnected.clear()
   clearRelayedWslHostRuntimeIdsForTests()
+  replyMeta.runtimeId = 'wsl-runtime'
 })
 
 describe('relayed WSL host calls', () => {
@@ -195,6 +201,23 @@ describe('relayed WSL host calls', () => {
       error: { code: 'runtime_environment_changed' }
     })
     expect(sent.map((args) => args[2])).toEqual(['status.get', 'repo.list'])
+  })
+
+  it('follows the host’s runtime across a restart from any reply, never the machine’s own', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    await callRelayedWslHost('/data', target, { method: 'status.get' })
+    replyMeta.runtimeId = 'wsl-restarted'
+    await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    // A reply the paired machine answered itself names its own runtime.
+    replyMeta.runtimeId = 'windows-runtime'
+    await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    const pinned = (runtimeId: string) =>
+      callRelayedWslHost('/data', target, {
+        method: 'repo.list',
+        expectedEnvironmentRuntimeId: runtimeId
+      })
+    expect(await pinned('wsl-restarted')).toMatchObject({ ok: true })
+    expect(await pinned('wsl-runtime')).toMatchObject({ ok: false })
   })
 
   it('never updates a host it reaches through another computer', async () => {

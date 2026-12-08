@@ -24,7 +24,7 @@ export function relayedWslHostPlatformFact(
       'Update Orca in this WSL host on {{machine}} to launch agents on it from here.',
       { machine }
     )
-    return { kind: 'withheld', reason, recovery: 'updateServer' }
+    return { kind: 'withheld', reason, recovery: 'updateServer', recoveryMessage: reason }
   }
   if (view?.stopped) {
     const reason = translate(
@@ -32,7 +32,7 @@ export function relayedWslHostPlatformFact(
       'This WSL host is stopped. Start it in Orca on {{machine}}, then try again.',
       { machine }
     )
-    return { kind: 'withheld', reason, recovery: 'reconnectServer' }
+    return { kind: 'withheld', reason, recovery: 'reconnectServer', recoveryMessage: reason }
   }
   if (view && view.relay !== 'ready') {
     const reason = translate(
@@ -40,7 +40,7 @@ export function relayedWslHostPlatformFact(
       '{{machine}} cannot reach this WSL host right now. Reconnect to {{machine}} and try again.',
       { machine }
     )
-    return { kind: 'withheld', reason, recovery: 'reconnectServer' }
+    return { kind: 'withheld', reason, recovery: 'reconnectServer', recoveryMessage: reason }
   }
   // Why: before its relayed status arrives, its id alone says it is a Linux distro.
   return { kind: 'known', platform: status?.hostPlatform ?? 'linux', hostKind: 'runtime' }

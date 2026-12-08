@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -9,9 +9,19 @@ import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runt
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  appRelayedWslHostStatusStore,
+  publishProbedRelayedWslHostStatuses,
+  relayedWslHostStatusStoreOf,
   syncRelayedWslHostStatuses
 } from './relayed-wsl-host-statuses'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  clearRuntimeCompatibilityCache,
+  compatibilityEntry,
+  rememberRuntimeEnvironmentCompatibility
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+
+const appStore = () => relayedWslHostStatusStoreOf(useAppStore.getState)
 
 const relayedId = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: 'windows',
@@ -38,6 +48,11 @@ const status: RuntimeStatus = {
 const capabilities = () =>
   hostCapabilitiesFrom(readRuntimeStatuses(), toRuntimeExecutionHostId(relayedId))
 
+afterEach(() => {
+  setRelayedWslHosts([])
+  clearRuntimeCompatibilityCache()
+})
+
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
@@ -46,7 +61,7 @@ beforeEach(() => {
 describe('a paired machine’s relayed WSL host status', () => {
   it('gives Chat the host’s own capabilities once its machine lists it, across catalog reads', async () => {
     expect(capabilities()).toBeNull()
-    await syncRelayedWslHostStatuses([view], appRelayedWslHostStatusStore(), async () => status)
+    await syncRelayedWslHostStatuses([view], appStore(), async () => status)
     expect(capabilities()).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
     useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
     expect(capabilities()).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
@@ -56,19 +71,26 @@ describe('a paired machine’s relayed WSL host status', () => {
   })
 
   it('drops a host its machine no longer lists, and never reads a stopped or outdated one', async () => {
-    await syncRelayedWslHostStatuses([view], appRelayedWslHostStatusStore(), async () => status)
+    await syncRelayedWslHostStatuses([view], appStore(), async () => status)
     const read = vi.fn(async () => status)
     await syncRelayedWslHostStatuses(
       [{ ...view, environmentId: `${relayedId}x`, stopped: true }],
-      appRelayedWslHostStatusStore(),
+      appStore(),
       read
     )
     expect(capabilities()).toBeNull()
-    await syncRelayedWslHostStatuses(
-      [{ ...view, needsUpdate: true }],
-      appRelayedWslHostStatusStore(),
-      read
-    )
+    await syncRelayedWslHostStatuses([{ ...view, needsUpdate: true }], appStore(), read)
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it('takes a restarted host’s runtime from a call’s own status probe, before the next list read', async () => {
+    await syncRelayedWslHostStatuses([view], appStore(), async () => status)
+    setRelayedWslHosts([view])
+    const stop = publishProbedRelayedWslHostStatuses(appStore())
+    const restarted = { ...status, runtimeId: 'wsl-restarted' }
+    rememberRuntimeEnvironmentCompatibility(relayedId, compatibilityEntry(restarted))
+    stop()
+    const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
+    expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
   })
 })

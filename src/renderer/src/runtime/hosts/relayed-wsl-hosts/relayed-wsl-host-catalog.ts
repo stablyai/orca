@@ -6,8 +6,8 @@ import type {
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
-  appRelayedWslHostStatusStore,
-  syncRelayedWslHostStatuses
+  syncRelayedWslHostStatuses,
+  type RelayedWslHostStatusStore
 } from './relayed-wsl-host-statuses'
 
 export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -66,11 +66,20 @@ export class RelayVouchWatch {
   }
 }
 
+let statusStore: RelayedWslHostStatusStore | null = null
+
+/** Where each listed host's status goes; set once at startup (relayed-wsl-host-status-install.ts). */
+export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | null): void {
+  statusStore = store
+}
+
 const catalog = new RelayedWslHostCatalog(
   async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
   (views) => {
     setRelayedWslHosts(views)
-    void syncRelayedWslHostStatuses(views, appRelayedWslHostStatusStore())
+    if (statusStore) {
+      void syncRelayedWslHostStatuses(views, statusStore)
+    }
   }
 )
 

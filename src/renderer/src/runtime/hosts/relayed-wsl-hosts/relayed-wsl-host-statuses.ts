@@ -1,10 +1,19 @@
-// Each relayed WSL host's own status, read through its paired machine whenever that machine's
-// host list is read again (never on a timer), so its OS, capabilities and version are the host's.
+// Each relayed WSL host's own status, read through its paired machine whenever that machine's host
+// list is read again, plus every answer a call's own status probe gets: never on a timer of its
+// own. Its OS, capabilities, version and runtime are the host's.
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { useAppStore } from '@/store/index'
+import {
+  loadableRelayedWslHostIds,
+  relayedWslHostOf
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AppState } from '@/store/types'
+import {
+  runtimeCompatibilityChecks,
+  subscribeRuntimeCompatibilityStatus
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 
 const STATUS_TIMEOUT_MS = 10_000
 
@@ -37,15 +46,31 @@ export async function syncRelayedWslHostStatuses(
   )
 }
 
-/** The app store's host statuses, where a relayed host's entry sits beside its machine's. */
-export function appRelayedWslHostStatusStore(): RelayedWslHostStatusStore {
-  const state = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+type StatusState = Pick<
+  AppState,
+  'runtimeStatusByEnvironmentId' | 'setRuntimeEnvironmentStatus' | 'clearRuntimeEnvironmentStatus'
+>
+
+/** A store's host statuses, where a relayed host's entry sits beside its machine's. Injected at
+ *  startup: the store itself reaches this module through its catalog loads. */
+export function relayedWslHostStatusStoreOf(state: () => StatusState): RelayedWslHostStatusStore {
   return {
     statusIds: () => state().runtimeStatusByEnvironmentId.keys(),
     publish: (environmentId, status) =>
       state().setRuntimeEnvironmentStatus(environmentId, { status, checkedAt: Date.now() }),
     clear: (environmentId) => state().clearRuntimeEnvironmentStatus(environmentId)
   }
+}
+
+/** Publishes each status a call's compatibility probe reads from a listed relayed host, so a
+ *  restarted host's new runtime reaches the store before the next host-list read. */
+export function publishProbedRelayedWslHostStatuses(store: RelayedWslHostStatusStore): () => void {
+  return subscribeRuntimeCompatibilityStatus((environmentId) => {
+    const status = runtimeCompatibilityChecks.get(environmentId)?.status
+    if (status && relayedWslHostOf(toRuntimeExecutionHostId(environmentId))) {
+      store.publish(environmentId, status)
+    }
+  })
 }
 
 async function readRelayedStatus(environmentId: string): Promise<RuntimeStatus | null> {
