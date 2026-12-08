@@ -37,7 +37,7 @@ export function projectRuntimeMobileSessionTabs(
   host: RuntimeMobileSessionProjectionHost
 ): RuntimeMobileSessionTabsResult {
   const tabs: RuntimeMobileSessionClientTab[] = []
-  const liveBrowserTabsByPageId = host.getLiveBrowserTabs(snapshot.worktree)
+  let liveBrowserTabsByPageId: ReturnType<typeof host.getLiveBrowserTabs> | null = null
   // Production reads hook rows by pane; the snapshot fallback remains for tests
   // and embedders that have not adopted the narrow getter.
   let hookRowsByPaneKey: Map<string, AgentStatusIpcPayload[]> | null = null
@@ -67,6 +67,7 @@ export function projectRuntimeMobileSessionTabs(
   for (const snapshotTab of snapshot.tabs) {
     let tab = snapshotTab
     if (tab.type === 'browser') {
+      liveBrowserTabsByPageId ??= host.getLiveBrowserTabs(snapshot.worktree)
       const liveTab = tab.browserPageId ? liveBrowserTabsByPageId.get(tab.browserPageId) : undefined
       if (!liveTab && !host.isRendererOwnedMobileBrowserTab(snapshot, tab)) {
         continue
