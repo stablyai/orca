@@ -141,9 +141,10 @@ export function buildUsageWindowTrend(input: {
     .map((a) => a.resetsAt)
     .filter((v): v is number => v !== null && v > nowMs)
     .sort((a, b) => a - b)
+  // Mean reset matches estimateWindowRunOut's meanResetRemainingMs so projection and caption agree.
   const endMs =
     validResets.length > 0
-      ? validResets[Math.floor(validResets.length / 2)]
+      ? Math.round(validResets.reduce((sum, value) => sum + value, 0) / validResets.length)
       : nowMs + windowMs * 0.25
   const startMs = endMs - windowMs
 

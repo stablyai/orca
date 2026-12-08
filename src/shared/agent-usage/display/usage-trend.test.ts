@@ -41,7 +41,7 @@ describe('buildUsageWindowTrend', () => {
   it('computes pooled trend, per-bucket pace burns, and staggered next refill across multiple accounts', () => {
     const resetA = NOW_MS + 2 * DAY_MS
     const resetB = NOW_MS + 3 * DAY_MS
-    const startMs = resetB - 7 * DAY_MS
+    const startMs = Math.round((resetA + resetB) / 2) - 7 * DAY_MS
     const keyA = buildUsageReadingSeriesKey('local', 'codex', 'acct-a', 'weekly')
     const keyB = buildUsageReadingSeriesKey('local', 'codex', 'acct-b', 'weekly')
 
@@ -64,7 +64,7 @@ describe('buildUsageWindowTrend', () => {
         {
           id: 'acct-b',
           label: 'ada@example.test',
-          usedPercent: 40,
+          usedPercent: 60,
           resetsAt: resetB,
           updatedAt: NOW_MS,
           stale: false
@@ -95,7 +95,7 @@ describe('buildUsageWindowTrend', () => {
 
     expect(trend.isDayOne).toBe(false)
     expect(trend.dottedOrigin).toBeNull()
-    expect(trend.samples.at(-1)?.pooled).toBe(60)
+    expect(trend.samples.at(-1)?.pooled).toBe(70)
     expect(trend.projection.length).toBeGreaterThan(0)
     expect(trend.paceBuckets.some((b) => b.recorded && b.pooledBurn > 0)).toBe(true)
     expect(trend.evenPacePerBucket).toBeCloseTo(14.3, 1)
@@ -146,5 +146,49 @@ describe('buildUsageWindowTrend', () => {
 
     // First day bucket saw 80 -> 95 (+15) then reset -> 25 (+25) = 40% total burn.
     expect(trend.paceBuckets[0]?.pooledBurn).toBe(40)
+  })
+
+  it('uses mean reset for endMs so skewed multi-account run-out projection is not clamped to median', () => {
+    const MIN_MS = 60_000
+    const trend = buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'session',
+      windowMinutes: 300,
+      display: 'remaining',
+      nowMs: NOW_MS,
+      accounts: [
+        {
+          id: 'a1',
+          label: 'a1',
+          usedPercent: 80,
+          resetsAt: NOW_MS + 10 * MIN_MS,
+          updatedAt: NOW_MS,
+          stale: false
+        },
+        {
+          id: 'a2',
+          label: 'a2',
+          usedPercent: 80,
+          resetsAt: NOW_MS + 10 * MIN_MS,
+          updatedAt: NOW_MS,
+          stale: false
+        },
+        {
+          id: 'a3',
+          label: 'a3',
+          usedPercent: 80,
+          resetsAt: NOW_MS + 300 * MIN_MS,
+          updatedAt: NOW_MS,
+          stale: false
+        }
+      ],
+      readings: { version: 1, series: {} }
+    })
+
+    // Mean reset is ~107m out; run-out is ~45m out (must not clamp to the 10m median).
+    expect(trend.runOutAtMs).not.toBeNull()
+    expect(trend.runOutAtMs! - NOW_MS).toBeGreaterThanOrEqual(40 * MIN_MS)
+    expect(trend.runOutAtMs!).toBeLessThan(trend.endMs)
   })
 })
