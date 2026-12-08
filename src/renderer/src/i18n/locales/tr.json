@@ -1965,7 +1965,6 @@
       "description": "Adı, hafızası ve otomasyonları olan yapay zekâ ekip arkadaşınız.",
       "slackConnected": "Bağlandı",
       "permissionSameAsChats": "Sohbetlerle aynı",
-      "permissionSameAsChatsDescription": "Diğer yeni sohbetler gibi sohbet izin ayarınızla başlar.",
       "enable": "Botları etkinleştir",
       "enableDescription": "Sunucularınızdakiler dahil botları bu bilgisayarda gösterir. Bu bilgisayardaki botların mesaj almasını ve otomasyon çalıştırmasını sağlar. Kapatınca botlar gizlenir; klasörleri, hafızaları ve sohbetleri korunur.",
       "slackStatus": {
@@ -23625,11 +23624,11 @@
           "pairedScanStreamClosed": "Çalışma alanı temizlik taramasının veri akışı kapatıldı"
         },
         "relativeTime": {
-          "never": "Hiçbir zaman",
           "justNow": "Az önce",
           "minutesAgo": "{{value0}}dk önce",
           "hoursAgo": "{{value0}}sa önce",
-          "daysAgo": "{{value0}}g önce"
+          "daysAgo": "{{value0}}g önce",
+          "unknown": "Etkinlik bilinmiyor"
         },
         "host": {
           "label": "Ana makine: {{value0}}",
@@ -23667,7 +23666,6 @@
           "updatesAvailable": "Güncellemeler var. Yenile"
         },
         "row": {
-          "sizeLabel": "Boyut",
           "reviewLabel": "İnceleme",
           "statusLabel": "Durum",
           "signalsLabel": "Sinyaller",
@@ -24190,9 +24188,6 @@
           "deleteDescription": "Silme işlemi hem çalışma alanını hem de klasörünü kaldırır.",
           "archive": "Arşivle",
           "delete": "Sil",
-          "matchesCount": "Şu anda {{count}} çalışma alanı eşleşiyor",
-          "hideMatches": "Gizle",
-          "showMatches": "Göster",
           "merged": "Merge edilmiş çalışma alanlarını sil",
           "mergedDescription": "Pull request merge edilmiş ve çalışma alanındaki tüm değişiklikleri içeriyor.",
           "unchanged": "Değişiklik yapılmamış çalışma alanlarını sil",
@@ -24205,8 +24200,6 @@
           "orchestrationWorkersDescription": "Orkestrasyon alt ajanının kullandığı çalışma alanları, koordinatör ajanı serbest bıraktıktan sonra silinir.",
           "inactiveDescription_one": "1 gündür etkinlik yok.",
           "inactiveDescription_other": "{{count}} gündür etkinlik yok.",
-          "matchesCount_one": "Şu anda 1 çalışma alanı eşleşiyor",
-          "matchesCount_other": "Şu anda {{count}} çalışma alanı eşleşiyor",
           "checking": "Hangi çalışma alanlarının eşleştiği denetleniyor…",
           "checkFailed": "Eşleşen çalışma alanları denetlenemedi."
         },
@@ -24354,8 +24347,7 @@
         },
         "pinAndKeep": {
           "description": "Onayladığınızda seçili çalışma alanları sabitlenir. Siz sabitlemeyi kaldırana kadar bu alanlar otomatik temizlemenin dışında kalır.",
-          "named": "{{name}} çalışma alanını sabitle ve koru",
-          "label": "Sabitle ve koru"
+          "named": "{{name}} çalışma alanını sabitle ve koru"
         },
         "chatHistory": {
           "title": "Sohbet geçmişi"
@@ -24380,8 +24372,6 @@
         "workspaceCleanup": {
           "title": "Çalışma alanı temizliği",
           "description": "Bu kurallar yalnızca {{name}} için geçerlidir. “Genel ayarları kullan” seçilirse Ayarlar / Çalışma alanı temizliği bölümündeki kurallar uygulanır.",
-          "usingGlobal": "Genel kurallar kullanılıyor: {{rules}}",
-          "globalDefault": "Genel varsayılan: {{rules}}",
           "useGlobal": "Genel ayarı kullan",
           "off": "Kapalı",
           "custom": "Özel",

@@ -1,5 +1,7 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorkspaceCleanupRepoOverride } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { isWorktreeRetiredByRemoval } from '../../../shared/worktree/removal/removal-visibility'
 import {
@@ -212,4 +214,37 @@ export function folderGroupByKey(
   localFolderKeyOf: (summary: RuntimeWorktreePsSummary) => string | null
 ): RuntimeWorktreePsSummary[] {
   return owned.filter((summary) => localFolderKeyOf(summary) === localFolderKey)
+}
+
+/** Owned workspaces for `repoId` plus any cross-repo folder siblings sharing a folder with them. */
+export function repoWithFolderSiblings(
+  owned: readonly RuntimeWorktreePsSummary[],
+  repoId: string,
+  siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
+): RuntimeWorktreePsSummary[] {
+  const siblingIds = new Set<string>()
+  const seen = new Set<readonly string[]>()
+  for (const summary of owned) {
+    const siblings = summary.repoId === repoId ? siblingsOf(summary) : null
+    if (siblings && !seen.has(siblings)) {
+      seen.add(siblings)
+      for (const id of siblings) {
+        siblingIds.add(id)
+      }
+    }
+  }
+  return owned.filter((s) => s.repoId === repoId || siblingIds.has(summaryIdentity(s)))
+}
+
+export function applyWorkspaceCleanupRepoOverride(
+  ownedRepos: Map<string, Repo>,
+  override?: WorkspaceCleanupRepoOverride
+): Map<string, Repo> | null {
+  if (!override) {
+    return ownedRepos
+  }
+  const t = ownedRepos.get(override.repoId)
+  return t
+    ? new Map(ownedRepos).set(t.id, { ...t, workspaceCleanupPolicy: override.policy ?? undefined })
+    : null
 }
