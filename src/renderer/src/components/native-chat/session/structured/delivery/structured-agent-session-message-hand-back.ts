@@ -101,14 +101,19 @@ export function returnMessageToComposer(
   if (text === '' && images.length === 0) {
     return true
   }
-  const attachmentPaths = new Set(nativeChatAttachmentPaths(text))
-  const filePaths = new Set(
-    nativeChatTextAttachmentParts(
+  const filePaths = new Set<string>()
+  if (text.includes('@')) {
+    const attachmentPaths = new Set(nativeChatAttachmentPaths(text))
+    for (const part of nativeChatTextAttachmentParts(
       text,
       true,
       (path) => attachmentPaths.has(path) || isNativeChatStagedUploadPath(path)
-    ).flatMap((part) => (part.path ? [part.path] : []))
-  )
+    )) {
+      if (part.path) {
+        filePaths.add(part.path)
+      }
+    }
+  }
   let document = skills?.length || filePaths.size > 0 ? promptTextContent(text) : undefined
   if (document && filePaths.size > 0) {
     document = seedPromptFileReferences(document, filePaths)

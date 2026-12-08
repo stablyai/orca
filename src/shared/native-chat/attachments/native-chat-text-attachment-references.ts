@@ -81,9 +81,25 @@ function scanAttachmentParts(text: string): ChatAttachmentPart[] | null {
     return null
   }
   // Code quotes `@/alias` imports; blank fences then code spans so those aren't taken for files.
+  const fenceRanges = getMarkdownFenceRanges(text)
   let prose = text
-  for (const [start, end] of getMarkdownFenceRanges(text)) {
-    prose = prose.slice(0, start) + ' '.repeat(end - start) + prose.slice(end)
+  if (fenceRanges.length > 0) {
+    const chunks: string[] = []
+    let cursor = 0
+    for (const [start, end] of fenceRanges) {
+      const nextStart = Math.max(cursor, start)
+      if (end > nextStart) {
+        if (nextStart > cursor) {
+          chunks.push(text.slice(cursor, nextStart))
+        }
+        chunks.push(' '.repeat(end - nextStart))
+        cursor = end
+      }
+    }
+    if (cursor < text.length) {
+      chunks.push(text.slice(cursor))
+    }
+    prose = chunks.join('')
   }
   if (prose.includes('`')) {
     const runs = indexBacktickRuns(prose)
