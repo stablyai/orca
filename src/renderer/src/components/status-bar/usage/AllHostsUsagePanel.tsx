@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
   wslHostDistroForTarget
@@ -17,20 +17,28 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
+import { buildStatusBarUsageSettings } from '../composition/status-bar-provider-visibility'
+import { selectRosterProviders } from '../composition/status-bar-roster-providers'
 import {
-  ownerUsageSettings,
-  selectRosterProviders
-} from '../composition/status-bar-roster-providers'
-import { ProviderDetailsMenu } from './ProviderDetailsMenu'
+  ProviderDetailsMenu,
+  UsageProviderRefreshContext,
+  type UsageProviderRefresh
+} from './ProviderDetailsMenu'
 import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
 import { UsagePopoverFooter } from './UsagePopoverFooter'
+import { useProviderUsageRefresh } from './UsageRefreshButton'
+import { needsUsageRefresh } from './usage-row-actions'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { UsageRow } from './UsageRosterPanel'
-import { formatResetCreditExpiry, getWindowSections } from './provider-usage-panel'
-import { hostUsageClockTimes, hostUsageRows, type HostUsageRow } from './host-usage-rows'
+import { hostUsageClockTimes, hostUsageRows } from './host-usage-rows'
+import { hostUsageRowCaption } from './host-usage-row-caption'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
-import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
+import {
+  getUsageOwnerHostScope,
+  useAccountOwnerUsage,
+  type OwnerUsageRateLimits
+} from './use-owner-usage-rate-limits'
 import { useResetCountdownClock } from './useResetCountdownClock'
 import { useAllHostsLocalRoster } from './use-all-hosts-local-roster'
 
@@ -44,95 +52,24 @@ const EMPTY_ROSTERS: ProviderAccountsSnapshot = {
 export type RenderHostUsageRow = (
   p: ProviderRateLimits,
   row: React.ReactNode,
-  usage: OwnerUsageRateLimits
+  usage: OwnerUsageRateLimits,
+  renderRowWithAction: (action: React.ReactNode) => React.ReactNode
 ) => React.ReactNode
 
-function rowCaption(
-  row: HostUsageRow,
-  t: Translate,
-  locale: string,
-  now: number,
-  rosterPending: boolean
-): string | null {
-  const reading = row.resetReading
-  const sections = reading
-    ? [
-        ...getWindowSections({ ...reading, buckets: [] }, t),
-        ...(reading.buckets?.length
-          ? getWindowSections(
-              { ...reading, session: null, weekly: null, fableWeekly: null, monthly: null },
-              t
-            )
-          : [])
-      ]
-    : []
-  const resetWindows = [
-    ...new Set(
-      sections
-        .filter(({ window }) => window?.resetsAt != null && window.resetsAt <= now)
-        .map(({ label }) => label)
-    )
-  ].join(', ')
-  const credits = row.limits.rateLimitResetCredits?.availableCount ?? 0
-  return (
-    [
-      row.accountLabel ??
-        (row.limits.provider === 'claude' || row.limits.provider === 'codex'
-          ? t('usage.allHosts.unknownAccount', 'Unknown account')
-          : null),
-      row.selectionUnknown
-        ? rosterPending
-          ? t('usage.allHosts.selectionUpdating', 'Selection updating')
-          : t('usage.allHosts.selectionUnavailable', 'Selection unavailable')
-        : row.inactive
-          ? t('usage.allHosts.notSelected', 'not selected')
-          : null,
-      row.limits.provider === 'claude' || row.limits.provider === 'codex'
-        ? row.lastUpdatedAt
-          ? t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-              time: new Date(row.lastUpdatedAt).toLocaleString(locale, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit'
-              })
-            })
-          : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-        : null,
-      row.snapshotState === 'reset'
-        ? t('usage.allHosts.awaitingRefresh', '{{windows}} awaiting refresh', {
-            windows: resetWindows
-          })
-        : null,
-      row.creditsExpired
-        ? t('usage.allHosts.creditsAwaitingRefresh', 'Reset credits awaiting refresh')
-        : null,
-      row.snapshotState === 'stale' ? t('usage.allHosts.stale', 'Stale') : null,
-      row.snapshotState === 'error'
-        ? t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
-        : null,
-      credits > 0
-        ? t(
-            'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
-            '{{count}} rate-limit resets available',
-            {
-              count: credits,
-              defaultValue_one: '{{count}} rate-limit reset available'
-            }
-          )
-        : null,
-      credits > 0
-        ? formatResetCreditExpiry(
-            row.limits.rateLimitResetCredits?.nextExpiresAt,
-            credits,
-            t
-          )?.replace(/^\p{Lu}/u, (letter) => letter.toLocaleLowerCase(locale))
-        : null
-    ]
-      .filter(Boolean)
-      .join(' · ') || null
-  )
+/** Row refresh for one host section; the status lets a provider that is already fetching show it. */
+function hostRefreshContext(
+  refreshProvider: (provider: ProviderRateLimits['provider']) => Promise<void>,
+  isRefreshInFlight: (
+    provider: ProviderRateLimits['provider'],
+    status?: ProviderRateLimits['status']
+  ) => boolean,
+  providers: readonly ProviderRateLimits[]
+): UsageProviderRefresh {
+  return {
+    onRefreshProvider: (provider) => void refreshProvider(provider),
+    isProviderRefreshing: (provider) =>
+      isRefreshInFlight(provider, providers.find((entry) => entry.provider === provider)?.status)
+  }
 }
 
 function HostUsageSection({
@@ -143,7 +80,8 @@ function HostUsageSection({
   display,
   mode,
   renderRow,
-  refreshers
+  refreshers,
+  refreshingAll
 }: {
   environmentId: string | null
   label: string
@@ -153,6 +91,7 @@ function HostUsageSection({
   mode: StatusBarUsageMode
   renderRow: RenderHostUsageRow
   refreshers: Map<string, () => Promise<void>>
+  refreshingAll: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -161,6 +100,7 @@ function HostUsageSection({
   const settings = useAppStore((s) => s.settings)
   const statusBarItems = useAppStore((s) => s.statusBarItems)
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
+  const refreshProviderUsage = useAppStore((s) => s.refreshProviderUsage)
   const target = useMemo<RuntimeClientTarget>(
     () => (environmentId ? { kind: 'environment', environmentId } : LOCAL_TARGET),
     [environmentId]
@@ -169,6 +109,14 @@ function HostUsageSection({
   const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
   const usage = useAccountOwnerUsage(owner, local)
   const refreshRemote = usage.refreshRemote
+  // Why: a row's refresh re-reads this section's host, never the focused one.
+  const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
+    useProviderUsageRefresh({
+      canRefresh: getUsageOwnerHostScope(usage.remoteOwner) !== null,
+      isAllRefreshing: refreshingAll,
+      refreshRemote,
+      refreshLocal: refreshProviderUsage
+    })
   useEffect(() => {
     if (!environmentId || !refreshRemote) {
       return
@@ -179,11 +127,18 @@ function HostUsageSection({
     }
   }, [environmentId, refreshRemote, refreshers])
   const remote = usage.remoteOwner !== null
+  const hostDetectedAgentIds = remote ? null : detectedAgentIds
   const providers = selectRosterProviders(
     usage.rateLimits,
-    ownerUsageSettings(usage.rateLimits, settings, remote),
+    buildStatusBarUsageSettings({
+      rateLimits: usage.rateLimits,
+      settings,
+      remoteOwned: remote,
+      isWslOwner: usage.remoteOwner?.wslDistro !== undefined,
+      detectedAgentIds: hostDetectedAgentIds
+    }),
     statusBarItems,
-    remote ? null : detectedAgentIds
+    hostDetectedAgentIds
   )
   const accountRows = <P extends 'claude' | 'codex'>(provider: P) => {
     const rows = getOwnerAccountRows(
@@ -228,6 +183,11 @@ function HostUsageSection({
   if (rows.length === 0 && !status) {
     return null
   }
+  const refreshContext = hostRefreshContext(
+    handleRefreshProvider,
+    isProviderRefreshInFlight,
+    providers
+  )
   return (
     <section data-usage-host={environmentId ?? 'local'}>
       <div className="flex min-w-0 items-baseline gap-1.5 px-3.5 pb-0.5 pt-2.5">
@@ -237,7 +197,10 @@ function HostUsageSection({
         {status ? <span className="truncate text-2xs text-muted-foreground">{status}</span> : null}
       </div>
       {rows.map((row) => {
-        const rowNode = (
+        // Why: refresh and reset act on the host's selected account, so only its own reading offers them.
+        const ownReading = !row.inactive && !isOwnerNotSetUpPlaceholder(row.limits)
+        const provider = row.limits.provider
+        const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             p={row.limits}
             display={display}
@@ -245,9 +208,23 @@ function HostUsageSection({
             showSignInAction={false}
             now={now}
             mode={mode}
-            caption={rowCaption(row, t, locale, now, (!remote || !!distro) && localRosterPending)}
+            caption={hostUsageRowCaption(
+              row,
+              t,
+              locale,
+              now,
+              (!remote || !!distro) && localRosterPending
+            )}
+            onRefresh={
+              ownReading && needsUsageRefresh(row.limits, now)
+                ? () => refreshContext.onRefreshProvider(provider)
+                : undefined
+            }
+            isRefreshing={ownReading && refreshContext.isProviderRefreshing(provider)}
+            action={action}
           />
         )
+        const rowNode = buildRow()
         if (isOwnerNotSetUpPlaceholder(row.limits)) {
           return (
             <div key={row.key} className="px-3.5 py-2.5">
@@ -255,20 +232,24 @@ function HostUsageSection({
             </div>
           )
         }
-        return (
-          <React.Fragment key={row.key}>
-            {(!row.inactive && renderRow(row.limits, rowNode, usage)) || (
-              <ProviderDetailsMenu
-                provider={row.limits}
-                asSubmenu
-                triggerContent={rowNode}
-                ariaLabel={t(
-                  'auto.components.status.bar.UsageRosterPanel.openDetails',
-                  'Open usage details'
-                )}
-              />
+        const details = (
+          <ProviderDetailsMenu
+            provider={row.limits}
+            asSubmenu
+            triggerContent={rowNode}
+            ariaLabel={t(
+              'auto.components.status.bar.UsageRosterPanel.openDetails',
+              'Open usage details'
             )}
-          </React.Fragment>
+          />
+        )
+        if (row.inactive) {
+          return <React.Fragment key={row.key}>{details}</React.Fragment>
+        }
+        return (
+          <UsageProviderRefreshContext.Provider key={row.key} value={refreshContext}>
+            {renderRow(row.limits, rowNode, usage, buildRow) || details}
+          </UsageProviderRefreshContext.Provider>
         )
       })}
     </section>
@@ -353,6 +334,7 @@ export function AllHostsUsagePanel({
           mode={statusBarUsageMode}
           renderRow={renderRow}
           refreshers={refreshers}
+          refreshingAll={refreshing}
         />
         {environments.map((environment) => (
           <HostUsageSection
@@ -365,6 +347,7 @@ export function AllHostsUsagePanel({
             mode={statusBarUsageMode}
             renderRow={renderRow}
             refreshers={refreshers}
+            refreshingAll={refreshing}
           />
         ))}
       </div>

@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
+import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -59,8 +60,10 @@ export async function preflightRestoreTargets(input: {
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   liveAttrsEnv?: NodeJS.ProcessEnv
+  liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromTop: readonly string[]) => Promise<void>
   gitInfoExcludePath?: string | null
+  extraPolicyFiles?: readonly string[]
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
@@ -79,9 +82,7 @@ export async function preflightRestoreTargets(input: {
     try {
       info = await lstat(resolved.hostPath, { bigint: true })
     } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-      if (code === 'ENOTDIR') {
+      if (fsErrorCode(error) === 'ENOTDIR') {
         const segments = relPath.split('/')
         let prefix = ''
         for (let i = 0; i + 1 < segments.length; i++) {
@@ -104,7 +105,12 @@ export async function preflightRestoreTargets(input: {
     if (info.isDirectory()) {
       const [treeSnapshot, policySnapshot] = await Promise.all([
         snapshotDirectoryTree(resolved.hostPath),
-        snapshotPolicyFilesForPath(resolved.hostBaseDir, relPath, input.gitInfoExcludePath)
+        snapshotPolicyFilesForPath(
+          resolved.hostBaseDir,
+          relPath,
+          input.gitInfoExcludePath,
+          input.extraPolicyFiles
+        )
       ])
       if (!treeSnapshot) {
         throw new Error(`Could not inspect colliding directory before restore: ${relPath}`)
@@ -136,6 +142,7 @@ export async function preflightRestoreTargets(input: {
       lfsFilters: input.lfsFilters,
       env: input.scratchEnv,
       liveAttrsEnv: input.liveAttrsEnv,
+      liveAttrsGitArgs: input.liveAttrsGitArgs,
       syncLiveAttributes: input.syncLiveAttributes
     })
   if (blockingFiles.size > 0) {
@@ -241,7 +248,12 @@ export async function preflightRestoreTargets(input: {
   for (const dir of collidingDirs) {
     const [afterSnapshot, afterPolicy] = await Promise.all([
       snapshotDirectoryTree(dir.hostPath),
-      snapshotPolicyFilesForPath(dir.hostRoot, dir.relPath, input.gitInfoExcludePath)
+      snapshotPolicyFilesForPath(
+        dir.hostRoot,
+        dir.relPath,
+        input.gitInfoExcludePath,
+        input.extraPolicyFiles
+      )
     ])
     if (
       !afterSnapshot ||
@@ -257,7 +269,8 @@ export async function preflightRestoreTargets(input: {
       rootIdentity: dir.identity,
       treeSnapshot: dir.treeSnapshot,
       policySnapshot: dir.policySnapshot,
-      gitInfoExcludePath: input.gitInfoExcludePath
+      gitInfoExcludePath: input.gitInfoExcludePath,
+      ...(input.extraPolicyFiles?.length ? { extraPolicyFiles: input.extraPolicyFiles } : {})
     })
   }
   return approvedDirs
@@ -268,27 +281,28 @@ export async function preflightSubmoduleCheckpoints(
   target: CheckpointGitTarget,
   commitOid: string,
   checkpointRef: string
-): Promise<{ cwd: string; required: boolean }[]> {
+): Promise<{ cwd: string; required: boolean; commitOid: string }[]> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const [submodules, expectedGitlinks] = await Promise.all([
     listPopulatedSubmodules(target),
     listCheckpointGitlinkPaths(target, commitOid)
   ])
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
-  const submodulesToRestore: { cwd: string; required: boolean }[] = []
+  const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
   for (const subCwd of allSubmodules) {
     if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
       throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
     }
     const required = expectedGitlinks.has(subCwd)
-    const hasRef = await resolveCheckpointCommit({ ...target, cwd: subCwd }, checkpointRef)
-      .then((oid) => oid !== null)
-      .catch(() => false)
-    if (required && !hasRef) {
+    const subCommitOid = await resolveCheckpointCommit(
+      { ...target, cwd: subCwd },
+      checkpointRef
+    ).catch(() => null)
+    if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
-    if (hasRef) {
-      submodulesToRestore.push({ cwd: subCwd, required })
+    if (subCommitOid) {
+      submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
     }
   }
   return submodulesToRestore

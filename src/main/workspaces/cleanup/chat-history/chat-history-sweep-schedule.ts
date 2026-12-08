@@ -3,7 +3,10 @@ import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunTrigger
 } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { deleteChatHistoryOfDeletedWorkspaces } from './deleted-workspace-chat-history'
+import {
+  deleteChatHistoryOfDeletedWorkspaces,
+  type ChatHistorySweepOptions
+} from './deleted-workspace-chat-history'
 import { reportDeletedChatsSweep } from '../../../telemetry/deleted-chats-telemetry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -12,6 +15,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Listing every transcript costs a stat and a cache read per file, so hourly runs sweep chats less often.
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
+const CHAT_HISTORY_SWEEP_BUDGET_MS = 5 * 60_000
 const CHAT_HISTORY_SWEEP_MINUTES = 15
 const CHAT_HISTORY_SWEEP_TIMEOUT_MS = CHAT_HISTORY_SWEEP_MINUTES * 60_000
 // Chats left for later are retried alone once conversion has copied them and gone quiet, never on a timer.
@@ -35,6 +39,7 @@ function subscribeHostCopied(listener: (sessionId: string) => void): (() => void
 /** When a cleanup run also sweeps chat history of deleted workspaces, and the sweep itself. */
 export class ChatHistorySweepSchedule {
   private lastSweptAt = 0
+  private resumeAfter: string | null = null
   // Chats the last sweep left uncopied, and those conversion has copied since.
   private skipped = new Set<string>()
   private copied = new Set<string>()
@@ -73,13 +78,16 @@ export class ChatHistorySweepSchedule {
 
   isDue(trigger: WorkspaceCleanupRunTrigger, now: number): boolean {
     return (
-      this.isOn() && (trigger !== 'hourly' || now - this.lastSweptAt >= HOURLY_SWEEP_INTERVAL_MS)
+      this.isOn() &&
+      (trigger !== 'hourly' ||
+        this.resumeAfter !== null ||
+        now - this.lastSweptAt >= HOURLY_SWEEP_INTERVAL_MS)
     )
   }
 
   /** When an hourly run next sweeps; startup, settings, Clean up now and the CLI always do. */
   hourlyDueAt(): number {
-    return this.lastSweptAt + HOURLY_SWEEP_INTERVAL_MS
+    return this.resumeAfter !== null ? 0 : this.lastSweptAt + HOURLY_SWEEP_INTERVAL_MS
   }
 
   /** A failed sweep leaves its due date unchanged so the next run can retry. */
@@ -97,8 +105,14 @@ export class ChatHistorySweepSchedule {
       this.listenForCopies()
       const settings = this.store.getSettings()
       const started = performance.now()
-      const { transcripts, orcaChats } = await this.runSweep()
-      this.lastSweptAt = now
+      const { transcripts, orcaChats, resumeAfter } = await this.runSweep(undefined, {
+        resumeAfter: this.resumeAfter ?? undefined,
+        budgetEndsAt: started + CHAT_HISTORY_SWEEP_BUDGET_MS
+      })
+      this.resumeAfter = resumeAfter ?? null
+      if (this.resumeAfter === null) {
+        this.lastSweptAt = now
+      }
       reportDeletedChatsSweep({
         trigger,
         orcaChatsOn: settings.deleteOrcaChatsWithWorkspace === true,
@@ -113,7 +127,10 @@ export class ChatHistorySweepSchedule {
         chatHistory: {
           deleted: transcripts.deleted + orcaChats.deleted,
           failed: transcripts.failed + orcaChats.failed,
-          freedBytes: transcripts.freedBytes + orcaChats.freedBytes
+          freedBytes: transcripts.freedBytes + orcaChats.freedBytes,
+          ...(transcripts.codexReconciliation
+            ? { codexReconciliation: transcripts.codexReconciliation }
+            : {})
         }
       }
     } catch (error) {
@@ -139,7 +156,7 @@ export class ChatHistorySweepSchedule {
     }
   }
 
-  private runSweep(onlyOrcaChats?: ReadonlySet<string>) {
+  private runSweep(onlyOrcaChats?: ReadonlySet<string>, options?: ChatHistorySweepOptions) {
     return withSpan('workspaceCleanup.chatHistory', async () => {
       if (this.draining.size > 0) {
         throw new Error('Previous chat history sweep is still stopping.')
@@ -149,7 +166,7 @@ export class ChatHistorySweepSchedule {
       const timer = setTimeout(() => {
         deadline.abort(new ChatHistorySweepTimeout())
       }, CHAT_HISTORY_SWEEP_TIMEOUT_MS)
-      const work = deleteChatHistoryOfDeletedWorkspaces(this.store, signal, onlyOrcaChats)
+      const work = deleteChatHistoryOfDeletedWorkspaces(this.store, signal, onlyOrcaChats, options)
       try {
         return await waitForPromiseWithSignal(work, signal)
       } finally {

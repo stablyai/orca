@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 
 /** The queued card a send carried, as the operation window reads it. */
 export const SEND_QUEUED_CARD_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END)`
@@ -20,15 +21,17 @@ export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN 
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
 export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
 
+export const JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
+  ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};`
+
+export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
+  ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
+
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
 const JOURNAL_BASELINE_LOOKUP_INDEXES = `
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1;
-CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
-  ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};
-CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
-  ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;
 CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
   ON journal_submission_attempts(session_id, epoch, ${SEND_ANSWERED_TURN_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
@@ -36,9 +39,12 @@ CREATE INDEX IF NOT EXISTS journal_submission_provider_item
 CREATE INDEX IF NOT EXISTS journal_items_send_place
   ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
 
-// Additive journal_items indexes added after v1.4.286: only created on brand-new databases,
-// never synchronously over an existing populated journal_items table at startup.
+// Additive post-v1.4.274 indexes created eagerly only on brand-new databases; populated upgrades
+// build them lazily after the host is serving rather than scanning tables during open.
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
+${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
+${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
+${JOURNAL_PRODUCER_ORDINAL_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
   WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};

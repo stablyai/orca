@@ -27,8 +27,11 @@ function refreshWindowsHostPath(env: NodeJS.ProcessEnv | undefined): NodeJS.Proc
   if (currentPath === undefined) {
     return env
   }
+  const pathKeys = Object.keys(env).filter((key) => key.toLowerCase() === 'path')
+  if (pathKeys.length > 0 && pathKeys.every((key) => env[key] === currentPath)) {
+    return env
+  }
   const next = { ...env }
-  const pathKeys = Object.keys(next).filter((key) => key.toLowerCase() === 'path')
   if (pathKeys.length === 0) {
     next[process.env.Path === undefined ? 'PATH' : 'Path'] = currentPath
   } else {

@@ -3,9 +3,8 @@ import type {
   RateLimitState
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
+import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import {
   isAntigravityStatusBarItemAvailable,
   isStatusBarItemAvailable,
@@ -15,25 +14,6 @@ import {
   getVisibleUsageProvider,
   type UsageProviderSettings
 } from './status-bar-provider-visibility'
-
-/** Usage setup flags for the host that owns the readings; a viewer's credentials cannot vouch for a remote host. */
-export function ownerUsageSettings(
-  rateLimits: RateLimitState,
-  settings: GlobalSettings | null,
-  remoteOwned: boolean
-): Partial<UsageProviderSettings> {
-  return {
-    ...(remoteOwned ? {} : settings),
-    minimaxCookieConfigured: rateLimits.minimaxCookieConfigured,
-    minimaxApiKeyConfigured: rateLimits.minimaxApiKeyConfigured,
-    opencodeGoApiKeyConfigured: rateLimits.opencodeGoApiKeyConfigured,
-    grokAuthConfigured: rateLimits.grokAuthConfigured,
-    cursorAuthConfigured: rateLimits.cursorAuthConfigured,
-    copilotAuthConfigured: rateLimits.copilotAuthConfigured,
-    zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
-    deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
-  }
-}
 
 /** The providers a host's usage roster lists, with the same per-item visibility as its status-bar chips. */
 export function selectRosterProviders(
@@ -87,7 +67,8 @@ export function selectRosterProviders(
     isAntigravityStatusBarItemAvailable(
       detectedAgentIds,
       visibleAntigravity,
-      rateLimits.antigravityTarget
+      rateLimits.antigravityTarget,
+      usageSettings.antigravityConfigured
     )
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
@@ -105,7 +86,7 @@ export function selectRosterProviders(
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
-  return (
+  return sortUsageRosterProviders(
     [
       showClaude ? visibleClaude : null,
       showCodex ? visibleCodex : null,
@@ -120,9 +101,6 @@ export function selectRosterProviders(
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
       showDeepSeek ? visibleDeepSeek : null
-    ]
-      .filter((p): p is ProviderRateLimits => p !== null)
-      // Why: the usage row clips from the end, so placeholders give way first.
-      .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
+    ].filter((p): p is ProviderRateLimits => p !== null)
   )
 }

@@ -26,6 +26,9 @@ const GOOGLE_RPC_STATUS_ERROR =
   /^\u26a0 (?:CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code (?:[45]\d{2}|[1-9]|1[0-6])\)(?::(?: |$|\r?\n)|$)/
 const EXECUTOR_OR_REQUEST_ERROR =
   /^\u26a0 (?:(?:agent executor error|failed to construct executor|request failed \(code [45]\d{2}\)|request failed with status [45]\d{2}):(?: |$|\r?\n)|request failed with empty body \(code [45]\d{2}\)$)/
+// agy's last words after its retries on a dropped stream run out; it ends the turn normally.
+const NETWORK_ISSUE_NOTICE =
+  '\u26a0 There was a network issue connecting to the server, please try again.'
 
 export const ANTIGRAVITY_POISONED_MODEL_MESSAGE =
   'Antigravity lost its model configuration and reset this session. Send your message again to continue.'
@@ -85,12 +88,43 @@ export function antigravityVerificationPromptWords(
   return isAntigravityVerificationErrorText(combined) ? combined : undefined
 }
 
-export function isAntigravityProviderFailureNotice(text: string): boolean {
-  const notice = text.trim()
-  if (!notice.startsWith('\u26a0 ') || BLANK_LINE.test(notice)) {
+export function unwrapAntigravityWarningFrame(text: string): string | undefined {
+  let start = 0
+  if (text.startsWith('\n\u26a0 ')) {
+    start = 1
+  } else if (text.startsWith('\r\n\u26a0 ')) {
+    start = 2
+  } else {
+    return undefined
+  }
+  let end = text.length
+  if (text.endsWith('\r\n')) {
+    end -= 2
+  } else if (text.endsWith('\n')) {
+    end -= 1
+  } else {
+    return undefined
+  }
+  const body = text.slice(start, end)
+  return body.endsWith('\n') || body.endsWith('\r') ? undefined : body
+}
+
+function isAntigravityProviderFailureBody(notice: string): boolean {
+  if (!notice.startsWith('\u26a0 ')) {
     return false
   }
-  return GOOGLE_RPC_STATUS_ERROR.test(notice) || EXECUTOR_OR_REQUEST_ERROR.test(notice)
+  return (
+    (notice === NETWORK_ISSUE_NOTICE ||
+      GOOGLE_RPC_STATUS_ERROR.test(notice) ||
+      EXECUTOR_OR_REQUEST_ERROR.test(notice)) &&
+    !BLANK_LINE.test(notice)
+  )
+}
+
+/** Matches agy's raw `\n<warning sign> ...\n` ACP notice framing; bare prose is rejected. */
+export function isAntigravityProviderFailureNotice(text: string): boolean {
+  const body = unwrapAntigravityWarningFrame(text)
+  return body !== undefined && isAntigravityProviderFailureBody(body)
 }
 /** agy's executor-error line for a Google API error as Google's sentence first, then the whole
  *  line, broken at its Status and Details, under Details. Other notices keep their own words. */
@@ -107,7 +141,7 @@ export function antigravityExecutorErrorWords(
   }
   const match = EXECUTOR_API_ERROR.exec(notice)
   if (!match) {
-    if (isAntigravityProviderFailureNotice(notice) && isAntigravityVerificationErrorText(notice)) {
+    if (isAntigravityProviderFailureBody(notice) && isAntigravityVerificationErrorText(notice)) {
       return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED, failureFrame: notice }
     }
     return undefined

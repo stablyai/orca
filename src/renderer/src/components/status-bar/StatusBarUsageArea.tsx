@@ -21,7 +21,7 @@ import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
 import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
-import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -67,10 +67,12 @@ export function StatusBarUsageArea({
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
+    isProviderRefreshing,
     isRefreshing,
     ownerUsage,
     remoteOwner,
@@ -108,12 +110,28 @@ export function StatusBarUsageArea({
     .filter(Boolean)
     .join('. ')
   // Claude, Codex and Antigravity details also expose account switching and runtime controls.
-  const renderRosterRow: RenderHostUsageRow = (p, rowNode, usage) => {
+  const renderRosterRow: RenderHostUsageRow = (p, rowNode, usage, renderRowWithAction) => {
     if (p.provider === 'claude') {
-      return <ClaudeSwitcherMenu claude={p} ownerUsage={usage} asSubmenu triggerContent={rowNode} />
+      return (
+        <ClaudeSwitcherMenu
+          claude={p}
+          ownerUsage={usage}
+          asSubmenu
+          triggerContent={rowNode}
+          renderTriggerContent={renderRowWithAction}
+        />
+      )
     }
     if (p.provider === 'codex') {
-      return <CodexSwitcherMenu codex={p} ownerUsage={usage} asSubmenu triggerContent={rowNode} />
+      return (
+        <CodexSwitcherMenu
+          codex={p}
+          ownerUsage={usage}
+          asSubmenu
+          triggerContent={rowNode}
+          renderTriggerContent={renderRowWithAction}
+        />
+      )
     }
     if (p.provider === 'antigravity') {
       return (
@@ -219,7 +237,18 @@ export function StatusBarUsageArea({
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
                 variant="picker"
                 className="w-[440px] max-w-[calc(100vw-1rem)]"
-                onPointerDownOutside={usageMenuFocusHandoff.onPointerDownOutside}
+                onInteractOutside={(event) => {
+                  if (isUsageDialogTarget(event.target)) {
+                    event.preventDefault()
+                  }
+                }}
+                onPointerDownOutside={(event) => {
+                  if (isUsageDialogTarget(event.target)) {
+                    event.preventDefault()
+                    return
+                  }
+                  usageMenuFocusHandoff.onPointerDownOutside()
+                }}
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
                 {allHosts ? (
@@ -279,14 +308,18 @@ export function StatusBarUsageArea({
                     onStatusBarUsageModeChange={setStatusBarUsageMode}
                     isRefreshing={isRefreshing || anyFetching}
                     onRefresh={handleRefresh}
+                    isProviderRefreshing={isProviderRefreshing}
+                    onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
                     onOpenProvider={handleOpenProviderAccounts}
                     onSignIn={handleOpenProviderAccounts}
                     canSignIn={canSignInFromUsageRow}
                     onManageAccounts={handleManageAccounts}
                     onUsageDetails={handleUsageDetails}
-                    renderRow={(p, rowNode) =>
+                    renderRow={(p, rowNode, renderRowWithAction) =>
                       // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-                      isOwnerNotSetUpPlaceholder(p) ? null : renderRosterRow(p, rowNode, ownerUsage)
+                      isOwnerNotSetUpPlaceholder(p)
+                        ? null
+                        : renderRosterRow(p, rowNode, ownerUsage, renderRowWithAction)
                     }
                   />
                 )}

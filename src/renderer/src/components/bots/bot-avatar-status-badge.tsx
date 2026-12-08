@@ -6,6 +6,7 @@ import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/Stat
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { useAppStore } from '@/store'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -67,6 +68,7 @@ export function BotAvatarStatusBadge({
   sleeping,
   stopTip = null
 }: BotAvatarBadgeState): React.JSX.Element | null {
+  const t = useTranslate()
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
     const label = `${stopTip.title}. ${stopTip.detail}`
@@ -95,7 +97,10 @@ export function BotAvatarStatusBadge({
   if (status === null || !hasAvatarStatusBadge({ status, sleeping })) {
     return null
   }
-  const label = getWorktreeStatusLabel(status) || status
+  const label =
+    status === 'inactive'
+      ? t('bots.row.paused', 'Paused')
+      : getWorktreeStatusLabel(status) || status
   const glyph =
     sleeping && QUIET_STATUSES.has(status) ? (
       <Moon className="size-3 text-muted-foreground" />

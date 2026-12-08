@@ -6,8 +6,12 @@ import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floa
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { isAnyUsageProviderFetching, isUsageEmptyState } from './status-bar-provider-visibility'
-import { ownerUsageSettings, selectRosterProviders } from './status-bar-roster-providers'
+import {
+  buildStatusBarUsageSettings,
+  isAnyUsageProviderFetching,
+  isUsageEmptyState
+} from './status-bar-provider-visibility'
+import { selectRosterProviders } from './status-bar-roster-providers'
 import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
@@ -18,6 +22,7 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
+import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
@@ -30,6 +35,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const remoteOwned = remoteOwner !== null
   const settings = useAppStore((s) => s.settings)
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
+  const refreshProviderUsage = useAppStore((s) => s.refreshProviderUsage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
@@ -76,13 +82,27 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }, [ensureDetectedAgents])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
+  const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
+    useProviderUsageRefresh({
+      canRefresh: hostScope !== null,
+      isAllRefreshing: isRefreshing,
+      refreshRemote,
+      refreshLocal: refreshProviderUsage
+    })
 
   if (!statusBarVisible) {
     return null
   }
 
-  const usageSettings = ownerUsageSettings(rateLimits, settings, remoteOwned)
-  // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
+  const usageSettings = buildStatusBarUsageSettings({
+    rateLimits,
+    settings,
+    remoteOwned,
+    isWslOwner: remoteOwner?.wslDistro !== undefined,
+    detectedAgentIds
+  })
+  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
   const rosterProviders = selectRosterProviders(
     rateLimits,
     usageSettings,
@@ -108,7 +128,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     : t('auto.components.status.bar.floatingWorkspace.show', 'Show Floating Workspace')
   const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
-  const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const isProviderRefreshing = (provider: ProviderRateLimits['provider']): boolean =>
+    isProviderRefreshInFlight(
+      provider,
+      rosterProviders.find((entry) => entry.provider === provider)?.status
+    )
   const handleRefresh = async (): Promise<void> => {
     if (isRefreshing || !hostScope) {
       return
@@ -176,10 +200,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleManageAccounts: () => handleOpenProviderAccounts(null),
     handleOpenProviderAccounts,
     handleRefresh,
+    handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
+    isProviderRefreshing,
     isRefreshing,
     menuOpen,
     menuPoint,

@@ -147,12 +147,12 @@ function protectionCause(
   reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    // Dedicated bot auto-cleanup is strictly lossless even when human rules relax ignored-file protection.
-    if (
-      blocker === 'ignored-files' &&
-      reason !== 'bot-workspace' &&
-      policy.rules.keepWhen !== 'any-local-files'
-    ) {
+    if (reason === 'bot-workspace') {
+      // Bot qualification already decided branch-backed commit safety and allows ignored files.
+      if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
+        continue
+      }
+    } else if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
       continue
     }
     if (input.blockers.includes(blocker)) {
@@ -206,7 +206,7 @@ export function evaluateWorkspaceCleanup(
   if (reason !== 'inactive' || policy.rules.inactive.action === 'delete') {
     return { action: 'delete', reason }
   }
-  return policy.inactiveActionSupported
+  return policy.inactiveActionSupported && input.git.missingCheckout !== true
     ? { action: 'archive', reason }
     : { action: 'keep', cause: 'archive-unavailable', reason }
 }

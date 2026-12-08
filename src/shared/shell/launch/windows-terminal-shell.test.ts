@@ -12,6 +12,7 @@ describe('Windows missing Git Bash startup shell fallback', () => {
     expect(resolveAvailableWindowsTerminalShell(WINDOWS_GIT_BASH_SHELL, false)).toBe(
       'powershell.exe'
     )
+    expect(resolveAvailableWindowsTerminalShell('Git-Bash', false)).toBe('powershell.exe')
     expect(resolveAvailableWindowsTerminalShell(WINDOWS_GIT_BASH_SHELL, true)).toBe(
       WINDOWS_GIT_BASH_SHELL
     )

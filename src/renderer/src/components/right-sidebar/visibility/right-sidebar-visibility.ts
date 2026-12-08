@@ -61,7 +61,10 @@ export function rightSidebarShowsPullRequestData(
   const activeRepo = activeWorktree
     ? getIndexedRepoMap(state.repos).get(activeWorktree.repoId)
     : null
-  if (!activeRepo || isFolderRepo(activeRepo)) {
+  const hasMultiRepoGitMembers =
+    Boolean(activeWorktree?.taskFolderRoot) &&
+    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  if (!activeRepo || (isFolderRepo(activeRepo) && !hasMultiRepoGitMembers)) {
     return false
   }
 

@@ -270,11 +270,11 @@ export class MetadataLineageOperations {
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
-  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): void {
+  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
     const state = this[metadataLineageOperationsContext].runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
-      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId)
+      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       target.id,

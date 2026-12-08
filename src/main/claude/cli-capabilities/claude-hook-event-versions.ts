@@ -39,6 +39,9 @@ const CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION = '2.1.139'
 // prompt; 2.1.280 is the oldest build with that id in Orca's recorded hook fixtures.
 const CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION = '2.1.280'
 
+// Earlier CLIs hold interrupts, messages and model switches behind a context usage check.
+const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
+
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
 
@@ -93,6 +96,11 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
 // Unknown versions stay synchronous, which every Claude accepts.
 export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
+}
+
+// Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
+export function claudeChecksContextWithoutQueueing(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION)
 }
 
 /** Probe with the launch cwd and env so version-manager shims select the same CLI. */
