@@ -13,10 +13,6 @@ import type {
   WslMoveRecordStoreRewrittenResult
 } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 import type {
-  WslMovedProjectKind,
-  WslMoveUseLocallyResult
-} from '../../../shared/wsl-move/wsl-moved-project'
-import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
@@ -44,13 +40,6 @@ export type WslMoveApi = {
   recordStoreRewritten: (
     request: WslMoveRecordStoreRewrittenRequest
   ) => Promise<WslMoveRecordStoreRewrittenResult>
-  /** Drops the move that took this project, so its pre-move rows show here again. */
-  useProjectHereAgain: (project: {
-    kind: WslMovedProjectKind
-    id: string
-    /** Workspaces with unsaved files; main refuses if the move brings any of them back. */
-    unsavedWorkspaceIds?: string[]
-  }) => Promise<WslMoveUseLocallyResult>
   /** The WSL host's Git repairs a repo's Git-for-Windows worktree links; never starts the distro. */
   repairWindowsGitWorktrees: (
     request: WslMoveWorktreeRepairRequest
@@ -61,8 +50,9 @@ export type WslMoveApi = {
   orchestratorUserAction: (request: {
     distro: string
     action: WslMoveOrchestratorUserAction
-    unsavedWorkspaceIds?: string[]
-  }) => Promise<{ record: WslMoveOrchestratorRecord; release?: WslMoveUseLocallyResult } | null>
+    /** For `added-on-host`: the projects' kind:id keys. */
+    projects?: string[]
+  }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
   /** T2: the window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
@@ -91,7 +81,6 @@ export const wslMoveApi: WslMoveApi = {
   },
   listPendingRendererRewrites: () => ipcRenderer.invoke('wslMove:listPendingRendererRewrites'),
   recordStoreRewritten: (request) => ipcRenderer.invoke('wslMove:recordStoreRewritten', request),
-  useProjectHereAgain: (project) => ipcRenderer.invoke('wslMove:useProjectHereAgain', project),
   repairWindowsGitWorktrees: (request) =>
     ipcRenderer.invoke('wslMove:repairWindowsGitWorktrees', request),
   listOrchestrator: () => ipcRenderer.invoke('wslMoveOrchestrator:list'),
@@ -112,6 +101,8 @@ export const wslMoveApi: WslMoveApi = {
     const handler = (_event: Electron.IpcRendererEvent, request: { requestId: string }) =>
       listener(request.requestId)
     ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    // Main waits for this before asking, so a page still loading is never asked and timed out.
+    void ipcRenderer.invoke('wslMoveOrchestrator:sleptPanesReady').catch(() => {})
     return () =>
       ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
   },
