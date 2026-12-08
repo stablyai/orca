@@ -20,32 +20,18 @@ export function launchClaudeAccountOf(
 }
 
 /** Creates of a chat id in progress on this host: the account they bind (null for none), how many
- *  are running, whether one recorded a binding, whether one committed the chat, and whether one
- *  ended without saying if it did. */
+ *  are running, whether one recorded a binding, and whether one committed the chat. */
 type CreateInProgress = {
   accountId: string | null
   count: number
   recorded: boolean
   committed: boolean
-  uncertain: boolean
 }
 const creating = new Map<string, CreateInProgress>()
 
 function chatExists(sessionId: string): boolean {
   const record = getStructuredAgentSessionHost()?.deps.store.selectWritableRecord(sessionId)
   return Boolean(record && record.kind !== 'missing')
-}
-
-/** A refusal that leaves open whether the chat was made: the create committed, then its tab
- *  could not be confirmed. */
-function outcomeUnknown(result: { ok: boolean }): boolean {
-  const refusal: unknown = 'refusal' in result ? result.refusal : undefined
-  return (
-    typeof refusal === 'object' &&
-    refusal !== null &&
-    'code' in refusal &&
-    refusal.code === 'agent_session_operation_unknown'
-  )
 }
 
 const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Try again.'
@@ -59,7 +45,7 @@ const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Tr
  *  ask for; a retry naming the same account joins it. A caller with no `db` binds nothing and only
  *  takes part in that refusal; it may still reach a chat that already exists, which no launch can
  *  rebind. When the last create of the id ends, a binding it recorded is removed unless one
- *  committed the chat, and, when one ended without saying whether it did, only if no chat exists.
+ *  committed the chat or the chat's record exists, whatever the creates answered.
  *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
   db: Pick<LaunchAccountStore, 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'> | null
@@ -90,8 +76,7 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
     accountId,
     count: 0,
     recorded: false,
-    committed: false,
-    uncertain: false
+    committed: false
   }
   entry.count += 1
   creating.set(sessionId, entry)
@@ -119,16 +104,14 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
       }
     })
     entry.committed ||= result.ok
-    entry.uncertain ||= outcomeUnknown(result)
     return result
-  } catch (error) {
-    entry.uncertain = true
-    throw error
   } finally {
     entry.count -= 1
     if (entry.count === 0) {
       creating.delete(sessionId)
-      const gone = !entry.committed && (!entry.uncertain || !exists(sessionId))
+      // A refused create can still leave its chat's record (an eager start reserves it before
+      // Claude starts), and that record was founded on this account, so it keeps the binding.
+      const gone = !entry.committed && !exists(sessionId)
       if (db && entry.recorded && gone) {
         db.deleteLaunchClaudeAccount(sessionId)
       }
