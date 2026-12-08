@@ -150,7 +150,7 @@ export function buildConfiguredProxyEnv(
 }
 
 /** Loopback stays direct even though Chromium never lists its implicit bypass in Settings. */
-export const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '::1'] as const
+export const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '127.0.0.0/8', '::1'] as const
 
 /** Chromium's bypass syntax as `NO_PROXY` entries (curl matching), dropping tokens NO_PROXY cannot express. */
 export function chromiumBypassRulesToNoProxyEntries(rules: string | null | undefined): string[] {
@@ -160,7 +160,11 @@ export function chromiumBypassRulesToNoProxyEntries(rules: string | null | undef
     if (!rule || rule.startsWith('<')) {
       continue
     }
-    let entry = rule.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+    // NO_PROXY is scheme-agnostic; widening a scheme-scoped rule would bypass the host for other schemes.
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(rule)) {
+      continue
+    }
+    let entry = rule
     if (entry.startsWith('*.')) {
       entry = entry.slice(1)
     }

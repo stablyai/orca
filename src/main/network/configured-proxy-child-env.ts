@@ -1,7 +1,6 @@
 import {
   buildConfiguredProxyEnv,
   chromiumBypassRulesToNoProxyEntries,
-  getProxyBypassRulesFromEnvironment,
   LOOPBACK_NO_PROXY_ENTRIES,
   normalizeProxyBypassRules,
   PROXY_ENV_KEYS
@@ -37,22 +36,48 @@ export function hasEnvKeyValue(
   return names.some((name) => Boolean(env[name]?.trim()))
 }
 
+/** An override for one spelling of a proxy variable must replace its pair, or tools preferring the
+ *  other spelling keep the inherited value. */
+export function dropProxyEnvOverriddenBy(
+  env: NodeJS.ProcessEnv,
+  overrides: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform = process.platform
+): void {
+  const normalize = (key: string): string =>
+    platform === 'win32' ? key.toUpperCase() : key.toLowerCase()
+  const overridden = new Set(Object.keys(overrides).map(normalize))
+  for (const key of Object.keys(env)) {
+    if (schemeEnvName(key) && overridden.has(normalize(key))) {
+      delete env[key]
+    }
+  }
+}
+
+function schemeEnvName(key: string): string | null {
+  const name = key.toLowerCase()
+  return name === NO_PROXY_KEY_LOWER ||
+    name === 'http_proxy' ||
+    name === 'https_proxy' ||
+    name === 'all_proxy'
+    ? name
+    : null
+}
+
 export function readInheritedBypassRules(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): string[] {
-  const direct = getProxyBypassRulesFromEnvironment(env)
-  if (direct) {
-    return direct.split(';').filter(Boolean)
-  }
-  if (platform === 'win32') {
-    for (const [key, value] of Object.entries(env)) {
-      if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
-        return normalizeProxyBypassRules(value).split(';').filter(Boolean)
-      }
+  const entries: string[] = []
+  for (const [key, value] of Object.entries(env)) {
+    const matches =
+      platform === 'win32'
+        ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+        : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
+    if (matches && value?.trim()) {
+      entries.push(...normalizeProxyBypassRules(value).split(';').filter(Boolean))
     }
   }
-  return []
+  return [...new Set(entries)]
 }
 
 export function applyProxyEnvToChild(

@@ -125,8 +125,8 @@ describe('withSettingsProxyEnv', () => {
       PATH: '/usr/bin',
       HTTPS_PROXY: SETTINGS_PROXY,
       https_proxy: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,::1',
-      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,::1'
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1'
     })
   })
 
@@ -147,8 +147,8 @@ describe('withSettingsProxyEnv', () => {
 
     expect(env).toMatchObject({
       HTTPS_PROXY: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,127.0.0.1,::1',
-      no_proxy: 'corp.internal,localhost,127.0.0.1,::1'
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1',
+      no_proxy: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
     })
   })
 
@@ -176,7 +176,7 @@ describe('withSettingsProxyEnv', () => {
 
     expect(env).toMatchObject({
       HTTPS_PROXY: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,127.0.0.1,::1'
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
     })
     expect(env && 'Https_Proxy' in env).toBe(false)
     expect(env && 'No_Proxy' in env).toBe(false)
@@ -188,11 +188,24 @@ describe('withSettingsProxyEnv', () => {
       httpProxyBypassRules: '*.internal'
     }))
     expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      NO_PROXY: '.internal,localhost,127.0.0.1,::1'
+      NO_PROXY: '.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
     })
 
     expect(withSettingsProxyEnv({ PATH: '/usr/bin', NO_PROXY: '*' })).toMatchObject({
       NO_PROXY: '*'
+    })
+  })
+
+  it('merges both NO_PROXY spellings on POSIX', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: 'public.example', no_proxy: 'corp.internal' })
+
+    expect(env).toMatchObject({
+      NO_PROXY: 'public.example,corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
     })
   })
 })
