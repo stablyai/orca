@@ -11,7 +11,8 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/a
 import type { z } from 'zod'
 import {
   agentSessionRefusalError,
-  refuse
+  refuse,
+  type AgentSessionWireRefusal
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -70,18 +71,49 @@ export async function attachClientSuppliedLocation(
   params: z.infer<typeof AttachParams>,
   ctx: RpcContext
 ): Promise<unknown> {
-  const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
-  const workspaceId = attachParams.location.workspaceId
-  const person = callerTabPerson(ctx.callerScope)
-  const attach = withAttachPerson(
-    ctx.runtime,
-    attachParams,
-    workspaceId,
-    person,
-    true,
-    chatAuthorOf(ctx.callerScope)
-  )
-  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
+  return outsideLaunchAccountCreate(ctx, params.agent, params.envelope.sessionId, async () => {
+    const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
+    const workspaceId = attachParams.location.workspaceId
+    const person = callerTabPerson(ctx.callerScope)
+    const attach = withAttachPerson(
+      ctx.runtime,
+      attachParams,
+      workspaceId,
+      person,
+      true,
+      chatAuthorOf(ctx.callerScope)
+    )
+    return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
+  })
+}
+
+/** `orca agent launch --account` binds a caller-named id before its chat commits. Meanwhile a
+ *  create or ensure that could found that chat is refused as still starting, so it cannot make a
+ *  chat that would launch on the launch's account; one reaching a chat that exists goes ahead. */
+async function outsideLaunchAccountCreate<T extends { ok: boolean }>(
+  ctx: RpcContext,
+  agent: string,
+  sessionId: string,
+  run: () => Promise<T>
+): Promise<T | { ok: false; refusal: AgentSessionWireRefusal }> {
+  try {
+    return await createWithLaunchClaudeAccount({
+      db: null,
+      sessionId,
+      accountId: undefined,
+      ensureHost: () => ensureHostInstalled(ctx, agent),
+      create: run
+    })
+  } catch (error) {
+    if (error instanceof AgentLaunchSessionAlreadyExistsError) {
+      const message = 'The chat is still starting.'
+      return {
+        ok: false,
+        refusal: refuse('agent_session_conflict', { reason: 'chatStarting' }, message)
+      }
+    }
+    throw error
+  }
 }
 
 export async function handleStructuredAgentSessionCreate(
@@ -95,38 +127,17 @@ export async function handleStructuredAgentSessionCreate(
       reason: 'requestMalformed'
     })
   }
-  // `orca agent launch --account` binds a caller-named id before its chat commits; a create of the
-  // same id waits its turn rather than make a chat that would launch on that account.
-  try {
-    return await createWithLaunchClaudeAccount({
-      db: null,
-      sessionId: params.envelope.sessionId,
-      accountId: undefined,
-      create: async () => {
-        if ('worktree' in params && params.forkFrom) {
-          await ensureHostInstalled(ctx, params.agent)
-          return requireHost(ctx, params.agent).serializeCreateIntent(
-            callerFor(ctx).callerKey,
-            params.envelope,
-            () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
-          )
-        }
-        return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
-      }
-    })
-  } catch (error) {
-    if (error instanceof AgentLaunchSessionAlreadyExistsError) {
-      return {
-        ok: false as const,
-        refusal: refuse(
-          'agent_session_conflict',
-          { reason: 'chatStarting' },
-          'The chat is still starting.'
-        )
-      }
+  return outsideLaunchAccountCreate(ctx, params.agent, params.envelope.sessionId, async () => {
+    if ('worktree' in params && params.forkFrom) {
+      await ensureHostInstalled(ctx, params.agent)
+      return requireHost(ctx, params.agent).serializeCreateIntent(
+        callerFor(ctx).callerKey,
+        params.envelope,
+        () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+      )
     }
-    throw error
-  }
+    return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+  })
 }
 
 async function resolveAndCommitStructuredAgentSessionCreate(

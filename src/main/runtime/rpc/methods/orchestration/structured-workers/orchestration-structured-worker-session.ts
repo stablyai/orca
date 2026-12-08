@@ -168,12 +168,12 @@ export async function createStructuredWorkerSession(args: {
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
-    const createChat = (bind: () => void) =>
+    const createChat = (assertBound: () => void) =>
       createStructuredAgentSessionForWorktree({
         runtime: args.runtime,
         ensureHost: async () => {
           await args.runtime.ensureStructuredAgentSessionHost()
-          bind()
+          assertBound()
           return requireInstalledHost()
         },
         caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },
