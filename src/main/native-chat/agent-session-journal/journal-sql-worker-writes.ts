@@ -130,8 +130,7 @@ export async function runJournalSqlWorkerWrites(
             return volume ? { ...value, writeVolume: volume } : value
           }
         : apply,
-      journalSqlWriteDurability(list),
-      options.urgent
+      journalSqlWriteDurability(list)
     )
     context.forks.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.

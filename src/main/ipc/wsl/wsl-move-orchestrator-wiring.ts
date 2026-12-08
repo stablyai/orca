@@ -51,7 +51,7 @@ import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import { answerWslMoveSleptPanes, requestSleptPanes } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
-import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
@@ -68,7 +68,7 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-const USER_ACTIONS: readonly WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore']
+const USER_ACTIONS: WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore', 'decline']
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
@@ -121,10 +121,10 @@ function prepareHost(
   )
 }
 
-function publish(records: WslMoveOrchestratorRecord[]): void {
+function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): void {
   const window = getTrustedUIRendererWindow()
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records)
+    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
   }
 }
 
@@ -140,7 +140,8 @@ function createOrchestrator(
     // A block learned this run, or the setting turned off, stops automatic moves at once.
     autoMoveEnabled: () =>
       process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
-    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjects,
+    // Stage 2, from the remote policy.
+    autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
@@ -201,10 +202,11 @@ export function registerWslMoveOrchestrator(
   const isMainWindow = (sender: WebContents | undefined): boolean =>
     !!sender && getTrustedUIRendererWebContents()?.id === sender.id
   // Not setting-gated: a move already in flight when the setting turns off stays visible.
-  // Null before construction: the first publish is then the window's snapshot, not a change.
-  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null =>
-    wslHostsGateOpen() ? (currentWslMoveOrchestrator()?.list() ?? null) : []
-  )
+  // Null before construction or while the sidecar is unread: the first full publish is the snapshot.
+  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null => {
+    const orchestrator = currentWslMoveOrchestrator()
+    return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
+  })
   // T2: the window opened a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
@@ -271,7 +273,7 @@ export function registerWslMoveOrchestrator(
     () => createOrchestrator(store, driverDeps),
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
-      publish(created.list())
+      publish(created.list(), created.choicesLoaded)
       onWslMoveReleasedByUser(
         async (distro) => await created.releasedByUser(distro, 'released-here')
       )

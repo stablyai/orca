@@ -62,6 +62,35 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('joins a trailing backslash only where a POSIX shell would continue the line', () => {
+    const next = 'claude mcp add b node'
+    expect(paste(`claude mcp add a node x\\\\\n${next}`)).toEqual([
+      { name: 'a', command: 'node', args: ['x\\'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+    expect(paste(`# note \\\n${next}`)).toEqual([{ name: 'b', command: 'node', args: [] }])
+    expect(paste(`claude mcp add a node "x \\\ny"\n${next}`)).toEqual([
+      { name: 'a', command: 'node', args: ['x y'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+    expect(() => paste(`claude mcp add a node 'x\\\ny'\n${next}`)).toThrow('balanced quotes')
+  })
+
+  it('on Windows joins docs-style continuations, keeping a trailing path separator', () => {
+    expect(parseMcpServersPaste(`claude mcp add fs \\\r\n  node C:\\srv`, 'win32')).toEqual([
+      { name: 'fs', command: 'node', args: ['C:\\srv'] }
+    ])
+    expect(parseMcpServersPaste(`claude mcp add fs node pkg\\\r\n  --root C:\\x`, 'win32')).toEqual(
+      [{ name: 'fs', command: 'node', args: ['pkg', '--root', 'C:\\x'] }]
+    )
+    expect(
+      parseMcpServersPaste(`claude mcp add fs node C:\\srv\\\r\nclaude mcp add b node`, 'win32')
+    ).toEqual([
+      { name: 'fs', command: 'node', args: ['C:\\srv\\'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+  })
+
   it('reads codex mcp add lines', () => {
     expect(
       paste(

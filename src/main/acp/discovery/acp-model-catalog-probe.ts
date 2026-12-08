@@ -126,6 +126,7 @@ export function createAcpModelCatalogProbe(
         }
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
+        let configured: { model?: string; effort?: string } | undefined
         const authSnapshot = spec.captureAuthSnapshot?.({ antigravityChatAuth, env, envToDelete })
         try {
           const current = () => assertStructuredAgentResolutionCurrent(operation)
@@ -252,6 +253,7 @@ export function createAcpModelCatalogProbe(
             }
             models = result.models
             attemptedModels = result.attemptedModels
+            configured = result.configured
           } else {
             models = await runAgentModelCatalogSession(
               () =>
@@ -281,7 +283,8 @@ export function createAcpModelCatalogProbe(
           ...(models.some((m) => m.supportsFastMode === true) && {
             fastModeSupport: { supported: true as const }
           }),
-          ...(attemptedModels ? { attemptedModels } : {})
+          ...(attemptedModels ? { attemptedModels } : {}),
+          ...(configured ? { configured } : {})
         }
       }
     }

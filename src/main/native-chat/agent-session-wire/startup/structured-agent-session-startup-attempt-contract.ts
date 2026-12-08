@@ -11,6 +11,20 @@ import type { StructuredAgentSessionEventSink } from '../journal-ingress/structu
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
+/** The MCP servers and fixed bot launch seed a chat's agent launched with from Orca. */
+export type StructuredAgentSessionLaunchTools = {
+  /** Rereads the tools, so it also sees edits made outside Orca. */
+  changed: (sessionId: string) => Promise<boolean>
+  /** No I/O: whether Orca itself changed or signed in to the tools since launch. */
+  outdated: (sessionId: string) => boolean
+  /** The host-list servers the running chat got that Orca has since removed or changed. */
+  hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
+  /** Records the fixed launch options of a newly published child generation. */
+  noteLaunched?: (
+    launched: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'location' | 'options'>
+  ) => void
+}
+
 /** Absolute registration-time ceiling, independent of protocol readiness. */
 export const STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS = 10 * 60_000
 

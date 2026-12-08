@@ -11,6 +11,8 @@ import type { BrowserSessionProfileSource } from '../../../../shared/browser/wor
 export type BrowserProfile = {
   name: string
   directory: string
+  /** Optional signed-in account (e.g. Chrome email) for distinguishing profiles like "Person 1". */
+  account?: string
 }
 
 export type DetectedBrowser = {
@@ -30,8 +32,11 @@ export type ChromiumBrowserDef = {
   label: string
   keychainService: string
   keychainAccount: string
-  // Linux libsecret `application` attribute; defaults to keychainAccount lowercased without spaces.
+  // Linux libsecret `application` attributes to probe; defaults to keychainAccount lowercased without spaces.
   linuxKeyringApplication?: string
+  linuxKeyringApplications?: readonly string[]
+  // Linux KWallet service and folder names (KDE desktops only).
+  linuxKwalletEntry?: { service: string; folder: string }
   macRoot?: string
   winRoot?: string
   linuxRoot?: string
@@ -43,6 +48,7 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     label: 'Google Chrome',
     keychainService: 'Chrome Safe Storage',
     keychainAccount: 'Chrome',
+    linuxKwalletEntry: { service: 'Chrome Safe Storage', folder: 'Chrome Keys' },
     macRoot: 'Google/Chrome',
     winRoot: 'Google/Chrome/User Data',
     linuxRoot: 'google-chrome'
@@ -52,6 +58,8 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     label: 'Microsoft Edge',
     keychainService: 'Microsoft Edge Safe Storage',
     keychainAccount: 'Microsoft Edge',
+    linuxKeyringApplications: ['chromium', 'microsoft-edge'],
+    linuxKwalletEntry: { service: 'Chromium Safe Storage', folder: 'Chromium Keys' },
     macRoot: 'Microsoft Edge',
     winRoot: 'Microsoft/Edge/User Data',
     linuxRoot: 'microsoft-edge'
@@ -64,13 +72,26 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     macRoot: 'Arc/User Data'
   },
   {
-    family: 'chromium',
+    family: 'brave',
     label: 'Brave',
     keychainService: 'Brave Safe Storage',
     keychainAccount: 'Brave',
+    linuxKeyringApplication: 'brave',
+    linuxKwalletEntry: { service: 'Brave Safe Storage', folder: 'Brave Keys' },
     macRoot: 'BraveSoftware/Brave-Browser',
     winRoot: 'BraveSoftware/Brave-Browser/User Data',
     linuxRoot: 'BraveSoftware/Brave-Browser'
+  },
+  {
+    family: 'chromium',
+    label: 'Chromium',
+    keychainService: 'Chromium Safe Storage',
+    keychainAccount: 'Chromium',
+    linuxKeyringApplication: 'chromium',
+    linuxKwalletEntry: { service: 'Chromium Safe Storage', folder: 'Chromium Keys' },
+    macRoot: 'Chromium',
+    winRoot: 'Chromium/User Data',
+    linuxRoot: 'chromium'
   },
   {
     family: 'comet',
@@ -153,13 +174,27 @@ export function discoverProfiles(browserRoot: string): BrowserProfile[] {
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const profileName = (info as { name?: string })?.name ?? dir
-      profiles.push({ name: profileName, directory: dir })
+      const meta = isRecord(info) ? info : null
+      const profileName =
+        typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
+      const account =
+        typeof meta?.user_name === 'string' && meta.user_name.trim()
+          ? meta.user_name.trim()
+          : undefined
+      profiles.push(
+        account
+          ? { name: profileName, directory: dir, account }
+          : { name: profileName, directory: dir }
+      )
     }
     return profiles.length > 0 ? profiles : [{ name: 'Default', directory: 'Default' }]
   } catch {
     return [{ name: 'Default', directory: 'Default' }]
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
