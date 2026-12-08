@@ -23,7 +23,7 @@ export function BotSidebarHeaderTools({
     <div className="flex shrink-0 items-center gap-1">
       <div
         className={cn(
-          'flex shrink-0 items-center',
+          'flex shrink-0 items-center gap-1',
           SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
           optionsMenuOpen && 'can-hover:opacity-100'
         )}
