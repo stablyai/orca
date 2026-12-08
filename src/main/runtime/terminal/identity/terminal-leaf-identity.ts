@@ -10,7 +10,7 @@ import type { TerminalHandleRecord, PtyIncarnationHandleRecord } from './termina
 import type { TerminalPaneCandidates } from './terminal-pane-candidates'
 import type { OrderedTerminalCandidates } from './ordered-terminal-candidates'
 import type { TerminalHandleTouches } from './terminal-handle-touches'
-import { buildReplacedLeaves } from './synced-tab-equality'
+import { buildPatchedLeaves, buildReplacedLeaves } from './leaf-record-patch'
 
 type MutableLeaf = { -readonly [K in keyof RuntimeLeafRecord]: RuntimeLeafRecord[K] }
 
@@ -23,6 +23,7 @@ type LeafIdentityContext = {
   paneCandidates: TerminalPaneCandidates
   handleTouches: TerminalHandleTouches
   changed: (binding?: boolean) => void
+  structureChanged: () => void
 }
 
 /** Owns leaf bindings and the stopped PTY archives their processless panes can protect. */
@@ -158,6 +159,7 @@ export class TerminalLeafIdentity {
     const previous = this.leafRecords
     this.context.handleTouches.leavesReplaced(previous, replaced.kept, inputs, this.leafBindings)
     this.leafRecords = replaced.next
+    this.context.structureChanged()
     if (changedProcesslessLeaves === undefined) {
       recordLayoutFallback('window_graph.processless_leaves_full_scan')
       for (const key of this.processlessLeafHandles.keys()) {
@@ -176,6 +178,45 @@ export class TerminalLeafIdentity {
       }
     }
     this.context.changed(false)
+  }
+
+  /** Copy-on-write leaf patch: swaps the leaves map so WeakMap indexes (LeafIdIndex) stay fresh and canonical order is preserved. */
+  patchLeaves = (
+    upserts: ReadonlyMap<string, RuntimeLeafRecord>,
+    removedKeys: readonly string[],
+    changedProcesslessLeaves?: readonly string[] | null,
+    canonicalLeaves?: readonly { tabId: string; leafId: string }[]
+  ): boolean => {
+    for (const key of removedKeys) {
+      const previous = this.leafRecords.get(key)
+      if (!previous) {
+        continue
+      }
+      this.context.handleTouches.leafRemoved(previous, this.leafBindings.get(key))
+      this.context.paneCandidates.leaves.delete(key)
+      this.setProcesslessLeafHandle(key, undefined)
+    }
+    const next = buildPatchedLeaves(
+      this.leafRecords,
+      upserts,
+      removedKeys,
+      this.ownedLeaves,
+      this.context.paneCandidates.leaves,
+      canonicalLeaves
+    )
+    if (next) {
+      this.leafRecords = next
+    }
+    if (changedProcesslessLeaves) {
+      for (const key of changedProcesslessLeaves) {
+        this.refreshProcesslessLeaf(key)
+      }
+    }
+    if (next) {
+      this.context.structureChanged()
+      this.context.changed(false)
+    }
+    return next !== null
   }
 
   private refreshProcesslessLeaf(key: string): void {
@@ -197,14 +238,22 @@ export class TerminalLeafIdentity {
     this.context.handleTouches.leafRemoved(this.leafRecords.get(key), this.leafBindings.get(key))
     this.context.paneCandidates.leaves.delete(key)
     this.setProcesslessLeafHandle(key, undefined)
-    return this.remove(this.leafRecords, key)
+    const removed = this.remove(this.leafRecords, key)
+    if (removed) {
+      this.context.structureChanged()
+    }
+    return removed
   }
   clearLeaves = (): void => {
+    const hadAny = this.leafRecords.size > 0
     this.context.handleTouches.leavesCleared()
     this.context.paneCandidates.leaves.clear()
     this.processlessLeafHandles.clear()
     this.clearSleptPtys()
     this.clear(this.leafRecords)
+    if (hadAny) {
+      this.context.structureChanged()
+    }
   }
 
   bindLeaf = (key: string, handle: string): void => {

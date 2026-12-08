@@ -17,6 +17,25 @@ export type AssembledSurfaces = {
   paneFacts: ReadonlyMap<string, MainPaneFacts>
 }
 
+export type MainSurfacesDelta = {
+  from: AssembledSurfaces
+  removedTabs: readonly RuntimeSyncedTab[]
+  addedTabs: readonly RuntimeSyncedTab[]
+  removedLeaves: readonly RuntimeSyncedLeaf[]
+  addedLeaves: readonly RuntimeSyncedLeaf[]
+}
+
+const surfaceDeltas = new WeakMap<AssembledSurfaces, MainSurfacesDelta>()
+
+/** Exact tab/leaf diff between two consecutive incrementally spliced MainTerminalSurfaces snapshots. */
+export function surfaceDeltaBetween(
+  previous: AssembledSurfaces,
+  next: AssembledSurfaces
+): MainSurfacesDelta | null {
+  const delta = surfaceDeltas.get(next)
+  return delta && delta.from === previous ? delta : null
+}
+
 /** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
 export function replaceWorkspaceSurfaces(
   previous: AssembledSurfaces,
@@ -63,7 +82,15 @@ export function replaceWorkspaceSurfaces(
     oldShare.worktreeId === newShare.worktreeId
       ? previous.worktreeIds
       : new Set(nextShares.map((share) => share.worktreeId))
-  return { tabs, leaves, worktreeIds, paneFacts }
+  const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
+  surfaceDeltas.set(next, {
+    from: previous,
+    removedTabs: oldShare.tabs,
+    addedTabs: newShare.tabs,
+    removedLeaves: oldShare.leaves,
+    addedLeaves: newShare.leaves
+  })
+  return next
 }
 
 /** Remove one or more deleted workspaces' shares from the assembled surfaces without re-flattening untouched paneFacts. */
@@ -121,7 +148,15 @@ export function removeWorkspaceSurfaces(
   for (const { oldShare } of deletions) {
     worktreeIds.delete(oldShare.worktreeId)
   }
-  return { tabs, leaves, worktreeIds, paneFacts }
+  const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
+  surfaceDeltas.set(next, {
+    from: previous,
+    removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
+    addedTabs: [],
+    removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
+    addedLeaves: []
+  })
+  return next
 }
 
 export function removedHeldTabOrPty(

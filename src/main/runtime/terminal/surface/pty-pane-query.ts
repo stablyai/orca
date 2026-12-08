@@ -132,7 +132,7 @@ export function mainPtysForPane(
   let byLeafId = ptysByLeafIdOf.get(surfaces)
   if (!byLeafId) {
     const index = new Map<string, string[]>()
-    for (const leaf of surfaces.leaves) {
+    for (const leaf of mainBoundLeaves(surfaces)) {
       if (!leaf.ptyId) {
         continue
       }

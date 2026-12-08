@@ -207,6 +207,11 @@ export class LeafRecordReuse {
     this.pending = []
   }
 
+  /** Drops any pending reuse entries when an incremental path exits early or resets. */
+  clearPending(): void {
+    this.pending = []
+  }
+
   /** `existing` when the sync would rebuild it field for field; null when it must build a new one. */
   private reusable(input: SyncLeafRecordInput): RuntimeLeafRecord | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
