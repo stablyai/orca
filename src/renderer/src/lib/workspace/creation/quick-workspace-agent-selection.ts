@@ -17,6 +17,7 @@ export function composerAgentSetupAvailable(args: {
   executionHostId: string | null | undefined
   hostCapabilities: readonly string[] | null | undefined
   folderTarget: boolean
+  hostOnline?: boolean
 }): boolean {
   const host = parseExecutionHostId(args.executionHostId)
   if (!host) {
@@ -32,6 +33,7 @@ export function composerAgentSetupAvailable(args: {
     return true
   }
   return (
+    args.hostOnline !== false &&
     !isUnresolvedOwnerHostId(host.id) &&
     args.hostCapabilities?.includes(WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY) === true
   )

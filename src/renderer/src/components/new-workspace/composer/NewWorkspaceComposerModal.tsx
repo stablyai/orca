@@ -337,8 +337,6 @@ function QuickTabBody({
     observation.model.state === 'settled'
       ? observation.model.pickerContext?.executionHostId
       : launchWorkspace.executionHostId
-  const agentSettingsHostTarget =
-    structuredAgentSessionTargetForHost(composerExecutionHostId) ?? undefined
 
   return (
     <>
@@ -372,7 +370,8 @@ function QuickTabBody({
           !composerAgentSetupAvailable({
             executionHostId: composerExecutionHostId,
             hostCapabilities: observation.hostCapabilities,
-            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder'
+            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder',
+            hostOnline: observation.hostOnline
           })
         }
         onQuickAgentChange={handleQuickAgentChange}
@@ -408,7 +407,7 @@ function QuickTabBody({
           <AgentSettingsDialog
             open={agentSettingsOpen}
             onOpenChange={setAgentSettingsOpen}
-            hostTarget={agentSettingsHostTarget}
+            hostTarget={structuredAgentSessionTargetForHost(composerExecutionHostId) ?? undefined}
             onCloseAutoFocus={(event) => {
               const invoker = agentSettingsInvoker.current
               agentSettingsInvoker.current = null

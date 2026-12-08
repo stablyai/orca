@@ -63,6 +63,7 @@ export function readAgentMenuLaunchFacts(
     checking:
       contact.verdict === 'unverifiable' &&
       ['checking', 'transport-connecting'].includes(contact.reason),
+    hostOnline: host?.kind !== 'runtime' || contact.verdict === 'live',
     capabilities:
       owner === null ? undefined : hostCapabilitiesFrom(statuses, executionHostId)?.join(',')
   }

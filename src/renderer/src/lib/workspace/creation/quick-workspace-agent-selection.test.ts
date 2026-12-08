@@ -28,9 +28,19 @@ describe('composerAgentSetupAvailable', () => {
       composerAgentSetupAvailable({
         executionHostId: 'runtime:env-1',
         hostCapabilities: [WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY],
-        folderTarget: false
+        folderTarget: false,
+        hostOnline: true
       })
     ).toBe(true)
+
+    expect(
+      composerAgentSetupAvailable({
+        executionHostId: 'runtime:env-1',
+        hostCapabilities: [WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY],
+        folderTarget: false,
+        hostOnline: false
+      })
+    ).toBe(false)
 
     expect(
       composerAgentSetupAvailable({
