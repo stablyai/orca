@@ -170,7 +170,13 @@ export function LandingAgentResults({
     model.state === 'settled'
       ? [
           ...model.rows,
-          ...agentCopyMenuRows(model.rows, copies, model.detection.detectedIds, copyChatSettings)
+          ...agentCopyMenuRows(
+            model.rows,
+            copies,
+            model.detection.detectedIds,
+            copyChatSettings,
+            model.pickerContext?.executionHostId
+          )
         ].filter((row) => {
           if (row.kind === 'chat-unavailable') {
             return false

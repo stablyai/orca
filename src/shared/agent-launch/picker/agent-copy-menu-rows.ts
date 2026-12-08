@@ -5,17 +5,22 @@ import {
   type NativeChatDefaultSettings
 } from '../choices/structured-native-chat-launch-route'
 import type { NewTabAgentMenuRow } from './agent-launch-picker-rows'
-import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../execution-host/execution-host'
 
 /** A copy opens on each surface its agent opens on: a chat where the agent's row offers one, a CLI
  *  wherever the agent is installed. Like its agent, it leads with a chat only when its own Chat |
- *  CLI choice in `settings` says chat; turned-off copies are not offered. */
+ *  CLI choice in `settings` says chat; turned-off copies are not offered. `menuHostId` is the host
+ *  the menu launches on: copies are this desktop's, so another host's menu offers none. */
 export function agentCopyMenuRows(
   rows: readonly NewTabAgentMenuRow[],
   copies: readonly AgentCopy[],
   detected: readonly TuiAgent[] | null,
-  settings?: NativeChatDefaultSettings | null
+  settings?: NativeChatDefaultSettings | null,
+  menuHostId?: string | null
 ): NewTabAgentMenuRow[] {
+  if (menuHostId && parseExecutionHostId(menuHostId)?.kind !== 'local') {
+    return []
+  }
   return copies.flatMap((copy) => {
     if (copy.disabled) {
       return []

@@ -227,6 +227,7 @@ export function ProjectedAgentMenuItems({
           disabled={disabled}
           terminalPending={model.terminalPending}
           runLaunch={runLaunch}
+          menuHostId={model.pickerContext?.executionHostId}
         />
       )}
       <OpenAgentSettingsMenuItem />

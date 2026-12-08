@@ -27,20 +27,24 @@ export function AgentCopyMenuItems({
   detectedIds,
   disabled,
   terminalPending,
-  runLaunch
+  runLaunch,
+  menuHostId
 }: {
   rows: readonly NewTabAgentMenuRow[]
   detectedIds: readonly TuiAgent[] | null
   disabled: boolean
   terminalPending: boolean | undefined
   runLaunch: React.ComponentProps<typeof SubscribedAgentLaunchPickerMenu>['runLaunch']
+  /** The host this menu launches on; another host's menu lists no copies. */
+  menuHostId?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyRows = agentCopyMenuRows(
     rows,
     useAgentCopiesForMenu(),
     detectedIds,
-    useAgentCopyMenuChatSettings()
+    useAgentCopyMenuChatSettings(),
+    menuHostId
   )
   if (copyRows.length === 0) {
     return null

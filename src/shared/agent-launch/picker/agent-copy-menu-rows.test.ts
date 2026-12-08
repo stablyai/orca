@@ -53,3 +53,10 @@ it("does not offer this desktop's copies on a paired host, which would refuse th
   )
   expect(rows).toEqual([])
 })
+
+it("offers no copy on a paired host's menu that lists no row of the copy's agent", () => {
+  const copies = [{ id: 'claude.a', name: 'A', agent: 'claude' as const }]
+  // The host detects Claude but turned it off, so only the detection list names it.
+  expect(agentCopyMenuRows([], copies, ['claude'], null, 'runtime:paired')).toEqual([])
+  expect(agentCopyMenuRows([], copies, ['claude'], null, 'local')).toHaveLength(1)
+})
