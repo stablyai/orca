@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { CodexResetActionButton, CodexResetConfirmation } from '../accounts/CodexResetCredits'
-import { ProviderDetailsMenu } from './ProviderDetailsMenu'
+import { isUsageDialogTarget, ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { UsageRosterPanel } from './UsageRosterPanel'
 
 const noop = (): void => {}
@@ -39,7 +39,15 @@ function KeyboardRoster(): React.JSX.Element {
     <div className="h-[600px] p-4">
       <DropdownMenu defaultOpen modal={false}>
         <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
-        <DropdownMenuContent variant="picker" style={{ width: 282, animation: 'none' }}>
+        <DropdownMenuContent
+          variant="picker"
+          style={{ width: 282, animation: 'none' }}
+          onInteractOutside={(event) => {
+            if (isUsageDialogTarget(event.target)) {
+              event.preventDefault()
+            }
+          }}
+        >
           <UsageRosterPanel
             providers={providers}
             display="used"

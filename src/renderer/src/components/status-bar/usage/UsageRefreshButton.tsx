@@ -15,11 +15,12 @@ type ProviderId = ProviderRateLimits['provider']
 
 export function handleUsageRosterTab(event: React.KeyboardEvent<HTMLDivElement>): void {
   if (
+    !(event.target instanceof HTMLElement) ||
     event.key !== 'Tab' ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
-    !event.currentTarget.contains(event.target as Node)
+    !event.currentTarget.contains(event.target)
   ) {
     return
   }
@@ -28,7 +29,7 @@ export function handleUsageRosterTab(event: React.KeyboardEvent<HTMLDivElement>)
       ':is(button:not([tabindex="-1"]), [role="menuitem"]):not(:disabled):not([data-disabled])'
     )
   )
-  const index = items.indexOf(event.target as HTMLElement)
+  const index = items.indexOf(event.target)
   if (index === -1) {
     return
   }
