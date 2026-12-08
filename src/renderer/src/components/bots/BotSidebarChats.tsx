@@ -375,7 +375,8 @@ function BotSidebarChat({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="ml-3 flex flex-col gap-1">
+        // A worker's status dot sits one 12px step in from its chat's glyph.
+        <div className="ml-1.75 flex flex-col gap-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
