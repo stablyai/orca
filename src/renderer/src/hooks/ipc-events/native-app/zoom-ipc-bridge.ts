@@ -4,7 +4,7 @@ import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { getKeybindingContext } from '@/lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {

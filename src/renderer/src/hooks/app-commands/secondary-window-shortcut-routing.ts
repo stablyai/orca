@@ -4,10 +4,8 @@ import {
   isFloatingWorkspaceKeyTarget
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
-import {
-  getKeybindingContext,
-  type AppShortcutState
-} from '@/lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
+import type { AppShortcutState } from '@/lib/app-commands/app-command-handlers'
 import { useAppStore } from '@/store/index'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'

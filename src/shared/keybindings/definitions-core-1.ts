@@ -268,6 +268,28 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'sidebar.activity.toggle',
+    title: 'Toggle Activity View',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: [
+      'shortcut',
+      'sidebar',
+      'activity',
+      'agents',
+      'inbox',
+      'sessions',
+      'progress',
+      'toggle',
+      'show',
+      'hide'
+    ],
+    // Why: ship unbound so no existing chord is claimed, matching sidebar.childWorkspaces.toggle.
+    defaultBindings: platformBindings([]),
+    // Why: the point is glancing at session progress while a terminal has focus; it also suppresses the terminal-capture toast.
+    allowInTerminal: true
+  },
+  {
     id: 'sidebar.focusWorktreeList',
     title: 'Focus worktree list',
     group: 'Global',
@@ -275,37 +297,5 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'sidebar', 'worktree', 'focus'],
     // Why: keep zoom.reset on the browser-standard Mod+0; this chord was unreachable while it shared that default (#8584).
     defaultBindings: platformBindings(['Mod+Shift+0'])
-  },
-  {
-    id: 'floatingTerminal.toggle',
-    title: 'Toggle Floating Terminal',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: ['shortcut', 'floating terminal', 'terminal'],
-    defaultBindings: platformBindings(['Mod+Alt+A']),
-    allowInTerminal: true
-  },
-  {
-    id: 'floatingWorkspace.maximize',
-    title: 'Maximize Floating Workspace Panel',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: [
-      'shortcut',
-      'floating',
-      'workspace',
-      'panel',
-      'floating workspace',
-      'workspace panel',
-      'maximize',
-      'expand'
-    ],
-    // Why: pairs with floatingTerminal.toggle (Cmd+Opt+A) so maximize stays one-handed; macOS-only, Linux/Windows unbound.
-    defaultBindings: {
-      darwin: ['Mod+Alt+Shift+A'],
-      linux: [],
-      win32: []
-    },
-    allowInTerminal: true
   }
 ]
