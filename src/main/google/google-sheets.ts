@@ -188,7 +188,7 @@ export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
       !formulas &&
       typeof cell === 'string' &&
       /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
+      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cell)
         ? `'${cell}`
         : cell
     )
