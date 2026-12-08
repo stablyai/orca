@@ -7,6 +7,7 @@ import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import {
+  findMigratedIdentityMeta,
   migrateLegacyWorktreeMetadata,
   type MetadataRuntime
 } from './worktree-identity-metadata-migration'

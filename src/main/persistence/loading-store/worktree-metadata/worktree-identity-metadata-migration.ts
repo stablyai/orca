@@ -9,7 +9,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 export type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &
   Partial<Pick<StoreRuntimeState, 'worktreeMetaWriteListeners'>>
 
-function findMigratedIdentityMeta(
+export function findMigratedIdentityMeta(
   state: PersistedState,
   worktreeId: string,
   executionHostId: ExecutionHostId,
