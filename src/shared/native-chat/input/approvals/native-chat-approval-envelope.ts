@@ -1,4 +1,5 @@
 import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 /** The facts in a status row's `{ approval: { tool, summary } }` envelope; callers own labels. */
 export type NativeChatApprovalEnvelope = {
@@ -12,10 +13,14 @@ export type NativeChatApprovalEnvelope = {
 const ESCAPE = String.fromCharCode(27)
 const MENU_KEYS_RE = new RegExp(`^(?:${ESCAPE}\\[[AB])*\r$`)
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function readEnvelopeField(
   interactivePrompt: string | undefined | null,
   key: string
-): object | null {
+): Record<string, unknown> | null {
   if (!interactivePrompt) {
     return null
   }
@@ -25,11 +30,11 @@ function readEnvelopeField(
   } catch {
     return null
   }
-  if (typeof parsed !== 'object' || parsed === null) {
+  if (!isPlainRecord(parsed)) {
     return null
   }
   const field: unknown = Object.entries(parsed).find(([name]) => name === key)?.[1]
-  return typeof field === 'object' && field !== null ? field : null
+  return isPlainRecord(field) ? field : null
 }
 
 /** Read the approval envelope published in agentStatus.interactivePrompt on PermissionRequest. */
@@ -41,14 +46,14 @@ export function parseNativeChatApprovalEnvelope(
   if (!approval || !('tool' in approval)) {
     return null
   }
-  const tool = approval.tool
-  if (typeof tool !== 'string' || tool.length === 0) {
+  const tool = typeof approval.tool === 'string' ? approval.tool.trim() : ''
+  if (tool.length === 0) {
     return null
   }
-  const summary = 'summary' in approval ? approval.summary : undefined
+  const summary = typeof approval.summary === 'string' ? approval.summary.trim() : ''
   return {
     tool,
-    ...(typeof summary === 'string' && summary.length > 0 ? { summary } : {}),
+    ...(summary.length > 0 ? { summary } : {}),
     allowSend: nativeChatApprovalAcceptKey(agent),
     denySend: ESCAPE
   }
@@ -92,7 +97,7 @@ export const STARTUP_MENU_DESCRIPTION_MAX = 4000
 const STARTUP_MENU_CHOICES_MAX = 9
 
 function isStartupMenuText(value: unknown, max: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= max
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= max
 }
 
 /** A startup menu read off the screen; no choices means only the terminal can answer it. */
@@ -100,8 +105,16 @@ export function buildNativeChatStartupMenuPrompt(menu: {
   description?: string
   choices: NativeChatStartupMenuChoice[]
 }): string {
-  const description = menu.description?.slice(0, STARTUP_MENU_DESCRIPTION_MAX)
-  return JSON.stringify({ startupMenu: { ...menu, ...(description ? { description } : {}) } })
+  const description =
+    menu.description !== undefined
+      ? sliceAtCodeUnitLimit(menu.description, STARTUP_MENU_DESCRIPTION_MAX)
+      : undefined
+  return JSON.stringify({
+    startupMenu: {
+      choices: menu.choices,
+      ...(description && description.trim().length > 0 ? { description } : {})
+    }
+  })
 }
 
 export function parseNativeChatStartupMenuEnvelope(
@@ -113,8 +126,11 @@ export function parseNativeChatStartupMenuEnvelope(
   }
   const choices: NativeChatStartupMenuChoice[] = []
   for (const choice of menu.choices.slice(0, STARTUP_MENU_CHOICES_MAX)) {
-    const label: unknown = choice?.label
-    const send: unknown = choice?.send
+    if (!isPlainRecord(choice)) {
+      return null
+    }
+    const label: unknown = choice.label
+    const send: unknown = choice.send
     // Arrow keys then Return, or Escape (a footer action such as reject all); nothing else is a menu keystroke.
     if (
       !isStartupMenuText(label, STARTUP_MENU_LABEL_MAX) ||
