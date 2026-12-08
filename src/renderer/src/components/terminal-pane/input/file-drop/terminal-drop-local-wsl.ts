@@ -1,6 +1,9 @@
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { parseWslUncPath, toLinuxPath } from '../../../../../../shared/file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  windowsDrivePathToLinux
+} from '../../../../../../shared/file-access/wsl-paths'
 import type { useAppStore } from '@/store/index'
 
 export function isWorktreeUsingLocalWslRuntime(
@@ -19,8 +22,9 @@ export function toLocalWslDropPath(path: string): string {
   if (wslUnc) {
     return wslUnc.linuxPath
   }
-  if (/^[A-Za-z]:[\\/]/.test(path)) {
-    return toLinuxPath(path)
+  const drivePath = windowsDrivePathToLinux(path)
+  if (drivePath !== null) {
+    return drivePath
   }
   // Why: a non-WSL UNC share has no /mnt mapping, so keep it as dropped.
   if (/^[\\/]{2}/.test(path)) {

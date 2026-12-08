@@ -59,9 +59,14 @@ export function toLinuxPath(windowsPath: string): string {
     return info.linuxPath
   }
 
+  return windowsDrivePathToLinux(windowsPath) ?? windowsPath
+}
+
+/** `C:\x\y` to `/mnt/c/x/y`, or null for any other path. Reads no `process`, so the sandboxed renderer can call it. */
+export function windowsDrivePathToLinux(windowsPath: string): string | null {
   const driveMatch = windowsPath.match(/^([A-Za-z]):[/\\](.*)$/)
   if (!driveMatch) {
-    return windowsPath
+    return null
   }
 
   const driveLetter = driveMatch[1].toLowerCase()

@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 
 describe('toLocalWslDropPath', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it.each([
     ['C:\\Users\\me\\My Docs\\a b.txt', '/mnt/c/Users/me/My Docs/a b.txt'],
     ['D:\\', '/mnt/d/'],
@@ -20,4 +24,9 @@ describe('toLocalWslDropPath', () => {
       expect(toLocalWslDropPath(input)).toBe(input)
     }
   )
+
+  it('maps a drive path where the sandboxed renderer has no process global', () => {
+    vi.stubGlobal('process', undefined)
+    expect(toLocalWslDropPath('C:\\x\\a\uF05Cb.txt')).toBe('/mnt/c/x/a\\b.txt')
+  })
 })
