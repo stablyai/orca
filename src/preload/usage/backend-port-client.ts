@@ -7,10 +7,8 @@ import {
   type BackendConnectionStatus,
   type BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
-
-const RENDERER_BACKEND_STALL_TIMEOUT_MS = 30_000
-const RENDERER_BACKEND_PROBE_TIMEOUT_MS = 5_000
 
 let connection: BackendPortRpc | undefined
 let connecting:
@@ -98,13 +96,13 @@ function runAttempt(
           }
         },
         incarnation,
-        {
-          stallTimeoutMs: RENDERER_BACKEND_STALL_TIMEOUT_MS,
-          probeTimeoutMs: RENDERER_BACKEND_PROBE_TIMEOUT_MS,
-          onStall: () => {
-            ipcRenderer.send(BACKEND_STALL_REPORT)
-          }
-        }
+        ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+          ? {
+              stallTimeoutMs: 30_000,
+              probeTimeoutMs: 5_000,
+              onStall: () => ipcRenderer.send(BACKEND_STALL_REPORT)
+            }
+          : undefined
       )
       connection = client
       connecting = undefined

@@ -55,11 +55,7 @@ export class BackendSupervisor {
     this.documents.retireContents(contents.id)
 
   private readonly onStallReport = (event: IpcMainEvent): void => {
-    if (
-      this.role === 'runtime' &&
-      this.desiredRunning &&
-      backendDocumentRole(event.sender) !== null
-    ) {
+    if (this.desiredRunning && backendDocumentRole(event.sender) !== null) {
       this.control?.probeLiveness()
     }
   }
@@ -99,7 +95,9 @@ export class BackendSupervisor {
         : undefined
     )
     app.on('render-process-gone', this.retireRenderer)
-    ipcMain.on?.(BACKEND_STALL_REPORT, this.onStallReport)
+    if (this.role === 'runtime') {
+      ipcMain.on?.(BACKEND_STALL_REPORT, this.onStallReport)
+    }
     ipcMain.handle(BACKEND_PORT_REQUEST, (event, token: unknown, purpose: unknown = 'demand') =>
       this.documents.handlePortRequest(event, token, purpose)
     )
@@ -187,7 +185,9 @@ export class BackendSupervisor {
       const child = this.child
       this.connectionTracker.dispose()
       this.documents.retireAll()
-      ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
+      if (this.role === 'runtime') {
+        ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
+      }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
       await stopBackendUtilityChild({
         child,
