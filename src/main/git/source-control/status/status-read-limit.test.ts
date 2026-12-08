@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import type * as GitStreamStdoutModule from '../../command-runner/git-stream-stdout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -21,6 +21,13 @@ vi.mock('../../command-runner/git-exec-file', async (importOriginal) => {
 })
 
 let repo: string
+let actualStreamModule: typeof GitStreamStdoutModule
+
+beforeAll(async () => {
+  actualStreamModule = await vi.importActual<typeof GitStreamStdoutModule>(
+    '../../command-runner/git-stream-stdout'
+  )
+})
 
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), 'orca-status-limit-'))
@@ -266,9 +273,7 @@ it('keeps staged rows past the cap when the conflict-kind read fails', async () 
   git('add', 'z-edit')
   write('a1', 'two\n')
   write('a2', 'two\n')
-  const actual = await vi.importActual<typeof GitStreamStdoutModule>(
-    '../../command-runner/git-stream-stdout'
-  )
+  const actual = actualStreamModule
   vi.mocked(gitStreamStdout).mockImplementation((args, options) =>
     args[0] === 'ls-files'
       ? Promise.reject(new Error('ls-files failed'))
@@ -286,9 +291,7 @@ it('reads conflicts without --sparse once Git rejects it as older than 2.35', as
   commitThenConflictOn(['a1', 'a2', 'z-conflict'], 'z-conflict')
   write('a1', 'two\n')
   write('a2', 'two\n')
-  const actual = await vi.importActual<typeof GitStreamStdoutModule>(
-    '../../command-runner/git-stream-stdout'
-  )
+  const actual = actualStreamModule
   vi.mocked(gitStreamStdout).mockImplementation((args, options) =>
     args.includes('--sparse')
       ? Promise.reject(
