@@ -8,7 +8,7 @@ describe('buildNotificationOptions', () => {
       agentLastAssistantMessage: '**Next:** do X\n| col | val |\n- item'
     })
 
-    expect(options.body).toBe('Next: do X item')
+    expect(options.body).toBe('Next: do X col val item')
   })
 
   it('plain-texts a Slack reply after the mention label is substituted', () => {
@@ -19,6 +19,50 @@ describe('buildNotificationOptions', () => {
     })
 
     expect(options.body).toBe('Next: ping @Ada')
+  })
+
+  it('keeps command globs and the words in a table that is the whole reply', () => {
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Run ls *.ts *.tsx',
+        agentToolName: 'bash',
+        agentToolInput: 'df -h'
+      }).body
+    ).toBe('Run ls *.ts *.tsx')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '| API | Down |',
+        agentToolName: 'bash',
+        agentToolInput: 'df -h'
+      }).body
+    ).toBe('API Down')
+  })
+
+  it('keeps emphasis marks that are part of a Slack mention label', () => {
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentRepliesInSlack: true,
+        agentLastAssistantMessage: 'Ping <@U123|*Ada*>'
+      }).body
+    ).toBe('Ping @*Ada*')
+  })
+
+  it('does not replace a horizontal rule with the tool line', () => {
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentType: 'codex',
+        agentState: 'done',
+        agentTurnOutcome: 'success',
+        agentLastAssistantMessage: '***',
+        agentToolName: 'bash',
+        agentToolInput: 'df -h'
+      }).body
+    ).toBe('Codex finished.')
   })
 
   it('keeps a tool line when the reply is absent', () => {

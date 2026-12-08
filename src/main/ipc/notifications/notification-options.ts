@@ -9,7 +9,7 @@ import { agentSessionFailureSentence } from '../../../shared/agent-session/failu
 import { formatUsageLimitResetClock } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
-import { botChatPreviewText } from '../../../shared/bots/bot-chat-preview-text'
+import { notificationReplyPlainText } from './notification-reply-plain-text'
 import {
   hasSlackMentionMarkup,
   slackMentionsPlainText
@@ -170,15 +170,18 @@ function buildAgentTaskCompleteRichBody(
   if (failure) {
     return failure
   }
-  // A reply written for Slack names people as Slack does; the notification shows names.
-  // The phone banner shows this same body, so drop Markdown marks before the cut.
-  const reply = args.agentLastAssistantMessage
-  const assistantMessage = normalizeNotificationText(
-    reply && botChatPreviewText(args.agentRepliesInSlack ? slackMentionsPlainText(reply) : reply),
-    NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-  )
-  if (assistantMessage) {
-    return assistantMessage
+  // Slack replies name people first. Keep table cells and bare `*` globs; list previews drop both.
+  const reply = args.agentLastAssistantMessage?.trim()
+  if (reply) {
+    const plain = notificationReplyPlainText(
+      args.agentRepliesInSlack ? slackMentionsPlainText(reply) : reply
+    )
+    const assistantMessage = normalizeNotificationText(plain, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
+    if (assistantMessage) {
+      return assistantMessage
+    }
+    // A rule or an empty mark is not a tool invocation.
+    return null
   }
 
   const toolName = normalizeNotificationText(args.agentToolName, 60)
