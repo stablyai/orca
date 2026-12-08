@@ -186,6 +186,22 @@ describe('AcpStructuredTurns concurrent prompt steering during a streaming model
     expect(h.prompts).toHaveLength(2)
   })
 
+  it('releases a held steer at a step end that arrives in one read with the next step', async () => {
+    const h = await createHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('First step.')
+    await tick()
+    h.send('m2', 'follow-up')
+    await tick()
+    expect(h.prompts).toHaveLength(1)
+
+    h.usage()
+    h.thought('Next step')
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+  })
+
   it('sends a held steer as the next prompt when the streaming turn ends without reporting usage', async () => {
     const h = await createHarness()
     h.send('m1', 'first question')

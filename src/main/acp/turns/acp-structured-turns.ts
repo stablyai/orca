@@ -62,7 +62,8 @@ export class AcpStructuredTurns {
         this.flight.active
           ? deps.lane.translator.ownership.streamingStepWaitMs(
               acpPromptTurnId(this.flight.active.send.clientMessageId),
-              ACP_STREAMING_STEP_HOLD_MS
+              ACP_STREAMING_STEP_HOLD_MS,
+              () => this.resumeSteers()
             )
           : 0,
       resume: () => this.resumeSteers(),
@@ -93,9 +94,6 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
     })
-    if (deps.dialect?.promptSteers === true) {
-      deps.lane.translator.ownership.onModelStepStreamed = () => this.resumeSteers()
-    }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
