@@ -10,8 +10,8 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
-  deletedChatsDiscardSchema,
-  deletedChatsSweepSchema
+  chatHistoryCleanupRunSchema,
+  deletedChatsDiscardSchema
 } from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -288,7 +288,7 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementSchema,
-  deleted_chats_sweep: deletedChatsSweepSchema,
+  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,

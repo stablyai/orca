@@ -9,25 +9,54 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cl
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
-import type { ChatHistorySweepResult } from './gone-workspace-folder-groups'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
+import type { ListedFolders } from './deleted-workspace-folders'
+import {
+  sweepGoneWorkspaceFolderGroups,
+  type ChatHistorySweepResult,
+  type GoneFolderGroupKeptCounts
+} from './gone-workspace-folder-groups'
+
+export type NativeChatSweepClassification =
+  | { kind: 'candidate'; path: string }
+  | { kind: 'outOfScope' }
+  | { kind: 'activeOrOpen' }
+  | { kind: 'idleGrace' }
+
+/** Classifies a native chat for workspace-deletion cleanup without touching the filesystem. */
+export function classifyNativeChatForSweep(
+  record: AgentSessionRecord,
+  now: number
+): NativeChatSweepClassification {
+  const { location } = record
+  if (
+    normalizeExecutionHostId(location.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
+    location.wslDistro !== null ||
+    location.workspaceKind !== 'git-worktree'
+  ) {
+    return { kind: 'outOfScope' }
+  }
+  const path = splitWorktreeId(location.workspaceId)?.worktreePath
+  if (!path || parseWslUncPath(path)) {
+    return { kind: 'outOfScope' }
+  }
+  if (!agentSessionLeaseIsReleased(record.lease)) {
+    return { kind: 'activeOrOpen' }
+  }
+  if (now - agentSessionRecordLastUsedAt(record) < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
+    return { kind: 'idleGrace' }
+  }
+  return { kind: 'candidate', path }
+}
 
 /**
  * The workspace folder of a chat this host ran natively in a git worktree and nothing holds now.
  * A chat's location never moves, so its workspace is where all its history belongs.
  */
 export function nativeChatWorkspaceFolder(record: AgentSessionRecord, now: number): string | null {
-  const { location } = record
-  if (
-    normalizeExecutionHostId(location.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
-    location.wslDistro !== null ||
-    location.workspaceKind !== 'git-worktree' ||
-    !agentSessionLeaseIsReleased(record.lease) ||
-    now - agentSessionRecordLastUsedAt(record) < WORKSPACE_CLEANUP_RULE_GRACE_MS
-  ) {
-    return null
-  }
-  const path = splitWorktreeId(location.workspaceId)?.worktreePath
-  return path && !parseWslUncPath(path) ? path : null
+  const classified = classifyNativeChatForSweep(record, now)
+  return classified.kind === 'candidate' ? classified.path : null
 }
 
 /**
@@ -101,4 +130,84 @@ async function closeForgottenChatTab(
   await host.setSessionTabVisibility(sessionId, false).catch((error: unknown) => {
     console.warn('[workspace-cleanup] Closing a deleted chat tab failed', error)
   })
+}
+
+/** Runs the native-chat pass and records per-reason kept and out-of-scope counts for telemetry. */
+export async function sweepNativeChatsWithTelemetry(input: {
+  store: RuntimeStore
+  now: number
+  signal?: AbortSignal
+  listed: ListedFolders
+  parentIds: Set<string>
+  listNativeChats?: () => readonly AgentSessionRecord[]
+  forgetNativeChats?: (
+    chats: AgentSessionRecord[],
+    shouldForget: (chat: AgentSessionRecord) => Promise<boolean>
+  ) => Promise<ChatHistorySweepResult>
+  isOrcaChatsEnabled?: () => boolean
+}): Promise<{
+  result: ChatHistorySweepResult
+  totals: ChatHistoryCleanupAgentTotals
+  outOfScope: number
+  groupKept: GoneFolderGroupKeptCounts
+  nativeKept: { idleGrace: number; activeOrOpen: number; uncopied: number }
+}> {
+  const totals: ChatHistoryCleanupAgentTotals = { deleted: 0, bytes: 0, kept: 0, failed: 0 }
+  const groupKept: GoneFolderGroupKeptCounts = {
+    stillExists: 0,
+    notInParent: 0,
+    listedClaim: 0,
+    stillAllowedFalse: 0
+  }
+  const nativeKept = { idleGrace: 0, activeOrOpen: 0, uncopied: 0 }
+  let outOfScope = 0
+  const { listNativeChats, forgetNativeChats, isOrcaChatsEnabled } = input
+  if (!listNativeChats || !forgetNativeChats || !isOrcaChatsEnabled?.()) {
+    return {
+      result: { deleted: 0, failed: 0, freedBytes: 0 },
+      totals,
+      outOfScope,
+      groupKept,
+      nativeKept
+    }
+  }
+  const candidates: { path: string; chat: AgentSessionRecord }[] = []
+  for (const record of listNativeChats()) {
+    const classified = classifyNativeChatForSweep(record, input.now)
+    if (classified.kind === 'candidate') {
+      candidates.push({ path: classified.path, chat: record })
+    } else if (classified.kind === 'outOfScope') {
+      outOfScope += 1
+    } else {
+      totals.kept += 1
+      nativeKept[classified.kind] += 1
+    }
+  }
+  const result = await sweepGoneWorkspaceFolderGroups(
+    {
+      store: input.store,
+      signal: input.signal,
+      listed: input.listed,
+      parentIds: input.parentIds,
+      isEnabled: isOrcaChatsEnabled,
+      kept: groupKept,
+      onKept: () => {
+        totals.kept += 1
+      }
+    },
+    candidates,
+    async (_key, chats, stillGone) => {
+      const removed = await forgetNativeChats(chats, stillGone)
+      const skipped = removed.skipped?.length ?? 0
+      const otherKept = Math.max(0, chats.length - removed.deleted - removed.failed - skipped)
+      nativeKept.uncopied += skipped
+      nativeKept.activeOrOpen += otherKept
+      totals.kept += skipped + otherKept
+      return removed
+    }
+  )
+  totals.deleted += result.deleted
+  totals.bytes += result.freedBytes
+  totals.failed += result.failed
+  return { result, totals, outOfScope, groupKept, nativeKept }
 }
