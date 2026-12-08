@@ -85,9 +85,8 @@ export function SidebarBotsSection({
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
-  const activePhysicalWorkspaceId = activeWorkspaceId
-    ? physicalWorkspaceOf(activeWorkspaceId)
-    : null
+  const activeBotMatchWorkspaceId =
+    tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
     useBotWindowScopedLists(windowScoped, scopedClaims)
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
@@ -155,7 +154,7 @@ export function SidebarBotsSection({
             (fact) =>
               botPreviewSignal(fact) === null &&
               !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
-              activePhysicalWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              activeBotMatchWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
               !homeWorkersByHostIdentity
                 .get(getFolderWorkspaceHostIdentity(fact.home))
                 ?.workers.some((worker) => worker.id === activeWorkspaceId)
@@ -166,7 +165,7 @@ export function SidebarBotsSection({
       savedFacts,
       poppedOutEntryKeys,
       activeWorkspaceId,
-      activePhysicalWorkspaceId,
+      activeBotMatchWorkspaceId,
       homeWorkersByHostIdentity
     ]
   )
@@ -181,7 +180,7 @@ export function SidebarBotsSection({
   useBotWindowShortcutTargetsSync(windowScoped, entries, homeWorkersByHostIdentity)
   const selectionForEntry = useBotSidebarSelection({
     entries,
-    activeWorkspaceId: activePhysicalWorkspaceId,
+    activeWorkspaceId: activeBotMatchWorkspaceId,
     activeGroupId
   })
   const listRef = useRef<HTMLDivElement>(null)
@@ -345,7 +344,7 @@ export function SidebarBotsSection({
                           <BotGroupRow
                             group={entry.group}
                             home={entry.home}
-                            members={botGroupMemberBots(entry.group, allBots)}
+                            members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
                             isActive={activeGroupId === entry.group.id}
                             onOpen={onOpenBot}
                             onManageMembers={() => setEditingGroup(entry.group)}
@@ -358,10 +357,11 @@ export function SidebarBotsSection({
                         <BotSidebarEntry
                           bot={entry.bot}
                           home={entry.home}
-                          isActive={activePhysicalWorkspaceId === folderWorkspaceKey(entry.home.id)}
+                          isActive={activeBotMatchWorkspaceId === folderWorkspaceKey(entry.home.id)}
                           onOpen={onOpenBot}
                           drag={entryDrag}
                           alwaysExpanded={singleBotExpanded}
+                          ignoreSleepingWorkers={tabScoped}
                           beginRename={pendingRenameKey === entry.id}
                           onBeginRenameConsumed={() =>
                             setPendingRenameKey((c) => (c === entry.id ? null : c))

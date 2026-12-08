@@ -51,7 +51,7 @@ function TabWindowFallbackSidebar({
   const title = isFloating
     ? t('auto.components.activity.standaloneWorktree.floatingTerminal', 'Floating terminal')
     : (scope.label ??
-      (scope.reason === 'bot-deleted'
+      (scope.reason === 'bot-deleted' || scope.reason === 'bot-unavailable'
         ? t('sidebar.tabWindow.deletedBotFallback', 'Bot')
         : t('sidebar.tabWindow.unavailableWorkspaceFallback', 'Workspace')))
   const subtitle = isFloating
@@ -60,12 +60,14 @@ function TabWindowFallbackSidebar({
       ? t('sidebar.tabWindow.workspaceArchived', 'Archived')
       : scope.reason === 'bot-deleted'
         ? t('sidebar.tabWindow.botRemoved', 'Bot deleted')
-        : t('sidebar.tabWindow.workspaceRemoved', 'Source workspace removed')
+        : scope.reason === 'bot-unavailable'
+          ? t('sidebar.tabWindow.botUnavailable', 'Unable to load bot')
+          : t('sidebar.tabWindow.workspaceRemoved', 'Source workspace removed')
   const icon = isFloating ? (
     <Terminal className="size-4" aria-hidden />
   ) : scope.reason === 'workspace-archived' ? (
     <Archive className="size-4" aria-hidden />
-  ) : scope.reason === 'bot-deleted' ? (
+  ) : scope.reason === 'bot-deleted' || scope.reason === 'bot-unavailable' ? (
     <BotIcon className="size-4" aria-hidden />
   ) : (
     <FolderX className="size-4" aria-hidden />
@@ -94,6 +96,24 @@ function TabWindowFallbackSidebar({
         </div>
       </div>
     </div>
+  )
+}
+
+/** Dispatches popped-out tab, workspace, and project sidebars without mounting tab hooks in non-tab windows. */
+export function ScopedWindowSidebarHost({
+  isTab,
+  projectRepoId,
+  onOpenBot,
+  ...listProps
+}: {
+  isTab: boolean
+  projectRepoId?: string
+  onOpenBot: () => void
+} & React.ComponentProps<typeof ScopedWindowSidebarList>): React.JSX.Element {
+  return isTab ? (
+    <TabWindowSidebarHost onOpenBot={onOpenBot} {...listProps} />
+  ) : (
+    <ScopedWindowSidebarList projectRepoId={projectRepoId} {...listProps} />
   )
 }
 
@@ -137,13 +157,19 @@ export function TabWindowSidebarHost({
   const hostIdForBot = tabRef?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const botHostDown = useBotHostDown(hostIdForBot)
   const readListed = useCallback(
-    () =>
-      mayBeAgent && tabRef
-        ? readBotHostListed(tabRef.hostId) || readBotHostListFailed(tabRef.hostId)
-        : true,
+    () => (mayBeAgent && tabRef ? readBotHostListed(tabRef.hostId) : true),
+    [mayBeAgent, tabRef]
+  )
+  const readListFailed = useCallback(
+    () => (mayBeAgent && tabRef ? readBotHostListFailed(tabRef.hostId) : false),
     [mayBeAgent, tabRef]
   )
   const botHostListed = useSyncExternalStore(subscribeToBotChanges, readListed, readListed)
+  const botHostListFailed = useSyncExternalStore(
+    subscribeToBotChanges,
+    readListFailed,
+    readListFailed
+  )
 
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
@@ -169,6 +195,7 @@ export function TabWindowSidebarHost({
         bots,
         groups,
         botHostListed,
+        botHostListFailed,
         botHostDown: mayBeAgent ? botHostDown : null,
         folderWorkspaces,
         projectGroups,
@@ -183,6 +210,7 @@ export function TabWindowSidebarHost({
       bots,
       groups,
       botHostListed,
+      botHostListFailed,
       mayBeAgent,
       botHostDown,
       folderWorkspaces,

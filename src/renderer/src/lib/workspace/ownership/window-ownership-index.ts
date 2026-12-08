@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import type { Bot } from '../../../../../shared/bot-types'
+import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -85,7 +88,8 @@ export function getSidebarWorkspaceMarkerWindowKey(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null,
   lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
-  thisWindowKey: string = currentWindowKey()
+  thisWindowKey: string = currentWindowKey(),
+  bots: readonly Bot[] = readBots()
 ): string | null {
   const rawMarkerKey = getWorkspaceMarkerWindowKey(
     workspaceKey,
@@ -102,14 +106,16 @@ export function getSidebarWorkspaceMarkerWindowKey(
   }
   const physicalTabKey = physicalWorkspaceOf(tabRef.workspaceKey)
   const physicalKey = physicalWorkspaceOf(workspaceKey)
-  if (
-    physicalTabKey === physicalKey &&
-    (tabRef.hostId === (executionHostId ?? LOCAL_EXECUTION_HOST_ID) ||
-      physicalTabKey !== tabRef.workspaceKey)
-  ) {
+  const resolvedExecutionHostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const effectiveTabHostId = resolveTabSourceHostId(bots, tabRef.workspaceKey, tabRef.hostId)
+  if (physicalTabKey === physicalKey && effectiveTabHostId === resolvedExecutionHostId) {
     return null
   }
-  const parentOwnerKey = ownerWindowKeyOfWorkspace(physicalTabKey, tabRef.hostId, lookup.snapshot)
+  const parentOwnerKey = ownerWindowKeyOfWorkspace(
+    physicalTabKey,
+    effectiveTabHostId,
+    lookup.snapshot
+  )
   return rawMarkerKey === parentOwnerKey ? null : rawMarkerKey
 }
 

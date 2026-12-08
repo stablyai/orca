@@ -123,7 +123,12 @@ export function planSidebarFeedRows(
     if (!worktree.isArchived) {
       ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
     }
-    ;(worktreesByRepo[worktree.repoId] ??= []).push(worktree)
+    const repoWorktrees = worktreesByRepo[worktree.repoId]
+    if (repoWorktrees) {
+      repoWorktrees.push(worktree)
+    } else {
+      worktreesByRepo[worktree.repoId] = [worktree]
+    }
   }
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
   const lineageById = NO_LINEAGE_MAP

@@ -18,11 +18,13 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../workspace-view/workspace-row-filter
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
+import { planSidebarFeedRows } from './feed/plan-sidebar-feed-rows'
+import type { SidebarFeedDomains } from './feed/sidebar-feed-domains'
+import type { SidebarFeedIndex } from './feed/sidebar-feed-index'
 import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow,
-  scopeFolderWorkspacesForProjectWindow,
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from './project-window-scope'
@@ -500,20 +502,62 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     })
     const emptySnapshot: WindowOwnershipSnapshot = { claims: [], ownerByWorkspace: {} }
 
-    const sshScoped = scopeFolderWorkspacesForProjectWindow({
-      scope: {
-        kind: 'tab',
-        windowKey: 'win-tab',
-        hostId: SSH_HOST,
-        workspaceKey: folderWorkspaceKey('fw-2'),
-        repoId: null,
-        snapshot: emptySnapshot
-      },
+    const emptyDomains: SidebarFeedDomains = {
+      workspaces: new Map(),
+      activity: new Map(),
+      review: new Map(),
+      creations: new Map(),
+      pairedServerHosts: new Map(),
+      pairedServerRows: new Map(),
+      repoIcons: new Map(),
+      desktop: null,
+      projectCatalog: null,
+      retention: null
+    }
+    const feedIndex: SidebarFeedIndex = {
+      workspaces: [],
+      worktrees: [],
       folderWorkspaces: [localFolder, sshFolder, archivedFolder],
-      projectGroups: [localGroup, sshGroup, otherGroup]
-    })
-    expect(sshScoped.scopedFolderWorkspaces.map((folder) => folder.id)).toEqual(['fw-2'])
-    expect(sshScoped.scopedProjectGroups.map((group) => group.id)).toEqual(['pg-ssh'])
+      repoMap: new Map(),
+      repoOf: () => undefined,
+      lineageParentIdentities: undefined
+    }
+    const sshPlan = planSidebarFeedRows(
+      emptyDomains,
+      feedIndex,
+      {
+        repos: [],
+        projectGroups: [localGroup, sshGroup, otherGroup],
+        projectGrouping: { projects: [], projectHostSetups: [] }
+      },
+      {
+        groupBy: 'repo',
+        sortBy: 'name',
+        projectOrderBy: 'manual',
+        collapsedGroups: new Set(),
+        filters: { ...NO_WORKSPACE_ROW_FILTERS, hideWorkspacesFromOtherDevices: true },
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: [LOCAL_EXECUTION_HOST_ID],
+        workspaceStatuses: [],
+        pinnedDisplayPolicy: 'single-location',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        hostLabelOverrides: new Map(),
+        localHostLabel: 'Local'
+      },
+      [],
+      {
+        projectWindowScope: {
+          kind: 'tab',
+          windowKey: 'win-tab',
+          hostId: SSH_HOST,
+          workspaceKey: folderWorkspaceKey('fw-2'),
+          repoId: null,
+          snapshot: emptySnapshot
+        }
+      }
+    )
+    expect(sshPlan.visibleFolderWorkspaces.map((folder) => folder.id)).toEqual(['fw-2'])
+    expect(sshPlan.visibleProjectGroups.map((group) => group.id)).toEqual(['pg-ssh'])
 
     // Tab windows ignore inherited row filters (no filter bar) and keep their default-branch / sleeping workspace visible.
     const wsMain = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })

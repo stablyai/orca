@@ -62,7 +62,8 @@ export type BotSidebarEntryDrag = {
 /** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
 export function useBotSidebarEntryWorkspaces(
   bot: Bot,
-  home: FolderWorkspace
+  home: FolderWorkspace,
+  ignoreSleepingWorkers = false
 ): {
   ordered: Worktree[]
   workspaces: Worktree[]
@@ -89,7 +90,9 @@ export function useBotSidebarEntryWorkspaces(
         )
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
-  const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
+  const hideSleeping = useAppStore(
+    (s) => !ignoreSleepingWorkers && s.botSidebarView.hideSleepingWorkers
+  )
   const ownershipIndex = useWindowOwnershipIndex()
   // Joined ids keep the selector's result stable between unrelated store writes.
   const sleepingIds = useAppStore((s) =>
@@ -128,6 +131,7 @@ export function BotSidebarEntry({
   beginRename = false,
   onBeginRenameConsumed,
   alwaysExpanded = false,
+  ignoreSleepingWorkers = false,
   selection
 }: {
   bot: Bot
@@ -138,6 +142,7 @@ export function BotSidebarEntry({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   alwaysExpanded?: boolean
+  ignoreSleepingWorkers?: boolean
   selection?: BotSidebarRowSelection
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
@@ -152,7 +157,7 @@ export function BotSidebarEntry({
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
-    useBotSidebarEntryWorkspaces(bot, home)
+    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(

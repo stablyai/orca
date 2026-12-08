@@ -44,7 +44,11 @@ export type TabWindowSidebarScope =
   | { readonly kind: 'floating' }
   | {
       readonly kind: 'unavailable'
-      readonly reason: 'bot-deleted' | 'workspace-archived' | 'workspace-deleted'
+      readonly reason:
+        | 'bot-deleted'
+        | 'bot-unavailable'
+        | 'workspace-archived'
+        | 'workspace-deleted'
       readonly label: string | null
     }
 
@@ -53,8 +57,10 @@ export type ResolveTabWindowSidebarScopeInput = {
   readonly botsEnabled: boolean
   readonly bots: readonly Bot[]
   readonly groups: readonly BotGroup[]
-  /** True once the bot host's catalog read has finished (or failed). */
+  /** True once the bot host's catalog read succeeded. */
   readonly botHostListed: boolean
+  /** True when the bot host's catalog read failed (host not marked down, list temporarily unavailable). */
+  readonly botHostListFailed?: boolean
   readonly botHostDown: 'offline' | 'connecting' | null
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
@@ -99,6 +105,7 @@ export function resolveTabWindowSidebarScope(
     bots,
     groups,
     botHostListed,
+    botHostListFailed = false,
     botHostDown,
     folderWorkspaces,
     projectGroups,
@@ -176,6 +183,13 @@ export function resolveTabWindowSidebarScope(
           name: remembered?.name ?? null
         }
       }
+      if (botHostListFailed) {
+        return {
+          kind: 'unavailable',
+          reason: 'bot-unavailable',
+          label: remembered?.name ?? null
+        }
+      }
       if (!botHostListed) {
         return { kind: 'pending' }
       }
@@ -202,6 +216,13 @@ export function resolveTabWindowSidebarScope(
           botId: ''
         },
         name: remembered?.name ?? null
+      }
+    }
+    if (botHostListFailed) {
+      return {
+        kind: 'unavailable',
+        reason: 'bot-unavailable',
+        label: remembered?.name ?? matchingFolder?.name ?? null
       }
     }
     if (!botHostListed) {

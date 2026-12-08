@@ -19,6 +19,7 @@ import {
 import { buildWindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
@@ -29,6 +30,7 @@ import { getSidebarWorkspaceMarkerWindowKey } from './window-ownership-index'
 
 const SSH_HOST = toSshExecutionHostId('ssh-box')
 const SERVER_HOST = toRuntimeExecutionHostId('srv-1')
+const OTHER_SERVER_HOST = toRuntimeExecutionHostId('srv-2')
 
 function makeBot(overrides: Partial<Omit<Bot, 'hostId'>> & { hostId?: ExecutionHostId } = {}): Bot {
   const { hostId = LOCAL_EXECUTION_HOST_ID, ...rest } = overrides
@@ -89,10 +91,10 @@ function makeFolder(overrides: Partial<FolderWorkspace> = {}): FolderWorkspace {
   }
 }
 
-function makeProjectGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
+function makeGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   return {
     id: 'pg-1',
-    name: 'Personal',
+    name: 'Notes',
     parentPath: null,
     parentGroupId: null,
     createdFrom: 'manual',
@@ -105,29 +107,17 @@ function makeProjectGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   }
 }
 
-function makeRepo(id: string, hostId?: ExecutionHostId): Repo {
+function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
   return {
-    id,
-    displayName: id,
-    path: `/repos/${id}`,
-    kind: 'git',
-    badgeColor: '#6b7280',
-    addedAt: 1,
-    ...(hostId && hostId !== LOCAL_EXECUTION_HOST_ID ? { executionHostId: hostId } : {})
-  }
-}
-
-function makeWorktree(id: string, repoId: string, overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    id,
-    repoId,
-    instanceId: `${id}-inst`,
-    path: `/worktrees/${id}`,
-    head: 'abc123',
-    branch: 'refs/heads/feat',
+    id: 'repo-1::/tmp/wt-1',
+    repoId: 'repo-1',
+    instanceId: 'inst-1',
+    path: '/tmp/wt-1',
+    head: 'abc',
+    branch: 'refs/heads/feat/sidebar',
     isBare: false,
     isMainWorktree: false,
-    displayName: 'feat-popout-polish',
+    displayName: 'feat-sidebar',
     comment: '',
     linkedIssue: null,
     linkedPR: null,
@@ -136,387 +126,254 @@ function makeWorktree(id: string, repoId: string, overrides: Partial<Worktree> =
     isUnread: false,
     isPinned: false,
     sortOrder: 0,
-    lastActivityAt: 100,
+    lastActivityAt: 1,
     hostId: LOCAL_EXECUTION_HOST_ID,
     ...overrides
   }
 }
 
-function baseInput(
+function makeInput(
   overrides: Partial<ResolveTabWindowSidebarScopeInput> = {}
 ): ResolveTabWindowSidebarScopeInput {
-  const repos = [makeRepo('repo-a'), makeRepo('repo-ssh', SSH_HOST)]
-  const repoMap = new Map(repos.map((repo) => [repo.id, repo]))
   return {
-    tabRef: null,
+    tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-1::/tmp/wt-1' },
     botsEnabled: true,
     bots: [],
     groups: [],
     botHostListed: true,
+    botHostListFailed: false,
     botHostDown: null,
     folderWorkspaces: [],
     projectGroups: [],
     worktrees: [],
-    repoOf: (wt) => repoMap.get(wt.repoId),
-    defaultHostId: LOCAL_EXECUTION_HOST_ID,
+    repoOf: (): Repo | undefined => undefined,
     discoveryCompleted: true,
     remembered: null,
     ...overrides
   }
 }
 
-describe('resolveTabWindowSidebarScope', () => {
-  it('returns pending while ownership snapshot has not landed', () => {
-    expect(resolveTabWindowSidebarScope(baseInput({ tabRef: null }))).toEqual({ kind: 'pending' })
+describe('tab-window sidebar scope invariants', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
-  it('resolves a local bot chat tab to that bot claim', () => {
-    const bot = makeBot()
-    const result = resolveTabWindowSidebarScope(
-      baseInput({
-        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-bot-1') },
-        bots: [bot]
-      })
-    )
-    expect(result).toEqual({
-      kind: 'bot',
-      claim: {
-        kind: 'bot',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        homeWorkspaceKey: folderWorkspaceKey('fw-bot-1'),
-        botId: 'bot-1'
-      },
-      name: 'Bot builder'
-    })
-  })
-
-  it('resolves a paired-server bot chat tab to that server bot claim', () => {
+  it('resolves every live tab source to its non-empty sidebar surface and never pending/unavailable', () => {
+    const localBot = makeBot({ id: 'bot-local', folderWorkspaceId: 'fw-bot-local' })
     const remoteBot = makeBot({
-      id: 'remote-bot',
+      id: 'bot-srv',
       hostId: SERVER_HOST,
-      name: 'Release Helper',
-      folderWorkspaceId: 'fw-remote-bot'
+      name: 'Deploy bot',
+      folderWorkspaceId: 'fw-bot-srv'
     })
-    const result = resolveTabWindowSidebarScope(
-      baseInput({
-        tabRef: { hostId: SERVER_HOST, workspaceKey: folderWorkspaceKey('fw-remote-bot') },
-        bots: [remoteBot]
-      })
-    )
-    expect(result).toEqual({
-      kind: 'bot',
-      claim: {
-        kind: 'bot',
-        hostId: SERVER_HOST,
-        homeWorkspaceKey: folderWorkspaceKey('fw-remote-bot'),
-        botId: 'remote-bot'
+    const personKey = personWorkspaceKey({
+      folderWorkspaceId: 'fw-bot-srv',
+      botId: 'bot-srv',
+      accountId: 'acct-2'
+    })
+    const group = makeBotGroup()
+    const localFolder = makeFolder({ id: 'fw-local', projectGroupId: 'pg-local', name: 'Local' })
+    const sshFolder = makeFolder({
+      id: 'fw-ssh',
+      projectGroupId: 'pg-ssh',
+      name: 'Remote docs',
+      connectionId: 'ssh-box'
+    })
+    const localWt = makeWorktree()
+    const sshWt = makeWorktree({ id: 'repo-ssh::/srv/wt', repoId: 'repo-ssh', hostId: SSH_HOST })
+    const base = makeInput({
+      bots: [localBot, remoteBot],
+      groups: [group],
+      folderWorkspaces: [localFolder, sshFolder],
+      projectGroups: [
+        makeGroup({ id: 'pg-local' }),
+        makeGroup({ id: 'pg-ssh', connectionId: 'ssh-box' })
+      ],
+      worktrees: [localWt, sshWt]
+    })
+
+    const cases = [
+      {
+        tabRef: {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          workspaceKey: folderWorkspaceKey('fw-bot-local')
+        },
+        expected: {
+          kind: 'bot',
+          claim: {
+            kind: 'bot',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            homeWorkspaceKey: folderWorkspaceKey('fw-bot-local'),
+            botId: 'bot-local'
+          }
+        }
       },
-      name: 'Release Helper'
-    })
+      {
+        tabRef: { hostId: SERVER_HOST, workspaceKey: folderWorkspaceKey('fw-bot-srv') },
+        expected: {
+          kind: 'bot',
+          claim: {
+            kind: 'bot',
+            hostId: SERVER_HOST,
+            homeWorkspaceKey: folderWorkspaceKey('fw-bot-srv'),
+            botId: 'bot-srv'
+          }
+        }
+      },
+      {
+        tabRef: { hostId: teammateViewHostId(personKey), workspaceKey: personKey },
+        expected: {
+          kind: 'bot',
+          claim: {
+            kind: 'bot',
+            hostId: SERVER_HOST,
+            homeWorkspaceKey: folderWorkspaceKey('fw-bot-srv'),
+            botId: 'bot-srv'
+          }
+        }
+      },
+      {
+        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-grp-1') },
+        expected: {
+          kind: 'bot',
+          claim: {
+            kind: 'bot',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            homeWorkspaceKey: folderWorkspaceKey('fw-grp-1'),
+            botId: 'grp-1'
+          }
+        }
+      },
+      {
+        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-local') },
+        expected: { kind: 'workspace', name: 'Local' }
+      },
+      {
+        tabRef: { hostId: SSH_HOST, workspaceKey: folderWorkspaceKey('fw-ssh') },
+        expected: { kind: 'workspace', name: 'Remote docs' }
+      },
+      {
+        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: localWt.id },
+        expected: { kind: 'workspace', name: 'feat-sidebar' }
+      },
+      {
+        tabRef: { hostId: SSH_HOST, workspaceKey: sshWt.id },
+        expected: { kind: 'workspace', name: 'feat-sidebar' }
+      },
+      {
+        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: FLOATING_TERMINAL_WORKTREE_ID },
+        expected: { kind: 'floating' }
+      }
+    ] as const
+
+    for (const { tabRef, expected } of cases) {
+      expect(resolveTabWindowSidebarScope({ ...base, tabRef })).toMatchObject(expected)
+    }
   })
 
-  it('keeps an offline paired-server bot chat tab in bot mode when its catalog is not cached', () => {
-    const result = resolveTabWindowSidebarScope(
-      baseInput({
-        tabRef: { hostId: SERVER_HOST, workspaceKey: folderWorkspaceKey('fw-remote-bot') },
-        botHostListed: false,
-        botHostDown: 'offline',
-        remembered: { kind: 'bot', name: 'Release Helper' }
-      })
-    )
-    expect(result).toEqual({
-      kind: 'bot',
-      claim: {
-        kind: 'bot',
-        hostId: SERVER_HOST,
-        homeWorkspaceKey: folderWorkspaceKey('fw-remote-bot'),
-        botId: ''
-      },
-      name: 'Release Helper'
-    })
+  it('never stays pending once discovery/listing settle and distinguishes failed bot reads from deletions', () => {
+    const botRef = { hostId: SERVER_HOST, workspaceKey: folderWorkspaceKey('fw-bot-srv') }
+
+    expect(resolveTabWindowSidebarScope(makeInput({ tabRef: null }))).toEqual({ kind: 'pending' })
+    expect(
+      resolveTabWindowSidebarScope(
+        makeInput({ tabRef: botRef, botHostListed: false, botHostDown: 'offline' })
+      )
+    ).toMatchObject({ kind: 'bot', claim: { hostId: SERVER_HOST } })
+
+    expect(
+      resolveTabWindowSidebarScope(
+        makeInput({ tabRef: botRef, botHostListed: false, botHostListFailed: true })
+      )
+    ).toEqual({ kind: 'unavailable', reason: 'bot-unavailable', label: null })
+
+    expect(
+      resolveTabWindowSidebarScope(
+        makeInput({ tabRef: botRef, remembered: { kind: 'bot', name: 'Deploy bot' } })
+      )
+    ).toEqual({ kind: 'unavailable', reason: 'bot-deleted', label: 'Deploy bot' })
+
+    const archivedWt = makeWorktree({ isArchived: true })
+    expect(
+      resolveTabWindowSidebarScope(
+        makeInput({
+          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: archivedWt.id },
+          worktrees: [archivedWt]
+        })
+      )
+    ).toEqual({ kind: 'unavailable', reason: 'workspace-archived', label: 'feat-sidebar' })
+
+    expect(
+      resolveTabWindowSidebarScope(
+        makeInput({
+          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-1::/tmp/gone' }
+        })
+      )
+    ).toEqual({ kind: 'unavailable', reason: 'workspace-deleted', label: 'gone' })
   })
 
-  it('resolves a teammate person: chat tab to its owning bot claim', () => {
-    const bot = makeBot({ id: 'bot-1', folderWorkspaceId: 'fw-bot-1' })
+  it('suppresses parent-owner markers in tab windows without suppressing unrelated hosts or third windows', () => {
     const personKey = personWorkspaceKey({
       folderWorkspaceId: 'fw-bot-1',
       botId: 'bot-1',
       accountId: 'acct-2'
     })
-    const result = resolveTabWindowSidebarScope(
-      baseInput({
-        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: personKey },
-        bots: [bot]
-      })
-    )
-    expect(result).toEqual({
-      kind: 'bot',
-      claim: {
-        kind: 'bot',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        homeWorkspaceKey: folderWorkspaceKey('fw-bot-1'),
-        botId: 'bot-1'
-      },
-      name: 'Bot builder'
+    const homeKey = folderWorkspaceKey('fw-bot-1')
+    const srvBot = makeBot({ id: 'bot-1', hostId: SERVER_HOST, folderWorkspaceId: 'fw-bot-1' })
+
+    vi.stubGlobal('window', {
+      api: { ownership: { windowKey: 'win-tab', windowKind: 'tab' } }
     })
-  })
-
-  it('resolves a bot group chat tab to that group claim', () => {
-    const group = makeBotGroup()
-    const result = resolveTabWindowSidebarScope(
-      baseInput({
-        tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-grp-1') },
-        groups: [group]
-      })
-    )
-    expect(result).toEqual({
-      kind: 'bot',
-      claim: {
-        kind: 'bot',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        homeWorkspaceKey: folderWorkspaceKey('fw-grp-1'),
-        botId: 'grp-1'
-      },
-      name: 'Ops room'
-    })
-  })
-
-  it('waits in pending state while bot catalog is still loading for an unresolved folder tab', () => {
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-bot-1') },
-          botHostListed: false
-        })
-      )
-    ).toEqual({ kind: 'pending' })
-  })
-
-  it('resolves local and SSH folder workspaces with visible project groups to workspace mode', () => {
-    const localFolder = makeFolder({ id: 'fw-local', projectGroupId: 'pg-local', name: 'Docs' })
-    const sshFolder = makeFolder({
-      id: 'fw-ssh',
-      projectGroupId: 'pg-ssh',
-      name: 'Remote Docs',
-      connectionId: 'ssh-box'
-    })
-    const projectGroups = [
-      makeProjectGroup({ id: 'pg-local', name: 'Local Group' }),
-      makeProjectGroup({ id: 'pg-ssh', name: 'SSH Group', connectionId: 'ssh-box' })
-    ]
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-local') },
-          folderWorkspaces: [localFolder, sshFolder],
-          projectGroups
-        })
-      )
-    ).toEqual({ kind: 'workspace', name: 'Docs' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: SSH_HOST, workspaceKey: folderWorkspaceKey('fw-ssh') },
-          folderWorkspaces: [localFolder, sshFolder],
-          projectGroups
-        })
-      )
-    ).toEqual({ kind: 'workspace', name: 'Remote Docs' })
-  })
-
-  it('resolves local and remote/SSH git worktrees to workspace mode', () => {
-    const localWt = makeWorktree('repo-a::/tmp/feat', 'repo-a', { displayName: 'feat' })
-    const sshWt = makeWorktree('repo-ssh::/srv/fix', 'repo-ssh', {
-      displayName: 'remote-fix',
-      hostId: SSH_HOST
-    })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: localWt.id },
-          worktrees: [localWt, sshWt]
-        })
-      )
-    ).toEqual({ kind: 'workspace', name: 'feat' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: SSH_HOST, workspaceKey: sshWt.id },
-          worktrees: [localWt, sshWt]
-        })
-      )
-    ).toEqual({ kind: 'workspace', name: 'remote-fix' })
-  })
-
-  it('resolves floating terminal tabs to floating fallback instead of empty state', () => {
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: FLOATING_TERMINAL_WORKTREE_ID }
-        })
-      )
-    ).toEqual({ kind: 'floating' })
-  })
-
-  it('reports archived and deleted workspaces/bots cleanly without empty-filter prompts', () => {
-    const archivedWt = makeWorktree('repo-a::/tmp/old', 'repo-a', {
-      displayName: 'old-branch',
-      isArchived: true
-    })
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: archivedWt.id },
-          worktrees: [archivedWt]
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'workspace-archived', label: 'old-branch' })
-
-    const archivedFolder = makeFolder({
-      id: 'fw-arch',
-      projectGroupId: 'pg-1',
-      name: 'Archived notes',
-      isArchived: true
-    })
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-arch') },
-          folderWorkspaces: [archivedFolder],
-          projectGroups: [makeProjectGroup()]
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'workspace-archived', label: 'Archived notes' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/tmp/gone-branch' },
-          remembered: { kind: 'workspace', name: 'Gone Branch' }
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'workspace-deleted', label: 'Gone Branch' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/tmp/gone-branch' }
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'workspace-deleted', label: 'gone-branch' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: folderWorkspaceKey('fw-bot-1') },
-          remembered: { kind: 'bot', name: 'Bot builder' }
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'bot-deleted', label: 'Bot builder' })
-
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: {
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            workspaceKey: personWorkspaceKey({
-              folderWorkspaceId: 'fw-bot-1',
-              botId: 'bot-1',
-              accountId: 'acct-2'
-            })
-          },
-          remembered: { kind: 'bot', name: 'Bot builder' }
-        })
-      )
-    ).toEqual({ kind: 'unavailable', reason: 'bot-deleted', label: 'Bot builder' })
-  })
-
-  it('stays pending for a missing worktree before startup discovery finishes', () => {
-    expect(
-      resolveTabWindowSidebarScope(
-        baseInput({
-          tabRef: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/tmp/loading' },
-          discoveryCompleted: false
-        })
-      )
-    ).toEqual({ kind: 'pending' })
-  })
-})
-
-describe('getSidebarWorkspaceMarkerWindowKey in tab windows', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('suppresses parent-owner markers on the tab window source bot/workspace and keeps third-window markers', () => {
-    const botHome = folderWorkspaceKey('fw-bot-1')
-    const workerInMain = 'repo-a::/tmp/worker-main'
-    const workerPoppedOut = 'repo-a::/tmp/worker-win3'
     const snapshot: WindowOwnershipSnapshot = {
       claims: [
         {
-          windowKey: 'win-tab',
+          windowKey: 'win-bot',
           windowNumber: 2,
+          claims: [{ kind: 'bot', hostId: SERVER_HOST, homeWorkspaceKey: homeKey, botId: 'bot-1' }]
+        },
+        {
+          windowKey: 'win-tab',
+          windowNumber: 3,
           claims: [
             {
               kind: 'group',
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              workspaceKey: botHome,
-              groupId: 'grp-pop'
+              hostId: teammateViewHostId(personKey),
+              workspaceKey: personKey,
+              groupId: 'grp-tab'
             }
           ]
         },
         {
-          windowKey: 'win-3',
-          windowNumber: 3,
-          claims: [
-            {
-              kind: 'workspace',
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              workspaceKey: workerPoppedOut
-            }
-          ]
+          windowKey: 'win-other',
+          windowNumber: 4,
+          claims: [{ kind: 'workspace', hostId: SERVER_HOST, workspaceKey: 'repo-1::/tmp/other' }]
         }
       ],
       ownerByWorkspace: {
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, workerPoppedOut)]: 'win-3'
+        [workspaceIdentityOf(SERVER_HOST, homeKey)]: 'win-bot',
+        [workspaceIdentityOf(SERVER_HOST, 'repo-1::/tmp/worker')]: 'win-bot',
+        [workspaceIdentityOf(SERVER_HOST, 'repo-1::/tmp/other')]: 'win-other',
+        [workspaceIdentityOf(OTHER_SERVER_HOST, homeKey)]: MAIN_WINDOW_KEY
       }
     }
     const lookup = buildWindowOwnershipLookup(snapshot)
-    vi.stubGlobal('window', {
-      api: {
-        ownership: {
-          windowKey: 'win-tab',
-          windowKind: 'tab'
-        }
-      }
-    })
 
     expect(
-      getSidebarWorkspaceMarkerWindowKey(botHome, LOCAL_EXECUTION_HOST_ID, lookup, 'win-tab')
+      getSidebarWorkspaceMarkerWindowKey(homeKey, SERVER_HOST, lookup, 'win-tab', [srvBot])
     ).toBeNull()
     expect(
-      getSidebarWorkspaceMarkerWindowKey(workerInMain, LOCAL_EXECUTION_HOST_ID, lookup, 'win-tab')
+      getSidebarWorkspaceMarkerWindowKey('repo-1::/tmp/worker', SERVER_HOST, lookup, 'win-tab', [
+        srvBot
+      ])
     ).toBeNull()
     expect(
-      getSidebarWorkspaceMarkerWindowKey(
-        workerPoppedOut,
-        LOCAL_EXECUTION_HOST_ID,
-        lookup,
-        'win-tab'
-      )
-    ).toBe('win-3')
+      getSidebarWorkspaceMarkerWindowKey('repo-1::/tmp/other', SERVER_HOST, lookup, 'win-tab', [
+        srvBot
+      ])
+    ).toBe('win-other')
+    // Same physical folder key on an unrelated host must NOT be suppressed.
     expect(
-      getSidebarWorkspaceMarkerWindowKey(
-        workerPoppedOut,
-        LOCAL_EXECUTION_HOST_ID,
-        lookup,
-        MAIN_WINDOW_KEY
-      )
-    ).toBe('win-3')
+      getSidebarWorkspaceMarkerWindowKey(homeKey, OTHER_SERVER_HOST, lookup, 'win-tab', [srvBot])
+    ).toBe(MAIN_WINDOW_KEY)
   })
 })

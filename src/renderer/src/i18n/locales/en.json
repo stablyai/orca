@@ -396,6 +396,7 @@
       "unavailableWorkspaceFallback": "Workspace",
       "workspaceArchived": "Archived",
       "botRemoved": "Bot deleted",
+      "botUnavailable": "Unable to load bot",
       "workspaceRemoved": "Source workspace removed"
     }
   },

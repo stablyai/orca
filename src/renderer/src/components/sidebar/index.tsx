@@ -12,8 +12,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
-import { ScopedWindowSidebarList } from './chrome/ScopedWindowSidebarList'
-import { TabWindowSidebarHost } from './chrome/TabWindowSidebarHost'
+import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
@@ -136,7 +135,11 @@ function Sidebar({
       onToggleGroupCollapse: (groupKey: string) =>
         setAgentsCollapsedGroupKeys((prev) => {
           const next = new Set(prev)
-          void (next.has(groupKey) ? next.delete(groupKey) : next.add(groupKey))
+          if (next.has(groupKey)) {
+            next.delete(groupKey)
+          } else {
+            next.add(groupKey)
+          }
           return next
         })
     }),
@@ -300,18 +303,6 @@ function Sidebar({
       )}
     </React.Fragment>
   )
-  const scopedSidebarListProps = {
-    worktreeScrollOffsetRef,
-    worktreeScrollAnchorRef,
-    workspaceBoardOpen,
-    onWorktreeCardClick: closeWorkspaceBoard,
-    onWorkspaceBoardMenuOpenChange: setWorkspaceBoardMenuOpen,
-    onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
-    onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
-    onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview,
-    projectsCollapseTarget,
-    onProjectsCollapseTargetChange: setProjectsCollapseTarget
-  }
   const sections = projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]
 
   return (
@@ -348,15 +339,21 @@ function Sidebar({
                     <React.Suspense fallback={null}>
                       <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
                     </React.Suspense>
-                  ) : tabWindow ? (
-                    <TabWindowSidebarHost
-                      onOpenBot={closeWorkspaceBoard}
-                      {...scopedSidebarListProps}
-                    />
                   ) : workspaceScoped || projectScoped ? (
-                    <ScopedWindowSidebarList
+                    <ScopedWindowSidebarHost
+                      isTab={tabWindow}
                       projectRepoId={projectClaim?.repoId}
-                      {...scopedSidebarListProps}
+                      onOpenBot={closeWorkspaceBoard}
+                      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
+                      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
+                      workspaceBoardOpen={workspaceBoardOpen}
+                      onWorktreeCardClick={closeWorkspaceBoard}
+                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
+                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
+                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
+                      projectsCollapseTarget={projectsCollapseTarget}
+                      onProjectsCollapseTargetChange={setProjectsCollapseTarget}
                     />
                   ) : (
                     <>
