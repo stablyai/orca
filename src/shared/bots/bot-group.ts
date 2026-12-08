@@ -21,6 +21,7 @@ export {
 export {
   BotGroupCreate,
   BotGroupRead,
+  BotGroupTurnRows,
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
@@ -29,6 +30,15 @@ export {
   BotGroupRenameThread,
   BotGroupDelete
 } from './bot-group-command-schemas'
+
+export {
+  botGroupSavedTurnNoReplyKind,
+  botGroupSavedTurnStatus,
+  botGroupTurnEndFields,
+  botGroupTurnHasSavedEnd,
+  type BotGroupSavedTurnNoReplyKind,
+  type BotGroupSavedTurnStatus
+} from './bot-group-turn-end'
 
 export {
   BotGroupReplyMode,

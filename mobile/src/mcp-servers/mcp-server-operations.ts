@@ -66,7 +66,8 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
-  agentProblems: AgentProblemsSchema
+  agentProblems: AgentProblemsSchema,
+  projectBoundBotHomeKeys: z.array(z.string()).optional().catch(undefined)
 })
 
 export type PhoneMcpServerList = z.output<typeof ListSchema>

@@ -104,10 +104,13 @@ export type AgentPickerAgentRailProps = {
 export function useAgentPickerRailPane() {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
+  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null)
   return {
     paneRef: setSlot,
     searchRef: setSearchSlot,
     searchSlot,
+    sideRef: setSideSlot,
+    sideSlot,
     frame: (pane: ReactNode) => (slot ? createPortal(pane, slot) : null)
   }
 }
@@ -140,6 +143,7 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
 export function AgentPickerAgentRail({
   paneRef,
   searchRef,
+  sideRef,
   searching,
   listPx,
   variant = 'launch',
@@ -147,6 +151,8 @@ export function AgentPickerAgentRail({
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
+  /** A column docked right of the models (the effort levels); hidden while searching all agents. */
+  sideRef?: (node: HTMLElement | null) => void
   searching?: boolean
   /** The model list's exact height; the body then hugs it instead of holding one height. */
   listPx?: number
@@ -195,6 +201,15 @@ export function AgentPickerAgentRail({
             className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
           />
         </div>
+        {sideRef ? (
+          <div
+            ref={sideRef}
+            className={cn(
+              'ml-1.5 flex w-44 shrink-0 flex-col overflow-hidden rounded-lg bg-muted/55 empty:hidden',
+              searching && 'hidden'
+            )}
+          />
+        ) : null}
       </div>
     </div>
   )

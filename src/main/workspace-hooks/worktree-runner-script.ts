@@ -183,7 +183,7 @@ async function resolveGitRunnerScriptPath(
   const fromLink = isWslPath(worktreePath)
     ? await resolveWslWorktreeGitPath(worktreePath, gitRelPath)
     : isLocalGitRuntimeRouterInstalled()
-      ? readWorktreeGitPath(worktreePath, gitRelPath, knownWslAutomountRoots())
+      ? await readWorktreeGitPath(worktreePath, gitRelPath, knownWslAutomountRoots())
       : null
   let runnerScriptPath = fromLink ?? (await getGitPath(worktreePath, gitRelPath))
 
