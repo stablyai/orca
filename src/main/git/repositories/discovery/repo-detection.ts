@@ -158,6 +158,10 @@ function* inspectGitRepoForRegistrationCommands(
                 ...(yield* readGitRepoDirectories(path))
               }
         if (location.toplevel) {
+          // Why: an untracked folder only sits inside the ancestor repo (often $HOME); never swap it in.
+          if (!(yield* isRepoRootOrTrackedFolder(path))) {
+            return { isRepo: false, rootPath: path, mainRepoPath: null }
+          }
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
           const mainCheckout = mainRepoPathFromProbe(path, {
             result: 'repo',
@@ -178,6 +182,20 @@ function* inspectGitRepoForRegistrationCommands(
     rootPath = rootPathFromMarker(path)
   }
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
+}
+
+/** A tracked subfolder is a monorepo package (#32868); an untracked one is not part of the repo. */
+function* isRepoRootOrTrackedFolder(path: string): GitRepoCommands<boolean> {
+  // Git reports the prefix from its physical cwd, so symlink aliases need no comparison.
+  if (!readGitPathOutput(yield* gitRepoOutput(['rev-parse', '--show-prefix'], { cwd: path }))) {
+    return true
+  }
+  try {
+    yield* gitRepoOutput(['rev-parse', '--verify', '--quiet', 'HEAD:./'], { cwd: path })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
