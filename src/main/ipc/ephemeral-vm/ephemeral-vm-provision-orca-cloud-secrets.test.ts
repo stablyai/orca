@@ -12,8 +12,10 @@ const mocks = vi.hoisted(() => {
   const current: { recipe: unknown } = { recipe: null }
   return {
     current,
-    resolveProjectRuntimeContext: vi.fn(async () => ({ env: { DEPLOY_TOKEN: 'unused' } })),
-    provisionEphemeralVmRuntime: vi.fn(async () => ({
+    resolveProjectRuntimeContext: vi.fn(async (_args: unknown) => ({
+      env: { DEPLOY_TOKEN: 'unused' }
+    })),
+    provisionEphemeralVmRuntime: vi.fn(async (_args: unknown) => ({
       ok: false,
       start: { error: 'stop here', stdout: '', stderr: '' }
     }))
@@ -100,7 +102,7 @@ describe('Orca Cloud provisioning and this computer’s secrets', () => {
         { recipe: ORCA_CLOUD, repoPath: '/work/app', env: { DEPLOY_TOKEN: SECRET } },
         'create',
         '',
-        { workspaceId: 'ws-1' }
+        { recipeId: 'cloud', repoPath: '/work/app', workspaceId: 'ws-1' }
       )
     } finally {
       unregister()
@@ -123,7 +125,14 @@ describe('Orca Cloud provisioning and this computer’s secrets', () => {
     await provider({
       mode: 'create',
       repoPath: '/work/app',
-      context: { workspaceId: 'ws-1', workspaceName: 'app', idempotencyKey: 'k-1', branch: 'main' }
+      context: {
+        recipeId: 'cloud',
+        repoPath: '/work/app',
+        workspaceId: 'ws-1',
+        workspaceName: 'app',
+        idempotencyKey: 'k-1',
+        branch: 'main'
+      }
     })
     expect(creates).toHaveLength(1)
     const allowed = new Set([

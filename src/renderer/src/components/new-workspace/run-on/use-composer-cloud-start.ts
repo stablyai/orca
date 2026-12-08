@@ -20,6 +20,7 @@ type ComposerCardState = Pick<
   | 'selectedEphemeralVmRecipeId'
   | 'onEphemeralVmRecipeChange'
   | 'repoId'
+  | 'selectedProjectId'
   | 'name'
   | 'baseBranch'
   | 'note'
