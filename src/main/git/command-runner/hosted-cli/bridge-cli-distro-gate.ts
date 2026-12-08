@@ -6,43 +6,81 @@ export const BRIDGE_CLI_DISTRO_CAP = 2
 type Gate = { active: number; waiters: (() => void)[] }
 const gates = new Map<string, Gate>()
 
-/** Runs `run` immediately for non-bridge calls; bridge calls wait for one of the distro's slots. */
+type GatedCommand = { binary: string; wsl: { distro: string } | null }
+type GateOptions = {
+  signal?: AbortSignal
+  /** The caller's deadline; time spent queued counts toward it. */
+  timeoutMs: number
+  /** Writes (a user's `gh pr create`) queue ahead of background reads. */
+  urgent?: boolean
+}
+
+function queueTimeoutError(command: GatedCommand): Error {
+  // Same shape as a child killed at its deadline, so callers treat both alike.
+  return Object.assign(new Error(`${command.binary} timed out.`), {
+    code: null,
+    killed: true,
+    signal: null,
+    stdout: '',
+    stderr: ''
+  })
+}
+
+function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(createAbortError())
+      return
+    }
+    const leave = (error: Error): void => {
+      const index = gate.waiters.indexOf(admit)
+      if (index !== -1) {
+        gate.waiters.splice(index, 1)
+      }
+      cleanup()
+      reject(error)
+    }
+    const onAbort = (): void => leave(createAbortError())
+    const deadline = setTimeout(() => leave(queueTimeoutError(command)), options.timeoutMs)
+    const cleanup = (): void => {
+      clearTimeout(deadline)
+      options.signal?.removeEventListener('abort', onAbort)
+    }
+    const admit = (): void => {
+      cleanup()
+      resolve()
+    }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    if (options.urgent) {
+      gate.waiters.unshift(admit)
+    } else {
+      gate.waiters.push(admit)
+    }
+  })
+}
+
+/** Runs `run` at once off the bridge; bridge calls wait for one of the distro's slots. `run`
+ *  receives what is left of the caller's deadline after any queue wait. */
 export async function withBridgeCliDistroSlot<T>(
-  distro: string | undefined,
-  signal: AbortSignal | undefined,
-  run: () => Promise<T>
+  command: GatedCommand,
+  options: GateOptions,
+  run: (remainingMs: number) => Promise<T>
 ): Promise<T> {
+  const distro = command.wsl?.distro
   if (!distro) {
-    return run()
+    return run(options.timeoutMs)
   }
+  const startedAt = Date.now()
   const key = distro.toLowerCase()
   const gate = gates.get(key) ?? { active: 0, waiters: [] }
   gates.set(key, gate)
   if (gate.active >= BRIDGE_CLI_DISTRO_CAP) {
-    await new Promise<void>((resolve, reject) => {
-      const onAbort = (): void => {
-        const index = gate.waiters.indexOf(admit)
-        if (index !== -1) {
-          gate.waiters.splice(index, 1)
-        }
-        reject(createAbortError())
-      }
-      const admit = (): void => {
-        signal?.removeEventListener('abort', onAbort)
-        resolve()
-      }
-      if (signal?.aborted) {
-        reject(createAbortError())
-        return
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      gate.waiters.push(admit)
-    })
+    await waitForSlot(gate, command, options)
   } else {
     gate.active++
   }
   try {
-    return await run()
+    return await run(Math.max(1, options.timeoutMs - (Date.now() - startedAt)))
   } finally {
     // Hand the slot straight to the next waiter so a new arrival cannot take it in between.
     const next = gate.waiters.shift()

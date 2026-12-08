@@ -6,7 +6,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createVisibleHostedReviewRefreshScheduler } from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-scheduler'
 import {
   pauseBridgeTargetsWhileBlurred,
-  trackWindowFocus
+  trackWindowActive
 } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 import { followOwningHostCadence } from '@/store/slices/hosted-review/refresh/owning-host-cadence-replan'
 import { createWorkspaceReferenceRefreshTargetsSelector } from '@/components/sidebar/workspace-card/review/workspace-reference-refresh-targets'
@@ -63,7 +63,7 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
       update(visibleHostedReviewRefreshInputsChanged(state, previous))
     })
     const stopRevisionChanges = onRuntimeEnvironmentRevisionsChanged(() => update(true))
-    const stopTrackingFocus = trackWindowFocus(bridgePause.setFocused)
+    const stopTrackingFocus = trackWindowActive(bridgePause.setFocused)
     visibilityChanged()
     document.addEventListener('visibilitychange', visibilityChanged)
     return () => {

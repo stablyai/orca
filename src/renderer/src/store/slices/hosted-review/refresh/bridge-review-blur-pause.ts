@@ -3,29 +3,42 @@ import {
   getRepoExecutionHostId,
   isLocalExecutionHost
 } from '../../../../../../shared/execution-host/execution-host'
+import { onWindowActiveChange, readWindowActive } from '@/lib/window-activity/use-window-active'
 import type { VisibleHostedReviewRefreshTarget } from './visible-hosted-review-refresh-scheduler'
 
 // Why: each legacy-bridge wsl.exe leaks a wslhost.exe (#53572), so its polls pause on blur; delete with the bridge.
-export function isBridgeReviewRepo(
-  repo:
-    | { path: string; connectionId?: string | null; executionHostId?: string | null }
-    | null
-    | undefined
-): boolean {
+type BridgeRepoInput =
+  | { path: string; connectionId?: string | null; executionHostId?: string | null }
+  | null
+  | undefined
+
+export function isBridgeReviewRepo(repo: BridgeRepoInput): boolean {
   return !!repo && isLocalExecutionHost(getRepoExecutionHostId(repo)) && isWslUncPath(repo.path)
 }
 
-/** Marks a refresh target built for `repo` as a bridge target (kept here so builders stay small). */
+/** True only once main has reported the whole window inactive; unknown counts as active. */
+export function isWindowInactive(): boolean {
+  return readWindowActive() === false
+}
+
+// Marks a refresh target built for `repo`, so the 300-line builder stays within budget.
 export function withBridgeFlag(
-  repo: Parameters<typeof isBridgeReviewRepo>[0],
+  repo: BridgeRepoInput,
   target: VisibleHostedReviewRefreshTarget
 ): VisibleHostedReviewRefreshTarget {
   target.bridge = isBridgeReviewRepo(repo)
   return target
 }
 
-/** Drops bridge targets while unfocused. On refocus the scheduler re-adds them, and reads each
- *  one once only if its data is older than its interval, at most three at a time. */
+/** Drops bridge workspaces from a visible report while the window is inactive. */
+export function dropBridgeWhileInactive<T extends { repo: BridgeRepoInput }>(items: T[]): T[] {
+  // Check bridge rows first so windows without any never start main's active relay.
+  return items.some(({ repo }) => isBridgeReviewRepo(repo)) && isWindowInactive()
+    ? items.filter(({ repo }) => !isBridgeReviewRepo(repo))
+    : items
+}
+
+// On refocus the scheduler re-adds bridge targets and reads only those older than their interval.
 export function pauseBridgeTargetsWhileBlurred(scheduler: {
   update: (targets: readonly VisibleHostedReviewRefreshTarget[]) => void
 }): {
@@ -50,18 +63,19 @@ export function pauseBridgeTargetsWhileBlurred(scheduler: {
   }
 }
 
-/** Webview focus moves may fire no embedder focus/blur, so also re-check on focusin and visibility. */
-export function trackWindowFocus(setFocused: (focused: boolean) => void): () => void {
-  const check = (): void => setFocused(document.hasFocus())
+/** Follows main's whole-window active report, so moving into a webview does not count as blur. */
+export function trackWindowActive(setFocused: (focused: boolean) => void): () => void {
+  const check = (): void => setFocused(!isWindowInactive())
   check()
-  window.addEventListener('focus', check)
-  window.addEventListener('blur', check)
-  document.addEventListener('focusin', check)
-  document.addEventListener('visibilitychange', check)
-  return () => {
-    window.removeEventListener('focus', check)
-    window.removeEventListener('blur', check)
-    document.removeEventListener('focusin', check)
-    document.removeEventListener('visibilitychange', check)
-  }
+  return onWindowActiveChange(check)
+}
+
+/** Re-reports on window active changes, subscribing only when a visible row is a bridge row. */
+export function followActiveForBridgeRows(
+  rows: readonly { repo: BridgeRepoInput }[],
+  onChange: () => void
+): () => void {
+  return rows.some(({ repo }) => isBridgeReviewRepo(repo))
+    ? onWindowActiveChange(onChange)
+    : () => {}
 }

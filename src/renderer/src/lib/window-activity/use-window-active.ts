@@ -44,6 +44,21 @@ function subscribe(onChange: () => void): () => void {
   return () => listeners.delete(onChange)
 }
 
+const hasRelay = (): boolean => typeof window !== 'undefined' && 'api' in window
+
+/** Main's last whole-window report (webview focus cannot fool it); null until main answers. */
+export function readWindowActive(): boolean | null {
+  if (hasRelay()) {
+    startRelay()
+  }
+  return active
+}
+
+/** Calls `onChange` whenever main reports the window becoming active or inactive. */
+export function onWindowActiveChange(onChange: () => void): () => void {
+  return hasRelay() ? subscribe(onChange) : () => {}
+}
+
 const subscribeToNothing = (): (() => void) => () => {}
 const readActive = (): boolean => active === true
 const inactive = (): boolean => false

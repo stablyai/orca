@@ -1,4 +1,5 @@
 import { isWindowVisible } from './window-visibility-interval'
+import { onWindowActiveChange, readWindowActive } from './use-window-active'
 
 export type WindowVisibilityTimeoutPollerTimer = ReturnType<typeof setTimeout>
 
@@ -35,10 +36,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
   let blurPaused = false
   // Why: each bridge wsl.exe leaks a wslhost.exe (#53572); delete with the bridge.
   const pausedForBlur = (): boolean =>
-    args.pauseWhileBlurred?.() === true &&
-    typeof document !== 'undefined' &&
-    typeof document.hasFocus === 'function' &&
-    !document.hasFocus()
+    args.pauseWhileBlurred?.() === true && readWindowActive() === false
 
   const clearScheduledPoll = (): void => {
     if (timeoutId === null) {
@@ -133,7 +131,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
   // Focus without a visibility change (the user switched apps) is the user coming back: run when a
   // timer is wanted, or when only a setting stopped it. The run keeps the cooldown and in-flight
   // guards, and schedules no timer afterwards while the delay stays null.
-  // A blur-paused poller resumes on any regained focus, including a return from an embedded webview.
+  // A blur-paused poller resumes when main reports the whole window active again.
   const resumeAfterBlur = (): boolean => {
     if (!blurPaused || pausedForBlur()) {
       return false
@@ -155,9 +153,9 @@ export function installWindowVisibilityTimeoutPoller(args: {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('focus', reconcileFocus)
   }
-  if (args.pauseWhileBlurred && typeof document !== 'undefined') {
-    document.addEventListener('focusin', resumeAfterBlur)
-  }
+  const stopFollowingActive = args.pauseWhileBlurred
+    ? onWindowActiveChange(() => void resumeAfterBlur())
+    : () => {}
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', reconcileVisibility)
   }
@@ -169,9 +167,7 @@ export function installWindowVisibilityTimeoutPoller(args: {
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('focus', reconcileFocus)
     }
-    if (args.pauseWhileBlurred && typeof document !== 'undefined') {
-      document.removeEventListener('focusin', resumeAfterBlur)
-    }
+    stopFollowingActive()
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', reconcileVisibility)
     }

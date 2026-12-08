@@ -1,18 +1,29 @@
 // @vitest-environment happy-dom
 // #53572: bridge-repo pollers also pause while the window is visible but unfocused.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installWindowVisibilityTimeoutPoller } from './window-visibility-timeout-poller'
 
-let focused = true
+// Main's whole-window active report, relayed to the renderer.
+let reportActive: (active: boolean) => void = () => {}
+
+beforeAll(() => {
+  vi.stubGlobal('api', {
+    ui: {
+      onWindowActiveChanged: (callback: (active: boolean) => void) => {
+        reportActive = callback
+        return () => {}
+      },
+      isWindowActive: () => new Promise<boolean>(() => {})
+    }
+  })
+})
 
 beforeEach(() => {
   vi.useFakeTimers()
-  focused = true
-  vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
+  reportActive(true)
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -31,15 +42,14 @@ describe('installWindowVisibilityTimeoutPoller pauseWhileBlurred', () => {
     const { run, stop } = install(() => true)
     await vi.advanceTimersByTimeAsync(0)
     expect(run).toHaveBeenCalledTimes(1)
-    focused = false
-    window.dispatchEvent(new Event('blur'))
+    reportActive(false)
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(run).toHaveBeenCalledTimes(1)
 
-    focused = true
-    // A return from an embedded webview may fire only focusin.
-    document.dispatchEvent(new Event('focusin'))
-    document.dispatchEvent(new Event('focusin'))
+    // Main's report alone resumes it (moving out of a webview may fire no DOM focus), and a
+    // window focus event right after it does not add a second run.
+    reportActive(true)
+    window.dispatchEvent(new Event('focus'))
     await vi.advanceTimersByTimeAsync(0)
     expect(run).toHaveBeenCalledTimes(2)
     stop()
@@ -47,7 +57,7 @@ describe('installWindowVisibilityTimeoutPoller pauseWhileBlurred', () => {
 
   it('keeps polling while blurred when the caller is not a bridge repo', async () => {
     const { run, stop } = install(() => false)
-    focused = false
+    reportActive(false)
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(run).toHaveBeenCalledTimes(6)
     stop()
@@ -55,7 +65,7 @@ describe('installWindowVisibilityTimeoutPoller pauseWhileBlurred', () => {
 
   it('keeps polling while blurred for callers without the option', async () => {
     const { run, stop } = install()
-    focused = false
+    reportActive(false)
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(run).toHaveBeenCalledTimes(6)
     stop()

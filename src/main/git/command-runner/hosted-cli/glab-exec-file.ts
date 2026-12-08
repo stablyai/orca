@@ -63,9 +63,13 @@ export async function glabExecFileAsync(
     try {
       const command = resolved
       const { stdout, stderr } = await withBridgeCliDistroSlot(
-        command.wsl?.distro,
-        options.signal,
-        () =>
+        command,
+        {
+          signal: options.signal,
+          timeoutMs,
+          urgent: !(options.idempotent ?? argsLookIdempotent(args))
+        },
+        (remainingMs) =>
           // Kill the whole shim tree so descendants cannot outlive the deadline.
           execFileCaptureToTermination(
             command.binary,
@@ -74,7 +78,7 @@ export async function glabExecFileAsync(
               cwd: command.cwd,
               encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
               maxBuffer: options.maxBuffer,
-              timeout: timeoutMs,
+              timeout: remainingMs,
               env,
               signal: options.signal,
               onDeadlineKill: () =>

@@ -17,6 +17,10 @@ vi.mock('../process-capture/exec-file-capture', () => ({
   execFileCaptureToTermination: mocks.execFileCaptureToTermination
 }))
 
+let distroSeq = 0
+// Each test gets its own distro so a failed test cannot leave a slot held for the next one.
+const freshDistro = () => ({ binary: 'wsl.exe', wsl: { distro: `Fedora-${distroSeq++}` } })
+
 type Running = { distro: string | null; finish: () => void }
 
 function trackChildren(): { running: Running[]; peak: Map<string | null, number> } {
@@ -124,17 +128,109 @@ describe('bridge gh/glab per-distro cap', () => {
   })
 
   it('frees the slot when the bridge call rejects', async () => {
+    const FEDORA = freshDistro()
+    const fail = () => Promise.reject(new Error('boom'))
     for (let i = 0; i < BRIDGE_CLI_DISTRO_CAP; i++) {
-      await expect(
-        withBridgeCliDistroSlot('Fedora', undefined, () => Promise.reject(new Error('boom')))
-      ).rejects.toThrow('boom')
+      await expect(withBridgeCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, fail)).rejects.toThrow(
+        'boom'
+      )
     }
     const run = vi.fn(async () => 'ran')
-    await expect(withBridgeCliDistroSlot('Fedora', undefined, run)).resolves.toBe('ran')
-    const blocked = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
-      withBridgeCliDistroSlot('Fedora', undefined, () => Promise.reject(new Error('boom')))
+    await expect(withBridgeCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, run)).resolves.toBe('ran')
+  })
+
+  it('keeps every slot usable after a queued waiter is aborted', async () => {
+    const FEDORA = freshDistro()
+    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      Promise.withResolvers<void>()
     )
-    await Promise.allSettled(blocked)
-    await expect(withBridgeCliDistroSlot('Fedora', undefined, run)).resolves.toBe('ran')
+    const held = holders.map((h) =>
+      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+    )
+    const controller = new AbortController()
+    const aborted = withBridgeCliDistroSlot(
+      FEDORA,
+      { timeoutMs: 60_000, signal: controller.signal },
+      async () => 'never'
+    )
+    controller.abort()
+    await expect(aborted).rejects.toMatchObject({ name: 'AbortError' })
+    // Two more queue behind the holders; each released slot must admit one of them.
+    const started: string[] = []
+    const gates = ['a', 'b'].map(() => Promise.withResolvers<void>())
+    const queued = ['a', 'b'].map((id, i) =>
+      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => {
+        started.push(id)
+        return gates[i].promise
+      })
+    )
+    holders[0].resolve()
+    await held[0]
+    await settle()
+    // The aborted waiter must not swallow the released slot.
+    expect(started).toEqual(['a'])
+    holders[1].resolve()
+    await held[1]
+    await settle()
+    expect(started).toEqual(['a', 'b'])
+    for (const g of gates) {
+      g.resolve()
+    }
+    await Promise.all(queued)
+  })
+
+  it('counts queue time toward the deadline and times out with the deadline error', async () => {
+    const FEDORA = freshDistro()
+    vi.useFakeTimers()
+    try {
+      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+        Promise.withResolvers<void>()
+      )
+      const held = holders.map((h) =>
+        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      )
+      const remaining: number[] = []
+      const late = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
+        remaining.push(ms)
+      })
+      const stuck = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 5_000 }, async () => 'never')
+      const stuckResult = expect(stuck).rejects.toMatchObject({
+        message: 'wsl.exe timed out.',
+        killed: true
+      })
+      await vi.advanceTimersByTimeAsync(5_000)
+      await stuckResult
+      await vi.advanceTimersByTimeAsync(5_000)
+      holders[0].resolve()
+      await held[0]
+      await vi.advanceTimersByTimeAsync(0)
+      expect(remaining).toEqual([20_000])
+      holders[1].resolve()
+      await Promise.all([held[1], late])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('admits a queued write ahead of queued background reads', async () => {
+    const FEDORA = freshDistro()
+    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      Promise.withResolvers<void>()
+    )
+    const held = holders.map((h) =>
+      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+    )
+    const order: string[] = []
+    const read = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
+      order.push('read')
+    })
+    const write = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent: true }, async () => {
+      order.push('write')
+    })
+    for (const h of holders) {
+      h.resolve()
+    }
+    await Promise.all([...held, read, write])
+    expect(order).toEqual(['write', 'read'])
   })
 })

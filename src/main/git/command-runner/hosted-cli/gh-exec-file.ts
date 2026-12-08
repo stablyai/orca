@@ -193,9 +193,9 @@ export async function ghExecFileWithScopeAsync(
       }
       const command = resolved
       const { stdout, stderr } = await withBridgeCliDistroSlot(
-        command.wsl?.distro,
-        options.signal,
-        () =>
+        command,
+        { signal: options.signal, timeoutMs, urgent: !idempotent },
+        (remainingMs) =>
           // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
           execFileCaptureToTermination(
             command.binary,
@@ -204,7 +204,7 @@ export async function ghExecFileWithScopeAsync(
               cwd: command.cwd,
               encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
               maxBuffer: options.maxBuffer,
-              timeout: timeoutMs,
+              timeout: remainingMs,
               // WSLENV is not extended, so wsl.exe-routed gh keeps the distro's proxy like WSL terminals.
               env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
               signal: options.signal,
