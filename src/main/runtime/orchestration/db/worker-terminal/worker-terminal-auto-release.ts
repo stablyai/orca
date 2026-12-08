@@ -220,9 +220,7 @@ export function deferWorkerTerminalAutoRelease(
   resourceId: string,
   nowMs = Date.now()
 ): void {
-  if (!this.autoReleaseSuspendedAtMs.has(resourceId)) {
-    this.autoReleaseSuspendedAtMs.set(resourceId, nowMs)
-  }
+  let deferred: boolean
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const resource = this.getWorkerTerminalResource(resourceId)
@@ -231,7 +229,8 @@ export function deferWorkerTerminalAutoRelease(
         `UPDATE worker_terminal_resources SET release_state = 'not_requested', auto_release_at = NULL, archive_source = NULL, archive_status = NULL, release_requested_at = NULL, updated_at = datetime('now') WHERE id = ? AND ownership_state = 'owned' AND release_state IN ('requested', 'releasing') AND auto_release_at IS NOT NULL AND auto_release_dispatch_id = owner_dispatch_id`
       )
       .run(resourceId)
-    if (changes > 0 && resource) {
+    deferred = changes > 0
+    if (deferred && resource) {
       this.db
         .prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?')
         .run(resource.owner_dispatch_id)
@@ -240,6 +239,13 @@ export function deferWorkerTerminalAutoRelease(
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
+  }
+  if (deferred) {
+    if (!this.autoReleaseSuspendedAtMs.has(resourceId)) {
+      this.autoReleaseSuspendedAtMs.set(resourceId, nowMs)
+    }
+    // An inventory retry may be deferring the close without an active scheduler timer.
+    this.workerTerminalAutoReleaseListener?.()
   }
 }
 
@@ -325,32 +331,22 @@ export function getLiveWorkerTerminalAutoReleaseAt(
   return liveWorkerTerminalAutoReleaseAt(this.getWorkerTerminalResourceByOwner(dispatchId))
 }
 
-export type WorkerTerminalAutoReleaseMethods = {
-  getLiveWorkerTerminalAutoReleaseAt: typeof getLiveWorkerTerminalAutoReleaseAt
-  hasAnyArmedWorkerTerminalAutoRelease: typeof hasAnyArmedWorkerTerminalAutoRelease
-  hasArmedWorkerTerminalAutoReleaseForPane: typeof hasArmedWorkerTerminalAutoReleaseForPane
-  armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
-  suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
-  autoReleaseDeferralExpired: typeof autoReleaseDeferralExpired
-  restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
-  deferWorkerTerminalAutoRelease: typeof deferWorkerTerminalAutoRelease
-  claimDueWorkerTerminalAutoReleases: typeof claimDueWorkerTerminalAutoReleases
-  admitWorkerChatReleaseClose: typeof admitWorkerChatReleaseClose
-  nextWorkerTerminalAutoReleaseAtMs: typeof nextWorkerTerminalAutoReleaseAtMs
+const workerTerminalAutoReleaseMethods = {
+  getLiveWorkerTerminalAutoReleaseAt,
+  hasAnyArmedWorkerTerminalAutoRelease,
+  hasArmedWorkerTerminalAutoReleaseForPane,
+  armWorkerTerminalAutoReleaseStatement,
+  suspendWorkerTerminalAutoRelease,
+  autoReleaseDeferralExpired,
+  restartWorkerTerminalAutoRelease,
+  deferWorkerTerminalAutoRelease,
+  claimDueWorkerTerminalAutoReleases,
+  admitWorkerChatReleaseClose,
+  nextWorkerTerminalAutoReleaseAtMs
 }
 
+export type WorkerTerminalAutoReleaseMethods = typeof workerTerminalAutoReleaseMethods
+
 export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    getLiveWorkerTerminalAutoReleaseAt,
-    hasAnyArmedWorkerTerminalAutoRelease,
-    hasArmedWorkerTerminalAutoReleaseForPane,
-    armWorkerTerminalAutoReleaseStatement,
-    suspendWorkerTerminalAutoRelease,
-    autoReleaseDeferralExpired,
-    restartWorkerTerminalAutoRelease,
-    deferWorkerTerminalAutoRelease,
-    claimDueWorkerTerminalAutoReleases,
-    admitWorkerChatReleaseClose,
-    nextWorkerTerminalAutoReleaseAtMs
-  })
+  Object.assign(ctor.prototype, workerTerminalAutoReleaseMethods)
 }

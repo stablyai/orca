@@ -177,25 +177,53 @@ describe('worker terminal auto-release deferral bound', () => {
         .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
         .run(resource.id)
 
-      // The agent is working again at close: the yield defers, starting the bound now.
+      // Inventory recovery can reach this yield with no timer left to rearm itself.
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBeNull()
+      const wakeTimes: (number | null)[] = []
+      db.workerTerminalAutoReleaseListener = () => {
+        expect(db.db.isTransaction).toBe(false)
+        wakeTimes.push(db.nextWorkerTerminalAutoReleaseAtMs())
+      }
+      const deferAt = T0 + 4 * MIN
+      const expiry = deferAt + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
       const yielded = yieldAutoReleaseToWorkingAgent(
         runtime,
         db.getWorkerTerminalResource(resource.id)!,
-        T0 + 4 * MIN
+        deferAt
       )
       expect(yielded.release_state).toBe('not_requested')
-      db.restartWorkerTerminalAutoRelease(PANE, T0 + 4 * MIN)
-      db.db
-        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
-        .run(resource.id)
+      expect(wakeTimes).toEqual([expiry])
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry - 1, () => true)).toBe(0)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry, () => true)).toBe(1)
 
       // Past the bound measured from that deferral, the yield no longer defers.
       const proceeded = yieldAutoReleaseToWorkingAgent(
         runtime,
         db.getWorkerTerminalResource(resource.id)!,
-        T0 + 10 * MIN
+        expiry
       )
-      expect(proceeded.release_state).toBe('releasing')
+      expect(proceeded.release_state).toBe('requested')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps the suspension bound when the user allows auto-close during a turn', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-reallow-working')
+      db.armWorkerTerminalAutoReleaseStatement('ctx-reallow-working', T0)
+      const firstSuspend = T0 + MIN
+      const expiry = firstSuspend + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
+      db.suspendWorkerTerminalAutoRelease(PANE, firstSuspend)
+      expect(db.keepWorkerTerminalOpen(PANE)).toBe(1)
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBeNull()
+      expect(db.allowWorkerTerminalAutoClose(PANE, () => null)).toBe(1)
+
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(expiry)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry - 1, () => true)).toBe(0)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry, () => true)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
     } finally {
       db.close()
     }
