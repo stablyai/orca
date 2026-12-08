@@ -87,12 +87,13 @@ export function applyWslMoveUserAction(
   if (action === 'decline') {
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
   }
-  // Restore keeps the answer; Retry is the user's own Move, which takes it back.
+  // Restore keeps the answer; Retry is the user's own Move, which takes it back. Only Retry asks
+  // for a move: after a Restore, the next move is the orchestrator's own.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     appVersion,
     answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null),
-    userAsked: true
+    ...(action === 'retry' ? { userAsked: true as const } : {})
   })
 }
 
