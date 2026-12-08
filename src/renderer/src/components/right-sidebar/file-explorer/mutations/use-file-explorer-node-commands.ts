@@ -40,6 +40,7 @@ type UseFileExplorerNodeCommandsParams = {
   handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (seed?: string) => void
   pathOwner: LocalPathOpenOwner
 }
 
@@ -73,6 +74,7 @@ export function useFileExplorerNodeCommands({
   handleClick,
   toggleDir,
   scrollToIndex,
+  onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const collapseDirSubtree = useAppStore((s) => s.collapseDirSubtree)
@@ -106,6 +108,7 @@ export function useFileExplorerNodeCommands({
     requestDelete,
     requestDeleteAll,
     scrollToIndex,
+    onOpenSearch,
     activeWorktreeId,
     pathOwner
   })
