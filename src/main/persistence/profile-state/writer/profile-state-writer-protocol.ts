@@ -8,8 +8,6 @@ export type ProfileStateWriterInitialization = {
   databasePath: string
   profileId: string
   revision: number
-  /** Idle reopens skip startup catch-up so multi-MB legacy refreshes stay bounded to hourly intervals. */
-  skipLegacyCatchUp?: boolean
 }
 
 export type ProfileStateWriterCommand =
@@ -37,8 +35,8 @@ export type ProfileStateWriterCommand =
       patches?: readonly ProfileStateDomainPatch[]
     }
   | { command: 'assert-revision' }
-  /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
-  | { command: 'close'; refreshLegacyDocuments?: boolean }
+  /** Only a graceful shutdown compacts legacy auto_vacuum=NONE databases; maintenance and quarantine must not write. */
+  | { command: 'close'; compactOnClose?: boolean }
   | { command: 'export-json' | 'export-latest'; targetPath: string }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
@@ -70,8 +68,7 @@ export function isProfileStateWriterInitialization(
     value.databasePath.length > 0 &&
     typeof value.profileId === 'string' &&
     value.profileId.length > 0 &&
-    isProfileStateRevision(value.revision) &&
-    (value.skipLegacyCatchUp === undefined || typeof value.skipLegacyCatchUp === 'boolean')
+    isProfileStateRevision(value.revision)
   )
 }
 
@@ -94,10 +91,7 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
     case 'assert-revision':
       return true
     case 'close':
-      return (
-        value.refreshLegacyDocuments === undefined ||
-        typeof value.refreshLegacyDocuments === 'boolean'
-      )
+      return value.compactOnClose === undefined || typeof value.compactOnClose === 'boolean'
     case 'export-json':
     case 'export-latest':
       return typeof value.targetPath === 'string' && value.targetPath.length > 0
