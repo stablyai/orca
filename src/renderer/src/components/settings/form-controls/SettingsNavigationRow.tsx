@@ -33,8 +33,10 @@ export function SettingsNavigationRow({
       ) : null}
       <span className="min-w-0 flex-1">
         {titleAccessory ? (
-          <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-            {title}
+          <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+            <span className="min-w-0 truncate" title={title}>
+              {title}
+            </span>
             {titleAccessory}
           </span>
         ) : (

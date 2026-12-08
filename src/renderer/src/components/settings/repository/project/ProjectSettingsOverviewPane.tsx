@@ -171,7 +171,11 @@ function ProjectOverviewRow({
         />
       }
       title={title}
-      titleAccessory={hostCounts ? <SettingsCheckoutHostCounts summary={hostCounts} /> : undefined}
+      titleAccessory={
+        hostCounts ? (
+          <SettingsCheckoutHostCounts summary={hostCounts} title={hostCounts.label} />
+        ) : undefined
+      }
       description={description}
       value={value}
       onClick={() => onSelectSection(section.id)}

@@ -54,16 +54,18 @@ export function getSettingsCheckoutHostCounts(
 
 export function SettingsCheckoutHostCounts({
   summary,
-  className
+  className,
+  title
 }: {
   summary: SettingsCheckoutHostCountsSummary
   className?: string
+  title?: string
 }): React.JSX.Element {
   return (
     <span
       role="img"
       aria-label={summary.label}
-      title={summary.label}
+      title={title}
       className={cn(
         'inline-flex shrink-0 items-center gap-2 text-3xs text-muted-foreground tabular-nums',
         className
