@@ -24046,6 +24046,8 @@
         "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
+        "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
         "signIn": "Entrar",
         "signsInClaudeAccount": "Faz login nesta conta do Claude",

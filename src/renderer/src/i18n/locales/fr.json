@@ -22892,6 +22892,8 @@
         "signedIn": "Connecté. Renvoyez votre message.",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
+        "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
