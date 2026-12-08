@@ -26965,7 +26965,8 @@
         "agentNotRun": "Orca n’a pas pu exécuter l’agent de nommage des chats.",
         "noAgentAvailable": "Aucun agent de nommage des chats ne peut s’exécuter dans cet espace de travail.",
         "grokFailed": "Grok n’a pas pu nommer cette discussion. Essayez de générer le nom à nouveau.",
-        "antigravityFailed": "Antigravity n’a pas pu nommer cette discussion. Essayez de générer le nom à nouveau."
+        "antigravityFailed": "Antigravity n’a pas pu nommer cette discussion. Essayez de générer le nom à nouveau.",
+        "dshFailed": "DeepSeek Harness n’a pas pu nommer cette discussion. Essayez de générer le nom à nouveau."
       }
     }
   },

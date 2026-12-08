@@ -1,7 +1,10 @@
+import { readFileSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
 import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
 import { prepareSourceControlReadOnlyPlan } from './source-control-read-only-policy'
 
@@ -302,5 +305,73 @@ describe('prepareSourceControlReadOnlyPlan for Antigravity', () => {
         operation: 'conversation-name'
       }).result
     ).rejects.toThrow('The agent cannot apply session-only text task settings')
+  })
+})
+
+describe('prepareSourceControlReadOnlyPlan for DSH headless', () => {
+  it('isolates persistence, omits retired tools.mode=native, and restricts tools per toolFree', async () => {
+    const readOnlyPlan = planCommitMessageGeneration(
+      { agentId: 'dsh', model: 'default' },
+      'summarize staged diff'
+    )
+    expect(readOnlyPlan.ok).toBe(true)
+    if (!readOnlyPlan.ok) {
+      return
+    }
+    const preparedReadOnly = await prepareSourceControlReadOnlyPlan({
+      agentId: 'dsh',
+      plan: readOnlyPlan.plan,
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner(''),
+      operation: 'commit-message'
+    }).result
+    const dirsToRemove: string[] = []
+    try {
+      const materialized = stageLocalPromptFiles(preparedReadOnly, (dir) => dirsToRemove.push(dir))
+      const args = materialized.args.map(generationArgumentText)
+      const patchIndex = args.indexOf('--patch')
+      expect(patchIndex).toBeGreaterThan(-1)
+      const patchPath = args[patchIndex + 1]!
+      const taskDir = dirname(patchPath)
+      const patch: Record<string, unknown>[] = JSON.parse(readFileSync(patchPath, 'utf8'))
+      expect(patch.find((entry) => entry.id === 'tools')).toBeUndefined()
+      expect(patch).toContainEqual({
+        id: 'session-persistence-jsonl',
+        config: { root: `${taskDir.replaceAll('\\', '/')}/sessions` }
+      })
+      expect(patch).toContainEqual({ id: 'session-query-sqlite', disabled: true })
+      expect(patch).toContainEqual({ id: 'orca-agent-hooks', disabled: true })
+      const policyJs = readFileSync(`${taskDir}/text-task-policy.mjs`, 'utf8')
+      expect(policyJs).toContain("exec.name === 'read'")
+      expect(policyJs).not.toContain('() =>')
+    } finally {
+      dirsToRemove.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+    }
+
+    const toolFreePlan = planCommitMessageGeneration(
+      { agentId: 'dsh', model: 'default', toolFree: true },
+      'clean up text'
+    )
+    expect(toolFreePlan.ok).toBe(true)
+    if (!toolFreePlan.ok) {
+      return
+    }
+    const preparedToolFree = await prepareSourceControlReadOnlyPlan({
+      agentId: 'dsh',
+      plan: toolFreePlan.plan,
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner(''),
+      operation: 'dictation-cleanup'
+    }).result
+    const policyJsFile = preparedToolFree.taskFiles?.find((f) => f.name === 'text-task-policy.mjs')
+    const policyJsonFile = preparedToolFree.taskFiles?.find(
+      (f) => f.name === 'text-task-policy.json'
+    )
+    expect(policyJsFile?.content).toContain('() => "This text task does not permit tool use"')
+    const freePatch: { id?: string; disabled?: boolean }[] = JSON.parse(policyJsonFile!.content)
+    expect(freePatch).toContainEqual({ id: 'tool-fs', disabled: true })
+    expect(freePatch).toContainEqual({ id: 'tool-bash', disabled: true })
   })
 })

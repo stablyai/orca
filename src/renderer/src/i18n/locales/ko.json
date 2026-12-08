@@ -26424,7 +26424,8 @@
         "agentNotRun": "Orca가 채팅 이름 에이전트를 실행하지 못했습니다.",
         "noAgentAvailable": "이 워크스페이스에서 실행할 수 있는 채팅 이름 에이전트가 없습니다.",
         "grokFailed": "Grok가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요.",
-        "antigravityFailed": "Antigravity가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요."
+        "antigravityFailed": "Antigravity가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요.",
+        "dshFailed": "DeepSeek Harness가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요."
       }
     }
   },
