@@ -8,10 +8,7 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type {
-  DurableMutationOptions,
-  DurableProfileStateMutation
-} from '../../../persistence/loading-store/store-runtime-state'
+import type { RunDurableMutationFn } from '../../../persistence/loading-store/store-runtime-state'
 import type { WrittenWorkspaceScope } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistence/loading-store/workspace-sessions/terminal-session-cleanup'
 import { sessionPatchWrittenScope } from '../../../persistence/session-patch-written-scope'
@@ -26,10 +23,7 @@ export type SessionEditPorts = {
     hostId: WorkspaceSessionPartitionId,
     written?: WrittenWorkspaceScope
   ) => void
-  runDurableMutation: <T>(
-    mutate: () => DurableProfileStateMutation<T>,
-    options?: DurableMutationOptions
-  ) => Promise<T>
+  runDurableMutation: RunDurableMutationFn
 }
 
 function diffTopLevelPatch(

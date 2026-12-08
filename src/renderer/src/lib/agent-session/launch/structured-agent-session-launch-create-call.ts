@@ -136,6 +136,7 @@ export async function launchStructuredAgentSession(
   if (intent.createAfter) {
     const go = await intent.createAfter
     if (go instanceof StructuredAgentSessionCreateRefusalError) {
+      abandonStructuredAgentSessionLaunchIntent(intent)
       throw go
     }
     if (!go) {

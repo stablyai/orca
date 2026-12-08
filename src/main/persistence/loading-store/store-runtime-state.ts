@@ -33,6 +33,10 @@ import type {
   AutomationStorageAuthority
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
+import {
+  SAVE_BASELINE_IDLE_AUDIT_MS,
+  type WorkspaceSessionSaveBaselineOptions
+} from './profile-writing/workspace-session-save-baseline'
 import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
@@ -48,11 +52,60 @@ export type DurableProfileStateMutation<T> = {
   writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 }
 
-export type DurableMutationOptions = {
-  /** Opt into main-owned group commit (requires exact-reference rollback). */
+/**
+ * Return type for opt-in batchable durable mutations (`{ batchable: true }`, without
+ * `keepOnWriteFailure`).
+ *
+ * Exact-reference rule: every mutating branch MUST provide a `rollback` that restores the exact
+ * object references this mutation replaced so reverse-order chunk rollback leaves memory identical
+ * to before the chunk. Non-mutating refusals (`persist: false`) and durability-only no-op fences
+ * (`persist: 'if-dirty'`) have nothing to roll back.
+ */
+export type BatchableDurableProfileStateMutation<T> =
+  | (DurableProfileStateMutation<T> & {
+      /** Must restore the exact object references this mutation replaced ("exact-reference rule"). */
+      rollback: () => void
+    })
+  | (DurableProfileStateMutation<T> & {
+      persist: false | 'if-dirty'
+      rollback?: () => void
+    })
+
+export type BatchableDurableMutationOptions = {
+  /** Opt into main-owned group commit; requires exact-reference rollback on every mutating branch. */
+  batchable: true
+  keepOnWriteFailure?: false
+}
+
+export type KeepOnWriteFailureDurableMutationOptions = {
   batchable?: boolean
   /** Keep applied state on write failure (no rollback); batches only with other keepOnWriteFailure entries. */
-  keepOnWriteFailure?: boolean
+  keepOnWriteFailure: true
+}
+
+export type SoloDurableMutationOptions = {
+  batchable?: false
+  keepOnWriteFailure?: false
+}
+
+export type DurableMutationOptions =
+  | BatchableDurableMutationOptions
+  | KeepOnWriteFailureDurableMutationOptions
+  | SoloDurableMutationOptions
+
+export type RunDurableMutationFn = {
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options: BatchableDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: SoloDurableMutationOptions | KeepOnWriteFailureDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ): Promise<T>
 }
 
 export type StoreRuntimeOptions = {
@@ -61,6 +114,8 @@ export type StoreRuntimeOptions = {
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
   protectedSecrets?: ProtectedSecretPersistence
+  /** Override save-baseline verification mode/cadence (for testing shipped self-healing). */
+  saveBaselineOptions?: WorkspaceSessionSaveBaselineOptions & { idleAuditMs?: number }
 }
 
 export class StoreRuntimeState {
@@ -78,6 +133,9 @@ export class StoreRuntimeState {
   /** Retain exported scrollback blobs until their in-flight migrations finish reading. */
   readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
   writeTimer: ReturnType<typeof setTimeout> | null = null
+  saveBaselineAuditTimer: ReturnType<typeof setTimeout> | null = null
+  readonly saveBaselineOptions: WorkspaceSessionSaveBaselineOptions | undefined
+  readonly saveBaselineIdleAuditMs: number
   pendingWrite: Promise<void> | null = null
   pendingSnapshotFileWork: Promise<void> | null = null
   writeGeneration = 0
@@ -117,10 +175,7 @@ export class StoreRuntimeState {
   loadNeedsSave = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
-  runDurableMutation!: <T>(
-    mutate: () => DurableProfileStateMutation<T>,
-    options?: DurableMutationOptions
-  ) => Promise<T>
+  runDurableMutation!: RunDurableMutationFn
   settingsChangeListeners = new Set<
     (
       updates: Partial<GlobalSettings>,
@@ -152,6 +207,9 @@ export class StoreRuntimeState {
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
     this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
+    this.saveBaselineOptions = options.saveBaselineOptions
+    this.saveBaselineIdleAuditMs =
+      options.saveBaselineOptions?.idleAuditMs ?? SAVE_BASELINE_IDLE_AUDIT_MS
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS

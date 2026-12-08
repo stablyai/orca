@@ -135,10 +135,13 @@ export async function executeDurableMutationBatch(
     }
     const applied: AppliedBatchEntry[] = []
     let needsWrite = false
-    const chunkStartedAt = Date.now()
+    const chunkStartedAt = performance.now()
     let chunkEntries = 0
     while (cursor < batch.entries.length) {
-      if (chunkEntries > 0 && Date.now() - chunkStartedAt >= MAX_DURABLE_MUTATION_BATCH_APPLY_MS) {
+      if (
+        chunkEntries > 0 &&
+        performance.now() - chunkStartedAt >= MAX_DURABLE_MUTATION_BATCH_APPLY_MS
+      ) {
         break
       }
       const entry = batch.entries[cursor]!

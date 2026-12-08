@@ -2,6 +2,7 @@
 // bounded group commit on PrimaryStateWriteOperations.runDurableMutation.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Store } from '../store'
 import {
   buildFreshSessionRefsForSession,
   cachedSessionRefsForSession
@@ -280,7 +281,7 @@ describe('durable mutation group commit rollback and bounds', () => {
       const p1 = harness.store.runDurableMutation(
         () => {
           firstAdmitted = true
-          return { value: 'e1' }
+          return { value: 'e1', rollback: () => {} }
         },
         { batchable: true }
       )
@@ -298,7 +299,7 @@ describe('durable mutation group commit rollback and bounds', () => {
       const p2 = harness.store.runDurableMutation(
         () => {
           secondAdmitted = true
-          return { value: 'e2' }
+          return { value: 'e2', rollback: () => {} }
         },
         { batchable: true }
       )
@@ -325,7 +326,7 @@ describe('durable mutation group commit rollback and bounds', () => {
   })
 
   it('splits an open batch when synchronous apply time reaches the time bound so chunk 1 replies without waiting on chunk 2', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] })
     vi.setSystemTime(1_700_000_000_000)
     const harness = await createMultiPartitionStore()
     const hostId = PARTITIONS[0]!
@@ -344,7 +345,7 @@ describe('durable mutation group commit rollback and bounds', () => {
       .runDurableMutation(
         () => {
           vi.advanceTimersByTime(MAX_DURABLE_MUTATION_BATCH_APPLY_MS + 5)
-          return { value: 'c1' }
+          return { value: 'c1', rollback: () => {} }
         },
         { batchable: true }
       )
@@ -353,7 +354,7 @@ describe('durable mutation group commit rollback and bounds', () => {
         return res
       })
     const p2 = harness.store
-      .runDurableMutation(() => ({ value: 'c2' }), { batchable: true })
+      .runDurableMutation(() => ({ value: 'c2', rollback: () => {} }), { batchable: true })
       .then((res) => {
         chunk2Settled++
         return res
@@ -580,5 +581,28 @@ describe('durable mutation group commit rollback and bounds', () => {
     } finally {
       errSpy.mockRestore()
     }
+  })
+
+  it('requires a rollback by type for batchable mutating commits (H6)', () => {
+    // Type-only assertion checked by typecheck:ci without executing against a store.
+    const verifyBatchableTypes = (store: Pick<Store, 'runDurableMutation'>) => {
+      // @ts-expect-error batchable mutating commits must supply an exact-reference rollback
+      void store.runDurableMutation(() => ({ value: 'missing-rollback' }), { batchable: true })
+      // Refusals (persist: false), durability fences (persist: 'if-dirty'), and keepOnWriteFailure remain valid.
+      void store.runDurableMutation(() => ({ value: 'refused', persist: false }), {
+        batchable: true
+      })
+      void store.runDurableMutation(() => ({ value: 'fence', persist: 'if-dirty' }), {
+        batchable: true
+      })
+      void store.runDurableMutation(() => ({ value: 'kept' }), {
+        batchable: true,
+        keepOnWriteFailure: true
+      })
+      void store.runDurableMutation(() => ({ value: 'ok', rollback: () => {} }), {
+        batchable: true
+      })
+    }
+    expect(typeof verifyBatchableTypes).toBe('function')
   })
 })

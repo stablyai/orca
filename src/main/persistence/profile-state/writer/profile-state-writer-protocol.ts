@@ -55,6 +55,12 @@ export type ProfileStateWriterResponse =
   | { id: number; ok: true; revision: number; exportedRevision?: number | null }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
+export type ProfileStateWriterEvent = {
+  event: 'parts-hash-mismatch'
+  domain: string
+  trigger: 'patch' | 'idle'
+}
+
 export function isProfileStateRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
@@ -148,6 +154,16 @@ function isErrorCauseData(value: unknown): boolean {
     typeof value.message === 'string' &&
     (value.code === undefined || typeof value.code === 'string') &&
     (value.errcode === undefined || typeof value.errcode === 'number')
+  )
+}
+
+export function isProfileStateWriterEvent(value: unknown): value is ProfileStateWriterEvent {
+  return (
+    isRecord(value) &&
+    value.event === 'parts-hash-mismatch' &&
+    typeof value.domain === 'string' &&
+    value.domain.length > 0 &&
+    (value.trigger === 'patch' || value.trigger === 'idle')
   )
 }
 

@@ -33,6 +33,7 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'state'
   | 'writeGeneration'
   | 'writeTimer'
+  | 'saveBaselineAuditTimer'
   | 'writesFrozen'
 >
 
@@ -99,6 +100,10 @@ export class WriteFlushBarrierOperations {
       return runtime.quitFlushPromise
     }
     runtime.quitFlushStarted = true
+    if (runtime.saveBaselineAuditTimer) {
+      clearTimeout(runtime.saveBaselineAuditTimer)
+      runtime.saveBaselineAuditTimer = null
+    }
     runtime.quitFlushPromise = Promise.resolve(runtime.pendingProfileMaintenance)
       .catch((error: unknown) => {
         // Failed maintenance may re-admit unchanged storage before this final checkpoint.

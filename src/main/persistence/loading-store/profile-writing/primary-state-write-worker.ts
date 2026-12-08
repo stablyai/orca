@@ -11,6 +11,7 @@ import type {
 } from '../automation-state/automation-runs-change-tracker'
 import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
+import { clearSaveBaselineAuditTimer, scheduleSaveBaselineAudit } from './save-baseline-idle-audit'
 
 // Capture intent now; edits made while this operation waits belong to the next write.
 export async function writeProfileStateInWorker(
@@ -209,4 +210,54 @@ function beginWrite(
       automationRuns.kind === 'replace' ? new WeakRef(automationRuns.runs) : undefined,
     protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
   }
+}
+
+// A secret edited while its seal ran is sealed again; past the bound, capture seals as it always has.
+const SEAL_AHEAD_ROUNDS = 3
+
+/** Seal secrets, write in the worker, forget failed seals, and arm the shipped idle baseline audit. */
+export async function writeProfileStateInWorkerWithSealing(
+  context: PrimaryStateWriteOperationsContext,
+  authority: AsyncProfileStateAuthority,
+  wholeSessions: boolean,
+  enqueueRepairWrite: () => void
+): Promise<boolean> {
+  const { runtime } = context
+  clearSaveBaselineAuditTimer(runtime)
+  try {
+    if (!(await sealProtectedSecretsBeforeCapture(context))) {
+      return false
+    }
+    const written = await writeProfileStateInWorker(context, authority, wholeSessions)
+    if (written) {
+      scheduleSaveBaselineAudit(context, enqueueRepairWrite)
+    }
+    return written
+  } finally {
+    // A failure belongs to this save only; exports and later saves seal it afresh.
+    runtime.protectedSecrets.forgetFailedSeals()
+  }
+}
+
+/** Seal changed secrets before capture so the snapshot never seals synchronously or misses a seal. */
+async function sealProtectedSecretsBeforeCapture(
+  context: PrimaryStateWriteOperationsContext
+): Promise<boolean> {
+  const { runtime, serialization } = context
+  for (let round = 0; round < SEAL_AHEAD_ROUNDS; round++) {
+    const sealing = runtime.protectedSecrets.sealAhead(
+      serialization.protectedPlaintexts(runtime.dirtyProfileStateDomains)
+    )
+    if (!sealing) {
+      return true
+    }
+    await sealing
+    if (runtime.fatalMutationError) {
+      throw runtime.fatalMutationError
+    }
+    if (runtime.writesFrozen) {
+      return false
+    }
+  }
+  return true
 }

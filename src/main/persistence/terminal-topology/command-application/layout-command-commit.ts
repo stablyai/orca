@@ -10,7 +10,7 @@ import type {
   LayoutEffects
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
+import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
   keepPartitionHeldLayout,
   partitionHeldLayoutOf
@@ -62,7 +62,7 @@ export function commitWindowPaneDetach(
   command: WindowPaneDetachCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const resolved = resolveWindowPaneDetach(
     context.hostIds().map((hostId) => ({ hostId, session: context.getSession(hostId) })),
     hostIds,
@@ -99,7 +99,7 @@ export function commitLayoutCommand(
   command: LayoutCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = hostIds.map((hostId) => changeIn(hostId, command, context, run.live))
   const routed = changes[0]?.change.value
   // A refusal writes nothing and names no workspace, so readers reload nothing.
@@ -132,7 +132,7 @@ export function commitLayoutCommand(
 export function commitLayoutCommandsAcrossPartitions(
   batches: readonly { hostId: WorkspaceSessionPartitionId; command: LayoutCommand }[],
   context: TerminalTopologyCommitContext
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = batches.map(({ hostId, command }) => changeIn(hostId, command, context))
   const refused = changes.find(({ change }) => !change.value.ok)?.change.value
   const first = changes[0]?.change.value
@@ -171,7 +171,7 @@ function written(
   value: LayoutApplyOutcome,
   applied: readonly PartitionChange[],
   context: TerminalTopologyCommitContext
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const { editorViews } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>

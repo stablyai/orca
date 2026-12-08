@@ -299,3 +299,8 @@ export function hashPartsTreeIncremental(
     builtChunkBuffers
   }
 }
+
+export {
+  hashPartsTreeUncached,
+  serializePartsTreeUncached
+} from './profile-state-parts-tree-uncached'

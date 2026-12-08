@@ -23,15 +23,21 @@ describe('durable mutation group commit switch-off gating', () => {
     const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
 
     const gate0 = harness.authority.pause()
-    const trigger = harness.store.runDurableMutation(() => ({ value: 't0' }), { batchable: true })
+    const trigger = harness.store.runDurableMutation(() => ({ value: 't0', rollback: () => {} }), {
+      batchable: true
+    })
     await gate0.started.promise
 
     let settled = 0
     const p1 = harness.store
       .runDurableMutation(
         () => {
+          const previous = harness.store.getSettings().theme
           harness.store.updateSettings({ theme: 'dark' })
-          return { value: 'm1' }
+          return {
+            value: 'm1',
+            rollback: () => harness.store.updateSettings({ theme: previous })
+          }
         },
         { batchable: true }
       )
@@ -42,8 +48,12 @@ describe('durable mutation group commit switch-off gating', () => {
     const p2 = harness.store
       .runDurableMutation(
         () => {
+          const previous = harness.store.getSettings().theme
           harness.store.updateSettings({ theme: 'light' })
-          return { value: 'm2' }
+          return {
+            value: 'm2',
+            rollback: () => harness.store.updateSettings({ theme: previous })
+          }
         },
         { batchable: true }
       )

@@ -14,6 +14,7 @@ import {
   type SessionHostPartitionOperations
 } from '../loading-store/workspace-sessions/session-host-partitions'
 import type {
+  BatchableDurableProfileStateMutation,
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
@@ -49,6 +50,14 @@ import {
 import { loadValidRepoIds } from '../restoring-sessions/valid-load-repo-ids'
 
 /** Scope publication so readers reload only changed partitions. */
+function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => BatchableDurableProfileStateMutation<T>
+): () => BatchableDurableProfileStateMutation<T>
+function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T>
 function writingOnly<T>(
   hostIds: readonly WorkspaceSessionPartitionId[],
   mutate: () => DurableProfileStateMutation<T>
@@ -117,7 +126,7 @@ export class LayoutCommandPersistence {
         onApplied: run.onApplied
       })
     )
-    const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> =>
+    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
       run.admit &&
       !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }

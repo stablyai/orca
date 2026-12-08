@@ -36,6 +36,9 @@ export const LAYOUT_FALLBACK_COUNTER_NAMES = [
   'window_view_fence.partition_ids_whole_load',
   'session_refs_cache.full_scan',
   'window_view_record.whole_loader_load',
+  // Shipped persistence self-healing audits (save-baseline reuse and parts-tree chunk hash cache).
+  'save_baseline.in_place_mismatch',
+  'parts_tree.chunk_hash_mismatch',
   // Renderer whole-session split, view-record fallbacks, and frame full builds/scans.
   'renderer_save.keyed_write_declined',
   'renderer_save.whole_host_split',
@@ -103,6 +106,8 @@ const counts: Record<LayoutFallbackCounterName, number> = {
   'window_view_fence.partition_ids_whole_load': 0,
   'session_refs_cache.full_scan': 0,
   'window_view_record.whole_loader_load': 0,
+  'save_baseline.in_place_mismatch': 0,
+  'parts_tree.chunk_hash_mismatch': 0,
   'renderer_save.keyed_write_declined': 0,
   'renderer_save.whole_host_split': 0,
   'renderer_save.whole_snapshot_persist': 0,
