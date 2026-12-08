@@ -21,6 +21,7 @@ import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
+  AntigravityTerminalAccountNotice,
   SleepingAgentLaunchConfig,
   AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -58,10 +59,12 @@ export type RuntimePtySpawnState = {
   effectiveSessionAppId: string | undefined
   ownsNewIncarnation: boolean
   expectedWslDistro: string | null
+  gitBashAvailable?: boolean
   wslHoldReadAnchor: number | undefined
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   codexSelectionTarget: CodexAccountSelectionTarget
+  antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
@@ -220,6 +223,7 @@ export function createRuntimePtySpawnState(
     wslHoldReadAnchor: undefined,
     resumeAdmission: null,
     codexSelectionTarget: { runtime: 'host' },
+    antigravityAccountNotice: undefined,
     launchCommand: undefined,
     claudeAuth: null,
     shouldPersistHostSessionBinding: false,

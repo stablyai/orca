@@ -17,6 +17,8 @@ export type NativeChatLiveLine = {
   retry?: AgentSessionTurnRetryActivity | null
   /** The agent the turn still waits on: nothing of its reply has arrived since the person's message. */
   waitingFor: string | null
+  /** That agent has not taken the message yet: the line reads "Sending to" it, not "Waiting for". */
+  delivering?: boolean
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
 }
@@ -29,6 +31,7 @@ export function nativeChatLiveLine(input: {
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
   waitingFor?: string | null
+  delivering?: boolean
   messages: readonly NativeChatMessage[]
   inLiveWorkingTurn: (index: number) => boolean
 }): NativeChatLiveLine | null {
@@ -43,6 +46,7 @@ export function nativeChatLiveLine(input: {
     activityText: input.activityText ?? null,
     retry,
     waitingFor: input.waitingFor ?? null,
+    ...(input.delivering ? { delivering: true } : {}),
     // Rows never say "Thinking", so the line discloses only while it is the one that does.
     reasoning:
       input.thinking && !stopping && retry === null

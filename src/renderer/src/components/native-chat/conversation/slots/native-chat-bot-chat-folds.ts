@@ -200,8 +200,7 @@ export function nativeChatBotChatFolds(
   for (const slot of slots) {
     if (nativeChatSlotIsBotUpdate(slot, workers) && !timedAnchors.has(slot.message.id)) {
       if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
-        flush()
-        // The request card already shows this mail. Keep its position as a boundary, with no row.
+        // The request card already shows this mail; skip it without splitting surrounding updates.
         continue
       }
       if (unfoldBotUpdates) {

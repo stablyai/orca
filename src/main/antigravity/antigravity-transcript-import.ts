@@ -5,9 +5,17 @@ import {
   type StructuredAgentTranscriptImport
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { agentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
+import {
+  antigravitySessionSlotDir,
+  resolveAntigravitySessionSlot
+} from './antigravity-session-store'
 
 /** agy keeps terminal conversations here; the host's `agy acp` reads and writes the same store. */
 const AGY_CONVERSATION_FOLDER = 'antigravity-cli'
@@ -80,4 +88,41 @@ export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
           admitted)
       : admitted
   }
+}
+
+/** Looks up an Antigravity chat's transcript in its per-session slot first, falling back to canonical store. */
+export async function findAntigravitySessionTranscript(input: {
+  sessionId: string
+  providerSessionId: string
+  accountHome: AgentSessionAccountHome
+  launchEnv: NodeJS.ProcessEnv
+  dataDirectory?: string
+}): Promise<string | null> {
+  const canonicalStore = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
+    accountHome: input.accountHome,
+    launchEnv: input.launchEnv
+  })
+  const dataDir = input.dataDirectory ?? getProfileUserDataPath()
+  const geminiDir = agentSessionAccountHomePath(input.accountHome)
+  const stores = [
+    ...new Set([
+      antigravitySessionSlotDir(dataDir, input.sessionId),
+      ...(geminiDir
+        ? [resolveAntigravitySessionSlot(dataDir, input.sessionId, geminiDir).slotDir]
+        : []),
+      ...(canonicalStore ? [canonicalStore] : [])
+    ])
+  ]
+  for (const store of stores) {
+    const found = await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
+      providerSessionId: input.providerSessionId,
+      store,
+      launchEnv: input.launchEnv,
+      workspaceCwd: ''
+    })
+    if (found) {
+      return found
+    }
+  }
+  return null
 }

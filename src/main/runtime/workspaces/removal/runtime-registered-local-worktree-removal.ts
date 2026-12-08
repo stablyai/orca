@@ -34,6 +34,15 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-remo
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
+// Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
+function withArchiveFields(
+  result: RemoveWorktreeResult,
+  fields: Partial<RemoveWorktreeResult>
+): RemoveWorktreeResult {
+  const warning = [fields.warning, result.warning].filter(Boolean).join(' ')
+  return { ...result, ...fields, ...(warning ? { warning } : {}) }
+}
+
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
 export function removeRuntimeRegisteredLocalWorktree(
   args: Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0]
@@ -185,7 +194,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       await args.finishRemoval(result, true, registeredWorktree.head)
     }
     args.publish()
-    return { ...result, ...acceptedFields }
+    return withArchiveFields(result, acceptedFields)
   }
   const { refreshed, guard, removeLinkedPaths } = prepared
   if (args.isArchive && guard.markerOptions.forbidAnyMarker) {
@@ -221,7 +230,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     if (!background) {
       const { result } = await runFinish()
       args.publish()
-      return { ...result, ...settledArchiveFields }
+      return withArchiveFields(result, settledArchiveFields)
     }
     // After all refusals, detach slow Git deletion so request timeout cannot cancel it; clients follow the removing marker.
     void startBackgroundWorktreeRemoval({
@@ -239,7 +248,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return { ...result, ...settledArchiveFields }
+        return withArchiveFields(result, settledArchiveFields)
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)

@@ -39,15 +39,13 @@ import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
-import {
-  getReviewStatusLabel,
-  ReviewIcon,
-  STALE_REVIEW_SHIMMER
-} from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { workspaceReferenceReview } from '../review/workspace-reference-details'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
+import { WorktreeCardReferenceDetailsHover } from '../details/worktree-card-details-items'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -128,7 +126,13 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   )
 }
 
-function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
+function CardTitlePrSlot({
+  card,
+  hasHoverDetails
+}: {
+  card: Card
+  hasHoverDetails: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const reviewStale = useWslHostOffForRepo(card.repo)
   const attachments = getReadonlyWorkspaceAttachments(card.worktree)
@@ -161,20 +165,27 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
     : undefined
   if (reviewItems && !titleReview) {
     return (
-      <span
-        {...staleProps}
-        data-worktree-title-pr-slot=""
-        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+      <WorktreeCardReferenceDetailsHover
+        card={card}
+        hasHoverDetails={hasHoverDetails}
+        linkedItems="reviews"
       >
-        <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
-          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
-        </span>
-        {reviewStale ? (
-          <span className="sr-only">
-            {t('workspace.links.lastKnownStatus', 'Last known status')}
+        <span
+          {...staleProps}
+          tabIndex={0}
+          data-worktree-title-pr-slot=""
+          className="inline-flex min-w-4 shrink-0 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
+            <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
           </span>
-        ) : null}
-      </span>
+          {reviewStale ? (
+            <span className="sr-only">
+              {t('workspace.links.lastKnownStatus', 'Last known status')}
+            </span>
+          ) : null}
+        </span>
+      </WorktreeCardReferenceDetailsHover>
     )
   }
   const baseLabel = getReviewStatusLabel(titleReview!, t)
@@ -182,21 +193,33 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
     ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
   return (
-    <span
-      {...staleProps}
-      data-worktree-title-pr-slot=""
-      className="inline-flex min-w-4 shrink-0 items-center justify-end"
-      onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-      onAuxClick={(event) => event.stopPropagation()}
+    <WorktreeCardReferenceDetailsHover
+      card={card}
+      hasHoverDetails={hasHoverDetails}
+      review={titleReview}
+      reviewItem={reviewItems ? singleReviewItem : null}
     >
-      <MetadataActionIcon label={label} href={titleReview!.url} workspaceId={card.worktree.id}>
-        <ReviewIcon
-          review={titleReview!}
-          className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
-        />
-      </MetadataActionIcon>
-    </span>
+      <span
+        {...staleProps}
+        data-worktree-title-pr-slot=""
+        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+        onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onAuxClick={(event) => event.stopPropagation()}
+      >
+        <MetadataActionIcon
+          label={label}
+          href={titleReview!.url}
+          workspaceId={card.worktree.id}
+          tooltip={false}
+        >
+          <ReviewIcon
+            review={titleReview!}
+            className={cn('size-3.5 shrink-0', reviewStale && STALE_REVIEW_SHIMMER)}
+          />
+        </MetadataActionIcon>
+      </span>
+    </WorktreeCardReferenceDetailsHover>
   )
 }
 
@@ -205,7 +228,9 @@ export const CARD_IDENTITY_PARTS = {
     <CardTitle props={props} card={card} />
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
-  TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
+  TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
+    <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
+  )),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
