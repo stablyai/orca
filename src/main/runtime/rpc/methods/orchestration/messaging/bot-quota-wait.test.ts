@@ -97,7 +97,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   const prompt = 'Review the new parser.'
   const old = await mail.sent(origin.sessionId, { to: 'bot:Docs', type: 'handoff', body: prompt })
   mail.db.db
-    .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch'), read=1 WHERE id=?")
+    .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch') WHERE id=?")
     .run(now / 1000 - 60, old.message.id)
   const result = await call({ bot: 'Docs', prompt })
   expect(result).toMatchObject({ state: 'armed' })
@@ -120,7 +120,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   await tick()
   five = 1
   await tick()
-  expect(mail.db.getInbox(10)).toHaveLength(0)
+  expect(mail.db.getAllMessagesForHandle(origin.address)).toHaveLength(0)
   five = 0
   await tick()
   let db = harness.reopenDatabase()
@@ -161,7 +161,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   await tick()
   weekly = null
   await tick()
-  expect(db.getInbox(10)).toHaveLength(0)
+  expect(db.getAllMessagesForHandle(origin.address)).toHaveLength(0)
   weekly = 1
   observationDelay = 10 * 60 * 60_000
   await tick()
@@ -170,7 +170,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   await tick()
   vi.spyOn(quota, 'botCanTakeQuotaHandoff').mockResolvedValueOnce(false)
   await tick()
-  expect(db.getInbox(10)).toHaveLength(0)
+  expect(db.getAllMessagesForHandle(origin.address)).toHaveLength(0)
   await tick()
   db = harness.reopenDatabase()
   vi.mocked(mail.runtime.notifyMessageArrived).mockImplementation((mailbox) => {
@@ -179,7 +179,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
     }
   })
   await tick()
-  expect(db.getInbox(10)).toMatchObject([
+  expect(db.getAllMessagesForHandle(origin.address)).toMatchObject([
     { to_handle: origin.address, type: 'handoff', body: expect.stringContaining(id) }
   ])
   await expect(
