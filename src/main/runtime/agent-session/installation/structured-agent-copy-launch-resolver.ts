@@ -1,5 +1,6 @@
 import {
   applyAgentCopy,
+  applyAgentCopyById,
   findAgentCopy,
   type AgentCopySettings
 } from '../../../../shared/agent-launch/catalog/agent-copies'
@@ -40,4 +41,18 @@ export function resolveStructuredAgentCopyLaunch<
     // The copy's program, resolved as the agent's own Command setting is.
     resolveCommand: (options) => resolveStructuredAgentCommandAsync(copy.agent, copied, options)
   }
+}
+
+/** The runtime as a launch of `copyId` reads it: its settings with the copy applied. */
+export function agentCopySettingsRuntime<S extends AgentCopySettings>(
+  runtime: { requireStore(): { getSettings(): S } },
+  copyId: string | undefined
+): { requireStore(): { getSettings(): S } } {
+  return copyId
+    ? {
+        requireStore: () => ({
+          getSettings: () => applyAgentCopyById(runtime.requireStore().getSettings(), copyId)
+        })
+      }
+    : runtime
 }
