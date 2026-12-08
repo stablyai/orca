@@ -29,6 +29,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import { readSystemMemoryLevel } from '../../../memory/system-memory-pressure'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -235,16 +236,19 @@ export function start(
       readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
-      if (context.sessions.get(id)?.child?.fence !== fence) {
+      if (fence !== undefined && context.sessions.get(id)?.child?.fence !== fence) {
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+      const current = await work.currentWork()
+      // An unconfirmed resume has no fence: only a closed journal (thrown above) ends its hold.
+      return fence === undefined || structuredAgentSessionChildHasOpenWork(work, current)
     },
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
-    now: context.now
+    now: context.now,
+    memoryLevel: () => readSystemMemoryLevel()
   })
   limit.start()
   return limit
