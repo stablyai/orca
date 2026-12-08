@@ -18,7 +18,7 @@ import {
   type ProviderRelayRunRecord
 } from './app-provider-relays'
 import { forgetListedProviderRelayChat } from './provider-relay-launch-inventory'
-import { policyFor } from './provider-relay-detach-policy-for'
+import { policyFor, type ProviderRelayOpenWork } from './provider-relay-detach-policy-for'
 
 // A kept agent this app reattaches but never opens goes back to its daemon exactly as tracked as
 // it found it: idle-stoppable again when nothing since the attach could hide a work start, and
@@ -118,7 +118,11 @@ async function harness() {
     for (const line of lines.filter(Boolean)) {
       const event: unknown = JSON.parse(line)
       const deliver = () => listeners.forEach((listener) => listener(event))
-      const ask = (event as { event?: unknown }).event === 'relayAckWanted'
+      const ask =
+        typeof event === 'object' &&
+        event !== null &&
+        'event' in event &&
+        event.event === 'relayAckWanted'
       void (ask && askHold ? askHold(deliver) : deliver())
     }
   })
@@ -226,7 +230,10 @@ function record(chatKey: string, relayId: string): ProviderRelayRunRecord {
 }
 
 /** A chat's agent its last app handed to the daemon at quit with `open`, then reattached unopened. */
-async function reattachedKeptAgent(h: Awaited<ReturnType<typeof harness>>, open: object) {
+async function reattachedKeptAgent(
+  h: Awaited<ReturnType<typeof harness>>,
+  open: ProviderRelayOpenWork
+) {
   const chatKey = `chat-unopened-${Date.now()}-${Math.random()}`
   const spawned = await h.host.spawn(
     {
@@ -246,7 +253,7 @@ async function reattachedKeptAgent(h: Awaited<ReturnType<typeof harness>>, open:
   const { relayId } = spawned
   // The last app's quit: attached, then handed off saying what was open.
   await h.daemon.request('relayAttach', { relayId, fromSeq: 0, policy: policyFor(MARKERS) })
-  await h.daemon.request('relayDetach', { relayId, policy: policyFor(MARKERS, open as never) })
+  await h.daemon.request('relayDetach', { relayId, policy: policyFor(MARKERS, open) })
   const run = record(chatKey, relayId)
   installProviderRelayRunGate((key) =>
     key === chatKey ? providerRelayRunLiveness(run, { fresh: true }) : Promise.resolve('gone')
@@ -274,7 +281,10 @@ async function reattachedKeptAgent(h: Awaited<ReturnType<typeof harness>>, open:
 const detachOpen = (h: Awaited<ReturnType<typeof harness>>) =>
   h.requests
     .filter(({ type }) => type === 'relayDetach')
-    .map(({ payload }) => (payload?.policy as { open?: unknown } | undefined)?.open ?? null)
+    .map(({ payload }) => {
+      const policy = payload?.policy
+      return typeof policy === 'object' && policy !== null && 'open' in policy ? policy.open : null
+    })
 
 const detachedArmed = (h: Awaited<ReturnType<typeof harness>>) =>
   h.daemonLog.filter(({ event }) => event === 'relay-detached').map(({ fields }) => fields.armed)
