@@ -22,12 +22,13 @@ import { changed, subscribe } from './bot-tools-revision'
 import {
   begin,
   connecting,
+  currentHostAttempt as current,
   end,
   hostAttempts,
   newestStart,
+  restoreHostAttemptPaste,
   started,
-  startedKey,
-  type HostAttempt
+  startedKey
 } from './bot-tool-sign-in-state'
 
 /** A paste this window refuses before sending it; its words are fixed and safe to show. */
@@ -121,29 +122,33 @@ export async function signInOnHost(
       }
       return null
     }
+    let listenerEnded = false
+    const onCallback = ({ query }: { query: string }) =>
+      settleRemoteOwnedLoopback(
+        () => {
+          if (current(key, view.flowId)?.view.state === 'waiting') {
+            take(key, { ...view, state: 'finishing' })
+          }
+        },
+        () =>
+          callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.finish', {
+            flowId: view.flowId,
+            query
+          }),
+        (finished) => take(key, finished),
+        () => {
+          hostLoopbacks.cancelHandle(key, loopback)
+          if (current(key, view.flowId)) {
+            cancelOnHost(bot, view)
+            end(key, 'failed', undefined)
+          }
+        }
+      )
     const relayed = loopback
-      ? await loopback.armForAttempt(view, ({ query }) =>
-          settleRemoteOwnedLoopback(
-            () => {
-              if (current(key, view.flowId)?.view.state === 'waiting') {
-                take(key, { ...view, state: 'finishing' })
-              }
-            },
-            () =>
-              callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.finish', {
-                flowId: view.flowId,
-                query
-              }),
-            (finished) => take(key, finished),
-            () => {
-              hostLoopbacks.cancelHandle(key, loopback)
-              if (current(key, view.flowId)) {
-                cancelOnHost(bot, view)
-                end(key, 'failed', undefined)
-              }
-            }
-          )
-        )
+      ? await loopback.armForAttempt(view, onCallback, () => {
+          listenerEnded = true
+          restoreHostAttemptPaste(key, view.flowId)
+        })
       : false
     if (newestStart.get(key) !== start) {
       hostLoopbacks.cancelHandle(key, loopback)
@@ -175,7 +180,7 @@ export async function signInOnHost(
     hostAttempts.set(key, {
       bot,
       view,
-      paste: mode === 'paste' && !relayed,
+      paste: mode === 'paste' && (!relayed || listenerEnded),
       regularBrowser: mode === 'paste' || target === 'regular'
     })
     changed()
@@ -207,11 +212,6 @@ const starting = new Map<string, { paste: boolean; controller: AbortController }
 const hostLoopbacks = createKeyedOwnedLoopbacks()
 const holders = new Map<string, number>()
 
-/**
- * Holds the tool's sign-in while a surface shows it; when the last lets go, a sign-in the host runs
- * for this window ends there too, so no page waits on a surface nobody can paste into. A surface
- * replacing another in the same commit takes it over first.
- */
 export function holdHostSignIn(key: string): () => void {
   holders.set(key, (holders.get(key) ?? 0) + 1)
   return () => {
@@ -250,12 +250,6 @@ function leaveHostSignIn(key: string): void {
   connecting.delete(key)
   hostAttempts.delete(key)
   changed()
-}
-
-/** The tool's attempt, while `flowId` is still the newest from this window. */
-function current(key: string, flowId: string): HostAttempt | null {
-  const attempt = hostAttempts.get(key)
-  return attempt?.view.flowId === flowId ? attempt : null
 }
 
 /** Records the host's view of the attempt, unless a newer start replaced it; settles it when it ended. */

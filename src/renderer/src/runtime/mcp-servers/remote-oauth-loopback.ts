@@ -8,15 +8,11 @@ import type {
 const DEFAULT_CALLBACK_PATH = '/callback'
 const DEFAULT_TIMEOUT_MS = 10 * 60_000
 
-export type ParsedLoopbackEndpoint = {
-  host: OauthLoopbackHost
-  port: number
-  path: string
-}
-
-export type ParsedLoopbackRedirect = ParsedLoopbackEndpoint & {
-  state: string | null
-}
+export type ParsedLoopbackEndpoint = { host: OauthLoopbackHost; port: number; path: string }
+export type ParsedLoopbackRedirect = ParsedLoopbackEndpoint & { state: string | null }
+type LoopbackCallbackFn = (
+  received: Extract<OauthLoopbackWaitResult, { status: 'received' }>
+) => Promise<OauthLoopbackOutcome>
 
 function loopbackHostOf(hostname: string): OauthLoopbackHost | null {
   return hostname === '127.0.0.1' || hostname === 'localhost'
@@ -66,9 +62,8 @@ export type OwnedRemoteLoopbackHandle = {
   /** Arms the bound listener for `attempt` (or re-binds for older hosts that ignored `callerLoopbackPort`). */
   armForAttempt: (
     attempt: { authorizationUrl: string; redirectUri: string; expiresAt: number },
-    onCallback: (
-      received: Extract<OauthLoopbackWaitResult, { status: 'received' }>
-    ) => Promise<OauthLoopbackOutcome>
+    onCallback: LoopbackCallbackFn,
+    onEnded?: () => void
   ) => Promise<boolean>
   cancel: () => void
 }
@@ -76,9 +71,7 @@ export type OwnedRemoteLoopbackHandle = {
 function watchLoopbackListener(
   api: NonNullable<Window['api']['oauthLoopback']>,
   listenerId: string,
-  onCallback: (
-    received: Extract<OauthLoopbackWaitResult, { status: 'received' }>
-  ) => Promise<OauthLoopbackOutcome>,
+  onCallback: LoopbackCallbackFn,
   onReceived: () => void,
   onClear: () => void,
   onEnded?: () => void
@@ -107,6 +100,49 @@ function watchLoopbackListener(
     })
 }
 
+function createManagedLoopback(
+  api: NonNullable<Window['api']['oauthLoopback']>,
+  initialId: string
+) {
+  let activeId: string | null = initialId
+  let cancelled = false
+  let received = false
+  return {
+    isCancelled: () => cancelled,
+    id: () => activeId,
+    replace: (nextId: string | null) => {
+      activeId = nextId
+    },
+    watch: (listenerId: string, onCallback: LoopbackCallbackFn, onEnded?: () => void) =>
+      watchLoopbackListener(
+        api,
+        listenerId,
+        onCallback,
+        () => {
+          received = true
+        },
+        () => {
+          if (activeId === listenerId) {
+            activeId = null
+          }
+        },
+        () => {
+          if (!cancelled) {
+            onEnded?.()
+          }
+        }
+      ),
+    cancel: (): void => {
+      cancelled = true
+      if (!received && activeId !== null) {
+        const id = activeId
+        activeId = null
+        void api.cancel({ listenerId: id }).catch(() => {})
+      }
+    }
+  }
+}
+
 /** Opens an ephemeral 127.0.0.1 listener for `mcpServers.signIn.start` / `bots.tools.signIn.start`. */
 export async function openOwnedRemoteLoopback(
   timeoutMs = DEFAULT_TIMEOUT_MS
@@ -128,22 +164,15 @@ export async function openOwnedRemoteLoopback(
     return null
   }
 
-  let activeId: string | null = opened.listenerId
-  let cancelled = false
-  let received = false
+  const managed = createManagedLoopback(api, opened.listenerId)
 
-  const cancel = (): void => {
-    cancelled = true
-    if (received || activeId === null) {
-      return
-    }
-    const id = activeId
-    activeId = null
-    void api.cancel({ listenerId: id }).catch(() => {})
-  }
-
-  const armForAttempt: OwnedRemoteLoopbackHandle['armForAttempt'] = async (attempt, onCallback) => {
-    if (cancelled || activeId === null) {
+  const armForAttempt: OwnedRemoteLoopbackHandle['armForAttempt'] = async (
+    attempt,
+    onCallback,
+    onEnded
+  ) => {
+    const currentId = managed.id()
+    if (managed.isCancelled() || currentId === null) {
       return false
     }
     const endpoint = parseLoopbackEndpoint(attempt.redirectUri)
@@ -155,53 +184,43 @@ export async function openOwnedRemoteLoopback(
       state = null
     }
     if (!endpoint || !state) {
-      cancel()
+      managed.cancel()
       return false
     }
     const sameListener =
       endpoint.host === '127.0.0.1' &&
       endpoint.port === opened.port &&
       endpoint.path === DEFAULT_CALLBACK_PATH
+    let listenerId = currentId
     if (sameListener) {
-      const armed = await api.arm({ listenerId: activeId, expectedState: state }).catch(() => false)
-      if (!armed || cancelled) {
-        cancel()
+      const armed = await api
+        .arm({ listenerId: currentId, expectedState: state })
+        .catch(() => false)
+      if (!armed || managed.isCancelled()) {
+        managed.cancel()
         return false
       }
     } else {
       // Older remote hosts ignore `callerLoopbackPort`; bind their ephemeral port with local timeoutMs.
-      const previousId = activeId
-      activeId = null
-      void api.cancel({ listenerId: previousId }).catch(() => {})
+      managed.replace(null)
+      void api.cancel({ listenerId: currentId }).catch(() => {})
       const rebound = await api
         .open({ ...endpoint, expectedState: state, requireState: true, timeoutMs })
         .catch(() => null)
-      if (!rebound || cancelled) {
+      if (!rebound || managed.isCancelled()) {
         if (rebound) {
           void api.cancel({ listenerId: rebound.listenerId }).catch(() => {})
         }
         return false
       }
-      activeId = rebound.listenerId
+      managed.replace(rebound.listenerId)
+      listenerId = rebound.listenerId
     }
-    const listenerId = activeId
-    watchLoopbackListener(
-      api,
-      listenerId,
-      onCallback,
-      () => {
-        received = true
-      },
-      () => {
-        if (activeId === listenerId) {
-          activeId = null
-        }
-      }
-    )
+    managed.watch(listenerId, onCallback, onEnded)
     return true
   }
 
-  return { port: opened.port, armForAttempt, cancel }
+  return { port: opened.port, armForAttempt, cancel: managed.cancel }
 }
 
 export type KeyedOwnedLoopbacks = {
@@ -292,35 +311,7 @@ export async function openAgentMcpRemoteLoopback(
   if (!opened) {
     return null
   }
-  let activeId: string | null = opened.listenerId
-  let received = false
-  let cancelled = false
-  watchLoopbackListener(
-    api,
-    opened.listenerId,
-    (result) => onCallback(result.callbackUrl),
-    () => {
-      received = true
-    },
-    () => {
-      if (activeId === opened.listenerId) {
-        activeId = null
-      }
-    },
-    () => {
-      if (!cancelled) {
-        onEnded?.()
-      }
-    }
-  )
-  return {
-    cancel: () => {
-      cancelled = true
-      if (!received && activeId !== null) {
-        const id = activeId
-        activeId = null
-        void api.cancel({ listenerId: id }).catch(() => {})
-      }
-    }
-  }
+  const managed = createManagedLoopback(api, opened.listenerId)
+  managed.watch(opened.listenerId, (result) => onCallback(result.callbackUrl), onEnded)
+  return { cancel: managed.cancel }
 }

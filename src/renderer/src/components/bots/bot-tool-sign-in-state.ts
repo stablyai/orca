@@ -60,6 +60,21 @@ export type HostAttempt = {
 }
 export const hostAttempts = new Map<string, HostAttempt>()
 
+/** The tool's attempt, while `flowId` is still the newest from this window. */
+export function currentHostAttempt(key: string, flowId: string): HostAttempt | null {
+  const attempt = hostAttempts.get(key)
+  return attempt?.view.flowId === flowId ? attempt : null
+}
+
+/** Restores paste fallback if a relayed waiting attempt loses its local loopback listener. */
+export function restoreHostAttemptPaste(key: string, flowId: string): void {
+  const attempt = currentHostAttempt(key, flowId)
+  if (attempt?.view.state === 'waiting' && !attempt.paste) {
+    hostAttempts.set(key, { ...attempt, paste: true })
+    changed()
+  }
+}
+
 /** A sign-in from this window ended, as the host said. */
 export function end(
   key: string,

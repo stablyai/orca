@@ -36,6 +36,8 @@ import {
   openOwnedRemoteLoopback,
   type OwnedRemoteLoopbackHandle
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
+import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
+import { finishRelayedMcpSignIn } from './mcp-server-sign-in-relay'
 import { mcpServerTitle } from './mcp-server-words'
 import { useStableMcpTarget } from './use-mcp-servers'
 
@@ -116,6 +118,7 @@ function SignInFlow({
   const serverId = server.id
   useEffect(() => {
     let live = true
+    let settledOutcome: OauthLoopbackOutcome | null = null
     const fail = (line: string): void => {
       if (!live) {
         return
@@ -151,6 +154,7 @@ function SignInFlow({
         revision = view.revision
         if (view.state === 'done') {
           flowRef.current = null
+          settledOutcome = { ok: true }
           toast.success(
             tRef.current('settings.mcpServers.signedInToast', 'Signed in to {{name}}', {
               name: titleRef.current
@@ -161,10 +165,16 @@ function SignInFlow({
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
+          const line = botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current)
+          settledOutcome = { ok: false, line }
+          fail(line)
           return
         }
-        setPhase(view.state === 'waiting' ? { kind: 'waiting', view } : { kind: 'finishing' })
+        setPhase(
+          view.state === 'waiting' && !callbackReceivedRef.current
+            ? { kind: 'waiting', view }
+            : { kind: 'finishing' }
+        )
       }
     }
     callbackReceivedRef.current = false
@@ -200,38 +210,51 @@ function SignInFlow({
       }
       flowRef.current = view.flowId
       let relayed = false
+      let listenerEnded = false
       if (loopback) {
-        relayed = await loopback.armForAttempt(view, async ({ query }) => {
-          callbackReceivedRef.current = true
-          if (live) {
-            setPhase({ kind: 'finishing' })
-          }
-          try {
-            const finished = await finishMcpServerSignIn(target, view.flowId, query)
-            if (finished.state === 'failed') {
-              return {
-                ok: false,
-                line: botToolSignInFailureWords(finished.code, hostNameRef.current, tRef.current)
+        relayed = await loopback.armForAttempt(
+          view,
+          ({ query }) => {
+            callbackReceivedRef.current = true
+            if (live) {
+              setPhase({ kind: 'finishing' })
+            }
+            return finishRelayedMcpSignIn({
+              target,
+              flowId: view.flowId,
+              query,
+              expiresAt: view.expiresAt,
+              retryMs: RETRY_MS,
+              isLive: () => live,
+              getSettledOutcome: () => settledOutcome,
+              isTerminalWaitError: (error) => hostRefuses(error) || isTerminalWaitError(error),
+              failureWords: (code) =>
+                botToolSignInFailureWords(code, hostNameRef.current, tRef.current),
+              onTerminalError: (message, cancelHost) => {
+                if (flowRef.current === view.flowId) {
+                  flowRef.current = null
+                  if (cancelHost) {
+                    cancelMcpServerSignIn(target, view.flowId)
+                  }
+                }
+                fail(message)
               }
+            })
+          },
+          () => {
+            listenerEnded = true
+            if (live && !callbackReceivedRef.current) {
+              setShowPaste(true)
             }
-            return { ok: true }
-          } catch (error) {
-            const message = botToolErrorMessage(error)
-            if (flowRef.current === view.flowId) {
-              flowRef.current = null
-              cancelMcpServerSignIn(target, view.flowId)
-            }
-            fail(message)
-            return { ok: false, line: message }
           }
-        })
+        )
         if (!live) {
           loopback.cancel()
           cancelMcpServerSignIn(target, view.flowId)
           return
         }
       }
-      setShowPaste(remote && !relayed)
+      setShowPaste(remote && (!relayed || listenerEnded))
       openPage(view.authorizationUrl)
       setPhase({ kind: 'waiting', view })
       void follow(view.flowId, view.revision, view.expiresAt)
