@@ -9,7 +9,7 @@ function runLocalProviderCommand(
   command: string,
   args: string[],
   options: { timeoutMs: number; timeoutMessage: string }
-): Promise<void> {
+): Promise<string> {
   return runProcess({ program: command, args, timeoutMs: options.timeoutMs }).then((result) => {
     if (result.timedOut) {
       throw new Error(options.timeoutMessage)
@@ -19,6 +19,7 @@ function runLocalProviderCommand(
         result.stderr.trim() || `Command exited with code ${result.code ?? 'unknown'}.`
       )
     }
+    return result.stdout
   })
 }
 
@@ -35,7 +36,7 @@ export async function isExternalAutomationCommandOnPath(command: string): Promis
   }
 }
 
-export async function runLocalAutomationCommand(command: string, args: string[]): Promise<void> {
+export async function runLocalAutomationCommand(command: string, args: string[]): Promise<string> {
   // Windows npm shims are .cmd files that a bare name cannot spawn.
   const program =
     process.platform === 'win32' ? ((await resolveCommandOnLocalPath(command)) ?? command) : command
