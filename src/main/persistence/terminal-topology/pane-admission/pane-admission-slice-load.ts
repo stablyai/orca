@@ -76,19 +76,16 @@ function finishTiedPaneSlice(
   return sliced ? { ...sliced, tied: tied.tied } : null
 }
 
-/** The sliced load, or null whenever only a whole-partition load is exact. */
-export function loadPaneCommandSlice(
+/** The sliced load for a batch of command targets, or null whenever only a whole-partition load is exact. */
+export function loadBatchCommandSlice(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  ids: PaneCommandIds,
+  items: readonly PaneCommandIds[],
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  return finishTiedPaneSlice(
-    hostId,
-    session,
-    tieWorkspaces([session], [ids.workspace], commandRefs(session, ids)),
-    context
-  )
+  const workspaces = [...new Set(items.map((item) => item.workspace))]
+  const refs = items.flatMap((item) => commandRefs(session, item))
+  return finishTiedPaneSlice(hostId, session, tieWorkspaces([session], workspaces, refs), context)
 }
 
 /** The sliced load using a caller-owned `SessionRefsIndex` (checked by the cache oracle in test/e2e). */
@@ -110,6 +107,16 @@ export function loadPaneCommandSliceWithRefs(
     tieWorkspacesWithRefs(refs, resolveOrderedKeys, [ids.workspace], commandRefs(session, ids)),
     context
   )
+}
+
+/** The sliced load, or null whenever only a whole-partition load is exact. */
+export function loadPaneCommandSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  ids: PaneCommandIds,
+  context: WorkspaceLayoutLoadContext
+): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
+  return loadBatchCommandSlice(hostId, session, [ids], context)
 }
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */
