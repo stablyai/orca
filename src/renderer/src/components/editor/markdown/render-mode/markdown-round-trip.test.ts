@@ -546,6 +546,31 @@ describe('fenced code after prose in a list item', () => {
       'a tilde fence',
       '1. a\n   - [ ] step\n   ~~~python\n   x = 1\n\n   y = 2\n   ~~~',
       'x = 1\n\ny = 2'
+    ],
+    [
+      'yaml one column shallower than the task under 1.',
+      '1. Apply this\n   - [x] reviewed\n  ```yaml\n  a:\n   b: 1\n  ```',
+      'a:\n b: 1'
+    ],
+    [
+      'yaml one column shallower than the task under 10.',
+      '10. Apply this\n    - [x] reviewed\n   ```yaml\n   a:\n    b: 1\n   ```',
+      'a:\n b: 1'
+    ],
+    [
+      'a diff context line one column shallower than the task under 1.',
+      '1. Apply this\n   - [x] reviewed\n  ```diff\n   context\n  -old\n  +new\n  ```',
+      ' context\n-old\n+new'
+    ],
+    [
+      'a diff context line one column shallower than the task under 10.',
+      '10. Apply this\n    - [x] reviewed\n   ```diff\n    context\n   -old\n   +new\n   ```',
+      ' context\n-old\n+new'
+    ],
+    [
+      'code deeper than the content column under 1.',
+      '1. Apply this\n   - [x] reviewed\n   ```yaml\n     a:\n      b: 1\n   ```',
+      '  a:\n   b: 1'
     ]
   ])('keeps one code block after a task for %s over two saves', (_name, markdown, code) => {
     expect(codeText(markdown)).toEqual([code])
