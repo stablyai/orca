@@ -9,6 +9,7 @@ import {
   recordRefusedClaudeLaunchStartup,
   refusedClaudeLaunchStartupsFor
 } from '../refused-claude-launch-recovery'
+import { reloadWslDistrosAfterMissingRefusal } from '@/runtime/hosts/wsl/wsl-distro-unregistered'
 
 export function useTerminalPaneErrorCallbacks({
   managerRef,
@@ -37,6 +38,7 @@ export function useTerminalPaneErrorCallbacks({
       // A launch pane's verdict reached the tab typed; its notice shows it, not an error.
       return
     }
+    void reloadWslDistrosAfterMissingRefusal(message)
     if (isTerminalSessionStateSaveFailure(message)) {
       setTerminalError(null)
       setTerminalErrorsByPaneId({})

@@ -256,10 +256,11 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
     }
-    for (const key of ['externalConversations', 'botOwner'] as const) {
-      if (updates[key] !== undefined) {
-        Object.assign(workspace, { [key]: updates[key] })
-      }
+    if (updates.externalConversations !== undefined) {
+      workspace.externalConversations = updates.externalConversations
+    }
+    if ('botOwner' in updates) {
+      workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(

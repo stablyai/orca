@@ -45,7 +45,7 @@ export type QueuedMessageCardHold =
   | 'queue-paused'
   | 'paused'
   | 'returned'
-  /** Disable actions until the host replaces this sending card under the same id. */
+  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
 export type QueuedMessageCard = {
@@ -256,7 +256,7 @@ export function headSteerableQueuedMessageCard(
   cards: readonly QueuedMessageCard[]
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && head.hold !== 'sending' && queuedMessageCardSteers(head) ? head : null
+  return head && queuedMessageCardSteers(head) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

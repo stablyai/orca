@@ -159,7 +159,7 @@ export function collectWslMovedWorkspaceKeysFromSession(
 
 /**
  * Every moved project, in list order, with its workspaces holding chats. A project without chats
- * still lists: its entry is the only way to "Use on this computer again".
+ * still lists until hidden, once its host lists it too.
  */
 export function selectWslMovedChatWorkspaces(
   state: MovedCatalog & Pick<AppState, 'unifiedTabsByWorktree'>
@@ -186,7 +186,7 @@ type HostRowCatalog = Pick<AppState, 'repos' | 'runtimeEnvironments' | 'projectG
   folderWorkspaces: readonly FolderWorkspace[]
 }
 
-/** Whether the project's host lists it, so that row's menu still offers "Use on this computer again". */
+/** Whether the project's host lists it, so hiding this entry never loses it. */
 export function wslMovedProjectHasHostRow(
   catalog: HostRowCatalog,
   project: WslMovedProject
@@ -223,8 +223,8 @@ export function wslMovedRowOwnerHostId(
 }
 
 /**
- * Hideable: no chats (the entry is the only way to them) and a host row whose menu keeps undo;
- * without that row, as after removing the host, the entry is the only way back.
+ * Hideable: no chats (the entry is the only way to them) and a host row that still lists it;
+ * without that row, as after removing the host, the entry is the only place it shows.
  */
 export function canHideWslMovedEntry(catalog: HostRowCatalog, entry: WslMovedEntry): boolean {
   return entry.workspaces.length === 0 && wslMovedProjectHasHostRow(catalog, entry.project)

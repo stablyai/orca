@@ -1,16 +1,24 @@
 // @vitest-environment happy-dom
 
 import { useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { useAppStore } from '@/store'
+import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
+import { resetClientAppVersionForTests } from './NativeChatHarnessSwitcherPopover'
 import { TooltipProvider } from '../../../../ui/tooltip'
-import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import type {
+  NativeChatHarnessSwitchControl,
+  NativeChatHarnessSwitchUnavailable
+} from '../structured/use-native-chat-harness-switch'
 
 const release = vi.hoisted(() => ({ on: true }))
 vi.mock(
@@ -21,6 +29,9 @@ vi.mock(
 afterEach(() => {
   cleanup()
   release.on = true
+  resetClientAppVersionForTests()
+  useAppStore.setState({ runtimeEnvironments: [], runtimeStatusByEnvironmentId: new Map() })
+  vi.restoreAllMocks()
 })
 
 const MODELS = { claude: ['Opus 5.5', 'Sonnet 5.5'], codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra'] }
@@ -94,13 +105,17 @@ function Harness({
   onSet = vi.fn(),
   entries = ENTRIES,
   snapshot = LIVE,
-  initialPick = null
+  initialPick = null,
+  unavailable,
+  defaultOpen = true
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSet?: (id: string, value: unknown) => void
   entries?: AgentPickerEntry[]
   snapshot?: SessionOptionDescriptor[]
   initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
+  unavailable?: NativeChatHarnessSwitchUnavailable
+  defaultOpen?: boolean
 }) {
   const [pick, setPick] = useState(initialPick)
   const surface: SessionOptionsSurface = {
@@ -122,6 +137,7 @@ function Harness({
       : undefined,
     switching: false,
     entries,
+    ...(unavailable ? { unavailable } : {}),
     switchTo: async (agent, options) => {
       onSwitch(agent, options)
       setPick(agent === 'claude' ? null : { agent })
@@ -135,7 +151,7 @@ function Harness({
         snapshot={snapshot}
         isWorking={false}
         harnessSwitch={harnessSwitch}
-        defaultOpen
+        defaultOpen={defaultOpen}
       />
     </TooltipProvider>
   )
@@ -231,4 +247,95 @@ it('shows the pending switch footer and clears it on Cancel', async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
   expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
   expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('adds zero host-status listeners while closed and updates all three unavailable tooltips live while open', async () => {
+  const getVersion = vi.fn(() => Promise.resolve('1.4.295'))
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { updater: { getVersion } }
+  })
+  const hostEnv: PublicKnownRuntimeEnvironment = {
+    id: 'env-old',
+    name: 'Build Box',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: ''
+  }
+  const statusWithVersion = (appVersion: string): RuntimeEnvironmentStatus => ({
+    checkedAt: 1,
+    appVersion,
+    status: {
+      runtimeId: 'rt-old',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      appVersion
+    }
+  })
+  useAppStore.setState({
+    runtimeEnvironments: [hostEnv],
+    runtimeStatusByEnvironmentId: new Map([['env-old', statusWithVersion('1.4.294')]])
+  })
+
+  const subscribeSpy = vi.spyOn(appRuntimeStatusSubscriptions(), 'subscribeEntry')
+  const unavailableUnsupported: NativeChatHarnessSwitchUnavailable = {
+    environmentId: 'env-old',
+    reason: 'host-unsupported'
+  }
+  const view = render(<Harness defaultOpen={false} unavailable={unavailableUnsupported} />)
+  expect(subscribeSpy).not.toHaveBeenCalled()
+  expect(getVersion).not.toHaveBeenCalled()
+
+  const trigger = screen.getByRole('button', { name: /Sonnet 5\.5/ })
+  await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
+
+  await waitFor(() => {
+    expect(
+      screen.getByRole('tab', { name: 'Update Orca on Build Box to switch to Codex' })
+    ).toBeTruthy()
+  })
+  expect(subscribeSpy).toHaveBeenCalledTimes(1)
+  expect(getVersion).toHaveBeenCalledTimes(1)
+
+  // Live host version update while open flips tooltip from outdated to host-off.
+  act(() => {
+    useAppStore.setState({
+      runtimeStatusByEnvironmentId: new Map([['env-old', statusWithVersion('1.4.295')]])
+    })
+  })
+  await waitFor(() => {
+    expect(screen.getByRole('tab', { name: "Build Box can't switch agents yet" })).toBeTruthy()
+  })
+
+  // Missing host name falls back to the generic server-off tooltip.
+  act(() => {
+    useAppStore.setState({ runtimeEnvironments: [] })
+  })
+  await waitFor(() => {
+    expect(screen.getByRole('tab', { name: "This server can't switch agents yet" })).toBeTruthy()
+  })
+
+  // Live transition to unreachable updates tooltip while open.
+  act(() => {
+    useAppStore.setState({ runtimeEnvironments: [hostEnv] })
+  })
+  view.rerender(
+    <Harness
+      defaultOpen={false}
+      unavailable={{ environmentId: 'env-old', reason: 'host-unreachable' }}
+    />
+  )
+  await waitFor(() => {
+    expect(
+      screen.getByRole('tab', {
+        name: "Can't reach Build Box, so agents can't be switched right now"
+      })
+    ).toBeTruthy()
+  })
 })
