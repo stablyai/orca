@@ -5,6 +5,7 @@ import {
   type UsageReadingsSnapshot
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import {
+  buildAccountColorOrder,
   buildUsageTrendAccountLines,
   findRingSegmentAtPoint,
   USAGE_ACCOUNT_CHART_DOT,
@@ -255,5 +256,17 @@ describe('findRingSegmentAtPoint', () => {
     expect(findRingSegmentAtPoint([{ id: 'full', startDeg: 0, endDeg: 360 }], -50, 0, 40, 60)).toBe(
       'full'
     )
+  })
+})
+
+describe('buildAccountColorOrder', () => {
+  it('assigns shade 0 (strongest) to the active account even when inactive accounts appear earlier', () => {
+    expect(
+      buildAccountColorOrder([
+        { id: 'delta', active: false },
+        { id: 'brennan', active: true },
+        { id: 'other', active: false }
+      ])
+    ).toEqual(['brennan', 'delta', 'other'])
   })
 })

@@ -2,7 +2,6 @@ import React, { useId } from 'react'
 import { cn } from '@/lib/class-names'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { AccountWindowPool } from '../../../../../shared/agent-usage/display/weekly-account-pool'
-import { getUsageHealthTone, type UsageHealthTone } from './usage-health-tone'
 import {
   findRingSegmentAtPoint,
   USAGE_ACCOUNT_CHART_STROKE,
@@ -10,12 +9,6 @@ import {
 } from './usage-trend-series'
 
 const DEFAULT_RING_SIZE = 60
-
-const RING_STROKE_CLASS: Record<UsageHealthTone, string> = {
-  healthy: 'stroke-emerald-600 dark:stroke-emerald-500',
-  warning: 'stroke-yellow-600 dark:stroke-yellow-500',
-  urgent: 'stroke-red-500'
-}
 
 function polar(deg: number, center: number, radius: number): [number, number] {
   const rad = ((deg - 90) * Math.PI) / 180
@@ -64,7 +57,7 @@ export function PooledUsageRing({
   const textOffsetY = size >= 100 ? 7 : 4
 
   const useAccountPalette = Boolean(accountRowIds && accountRowIds.length > 1)
-  const toneClass = pool ? RING_STROKE_CLASS[getUsageHealthTone(pool.pooledUsedPercent)] : ''
+  const singleStrokeClass = USAGE_ACCOUNT_CHART_STROKE[0]
   const atLimit = pool !== null && pool.pooledRemainingPercent <= 0.5
   const centerLabel = pool ? `${Math.round(pool.displayedPercent)}%` : '—'
 
@@ -164,7 +157,7 @@ export function PooledUsageRing({
               ? USAGE_ACCOUNT_CHART_STROKE[
                   usageAccountColorIndex(segment.id, accountRowIds ?? [], idx)
                 ]
-              : toneClass
+              : singleStrokeClass
             const baseOpacity = segment.stale ? 0.35 : 1
             const opacity =
               highlightedAccountId === null
