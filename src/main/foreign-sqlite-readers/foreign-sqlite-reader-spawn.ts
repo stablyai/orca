@@ -136,13 +136,12 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
-/** Never falls back to a main-thread read: a failed worker answers 'unreadable'. */
+/** Never falls back to a main-thread read: a worker that does not answer resolves null. */
 export function readCodexStateDbBackfillFromWorker(
-  codexHomePath: string,
-  sqliteHomeEnv: string | null,
-  countSessions: boolean
-): Promise<CodexStateDbBackfillRead> {
-  return sharedClient.readCodexStateDbBackfill(codexHomePath, sqliteHomeEnv, countSessions)
+  request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
+  generation: number
+): Promise<CodexStateDbBackfillRead | null> {
+  return sharedClient.readCodexStateDbBackfill(request, generation)
 }
 
 export function readForeignBrowserHistory(

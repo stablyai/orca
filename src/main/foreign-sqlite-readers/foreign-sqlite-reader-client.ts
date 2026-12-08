@@ -183,19 +183,16 @@ export class ForeignSqliteReaderClient {
     }))
   }
 
+  /** Null when the worker did not answer (timeout, crash); a read error is an 'unreadable' status. */
   readCodexStateDbBackfill(
-    codexHomePath: string,
-    sqliteHomeEnv: string | null,
-    countSessions: boolean
-  ): Promise<CodexStateDbBackfillRead> {
-    const key = JSON.stringify([codexHomePath, sqliteHomeEnv, countSessions])
-    return this.codexStateDbBackfill.read(key, (id) => ({
-      id,
-      kind: 'codexStateDbBackfill',
-      codexHomePath,
-      sqliteHomeEnv,
-      countSessions
-    }))
+    request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
+    generation: number
+  ): Promise<CodexStateDbBackfillRead | null> {
+    // The generation keeps a read started after a forget from joining an older one in flight.
+    const key = JSON.stringify([request, generation])
+    return this.codexStateDbBackfill
+      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
+      .then((result) => (result.ok ? result.value : null))
   }
 
   readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {

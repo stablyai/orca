@@ -18,13 +18,14 @@ import {
 } from './codex-backfill-wsl-gate'
 import { withCodexBackfillSupervisorLock } from './codex-state-db-backfill-supervisor-lock'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { CodexStateDbBackfillStatus } from './codex-state-db'
+import { initialBackfillRecoveryOutcome } from './codex-state-db-backfill-recovery-decision'
 import {
   forgetCodexStateDbBackfillRead,
   readCodexStateDbBackfillOffMain,
   readCodexStateDbBackfillPendingStateOffMain,
   readCodexStateDbBackfillStatusOffMain,
-  type CodexStateDbBackfillPendingRead
+  type CodexStateDbBackfillPendingRead,
+  type CodexStateDbBackfillPollStatus
 } from './codex-state-db-off-main'
 
 const RECOVERY_POLL_INTERVAL_MS = 5_000
@@ -43,7 +44,7 @@ type RecoveryDependencies = {
   resolveCommand: () => string
   // Both read on the SQLite reader worker; a WSL home's reads cross 9P.
   readBackfill: (codexHomePath: string) => Promise<CodexStateDbBackfillPendingRead>
-  readStatus: (codexHomePath: string) => Promise<CodexStateDbBackfillStatus>
+  readStatus: (codexHomePath: string) => Promise<CodexStateDbBackfillPollStatus>
   now: () => number
   sleep: (ms: number, signal: AbortSignal) => Promise<void>
   terminate: (child: CodexBackfillRecoveryChild, supervised: boolean) => Promise<void>
@@ -53,7 +54,8 @@ type RecoveryDependencies = {
 const defaultDependencies: RecoveryDependencies = {
   spawnProcess: spawnCodexAppServerProcess,
   resolveCommand: resolveCodexCommand,
-  readBackfill: readCodexStateDbBackfillOffMain,
+  // Fresh: a cached answer up to a minute old must not decide whether to spawn.
+  readBackfill: (codexHomePath) => readCodexStateDbBackfillOffMain(codexHomePath, { fresh: true }),
   readStatus: readCodexStateDbBackfillStatusOffMain,
   now: Date.now,
   sleep: async (ms, signal) => await delay(ms, undefined, { signal }),
@@ -68,21 +70,6 @@ function finish(
   return { outcome, spawnCount }
 }
 
-async function initialRecoveryDecision(
-  codexHomePath: string,
-  dependencies: RecoveryDependencies
-): Promise<CodexStateDbBackfillRecoverySummary['outcome'] | null> {
-  const { status, pending } = await dependencies.readBackfill(codexHomePath)
-  if (status.kind === 'complete') {
-    return 'already-complete'
-  }
-  if (status.kind === 'unreadable') {
-    return 'unreadable'
-  }
-  // Untracked or missing indexes are pending only once sessions/ holds enough rollouts.
-  return pending === 'not-pending' ? 'not-needed' : null
-}
-
 /** Keep an app-server claimant alive so Codex can finish its own backfill. */
 export async function runCodexStateDbBackfillRecovery(
   codexHomePath: string,
@@ -94,7 +81,9 @@ export async function runCodexStateDbBackfillRecovery(
   if ((await dependencies.distroState(codexHomePath)) !== 'running') {
     return finish('stopped', 0)
   }
-  const initialOutcome = await initialRecoveryDecision(codexHomePath, dependencies)
+  const initialOutcome = initialBackfillRecoveryOutcome(
+    await dependencies.readBackfill(codexHomePath)
+  )
   if (initialOutcome) {
     return finish(initialOutcome, 0)
   }
@@ -138,14 +127,11 @@ export async function runCodexStateDbBackfillRecovery(
         if (childDown || distroState === 'unverifiable') {
           continue
         }
+        // A worker 'no-answer' (busy 9P) says nothing of the index: keep the child, poll again.
         const status = await dependencies.readStatus(codexHomePath)
-        if (status.kind === 'complete') {
+        if (status.kind === 'complete' || status.kind === 'unreadable') {
           await terminate()
-          return finish('completed', spawnCount)
-        }
-        if (status.kind === 'unreadable') {
-          await terminate()
-          return finish('unreadable', spawnCount)
+          return finish(status.kind === 'complete' ? 'completed' : 'unreadable', spawnCount)
         }
       }
     } catch (error) {

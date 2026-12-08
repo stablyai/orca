@@ -67,4 +67,19 @@ describe('Codex rate-limit poll on a WSL home', () => {
     // The WSL backend answer is kept while Codex rebuilds its index.
     expect(result.error).toBe('backend unavailable')
   })
+
+  it('does not start recovery when the poll is aborted during the pending read', async () => {
+    const controller = new AbortController()
+    mocks.readPendingOffMain.mockImplementation(async () => {
+      controller.abort()
+      return 'pending'
+    })
+    const result = await fetchCodexRateLimits({
+      codexHomePath: WSL_HOME,
+      signal: controller.signal
+    })
+
+    expect(mocks.startRecovery).not.toHaveBeenCalled()
+    expect(result.error).toBe('Rate-limit fetch aborted')
+  })
 })
