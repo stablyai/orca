@@ -37,12 +37,32 @@ async function resolveLegacySessionsWorkerEntry(): Promise<string | URL> {
   return new URL('./codex-legacy-sessions-worker-entry.ts', import.meta.url)
 }
 
+async function removeCreatedConflictsBounded(
+  paths: readonly string[],
+  budgetMs: number,
+  removeFile: (path: string) => Promise<void>
+): Promise<void> {
+  const deadline = Date.now() + budgetMs
+  for (const path of paths) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      break
+    }
+    await withTimeout(
+      removeFile(path).catch(() => undefined),
+      remainingMs,
+      undefined
+    )
+  }
+}
+
 export async function runLegacySessionMigrationInWorker(
   input: LegacySessionMigrationInput,
   options?: {
     timeoutMs?: number
     terminateGraceMs?: number
     spawnWorker?: (workerData: LegacySessionMigrationInput) => HostedWorkerThread
+    removeFile?: (path: string) => Promise<void>
   }
 ): Promise<void> {
   const timeoutMs = options?.timeoutMs ?? LEGACY_SESSION_MIGRATION_TIMEOUT_MS
@@ -134,9 +154,8 @@ export async function runLegacySessionMigrationInWorker(
       undefined
     )
     if (!succeeded && createdConflictPaths.length > 0) {
-      await Promise.all(
-        createdConflictPaths.map((path) => rm(path, { force: true }).catch(() => undefined))
-      )
+      const removeFile = options?.removeFile ?? ((path: string) => rm(path, { force: true }))
+      await removeCreatedConflictsBounded(createdConflictPaths, terminateGraceMs, removeFile)
     }
   }
 }

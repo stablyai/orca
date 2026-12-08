@@ -537,6 +537,52 @@ describe('CodexRuntimeHomeService', () => {
     expect(existsSync(orphanConflict)).toBe(false)
   })
 
+  it('bounds conflict cleanup concurrency and deadline when deletion stalls', async () => {
+    const fakeWorker = Object.assign(new EventEmitter(), {
+      postMessage: () => undefined,
+      terminate: async () => 0
+    })
+    let activeRemovals = 0
+    let maxConcurrentRemovals = 0
+    let attemptedRemovals = 0
+    queueMicrotask(() => {
+      fakeWorker.emit('message', { type: 'conflict-created', path: '/tmp/c-1.json' })
+      fakeWorker.emit('message', { type: 'conflict-created', path: '/tmp/c-2.json' })
+      fakeWorker.emit('message', { type: 'conflict-created', path: '/tmp/c-3.json' })
+      fakeWorker.emit('exit', 1)
+    })
+    const startedAt = Date.now()
+    await expect(
+      runLegacySessionMigrationInWorker(
+        {
+          managedAccountsRoot: join(testState.userDataDir, 'codex-accounts'),
+          managedHomes: [],
+          runtimeHomePath: getRuntimeCodexHomePath(),
+          diagnosticsPath: join(
+            testState.userDataDir,
+            'codex-runtime-home',
+            'migration-diagnostics.jsonl'
+          )
+        },
+        {
+          timeoutMs: 100,
+          terminateGraceMs: 40,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+          spawnWorker: () => fakeWorker as unknown as HostedWorkerThread,
+          removeFile: () => {
+            attemptedRemovals += 1
+            activeRemovals += 1
+            maxConcurrentRemovals = Math.max(maxConcurrentRemovals, activeRemovals)
+            return new Promise<void>(() => undefined)
+          }
+        }
+      )
+    ).rejects.toThrow('exited with code 1')
+    expect(maxConcurrentRemovals).toBe(1)
+    expect(attemptedRemovals).toBe(1)
+    expect(Date.now() - startedAt).toBeLessThan(500)
+  })
+
   it('keeps an actively progressing worker alive past a single inactivity window', async () => {
     const fakeWorker = Object.assign(new EventEmitter(), {
       postMessage: () => undefined,
