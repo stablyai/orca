@@ -40,12 +40,13 @@ export function MobileFileMarkdownPreview({
     <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
+        centerImageRows={Boolean(worktreeId)}
         content={content}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
         renderImage={
           worktreeId
-            ? (href, alt) => {
+            ? (href, alt, width) => {
                 if (!/^https?:\/\//i.test(href)) {
                   const kind = classifyMobileArtifact(href.split(/[?#]/, 1)[0] ?? '')
                   if (kind !== 'image' && kind !== 'vector') {
@@ -60,6 +61,7 @@ export function MobileFileMarkdownPreview({
                     documentPath={relativePath}
                     href={href}
                     alt={alt}
+                    width={width}
                   />
                 )
               }
