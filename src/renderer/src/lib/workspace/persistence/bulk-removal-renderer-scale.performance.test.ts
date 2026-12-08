@@ -211,6 +211,20 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Cluster 1 renderer bulk removal scale
       expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBeLessThanOrEqual(2)
       expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_frame.shown_outside_full_scan')).toBe(0)
+
+      // 3. Reordering worktrees within a repo must fall back cleanly to preserve Map insertion order parity.
+      const reorderedRepo = profile.repos.find(
+        (repo) => (store.getState().worktreesByRepo[repo.id]?.length ?? 0) >= 2
+      )!
+      store.setState((s) => ({
+        worktreesByRepo: {
+          ...s.worktreesByRepo,
+          [reorderedRepo.id]: (s.worktreesByRepo[reorderedRepo.id] ?? []).toReversed()
+        }
+      }))
+      await vi.advanceTimersByTimeAsync(200)
+      await flushNow()
+      expect(readLayoutFallbackCounter('renderer_save.host_routing_rebuild')).toBe(1)
     } finally {
       unsub()
       if (prevOracle === undefined) {

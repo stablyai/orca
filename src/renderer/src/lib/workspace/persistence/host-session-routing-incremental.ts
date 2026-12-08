@@ -72,46 +72,52 @@ export function tryUpdateRoutingIndexesIncrementally(
     }
   }
   const removedWorktreeIds: string[] = []
-  for (const repoId of Object.keys(nextWorktrees)) {
-    if (!Object.hasOwn(prevWorktrees, repoId)) {
+  const nextRepoKeys = Object.keys(nextWorktrees)
+  let nextRepoIdx = 0
+  for (const [repoId, prevList] of Object.entries(prevWorktrees)) {
+    const nextHasRepo = nextRepoIdx < nextRepoKeys.length && nextRepoKeys[nextRepoIdx] === repoId
+    if (nextHasRepo) {
+      nextRepoIdx += 1
+    } else if (Object.hasOwn(nextWorktrees, repoId)) {
       return null
     }
-  }
-  for (const [repoId, prevList] of Object.entries(prevWorktrees)) {
-    const nextList = Object.hasOwn(nextWorktrees, repoId) ? nextWorktrees[repoId] : undefined
+    const nextList = nextHasRepo ? nextWorktrees[repoId] : undefined
     if (nextList === prevList) {
       continue
     }
-    if (nextList && nextList.length > prevList.length) {
+    if (nextList && nextList.length >= prevList.length) {
       return null
     }
-    const nextIds = nextList ? new Set(nextList.map((w) => w.id)) : null
-    if (nextList) {
-      const prevById = new Map(prevList.map((w) => [w.id, w]))
-      for (const wt of nextList) {
-        const before = prevById.get(wt.id)
+    // Verify nextList is an order-preserving subsequence of prevList with identical ownership fields
+    // so Map insertion order in claims matches buildHostSessionRoutingFresh exactly.
+    let nextIdx = 0
+    for (const before of prevList) {
+      const after = nextList && nextIdx < nextList.length ? nextList[nextIdx] : undefined
+      if (after && after.id === before.id) {
         if (
-          !before ||
-          before.repoId !== wt.repoId ||
-          before.hostId !== wt.hostId ||
-          before.runtimeOwnerEnvironmentId !== wt.runtimeOwnerEnvironmentId
+          before.repoId !== after.repoId ||
+          before.hostId !== after.hostId ||
+          before.runtimeOwnerEnvironmentId !== after.runtimeOwnerEnvironmentId
         ) {
           return null
         }
-      }
-    }
-    for (const wt of prevList) {
-      if (nextIds?.has(wt.id)) {
+        nextIdx += 1
         continue
       }
       if (
-        (prevIndexes.claims.get(wt.id)?.size ?? 0) > 1 ||
-        prevIndexes.runtimeHostIdByWorktreeId.has(wt.id)
+        (prevIndexes.claims.get(before.id)?.size ?? 0) > 1 ||
+        prevIndexes.runtimeHostIdByWorktreeId.has(before.id)
       ) {
         return null
       }
-      removedWorktreeIds.push(wt.id)
+      removedWorktreeIds.push(before.id)
     }
+    if (nextList && nextIdx !== nextList.length) {
+      return null
+    }
+  }
+  if (nextRepoIdx !== nextRepoKeys.length) {
+    return null
   }
   const nextClaims = new Map(prevIndexes.claims)
   const nextRepoIdByWorktreeId = new Map(prevIndexes.repoIdByWorktreeId)
