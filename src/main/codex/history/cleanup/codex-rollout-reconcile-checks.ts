@@ -139,11 +139,10 @@ export async function probeCodexDeleteSupport(
 export async function readHomeStateDbStatus(homePath: string): Promise<HomeStateDbStatus> {
   const bad = (error: string): HomeStateDbStatus => ({ kind: 'unreadable', error })
   const homeRes = await safeRealpathOutsideWsl(homePath)
-  if (homeRes.kind === 'blocked') {
-    return bad('WSL or unreadable Codex home skipped.')
-  }
-  if (homeRes.kind === 'absent') {
-    return { kind: 'absent' }
+  if (homeRes.kind !== 'ok') {
+    return homeRes.kind === 'absent'
+      ? { kind: 'absent' }
+      : bad('WSL or unreadable Codex home skipped.')
   }
   const cfgRes = await safeRealpathOutsideWsl(join(homeRes.realPath, 'config.toml'))
   if (cfgRes.kind === 'blocked') {
@@ -172,11 +171,10 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
       ? resolve(envHome)
       : homeRes.realPath
   const dbRes = await safeRealpathOutsideWsl(dbDir)
-  if (dbRes.kind === 'blocked') {
-    return bad('WSL or unreadable sqlite_home skipped.')
-  }
-  if (dbRes.kind === 'absent') {
-    return { kind: 'absent' }
+  if (dbRes.kind !== 'ok') {
+    return dbRes.kind === 'absent'
+      ? { kind: 'absent' }
+      : bad('WSL or unreadable sqlite_home skipped.')
   }
   const files = await readdir(dbRes.realPath).catch((e: unknown) =>
     isDefinitiveAbsence(e) ? null : e
@@ -191,12 +189,18 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
   if (!newest) {
     return { kind: 'absent' }
   }
+  const dbFileRes = await safeRealpathOutsideWsl(join(dbRes.realPath, newest.name))
+  if (dbFileRes.kind !== 'ok') {
+    return dbFileRes.kind === 'absent'
+      ? { kind: 'absent' }
+      : bad('WSL or unreadable state database skipped.')
+  }
   const sqliteKey = norm(dbRes.realPath)
   return {
     kind: 'present',
     sqliteKey,
     dbDir: dbRes.realPath,
-    stateDbPath: join(dbRes.realPath, newest.name),
+    stateDbPath: dbFileRes.realPath,
     isStore: sqliteKey === norm(homeRes.realPath)
   }
 }

@@ -64,5 +64,8 @@ describe('Codex state DB reader & sqlite_home config primitives', () => {
     const multiline = 'sqlite_home = """\n/custom/db\n"""\n'
     expect(readCodexConfiguredSqliteHome(multiline)).toBeNull()
     expect(hasCodexSqliteHomeConfig(multiline)).toBe(true)
+    const escaped = '"\\u0073qlite_home" = "/escaped/db"\n'
+    expect(hasCodexSqliteHomeConfig(escaped)).toBe(true)
+    expect(readCodexConfiguredSqliteHome(escaped)).toBe('/escaped/db')
   })
 })

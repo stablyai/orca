@@ -57,9 +57,7 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
 
     const edgeTerms: string[] = []
     if (has('thread_spawn_edges')) {
-      edgeTerms.push(
-        'SELECT lower(parent_thread_id) AS p, child_thread_id AS c FROM thread_spawn_edges'
-      )
+      edgeTerms.push('SELECT parent_thread_id AS p, child_thread_id AS c FROM thread_spawn_edges')
     }
     if (cols.has('source')) {
       edgeTerms.push(
@@ -73,7 +71,7 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
       edgeTerms.length > 0
         ? db
             .prepare(
-              `WITH RECURSIVE edges(p, c) AS (${edgeTerms.join(' UNION ')}), d(id) AS (SELECT c FROM edges WHERE p=? UNION SELECT e.c FROM edges e JOIN d ON e.p=lower(d.id)) ${selectSql}`
+              `WITH RECURSIVE edges(p, c) AS (${edgeTerms.join(' UNION ')}), d(id) AS (SELECT c FROM edges WHERE p=? UNION SELECT e.c FROM edges e JOIN d ON e.p=d.id) ${selectSql}`
             )
             .all(tid)
         : []
