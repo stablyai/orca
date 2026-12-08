@@ -73,6 +73,8 @@ export function BotToolEditor({
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
+  // Typed text not yet read: typing applies on leaving the box or Enter, a paste at once.
+  const [unread, setUnread] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -139,13 +141,24 @@ export function BotToolEditor({
       )
     }
   }
-  const changeSource = (text: string): void => {
-    setSource(text)
+  const read = (text: string): void => {
+    setUnread(false)
     if (manual) {
       setPending(true)
       setPasteError(null)
     } else {
       apply(text)
+    }
+  }
+  const changeSource = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setSource(event.target.value)
+    if (
+      event.nativeEvent instanceof InputEvent &&
+      event.nativeEvent.inputType.startsWith('insertFrom')
+    ) {
+      read(event.target.value)
+    } else {
+      setUnread(true)
     }
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
@@ -154,6 +167,10 @@ export function BotToolEditor({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        if (unread) {
+          read(source)
+          return
+        }
         if (busy || pending || pasteError || collision) {
           return
         }
@@ -192,7 +209,7 @@ export function BotToolEditor({
             <span className="break-all font-mono">{context.folder}</span>
           </p>
         ) : null}
-        {!saved ? (
+        {!saved && !expanded ? (
           <div className="space-y-2">
             <Label htmlFor="bot-tool-source">
               {words?.sourceLabel ??
@@ -209,7 +226,8 @@ export function BotToolEditor({
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
                 className={SOURCE_BOX}
-                onChange={(event) => changeSource(event.target.value)}
+                onChange={changeSource}
+                onBlur={() => unread && read(source)}
               />
             ) : (
               <Input
@@ -218,7 +236,8 @@ export function BotToolEditor({
                 value={source}
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-                onChange={(event) => changeSource(event.target.value)}
+                onChange={changeSource}
+                onBlur={() => unread && read(source)}
               />
             )}
             <p hidden={many} className="text-xs text-muted-foreground">
