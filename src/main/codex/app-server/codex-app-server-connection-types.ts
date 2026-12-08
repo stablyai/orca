@@ -58,8 +58,35 @@ export type CodexAppServerConnection = {
     recordSeq?: () => number | null
     /** A kept run rebuilt from Codex (a shared server's): history catch-up, then its running state. */
     rebuilt?: boolean
+    /** A shared server's helper thread found at reopen goes to this chat, so its later frames reach
+     *  it; false while another chat owns it. */
+    claimHelper?: (threadId: string) => boolean
+    /** Whether another chat on the shared server owns this thread. */
+    heldByOther?: (threadId: string) => boolean
+    /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
+     *  on the server; it never changes once Codex starts the thread. */
+    spawnSources?: CodexThreadSpawnSources
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
+    /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
+    handedOff?: () => boolean
+    /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
+    launchOutgrown?: (
+      toolsOutdated: boolean,
+      owesWork: () => Promise<boolean>
+    ) => Promise<boolean | 'pending' | undefined>
   }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
+
+export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null
+export type CodexThreadSpawnSources = {
+  get: (threadId: string) => CodexThreadSpawnSource | undefined
+  /** The known source, else the read in flight for it, else `load`'s (given the ms left before
+   *  `until`); undefined when that failed. */
+  read: (
+    threadId: string,
+    until: number,
+    load: (remainingMs: number) => Promise<CodexThreadSpawnSource>
+  ) => Promise<CodexThreadSpawnSource | undefined>
+}

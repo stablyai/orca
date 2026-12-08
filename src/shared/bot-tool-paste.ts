@@ -96,18 +96,90 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   })
 }
 
-/** A `$NAME` the shell would fill in: anywhere but inside single quotes. */
-function expandsVariable(line: string): boolean {
-  let quoted = false
+/** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
+function expandsVariable(line: string, backslashEscapes: boolean): boolean {
+  let quote: "'" | '"' | null = null
   for (let index = 0; index < line.length; index++) {
     const char = line[index]
-    if (char === "'") {
-      quoted = !quoted
-    } else if (!quoted && char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+    if (quote === "'") {
+      if (char === "'") {
+        quote = null
+      }
+      continue
+    }
+    if (backslashEscapes && char === '\\' && index + 1 < line.length) {
+      if (quote === null || '$`"\\'.includes(line[index + 1]!)) {
+        index += 1
+        continue
+      }
+    }
+    if (quote === '"') {
+      if (char === '"') {
+        quote = null
+      } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
+        return true
+      }
+      continue
+    }
+    if (char === "'" || char === '"') {
+      quote = char
+    } else if (char === '$' && /[A-Za-z_]/.test(line[index + 1] ?? '')) {
       return true
     }
   }
   return false
+}
+
+/**
+ * The pasted lines with each trailing-backslash continuation joined where a POSIX shell joins it:
+ * not after an escaping backslash, inside single quotes or on a whole-line `#` comment. Windows
+ * keeps backslashes literal and joins only a standalone ` \` or one before an indented line, as in
+ * bash-style docs snippets, so a path ending in a separator (`C:\srv\`) stays a path.
+ */
+function joinLineContinuations(text: string, backslashEscapes: boolean): string[] {
+  const lines = text.split(/\r?\n/)
+  const joined: string[] = []
+  let pending = ''
+  let quote: "'" | '"' | null = null
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex]
+    if (pending === '' && line.trim().startsWith('#')) {
+      joined.push(line)
+      continue
+    }
+    let continues = false
+    // Only a line ending in a backslash can continue, so only its quotes need reading.
+    if (line.endsWith('\\')) {
+      for (let index = 0; index < line.length; index++) {
+        const char = line[index]
+        if (quote === "'") {
+          if (char === "'") {
+            quote = null
+          }
+        } else if (char === '\\') {
+          if (index === line.length - 1) {
+            const next = lines[lineIndex + 1]
+            continues =
+              next !== undefined && (backslashEscapes || /(^|\s)\\$/.test(line) || /^\s/.test(next))
+          } else if (backslashEscapes) {
+            index += 1
+          }
+        } else if (char === quote) {
+          quote = null
+        } else if (quote === null && (char === "'" || char === '"')) {
+          quote = char
+        }
+      }
+    }
+    if (continues) {
+      pending += line.slice(0, -1)
+      continue
+    }
+    joined.push(pending + line)
+    pending = ''
+    quote = null
+  }
+  return joined
 }
 
 function pastedLineServer(
@@ -115,12 +187,16 @@ function pastedLineServer(
   platform: NodeJS.Platform,
   t: CopyTranslate
 ): BotToolServer {
-  const parsed = tokenizeCustomCommandTemplate(line, platform === 'win32' ? 'literal' : 'escape')
+  const backslashEscapes = platform !== 'win32'
+  const parsed = tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
   const kind = parsed.ok ? mcpAddCommandKind(parsed.tokens) : null
   if (!parsed.ok || kind === null) {
     return parseBotToolPaste(line, platform, t)
   }
-  if (parsed.spans.some((span) => span.divergesFromShell) || expandsVariable(line)) {
+  if (
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    expandsVariable(line, backslashEscapes)
+  ) {
     throw new Error(
       t(
         'mcpServers.paste.badCommand',
@@ -165,10 +241,7 @@ export function parseMcpServersPaste(
     }
     servers = read.map((entry) => entry.server)
   } else {
-    servers = text
-      // A shell line continuation joins the lines exactly where it sits.
-      .replace(/\\\r?\n/g, '')
-      .split(/\r?\n/)
+    servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
       .map((line) => pastedLineServer(line, platform, t))

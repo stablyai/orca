@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
@@ -25,6 +26,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  NO_ACTIVITY_STAMPS,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
@@ -66,7 +71,7 @@ export function useWorktreeJumpPaletteStoreState({
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const repos = useAppStore((state) => state.repos)
   const projectGroups = useAppStore((state) => state.projectGroups)
-  const workspaces = useMemo(
+  const recordWorkspaces = useMemo(
     () =>
       resultsReady
         ? dedupePaletteWorktrees([
@@ -87,11 +92,26 @@ export function useWorktreeJumpPaletteStoreState({
         : NO_WORKSPACES,
     [folderWorkspaces, projectGroups, repos, worktreesByRepo, resultsReady]
   )
+  // Why gated: a closed palette must not rerender on every activity stamp.
+  const worktreeActivityStamps = useAppStore((state) =>
+    resultsReady ? state.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const folderActivityStamps = useAppStore((state) =>
+    resultsReady ? state.folderActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const workspaces = useMemo(
+    () =>
+      withWorkspaceActivityStamps(recordWorkspaces, {
+        worktreeActivityStamps,
+        folderActivityStamps
+      }),
+    [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
+  )
   const projects = useAppStore((state) => state.projects)
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
   const pendingWorktreeCreations = useAppStore((state) => state.pendingWorktreeCreations)
-  const pluginCommands = usePluginCommands()
+  const pluginCommands = useRunnablePluginCommands()
   const pluginNewFiles = usePluginNewFiles()
   const paletteStatusInputsActive = (visible || lingering) && resultsReady
   const { ptyIdsByTabId, terminalLayoutsByTabId, tabsByWorktree } = useAppStore(
@@ -130,10 +150,17 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const {
     agentStatusByPaneKey,
-    runtimePaneTitlesByTabId,
+    runtimePaneTitlesByTabId: baselineRuntimePaneTitlesByTabId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes
   } = paletteIndexStatus
+  const runtimePaneTitlesByTabId = useMemo(
+    () =>
+      paletteStatusInputsActive
+        ? readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+        : baselineRuntimePaneTitlesByTabId,
+    [paletteStatusInputsActive, baselineRuntimePaneTitlesByTabId]
+  )
   const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)

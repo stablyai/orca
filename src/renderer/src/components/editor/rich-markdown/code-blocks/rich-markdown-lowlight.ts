@@ -7,6 +7,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { createLowlight } from 'lowlight'
+import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 
 type Lowlight = ReturnType<typeof createLowlight>
 type HighlightNode = ReturnType<Lowlight['highlight']>['children'][number]
@@ -40,8 +41,8 @@ function highlightBlock(
   defaultLanguage: string | null | undefined
 ): Decoration[] {
   const language = (block.node.attrs.language as string | null | undefined) || defaultLanguage
-  // Why: unlabeled fences show as Plain text, matching the preview's rehype-highlight.
-  if (!language) {
+  // Why: unlabeled and carousel fences stay plain, matching preview and avoiding highlightAuto cost.
+  if (!language || isMarkdownCarouselLanguage(language)) {
     return []
   }
   const highlighted =
@@ -203,9 +204,61 @@ function createRichMarkdownLowlightPlugin({
   return plugin
 }
 
+// CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
+// Marked 17 strips the fence indent from code text for ``` fences, but not for ~~~ fences, so dedent ~~~ lines here.
+const INDENTED_FENCE_START = /^( {1,3})(```|~~~)/
+
+function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(token: T): T {
+  const match = token.raw ? INDENTED_FENCE_START.exec(token.raw) : null
+  if (!match || !token.raw) {
+    return token
+  }
+  const [, indent, fence] = match
+  const raw = token.raw.slice(indent.length)
+  if (fence !== '~~~' || typeof token.text !== 'string' || token.text.length === 0) {
+    return { ...token, raw }
+  }
+  const lineIndent = new RegExp(`^ {1,${indent.length}}`, 'gm')
+  return { ...token, raw, text: token.text.replace(lineIndent, '') }
+}
+
+// Code lines that could read as a closing fence: a fence run followed only by fence characters and trailing
+// spaces or tabs. Accepting both is deliberate: it is the union of marked's and CommonMark's closing-fence rules.
+const BACKTICK_CLOSER_LINE = /^ {0,3}(`{3,})(?!`)[`~]*[ \t]*$/gm
+const TILDE_CLOSER_LINE = /^ {0,3}(~{3,})(?!~)[`~]*[ \t]*$/gm
+
+// Why: the fence must outgrow every code line that could close it, or the block ends early on reopen.
+function chooseFence(text: string, language: string, minLength: number): string {
+  const fenceChar = language.includes('`') ? '~' : '`'
+  const innerPattern = fenceChar === '~' ? TILDE_CLOSER_LINE : BACKTICK_CLOSER_LINE
+  let length = minLength
+  for (const match of text.matchAll(innerPattern)) {
+    length = Math.max(length, match[1].length + 1)
+  }
+  return fenceChar.repeat(length)
+}
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+  parseMarkdown(token, helpers) {
+    return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
+  },
+  renderMarkdown(node, helpers) {
+    const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
+    const text = node.content ? helpers.renderChildren(node.content) : ''
+    const fence = chooseFence(text, language, isMarkdownCarouselLanguage(language) ? 4 : 3)
+    return [`${fence}${language}`, text, fence].join('\n')
+  },
   addOptions() {
     return { ...CodeBlockLowlight.options }
+  },
+  addKeyboardShortcuts() {
+    // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
+    const addBaseShortcuts = getExtensionField<
+      NonNullable<typeof CodeBlock.config.addKeyboardShortcuts>
+    >(CodeBlock, 'addKeyboardShortcuts', this)
+    const shortcuts = { ...addBaseShortcuts?.() }
+    delete shortcuts['Mod-Alt-c']
+    return shortcuts
   },
   addProseMirrorPlugins() {
     // Why: Tiptap copies this method into child configs, so this.parent() would re-enter it and install a second plugin.

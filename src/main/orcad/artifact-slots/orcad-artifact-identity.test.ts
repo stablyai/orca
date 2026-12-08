@@ -1,21 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import {
-  ORCAD_MOBILE_WEB_MANIFEST,
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_SERVER_TARGET_FILENAME,
-  orcadArtifactFilenames,
-  orcadMobileWebAssetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
-import { computeOrcadFullVersion } from '../../../../config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'
+import { afterEach, describe, expect, it } from 'vitest'
 import { listOrcadArtifactFilenames, readOrcadArtifactIdentity } from './orcad-artifact-identity'
-import { verifiedArtifactIdentity } from './orcad-artifact-source-verification'
-import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { computeOrcadFullVersion } from '../../../../config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'
 
-const TARGET = 'linux-x64-glibc'
 const dirs: string[] = []
 
 afterEach(() => {
@@ -24,62 +14,59 @@ afterEach(() => {
   }
 })
 
-function slot(withBrowser: boolean): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orcad-identity-'))
+function seedStandaloneSlot(target: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orcad-standalone-identity-'))
   dirs.push(dir)
-  const put = (name: string, bytes: string): void => {
-    mkdirSync(dirname(join(dir, name)), { recursive: true })
-    writeFileSync(join(dir, name), bytes)
-  }
-  put(ORCAD_SERVER_TARGET_FILENAME, TARGET)
-  const manifest = JSON.stringify({ assets: [{ path: 'index.html' }] })
-  put(ORCAD_MOBILE_WEB_MANIFEST, manifest)
-  for (const name of orcadArtifactFilenames(TARGET, orcadMobileWebAssetFilenames(manifest))) {
-    if (name !== ORCAD_SERVER_TARGET_FILENAME && name !== ORCAD_MOBILE_WEB_MANIFEST) {
-      put(name, `bytes of ${name}`)
-    }
-  }
-  if (withBrowser) {
-    put(orcadAgentBrowserNativeName('linux', 'x64', 'glibc'), 'browser driver bytes')
+  for (const filename of orcadStandaloneArtifactFilenames(target, null)) {
+    const filePath = join(dir, filename)
+    mkdirSync(dirname(filePath), { recursive: true })
+    writeFileSync(filePath, filename === '.server-target' ? `${target}\n` : `content:${filename}\n`)
   }
   return dir
 }
 
-// #45450: one release's server is one build, whether or not the desktop shipped the browser driver.
-it('names one build for a slot with and without the optional browser driver', async () => {
-  const bare = slot(false)
-  const withBrowser = slot(true)
-  const built = computeOrcadFullVersion(bare, { target: TARGET })
-  expect(computeOrcadFullVersion(withBrowser, { target: TARGET })).toBe(built)
-  expect(await readOrcadArtifactIdentity(bare)).toBe(built)
-  expect(await readOrcadArtifactIdentity(withBrowser)).toBe(built)
-  // The desktop materializes slots from its template: that version must match the server's read.
-  expect(await materializedVersion(withBrowser)).toBe(built)
-  // The delivered driver is still among the files a replaced install re-qualifies on.
-  expect(await listOrcadArtifactFilenames(withBrowser)).toContain(
-    orcadAgentBrowserNativeName('linux', 'x64', 'glibc')
-  )
-})
+describe('standalone orcad artifact identity without mobile-web/manifest.json', () => {
+  it('enumerates CLI, workers, native helpers, and assets when mobile-web manifest is absent', async () => {
+    const dir = seedStandaloneSlot('linux-x64-glibc')
+    const filenames = await listOrcadArtifactFilenames(dir)
 
-/** The version the desktop's template materializer gives the slot, the browser source optional. */
-async function materializedVersion(dir: string): Promise<string> {
-  const browser = orcadAgentBrowserNativeName('linux', 'x64', 'glibc')
-  const sources = (await listOrcadArtifactFilenames(dir)).map((filename) => ({
-    filename,
-    path: join(dir, filename),
-    ...(filename === browser ? { optional: true as const } : {})
-  }))
-  const expected = new Map<string, { sha256: string; label: string }>()
-  for (const source of sources) {
-    const sha256 = (await fileSha256(source.path)) ?? ''
-    expected.set(source.filename, { sha256, label: source.filename })
-  }
-  return (await verifiedArtifactIdentity(sources, expected, null, 0, false)).fullVersion
-}
+    expect(filenames).toContain('orcad')
+    expect(filenames).toContain('out/cli/index.js')
+    expect(filenames).toContain('out/package.json')
+    expect(filenames).toContain('daemon-entry.js')
+    expect(filenames).toContain('session-scanner-service-entry.js')
+    expect(filenames).toContain('bin/orca-terminal-host')
+    expect(filenames).toContain('bin/orca-sidecar')
+    expect(filenames).toContain('bin/journal-file-lock')
+    expect(filenames).toContain('bin/orca-provider-exec')
+    expect(filenames).toContain('ripgrep/linux-x64/rg')
+    expect(filenames).not.toContain('out/mobile-web/manifest.json')
+  })
 
-it('names another build when a required file changes', async () => {
-  const dir = slot(false)
-  const before = await readOrcadArtifactIdentity(dir)
-  writeFileSync(join(dir, ORCAD_PROVIDER_EXEC_FILENAME), 'other bytes')
-  expect(await readOrcadArtifactIdentity(dir)).not.toBe(before)
+  it('includes Windows addons and ConPTY files when mobile-web manifest is absent', async () => {
+    const dir = seedStandaloneSlot('win32-x64')
+    const filenames = await listOrcadArtifactFilenames(dir)
+
+    expect(filenames).toContain('orcad.exe')
+    expect(filenames).toContain('windows-process-tree.node')
+    expect(filenames).toContain('windows-security.node')
+    expect(filenames).toContain('bin/orca.exe')
+    expect(filenames).toContain('bin/conpty/conpty.dll')
+    expect(filenames).toContain('bin/conpty/OpenConsole.exe')
+  })
+
+  it('matches computeOrcadFullVersion and changes when a worker or CLI file changes', async () => {
+    const dir = seedStandaloneSlot('darwin-arm64')
+    const builtVersion = computeOrcadFullVersion(dir, {
+      target: 'darwin-arm64',
+      agentBrowserFilename: null,
+      standalone: true
+    })
+    const readVersion = await readOrcadArtifactIdentity(dir)
+    expect(readVersion).toBe(builtVersion)
+
+    writeFileSync(join(dir, 'out/cli/index.js'), 'mutated-cli\n')
+    const mutatedVersion = await readOrcadArtifactIdentity(dir)
+    expect(mutatedVersion).not.toBe(readVersion)
+  })
 })

@@ -129,6 +129,7 @@ export function beginDesktopCoreShutdown(
   const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
+  runtime?.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -139,6 +140,7 @@ export function beginDesktopCoreShutdown(
     }
   )
   core.desktopPushService?.stop()
+  core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)

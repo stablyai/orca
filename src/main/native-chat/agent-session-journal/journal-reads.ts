@@ -1,4 +1,5 @@
 import type { JournalRestartCut } from './journal-sql-restart-cut'
+import type { JournalPreviewKind } from './journal-preview-item-projection'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalItemBody,
@@ -34,13 +35,27 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
+/** The kinds a visit decodes, whole or (non-card kinds only) as previews. */
+export type JournalItemKindsSelection =
+  | { kinds: readonly AgentJournalItemBody['kind'][]; outputs?: undefined }
+  | {
+      kinds: readonly JournalPreviewKind[]
+      /**
+       * For visitors that read only ids, kinds, linkage, position, revision, turn facts and a
+       * status row's presentation and context clear. Each item comes back as a `JournalPreviewItem`
+       * bounded by `JOURNAL_PREVIEW_ITEM_MAX_BYTES` (98,304 B): see its contract.
+       */
+      outputs: 'preview'
+    }
+
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
-export type JournalItemFilter = {
-  kinds: readonly AgentJournalItemBody['kind'][]
-  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
-  outputs?: 'preview'
+export type JournalItemFilter = JournalItemKindsSelection & {
   /** Only rows still saved as running, found through the unsettled-row index. */
   running?: boolean
+  /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
+  agentId?: string
+  /** Aborted: no further page is read, and the visit rejects. */
+  signal?: AbortSignal
 }
 
 export type JournalNamedTurn = {
@@ -62,14 +77,42 @@ export type JournalContinuedPayload = {
 
 export type JournalContinuedField = 'output' | 'patch'
 
+export const MAX_CONTINUATION_EXCERPTS = 32
+
 export type JournalContinuationContext = {
   cursor: AgentJournalCursor
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
+  truncated: boolean
+  promptEligibilityPending?: true
+  /** Populated when `boundary.checkHistoryOnly` is true; O(1) indexed check independent of reply budgets. */
+  hasConversationHistory?: boolean
+  /** Populated when `boundary.checkConsumedAtOrAfterFence` is set; true if an ordinary prompt was already accepted at or after that fence. */
+  handoffAlreadyConsumed?: boolean
 }
 
-export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
+export type JournalContinuationBoundary = {
+  beforeFence: number
+  excludeSubmission: string
+  /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
+  maxReplyBytes?: number
+  /** Return only `hasConversationHistory` via O(1) indexed checks, loading no item payloads. */
+  checkHistoryOnly?: true
+  /** Return only `handoffAlreadyConsumed` via O(1) indexed check on accepted submissions at or after this fence. */
+  checkConsumedAtOrAfterFence?: number
+  /** Skip status and reasoning rows within a bounded recent scan so diagnostic tails cannot crowd out conversation history. */
+  excludeStatus?: true
+  /** Hard upper bound on rows scanned from `journal_items_visible_position` when filtering excluded rows. */
+  maxScanRows?: number
+}
+
+export type JournalContinuationExcerpt = Pick<
+  JournalContinuedPayload,
+  'itemId' | 'revision' | 'field'
+>
+
+export type JournalContinuationSpill = JournalContinuationExcerpt & {
   /** A new private file the reader writes the whole stored UTF-8 text to. */
   path: string
 }
@@ -79,13 +122,17 @@ export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
-  usageLimitCut(): Promise<HostUsageLimitCut | null>
+  usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
+  usageLimitCutBounded(
+    maxRows: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ bounded: boolean; cut: HostUsageLimitCut | null }>
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
   contextFloor(): Promise<AgentJournalCursor | null>
   cursor(): Promise<AgentJournalCursor>
-  physicalCursor(): Promise<AgentJournalCursor>
+  physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   lastActivityAt(): Promise<number>
-  historyOrigin(): Promise<JournalReducerState['historyOrigin']>
+  historyOrigin(signal?: AbortSignal): Promise<JournalReducerState['historyOrigin']>
   item(itemId: string): Promise<AgentJournalRenderItem | null>
   itemBody(itemId: string): Promise<AgentJournalItemBody | null>
   itemFence(itemId: string): Promise<number | undefined>
@@ -93,7 +140,7 @@ export type AgentSessionJournalReads = {
     itemId: string
   ): Promise<JournalItemEcho & { ownerFence?: number; executionOwner?: number }>
   hasRecordedItem(itemId: string): Promise<boolean>
-  hasItems(): Promise<boolean>
+  hasItems(signal?: AbortSignal): Promise<boolean>
   presentationRemoved(itemId: string): Promise<boolean>
   canonicalItemId(itemId: string): Promise<string>
   canonicalItemIds(
@@ -105,7 +152,8 @@ export type AgentSessionJournalReads = {
   ): Promise<readonly JournalHistoryItem[]>
   claudeHistoryPrompts(
     sessionId: string,
-    uuids: readonly string[]
+    uuids: readonly string[],
+    signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
   /** `family`: when no send has that id, the current send a queued card of that id was handed over
@@ -117,11 +165,23 @@ export type AgentSessionJournalReads = {
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
   pendingSubmissions(): Promise<AgentJournalSubmission[]>
   lastProviderActivityAt(fence: number): Promise<number | undefined>
-  runningTurn(): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
+  runningTurn(options?: {
+    signal?: AbortSignal
+    root?: true
+  }): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(): Promise<JournalContinuationContext>
+  continuationContext(
+    boundary?: JournalContinuationBoundary,
+    signal?: AbortSignal
+  ): Promise<JournalContinuationContext>
+  /** Reads the newest candidates first and returns null slots for skipped outputs. */
+  continuationExcerpts(
+    epoch: string,
+    parts: readonly JournalContinuationExcerpt[],
+    signal?: AbortSignal
+  ): Promise<readonly (string | null)[]>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

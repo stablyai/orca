@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Toaster } from '@/components/ui/sonner'
 import { NativeChatDock, NativeChatDockTranscript } from '../../../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from '../../../prompts/NativeChatQuestionCard'
+import { useNativeChatDockJoinedCard } from '../../../pane/dock/native-chat-dock-joined-card'
 import { NativeChatQueuedMessageList } from '../../../queue/NativeChatQueuedMessageList'
 import type { StructuredAgentSessionQueuedMessagesController } from '../../../queue/use-structured-agent-session-queued-messages'
 import {
@@ -70,15 +71,28 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
   const [away, setAway] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  // Starts at the end once the pill has reserved its room, as a following reader rests.
+  const following = useRef(true)
+  // Starts at the end once the pill has reserved its room, and stays there while the reader
+  // follows it and a row opens, as the chat's own list does.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const element = scroller.current
-      if (element) {
+    const element = scroller.current
+    if (!element) {
+      return
+    }
+    const toEnd = () => {
+      if (following.current) {
         element.scrollTop = element.scrollHeight
       }
-    })
-    return () => cancelAnimationFrame(frame)
+    }
+    const frame = requestAnimationFrame(toEnd)
+    const observer = new ResizeObserver(toEnd)
+    for (const child of element.children) {
+      observer.observe(child, { box: 'border-box' })
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [])
   return (
     <div
@@ -92,7 +106,9 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
         onScroll={(event) => {
           const element = event.currentTarget
-          setAway(element.scrollTop + element.clientHeight < element.scrollHeight - 4)
+          const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 4
+          following.current = atEnd
+          setAway(!atEnd)
         }}
       >
         <div className={nativeChatTranscriptOuterClass(false)}>
@@ -116,11 +132,42 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
         onJump={() => {
           const element = scroller.current
           if (element) {
+            following.current = true
             element.scrollTop = element.scrollHeight
           }
         }}
       />
     </div>
+  )
+}
+
+/** The chat's own question, taking the dock's joined card as the chat's prompt slot does. */
+function FixtureQuestionCard() {
+  return (
+    <NativeChatQuestionCard
+      prompt={{
+        questions: [
+          {
+            header: 'Release notes',
+            question: 'Which change should the release notes lead with?',
+            multiSelect: false,
+            options: [
+              {
+                label: 'Worker reliability',
+                description: 'Show the active work and recent failures.'
+              },
+              {
+                label: 'Composer layout',
+                description: 'Highlight changes to the message box.'
+              }
+            ]
+          }
+        ]
+      }}
+      onAnswer={() => {}}
+      onCancel={() => {}}
+      joinedAbove={useNativeChatDockJoinedCard('prompt')}
+    />
   )
 }
 
@@ -200,6 +247,8 @@ export function workerDockFixturePane(
     dockTranscript?: boolean
     /** Rows after the transcript's last line, as a notice ending the chat. */
     transcriptEnd?: React.ReactNode
+    /** Another prompt in the question card's place (an approval, a folded question). */
+    promptCard?: React.ReactNode
   } = {}
 ) {
   const prompt = sections === 'question' || sections === 'both'
@@ -228,31 +277,7 @@ export function workerDockFixturePane(
       <Toaster />
       <NativeChatDock>
         {prompt ? null : more.goal}
-        {prompt ? (
-          <NativeChatQuestionCard
-            prompt={{
-              questions: [
-                {
-                  header: 'Release notes',
-                  question: 'Which change should the release notes lead with?',
-                  multiSelect: false,
-                  options: [
-                    {
-                      label: 'Worker reliability',
-                      description: 'Show the active work and recent failures.'
-                    },
-                    {
-                      label: 'Composer layout',
-                      description: 'Highlight changes to the message box.'
-                    }
-                  ]
-                }
-              ]
-            }}
-            onAnswer={() => {}}
-            onCancel={() => {}}
-          />
-        ) : null}
+        {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (
           <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
         ) : null}

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   RemoteRuntimeClientError,
@@ -17,6 +18,25 @@ const WorktreeEffects = lazyZodSchema(() =>
 const WorktreeEffect = lazyZodSchema(() =>
   z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
 )
+
+/** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
+export function paramsForServer(
+  access: OrchestrationMethodAccessDeclaration,
+  values: Record<string, unknown>
+): Record<string, unknown> {
+  const local = new Set<string>(
+    [
+      access.caller,
+      access.callerPane,
+      access.server,
+      'forQuestion',
+      ...Object.entries(access.targets)
+        .filter(([, kind]) => kind === 'run')
+        .map(([field]) => field)
+    ].filter((field): field is string => field !== undefined)
+  )
+  return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
+}
 
 /** The workspace a server's start (or follow-up) answer says its worker runs in, created or reused. */
 export function answeredWorktreeId(answer: unknown): string | null {

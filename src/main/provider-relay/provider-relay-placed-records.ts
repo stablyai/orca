@@ -1,10 +1,15 @@
-import type { AgentSessionRunPlacement } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  type AgentSessionRunPlacement
+} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { currentPlacement } from './provider-relay-run-liveness'
+import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 type Records = {
   get: (sessionId: string) => AgentSessionRecord | null
   list: () => readonly AgentSessionRecord[]
+  /** Records that the chat's pooled run under `workload` was proven over. */
+  endPooledRunPart?: (sessionId: string, workload: string) => Promise<unknown>
 }
 
 /** The session host's records, read by agents shared between chats (which chats a kept one serves). */
@@ -14,9 +19,31 @@ export function installProviderRelayRecords(installed: Records | null): void {
   records = installed
 }
 
+export function providerRelayRecordsInstalled(): boolean {
+  return records !== null
+}
+
 export type ProviderRelayPlacedRun = {
   record: AgentSessionRecord
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
+}
+
+/**
+ * The placement of the run the record's owner belongs to. A recorded owner that isn't the
+ * placement's agent means a build that records no placement started a later run: the placement is
+ * stale and names nothing.
+ */
+export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
+  const placement = agentSessionRunPlacement(record)
+  const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
+  if (
+    placement?.kind === 'relayed' &&
+    owner &&
+    (owner.pid !== placement.agent.pid || owner.spawnToken !== placement.agent.spawnToken)
+  ) {
+    return null
+  }
+  return placement
 }
 
 /**
@@ -31,4 +58,13 @@ export function providerRelayPlacedRun(record: AgentSessionRecord): ProviderRela
 export function providerRelayPlacedRunOf(sessionId: string): ProviderRelayPlacedRun | null {
   const record = records?.get(sessionId) ?? null
   return record ? providerRelayPlacedRun(record) : null
+}
+
+/** A chat's close proved its part of a shared agent ended: its next open, even in a later app,
+ *  starts a new run instead of reattaching to the agent other chats keep. */
+export function endProviderRelayPooledRunPart(sessionId: string, workload: string): Promise<void> {
+  return Promise.resolve(records?.endPooledRunPart?.(sessionId, workload)).then(
+    () => {},
+    () => {}
+  )
 }

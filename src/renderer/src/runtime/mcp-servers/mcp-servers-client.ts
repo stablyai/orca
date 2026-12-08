@@ -27,6 +27,7 @@ export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
+  projectBoundBotHomeKeys?: string[]
 }
 
 export type McpServerDetails = BotToolDetails & { id: string }
@@ -201,7 +202,7 @@ export function cancelMcpServerProblems(target: RuntimeClientTarget, requestId?:
   void call(target, 'cancelProblems', requestId ? { requestId } : {}).catch(() => {})
 }
 
-export type McpStaleSessions = { count: number; restartable: number }
+export type McpStaleSessions = { count: number; restartable: number; busy?: number }
 
 /** Running terminal sessions still on an older list; none from a host that can't tell yet. */
 export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise<McpStaleSessions> {
@@ -209,7 +210,7 @@ export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise
     return await call<McpStaleSessions>(target, 'sessions.stale')
   } catch (error) {
     if (isMcpMethodMissing(error)) {
-      return { count: 0, restartable: 0 }
+      return { count: 0, restartable: 0, busy: 0 }
     }
     throw error
   }

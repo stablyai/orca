@@ -30,6 +30,7 @@ import { computerUseErrorRecoveryData } from '../../../../shared/computer/comput
 import { COMPUTER_ERROR_CODES } from '../../../../shared/computer/computer-use-runtime-types'
 import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
 import { WslHostWindowsDriveRefusalError } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { wslDistroHoldRpcFailure } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { LINEAR_ERROR_CODES } from '../../../../shared/linear/agent-access'
 import { ARTIFACT_SHARING_DISABLED_CODE } from '../../../../shared/artifacts/artifact-sharing-gate'
@@ -111,6 +112,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_unsupported_for_agent_session',
   'recipient_ambiguous',
   'recipient_run_mismatch',
+  'recipient_unreachable',
+  'recipient_busy',
   'dispatch_inactive',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',
@@ -189,7 +192,11 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (error instanceof BotItemError) {
     return errorResponse(id, meta, error.code, message, error.data)
   }
-  if (error instanceof AgentConversationRefusal || error instanceof McpServersError) {
+  if (error instanceof AgentConversationRefusal) {
+    // Each is refused before anything is sent, so a retry would not change the outcome.
+    return errorResponse(id, meta, error.code, message, { effectsApplied: false })
+  }
+  if (error instanceof McpServersError) {
     return errorResponse(id, meta, error.code, message)
   }
   // A recipe workspace removal keeps its environment's own code (archive hook, PTY stop, selector).
@@ -204,6 +211,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof TerminalSplitOutcomeError ||
     error instanceof SparsePresetValidationError ||
     error instanceof WslHostWindowsDriveRefusalError ||
+    error instanceof StructuredSessionTeardownRefusedError ||
     error instanceof BotSessionRefusedError ||
     error instanceof BotFailureError
   ) {
@@ -218,14 +226,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   ) {
     const code = (error as { code: string }).code
     const recovery = computerUseErrorRecoveryData(code, message)
-    // An orchestration refusal keeps its own data, effectsApplied above all, beside the generic steps.
-    const own =
-      error instanceof OrchestrationError &&
-      typeof error.data === 'object' &&
-      error.data !== null &&
-      !Array.isArray(error.data)
-        ? error.data
-        : undefined
+    const own = orchestrationErrorData(error)
     return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
@@ -283,7 +284,19 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (message === 'invalid_terminal_send') {
     return errorResponse(id, meta, 'invalid_argument', 'Missing terminal send payload')
   }
-  return errorResponse(id, meta, 'runtime_error', formatTerminalStartFailure(error) ?? message)
+  return errorResponse(
+    id,
+    meta,
+    'runtime_error',
+    formatTerminalStartFailure(error) ?? message,
+    orchestrationErrorData(error)
+  )
+}
+
+/** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
+function orchestrationErrorData(error: unknown): object | undefined {
+  const data = error instanceof OrchestrationError ? error.data : undefined
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

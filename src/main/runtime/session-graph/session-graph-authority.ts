@@ -33,6 +33,7 @@ import {
   resolveKeyedFolderWorkspace,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
+import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
@@ -52,6 +53,8 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   protected hasAuthoritativeWindow(): boolean {
     return this.getAvailableAuthoritativeWindowId() !== null
   }
+
+  protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
     ...args: Parameters<
@@ -104,7 +107,10 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.releaseAgentSenderHistoryIfUnobserved()
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.headlessGraphFallbackAvailable = true
-      startedMainTerminalSurfaces(this)?.republish({ force: true })
+      const surfaces = startedMainTerminalSurfaces(this)
+      // The window's view no longer leads: every workspace falls back to clients or the saved view.
+      surfaces?.refreshOwnedRows()
+      surfaces?.republish({ force: true })
     }
   }
 
@@ -254,6 +260,10 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+    if (isFloatingWorkspaceSelector(selector)) {
+      // Browser commands consume only the workspace id and local host identity; never probe the terminal cwd on disk.
+      return Promise.resolve(this.floatingWorkspaceToResolvedWorktree(''))
+    }
     return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
 
@@ -267,15 +277,21 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     if (candidates.length === 0) {
       return
     }
-    const deliver = this.createMobileSessionTabsDelivery()
-    const delivered: Promise<void>[] = []
+    const delivered: Promise<boolean>[] = []
     for (const worktree of held) {
-      const selected = this.selectMobileSessionTabsListeners(worktree, pairedDeviceId, candidates)
+      // The device's own list there: a teammate's own in their agent's Home holds their pages.
+      const list = this.sessionTabListOf(pairedDeviceId, worktree)
+      const selected = this.selectMobileSessionTabsListeners(
+        worktree,
+        pairedDeviceId,
+        candidates,
+        list
+      )
       if (selected.length === 0) {
         continue
       }
       delivered.push(
-        deliver(
+        this.createMobileSessionTabsDelivery(list)(
           await this.getMobileSessionTabsForWorktree(worktree, pairedDeviceId, {
             includeAgentSenders: false
           }),

@@ -1,9 +1,6 @@
-import {
-  detachProviderRelayForQuit,
-  detachProviderRelayToDaemon,
-  providerRelayQuitting,
-  trackProviderRelayQuitWork
-} from '../../../provider-relay/app-provider-relays'
+import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
+import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
+import { PooledRelayKeep } from '../../../provider-relay/provider-relay-pooled-keep'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
@@ -16,6 +13,7 @@ import {
   readCodexSharedOpenWork
 } from './codex-shared-server-open-work'
 import { CodexSharedServerRequests } from './codex-shared-server-requests'
+import { CodexThreadSpawnSourceCache } from './codex-thread-spawn-source-cache'
 import { REBUILT_BY_RESUME } from './codex-shared-server-start'
 import {
   CODEX_PAYLOAD_CLASSIFIED_METHODS,
@@ -53,38 +51,49 @@ export type CodexKeptServer = {
   stop: () => Promise<boolean>
 }
 
-/**
- * A relayed shared server's side that outlives this app. Codex holds every chat's history, so the
- * app keeps no copy of the server's output: it acks each line as it reads it, and a chat that
- * reopens rebuilds from Codex (thread/resume). Quit hands each keepable chat's part to the daemon,
- * ending nothing; the server goes on once no chat on it is still open here, with the open work
- * Codex reports, and acks held from the first status read until the detach, so the daemon counts
- * every start and end that read can't see.
- */
-export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexSharedRelayAcks {
-  private handedOff = false
-  /** From a hand-off's first status read: no ack, so the daemon replays every later line's work. */
-  private fenced = false
-  /** Handed to its daemon while the app runs: held requests wait there, never answered here. */
-  toDaemon = false
+export class CodexSharedServerKeep
+  extends PooledRelayKeep<CodexSharedServerLease>
+  implements CodexSharedLeaseRelay, CodexSharedRelayAcks
+{
   /** The server process's start time, for its chats' run exit proof; undefined when unread. */
   serverStartTimeMs: number | undefined
   /** Requests Codex waits on (a thread's wait for its chat). */
   readonly requests = new CodexSharedServerRequests()
-  /** Chats whose close here proved their part ended (until one opens here again): their run is
-   *  over though the server runs on for others. */
-  readonly endedChats = new Set<string>()
-
+  /** Loaded threads' spawn sources, read once for every chat's reopen on this server. */
+  readonly spawnSources = new CodexThreadSpawnSourceCache()
   /** Every metadata read on this server (hand-offs, close's turn reads) shares these permits. */
   private readonly readPermits = new PrioritySemaphore(CODEX_SHARED_METADATA_READS)
+  protected readonly handBack = {
+    idleStopMs: HANDED_BACK_IDLE_STOP_MS,
+    forgettable: FORGETTABLE_ON_HAND_BACK
+  }
 
-  constructor(private readonly server: CodexKeptServer) {}
+  constructor(private readonly server: CodexKeptServer) {
+    super()
+  }
 
-  /**
-   * The server's connection with its reads limited to four at once, across every caller. A read's
-   * timeout runs from when it is asked, its wait for a permit included; one whose caller left
-   * (`live` false) by then is never sent. Lower `priority` goes first (a close's own reads).
-   */
+  /** Null until the server exits; true when that exit was no observation of it (its relay lost,
+   *  or it handed to its daemon). */
+  private exitUnproven: boolean | null = null
+
+  /** Read once, at the server's first exit: `exitedWith` drops any later one (a lost relay's). */
+  exited(error: Error): void {
+    this.exitUnproven =
+      providerOutcomeLost(error) ||
+      this.toDaemon ||
+      this.server.physicalConnection?.relay?.handedOff?.() === true
+  }
+
+  /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
+   *  sharing off opens it on its own server. An unobserved exit of the server proves no part's end. */
+  partEnded(sessionId: string, workload: string): void {
+    if (this.exitUnproven === true) {
+      return
+    }
+    this.endedChats.add(sessionId)
+    void endProviderRelayPooledRunPart(sessionId, workload)
+  }
+
   limited(
     connection: CodexAppServerConnection,
     { priority = 0, live = () => true }: { priority?: number; live?: () => boolean } = {}
@@ -119,7 +128,6 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     }
   }
 
-  /** A chat's thread-state reads on this server; `live` is whether the chat still waits on them. */
   metadataReads = (live: () => boolean): Pick<CodexAppServerConnection, 'request'> | undefined => {
     const connection = this.server.physicalConnection
     return connection ? this.limited(connection, { live }) : undefined
@@ -128,86 +136,24 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   /** Nothing is held back from the ack: Codex has every chat's content. */
   floor = (): number | null => null
 
-  /** False while a hand-off is fenced, which holds the ack where it was. */
-  durable = async (): Promise<boolean> => !this.fenced
-
-  async detachForQuit(lease: CodexSharedServerLease): Promise<void> {
-    if (lease.handedOff || !this.server.leases.has(lease)) {
-      return
-    }
-    // Nothing more is dispatched to it; its run goes on under the daemon. Acks hold from here, so
-    // the daemon replays every frame this lease now drops.
-    this.fenced = true
-    lease.handedOff = true
-    lease.unregister()
-    this.settleQuit()
-  }
-
   leftQuietly(lease: CodexSharedServerLease): void {
     this.server.router.leave(lease)
     this.server.leases.delete(lease)
     this.server.ended()
   }
 
-  /** Quit: once no chat here is still open on it, the server goes to the daemon or stops. */
-  settleQuit(): void {
-    const { server } = this
-    if (!providerRelayQuitting() || this.handedOff || server.exited) {
-      return
-    }
-    const leases = [...server.leases]
-    if (leases.some((lease) => !lease.handedOff)) {
-      return
-    }
-    this.handedOff = true
-    // A reattached server may run kept work of chats not open here: it goes on too, even while
-    // its reattach is still connecting (no connection or lease yet).
-    if (
-      leases.length > 0 ||
-      server.relayed?.attach !== undefined ||
-      server.physicalConnection?.relay?.reattached === true
-    ) {
-      const chatKey = server.relayed?.chatKey ?? ''
-      trackProviderRelayQuitWork(
-        this.fencedOpenWork().then((open) => detachProviderRelayForQuit(chatKey, open))
-      )
-    } else {
-      trackProviderRelayQuitWork(server.stop())
-    }
-  }
-
-  /**
-   * No chat here is open on it, and Codex reports work still open (or can't say): it goes back to
-   * its daemon with that work (read by `fencedOpenWork`), which idle-stops it once the work ends.
-   * Requests wait there, never answered here. False when it couldn't be handed back.
-   */
-  async handToDaemon(open: Record<string, string[][]> | null): Promise<boolean> {
-    this.toDaemon = true
-    const handed = await detachProviderRelayToDaemon(
-      this.server.relayed?.chatKey ?? '',
-      () => open,
-      { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: FORGETTABLE_ON_HAND_BACK }
-    )
-    this.toDaemon = handed
-    this.fenced &&= handed || providerRelayQuitting()
-    return handed
-  }
-
-  /** The server stays with this app after all (stopped, or a chat opened on it): acks go on. */
-  unfence(): void {
-    // A quit's hand-off owns the fence from its first lease to the end; a quit is never undone.
-    if (!providerRelayQuitting()) {
-      this.fenced = false
-    }
-  }
-
-  /** The open work Codex reports, for a detach, with the ack held from before the first read;
-   *  null when it can't say. */
-  async fencedOpenWork(): Promise<Record<string, string[][]> | null> {
-    this.fenced = true
+  protected leases = () => this.server.leases
+  protected isExited = () => this.server.exited
+  protected chatKey = () => this.server.relayed?.chatKey ?? ''
+  protected keepsUnopenedWork = () =>
+    this.server.relayed?.attach !== undefined ||
+    this.server.physicalConnection?.relay?.reattached === true
+  protected stop = () => this.server.stop()
+  protected unregister = (lease: CodexSharedServerLease) => lease.unregister()
+  protected readOpenWork(): Promise<Record<string, string[][]> | null> {
     const connection = this.server.physicalConnection
     if (!connection || connection.closed) {
-      return null
+      return Promise.resolve(null)
     }
     return readCodexSharedOpenWork(this.limited(connection))
   }

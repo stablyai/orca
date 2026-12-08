@@ -1,4 +1,5 @@
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
+import { renderTaskList } from './adf-task-list'
 import { renderAdfInline } from './adf-text-marks'
 import { markdownTable } from 'markdown-table'
 
@@ -273,6 +274,10 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   }
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
+  }
+  if (type === 'taskList') {
+    const renderItem = (item: unknown, prefix: string) => renderListItem(item, prefix, options)
+    return { kind: 'list', text: renderTaskList(record, renderItem) }
   }
   if (type === 'codeBlock') {
     return renderCodeBlock(record)
