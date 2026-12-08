@@ -17,7 +17,10 @@ const removal = vi.hoisted(() => ({
   fail: false,
   failWrites: false,
   failReads: false,
-  failHookFileWrites: 0
+  failHookFileWrites: 0,
+  // While set, the hook file's writes wait for it; `held` says one is waiting.
+  holdHookFile: null as Promise<void> | null,
+  held: false
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -31,6 +34,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       const hookFile = String(args[0]).includes('hooks.json')
+      if (hookFile && removal.holdHookFile) {
+        removal.held = true
+        await removal.holdHookFile
+      }
       if (removal.failWrites || (hookFile && removal.failHookFileWrites-- > 0)) {
         throw new Error('write failed')
       }
@@ -370,6 +377,54 @@ describe('local webhook routes', () => {
     // The file stayed, but no call lists it any more.
     expect(await routes.envelope(callId)).toMatchObject({ ok: false, status: 404 })
   })
+  it('shows a change to readers only once it is saved', async () => {
+    const hook = await mint()
+    let save = (): void => {}
+    removal.holdHookFile = new Promise<void>((resolve) => (save = resolve))
+    const pausing = store.setState(hook.hookId, 'paused')
+    try {
+      await vi.waitFor(() => expect(removal.held).toBe(true))
+      expect((await store.hook(hook.hookId))?.state).toBe('live')
+    } finally {
+      removal.holdHookFile = null
+      removal.held = false
+      save()
+    }
+    await pausing
+    expect((await store.hook(hook.hookId))?.state).toBe('paused')
+  })
+
+  it('answers a passing envelope read failure with a retryable error, not a cancellation', async () => {
+    const hook = await mint()
+    const local = await store.hook(hook.hookId)
+    const call = local && (await store.admit(local, { receivedAt: now, state: 'queued' }, ENVELOPE))
+    if (!call || call === 'queue_full') {
+      throw new Error('not taken')
+    }
+    removal.failReads = true
+    try {
+      expect(await routes.envelope(call.callId)).toMatchObject({ ok: false, status: 503 })
+    } finally {
+      removal.failReads = false
+    }
+    expect(await routes.envelope(call.callId)).toMatchObject({ ok: true })
+  })
+
+  it('keeps samples of different hooks apart, also with the same operation id', async () => {
+    const first = await mint()
+    const second = await value(
+      routes.mint({ operationId: 'op-2', automationId: 'a-2', botId: 'b-1' })
+    )
+    const [a, b] = await Promise.all([
+      value(routes.sample(first.hookId, 's-1')),
+      value(routes.sample(second.hookId, 's-1'))
+    ])
+    expect(a.callId).not.toBe(b.callId)
+    expect(delivered.map((call) => call.hookId).sort()).toEqual(
+      [first.hookId, second.hookId].sort()
+    )
+  })
+
   it('makes one sample per operation, and delivers it again if its delivery failed', async () => {
     const hook = await mint()
     let failures = 1
