@@ -23008,6 +23008,8 @@
         "signedIn": "Oturum açıldı. Yeniden gönderin.",
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
+        "notSignedInOnAccount": "{{agent}} için “{{account}}” hesabında oturum açık değil.",
+        "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesapta oturum açık değil.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
         "signsInClaudeAccount": "Bu Claude hesabında oturum açar",

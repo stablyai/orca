@@ -22063,6 +22063,8 @@
         "signedIn": "サインインしました。もう一度送信してください。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
+        "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
+        "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
