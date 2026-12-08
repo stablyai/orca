@@ -28,6 +28,7 @@ import { settleRemovedPairedServer, settleRepairedServer } from './paired-server
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { serverNameBeforePulls, withPullDeadline } from './peer-mail-pull-deadline'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
@@ -195,13 +196,10 @@ export class PeerMailRelay {
     }
   }
 
-  /** A store read error keeps the loop retrying rather than ending it. */
+  /** A store read that fails or never settles keeps the loop retrying rather than ending it. */
   private async isEnvironmentRemoved(environmentId: string): Promise<boolean> {
-    try {
-      return (await this.transport()?.hasEnvironment?.(environmentId)) === false
-    } catch {
-      return false
-    }
+    const has = Promise.resolve().then(() => this.transport()?.hasEnvironment?.(environmentId))
+    return (await withTimeout(has, 15_000, true)) === false
   }
 
   private async pullOnce(environmentId: string, loop: Loop, signal: AbortSignal): Promise<void> {

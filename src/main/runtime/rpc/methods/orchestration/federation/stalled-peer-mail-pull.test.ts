@@ -29,7 +29,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('imports a paired worker report after its first lookup, status read and pull never settle', async () => {
+it('imports a paired worker report although its first lookups, status read and pull never settle', async () => {
   vi.useFakeTimers()
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
@@ -48,6 +48,10 @@ it('imports a paired worker report after its first lookup, status read and pull 
       resolve: async () => {
         await firstNeverSettles('resolve')
         return paired
+      },
+      hasEnvironment: async () => {
+        await firstNeverSettles('hasEnvironment')
+        return true
       },
       call: async (_selector, method, params) => {
         if (method === 'status.get' || method === 'orchestration.peerMailPull') {
@@ -120,6 +124,9 @@ it('imports a paired worker report after its first lookup, status read and pull 
       expect(home.getMessageById(report.id)).toMatchObject({ type: 'worker_done' })
       expect(server.db.listPendingFederationRelay(link.conversation_id, 'to_home')).toEqual([])
     })
+    // The stalled status read was dropped and read again, not reused by every retry.
+    expect(calls.get('status.get')).toBeGreaterThan(1)
+    expect(calls.get('hasEnvironment')).toBeGreaterThan(0)
   } finally {
     runtime.stopOrchestrationFederationRelay()
     pulls.abort()
