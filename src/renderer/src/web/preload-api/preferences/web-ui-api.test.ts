@@ -53,15 +53,19 @@ it('preserves host preference writes when a browser uses an unsupported workspac
     return { ui: hostUI, acceptsHideSecondaryWorkspaces: supportsFilter }
   })
   const ui = createWebUiApi()
+  const setWithAck = ui.setWithAck
+  if (!setWithAck) {
+    throw new Error('Expected an acknowledged web UI writer')
+  }
 
   await ui.get()
-  await ui.setWithAck({ sortBy: 'name', hideSecondaryWorkspaces: true })
+  await setWithAck({ sortBy: 'name', hideSecondaryWorkspaces: true })
   expect(hostUI).toEqual({ sortBy: 'name', hideSecondaryWorkspaces: false })
   expect((await ui.get()).hideSecondaryWorkspaces).toBe(true)
 
   supportsFilter = true
   await ui.get()
-  await ui.setWithAck({ hideSecondaryWorkspaces: true })
+  await setWithAck({ hideSecondaryWorkspaces: true })
   expect(hostUI.hideSecondaryWorkspaces).toBe(true)
 })
 
