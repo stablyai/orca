@@ -313,10 +313,10 @@ export function MobileNativeChatComposer({
                 onChangeText={menu.onFieldChange}
                 dictating={micLive}
                 onKeyboardSubmit={(alternate) => {
-                  const first = menu.rows[0]
-                  if (first) {
-                    menu.pick(first)
-                  } else if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                  if (menu.submit()) {
+                    return
+                  }
+                  if (editSession || value.trim() !== '' || attachmentCount > 0) {
                     void handleSend(alternate && !editSession ? { alternate } : undefined, true)
                   } else if (alternate) {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.

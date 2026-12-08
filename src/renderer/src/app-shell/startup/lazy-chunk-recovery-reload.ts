@@ -54,12 +54,47 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
 const awaitBridgeCheckpoint = (): Promise<void> =>
   window.api?.app?.awaitBeforeUnloadCheckpoint?.() ?? Promise.resolve()
 
-/** Resolves only if the navigation is refused; a landed reload destroys this document. */
+// Paired web answers false and a main without the handler rejects; both keep the reload path.
+async function isInstalledBundleReplaced(): Promise<boolean> {
+  try {
+    return (await window.api?.app?.isInstalledBundleReplaced()) === true
+  } catch {
+    return false
+  }
+}
+
+// A reload would boot the newly installed renderer against this old main process and never mount.
+async function requestRestartForReplacedBundle(
+  win: Window,
+  canRecover?: () => boolean
+): Promise<LazyChunkRecoveryAttemptOutcome> {
+  if (canRecover?.() === false) {
+    return 'recovery-withdrawn'
+  }
+  try {
+    // restart() runs the same backup and checkpoint, and unwinds the restart latch if they fail.
+    await window.api.app.restart()
+  } catch {
+    return 'checkpoint-refused'
+  }
+  // In the main window restart() resolves after preparation, so the grace window covers only the quit.
+  // A space or pop-out window's restart() resolves at the hand-off: the grace window also covers the
+  // main window's preparation, and a veto there, which only the main window hears, settles 'never-landed'.
+  return waitForRefusedNavigation(win).outcome
+}
+
+/**
+ * Resolves only if the navigation is refused; a landed reload destroys this document. Once the
+ * installed bundle was replaced, recovers through an app restart instead of a reload.
+ */
 export function requestLazyChunkRecoveryReload(
   win: Window,
   awaitCheckpoint?: () => Promise<void>
 ): Promise<LazyChunkRecoveryReloadOutcome>
-/** Re-checks canRecover after preparation, which can outlast every requester of the chunk. */
+/**
+ * Re-checks canRecover after reload preparation, which can outlast every requester of the chunk.
+ * A replaced-bundle restart checks it only before restart(): every later chunk load fails anyway.
+ */
 export function requestLazyChunkRecoveryReload(
   win: Window,
   awaitCheckpoint: (() => Promise<void>) | undefined,
@@ -70,6 +105,9 @@ export async function requestLazyChunkRecoveryReload(
   awaitCheckpoint: () => Promise<void> = awaitBridgeCheckpoint,
   canRecover?: () => boolean
 ): Promise<LazyChunkRecoveryAttemptOutcome> {
+  if (await isInstalledBundleReplaced()) {
+    return requestRestartForReplacedBundle(win, canRecover)
+  }
   try {
     await prepareRendererForAppRestart(win, {
       startedEventName: ORCA_APP_RESTART_STARTED_EVENT,
