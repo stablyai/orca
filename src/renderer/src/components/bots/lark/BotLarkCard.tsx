@@ -4,6 +4,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { updateBot } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
@@ -219,7 +220,7 @@ export function BotLarkCard({
       }
       link={{
         label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
-        onClick: () => void window.api.shell.openUrl(larkAppSettingsUrl(app.region, app.appId))
+        onClick: () => openAppHttpLink(larkAppSettingsUrl(app.region, app.appId))
       }}
       update={{
         label: t('bots.lark.connection.exportDiagnostics', 'Export diagnostics'),
