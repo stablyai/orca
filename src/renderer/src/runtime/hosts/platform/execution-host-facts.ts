@@ -6,7 +6,6 @@ import type {
   ParsedExecutionHost,
   ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -29,6 +28,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostPlatformFact } from './execution-host-platform-fact'
+import { readRuntimeHostLaunchFacts } from './runtime-host-launch-facts'
 
 type HostFactsState = Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>
 
@@ -164,7 +164,7 @@ function resolveRemoteHostPlatform(
   if (host.kind !== 'runtime') {
     return { kind: 'withheld', reason: hostUnresolvedWithheld(), recovery: 'refreshProjects' }
   }
-  const status = lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
+  const status = readRuntimeHostLaunchFacts(statuses, host.environmentId)
   const hostPlatform = status?.hostPlatform
   if (!hostPlatform) {
     const reason = status ? runtimePlatformUpdate() : runtimePlatformWithheld()
