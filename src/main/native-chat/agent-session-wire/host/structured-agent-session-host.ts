@@ -146,7 +146,7 @@ export class StructuredAgentSessionHost {
     ...this.lifetimeContext(),
     serialize: this.serialize,
     seal: (id) => this.runtimeState.sealEventSink(id),
-    readCommands: this.clientDelivery.readCommandsSettled,
+    clientDelivery: this.clientDelivery,
     conversation: (sessionId) => this.lifetime.conversation(sessionId)
   }))
   sessionAgent = this.reads.sessionAgent
@@ -267,8 +267,8 @@ export class StructuredAgentSessionHost {
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
   readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    () => this.mutationContext(),
-    () => this.attachContext()
+    this.mutationContext,
+    this.attachContext
   )
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
