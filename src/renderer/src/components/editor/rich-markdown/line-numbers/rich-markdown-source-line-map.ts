@@ -131,7 +131,8 @@ function addBlockLine(
   pos: number,
   line: number
 ): void {
-  if (node.type.name === 'horizontalRule' || (node.isTextblock && node.content.size === 0)) {
+  // A rule has no text to cite, and the preview leaves it unnumbered too.
+  if (node.type.name === 'horizontalRule') {
     return
   }
   if (node.type.name === 'table') {
@@ -155,9 +156,7 @@ function addFirstTextblockLine(
     }
     if (child.isTextblock) {
       found = true
-      if (child.content.size > 0) {
-        lines.push({ pos: pos + 1 + childPos, line })
-      }
+      lines.push({ pos: pos + 1 + childPos, line })
       return false
     }
     return true
