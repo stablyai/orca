@@ -12,6 +12,7 @@ import {
 import { skillDirectoryMaxDepth } from '../../shared/skills/discovery/skill-discovery-depth'
 import { declaredSkillMetadata } from '../../shared/skills/discovery/skill-metadata'
 import { findSkillFiles } from '../skills/discovery/skill-root-file-walk'
+import { runSkillCandidateTasks } from '../skills/filesystem/skill-candidate-concurrency'
 import type {
   LinkedProjectSkill,
   LinkedSkillListing,
@@ -74,7 +75,13 @@ export async function scanSkillsFolder(
 ): Promise<ScannedSkill[]> {
   const files = await findSkillFiles(skillsDir, skillDirectoryMaxDepth('repo'), signal)
   signal?.throwIfAborted()
-  const admitted = await Promise.all(files.map(admittedSkill))
+  const admitted = await runSkillCandidateTasks(
+    files.map((file) => async () => {
+      signal?.throwIfAborted()
+      return admittedSkill(file)
+    })
+  )
+  signal?.throwIfAborted()
   const byFolder = new Map<string, ScannedSkill>()
   for (const skill of admitted) {
     if (skill && !byFolder.has(skill.folder)) {

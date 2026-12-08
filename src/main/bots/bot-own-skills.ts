@@ -12,6 +12,7 @@ import {
 } from '../../shared/bots/bot-package'
 import type { BotOwnSkillsView } from '../../shared/bots/bot-skill-projects'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
+import { runSkillCandidateTasks } from '../skills/filesystem/skill-candidate-concurrency'
 import {
   normalizeManagedAgentSkills,
   pruneOrphanedSkillCopies,
@@ -115,10 +116,10 @@ async function ownSkillEntries(home: string, realHome: string): Promise<BotOwnSk
   }
   const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
   const entries = await readdir(skillsDir, { withFileTypes: true })
-  const skills = await Promise.all(
+  const skills = await runSkillCandidateTasks(
     entries
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-      .map(async (entry) => {
+      .map((entry) => async () => {
         const skill = await admittedSkill(join(skillsDir, entry.name, 'SKILL.md'))
         return skill ? [{ ...skill, entry: entry.name }] : []
       })
