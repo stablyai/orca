@@ -24,6 +24,10 @@ in
         # reach a system service. Both halves are asserted below.
         programs.nix-ld.enable = true;
 
+        # Two instances means two Electron trees at once; their startup peak
+        # overflows the framework's 1 GiB default, so the node gets 2 GiB.
+        virtualisation.memorySize = 2048;
+
         services.orca-server.servers = {
           default = {
             enable = true;
