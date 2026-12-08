@@ -2,6 +2,7 @@ import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
@@ -121,14 +122,12 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const switches =
-        request?.targetSelection !== undefined && request.targetSelection.agent !== activeAgent
-      const delivery =
-        switches && queue.capability === 'supported'
-          ? 'queue-if-active'
-          : structuredAgentSessionQueueRequest(queue, request?.alternate)
-      const steers = isWorking && !delivery
-      const sendsTargetSelection = Boolean(request?.targetSelection && (switches || !steers))
+      const wire = structuredAgentSessionSendWire({
+        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+        queueSupported: queue.capability === 'supported',
+        targetSelection: request?.targetSelection,
+        currentAgent: activeAgent
+      })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -142,8 +141,7 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...(delivery ? { delivery } : {}),
-        ...(sendsTargetSelection ? { targetSelection: request?.targetSelection } : {}),
+        ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})

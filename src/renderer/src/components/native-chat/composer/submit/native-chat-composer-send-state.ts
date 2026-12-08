@@ -106,9 +106,7 @@ export function nativeChatComposerSendState(
       ? !input.canStop
       : draftHeld || !hasDraft
   // The send's own resolver, so the hint withdraws wherever Cmd/Ctrl+Enter would send no differently.
-  const targetSelection = transport?.harnessSwitch?.targetSelection
-  const switchesAgent =
-    targetSelection !== undefined && targetSelection.agent !== transport?.harnessSwitch?.activeAgent
+  const switchesAgent = transport?.harnessSwitch?.pickedTargetSelection !== undefined
   const followUp = switchesAgent
     ? { action: 'queue' as const, offersChoice: false }
     : transport?.sendFollowUp
