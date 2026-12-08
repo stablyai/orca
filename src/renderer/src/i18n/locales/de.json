@@ -27810,6 +27810,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "Issues von <provider>{{provider}}</provider> als Aufgaben verfügbar"
+    },
     "workflows": {
       "workspaces": {
         "title": "Arbeitsbereiche",

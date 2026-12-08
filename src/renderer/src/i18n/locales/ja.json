@@ -27469,6 +27469,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "<provider>{{provider}}</provider> の Issue をタスクとして利用可能"
+    },
     "workflows": {
       "workspaces": {
         "title": "ワークスペース",

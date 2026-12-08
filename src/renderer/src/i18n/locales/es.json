@@ -28328,6 +28328,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "Issues de <provider>{{provider}}</provider> disponibles como tareas"
+    },
     "workflows": {
       "workspaces": {
         "title": "Espacios de trabajo",

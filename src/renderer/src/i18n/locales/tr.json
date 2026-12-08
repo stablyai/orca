@@ -27777,6 +27777,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "<provider>{{provider}}</provider> sorunları görev olarak kullanılabilir"
+    },
     "workflows": {
       "workspaces": {
         "title": "Çalışma Alanları",

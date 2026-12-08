@@ -27813,6 +27813,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "<provider>{{provider}}</provider>의 이슈를 작업으로 사용 가능"
+    },
     "workflows": {
       "workspaces": {
         "title": "워크스페이스",

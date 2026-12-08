@@ -29468,6 +29468,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "Задачи из <provider>{{provider}}</provider> доступны в списке задач"
+    },
     "workflows": {
       "workspaces": {
         "title": "Рабочие пространства",
