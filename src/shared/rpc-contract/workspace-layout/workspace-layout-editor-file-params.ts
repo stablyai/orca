@@ -3,26 +3,28 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { EditorTabView } from '../../editor/views/editor-tab-view-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../workspace-layout/layout-owner-switch'
 
-const baseEditorFileFields = {
-  filePath: z.string().min(1),
-  relativePath: z.string(),
-  language: z.string(),
-  runtimeEnvironmentId: z.string().nullable().optional(),
-  externalSshTargetId: z.string().min(1).optional(),
-  readOnly: z.literal(true).optional()
+function baseEditorFileFields() {
+  return {
+    filePath: z.string().min(1),
+    relativePath: z.string(),
+    language: z.string(),
+    runtimeEnvironmentId: z.string().nullable().optional(),
+    externalSshTargetId: z.string().min(1).optional(),
+    readOnly: z.literal(true).optional()
+  }
 }
 
 /** An edit-mode file's restorable record, as the window saves it. */
 export const EditorFileRecord = lazyZodSchema(() =>
   ORCA_LAYOUT_OWNER_IS_MAIN
     ? z.object({
-        ...baseEditorFileFields,
+        ...baseEditorFileFields(),
         liveTail: z.literal(true).optional(),
         isUntitled: z.literal(true).optional(),
         deleteUntouchedOnClose: z.boolean().optional()
       })
     : z.object({
-        ...baseEditorFileFields,
+        ...baseEditorFileFields(),
         liveTail: z.literal(true).optional()
       })
 )
@@ -51,6 +53,6 @@ function isEditorTabView(value: unknown): value is EditorTabView {
 export const EditorViewRecord = lazyZodSchema(() =>
   z.object({
     view: z.custom<EditorTabView>(isEditorTabView, 'Invalid editor tab view'),
-    file: z.object(baseEditorFileFields)
+    file: z.object(baseEditorFileFields())
   })
 )
