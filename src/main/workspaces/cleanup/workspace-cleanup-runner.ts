@@ -67,7 +67,10 @@ export class WorkspaceCleanupRunner {
   private readonly abort = new AbortController()
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
-  private readonly recordRun: (run: WorkspaceCleanupRun) => Promise<boolean>
+  private readonly recordRun: (
+    run: WorkspaceCleanupRun,
+    allRows?: readonly WorkspaceCleanupRunRow[]
+  ) => Promise<boolean>
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.progress = new WorkspaceCleanupProgress(deps.historyDirectory, this.abort.signal)
@@ -307,7 +310,7 @@ export class WorkspaceCleanupRunner {
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
     this.progress.noteRun(run)
-    const persist = await this.recordRun(run)
+    const persist = await this.recordRun(run, rows)
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning
     this.current = null

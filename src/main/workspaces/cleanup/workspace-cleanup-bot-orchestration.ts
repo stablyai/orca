@@ -33,6 +33,8 @@ export type BotOrchestrationWorktreeEvidence = {
   settled: boolean
   /** Any unsettled dispatch or unreleased/retained terminal on this worktree (blocks general cleanup too). */
   hasActiveOrRetainedWorker: boolean
+  /** True when any dispatch touching this worktree originated from a bot (even without creating the worktree). */
+  hasBotDispatch?: boolean
   /** Any pending question_threads or remote_questions for a dispatch on this worktree. */
   hasPendingQuestion: boolean
   /** Any unread worker report/escalation/question or unacked federation relay for a dispatch on this worktree. */
@@ -95,6 +97,7 @@ export async function readBotOrchestrationSnapshotOffThread(
   args: Omit<BotOrchestrationSnapshotArgs, 'bots'> & {
     /** Called once the rows arrive, so a bot created during the read is counted. */
     readBots: () => BotOrchestrationSnapshotArgs['bots']
+    signal?: AbortSignal
   }
 ): Promise<BotOrchestrationSnapshot> {
   const opened = openForBotOrchestrationSnapshot(args)
@@ -102,12 +105,17 @@ export async function readBotOrchestrationSnapshotOffThread(
     return opened.settled
   }
   try {
-    const raw = await orchestrationReader().read(opened.db, 'botOrchestrationRows', {
-      worktreeIds: args.worktreeIds
-    })
+    const raw = await orchestrationReader().read(
+      opened.db,
+      'botOrchestrationRows',
+      { worktreeIds: args.worktreeIds },
+      args.signal
+    )
     return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
   } catch (error) {
-    console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
+    if (!args.signal?.aborted) {
+      console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
+    }
     return { status: 'unverified' }
   }
 }
@@ -197,6 +205,7 @@ function aggregateBotOrchestrationRows(
     {
       createdWorkerStartedAt: number | null
       botOwnedDispatch: boolean
+      hasBotDispatch: boolean
       unsettledDispatch: boolean
       hasRemoteCoordinatorDispatch: boolean
       handles: Set<string>
@@ -208,6 +217,7 @@ function aggregateBotOrchestrationRows(
       entry = {
         createdWorkerStartedAt: null,
         botOwnedDispatch: false,
+        hasBotDispatch: false,
         unsettledDispatch: false,
         hasRemoteCoordinatorDispatch: false,
         handles: new Set<string>()
@@ -250,6 +260,7 @@ function aggregateBotOrchestrationRows(
       (meta.origin_ref?.startsWith('bot-item:') ||
         isBotSession(meta.creator_orca_session_id) ||
         isBotSession(meta.coordinator_orca_session_id))
+    entry.hasBotDispatch ||= isBotCreator
     if (startedAt !== undefined) {
       if (entry.createdWorkerStartedAt === null || startedAt > entry.createdWorkerStartedAt) {
         entry.createdWorkerStartedAt = startedAt
@@ -299,6 +310,7 @@ function aggregateBotOrchestrationRows(
     result.set(worktreeId, {
       createdWorkerStartedAt: entry.createdWorkerStartedAt,
       botOwnedDispatch: entry.botOwnedDispatch,
+      hasBotDispatch: entry.hasBotDispatch,
       settled,
       hasActiveOrRetainedWorker,
       hasPendingQuestion,

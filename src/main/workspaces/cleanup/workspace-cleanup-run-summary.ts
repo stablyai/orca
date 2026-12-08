@@ -120,7 +120,12 @@ export function summarizeWorkspaceCleanupRun(args: {
     freedBytes,
     rows: rows
       .map((row, index) => ({ row, index }))
-      .sort((a, b) => rowRank(a.row) - rowRank(b.row) || a.index - b.index)
+      .sort(
+        (a, b) =>
+          rowRank(a.row) - rowRank(b.row) ||
+          a.row.worktreeId.localeCompare(b.row.worktreeId) ||
+          a.index - b.index
+      )
       .slice(0, WORKSPACE_CLEANUP_REPORT_ROW_LIMIT)
       .map(({ row }) => row),
     ...(args.chatHistory ? { chatHistory: args.chatHistory } : {}),

@@ -1,5 +1,6 @@
-// Pass-level bot hold evaluation for manual Review workspaces scans (local and remote hosts).
+// Pass-level bot hold snapshot for manual Review workspaces scans (local and remote hosts).
 import {
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -8,8 +9,13 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
+import type { Worktree } from '../../../shared/worktree/types'
 import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -22,7 +28,8 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import {
   buildBotAutomationIndex,
   buildHeldFileWorktreeIds,
-  evaluateBotWorkspaceEvidence
+  evaluateBotWorkspaceEvidence,
+  type BotAutomationIndex
 } from '../../workspaces/cleanup/workspace-cleanup-bot-holds'
 import {
   collectWorktreeBotItemsCleanupQuery,
@@ -41,67 +48,64 @@ export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime 
   getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
 }
 
-function toSummaryStub(repo: Repo, candidate: WorkspaceCleanupCandidate): RuntimeWorktreePsSummary {
+export type ManualScanBotHoldsSnapshot = {
+  automationIndex: BotAutomationIndex
+  annotateCandidate: (repo: Repo, candidate: WorkspaceCleanupCandidate) => WorkspaceCleanupCandidate
+}
+
+type SummaryStubSource = Pick<
+  WorkspaceCleanupCandidate,
+  'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
+> & { isMainWorktree: boolean; isPinned: boolean; isArchived: boolean; createdAt?: number }
+
+function toSummaryStub(
+  repo: Repo,
+  src: SummaryStubSource,
+  crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
+): RuntimeWorktreePsSummary {
   const isFolder = isFolderRepo(repo)
   const branch =
-    isFolder || !candidate.branch || candidate.branch === 'HEAD'
+    isFolder || !src.branch || src.branch === 'HEAD'
       ? ''
-      : candidate.branch.startsWith('refs/heads/')
-        ? candidate.branch
-        : `refs/heads/${candidate.branch}`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual scans supply the exact candidate fields consumed by bot-hold evaluators.
+      : src.branch.startsWith('refs/heads/')
+        ? src.branch
+        : `refs/heads/${src.branch}`
+  const crossStoreParent = crossStoreLineage[worktreeWorkspaceKey(src.worktreeId)]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual scans supply the exact worktree fields consumed by bot-hold evaluators.
   return {
+    ...src,
     workspaceKind: isFolder ? 'folder-workspace' : 'git',
-    worktreeId: candidate.worktreeId,
     repoId: repo.id,
-    hostId: normalizeExecutionHostId(candidate.executionHostId),
-    path: candidate.path,
-    displayName: candidate.displayName,
+    hostId: LOCAL_EXECUTION_HOST_ID,
     branch,
-    isMainWorktree: candidate.blockers.includes('main-worktree'),
-    isPinned: candidate.blockers.includes('pinned'),
     isActive: false,
-    isArchived: candidate.reasons.includes('archived'),
-    ...(candidate.createdAt !== undefined ? { createdAt: candidate.createdAt } : {}),
-    lastActivityAt: candidate.lastActivityAt,
+    ...(crossStoreParent ? { crossStoreParent } : {}),
     unverifiableTerminalCount: 0,
     agents: []
   } as unknown as RuntimeWorktreePsSummary
 }
 
-/** Evaluates pass-scoped bot holds ONCE across all local candidates returned by a manual scan. */
-export async function applyManualScanBotHolds(args: {
+/** Collects one pass-scoped bot hold snapshot before any manual-scan candidate streams to the UI. */
+export async function collectManualScanBotHoldsSnapshot(args: {
   store: RuntimeStore
   runtime: WorkspaceCleanupBotHoldsRuntime
   getOrchestrationDb?: () => OrchestrationDb | null
-  repos: readonly Repo[]
   prCache: PRCacheView<PRInfo>
-  candidates: WorkspaceCleanupCandidate[]
+  entries: readonly { repo: Repo; worktree: Worktree }[]
   scannedAt: number
   signal?: AbortSignal
-}): Promise<WorkspaceCleanupCandidate[]> {
-  const { store, runtime, prCache, candidates, scannedAt, signal } = args
-  const reposById = new Map(args.repos.map((repo) => [repo.id, repo]))
-  const localEntries: {
-    index: number
-    repo: Repo
-    candidate: WorkspaceCleanupCandidate
-    summary: RuntimeWorktreePsSummary
-  }[] = []
-  for (let index = 0; index < candidates.length; index++) {
-    const candidate = candidates[index]!
-    const repo = reposById.get(candidate.repoId)
-    if (
-      !repo ||
-      candidate.blockers.includes('ssh-disconnected') ||
-      normalizeExecutionHostId(candidate.executionHostId) !== LOCAL_EXECUTION_HOST_ID
-    ) {
-      continue
+}): Promise<ManualScanBotHoldsSnapshot | null> {
+  const { store, runtime, prCache, scannedAt, signal } = args
+  const localReposById = new Map<string, Repo>()
+  const localEntries = args.entries.filter(({ repo }) => {
+    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+      return false
     }
-    localEntries.push({ index, repo, candidate, summary: toSummaryStub(repo, candidate) })
-  }
+    localReposById.set(repo.id, repo)
+    return true
+  })
   if (localEntries.length === 0) {
-    return candidates
+    return null
   }
   throwIfWorkspaceCleanupScanAborted(signal)
 
@@ -115,80 +119,99 @@ export async function applyManualScanBotHolds(args: {
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
       args.getOrchestrationDb ?? (() => runtime.getExistingOrchestrationDb?.() ?? null),
-    worktreeIds: localEntries.map((entry) => entry.candidate.worktreeId),
-    readBots
+    worktreeIds: localEntries.map(({ worktree }) => worktree.id),
+    readBots,
+    signal
   })
   throwIfWorkspaceCleanupScanAborted(signal)
 
-  // Read after the await so a bot or automation created during the orchestration read is seen.
   const botHomeKeys = new Set(readBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const automationIndex = buildBotAutomationIndex(store)
+  const crossStoreLineage = store.getAllCrossStoreWorkspaceLineage?.() ?? {}
   const ownInstallationId =
     knownHostInstallationId(getCanonicalUserDataPath()) ??
     (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   throwIfWorkspaceCleanupScanAborted(signal)
 
-  const summaries = localEntries.map((entry) => entry.summary)
+  const summaries = localEntries.map(({ repo, worktree }) =>
+    toSummaryStub(
+      repo,
+      { ...worktree, worktreeId: worktree.id, displayName: worktree.displayName ?? '' },
+      crossStoreLineage
+    )
+  )
   const botItemsHolds = await readBotItemsCleanupHolds({
     ...collectWorktreeBotItemsCleanupQuery({
       store,
       prCache,
       worktrees: summaries,
-      repos: reposById,
+      repos: localReposById,
       orchestrationSnapshot
     }),
     existingStore: runtime.botItems ? () => runtime.botItems!.existingStore(false) : undefined
   })
   throwIfWorkspaceCleanupScanAborted(signal)
 
-  const heldFileWorktreeIds = new Set<string>()
-  if (botItemsHolds.status === 'ok') {
-    for (const summary of summaries) {
-      if (botItemsHolds.heldWorktreePaths.has(summary.path)) {
-        heldFileWorktreeIds.add(summary.worktreeId)
-      }
-    }
-    for (const id of buildHeldFileWorktreeIds(summaries, botItemsHolds.filePaths)) {
-      heldFileWorktreeIds.add(id)
-    }
-  }
+  const heldFileWorktreeIds = new Set<string>(
+    botItemsHolds.status === 'ok'
+      ? [
+          ...summaries
+            .filter((s) => botItemsHolds.heldWorktreePaths.has(s.path))
+            .map((s) => s.worktreeId),
+          ...buildHeldFileWorktreeIds(summaries, botItemsHolds.filePaths)
+        ]
+      : []
+  )
+  const readPrVerifiedAt = (
+    targetRepo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+    branch: string,
+    prNumber: number
+  ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
 
-  const annotated = [...candidates]
-  for (const { index, repo, candidate, summary } of localEntries) {
-    const { blockers } = evaluateBotWorkspaceEvidence({
-      summary,
-      repo,
-      store,
-      input: candidate,
-      prCache,
-      botHomeKeys,
-      automationIndex,
-      orchestrationSnapshot,
-      botItemsHolds,
-      heldFileWorktreeIds,
-      isSharedFolderMember: false,
-      ownInstallationId,
-      now: scannedAt,
-      readPrVerifiedAt: (targetRepo, targetBranch, prNumber) =>
-        readWorkspaceCleanupPRVerifiedAt({
-          store,
-          runtime,
-          repo: targetRepo,
-          branch: targetBranch,
-          prNumber
-        })
-    })
-    const effectiveBlockers =
-      isFolderRepo(repo) || summary.isMainWorktree
-        ? blockers.filter((blocker) => blocker !== 'open-pr')
-        : blockers
-    if (effectiveBlockers.length > 0) {
-      annotated[index] = {
-        ...candidate,
-        blockers: [...new Set([...candidate.blockers, ...effectiveBlockers])]
+  return {
+    automationIndex,
+    annotateCandidate: (repo, candidate) => {
+      if (
+        candidate.blockers.includes('ssh-disconnected') ||
+        normalizeExecutionHostId(candidate.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
+        !localReposById.has(repo.id)
+      ) {
+        return candidate
       }
+      const summary = toSummaryStub(
+        repo,
+        {
+          ...candidate,
+          isMainWorktree: candidate.blockers.includes('main-worktree'),
+          isPinned: candidate.blockers.includes('pinned'),
+          isArchived: candidate.reasons.includes('archived')
+        },
+        crossStoreLineage
+      )
+      const { blockers } = evaluateBotWorkspaceEvidence({
+        summary,
+        repo,
+        store,
+        input: candidate,
+        prCache,
+        botHomeKeys,
+        automationIndex,
+        orchestrationSnapshot,
+        botItemsHolds,
+        heldFileWorktreeIds,
+        isSharedFolderMember: false,
+        ownInstallationId,
+        now: scannedAt,
+        readPrVerifiedAt
+      })
+      const effective =
+        isFolderRepo(repo) || summary.isMainWorktree
+          ? blockers.filter((b) => b !== 'open-pr')
+          : blockers
+      return effective.length > 0
+        ? { ...candidate, blockers: [...new Set([...candidate.blockers, ...effective])] }
+        : candidate
     }
   }
-  return annotated
 }

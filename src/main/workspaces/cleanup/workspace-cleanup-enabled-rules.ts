@@ -170,8 +170,8 @@ function isKeptOnlyWorkspaceCleanupRun(run: WorkspaceCleanupRun): boolean {
   )
 }
 
-function notableKeptReceiptKey(run: WorkspaceCleanupRun): string {
-  return run.rows
+function notableKeptReceiptKey(rows: readonly WorkspaceCleanupRunRow[]): string {
+  return rows
     .filter(isNotableWorkspaceCleanupKeptRow)
     .map(
       (row) =>
@@ -181,59 +181,36 @@ function notableKeptReceiptKey(run: WorkspaceCleanupRun): string {
     .join('\n')
 }
 
-/** Suppresses empty or unchanged duplicate scheduled receipts on hosts with only default bot cleanup. */
-export function shouldRecordWorkspaceCleanupRun(
-  store: RuntimeStore,
-  run: WorkspaceCleanupRun,
-  previousRun?: WorkspaceCleanupRun | null
-): boolean {
-  const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
-  if (!isScheduled || !isKeptOnlyWorkspaceCleanupRun(run)) {
-    return true
-  }
-  if (hasEnabledGeneralWorkspaceCleanupRules(store)) {
-    return true
-  }
-  if (!run.rows.some(isNotableWorkspaceCleanupKeptRow)) {
-    return false
-  }
-  if (
-    previousRun &&
-    isKeptOnlyWorkspaceCleanupRun(previousRun) &&
-    notableKeptReceiptKey(run) === notableKeptReceiptKey(previousRun)
-  ) {
-    return false
-  }
-  return true
-}
-
-/** Persists notable runs while caching the latest receipt so unchanged hourly bot passes avoid disk reads. */
+/** Persists notable runs using the complete uncapped notable set for dedup and resetting on clear passes. */
 export function createWorkspaceCleanupRunRecorder(
   store: RuntimeStore,
   historyDirectory: string
-): (run: WorkspaceCleanupRun) => Promise<boolean> {
-  let lastRecorded: WorkspaceCleanupRun | null | undefined
-  return async (run) => {
-    if (!shouldRecordWorkspaceCleanupRun(store, run)) {
-      return false
-    }
+): (run: WorkspaceCleanupRun, allRows?: readonly WorkspaceCleanupRunRow[]) => Promise<boolean> {
+  let lastNotableKey: string | null | undefined
+  return async (run, allRows) => {
+    const completeRows = allRows ?? run.rows
     const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
-    if (
-      isScheduled &&
-      isKeptOnlyWorkspaceCleanupRun(run) &&
-      !hasEnabledGeneralWorkspaceCleanupRules(store)
-    ) {
-      if (lastRecorded === undefined) {
-        const history = await readWorkspaceCleanupRunHistory(historyDirectory).catch(() => [])
-        lastRecorded = history[0] ?? null
+    const keptOnly = isKeptOnlyWorkspaceCleanupRun(run)
+    const key = keptOnly ? notableKeptReceiptKey(completeRows) : ''
+    if (isScheduled && keptOnly && !hasEnabledGeneralWorkspaceCleanupRules(store)) {
+      if (key.length === 0) {
+        // A clear pass resets the dedup cache so a hold that returns later records fresh.
+        lastNotableKey = null
+        return false
       }
-      if (!shouldRecordWorkspaceCleanupRun(store, run, lastRecorded)) {
+      if (lastNotableKey === undefined) {
+        const history = await readWorkspaceCleanupRunHistory(historyDirectory).catch(() => [])
+        const prev = history[0]
+        lastNotableKey =
+          prev && isKeptOnlyWorkspaceCleanupRun(prev) ? notableKeptReceiptKey(prev.rows) : null
+      }
+      if (lastNotableKey === key) {
         return false
       }
     }
     try {
       await appendWorkspaceCleanupRun(historyDirectory, run)
-      lastRecorded = run
+      lastNotableKey = keptOnly && key.length > 0 ? key : null
     } catch (error) {
       console.error('[workspace-cleanup] Could not save the run report', error)
     }

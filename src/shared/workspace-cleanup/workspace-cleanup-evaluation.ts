@@ -60,7 +60,10 @@ export type WorkspaceCleanupEvaluation =
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
   'reasons' | 'blockers' | 'lastActivityAt' | 'git'
->
+> & {
+  /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
+  botAssociated?: boolean
+}
 
 const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
@@ -200,7 +203,7 @@ export function evaluateWorkspaceCleanup(
     if (waiting) {
       return { action: 'keep', cause: 'waiting', waiting }
     }
-    if (policy.rules.botWorkspaces.enabled) {
+    if (policy.rules.botWorkspaces.enabled && input.botAssociated) {
       for (const [blocker, cause] of BOT_HOLD_KEEP_CAUSES) {
         if (input.blockers.includes(blocker)) {
           return { action: 'keep', cause }
