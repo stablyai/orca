@@ -25,6 +25,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   ante: isAnteHeadlessOneShotCommand,
   muse: isMuseHeadlessOneShotCommand,
   zcode: isZCodeHeadlessOneShotCommand,
+  oortcodex: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand

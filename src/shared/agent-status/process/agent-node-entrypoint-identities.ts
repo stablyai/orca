@@ -19,6 +19,11 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     agent: 'claude',
     processName: 'claude'
   },
+  {
+    pattern: /(?:^|\/)node_modules\/oortcodex-cli\/dist\/(?:oortcodex|zcode)\.cjs$/,
+    agent: 'oortcodex',
+    processName: 'oortcodex'
+  },
   // Pi cli.js is generic; require the package path.
   {
     pattern:

@@ -50,6 +50,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   trae: 'trae-cn',
   muse: null,
   zcode: 'zcode',
+  oortcodex: null,
   // DSH uses Cordis plugins rather than a skills --agent target.
   dsh: null,
   reasonix: null,

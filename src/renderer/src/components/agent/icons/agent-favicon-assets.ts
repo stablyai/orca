@@ -27,6 +27,7 @@ import hermesUrl from '../../../../../shared/agent-icons/hermes.png?url'
 import devinUrl from '../../../../../shared/agent-icons/devin.png?url'
 import museUrl from '../../../../../shared/agent-icons/muse.png?url'
 import zcodeUrl from '../../../../../shared/agent-icons/zcode.png?url'
+import oortCodexUrl from '../../../../../shared/agent-icons/oortcodex.png?url'
 import openclawUrl from '../../../../../shared/agent-icons/openclaw.png?url'
 import dshUrl from '../../../../../shared/agent-icons/dsh.png?url'
 import reasonixUrl from '../../../../../shared/agent-icons/reasonix.png?url'
@@ -66,6 +67,7 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   dsh: dshUrl,
   reasonix: reasonixUrl,
   zcode: zcodeUrl,
+  oortcodex: oortCodexUrl,
   openclaw: openclawUrl,
   jcode: jcodeUrl,
   codebuddy: codebuddyUrl

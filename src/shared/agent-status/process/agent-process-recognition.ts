@@ -48,7 +48,9 @@ const PYTHON_SCRIPT_ENTRYPOINT_DIRECTORIES = ['/bin/', '/scripts/', '/site-packa
 const PROCESS_TO_AGENT = new Map<string, TerminalAgent>([
   ['dsb', 'dsb'],
   ['deepseek-build', 'dsb'],
-  ['deepseek-build-agent', 'dsb']
+  ['deepseek-build-agent', 'dsb'],
+  ['oortcodex-windows-x64', 'oortcodex'],
+  ['oortcodex-windows-arm64', 'oortcodex']
 ])
 const AGENT_TYPE_IDS = new Set<string>(['dsb'])
 
@@ -259,7 +261,10 @@ export function recognizeAgentProcessFromCommandLine(
     : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
   const entrypointArg = tokens[entrypoint.index + 1]
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.
-  if (viaEntrypoint?.agent === 'zcode' && entrypointArg === '__zcode-plugin-host') {
+  if (
+    (viaEntrypoint?.agent === 'zcode' || viaEntrypoint?.agent === 'oortcodex') &&
+    entrypointArg === '__zcode-plugin-host'
+  ) {
     return null
   }
   if (

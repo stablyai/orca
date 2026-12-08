@@ -36,6 +36,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   kimi: 'Kimi',
   muse: 'Muse',
   zcode: 'ZCode',
+  oortcodex: 'OortCodex',
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
   reasonix: 'Reasonix',

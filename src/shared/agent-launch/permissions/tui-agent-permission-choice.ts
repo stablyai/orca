@@ -36,12 +36,16 @@ const ASK_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   claude: '--permission-mode default',
   'claude-agent-teams': '--permission-mode default',
   grok: '--permission-mode default',
-  codex: '-a on-request -s read-only -c approvals_reviewer=user'
+  codex: '-a on-request -s read-only -c approvals_reviewer=user',
+  // oortcodex 的 guarded 就是「敏感操作先问」，对应 Orca 的 ask。
+  oortcodex: '--mode guarded'
 }
 
 const ACCEPT_EDITS_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   claude: '--permission-mode acceptEdits',
-  'claude-agent-teams': '--permission-mode acceptEdits'
+  'claude-agent-teams': '--permission-mode acceptEdits',
+  // edit 模式在 oortcodex 里表示文件改动不再逐条确认。
+  oortcodex: '--mode edit'
 }
 
 const ARGS_BY_CHOICE: Record<AgentChatPermissionMode, Partial<Record<TuiAgent, string>>> = {
