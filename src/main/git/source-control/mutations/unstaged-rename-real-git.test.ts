@@ -36,6 +36,8 @@ describe('unstaged rename rows against a real repository', () => {
     // Git for Windows defaults to core.autocrlf=true, which would rewrite the bytes asserted here.
     git('config', 'core.autocrlf', 'false')
     git('config', 'status.renames', 'true')
+    // An inherited global core.hooksPath would run the developer's hooks on the fixture commits.
+    git('config', 'core.hooksPath', path.join(repo, '.git', 'no-hooks'))
     write('a.txt', CONTENT)
     write('plain.txt', 'plain\n')
     git('add', '.')

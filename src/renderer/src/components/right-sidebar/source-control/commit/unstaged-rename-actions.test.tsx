@@ -113,8 +113,7 @@ describe('folder actions on an unstaged rename row', () => {
   })
 })
 
-function renderRowActions(entries: GitStatusEntry[]) {
-  const refresh = async () => {}
+function renderRowActions(entries: GitStatusEntry[], refresh = async () => {}) {
   return renderHook(() => {
     const mutations = useSourceControlEntryMutations({
       activeRepoTarget: { kind: 'local' },
@@ -164,4 +163,29 @@ describe('row actions on an unstaged rename row', () => {
       expect(git.discard.mock.calls.map(([args]) => args.filePath)).toEqual(singleCalls)
     }
   )
+})
+
+describe('discarding an unstaged rename row when bulk discard fails', () => {
+  async function confirmDiscard(refresh: () => Promise<void>) {
+    const { result } = renderRowActions([intentToAddRename], refresh)
+    act(() => result.current.discard.requestDiscardEntry(intentToAddRename))
+    await act(async () => result.current.discard.confirmPendingDiscard())
+  }
+
+  it('discards each path on its own, as Discard All does for older relays', async () => {
+    const refresh = vi.fn(async () => {})
+    git.bulkDiscard.mockRejectedValue(new Error('unknown method git.bulkDiscard'))
+    await confirmDiscard(refresh)
+    expect(git.discard.mock.calls.map(([args]) => args.filePath)).toEqual(['b.txt', 'a.txt'])
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('still refreshes the status when a path stays undiscarded', async () => {
+    const refresh = vi.fn(async () => {})
+    git.bulkDiscard.mockRejectedValue(new Error('unknown method git.bulkDiscard'))
+    git.discard.mockRejectedValueOnce(new Error('Permission denied'))
+    await confirmDiscard(refresh)
+    expect(git.discard.mock.calls.map(([args]) => args.filePath)).toEqual(['b.txt', 'a.txt'])
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
 })

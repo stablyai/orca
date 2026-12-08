@@ -103,10 +103,18 @@ export async function runDiscardAllForArea(
     }
   }
 
+  return { ...(await discardPathsWithFallback(paths, deps)), aborted: false }
+}
+
+/** One bulk call when the host has it, else the per-file calls older SSH relays support. */
+export async function discardPathsWithFallback(
+  paths: readonly string[],
+  deps: Pick<DiscardAllDeps, 'discardMany' | 'discardOne' | 'onError'>
+): Promise<Omit<DiscardAllResult, 'aborted'>> {
   if (deps.discardMany) {
     try {
       await deps.discardMany([...paths])
-      return { discarded: [...paths], failed: [], aborted: false }
+      return { discarded: [...paths], failed: [] }
     } catch {
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }
@@ -123,5 +131,5 @@ export async function runDiscardAllForArea(
       deps.onError?.(error)
     }
   }
-  return { discarded, failed, aborted: false }
+  return { discarded, failed }
 }
