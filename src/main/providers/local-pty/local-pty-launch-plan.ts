@@ -27,17 +27,20 @@ import { resolveWindowsShellLaunchArgs } from '../shell-launch/windows/shell-arg
 import { assertSafeAgentStartupCwd } from '../working-directory/default-cwd'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
+import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 
-/** The spawn PATH without the legacy shim dirs finalization strips, so pwsh never resolves from one. */
+/** The spawn PATH without the legacy shim dirs and AppImage entries the spawn environment strips, so
+ *  pwsh never resolves from one. */
 function posixPwshResolverPath(env: Record<string, string> | undefined): string {
   const scrubbed: Record<string, string> = {}
-  for (const key of ['PATH', 'ORCA_ATTRIBUTION_SHIM_DIR']) {
+  for (const key of ['PATH', 'ORCA_ATTRIBUTION_SHIM_DIR', 'APPDIR', 'APPIMAGE', 'ARGV0']) {
     const value = env?.[key] ?? process.env[key]
     if (value !== undefined) {
       scrubbed[key] = value
     }
   }
   stripLegacyTerminalShimEnv(scrubbed, process.platform)
+  removeAppImageRuntimeEnv(scrubbed)
   return scrubbed.PATH ?? ''
 }
 
