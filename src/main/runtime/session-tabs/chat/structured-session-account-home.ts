@@ -9,8 +9,39 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
+import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { hasAgentAccessRules } from '../../../../shared/agent-accounts/access/agent-access-policy'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
+  assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined {
+    if (!hasAgentAccessRules(this.requireStore().getSettings().agentAccessPolicy)) {
+      return
+    }
+    return this.checkStructuredAgentAccess(record)
+  }
+
+  private async checkStructuredAgentAccess(record: AgentSessionRecord): Promise<void> {
+    const workspaceId = record.location?.workspaceId ?? ''
+    const cwd =
+      record.launchDirectory ??
+      (workspaceId ? (await this.resolveRuntimeFileTarget(workspaceId)).worktree.path : undefined)
+    const home = record.launchedAccount?.accountHome ?? record.accountHome
+    const launchEnv = await resolveHostStructuredAgentLaunchEnvironment(
+      record.provider,
+      this.requireStore().getSettings(),
+      true
+    )
+    await assertProjectAgentAccess({
+      store: this.requireStore(),
+      workspaceId,
+      cwd,
+      agent: record.provider,
+      env: isLegacyAgentSessionAccountHome(home)
+        ? { ...launchEnv, [home.variable]: home.path }
+        : launchEnv
+    })
+  }
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   protected structuredAgentAccountHomeResolver(
     agent: StructuredAgentId,
@@ -22,8 +53,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
-      registration.resolveAccountHome(
+    return async ({ launchEnv, location }, permissionMode?: string) => {
+      const home = await registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
@@ -57,6 +88,30 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           hostSettings: () => this.requireStore().getSettings()
         }
       )
+      if (purpose === 'launch') {
+        const workspaceId = worktree || location?.workspaceId || ''
+        const cwd =
+          hostLaunchDirectory ??
+          (workspaceId
+            ? (await this.resolveRuntimeFileTarget(workspaceId)).worktree.path
+            : undefined)
+        await assertChatAgentAccess({
+          store: this.requireStore(),
+          workspaceId,
+          cwd,
+          agent,
+          env: {
+            ...(await resolveHostStructuredAgentLaunchEnvironment(
+              agent,
+              this.requireStore().getSettings()
+            )),
+            ...launchEnv,
+            ...(isLegacyAgentSessionAccountHome(home) ? { [home.variable]: home.path } : {})
+          }
+        })
+      }
+      return home
+    }
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null
@@ -151,6 +206,22 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return resolveAccountHome(
       { launchEnv, location: scope?.location ?? null },
       scope?.permissionMode
+    )
+  }
+}
+
+async function assertChatAgentAccess(
+  input: Parameters<typeof assertProjectAgentAccess>[0]
+): Promise<void> {
+  try {
+    await assertProjectAgentAccess(input)
+  } catch (error) {
+    throw agentSessionRefusalError(
+      'agent_session_operation_invalid',
+      { reason: 'projectAgentAccessDenied' },
+      error instanceof Error
+        ? error.message
+        : 'The project agent access policy could not be verified.'
     )
   }
 }

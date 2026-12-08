@@ -70,6 +70,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  assertAgentAccess?: StructuredAgentSessionHostDeps['assertAgentAccess']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']

@@ -68,6 +68,11 @@ export async function assertStructuredAgentSessionInputReady(input: {
   signal?: AbortSignal
 }): Promise<void> {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
+  const record = deps.record(sessionId)
+  const access = record ? deps.assertAgentAccess?.(record) : undefined
+  if (access) {
+    await access
+  }
   const work = await deps.currentWork(sessionId)
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)

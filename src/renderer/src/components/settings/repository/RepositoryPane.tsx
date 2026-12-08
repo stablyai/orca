@@ -33,6 +33,7 @@ import { ProjectConfigurationSections } from './project/ProjectConfigurationSect
 import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
+import { ProjectAgentAccessSection } from './access/ProjectAgentAccessSection'
 import { useCopiedOrcaYamlTemplate } from './use-copied-orca-yaml-template'
 import { RepositoryWorkspaceCleanupSection } from './workspace-cleanup/RepositoryWorkspaceCleanupSection'
 import { getProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
@@ -245,6 +246,12 @@ export function RepositoryPane({
       project={project}
       yamlHooks={yamlHooks}
       updateProject={updateProject}
+      forceVisible={forceFullPaneForRepoMatch}
+    />,
+    <ProjectAgentAccessSection
+      key={`agent-access:${selectedHostId}:${repo.id}`}
+      repo={repo}
+      project={project}
       forceVisible={forceFullPaneForRepoMatch}
     />,
     <RepositoryWorkspaceCleanupSection

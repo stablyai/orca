@@ -1,4 +1,5 @@
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
 
@@ -124,6 +125,12 @@ export function agentLaunchSurfaceFactory(
           (presentation === undefined || (presentation === 'focused' && movesHostWindow))
       })
       if (!created.ok) {
+        if (
+          created.refusal.details?.reason === 'projectAgentAccessDenied' &&
+          created.refusal.createAttemptRefusedBeforeCommit
+        ) {
+          throw new ProjectAgentAccessError(created.refusal.message)
+        }
         // A caller-named session conflict must surface to that caller, never downgrade to terminal.
         if (requested && created.refusal.code === 'agent_session_conflict') {
           throw new AgentLaunchSessionAlreadyExistsError()

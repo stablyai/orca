@@ -80,6 +80,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'historyTooLarge',
     /** The launch's own Anthropic sign-in variables would override the managed Claude account. */
     'managedAccountEnvOverride',
+    'projectAgentAccessDenied',
     'accountSwitchInProgress',
     /** A Claude account is added in WSL and no Windows one is selected, which a chat can't run under. */
     'managedAccountUnsupported',

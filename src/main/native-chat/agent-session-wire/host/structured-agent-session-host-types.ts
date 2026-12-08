@@ -257,6 +257,7 @@ export type StructuredAgentSessionHostDeps = {
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  assertAgentAccess?: (record: AgentSessionRecord) => Promise<void> | undefined
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: (

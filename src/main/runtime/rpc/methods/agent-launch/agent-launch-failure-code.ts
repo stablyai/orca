@@ -21,6 +21,7 @@ import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launc
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -67,6 +68,9 @@ export function launchFailureWithoutEffectsCode(
   targetKind: AgentLaunchTarget['kind'],
   terminalSpawn: TerminalSpawnDispatch
 ): string | null {
+  if (error instanceof ProjectAgentAccessError && targetKind === 'existing') {
+    return error.code
+  }
   if (error instanceof WorktreeCreateCollisionError) {
     return WORKTREE_CREATE_COLLISION_CODE
   }

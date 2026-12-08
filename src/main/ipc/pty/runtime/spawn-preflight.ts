@@ -1,4 +1,5 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -179,6 +180,16 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
+  if (!ctx.preAdoptedStablePane) {
+    await assertProjectAgentAccess({
+      store: ctx.deps.store,
+      workspaceId: args.worktreeId,
+      cwd: ctx.cwd,
+      agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+      env: ctx.env,
+      connectionId: args.connectionId
+    })
+  }
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv

@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AgentAccessPolicySchema } from '../agent-accounts/access/agent-access-policy'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import {
@@ -15,9 +16,6 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
-
-/** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
-export type SettingScope = 'host' | 'this-computer'
 
 export type AutomaticAccountSwitching = boolean
 export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
@@ -155,6 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
+  agentAccessPolicy: AgentAccessPolicySchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
@@ -197,6 +196,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
+  agentAccessPolicy: { projects: {}, accounts: {} },
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
@@ -274,7 +274,7 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
-export function settingScope(key: keyof GlobalSettings): SettingScope {
+export function settingScope(key: keyof GlobalSettings): 'host' | 'this-computer' {
   return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
 }
 

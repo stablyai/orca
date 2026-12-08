@@ -1,4 +1,5 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
+import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 
@@ -42,6 +43,16 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   ctx.launchCommand = hostEnv.launchCommand
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env
+  if (!ctx.preAdoptedStablePane) {
+    await assertProjectAgentAccess({
+      store: ctx.deps.store,
+      workspaceId: args.worktreeId,
+      cwd: ctx.cwd,
+      agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+      env: ctx.env,
+      connectionId: args.connectionId
+    })
+  }
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv

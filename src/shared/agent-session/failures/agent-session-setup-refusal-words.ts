@@ -9,6 +9,7 @@ export function namingAgent(id: AgentSessionFailureCopyId): Sentence {
 
 export const SETUP_REFUSAL_SENTENCES = {
   managedAccountEnvOverride: (_context, _fact, _surface, say) => say('managedAccountEnvOverride'),
+  projectAgentAccessDenied: (_context, _fact, _surface, say) => say('projectAgentAccessDenied'),
   accountSwitchInProgress: namingAgent('accountSwitchInProgress'),
   launchFolderMissing: (_context, _fact, _surface, say) => say('launchFolderMissing'),
   historyInOtherAccount: (_context, _fact, _surface, say) => say('historyInOtherAccount'),

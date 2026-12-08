@@ -37,6 +37,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
+  'projectAgentAccessDenied',
   'accountSwitchInProgress',
   'managedAccountUnsupported',
   'launchFolderMissing',
