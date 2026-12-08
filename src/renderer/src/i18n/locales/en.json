@@ -7127,6 +7127,7 @@
             "readAgo": "Read {{time}}",
             "notCheckedTooltip": "Not checked · updates when the agent runs",
             "readingUsage": "Reading usage…",
+            "updating": "Updating…",
             "notSignedIn": "Not signed in",
             "partialAccounts": "{{count}} of {{total}}",
             "viewRing": "Ring",

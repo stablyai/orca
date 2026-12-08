@@ -125,6 +125,7 @@ export function UsageDetailsSubContentView({
   readingsHostId = LOCAL_USAGE_READINGS_HOST_ID,
   now,
   oldestUpdatedAt,
+  isUpdating = false,
   canSignIn,
   onSignIn,
   onManageAccounts,
@@ -138,6 +139,7 @@ export function UsageDetailsSubContentView({
   readingsHostId?: string
   now: number
   oldestUpdatedAt: number | null
+  isUpdating?: boolean
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
@@ -162,7 +164,11 @@ export function UsageDetailsSubContentView({
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         </h3>
         <div className="ml-auto flex items-center gap-2">
-          {sections.length > 0 && oldestUpdatedAt !== null ? (
+          {isUpdating ? (
+            <span data-usage-details-updating className="text-[11px] text-muted-foreground">
+              {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
+            </span>
+          ) : sections.length > 0 && oldestUpdatedAt !== null ? (
             <span className="text-[11px] text-muted-foreground">
               {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
                 time: formatTimeAgo(oldestUpdatedAt, t)
