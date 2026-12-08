@@ -40,6 +40,8 @@ type CombinedDiffFileTreeProps = {
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
   onNavigate: (entry: CombinedDiffFileTreeEntry) => void
+  /** Lets the combined diff collapse test sections along with the tree filter. */
+  onHideTestFilesChange?: (hide: boolean) => void
 }
 
 type CombinedDiffFileTreeState = {
@@ -76,6 +78,7 @@ function CombinedDiffFileTreePanel({
   viewedSectionKeys,
   onCollapsedChange,
   onNavigate,
+  onHideTestFilesChange,
   treeState,
   setTreeState
 }: CombinedDiffFileTreeProps & {
@@ -139,7 +142,8 @@ function CombinedDiffFileTreePanel({
       includeViewed: true,
       hideTestFiles: false
     }))
-  }, [setTreeState])
+    onHideTestFilesChange?.(false)
+  }, [onHideTestFilesChange, setTreeState])
   const activeFilterCount =
     excludedExtensions.size +
     (includeViewed ? 0 : 1) +
@@ -285,9 +289,10 @@ function CombinedDiffFileTreePanel({
                   type="button"
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
                   aria-pressed={!hideTestFiles}
-                  onClick={() =>
-                    setTreeState((prev) => ({ ...prev, hideTestFiles: !prev.hideTestFiles }))
-                  }
+                  onClick={() => {
+                    setTreeState((prev) => ({ ...prev, hideTestFiles: !hideTestFiles }))
+                    onHideTestFilesChange?.(!hideTestFiles)
+                  }}
                 >
                   <Check
                     className={cn('size-3.5 shrink-0', hideTestFiles ? 'opacity-0' : 'opacity-100')}
