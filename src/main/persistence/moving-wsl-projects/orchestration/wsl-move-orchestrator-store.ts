@@ -120,11 +120,11 @@ const recordSchema = lazyZodSchema(() =>
             z.object({
               kind: z.enum(['repo', 'folder']),
               id: z.string(),
-              name: z.string().max(500)
+              name: z.string().max(500),
+              removed: z.literal(true).optional()
             })
           )
-          .max(500),
-        removed: z.literal(true).optional()
+          .max(500)
       })
       .optional()
       .catch(undefined)

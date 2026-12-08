@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { loadWslMoveFence, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf } from './wsl-move-orchestrator.test-support'
+import { applyWslMoveNewHostAccepted } from './wsl-move-orchestrator-external-transitions'
+import { mayStartWslMove } from './wsl-move-orchestrator-transitions'
 import {
   movedUnderOldGuid,
   NEW_GUID,
@@ -37,7 +41,32 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     await orchestrator.recheckMovedDistros()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('done')
     await orchestrator.userAction('Ubuntu', 'remove-not-found')
-    expect(orchestrator.list()[0]?.notFoundInNewDistro).toMatchObject({ removed: true })
+    expect(orchestrator.list()[0]?.notFoundInNewDistro?.projects).toEqual([
+      { kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true }
+    ])
+  })
+
+  it('keeps a project the user removed removed when a later Move names it again', () => {
+    const before: WslMoveOrchestratorRecord = {
+      distro: 'Ubuntu',
+      state: { kind: 'distro-replaced' },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: null,
+      notFoundInNewDistro: {
+        projects: [{ kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true }]
+      }
+    }
+    const lacked = [
+      { kind: 'repo' as const, id: 'repo-1', name: 'repo-1' },
+      { kind: 'repo' as const, id: 'repo-2', name: 'repo-2' }
+    ]
+    const after = applyWslMoveNewHostAccepted(before, { migrationId: 'm1' }, NEW_GUID, lacked, 1)
+    expect(after.notFoundInNewDistro?.projects).toEqual([
+      { kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true },
+      { kind: 'repo', id: 'repo-2', name: 'repo-2' }
+    ])
   })
 
   it('re-takes a project the host lacks once the distro is found to have its folder', async () => {
@@ -109,6 +138,40 @@ describe('a move from a project’s menu', () => {
     ports.checkMovedDistro = async () => 'replaced'
     await orchestrator.recheckMovedDistros()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('distro-replaced')
+    await orchestrator.whenIdle()
+    orchestrator.dispose()
+  })
+
+  it('keeps a release-here decline: nothing auto-moves, and a replacement is still offered', async () => {
+    const declined: WslMoveOrchestratorRecord = {
+      distro: 'Ubuntu',
+      state: { kind: 'parked', reason: 'declined', cause: 'released-here' },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: null
+    }
+    const ports = fakePorts({
+      load: () => ({
+        kind: 'readable',
+        records: new Map([[wslMoveJournalKey('Ubuntu'), declined]]),
+        unknownKeys: new Set()
+      }),
+      movedDistros: () => ['Ubuntu'],
+      finishedMove: () => ({ migrationId: 'm9', distroGuid: 'old' })
+    })
+    const orchestrator = new WslMoveOrchestrator(ports)
+    orchestrator.userMoveCommitted('Ubuntu', 'm9')
+    const record = orchestrator.list()[0]!
+    expect(record).toMatchObject({
+      state: { kind: 'done', migrationId: 'm9' },
+      answer: { choice: 'not-asked' }
+    })
+    expect(mayStartWslMove(record, 'connect', ports.now(), ports.appVersion)).toBe(false)
+    ports.checkMovedDistro = async () => 'replaced'
+    await orchestrator.recheckMovedDistros()
+    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('distro-replaced')
+    expect(orchestrator.list()[0]?.answer).toEqual({ choice: 'not-asked' })
     await orchestrator.whenIdle()
     orchestrator.dispose()
   })

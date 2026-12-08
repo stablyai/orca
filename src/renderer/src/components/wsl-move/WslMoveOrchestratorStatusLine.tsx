@@ -86,10 +86,10 @@ export function WslMoveOrchestratorStatusLine({
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
   const line = wslMoveOrchestratorLine(record, t)
-  const notFound = record?.notFoundInNewDistro
+  const notFound = record?.notFoundInNewDistro?.projects.filter((project) => !project.removed)
   const notFoundLine =
-    notFound && !notFound.removed && notFound.projects.length > 0 ? (
-      <WslMoveNotFoundLine distro={distro} projects={notFound.projects} />
+    notFound && notFound.length > 0 ? (
+      <WslMoveNotFoundLine distro={distro} projects={notFound} />
     ) : null
   if (!line || !record) {
     return notFoundLine

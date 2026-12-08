@@ -106,12 +106,18 @@ export type WslMoveOrchestratorRecord = {
   acceptedDistro?: { migrationId: string; distroGuid: string }
   /**
    * R38: moved projects the user's Move found neither on the replaced distro's host nor as a
-   * folder in it. They stay journaled; `removed`: the user removed them from Orca's lists.
+   * folder in it. They stay journaled.
    */
-  notFoundInNewDistro?: { projects: WslMoveNotFoundProject[]; removed?: true }
+  notFoundInNewDistro?: { projects: WslMoveNotFoundProject[] }
 }
 
-export type WslMoveNotFoundProject = { kind: 'repo' | 'folder'; id: string; name: string }
+/** `removed`: the user removed it from Orca's lists; a later Move to host keeps that. */
+export type WslMoveNotFoundProject = {
+  kind: 'repo' | 'folder'
+  id: string
+  name: string
+  removed?: true
+}
 
 export type WslMoveOrchestratorAnswer =
   | { choice: 'not-now'; until: number }

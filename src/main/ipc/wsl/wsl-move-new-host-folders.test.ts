@@ -2,8 +2,31 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { parseWslFoldersPresent, WSL_FOLDERS_PRESENT_SCRIPT } from './wsl-move-new-host-folders'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  parseWslFoldersPresent,
+  readWslFoldersPresent,
+  WSL_FOLDERS_PRESENT_SCRIPT
+} from './wsl-move-new-host-folders'
+
+const transports = vi.hoisted((): { options: unknown[] } => ({ options: [] }))
+vi.mock('../../wsl/orcad/wsl-orcad-host-transport', () => ({
+  createWslOrcadHostTransport: (options: unknown) => {
+    transports.options.push(options)
+    return { dispose: () => {} }
+  }
+}))
+vi.mock('../../ssh/remote-exec/remote-exec-command', () => ({
+  execCommand: async () => '1\n'
+}))
+
+describe('the replaced distro’s folder check account', () => {
+  it('runs as the host’s pinned account (or the default user), never as root', async () => {
+    await readWslFoldersPresent('wsl:ubuntu', 'Ubuntu', ['/home/dev/a', 'bad\npath'])
+    expect(transports.options).toHaveLength(1)
+    expect(transports.options[0]).not.toHaveProperty('user')
+  })
+})
 
 describe.skipIf(process.platform === 'win32')('the replaced distro’s folder check', () => {
   const dirs: string[] = []

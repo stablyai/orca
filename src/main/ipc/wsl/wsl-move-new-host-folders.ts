@@ -30,10 +30,9 @@ export async function readWslFoldersPresent(
     return new Set()
   }
   const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS)
-  // As root, so a folder another account owns still counts as there.
+  // As the host's pinned account (or the default user), so "there" means the user can use it.
   const transport = createWslOrcadHostTransport({
     target: { kind: 'wsl', id: environmentId, distro, label: distro },
-    user: 'root',
     commandLoops: false,
     signal
   })

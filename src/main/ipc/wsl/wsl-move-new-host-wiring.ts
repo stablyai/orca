@@ -39,11 +39,11 @@ export function withoutRemovedWslMovedProjects(
 ): WslMovedProject[] {
   const removed = new Set(
     records.flatMap((record) =>
-      record.notFoundInNewDistro?.removed
-        ? record.notFoundInNewDistro.projects.map((project) =>
-            wslMovedProjectKey({ ...project, distro: wslMoveJournalKey(record.distro) })
-          )
-        : []
+      (record.notFoundInNewDistro?.projects ?? [])
+        .filter((project) => project.removed)
+        .map((project) =>
+          wslMovedProjectKey({ ...project, distro: wslMoveJournalKey(record.distro) })
+        )
     )
   )
   return removed.size === 0
