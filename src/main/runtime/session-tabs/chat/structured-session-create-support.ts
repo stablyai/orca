@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
               }),
             prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
             selectedAccountHome,
-            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
+            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, seedSettings),
             workspaceCwd: workspaceCwd
           })
         : null
