@@ -8,7 +8,10 @@ import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { subscribeWorkspaceTabHistory } from '../../../app-shell/WorkspaceTabHistoryGate'
+import {
+  recordWorkspaceTabSwitch,
+  subscribeWorkspaceTabHistory
+} from '../../../app-shell/WorkspaceTabHistoryGate'
 import { registerSettingsLeaveGuard } from '../../../components/settings/page/settings-leave-guard'
 import { applyWorktreeNavViewEntry } from '../../../lib/workspace/activation/worktree-nav-view-history-replay'
 import { useSettingsHistory } from '../../../components/settings/page/use-settings-history'
@@ -206,6 +209,19 @@ describe('app navigation history', () => {
     } finally {
       unsubscribe()
     }
+  })
+
+  it('keeps the tab left as a step when an unrecorded close moved the cursor off it', () => {
+    const tab = (tabId: string): WorktreeNavHistoryEntry => ({
+      kind: 'workspace-tab',
+      worktreeId: WT,
+      tabId
+    })
+    // Back to B, close B (selects C unrecorded), then switch C -> D.
+    const { store } = historyStore([tab('A'), tab('B'), tab('C')])
+    store.setState({ worktreeNavHistoryIndex: 1 })
+    recordWorkspaceTabSwitch(store, WT, 'C', 'D')
+    expect(store.getState().worktreeNavHistory).toEqual([tab('A'), tab('B'), tab('C'), tab('D')])
   })
 
   it('replays workspace-tab entries across regular and folder workspaces, skipping removed ones', () => {
