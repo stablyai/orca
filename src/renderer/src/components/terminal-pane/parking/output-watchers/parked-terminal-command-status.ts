@@ -238,6 +238,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       ) {
         return
       }
+      const observedAt = Date.now()
       currentState.setAgentStatus(
         paneKey,
         {
@@ -247,12 +248,12 @@ export function createParkedTerminalCommandStatusPolicy(options: {
           agentType: 'command-code',
           observation: rendererAgentStatusObservations.observe(paneKey, {
             origin: 'process',
-            observedAt: Date.now(),
+            observedAt,
             kind: 'transition'
           })
         },
         currentTitle,
-        undefined,
+        commandCodePromptTiming(currentEntry, normalizedPrompt, observedAt),
         routing
       )
     },
