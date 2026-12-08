@@ -13,6 +13,7 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
 import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -139,7 +140,10 @@ export async function collectBotCleanupPreGitContext(args: {
   readAutomationIndex?: () => BotAutomationIndex
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
-  const readBots = () => store.getBots?.() ?? []
+  const readBots = () => [
+    ...(store.getBots?.() ?? []),
+    ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
+  ]
   const orchestrationSnapshot = anyRuleEnabled
     ? await readBotOrchestrationSnapshotOffThread({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
