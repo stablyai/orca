@@ -17,7 +17,7 @@ import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
-import { isCodexStateDbBackfillPending } from '../../../codex/history/index/codex-state-db'
+import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
 import {
   hasCodexStateDbBackfillRecoveryGivenUp,
   startCodexStateDbBackfillRecoveryInBackground
@@ -262,8 +262,10 @@ async function readCodexRateLimits(
   if (homeRefusal) {
     return wslBackendResult ?? homeRefusal
   }
-  if (options?.codexHomePath && isCodexStateDbBackfillPending(options.codexHomePath)) {
-    void startCodexStateDbBackfillRecoveryInBackground(options.codexHomePath)
+  // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.
+  const home = options?.codexHomePath
+  if (home && (await readCodexStateDbBackfillPendingStateOffMain(home)) === 'pending') {
+    void startCodexStateDbBackfillRecoveryInBackground(home)
     // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
     const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
     if (options?.signal?.aborted) {
@@ -273,8 +275,8 @@ async function readCodexRateLimits(
       return backendResult
     }
     return codexUnavailable(
-      hasCodexStateDbBackfillRecoveryGivenUp(options.codexHomePath)
-        ? `Codex could not rebuild its session index in ${options.codexHomePath}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
+      hasCodexStateDbBackfillRecoveryGivenUp(home)
+        ? `Codex could not rebuild its session index in ${home}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
         : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
       'error'
     )
