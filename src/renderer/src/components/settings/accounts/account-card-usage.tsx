@@ -20,6 +20,7 @@ export type AccountCardResetAction = {
   creditCount: number
   isRedeeming: boolean
   failed: boolean
+  tooltip?: string
   onReset: () => void
 }
 
@@ -58,7 +59,7 @@ export function getNextAccountUsageResetAt(
   return earliest
 }
 
-/** True when a Codex card can offer the confirmed Use reset action. */
+/** True when an account card can offer the confirmed Use reset action. */
 export function canOfferAccountReset({
   reading,
   isActive,
@@ -143,6 +144,7 @@ export function AccountCardUsage({
           resetCreditCount={reset.creditCount}
           isRedeemingReset={reset.isRedeeming}
           resetFailed={reset.failed}
+          tooltip={reset.tooltip}
           onReset={reset.onReset}
           stopRowEvents
         />

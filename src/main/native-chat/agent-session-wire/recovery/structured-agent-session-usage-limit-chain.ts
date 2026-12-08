@@ -30,7 +30,12 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
-export type HostUsageLimitCut = NativeChatUsageLimitCut & { chain: number; fence?: number }
+export type HostUsageLimitCut = NativeChatUsageLimitCut & {
+  chain: number
+  fence?: number
+  /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
+  signedOut?: { at: number; fence?: number }
+}
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(
@@ -39,6 +44,15 @@ export async function readSavedUsageLimitCut(
 ): Promise<HostUsageLimitCut | null> {
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
+}
+
+/** Reads a chat's saved sweep cut, seeing through a signed-out host continue to the original cut. */
+export async function readSavedUsageLimitSweepCut(
+  database: JournalSqlDatabase,
+  id: string
+): Promise<HostUsageLimitCut | null> {
+  const epoch = await database.ensureSessionEpoch(id)
+  return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitSweepCut()
 }
 
 /** Returns unopened sessions that are unmigrated or have a usage-limit status row at their current epoch,

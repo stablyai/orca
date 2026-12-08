@@ -15,7 +15,7 @@ type PairedEnvironmentRuntimeOptions = Required<
 >
 
 /** Runtime options for this host's pairings: the servers it dials and the devices paired to it. */
-export function createOrcadPairedEnvironmentOptions(): {
+export function createOrcadPairedEnvironmentOptions(relayPhonesToSavedServers = false): {
   runtimeOptions: PairedEnvironmentRuntimeOptions
   /** RPC owns the device registry and starts after the runtime; the result unbinds it. */
   bindRpc: (
@@ -38,6 +38,9 @@ export function createOrcadPairedEnvironmentOptions(): {
     },
     bindRpc: (server) => {
       rpc = server
+      if (!relayPhonesToSavedServers) {
+        return () => {}
+      }
       let unbind: (() => void) | null = null
       let unbound = false
       // Phones paired here reach this host's saved servers through it, as through a desktop.

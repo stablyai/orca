@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
+import { botsAnsweringThere } from '../connector-sign-out-confirm'
 import {
   botDiscordSetupStep,
   discordWorkspaceCapInfo,
@@ -118,15 +119,28 @@ describe('Discord connector entries and two-step setup', () => {
     }
     expect(
       botDiscordSetupStep(linked, idle, { doneServer: null, atCap: false, usedWorkspaces: 0 })
-    ).toMatchObject({ kind: 'install', account: { userId: USER_1 } })
+    ).toMatchObject({ kind: 'install', account: { userId: USER_1 }, error: null })
     expect(
-      botDiscordSetupStep(linked, idle, {
-        doneServer: null,
-        atCap: false,
-        usedWorkspaces: 0,
-        backToStep1: true
-      })
-    ).toMatchObject({ kind: 'link' })
+      botDiscordSetupStep(
+        linked,
+        { status: 'failed', error: 'cloud_unreachable' },
+        { doneServer: null, atCap: false, usedWorkspaces: 0 }
+      )
+    ).toMatchObject({ kind: 'install', account: { userId: USER_1 }, error: 'cloud_unreachable' })
+    expect(
+      botsAnsweringThere(
+        [
+          sampleEntry({ id: 'active', discordServers: [{ guildId: GUILD_1, guildName: 'Labs' }] }),
+          sampleEntry({
+            id: 'paused',
+            paused: true,
+            discordServers: [{ guildId: GUILD_1, guildName: 'Labs' }]
+          }),
+          sampleEntry({ id: 'none' })
+        ],
+        { source: 'discord', username: 'mchen' }
+      ).map((entry) => entry.id)
+    ).toEqual(['active'])
 
     const nearCap = sampleEntry({
       linearWorkspaces: [

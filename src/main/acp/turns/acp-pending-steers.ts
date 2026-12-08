@@ -17,10 +17,6 @@ type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
-// agy answers the active prompt at once when a second one overlaps it but keeps streaming the
-// model step in flight under a new message id, after the newer prompt's turn opened. A concurrent
-// prompt therefore waits for that step's usage_update; this much silence releases it regardless.
-export const ACP_STREAMING_STEP_HOLD_MS = 30_000
 const steeringReply = lazyZodSchema(() =>
   z.looseObject({ outcome: z.enum(['injected', 'promptRequired', 'failed']) })
 )
@@ -31,7 +27,6 @@ export class AcpPendingSteers {
   private readonly queue: Steer[] = []
   private inFlight: AcpTurnSend | null = null
   private promptRequiredTimer: ReturnType<typeof setTimeout> | null = null
-  private streamingStepTimer: ReturnType<typeof setTimeout> | null = null
   private stopped = 0
   private ended = false
 
@@ -48,10 +43,6 @@ export class AcpPendingSteers {
       cancel: () => void
       canPromptSteer?: () => boolean
       launchPromptSteer?: (send: AcpTurnSend) => void
-      /** Remaining ms to hold a concurrent prompt while the active turn's model step streams. */
-      streamingStepWaitMs?: () => number
-      /** Advance held steers again unless the session is ending or recycling. */
-      resume?: () => void
       /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
       liveWorkWaitMs?: () => number
       onSettled: () => void
@@ -79,7 +70,6 @@ export class AcpPendingSteers {
   }
 
   advance(): void {
-    this.clearStreamingStepTimer()
     const next = this.queue[0]
     if (!next || this.inFlight || this.ended) {
       return
@@ -89,12 +79,6 @@ export class AcpPendingSteers {
       this.queue.shift()
       this.turns.start(next.send)
     } else if (this.turns.canPromptSteer?.()) {
-      const holdMs = this.turns.streamingStepWaitMs?.() ?? 0
-      if (holdMs > 0) {
-        // The step's end advances again; the timer only bounds a step that never reports one.
-        this.streamingStepTimer = setTimeout(() => this.turns.resume?.(), holdMs)
-        return
-      }
       this.clearPromptRequiredTimer()
       this.queue.shift()
       this.turns.launchPromptSteer?.(next.send)
@@ -141,14 +125,12 @@ export class AcpPendingSteers {
   stop(): boolean {
     this.stopped += 1
     this.clearPromptRequiredTimer()
-    this.clearStreamingStepTimer()
     return this.withdraw(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
   }
 
   end(reason: string, recycled = false): void {
     this.ended = true
     this.clearPromptRequiredTimer()
-    this.clearStreamingStepTimer()
     this.withdraw(
       agentSessionFailureFact(
         recycled ? 'notDelivered' : 'providerExited',
@@ -250,10 +232,5 @@ export class AcpPendingSteers {
   private clearPromptRequiredTimer(): void {
     clearTimeout(this.promptRequiredTimer ?? undefined)
     this.promptRequiredTimer = null
-  }
-
-  private clearStreamingStepTimer(): void {
-    clearTimeout(this.streamingStepTimer ?? undefined)
-    this.streamingStepTimer = null
   }
 }

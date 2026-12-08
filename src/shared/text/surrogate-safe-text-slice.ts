@@ -84,6 +84,13 @@ export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff
 }
 
+/** UTF-16 width of the code point at `index`: 2 for a surrogate pair, else 1. */
+export function codePointWidthAt(text: string, index: number): number {
+  return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1))
+    ? 2
+    : 1
+}
+
 const SHORT_CLIP_INPUT = 160
 
 /** Collapse whitespace into single spaces up to `limit + 1` code units to bound output allocation on large inputs. */

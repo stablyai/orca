@@ -35,6 +35,8 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { runTrackedWslMoveUndo } from '../../telemetry/wsl-move-undo-telemetry'
+import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
   wslHostsAcceptNewWork,
@@ -51,7 +53,7 @@ import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import { answerWslMoveSleptPanes, requestSleptPanes } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
-import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
@@ -78,9 +80,7 @@ function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedM
     return null
   }
   const { distroGuid } = move.manifest.source
-  return distroGuid
-    ? { migrationId: move.migrationId, distroGuid }
-    : { migrationId: move.migrationId }
+  return { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) }
 }
 
 function isHostReady(distro: string): boolean {
@@ -134,13 +134,15 @@ function createOrchestrator(
 ): WslMoveOrchestrator {
   const userDataPath = app.getPath('userData')
   const sidecar = createWslMoveOrchestratorStore(userDataPath)
+  const undoPorts = () => createWslMoveUndoPorts(store, userDataPath)
   return new WslMoveOrchestrator({
     now: () => Date.now(),
     appVersion: app.getVersion(),
     // A block learned this run, or the setting turned off, stops automatic moves at once.
     autoMoveEnabled: () =>
       process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
-    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjects,
+    // Stage 2, from the remote policy.
+    autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
@@ -157,22 +159,24 @@ function createOrchestrator(
         { distro, sleptPanes: await requestSleptPanes() },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
-    start: async (distro, stillWanted, fromPreview) => {
+    start: async (distro, stillWanted, fromPreview, initiator) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
-      return runTrackedWslMove(driverDeps(), (deps) =>
+      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
         moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
-    releaseFinishedMove: (distro, unsavedWorkspaceIds) =>
-      releaseWslMoveChainHere(userDataPath, distro, unsavedWorkspaceIds, () =>
-        createWslMoveUndoPorts(store, userDataPath)
+    releaseFinishedMove: (distro, unsaved) =>
+      runTrackedWslMoveUndo(
+        () => performance.now(),
+        (note) => releaseWslMoveChainHere(userDataPath, distro, unsaved, undoPorts, note),
+        { kind: 'restore' }
       ),
     load: sidecar.load,
     listKnownDistros: async () =>
@@ -273,6 +277,7 @@ export function registerWslMoveOrchestrator(
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
       publish(created.list(), created.choicesLoaded)
+      followWslMovedHostHealth(app.getPath('userData'))
       onWslMoveReleasedByUser(
         async (distro) => await created.releasedByUser(distro, 'released-here')
       )

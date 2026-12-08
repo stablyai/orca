@@ -123,6 +123,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })

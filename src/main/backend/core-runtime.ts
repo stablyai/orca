@@ -1,6 +1,8 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { activateBackendServices } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
@@ -11,6 +13,10 @@ export type BackendCoreHost = {
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   runQuitHandlers(): void
+  onProgress?(stage: string): void
+  exposeRuntime?(runtime: OrcaRuntimeService, store: Store): void
+  /** orcad only: its paired phones reach the servers it saved; any other host relays none. */
+  relayPhonesToSavedServers?: boolean
 }
 
 export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHandle> {

@@ -1,9 +1,4 @@
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import {
-  agentSessionFailureFact,
-  providerDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -19,7 +14,7 @@ import {
   acpIsBackendReplacementReason,
   type acpReopenTakeover
 } from '../session/start/acp-session-reopen-failure'
-import { AcpAuthRequiredError, isAcpAuthenticateFailure } from '../transport/acp-errors'
+import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -43,7 +38,10 @@ export async function completeAcpHandshakeLink(
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
     acquire: { fence: number }
-    deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'now' | 'mintLinkId'>
+    deps: Pick<
+      AcpStructuredSessionAdapterDeps,
+      'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
+    >
     signal: AbortSignal
   },
   started: AcpSessionStarted,
@@ -67,7 +65,7 @@ export async function completeAcpHandshakeLink(
     ? started.kind === 'new'
       ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
         ? await restoreReplacementModel(input, backend, write)
-        : undefined
+        : await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
   if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
@@ -88,78 +86,6 @@ export async function completeAcpHandshakeLink(
     now: (deps.now ?? Date.now)(),
     mintLinkId: deps.mintLinkId
   })
-}
-
-async function restoreReplacementModel(
-  { launch, connection, options, signal }: Parameters<typeof completeAcpHandshakeLink>[0],
-  backend: AcpConversationBackend,
-  write: (key: 'model' | 'effort', value: string) => Promise<unknown>
-): Promise<string | undefined> {
-  const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
-  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
-  const listed = raw ? options.read().models : []
-  if (!raw || listed.length === 0) {
-    return undefined
-  }
-  const intended =
-    !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
-      ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
-      : raw
-  const split = launch.spec.dialect.listedSelection?.(
-    { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
-    listed
-  )
-  const targetModel = split?.model ?? intended
-  const targetEffort = split?.effort ?? pinnedEffort
-  const entry = listed.find((model) => model.id === targetModel)
-  const label =
-    entry && targetEffort ? `${entry.label} (${targetEffort})` : (entry?.label ?? intended)
-  const unavailable = (cause?: unknown) =>
-    new AgentSessionStartFailure(
-      cause ?? new Error(`${launch.spec.agent} could not use ${label}`),
-      'never',
-      agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
-    )
-  if (
-    !entry ||
-    (targetEffort !== undefined &&
-      entry.effortsKnown !== false &&
-      entry.efforts.length > 0 &&
-      !entry.efforts.some((effort) => effort.value === targetEffort))
-  ) {
-    throw unavailable()
-  }
-  const passthrough = (error: unknown) =>
-    signal.aborted ||
-    connection.exited ||
-    connection.closed ||
-    error instanceof AcpAuthRequiredError ||
-    isAcpAuthenticateFailure(error)
-  const apply = async (key: 'model' | 'effort', value: string) => {
-    try {
-      await write(key, value)
-    } catch (error) {
-      throw passthrough(error) ? error : unavailable(error)
-    }
-    if (options.read().current[key] !== value) {
-      throw unavailable()
-    }
-  }
-  if (options.read().current.model !== targetModel) {
-    await apply('model', targetModel)
-  }
-  if (targetEffort !== undefined) {
-    if (options.refusesEffort(targetEffort)) {
-      throw unavailable()
-    }
-    if (options.offersEffort(targetEffort) && options.read().current.effort !== targetEffort) {
-      await apply('effort', targetEffort)
-    }
-  }
-  if (options.read().current.model !== targetModel) {
-    throw unavailable()
-  }
-  return options.concreteModelId()
 }
 
 export function buildAcpHandshakeLink(input: {
