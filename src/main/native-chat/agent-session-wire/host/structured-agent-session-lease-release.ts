@@ -12,6 +12,10 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import {
+  orchestrationMailNotice,
+  USER_MESSAGE_SOURCE
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 
 export type StructuredAgentSessionLeaseStore = Pick<
   AgentSessionRecordStore,
@@ -28,6 +32,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
+  cleanIdleEvict?: boolean
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -40,9 +45,28 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   // Check the same failure hold as agent mail admission once, while settling this exit.
   const journal = input.unexpectedExitJournal
   const canResumeByMail =
+    !input.cleanIdleEvict &&
     journal &&
     (await journal.queuedMessages.failureHolds().then(
       (held) => !held,
+      () => false
+    ))
+  const evictedIdle =
+    input.cleanIdleEvict &&
+    journal &&
+    (await Promise.all([
+      journal.queuedMessages.pauses(),
+      journal.queuedMessages.list(),
+      journal.reads.pendingSubmissions()
+    ]).then(
+      ([pauses, cards, pending]) =>
+        !pauses.some((pause) => pause.reason === 'failed') &&
+        !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
+        !pending.some(
+          (submission) =>
+            submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+            (submission.source === undefined && submission.origin === 'client')
+        ),
       () => false
     ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {
@@ -52,7 +76,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
-    ...(canResumeByMail ? { resumeByMail: true } : {})
+    ...(canResumeByMail ? { resumeByMail: true } : {}),
+    ...(evictedIdle ? { evictedIdle: true } : {})
   })
 }
 
@@ -84,7 +109,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
   fence: number,
   exit: StructuredAgentSessionChildExit,
   observedAt: number,
-  resumableJournal?: AgentSessionJournal
+  resumableJournal?: AgentSessionJournal,
+  cleanIdleEvict = false
 ): Promise<boolean> {
   let released = false
   try {
@@ -95,7 +121,12 @@ export async function releaseExitedStructuredAgentSessionOwner(
       now: context.now(),
       exitObservedAt: observedAt,
       exitReason: exit.reason,
-      ...(!exit.expected && resumableJournal ? { unexpectedExitJournal: resumableJournal } : {}),
+      ...((!exit.expected || cleanIdleEvict) && resumableJournal
+        ? {
+            unexpectedExitJournal: resumableJournal,
+            ...(exit.expected ? { cleanIdleEvict: true } : {})
+          }
+        : {}),
       ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
     })
     released = true

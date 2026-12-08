@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import * as z from 'zod'
 import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
-import { AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionRewindResult } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
+} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionRewindResult
+} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import {
+  agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
@@ -19,6 +28,33 @@ import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent
 import type { MobileStructuredBackgroundTasks } from '../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileStructuredSendsOut } from '../composer/delivery/use-mobile-structured-stop-offer'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
+
+const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
+  z.looseObject({ canRestoreFiles: z.literal(true) }),
+  z.looseObject({
+    canRestoreFiles: z.literal(false),
+    reason: z.enum([
+      'unsupported',
+      'non-git',
+      'no-checkpoint',
+      'capture-failed',
+      'workspace-busy',
+      'checkpoint-unavailable'
+    ])
+  })
+])
+
+const rewindCheckpointRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agent-session.rewind-checkpoint-or-skip',
+    method: 'agentSession.rewindCheckpoint',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('agent-session-rewind-checkpoint', rewindCheckpointSchema)
+  })
+)
 
 const useAgentSessionRewind = createAgentSessionRewindHook(
   { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState },
@@ -61,7 +97,9 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const agentName = args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : undefined
   const { rewindSupport, rewindBlockedReason } = args.options
   const forwarded = useRouteRelaysCapability(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY)
+  const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)
   const offered = args.hostSupport?.phoneRewind === true && forwarded
+  const supportsFileRewind = offered && args.hostSupport?.rewindFiles === true && filesForwarded
   // Desktop's busy facts: the host refuses a rewind behind any of them, queued cards included.
   const blocked =
     args.turnId !== null ||
@@ -70,22 +108,49 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     args.sendsOut.sending() ||
     args.commandPendingRef.current ||
     (args.queuedMessages?.length ?? 0) > 0
+  const checkCheckpoint = useCallback(
+    async (
+      itemId: string,
+      signal?: AbortSignal
+    ): Promise<AgentSessionRewindCheckpointAvailability> => {
+      if (!client || !sessionId || !enabled || !supportsFileRewind || signal?.aborted) {
+        return { canRestoreFiles: false, reason: 'unsupported' }
+      }
+      const read = rewindCheckpointRead.interpret(
+        await rewindCheckpointRead.request(
+          client,
+          { sessionId, itemId },
+          signal ? { signal } : undefined
+        )
+      )
+      return read.accepted
+        ? read.value
+        : { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+    },
+    [client, enabled, sessionId, supportsFileRewind]
+  )
   const rewindSend = useCallback(
     async (fields: {
       itemId: string
       expectedEpoch: string
+      restoreFiles?: boolean
     }): Promise<AgentSessionRewindSendOutcome> => {
       const fence = stateRef.current.fence
       if (!client || !sessionId || !enabled || fence === null) {
         return { kind: 'dropped' }
       }
+      const { itemId, expectedEpoch, restoreFiles } = fields
       const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
         client,
         method: 'agentSession.rewind',
         fingerprintMethod: 'agentSession.rewind',
         sessionId,
         expectedRuntimeFence: fence,
-        fields,
+        fields: {
+          itemId,
+          expectedEpoch,
+          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {})
+        },
         // The host may start an agent at rest before rewinding it, as it does for a command.
         timeoutMs: AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS,
         ...(agentName ? { agentName } : {})
@@ -97,7 +162,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
             failure: result.status === 'unknown' ? { kind: 'unconfirmed' } : result.failure
           }
     },
-    [agentName, client, enabled, sessionId, stateRef]
+    [agentName, client, enabled, sessionId, stateRef, supportsFileRewind]
   )
   const input = useMemo<AgentSessionRewindInput>(
     () => ({
@@ -118,11 +183,13 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       support: offered && enabled ? rewindSupport?.support : undefined,
       hostBlockedReason: rewindBlockedReason,
       blocked,
+      ...(supportsFileRewind ? { checkCheckpoint } : {}),
       send: rewindSend,
       notify: { error: notify, message: notify }
     }),
     [
       blocked,
+      checkCheckpoint,
       connected,
       composerScopeKey,
       enabled,
@@ -133,15 +200,33 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       rewindSupport,
       sessionId,
       sourceIdentity,
-      state
+      state,
+      supportsFileRewind
     ]
   )
   const { admitsSend, surface } = useAgentSessionRewind(input)
+  const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(
+    () =>
+      surface
+        ? null
+        : !args.enabled || !connected
+          ? { kind: 'notice', notice: 'unavailable' }
+          : args.hostSupport != null && !offered
+            ? { kind: 'host-update' }
+            : {
+                kind: 'notice',
+                notice:
+                  rewindSupport?.support.supported === false
+                    ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                    : 'unavailable'
+              },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface]
+  )
   const { send } = args
   const sendWithOutcome = useCallback(
     (...sent: A): Promise<MobileNativeChatSendOutcome> =>
       admitsSend() ? send(...sent) : Promise.resolve('rejected'),
     [admitsSend, send]
   )
-  return { rewind: surface, sendWithOutcome }
+  return { rewind: surface, rewindUnavailable, sendWithOutcome }
 }

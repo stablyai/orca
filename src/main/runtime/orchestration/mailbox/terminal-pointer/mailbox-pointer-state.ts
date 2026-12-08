@@ -1,15 +1,20 @@
 export type OrchestrationMailboxDeliveryFlight = {
   enterTimer: ReturnType<typeof setTimeout> | null
   stagedMessageIds: string[]
-  submitEnter: (() => void) | null
+  submitEnter: ((options?: { deferred?: boolean }) => void) | null
   deferredUntilIdle: boolean
   idleObservedWhileDeferred: boolean
   /** The incarnation that staged this flight, so retirement can name the rows it owns. */
   processIncarnation?: string
+  /** Mailbox handle this flight staged a pointer for. */
+  mailboxHandle?: string
 }
 
 /** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
 type ParkedOrchestrationMailboxDeliveries = Map<string, ReadonlySet<string> | undefined>
+
+/** Per-mailbox reserved message types carried across delayed PTY delivery retries. */
+export type DeferredReservedTypesByMailbox = ReadonlyMap<string, ReadonlySet<string> | undefined>
 
 /** Deferred deliveries of one mailbox keep the union of their reserved types when every one
  *  reserves some; an unreserved delivery lifts the reservation, as it may type everything. */
@@ -25,13 +30,40 @@ export function mergeDeferredReservedTypes(
   return prior && current ? new Set([...prior, ...current]) : undefined
 }
 
+/** Merge per-mailbox deferred reservations without letting one mailbox's types affect another. */
+export function mergeDeferredReservedTypesByMailbox(
+  prior: DeferredReservedTypesByMailbox | undefined,
+  incoming: DeferredReservedTypesByMailbox | undefined
+): Map<string, ReadonlySet<string> | undefined> | undefined {
+  if (!prior?.size && !incoming?.size) {
+    return undefined
+  }
+  const merged = new Map<string, ReadonlySet<string> | undefined>(prior)
+  for (const [mailboxHandle, reservedTypes] of incoming ?? []) {
+    merged.set(
+      mailboxHandle,
+      mergeDeferredReservedTypes(
+        merged.has(mailboxHandle),
+        merged.get(mailboxHandle),
+        reservedTypes
+      )
+    )
+  }
+  return merged
+}
+
+type MailboxWatermark = {
+  ptyId: string
+  sequence: number
+  active: boolean
+  flight: OrchestrationMailboxDeliveryFlight
+}
+
 export class OrchestrationMailboxPointerState {
   private readonly flightsByPtyId = new Map<string, OrchestrationMailboxDeliveryFlight>()
+  private readonly coldParkedPtys = new Set<string>()
   private readonly parkedDeliveriesByPtyId = new Map<string, ParkedOrchestrationMailboxDeliveries>()
-  private readonly watermarkByMailbox = new Map<
-    string,
-    { ptyId: string; sequence: number; active: boolean }
-  >()
+  private readonly watermarkByMailbox = new Map<string, MailboxWatermark>()
   private readonly watermarkMailboxesByPtyId = new Map<string, Set<string>>()
   private readonly parkedTypesByMailbox = new Map<string, ReadonlySet<string> | null>()
 
@@ -41,6 +73,11 @@ export class OrchestrationMailboxPointerState {
 
   isDeferred(ptyId: string): boolean {
     return this.flightsByPtyId.get(ptyId)?.deferredUntilIdle === true
+  }
+
+  deferredMailboxHandle(ptyId: string): string | null {
+    const flight = this.flightsByPtyId.get(ptyId)
+    return flight?.deferredUntilIdle ? (flight.mailboxHandle ?? null) : null
   }
 
   beginFlight(ptyId: string): OrchestrationMailboxDeliveryFlight {
@@ -73,7 +110,26 @@ export class OrchestrationMailboxPointerState {
     return true
   }
 
-  takeDeferredEnter(ptyId: string): (() => void) | null {
+  markPtyColdParked(ptyId: string): void {
+    this.coldParkedPtys.add(ptyId)
+  }
+
+  clearPtyColdParked(ptyId: string): void {
+    this.coldParkedPtys.delete(ptyId)
+  }
+
+  deferFlightIfColdParked(ptyId: string): boolean {
+    return this.coldParkedPtys.has(ptyId) && this.deferFlightUntilIdle(ptyId)
+  }
+
+  takeResumableDeferredEnter(ptyId: string, lastAgentStatus: string | null) {
+    // As in observeAgentWorking: a cold-parked terminal's deferred Enter waits for rest.
+    return this.coldParkedPtys.has(ptyId) && lastAgentStatus !== 'idle'
+      ? null
+      : this.takeDeferredEnter(ptyId)
+  }
+
+  takeDeferredEnter(ptyId: string) {
     const flight = this.flightsByPtyId.get(ptyId)
     if (!flight?.deferredUntilIdle) {
       return null
@@ -120,6 +176,44 @@ export class OrchestrationMailboxPointerState {
     return this.watermarkByMailbox.get(mailboxHandle)?.active === true
   }
 
+  deferredActiveWatermarkOwner(
+    mailboxHandle: string,
+    callerPtyId: string
+  ): { ptyId: string; flight: OrchestrationMailboxDeliveryFlight } | null {
+    const owner = this.watermarkByMailbox.get(mailboxHandle)
+    if (!owner?.active || owner.ptyId === callerPtyId) {
+      return null
+    }
+    const flight = this.flightsByPtyId.get(owner.ptyId)
+    return flight === owner.flight && flight.deferredUntilIdle
+      ? { ptyId: owner.ptyId, flight }
+      : null
+  }
+
+  releaseDeferredFlight(
+    ptyId: string,
+    expectedFlight?: OrchestrationMailboxDeliveryFlight
+  ): {
+    flight: OrchestrationMailboxDeliveryFlight
+    mailboxHandle: string | null
+    parked: ParkedOrchestrationMailboxDeliveries | null
+  } | null {
+    const flight = this.flightsByPtyId.get(ptyId)
+    if (!flight?.deferredUntilIdle || (expectedFlight && flight !== expectedFlight)) {
+      return null
+    }
+    this.flightsByPtyId.delete(ptyId)
+    const parked = this.parkedDeliveriesByPtyId.get(ptyId) ?? null
+    this.parkedDeliveriesByPtyId.delete(ptyId)
+    const mailboxHandle = flight.mailboxHandle ?? null
+    const owner = mailboxHandle ? this.watermarkByMailbox.get(mailboxHandle) : undefined
+    // Match both ptyId and flight so releasing a stale flight can never clear a new owner's watermark.
+    if (mailboxHandle && owner) {
+      this.clearWatermark(mailboxHandle, owner.sequence, ptyId, flight)
+    }
+    return { flight, mailboxHandle, parked }
+  }
+
   releaseSupersededWatermark(
     mailboxHandle: string,
     newestSequence: number,
@@ -137,20 +231,29 @@ export class OrchestrationMailboxPointerState {
     )
   }
 
-  setWatermark(mailbox: string, sequence: number, ptyId: string): void {
+  setWatermark(
+    mailbox: string,
+    sequence: number,
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight
+  ): void {
     const prior = this.watermarkByMailbox.get(mailbox)
     if (prior && prior.ptyId !== ptyId) {
       this.removeWatermarkPtyIndex(mailbox, prior.ptyId)
     }
-    this.watermarkByMailbox.set(mailbox, { ptyId, sequence, active: true })
+    this.watermarkByMailbox.set(mailbox, { ptyId, sequence, active: true, flight })
     const mailboxes = this.watermarkMailboxesByPtyId.get(ptyId) ?? new Set<string>()
     mailboxes.add(mailbox)
     this.watermarkMailboxesByPtyId.set(ptyId, mailboxes)
   }
 
-  clearWatermark(mailbox: string, sequence: number, ptyId: string): boolean {
-    const owner = this.watermarkByMailbox.get(mailbox)
-    if (!owner || owner.ptyId !== ptyId || owner.sequence !== sequence) {
+  clearWatermark(
+    mailbox: string,
+    sequence: number,
+    ptyId: string,
+    flight?: OrchestrationMailboxDeliveryFlight
+  ): boolean {
+    if (!this.matchingWatermark(mailbox, sequence, ptyId, flight)) {
       return false
     }
     this.watermarkByMailbox.delete(mailbox)
@@ -158,28 +261,42 @@ export class OrchestrationMailboxPointerState {
     return true
   }
 
-  deactivateWatermark(mailbox: string, sequence: number, ptyId: string): boolean {
-    const owner = this.watermarkByMailbox.get(mailbox)
-    if (!owner || owner.ptyId !== ptyId || owner.sequence !== sequence) {
+  deactivateWatermark(
+    mailbox: string,
+    sequence: number,
+    ptyId: string,
+    flight?: OrchestrationMailboxDeliveryFlight
+  ): boolean {
+    const owner = this.matchingWatermark(mailbox, sequence, ptyId, flight)
+    if (!owner) {
       return false
     }
     owner.active = false
     return true
   }
 
+  private matchingWatermark(
+    mailbox: string,
+    sequence: number,
+    ptyId: string,
+    flight?: OrchestrationMailboxDeliveryFlight
+  ): MailboxWatermark | null {
+    const owner = this.watermarkByMailbox.get(mailbox)
+    return owner &&
+      owner.ptyId === ptyId &&
+      owner.sequence === sequence &&
+      (!flight || owner.flight === flight)
+      ? owner
+      : null
+  }
+
   parkRedelivery(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): void {
-    const prior = this.parkedTypesByMailbox.get(mailboxHandle)
-    const hasPrior = this.parkedTypesByMailbox.has(mailboxHandle)
-    const current = reservedTypes && reservedTypes.size > 0 ? reservedTypes : undefined
-    if (!hasPrior) {
-      this.parkedTypesByMailbox.set(mailboxHandle, current ? new Set(current) : null)
-      return
-    }
-    if (prior == null || current === undefined) {
-      this.parkedTypesByMailbox.set(mailboxHandle, null)
-      return
-    }
-    this.parkedTypesByMailbox.set(mailboxHandle, new Set([...prior, ...current]))
+    const merged = mergeDeferredReservedTypes(
+      this.parkedTypesByMailbox.has(mailboxHandle),
+      this.parkedTypesByMailbox.get(mailboxHandle) ?? undefined,
+      reservedTypes
+    )
+    this.parkedTypesByMailbox.set(mailboxHandle, merged ?? null)
   }
 
   takeRedelivery(mailboxHandle: string, force: boolean): ReadonlySet<string> | null | undefined {
@@ -195,6 +312,7 @@ export class OrchestrationMailboxPointerState {
     flight: OrchestrationMailboxDeliveryFlight | undefined
     releasedMailboxes: string[]
   } {
+    this.coldParkedPtys.delete(ptyId)
     const flight = this.flightsByPtyId.get(ptyId)
     this.flightsByPtyId.delete(ptyId)
     this.parkedDeliveriesByPtyId.delete(ptyId)

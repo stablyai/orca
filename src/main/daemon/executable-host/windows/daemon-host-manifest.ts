@@ -62,6 +62,10 @@ function daemonHostNodePtyDir(sources: DaemonHostSources): string {
   return join(sources.resourcesPath, 'node_modules', 'node-pty')
 }
 
+export function daemonHostRustPtyBinPath(sources: DaemonHostSources): string {
+  return join(sources.resourcesPath, 'bin', 'orca-terminal-host.exe')
+}
+
 /** Plain-path conpty.dll loading can fail past 250 characters even with Windows long paths enabled. */
 export const DAEMON_HOST_NATIVE_PATH_BUDGET = 250
 
@@ -192,6 +196,13 @@ export function buildDaemonHostManifest(
     destRel: toPosixRelative(appDir, nodePtyDir),
     kind: 'dir',
     filter: isRuntimeNodePtyPath
+  })
+  // Mirror the thin Rust PTY bridge beside the relocated daemon so it stays off the install root.
+  const rustPtyBin = daemonHostRustPtyBinPath(sources)
+  ops.push({
+    sourcePath: rustPtyBin,
+    destRel: toPosixRelative(appDir, rustPtyBin),
+    kind: 'file'
   })
 
   return ops

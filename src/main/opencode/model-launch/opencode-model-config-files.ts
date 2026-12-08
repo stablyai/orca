@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { agentMcpProjectConfigLocations } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { ancestry } from '../../native-chat/agent-model-catalog/agent-project-model-override'
@@ -14,12 +14,18 @@ export function openCodeModelConfigFiles(input: {
   const { env, homePath } = input
   const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath)
   const configDirectory = env.OPENCODE_CONFIG_DIR?.trim()
+  const resolvedConfigDirectory = configDirectory
+    ? resolve(input.directory, configDirectory)
+    : undefined
   const explicit = env.OPENCODE_CONFIG?.trim()
+  const resolvedExplicit = explicit ? resolve(input.directory, explicit) : undefined
   const files = [
     // 1.x also reads config.json here, and keeps reading it when OPENCODE_CONFIG_DIR is set.
     ...['config.json', ...CONFIG_NAMES].map((name) => join(globalDirectory, name)),
-    ...(configDirectory ? CONFIG_NAMES.map((name) => join(configDirectory, name)) : []),
-    ...(explicit ? [explicit] : []),
+    ...(resolvedConfigDirectory
+      ? CONFIG_NAMES.map((name) => join(resolvedConfigDirectory, name))
+      : []),
+    ...(resolvedExplicit ? [resolvedExplicit] : []),
     // 1.x reads ~/.opencode even for a folder outside home.
     ...CONFIG_NAMES.map((name) => join(homePath, '.opencode', name)),
     // 2.x reads every ancestor; 1.x stops at the git root.

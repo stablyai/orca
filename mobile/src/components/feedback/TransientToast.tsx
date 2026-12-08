@@ -16,21 +16,76 @@ export function useTransientToast() {
   const [message, setMessage] = useState<string | null>(null)
   const [action, setAction] = useState<TransientToastAction | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // A plain toast (such as an unrelated error) queues behind an active action toast so Undo stays reachable.
+  const activeAction = useRef(false)
+  const queuedMessage = useRef<string | null>(null)
+  const generation = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const show = useCallback((text: string, next?: TransientToastAction) => {
+  const present = useCallback((text: string, next?: TransientToastAction) => {
     clearTimeout(timer.current)
-    setMessage(text)
-    setAction(next ?? null)
-    // The toast has no focus or live region, so announce it on both platforms.
-    AccessibilityInfo.announceForAccessibility(next ? `${text}. ${next.label}` : text)
-    timer.current = setTimeout(
-      () => {
+    generation.current += 1
+    const gen = generation.current
+    const finishAction = () => {
+      activeAction.current = false
+      const queued = queuedMessage.current
+      queuedMessage.current = null
+      if (queued !== null) {
+        present(queued)
+      } else {
         setMessage(null)
         setAction(null)
-      },
-      next ? 5_000 : 3_000
-    )
+      }
+    }
+    if (next) {
+      activeAction.current = true
+      const wrapped: TransientToastAction = {
+        label: next.label,
+        onPress: () => {
+          activeAction.current = false
+          clearTimeout(timer.current)
+          const before = generation.current
+          next.onPress()
+          if (generation.current === before) {
+            finishAction()
+          } else {
+            // The action surfaced a fresher toast; drop any stale message queued behind it.
+            queuedMessage.current = null
+          }
+        }
+      }
+      setMessage(text)
+      setAction(wrapped)
+      // The toast has no focus or live region, so announce it on both platforms.
+      AccessibilityInfo.announceForAccessibility(`${text}. ${next.label}`)
+      timer.current = setTimeout(() => {
+        if (generation.current === gen) {
+          finishAction()
+        }
+      }, 5_000)
+      return
+    }
+    activeAction.current = false
+    queuedMessage.current = null
+    setMessage(text)
+    setAction(null)
+    AccessibilityInfo.announceForAccessibility(text)
+    timer.current = setTimeout(() => {
+      if (generation.current === gen) {
+        setMessage(null)
+        setAction(null)
+      }
+    }, 3_000)
   }, [])
+  const show = useCallback(
+    (text: string, next?: TransientToastAction) => {
+      if (!next && activeAction.current) {
+        queuedMessage.current = text
+        return
+      }
+      present(text, next)
+    },
+    [present]
+  )
   const showToast = useCallback(
     (toast: string | ToastContent) => {
       const { message: text, action: next } = toastContent(toast)
@@ -67,8 +122,15 @@ export function TransientToast({
   const [phase, setPhase] = useState<'hidden' | 'in' | 'out'>('hidden')
   // Tapping the action is done with the toast: it fades out though its caller still holds it.
   const [dismissed, setDismissed] = useState<ShownToast | null>(null)
-  const current =
-    message && !(dismissed?.message === message && dismissed.action === action) ? message : null
+  const isDismissed =
+    dismissed !== null &&
+    message !== null &&
+    dismissed.message === message &&
+    dismissed.action === action
+  if (dismissed !== null && !isDismissed) {
+    setDismissed(null)
+  }
+  const current = message && !isDismissed ? message : null
   if (current && (shown?.message !== current || shown.action !== action)) {
     setShown({ message: current, action })
   }

@@ -2,9 +2,70 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createHookListenerState } from '../../listener-state'
+import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/transport/agent-status-legacy-adapter'
+import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
+
+it('tracks idle TUI conversation switches, drops replays/non-idle ticks, strips bogus transcript paths, and guards completed transcripts', () => {
+  const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+  const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const transcriptA = '/tmp/agy-completed-a/transcript.jsonl'
+  const state = createHookListenerState()
+  const send = (
+    id: string,
+    opts: { agentState?: string; isReplay?: boolean; path?: string } = {}
+  ) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 't',
+        agentProcess: { pid: 123, platform: 'darwin', startTime: 'Mon Dec 7 02:34:39 2026' },
+        hook_event_name: ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+        payload: {
+          conversation_id: id,
+          agent_state: opts.agentState ?? 'idle',
+          ...(opts.path ? { transcript_path: opts.path } : {})
+        }
+      },
+      'production',
+      { isReplay: opts.isReplay }
+    )
+  expect(send(a, { agentState: 'working' })).toBeNull()
+  expect(send('not-a-uuid')).toBeNull()
+  const first = send(a, { path: `/brain/${a}/t.jsonl` })
+  expect(first?.providerSession).toEqual({ key: 'conversation_id', id: a })
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    first!,
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+  state.lastPromptByPaneKey.set(paneKey, 'Earlier prompt')
+  state.antigravityCompletedTranscriptByPaneKey.set(paneKey, transcriptA)
+  expect(send(a)).toBeNull()
+  expect(send(b, { isReplay: true })).toBeNull()
+  const switched = send(b, { path: `/brain/${b}/t.jsonl` })
+  expect(switched).toMatchObject({
+    providerSession: { key: 'conversation_id', id: b },
+    payload: { state: 'done', prompt: '', sessionBoundary: true }
+  })
+  expect(switched?.providerSession?.transcriptPath).toBeUndefined()
+  expect(state.lastPromptByPaneKey.has(paneKey)).toBe(false)
+  expect(state.antigravityCompletedTranscriptByPaneKey.get(paneKey)).toBe(transcriptA)
+  expect(
+    normalizeAntigravityEvent(state, 'PostToolUse', '', paneKey, {
+      conversationId: a,
+      transcriptPath: transcriptA,
+      toolCall: { name: 'read_file', args: {} }
+    })
+  ).toBeNull()
+})
 
 it('distinguishes a quota stop from a successful turn that mentions the same error', () => {
   const state = createHookListenerState()
@@ -255,4 +316,139 @@ it('keeps the pane working when the coordinator parks on swarm_wait and drops sw
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('recovers subagentParent across restarts from a restored helper-held row or child hook (#54976)', () => {
+  const paneKey = 'tab-restart:11111111-1111-4111-8111-111111111111'
+  const state = createHookListenerState()
+  const now = 1_700_000_000_000
+
+  // Simulate post-restart state: last-status.db restored the helper-held row while in-memory child work is empty.
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    {
+      paneKey,
+      connectionId: null,
+      restoredUnconfirmed: true,
+      providerSession: { key: 'conversation_id', id: 'root-1' },
+      payload: {
+        state: 'working',
+        prompt: 'Coordinate workers',
+        agentType: 'antigravity',
+        mainAgent: { state: 'done', stateStartedAt: now - 5_000 }
+      }
+    },
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+
+  // Parent runs a follow-up turn without launching a new subagent, then stops busy while existing subagents still run.
+  expect(
+    normalizeAntigravityEvent(state, 'PreInvocation', 'Manual follow-up', paneKey, {
+      conversationId: 'root-1'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: undefined })
+  expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.subagentParent).toBe('root-1')
+
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', paneKey, {
+      conversationId: 'root-1',
+      fullyIdle: false,
+      terminationReason: 'NO_TOOL_CALL'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: { state: 'done' } })
+
+  // A transient error Stop(fullyIdle=false) must not falsely claim mainAgent done.
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', paneKey, {
+      conversationId: 'root-1',
+      fullyIdle: false,
+      terminationReason: 'ERROR',
+      error: '429 rate limited'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: undefined })
+
+  // Final fullyIdle Stop clears child work and completes the run.
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', paneKey, {
+      conversationId: 'root-1',
+      fullyIdle: true,
+      terminationReason: 'NO_TOOL_CALL'
+    })
+  ).toMatchObject({ state: 'done' })
+  expect(state.antigravityChildWorkByPaneKey.get(paneKey)).toBeUndefined()
+
+  // A nested child hook carrying only its intermediate parentConversationId preserves knownRootId.
+  admitLegacyAgentStatus(
+    state,
+    'main-status-hydration',
+    {
+      paneKey,
+      connectionId: null,
+      restoredUnconfirmed: true,
+      providerSession: { key: 'conversation_id', id: 'root-2' },
+      payload: { state: 'working', prompt: 'Open run', agentType: 'antigravity' }
+    },
+    AGENT_STATUS_PERSISTED_HYDRATION_MODE
+  )
+  expect(
+    normalizeAntigravityEvent(state, 'PreToolUse', '', paneKey, {
+      conversationId: 'grandchild-1',
+      parentConversationId: 'child-1',
+      toolCall: { name: 'run_command', args: { CommandLine: 'sleep 10' } }
+    })
+  ).toBeNull()
+  expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.subagentParent).toBe('root-2')
+
+  // Without a known root, parentConversationId acts as a provisional fallback: root-3's busy Stop
+  // stays helper-held, yet a real root's terminal Stop with unknown origin is not dropped as child traffic.
+  const fallbackPane = 'tab-fallback:11111111-1111-4111-8111-111111111111'
+  expect(
+    normalizeAntigravityEvent(state, 'PreToolUse', '', fallbackPane, {
+      conversationId: 'child-only',
+      parentConversationId: 'root-3',
+      toolCall: { name: 'run_command', args: { CommandLine: 'sleep 10' } }
+    })
+  ).toBeNull()
+  expect(state.antigravityChildWorkByPaneKey.get(fallbackPane)?.subagentParent).toBe('root-3')
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', fallbackPane, {
+      conversationId: 'root-3',
+      fullyIdle: false,
+      terminationReason: 'NO_TOOL_CALL'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: { state: 'done' } })
+
+  const nestedPane = 'tab-nested:11111111-1111-4111-8111-111111111111'
+  expect(
+    normalizeAntigravityEvent(state, 'PreToolUse', '', nestedPane, {
+      conversationId: 'grandchild-only',
+      parentConversationId: 'intermediate-child',
+      toolCall: { name: 'run_command', args: { CommandLine: 'sleep 10' } }
+    })
+  ).toBeNull()
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', nestedPane, {
+      conversationId: 'real-root',
+      fullyIdle: true,
+      terminationReason: 'NO_TOOL_CALL'
+    })
+  ).toMatchObject({ state: 'done' })
+  expect(state.antigravityChildWorkByPaneKey.get(nestedPane)).toBeUndefined()
+
+  // A failed busy Stop with a pending background command must not claim mainAgent done or monitoring.
+  const cmdPane = 'tab-cmd:11111111-1111-4111-8111-111111111111'
+  normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
+    conversationId: 'root-cmd',
+    stepIdx: 1,
+    toolCall: { name: 'run_command', args: { CommandLine: 'sleep 60' } }
+  })
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
+      conversationId: 'root-cmd',
+      fullyIdle: false,
+      terminationReason: 'ERROR',
+      error: '429 rate limited'
+    })
+  ).toMatchObject({ state: 'working', workingMode: undefined, mainAgent: undefined })
 })

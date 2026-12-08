@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -29,14 +30,11 @@ import {
   type Request
 } from './avatar-generation-request-apply'
 
-export type {
-  AvatarRequestHost,
-  AvatarRequestOwner,
-  GeneratedAvatar
-} from './avatar-generation-request-apply'
+export type { AvatarRequestHost, AvatarRequestOwner, GeneratedAvatar }
 
 const requests = new Map<string, Request>()
 const listeners = new Set<() => void>()
+let signedOutEpoch = 0
 
 function notify(): void {
   for (const listener of listeners) {
@@ -165,6 +163,8 @@ export function startAvatarRequest({
   }
   requests.set(id, request)
   notify()
+  const startedRemembered = useAppStore.getState().settings?.avatarGenerationAgent
+  const startedEpoch = signedOutEpoch
   void api.generate({ requestId: id, description, agent }).then(
     async (outcome) => {
       if (requests.get(id) !== request) {
@@ -177,7 +177,12 @@ export function startAvatarRequest({
           return
         }
         if (outcome.error === 'signed-out') {
+          signedOutEpoch += 1
           setAvatarAgentStatus(agent, 'signed-out')
+          const store = useAppStore.getState()
+          if (store.settings?.avatarGenerationAgent === agent) {
+            void store.updateSettings({ avatarGenerationAgent: undefined })
+          }
         }
         fail(request, outcome.error)
         return
@@ -192,6 +197,12 @@ export function startAvatarRequest({
       if (!png) {
         fail(request, 'no-image')
         return
+      }
+      const store = useAppStore.getState()
+      const current = store.settings?.avatarGenerationAgent
+      const unchanged = signedOutEpoch === startedEpoch && current === startedRemembered
+      if (unchanged && store.settings && current !== outcome.agent) {
+        void store.updateSettings({ avatarGenerationAgent: outcome.agent })
       }
       rememberGeneratedPicture(png, description)
       land(request, { png, description })
