@@ -118,4 +118,50 @@ describe('dshChatNamingHome', () => {
     const cleanPatch: { id?: string }[] = JSON.parse(readFileSync(cleanPatchPath, 'utf8'))
     expect(cleanPatch.some((entry) => entry.id === 'orca-agent-hooks')).toBe(false)
   })
+
+  it('detects quoted, flow-style, and profile-level orca-agent-hooks entries while ignoring comments', async () => {
+    const cases = [
+      {
+        name: 'quoted-and-flow-with-js-tag',
+        files: {
+          'cordis.patch.yml':
+            '- insert:\n    - { id: "orca-agent-hooks", handler: !!js/function \'() => {}\' }\n'
+        },
+        expectDisabled: true
+      },
+      {
+        name: 'profile-level-hooks',
+        files: {
+          'cordis.patch.yml': '[]\n',
+          [join('profiles', 'acp', 'cordis.patch.yml')]:
+            "- insert:\n    - id: 'orca-agent-hooks'\n      name: '@deepseek-ai/dsh-hooks-claude-code'\n"
+        },
+        expectDisabled: true
+      },
+      {
+        name: 'comment-only',
+        files: {
+          'cordis.patch.yml': '# - id: orca-agent-hooks\n[]\n'
+        },
+        expectDisabled: false
+      }
+    ]
+
+    for (const testCase of cases) {
+      const root = tempDir(`dsh-naming-${testCase.name}-`)
+      const home = join(root, 'home')
+      const task = join(root, 'task')
+      mkdirSync(join(home, 'profiles', 'acp'), { recursive: true })
+      mkdirSync(task, { recursive: true })
+      for (const [rel, content] of Object.entries(testCase.files)) {
+        writeFileSync(join(home, rel), content)
+      }
+      const patchPath = join(task, 'naming.patch.json')
+      await prepareDshNamingHome(home, task, join(task, 'guard.mjs'), patchPath)
+      const patch: Record<string, unknown>[] = JSON.parse(readFileSync(patchPath, 'utf8'))
+      expect(
+        patch.some((entry) => entry.id === 'orca-agent-hooks' && entry.disabled === true)
+      ).toBe(testCase.expectDisabled)
+    }
+  })
 })

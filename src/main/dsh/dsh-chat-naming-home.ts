@@ -1,5 +1,6 @@
 import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
+import { isScalar, parseDocument, visit } from 'yaml'
 import type { AcpLaunchSpec, AcpTextTaskHome } from '../acp/launch/acp-launch-contract'
 import {
   isLegacyAgentSessionAccountHome,
@@ -7,6 +8,8 @@ import {
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { findManagedDshPatchRegion } from './dsh-home-patch'
 import { buildDshTextTaskIsolationPatch, buildDshToolsGuardModule } from './dsh-text-task-patch'
+
+const HOOK_PATCH_FILES = new Set(['cordis.patch.yml', join('profiles', 'acp', 'cordis.patch.yml')])
 
 const READ_ONLY_CONFIG_PATHS: readonly string[] = [
   '.credentials.yaml',
@@ -24,11 +27,38 @@ function isContainedInside(root: string, target: string): boolean {
 }
 
 function hasOrcaAgentHooksEntry(cordisPatchText: string | null): boolean {
-  return (
-    cordisPatchText !== null &&
-    (findManagedDshPatchRegion(cordisPatchText) !== null ||
-      /^\s*-?\s*id:\s*orca-agent-hooks\b/m.test(cordisPatchText))
-  )
+  if (cordisPatchText === null) {
+    return false
+  }
+  if (findManagedDshPatchRegion(cordisPatchText) !== null) {
+    return true
+  }
+  let hasParseErrors = false
+  let found = false
+  try {
+    const doc = parseDocument(cordisPatchText)
+    hasParseErrors = doc.errors.length > 0
+    visit(doc, {
+      Pair(_key, pair) {
+        if (
+          isScalar(pair.key) &&
+          pair.key.value === 'id' &&
+          isScalar(pair.value) &&
+          pair.value.value === 'orca-agent-hooks'
+        ) {
+          found = true
+          return visit.BREAK
+        }
+        return undefined
+      }
+    })
+  } catch {
+    hasParseErrors = true
+  }
+  if (found) {
+    return true
+  }
+  return hasParseErrors && /(?:^|[{,\s])id:\s*['"]?orca-agent-hooks['"]?\b/m.test(cordisPatchText)
 }
 
 async function copyContainedRegularFile(
@@ -57,14 +87,17 @@ export async function prepareDshNamingHome(
   patchPath: string
 ): Promise<boolean> {
   const resolvedRoot = await realpath(chatHomePath).catch(() => null)
-  let cordisPatchText: string | null = null
+  const patchTexts: string[] = []
   if (resolvedRoot) {
     for (const rel of READ_ONLY_CONFIG_PATHS) {
       const sourcePath = join(chatHomePath, rel)
       const destPath = join(folder, rel)
       const copied = await copyContainedRegularFile(resolvedRoot, sourcePath, destPath)
-      if (copied && rel === 'cordis.patch.yml') {
-        cordisPatchText = await readFile(destPath, 'utf8').catch(() => null)
+      if (copied && HOOK_PATCH_FILES.has(rel)) {
+        const text = await readFile(destPath, 'utf8').catch(() => null)
+        if (text !== null) {
+          patchTexts.push(text)
+        }
       }
     }
   }
@@ -80,7 +113,7 @@ export async function prepareDshNamingHome(
   const patch = [
     ...buildDshTextTaskIsolationPatch({
       rootDirectory: folder,
-      disableAgentHooks: hasOrcaAgentHooksEntry(cordisPatchText),
+      disableAgentHooks: patchTexts.some((text) => hasOrcaAgentHooksEntry(text)),
       disableTools: true
     }),
     { insert: [{ id: 'orca-naming-guard', name: guardPath }] },
