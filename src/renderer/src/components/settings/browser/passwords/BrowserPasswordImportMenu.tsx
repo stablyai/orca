@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,13 +31,14 @@ export function BrowserPasswordImportMenu({
   onImported: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [importOpen, setImportOpen] = useState(false)
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="xs" disabled={disabled}>
+          <Button ref={triggerRef} type="button" variant="outline" size="xs" disabled={disabled}>
             {t('settings.browser.passwords.import', 'Import')}
             <ChevronDown />
           </Button>
@@ -58,6 +59,7 @@ export function BrowserPasswordImportMenu({
         destinationRoute={LOCAL_DESTINATION}
         initialCategories={PASSWORDS_ONLY_INITIAL}
         onCompleted={onImported}
+        returnFocusRef={triggerRef}
       />
     </>
   )

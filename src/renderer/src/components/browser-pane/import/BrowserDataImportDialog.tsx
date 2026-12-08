@@ -58,6 +58,8 @@ export type BrowserDataImportDialogProps = {
   initialCategories?: Partial<BrowserDataImportSelection>
   onImportCookieFile?: () => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
+  /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
+  returnFocusRef?: React.RefObject<HTMLElement | null>
 }
 
 type DialogPhase = 'configure' | 'importing' | 'complete'
@@ -82,7 +84,8 @@ function BrowserDataImportDialogOpen({
   destinationRoute,
   initialCategories,
   onImportCookieFile,
-  onCompleted
+  onCompleted,
+  returnFocusRef
 }: BrowserDataImportDialogProps): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
@@ -98,20 +101,10 @@ function BrowserDataImportDialogOpen({
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
 
-  const cookiesOnlyRemote =
-    pageRoute?.kind === 'client-host' || destinationRoute?.kind === 'remote-runtime'
-  const sshTargetId =
-    pageRoute?.kind === 'ssh'
-      ? pageRoute.sshTargetId
-      : destinationRoute?.kind === 'ssh'
-        ? destinationRoute.sshTargetId
-        : undefined
-  const remoteHostLabel =
-    pageRoute && pageRoute.kind !== 'local'
-      ? pageRoute.hostLabel
-      : destinationRoute && destinationRoute.kind !== 'local'
-        ? destinationRoute.hostLabel
-        : null
+  const route = pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+  const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
+  const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
+  const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
 
   const options = useMemo(
     () => buildBrowserImportSourceOptions(detectedBrowsers),
@@ -157,10 +150,9 @@ function BrowserDataImportDialogOpen({
   const hasRetryableError = hasAnyCategorySelected(retrySelection)
 
   const closeIfIdle = (nextOpen: boolean): void => {
-    if (!nextOpen && phase === 'importing') {
-      return
+    if (nextOpen || phase !== 'importing') {
+      onOpenChange(nextOpen)
     }
-    onOpenChange(nextOpen)
   }
 
   const runCategories = async (categoriesToRun: BrowserDataImportSelection): Promise<void> => {
@@ -227,9 +219,14 @@ function BrowserDataImportDialogOpen({
         busy={phase === 'importing'}
         showCloseButton={phase !== 'importing'}
         onCloseAutoFocus={(event) => {
-          if (opener?.isConnected) {
+          const target = returnFocusRef?.current?.isConnected
+            ? returnFocusRef.current
+            : opener?.isConnected
+              ? opener
+              : null
+          if (target) {
             event.preventDefault()
-            opener.focus()
+            target.focus()
           }
         }}
       >

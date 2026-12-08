@@ -259,6 +259,7 @@ export function BrowserToolbarMenuDropdown({
           onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
           onImportCookieFile={cookieImport.onImportFromFile}
+          returnFocusRef={overflow.triggerRef}
         />
       ) : null}
     </>
