@@ -18,6 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { SourceControlTextActionAgentPicker } from '../source-control/text-actions/SourceControlTextActionAgentPicker'
 import { replayGlobalTextModelEdits } from '../source-control/text-actions/source-control-text-action-model-replay'
 import { VoiceCleanupConsentDialog } from './VoiceCleanupConsentDialog'
@@ -45,6 +46,7 @@ export function VoiceCleanupSettings({
 }: VoiceCleanupSettingsProps): React.JSX.Element {
   const t = useTranslate()
   const correctionLabelId = useId()
+  const customCommandId = useId()
   const config = useMemo(
     () => normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi),
     [settings.sourceControlAi, settings.commitMessageAi]
@@ -55,6 +57,8 @@ export function VoiceCleanupSettings({
     selection: string | null
   } | null>(null)
   const [correctionDraft, setCorrectionDraft] = useState<string | null>(null)
+  // Keep the command field visible after the first typed character makes `agentId` resolve before consent.
+  const [editingCustomCommand, setEditingCustomCommand] = useState(false)
   const customLabel = t(
     'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
     'Custom command'
@@ -64,6 +68,14 @@ export function VoiceCleanupSettings({
   const agentLabel = agentId ? agentDisplayName(agentId, customLabel) : ''
   const recipe = config.actions?.dictationCleanup
   const selectedAgent = recipe?.agentId ?? null
+  const usesCustomCommand =
+    selectedAgent === CUSTOM_AGENT_ID ||
+    agentId === CUSTOM_AGENT_ID ||
+    (selectedAgent === null && config.agentId === CUSTOM_AGENT_ID)
+  const showAgentSettings =
+    on ||
+    !agentId ||
+    (usesCustomCommand && (voiceSettings.aiCleanup === true || editingCustomCommand))
   const saveFailed = (): void => {
     toast.error(t('components.settings.voice.cleanup.saveFailed', 'Could not save AI cleanup.'))
   }
@@ -89,6 +101,9 @@ export function VoiceCleanupSettings({
     if (on && next && next !== voiceSettings.aiCleanupConsentAgent) {
       setPending({ agentId: next, selection })
       return
+    }
+    if (selection !== CUSTOM_AGENT_ID) {
+      setEditingCustomCommand(false)
     }
     void writeAgent(selection).catch(saveFailed)
   }
@@ -142,46 +157,64 @@ export function VoiceCleanupSettings({
           onChange={toggle}
         />
         {/* With no usable agent the picker shows while off, so one can be chosen before turning it on. */}
-        {on || !agentId ? (
-          <SettingsRow
-            label={t('components.settings.voice.cleanup.agent', 'Agent and model')}
-            description={t(
-              'components.settings.voice.cleanup.agentDescription',
-              'Runs on this computer. A small, fast model keeps the wait short.'
-            )}
-            control={
-              <div className="w-[220px]">
-                <SourceControlTextActionAgentPicker
-                  actionId="dictationCleanup"
-                  // An unset pick shows the agent cleanup really runs: Source Control AI's.
-                  agent={selectedAgent ?? agentId}
-                  source={config}
-                  draft={{
-                    commandInputTemplate: recipe?.commandInputTemplate ?? '{basePrompt}',
-                    agentArgs: recipe?.agentArgs ?? '',
-                    modelChoice: config.modelOverridesByOperation?.dictationCleanup
-                  }}
-                  onAgentChange={pickAgent}
-                  onChange={(_choice, _agentArgs, edits) => {
-                    if (!edits?.length) {
-                      return
-                    }
-                    void writeSourceControlAiSettings((current) => ({
-                      modelOverridesByOperation: {
-                        ...current.modelOverridesByOperation,
-                        dictationCleanup: replayGlobalTextModelEdits(
-                          current,
-                          'dictationCleanup',
-                          edits
-                        )
+        {showAgentSettings ? (
+          <>
+            <SettingsRow
+              label={t('components.settings.voice.cleanup.agent', 'Agent and model')}
+              description={t(
+                'components.settings.voice.cleanup.agentDescription',
+                'Runs on this computer. A small, fast model keeps the wait short.'
+              )}
+              control={
+                <div className="w-[220px]">
+                  <SourceControlTextActionAgentPicker
+                    actionId="dictationCleanup"
+                    // An unset pick shows the agent cleanup really runs: Source Control AI's.
+                    agent={selectedAgent ?? agentId}
+                    source={config}
+                    draft={{
+                      commandInputTemplate: recipe?.commandInputTemplate ?? '{basePrompt}',
+                      agentArgs: recipe?.agentArgs ?? '',
+                      modelChoice: config.modelOverridesByOperation?.dictationCleanup
+                    }}
+                    onAgentChange={pickAgent}
+                    onChange={(_choice, _agentArgs, edits) => {
+                      if (!edits?.length) {
+                        return
                       }
-                    })).catch(saveFailed)
+                      void writeSourceControlAiSettings((current) => ({
+                        modelOverridesByOperation: {
+                          ...current.modelOverridesByOperation,
+                          dictationCleanup: replayGlobalTextModelEdits(
+                            current,
+                            'dictationCleanup',
+                            edits
+                          )
+                        }
+                      })).catch(saveFailed)
+                    }}
+                    writeSourceControlAiSettings={writeSourceControlAiSettings}
+                  />
+                </div>
+              }
+            />
+            {usesCustomCommand ? (
+              <div data-settings-row="" className="py-3">
+                <CustomAgentCommandField
+                  id={customCommandId}
+                  value={config.customAgentCommand}
+                  onChange={(customAgentCommand) => {
+                    setEditingCustomCommand(true)
+                    void writeSourceControlAiSettings({ customAgentCommand }).catch(saveFailed)
                   }}
-                  writeSourceControlAiSettings={writeSourceControlAiSettings}
+                  description={t(
+                    'settings.chat.names.customCommandDescription',
+                    'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+                  )}
                 />
               </div>
-            }
-          />
+            ) : null}
+          </>
         ) : null}
         {on ? (
           <>
