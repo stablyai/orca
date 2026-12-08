@@ -234,6 +234,7 @@ export async function registerFilesystemGitStatusHandlers(
       _event,
       args: {
         worktreePath: string
+        worktreeId?: string
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
@@ -266,7 +267,8 @@ export async function registerFilesystemGitStatusHandlers(
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})
             }
-          )
+          ),
+        args.worktreeId
       )
     }
   )

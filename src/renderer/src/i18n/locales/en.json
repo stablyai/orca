@@ -26406,11 +26406,9 @@
     "multiRepo": {
       "heading": "Workspace repositories ({{count}})",
       "clean": "Working tree clean",
-      "emptyDiff": "No textual diff available",
       "includeRepo": "Include {{name}} in batch",
       "excluded": "Excluded",
       "pushPr": "Push & PR",
-      "loadingDiff": "Loading diff...",
       "allRepos": "All repos",
       "refresh": "Refresh repositories",
       "prSummaryTooltip": "Pull requests across repositories",

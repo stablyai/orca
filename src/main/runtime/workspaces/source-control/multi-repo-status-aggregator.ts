@@ -78,12 +78,14 @@ function parsePorcelainV2Status(stdout: string): {
           ? parts.slice(9).join(' ')
           : parts.slice(10).join(' ')
       // Rename/copy entries ('2 ') emit the original path as the next NUL-delimited token.
+      const oldPath = token.startsWith('2 ') ? tokens[i + 1] : undefined
       if (token.startsWith('2 ')) {
         i += 1
       }
       if (filePath) {
         changes.push({
           path: filePath,
+          ...(oldPath ? { oldPath } : {}),
           indexStatus,
           worktreeStatus,
           staged: indexStatus !== '.',

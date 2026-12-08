@@ -33,7 +33,12 @@ export function createOpenUnstagedDiff(
         const { runtimeEnvironmentId } = contentOwner
         const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(
+            worktreeId,
+            diffSource,
+            options?.editorIdScope ? `${options.editorIdScope}::${relativePath}` : relativePath,
+            runtimeEnvironmentId
+          ),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
@@ -50,6 +55,7 @@ export function createOpenUnstagedDiff(
             ...existing,
             mode: 'diff' as const,
             diffSource,
+            editorIdScope: options?.editorIdScope,
             branchOldPath: staged ? options?.oldPath : undefined,
             conflict: undefined,
             skippedConflicts: undefined,
@@ -71,6 +77,7 @@ export function createOpenUnstagedDiff(
           isDirty: false,
           mode: 'diff',
           diffSource,
+          editorIdScope: options?.editorIdScope,
           branchOldPath: staged ? options?.oldPath : undefined,
           conflict: undefined,
           skippedConflicts: undefined,

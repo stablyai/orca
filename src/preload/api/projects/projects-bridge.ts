@@ -14,7 +14,6 @@ export const projectsApi = {
   checkSecretsReadiness: (args) => ipcRenderer.invoke('projects:checkSecretsReadiness', args),
   commitCompanionMember: (args) => ipcRenderer.invoke('projects:commitCompanionMember', args),
   pushCompanionMember: (args) => ipcRenderer.invoke('projects:pushCompanionMember', args),
-  getCompanionFileDiff: (args) => ipcRenderer.invoke('projects:getCompanionFileDiff', args),
   listHostSetups: () => ipcRenderer.invoke('projectHostSetups:list'),
   createHostSetup: (args) => ipcRenderer.invoke('projectHostSetups:create', args),
   setupExistingFolder: (args) => ipcRenderer.invoke('projectHostSetups:setupExistingFolder', args),

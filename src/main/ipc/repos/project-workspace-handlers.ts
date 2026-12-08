@@ -23,7 +23,6 @@ import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source
 import { runTaskFolderGit } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   commitCompanionMember,
-  getCompanionFileDiff,
   pushCompanionMember
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 import { notifyReposChanged } from './repos-changed-notification'
@@ -249,21 +248,6 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
       args: { worktreeId: string; memberRootPath: string }
     ): Promise<{ branch: string; remote: string; compareUrl: string | null }> => {
       return pushCompanionMember({ store, ...args })
-    }
-  )
-
-  ipcMain.handle(
-    'projects:getCompanionFileDiff',
-    (
-      _event,
-      args: {
-        worktreeId: string
-        memberRootPath: string
-        filePath: string
-        untracked?: boolean
-      }
-    ): Promise<{ diff: string }> => {
-      return getCompanionFileDiff({ store, ...args })
     }
   )
 }

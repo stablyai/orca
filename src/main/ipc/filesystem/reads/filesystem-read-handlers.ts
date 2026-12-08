@@ -169,12 +169,9 @@ export function registerFilesystemReadHandlers(
         throw new SshHostNotServedError(args.connectionId)
       }
       await assertWslUncPathRunning(args.rootPath)
-      const isFolderRoot = store
-        .getFolderWorkspaces?.()
-        .some((workspace) => workspace.folderPath === args.rootPath)
-      const rootPath = isFolderRoot
-        ? await resolveDesktopAuthorizedPath(args.rootPath, store)
-        : await resolveRegisteredWorktreePath(args.rootPath, store)
+      const rootPath = await resolveDesktopAuthorizedPath(args.rootPath, store).catch(() =>
+        resolveRegisteredWorktreePath(args.rootPath, store)
+      )
       const documents = await listMarkdownDocuments(
         rootPath,
         getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)

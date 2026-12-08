@@ -186,12 +186,6 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>
-  getCompanionFileDiff: (args: {
-    worktreeId: string
-    memberRootPath: string
-    filePath: string
-    untracked?: boolean
-  }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>
   setupExistingFolder: (args: ProjectHostSetupExistingFolderArgs) => Promise<ProjectHostSetupResult>

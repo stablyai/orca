@@ -70,7 +70,8 @@ export async function getRuntimeGitDiff(
   if (target.kind === 'local' || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.diff({
-        worktreePath: resolveLocalWorktreePath(context),
+        worktreePath: context.worktreePath || resolveLocalWorktreePath(context),
+        ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
         filePath: args.filePath,
         staged: args.staged,
         compareAgainstHead: args.compareAgainstHead,

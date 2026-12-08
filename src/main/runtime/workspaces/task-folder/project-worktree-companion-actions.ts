@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
@@ -6,19 +5,6 @@ import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { Store } from '../../../persistence/loading-store/store'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
-
-const MAX_DIFF_PREVIEW_BYTES = 48_000
-
-async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promise<string> {
-  const fh = await fs.open(filePath, 'r')
-  try {
-    const buffer = Buffer.allocUnsafe(maxBytes)
-    const { bytesRead } = await fh.read(buffer, 0, maxBytes, 0)
-    return buffer.subarray(0, bytesRead).toString('utf8')
-  } finally {
-    await fh.close()
-  }
-}
 
 export async function commitCompanionMember(args: {
   store: Pick<Store, 'getWorktreeMetaForHost'>
@@ -256,66 +242,4 @@ export async function pushCompanionMember(args: {
     remote: effectiveRemote,
     compareUrl: remoteUrl ? buildComparePrUrl(remoteUrl, destinationBranch) : null
   }
-}
-
-export async function getCompanionFileDiff(args: {
-  store: Pick<Store, 'getWorktreeMetaForHost'>
-  worktreeId: string
-  memberRootPath: string
-  filePath: string
-  untracked?: boolean
-}): Promise<{ diff: string }> {
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
-  if (!member) {
-    throw new Error('Repository not found in this workspace')
-  }
-  const normalizedRel = args.filePath.replaceAll('\\', '/').replace(/^\.\//, '')
-  if (
-    !normalizedRel ||
-    normalizedRel.startsWith('/') ||
-    normalizedRel.split('/').some((seg) => seg === '..' || seg === '.git')
-  ) {
-    throw new Error('Invalid file path')
-  }
-
-  if (args.untracked) {
-    const rootReal = await fs.realpath(member.checkoutPath)
-    const candidate = path.join(rootReal, ...normalizedRel.split('/'))
-    const fileReal = await fs.realpath(candidate)
-    const rel = path.relative(rootReal, fileReal)
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-      throw new Error('File path outside repository root')
-    }
-    const stat = await fs.stat(fileReal)
-    if (stat.isDirectory()) {
-      return { diff: '' }
-    }
-    const raw = await readBoundedUtf8Prefix(fileReal, MAX_DIFF_PREVIEW_BYTES)
-    const suffix = stat.size > MAX_DIFF_PREVIEW_BYTES ? '\n... (file preview truncated)' : ''
-    const lines = raw.split('\n').map((line) => `+${line}`)
-    return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
-  }
-
-  const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', normalizedRel]).catch(
-      () => ''
-    ),
-    runTaskFolderGit(member.checkoutPath, ['diff', '--', normalizedRel]).catch(() => '')
-  ])
-  const diff =
-    stagedDiff.trim() && unstagedDiff.trim()
-      ? `=== Staged (will be committed) ===\n${stagedDiff.trimEnd()}\n\n=== Unstaged (not in commit) ===\n${unstagedDiff.trimEnd()}`
-      : stagedDiff.trim()
-        ? stagedDiff
-        : unstagedDiff
-  const trimmed =
-    diff.length > MAX_DIFF_PREVIEW_BYTES
-      ? `${diff.slice(0, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
-      : diff
-  return { diff: trimmed }
 }

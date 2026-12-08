@@ -109,4 +109,21 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     expect(byRel.get('linked-lib')?.branch).toBe('feat-lib')
     expect(byRel.get('linked-lib')?.changes[0]?.unstaged).toBe(true)
   })
+
+  it('preserves the original path of a staged rename', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-multirepo-rename-'))
+    tempDirs.push(root)
+    await initGitRepo(root, 'main', 'old.ts')
+    await execFileAsync('git', ['mv', 'old.ts', 'new.ts'], { cwd: root })
+
+    const snapshot = await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })
+    expect(snapshot.repositories[0]?.changes).toEqual([
+      expect.objectContaining({
+        path: 'new.ts',
+        oldPath: 'old.ts',
+        indexStatus: 'R',
+        staged: true
+      })
+    ])
+  })
 })

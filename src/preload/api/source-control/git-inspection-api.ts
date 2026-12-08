@@ -89,6 +89,7 @@ export type GitInspectionApi = {
   }) => Promise<GitMutationInFlight>
   diff: (args: {
     worktreePath: string
+    worktreeId?: string
     filePath: string
     staged: boolean
     compareAgainstHead?: boolean

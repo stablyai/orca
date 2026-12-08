@@ -250,4 +250,26 @@ describe('remapOpenEditorTabsForPathChange', () => {
 
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
   })
+
+  it('preserves the repository scope when a staged diff moves', async () => {
+    const state = useAppStore.getState()
+    state.openDiff('wt-1', '/repo/backend/a.ts', 'a.ts', 'typescript', true, {
+      editorIdScope: 'backend'
+    })
+    const before = useAppStore.getState().openFiles[0]!
+    expect(before.id).toContain('backend::a.ts')
+
+    const result = await remap({
+      fromPath: '/repo/backend/a.ts',
+      toPath: '/repo/backend/b.ts',
+      worktreePath: '/repo/backend',
+      worktreeId: 'wt-1',
+      owner: localMoveOwner('wt-1')
+    })
+
+    expect(result.ok).toBe(true)
+    const moved = useAppStore.getState().openFiles[0]!
+    expect(moved.id).toContain('backend::b.ts')
+    expect(moved.relativePath).toBe('b.ts')
+  })
 })

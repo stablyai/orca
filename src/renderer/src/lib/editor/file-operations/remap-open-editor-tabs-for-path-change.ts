@@ -301,7 +301,7 @@ export function remapOpenEditorTabsForPathChange({
       newFileId: buildDiffEditorFileId(
         file.worktreeId,
         file.diffSource,
-        newRelativePath,
+        file.editorIdScope ? `${file.editorIdScope}::${newRelativePath}` : newRelativePath,
         file.runtimeEnvironmentId
       ),
       oldFilePath: file.filePath,

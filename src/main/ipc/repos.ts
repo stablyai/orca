@@ -65,7 +65,6 @@ export function registerRepoHandlers(
   ipcMain.removeHandler('projects:checkSecretsReadiness')
   ipcMain.removeHandler('projects:commitCompanionMember')
   ipcMain.removeHandler('projects:pushCompanionMember')
-  ipcMain.removeHandler('projects:getCompanionFileDiff')
   ipcMain.removeHandler('projectHostSetups:list')
   ipcMain.removeHandler('projectHostSetups:create')
   ipcMain.removeHandler('projectHostSetups:setupExistingFolder')

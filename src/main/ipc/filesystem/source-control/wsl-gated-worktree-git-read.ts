@@ -1,6 +1,7 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveTaskFolderMemberPath } from './task-folder-member-path'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import {
   assertWslUncPathRunning,
@@ -17,7 +18,8 @@ export async function readWorktreeGitUnlessWslStopped<T>(
   store: Store,
   requestedPath: string,
   wake: boolean | undefined,
-  read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>
+  read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>,
+  worktreeId?: string
 ): Promise<T> {
   const wakeDistro = wake
     ? wslDistroForPath(
@@ -28,7 +30,14 @@ export async function readWorktreeGitUnlessWslStopped<T>(
   const result = await runAsWslUserAct(wakeDistro, async () => {
     // Resolving the path realpaths a UNC root, which boots the distro on its own.
     await assertWslUncPathRunning(requestedPath)
-    const worktreePath = await resolveRegisteredWorktreePath(requestedPath, store)
+    const taskFolderRoot = worktreeId
+      ? await resolveTaskFolderMemberPath(store, worktreeId, requestedPath)
+      : undefined
+    if (taskFolderRoot === null) {
+      throw new Error('Access denied: path is not a member of the named task folder')
+    }
+    const worktreePath =
+      taskFolderRoot ?? (await resolveRegisteredWorktreePath(requestedPath, store))
     const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, requestedPath, worktreePath)
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
     return read(worktreePath, gitOptions)

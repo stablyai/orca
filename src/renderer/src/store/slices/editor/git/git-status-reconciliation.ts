@@ -158,12 +158,14 @@ export function reconcileOpenFilesForStatus(
           }
         }
       }
-      const entry = stagedEntriesByPath.get(file.relativePath)
-      if (entry) {
-        const oldPath = entry.status === 'renamed' ? entry.oldPath : undefined
-        if (file.branchOldPath !== oldPath) {
-          changed = true
-          file = { ...file, branchOldPath: oldPath }
+      if (!file.editorIdScope) {
+        const entry = stagedEntriesByPath.get(file.relativePath)
+        if (entry) {
+          const oldPath = entry.status === 'renamed' ? entry.oldPath : undefined
+          if (file.branchOldPath !== oldPath) {
+            changed = true
+            file = { ...file, branchOldPath: oldPath }
+          }
         }
       }
     }

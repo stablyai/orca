@@ -10,6 +10,7 @@ export type DiscoveredGitRepoRoot = {
 
 export type MultiRepoFileChange = {
   path: string
+  oldPath?: string
   indexStatus: string
   worktreeStatus: string
   staged: boolean

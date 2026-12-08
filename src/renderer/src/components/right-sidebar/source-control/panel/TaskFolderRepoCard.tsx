@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,6 +9,8 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { openMultiRepoFileChange } from '../listing/open-uncommitted-entry'
 
 type TaskFolderRepoCardProps = {
   worktreeId: string
@@ -19,19 +21,6 @@ type TaskFolderRepoCardProps = {
   defaultExpanded: boolean
   isPushing: boolean
   onPushAndPr: () => void
-}
-
-function diffLineClass(line: string): string {
-  if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
-    return 'text-muted-foreground/80'
-  }
-  if (line.startsWith('+')) {
-    return 'bg-status-success-background text-status-success'
-  }
-  if (line.startsWith('-')) {
-    return 'bg-destructive/10 text-destructive'
-  }
-  return 'text-muted-foreground'
 }
 
 function statusDecorationColor(statusChar: string): string {
@@ -62,52 +51,8 @@ export function TaskFolderRepoCard({
 }: TaskFolderRepoCardProps): React.JSX.Element {
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
-  const [openFilePath, setOpenFilePath] = useState<string | null>(null)
-  const [diffByPath, setDiffByPath] = useState<Record<string, string>>({})
-  const [loadingDiffPath, setLoadingDiffPath] = useState<string | null>(null)
-  const diffRequestSeqRef = useRef(0)
 
   const isExpanded = expandedOverride ?? defaultExpanded
-
-  const handleToggleFileDiff = (filePath: string, untracked: boolean): void => {
-    if (openFilePath === filePath) {
-      setOpenFilePath(null)
-      return
-    }
-    const seq = ++diffRequestSeqRef.current
-    setOpenFilePath(filePath)
-    setLoadingDiffPath(filePath)
-    void window.api.projects
-      .getCompanionFileDiff({
-        worktreeId,
-        memberRootPath: repo.rootPath,
-        filePath,
-        untracked
-      })
-      .then(
-        (res) => {
-          if (diffRequestSeqRef.current !== seq) {
-            return
-          }
-          setDiffByPath((prev) => ({
-            ...prev,
-            [filePath]:
-              res.diff.trim() || t('sourceControl.multiRepo.emptyDiff', 'No textual diff available')
-          }))
-          setLoadingDiffPath(null)
-        },
-        (error) => {
-          if (diffRequestSeqRef.current !== seq) {
-            return
-          }
-          setDiffByPath((prev) => ({
-            ...prev,
-            [filePath]: error instanceof Error ? error.message : String(error)
-          }))
-          setLoadingDiffPath(null)
-        }
-      )
-  }
 
   return (
     <section className={cn('transition-opacity', showIncludeToggle && !included && 'opacity-50')}>
@@ -177,8 +122,6 @@ export function TaskFolderRepoCard({
           ) : (
             <ul>
               {repo.changes.map((change) => {
-                const isDiffOpen = openFilePath === change.path
-                const diffText = diffByPath[change.path]
                 const statusChar = change.untracked
                   ? 'U'
                   : change.staged && change.unstaged
@@ -193,11 +136,10 @@ export function TaskFolderRepoCard({
                   <li key={change.path}>
                     <button
                       type="button"
-                      onClick={() => handleToggleFileDiff(change.path, change.untracked)}
-                      className={cn(
-                        'flex w-full items-center gap-2 px-3 py-1 text-left transition-colors hover:bg-accent/60',
-                        isDiffOpen && 'bg-accent/50'
-                      )}
+                      onClick={() =>
+                        openMultiRepoFileChange(useAppStore.getState(), worktreeId, repo, change)
+                      }
+                      className="flex w-full items-center gap-2 px-3 py-1 text-left transition-colors hover:bg-accent/60"
                     >
                       <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
                       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
@@ -215,24 +157,6 @@ export function TaskFolderRepoCard({
                         {statusChar}
                       </span>
                     </button>
-                    {isDiffOpen ? (
-                      <div className="scrollbar-sleek mx-3 my-1 max-h-52 overflow-auto rounded-md border border-border/70 bg-background font-mono text-2xs leading-relaxed">
-                        {loadingDiffPath === change.path ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-2 text-muted-foreground">
-                            <LoaderCircle className="size-3 animate-spin" />
-                            {t('sourceControl.multiRepo.loadingDiff', 'Loading diff...')}
-                          </div>
-                        ) : (
-                          <pre className="py-1.5 whitespace-pre-wrap break-all">
-                            {(diffText ?? '').split('\n').map((line, idx) => (
-                              <div key={idx} className={cn('px-2.5', diffLineClass(line))}>
-                                {line || ' '}
-                              </div>
-                            ))}
-                          </pre>
-                        )}
-                      </div>
-                    ) : null}
                   </li>
                 )
               })}
