@@ -250,7 +250,7 @@ export default function TabGroupPanel({
             : undefined
         }
         data-worktree-id={worktreeId}
-        className="relative flex-1 min-h-0 overflow-hidden"
+        className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
         {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}
