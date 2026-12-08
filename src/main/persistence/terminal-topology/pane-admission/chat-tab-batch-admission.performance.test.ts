@@ -133,10 +133,11 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
     expect(change.value).toEqual([])
     expect(change.session).not.toBeNull()
     expect(change.workspaces?.size).toBe(200)
-    // Before fix: 200 steps * 2,000 unifiedTabs keys = 400,000 (plus 2 loads/step = 400 loads).
-    // After fix: each step patches a 1-workspace slice (~200 entries total, <= 1 load/step or 2 loads/step on 1-wt slice).
+    // Before fix: 200 steps * 2,000 unifiedTabs keys = 400,000.
+    // After fix: each step patches a 1-workspace slice (~200 entries total; 2 loads/step normally,
+    // or 3 loads/step when ORCA_LAYOUT_CACHE_ORACLE=1 replays the 1-workspace slice).
     expect(work.patchedMapEntries).toBeLessThanOrEqual(400)
-    expect(work.loads).toBeLessThanOrEqual(400)
+    expect(work.loads).toBeLessThanOrEqual(600)
   })
 
   it('matches sequential applyCommandToSession byte-for-byte across opens, closes, reopens, and refusals', () => {
