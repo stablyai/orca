@@ -7,7 +7,7 @@ import {
   type PluginGitHostDeps
 } from './plugin-git-host-router'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /** A deps set that records where each call went, so a test can prove nothing else was called. */
 function fakeDeps(
@@ -224,7 +224,7 @@ describe('callGitOnWorkspace', () => {
   it('TC-001-20 正常：配对服务器声明 repo 级批量写后，带 repo 的写被转发', async () => {
     const deps = fakeDeps({
       pairedWorktreeId: 'repo::/home/dev/app',
-      pairedCapabilities: [GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY]
+      pairedCapabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY]
     })
     await callGitOnWorkspace(deps, {
       workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
@@ -352,6 +352,64 @@ describe('callGitOnWorkspace', () => {
         params: {}
       })
     ).rejects.toBe(abort)
+  })
+
+  it('TC-021-1 正常：配对服务器声明仓库级写能力后，嵌套仓库提交被转发', async () => {
+    const deps = fakeDeps({
+      pairedWorktreeId: 'repo::/home/dev/app',
+      pairedCapabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY]
+    })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: 'sub',
+      method: 'git.commit',
+      params: { message: 'fix: x' },
+      requireRepoPathSupport: true
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.commit',
+      { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', message: 'fix: x' },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-021-2 边界：根仓提交不探测能力', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.commit',
+      params: { message: 'fix: x' },
+      requireRepoPathSupport: true
+    })
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.commit',
+      { worktree: 'id:repo::/home/dev/app', message: 'fix: x' },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-021-3 异常：未声明能力时嵌套仓库提交被拒绝且不转发写', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.commit',
+        params: { message: 'fix: x' },
+        requireRepoPathSupport: true
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+    // Only the capability probe ran; the commit itself never reached the server.
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith('env-1', 'status.get', {}, undefined)
   })
 })
 

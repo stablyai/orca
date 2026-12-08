@@ -22,6 +22,10 @@ type RuntimeCreateBranchAnswer = {
 }
 /** A switch answers the branch the checkout now has; `warning` is for Orca's own notice. */
 type RuntimeSwitchBranchAnswer = { branch: string }
+/** Commit answers whether Git landed it; `error` is Git's own reason, as Source Control shows it. */
+type RuntimeCommitAnswer = { success: boolean; error?: string }
+/** The one history row the binding reads back as the new HEAD. */
+type RuntimeHistoryPage = { items: { id: string }[] }
 
 /** The caller as the runtime and a paired server record it: the key always, the display name when known. */
 function pluginIdentity(ctx: PluginHostMethodContext): { key: string; name: string } {
@@ -77,6 +81,7 @@ async function runGitFileWrite(
     repo: params.repo,
     method,
     params: { filePaths: params.paths },
+    plugin: pluginIdentity(ctx),
     // Every file write must land in the repository it names, never the root one by accident.
     requireRepoPathSupport: true,
     ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
@@ -158,5 +163,36 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
   'git.discard': bind(api['git.discard'], async (params, ctx) => {
     await runGitFileWrite(ctx, params, 'git.bulkDiscard')
     return { ok: true as const }
+  }),
+  'git.commit': bind(api['git.commit'], async (params, ctx) => {
+    ctx.scope.assertActive()
+    const deps = pluginGitHostDeps(ctx, callGitWrite(ctx))
+    const answer = await callGitOnWorkspace<RuntimeCommitAnswer>(deps, {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commit',
+      params: { message: params.message },
+      plugin: pluginIdentity(ctx),
+      // The commit must land in the repository it names, never the root one by accident.
+      requireRepoPathSupport: true,
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    if (!answer.success) {
+      throw new PluginHostCallError(
+        'action_failed',
+        answer.error ?? 'Orca could not commit the staged changes'
+      )
+    }
+    // The lightest read that answers the new HEAD in the same repository: one history page
+    // (status scans the whole working tree, refs lists every ref). The commit above already
+    // proved a paired server scopes `repoPath`, so this read does not probe `status.get` again.
+    const head = await callGitOnWorkspace<RuntimeHistoryPage>(deps, {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.history',
+      params: { limit: 1, refs: 'head' },
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    return { ok: true as const, sha: head.items[0]?.id ?? null }
   })
 } satisfies Record<string, ReturnType<typeof bind>>

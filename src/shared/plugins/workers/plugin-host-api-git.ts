@@ -211,6 +211,25 @@ const diffResult = lazyZodSchema(() =>
   })
 )
 
+const generateCommitMessageParams = lazyZodSchema(() =>
+  z.strictObject({ workspaceId, repo: repoPath })
+)
+const generateCommitMessageResult = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      success: z.literal(true),
+      /** The generated commit message; the plugin shows it in the commit box for review. */
+      message: z.string().max(4096)
+    }),
+    z.object({
+      success: z.literal(false),
+      /** Why generation failed, in English; a canceled run also sets `canceled`. */
+      error: z.string().max(4096),
+      canceled: z.boolean().optional()
+    })
+  ])
+)
+
 export const PLUGIN_GIT_API = {
   'git.workspaceRepos': spec({
     summary:
@@ -285,5 +304,16 @@ export const PLUGIN_GIT_API = {
     surfaces: WORKER_ONLY,
     params: diffParams,
     result: diffResult
+  }),
+  'git.generateCommitMessage': spec({
+    summary:
+      "Summarizes the staged changes of the named repository as a commit message, with the host owner's AI agent settings.",
+    since: 17,
+    scope: 'any-workspace',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: generateCommitMessageParams,
+    result: generateCommitMessageResult
   })
 }

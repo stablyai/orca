@@ -11,6 +11,7 @@ import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-ro
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 import { pluginGitHostDeps } from './plugin-git-host-deps'
 import { PLUGIN_GIT_WRITE_HOST_HANDLERS } from './plugin-host-git-write-bindings'
+import { PLUGIN_GIT_GENERATION_HOST_HANDLERS } from './plugin-host-git-generation-bindings'
 
 const api = PLUGIN_HOST_API
 
@@ -315,7 +316,9 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     }
   }),
   // The writes sit in their own module: the same route, plus the refusal wording a person sees.
-  ...PLUGIN_GIT_WRITE_HOST_HANDLERS
+  ...PLUGIN_GIT_WRITE_HOST_HANDLERS,
+  // Generation keeps its own module: one read whose refusal protects the named repository.
+  ...PLUGIN_GIT_GENERATION_HOST_HANDLERS
 } satisfies Record<string, ReturnType<typeof bind>>
 
 /**
