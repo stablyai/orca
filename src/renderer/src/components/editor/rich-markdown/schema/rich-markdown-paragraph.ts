@@ -31,7 +31,15 @@ const CONTINUATION_UNDERLINE_OR_BREAK =
   /^( {0,3})((?:-[ \t]*){3,}|=+[ \t]*|(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?)$/
 
 // A line of only no-break spaces is spacing the author wrote, not the empty paragraph Tiptap reads it as.
-const ONLY_NO_BREAK_SPACES = /^\u00a0+$/
+export const ONLY_NO_BREAK_SPACES = /^\u00a0+$/
+
+export function getSpacingParagraphText(node: JSONContent): string | undefined {
+  const child =
+    node.type === 'paragraph' && node.content?.length === 1 ? node.content[0] : undefined
+  return child?.text && ONLY_NO_BREAK_SPACES.test(child.text) && !child.marks?.length
+    ? child.text
+    : undefined
+}
 
 function escapeBlockStartLine(line: string, first: boolean): string {
   // Trailing spaces are kept inside capture groups so hard-break markers survive escaping.
@@ -132,9 +140,9 @@ export const RichMarkdownParagraph = Paragraph.extend({
     return baseParseMarkdown(token, helpers)
   },
   renderMarkdown: (node, helpers, ctx) => {
-    const text = node.content?.length === 1 ? node.content[0].text : undefined
-    if (text && ONLY_NO_BREAK_SPACES.test(text) && !node.content![0].marks?.length) {
-      return '&nbsp;'.repeat(text.length)
+    const spacing = getSpacingParagraphText(node)
+    if (spacing) {
+      return '&nbsp;'.repeat(spacing.length)
     }
     const rendered = baseRenderMarkdown
       ? baseRenderMarkdown(node, helpers, ctx)

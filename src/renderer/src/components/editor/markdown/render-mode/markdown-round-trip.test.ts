@@ -246,6 +246,7 @@ describe('rich markdown HTML entities', () => {
     ['a &amp; b &lt; c', 'a & b < c'],
     ['a & b', 'a & b'],
     ['AT&T', 'AT&T'],
+    ['&copycat; stays', '&amp;copycat; stays'],
     ['`&copy;` stays in code', '`&copy;` stays in code'],
     ['```\n&copy; &nbsp;\n```', '```\n&copy; &nbsp;\n```']
   ])('saves %j without changing its meaning', (source, saved) => {
@@ -255,6 +256,46 @@ describe('rich markdown HTML entities', () => {
 
   it('shows unknown, escaped and code entities as typed', () => {
     expect(textAfterOpening('&foo; &amp;nbsp; `&copy;`')).toBe('&foo; &nbsp; &copy;')
+    expect(textAfterOpening('&copycat; &copy')).toBe('&copycat; &copy')
+  })
+
+  it('keeps the link on a linked no-break space', () => {
+    const source = 'a\n\n[&nbsp;](https://old.test)\n\nb'
+    expect(roundTripMarkdown(source)).toBe(source)
+    expect(markdownAfterTextReplace(source, '\u00a0', '\u00a0\u00a0')).toBe(
+      'a\n\n[&nbsp;&nbsp;](https://old.test)\n\nb'
+    )
+  })
+
+  it('keeps a document that only holds spacing paragraphs, and an empty one empty', () => {
+    expect(markdownAfterTextReplace('x\n\n&nbsp;&nbsp;', 'x', '').trim()).toBe('&nbsp;&nbsp;')
+    expect(roundTripMarkdown('&nbsp;&nbsp;')).toBe('&nbsp;&nbsp;')
+    expect(roundTripMarkdown('')).toBe('')
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: { type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph' }] }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['a&#10;&#10;b', 'a\n\nb'],
+    ['a&#10;&#10;&#10;b', 'a\n\n\nb'],
+    ['a&#10;  &#10;b', 'a\n  \nb'],
+    ['a&#10;b', 'a\nb'],
+    ['a\nb', 'a\nb']
+  ])('keeps %j as one paragraph when saved', (source, shown) => {
+    expect(textAfterOpening(source)).toBe(shown)
+    const saved = roundTripMarkdown(source)
+    expect(saved).not.toMatch(/\n[ \t]*\n/)
+    expect(textAfterOpening(saved)).toBe(shown)
+    expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
   it('keeps the bytes of an unedited entity paragraph when another block is edited', () => {

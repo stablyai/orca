@@ -1,27 +1,50 @@
 import type { Editor, JSONContent } from '@tiptap/core'
-import { decodeHTML } from 'entities'
+import { decodeHTMLStrict } from 'entities'
+import { getSpacingParagraphText, ONLY_NO_BREAK_SPACES } from './rich-markdown-paragraph'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a
 // block-quote position or inside a bare URL; a `>` after a space that follows no list marker is neither.
 const REDUNDANT_ENTITY = /&amp;(?!#?[A-Za-z0-9]+;|$)|&lt;(?=[ \t])|(?<=[^\s*+\-.)][ \t]+)&gt;/g
 const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' }
+// Every LF of a run separated only by spaces or tabs would read back as a blank line, which ends the paragraph.
+const BLANK_LINE_LF = /\n(?=[ \t]*\n)|(?<=\n[ \t]*)\n/g
 
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
 export function preserveLiteralProseEntities(editor: Editor): void {
   const manager = editor.markdown!
-  // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
+  // Depends on @tiptap/markdown's private per-text-node encoder and code types; recheck on upgrade.
   const encode: (text: string, node: JSONContent, parentNode?: JSONContent) => string =
     manager['encodeTextForMarkdown'].bind(manager)
+  const codeTypes: Set<string> = manager['codeTypes']
   manager['encodeTextForMarkdown'] = (
     text: string,
     node: JSONContent,
     parentNode?: JSONContent
   ): string => {
     const encoded = encode(text, node, parentNode)
-    // Unchanged output covers code, whose literal entity text must not be decoded.
-    return encoded === text
-      ? encoded
-      : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    const inCode =
+      codeTypes.has(parentNode?.type ?? '') ||
+      (node.marks ?? []).some((mark) => codeTypes.has(mark.type))
+    if (inCode) {
+      return encoded
+    }
+    // Marked spacing as a bare NBSP would be dropped as whitespace along with its mark, such as a link.
+    if (node.marks?.length && ONLY_NO_BREAK_SPACES.test(text)) {
+      return '&nbsp;'.repeat(text.length)
+    }
+    const literal =
+      encoded === text
+        ? encoded
+        : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    return literal.includes('\n') ? literal.replace(BLANK_LINE_LF, '&#10;') : literal
+  }
+  const serialize: (doc: JSONContent) => string = manager.serialize.bind(manager)
+  manager.serialize = (doc: JSONContent): string => {
+    const markdown = serialize(doc)
+    // @tiptap/markdown treats output of only &nbsp; as an empty document; a spacing paragraph is content.
+    return markdown === '' && doc.content?.some((child) => getSpacingParagraphText(child))
+      ? manager.renderNodes(doc, doc)
+      : markdown
   }
 }
 
@@ -32,7 +55,7 @@ const ENTITY_FOR_TIPTAP_DECODE: Record<string, string> = { '&': '&amp;', '<': '&
 // `&`, `<` and `>` as the entities it decodes itself so they never read as markup or as the start of another entity.
 export function decodeEntityReferences(text: string): string {
   return text.replace(ENTITY_REFERENCE, (reference) => {
-    const decoded = decodeHTML(reference)
+    const decoded = decodeHTMLStrict(reference)
     return decoded === reference ? reference : (ENTITY_FOR_TIPTAP_DECODE[decoded] ?? decoded)
   })
 }
