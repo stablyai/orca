@@ -86,7 +86,7 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   listed: Listed
 ): Promise<Listed> {
   const withRules = listed.result.automations.filter(
-    (automation) => automation.bot && automation.on?.length
+    (automation) => automation.bot && automation.on?.length && !automation.githubPRWatch
   )
   if (withRules.length === 0) {
     return listed

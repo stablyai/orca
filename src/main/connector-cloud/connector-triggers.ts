@@ -37,12 +37,12 @@ function withoutNames(trigger: CloudRule): CloudRule {
 export function connectorTriggers(
   automations: readonly Pick<
     Automation,
-    'id' | 'enabled' | 'bot' | 'on' | 'missedRunGraceMinutes'
+    'id' | 'enabled' | 'bot' | 'on' | 'missedRunGraceMinutes' | 'githubPRWatch'
   >[],
   pausing: (hookId: string) => boolean = () => false
 ): ConnectorTrigger[] {
-  return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes }) =>
-    bot
+  return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes, githubPRWatch }) =>
+    bot && !githubPRWatch
       ? (on ?? [])
           .filter((trigger): trigger is CloudRule => !isGoogleTrigger(trigger))
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
@@ -86,7 +86,7 @@ function fromPeople(
  * cloud checked the caller held the hook's key, so only its own hook may act.
  */
 export function triggerRunEvent(
-  automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
+  automations: readonly Pick<Automation, 'id' | 'bot' | 'on' | 'githubPRWatch'>[],
   bots: readonly Pick<Bot, 'id'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
     Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
@@ -96,7 +96,7 @@ export function triggerRunEvent(
   const automation = automations.find((entry) => entry.id === delivery.automationId)
   const bot = bots.find((entry) => entry.id === delivery.botId)
   const trigger =
-    bot && automation?.bot?.botId === bot.id
+    bot && automation?.bot?.botId === bot.id && !automation.githubPRWatch
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
   // The cloud never has a Google rule, so it can't deliver one.
@@ -149,7 +149,7 @@ export function triggerRunEvent(
  *  automation. False when no rule here takes it. */
 export async function runTriggerDelivery(
   deps: {
-    automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[]
+    automations: readonly Pick<Automation, 'id' | 'bot' | 'on' | 'githubPRWatch'>[]
     bots: readonly Pick<Bot, 'id'>[]
     webhook: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean | Promise<boolean>
     run: (automationId: string, event: AutomationRunEvent) => Promise<unknown>

@@ -306,7 +306,8 @@ export async function createBotAutomation(
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
-  once?: AutomationOnce
+  once?: AutomationOnce,
+  githubPRWatchSubject?: string
 ) {
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
@@ -328,6 +329,7 @@ export async function createBotAutomation(
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
+    ...(githubPRWatchSubject ? { githubPRWatchSubject } : {}),
     ...callerChat(),
     ...(runsInDefault ? { runsInDefault: true } : {})
   })

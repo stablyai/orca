@@ -33,6 +33,8 @@ const commitStatusSchema = lazyZodSchema(() =>
 const workflowRunSchema = lazyZodSchema(() =>
   z.object({
     id: z.number(),
+    run_attempt: z.number().optional(),
+    event: z.string().optional(),
     check_suite_id: z.number().nullish(),
     status: z.string().nullable(),
     conclusion: z.string().nullable()
@@ -104,7 +106,7 @@ export function isCheckRunsPermissionDenied(err: unknown): boolean {
   return message.toLowerCase().includes('resource not accessible by personal access token')
 }
 
-function readHeadWorkflowRuns(
+export function readHeadWorkflowRuns(
   repository: GitHubApiRepository,
   headSha: string,
   options: GhExecOptions,

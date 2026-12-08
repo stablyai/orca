@@ -186,6 +186,12 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
         ]
       : []),
     ...(automation.once ? [`once: ${formatOnce(automation)}`] : []),
+    ...(automation.githubPRWatch
+      ? [
+          `PR watch: authenticated GitHub checks on the bot host (${automation.githubPRWatch.account})`,
+          ...(automation.githubPRWatch.problem ? [automation.githubPRWatch.problem] : [])
+        ]
+      : []),
     ...(hasAutomationSchedule(automation)
       ? [`schedule: ${formatAutomationSchedule(automation.rrule)}`, `rrule: ${automation.rrule}`]
       : [`schedule: none${automation.on?.length ? ' (runs on events)' : ''}`]),

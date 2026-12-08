@@ -81,7 +81,8 @@ export async function withPlaceRefs(
   resolve: ConnectorRefResolver | null,
   botId: string,
   next: BotPlaces,
-  saved: BotPlaces = {}
+  saved: BotPlaces = {},
+  strictGitHubSubject?: string
 ): Promise<BotPlaces> {
   const savedRules = (saved.on ?? []).flatMap((rule) => (isConnectorTrigger(rule) ? [rule] : []))
   const placeKey = (
@@ -120,6 +121,14 @@ export async function withPlaceRefs(
     value: string
   ): Promise<{ ref: string; label?: string }> => {
     const key = placeKey(rule.source, role, value)
+    if (
+      resolve &&
+      role === 'subject' &&
+      rule.source === 'github' &&
+      value === strictGitHubSubject
+    ) {
+      return resolve(botId, rule.source, role, value)
+    }
     if (needsWorkflows(rule)) {
       if (isRefOf(rule.source, value)) {
         assertWorkflowRepoRef(value)
@@ -269,13 +278,15 @@ export async function withPatchPlaceRefs(
   resolve: ConnectorRefResolver | null,
   botId: string,
   patch: Pick<AutomationUpdateInput, 'on' | 'bot'>,
-  saved?: Pick<Automation, 'on' | 'bot'>
+  saved?: Pick<Automation, 'on' | 'bot'>,
+  strictGitHubSubject?: string
 ): Promise<Pick<AutomationUpdateInput, 'on' | 'bot'>> {
   const placed = await withPlaceRefs(
     resolve,
     botId,
     { on: patch.on, resultsTo: patch.bot?.resultsTo },
-    { on: saved?.on, resultsTo: saved?.bot?.resultsTo }
+    { on: saved?.on, resultsTo: saved?.bot?.resultsTo },
+    strictGitHubSubject
   )
   return {
     ...(placed.on ? { on: placed.on } : {}),
