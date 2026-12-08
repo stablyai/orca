@@ -1,6 +1,8 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { markdownHardBreaks } from './google-docs-hard-breaks'
+
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
 
@@ -185,7 +187,9 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
 }
 
 export function markdownToDocText(markdown: string): MarkdownText {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const source = markdown.replace(/\r\n?/g, '\n')
+  const lines = source.split('\n')
+  const hardBreaks = markdownHardBreaks(source)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -205,7 +209,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
       spans.push({ start, end: length, code: true })
     }
   }
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     if (/^\s*```/.test(line)) {
       inCode = !inCode
       open = false
@@ -249,11 +253,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
-    let backslashes = 0
-    for (let i = line.length - 1; line[i] === '\\'; i -= 1) {
-      backslashes += 1
-    }
-    hardBreak = line.endsWith('  ') ? 'spaces' : backslashes % 2 === 1 ? 'backslash' : undefined
+    hardBreak = hardBreaks.get(index + 1)
   }
   return { text: out.join('\n'), paragraphs, spans }
 }

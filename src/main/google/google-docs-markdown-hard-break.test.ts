@@ -59,3 +59,22 @@ it('keeps explicit line breaks inside a Docs paragraph and styles the inserted t
     ).text
   ).toBe('literal\\ next\nending\\\nTitle\nraw  \npath\\')
 })
+
+it('preserves literal backslashes where CommonMark does not continue the paragraph', () => {
+  for (const [markdown, text] of [
+    ['    docker run \\\n    --rm image', 'docker run \\ --rm image'],
+    ['keep\\\n>\nnext', 'keep\\  next'],
+    ['keep\\\n#\nnext', 'keep\\ # next'],
+    ['keep\\\n-\nnext', 'keep\\ - next'],
+    ['heading\\\n===\nnext', 'heading\\ === next'],
+    ['>     docker run \\\n>     --rm image', '    docker run \\     --rm image'],
+    ['~~~sh\npath\\\nnext\n~~~', '~~~sh path\\ next ~~~']
+  ] as const) {
+    expect(appendRequests(markdown, 1, false)[0]).toEqual({
+      insertText: { location: { index: 1 }, text }
+    })
+  }
+
+  expect(markdownToDocText('> keep\\\n> next').text).toBe('keep\vnext')
+  expect(markdownToDocText('first  \r\nsecond\\\r\nthird').text).toBe('first\vsecond\vthird')
+})
