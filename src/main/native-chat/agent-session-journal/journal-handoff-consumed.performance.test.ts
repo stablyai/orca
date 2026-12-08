@@ -1,0 +1,158 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import Database from '../../sqlite/sync-database'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { hasAcceptedOrdinarySubmissionAfter } from './journal-sql-history-existence'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+
+const directories: string[] = []
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+
+function messageBody(text: string, command?: boolean): string {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }],
+    ...(command ? { command: { name: 'status' } } : {})
+  }
+  return JSON.stringify(body)
+}
+
+function insertAcceptedSubmission(
+  db: Database,
+  index: number,
+  options: {
+    dispatchFence: number
+    handoverFence: number | null
+    body: string
+  }
+): string {
+  const messageId = `msg-${index}`
+  const itemId = `sub:${index}`
+  db.prepare(
+    `INSERT INTO journal_submission_attempts(
+      session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id, ordinal,
+      submitted_at, accepted_sequence, submitted_sequence, fingerprint, dispatch_state,
+      dispatch_fence, handover_fence, admission_body_json, payload_json
+    ) VALUES(
+      'chat', 'epoch', ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, '{}'
+    )`
+  ).run(
+    messageId,
+    index,
+    itemId,
+    index,
+    1_800_000_000_000 + index,
+    index,
+    index,
+    `fp-${index}`,
+    options.dispatchFence,
+    options.handoverFence,
+    options.body
+  )
+  return itemId
+}
+
+// Perf contract (PR #56200): provider handoff consumption must seek the effective-fence range
+// via journal_submission_accepted_fence instead of scanning pre-switch accepted sends.
+it('seeks only the post-switch effective-fence range and preserves fallback equivalence', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-handoff-consumed-perf-'))
+  directories.push(directory)
+  const dbPath = join(directory, 'journal.sqlite')
+  const db = new Database(dbPath)
+  try {
+    migrateJournalDomainSchema(db)
+    db.exec('BEGIN IMMEDIATE')
+    for (let i = 1; i <= 500; i += 1) {
+      insertAcceptedSubmission(db, i, {
+        dispatchFence: 1,
+        handoverFence: i <= 250 ? 1 : null,
+        body: messageBody(`pre-switch-${i}`)
+      })
+    }
+    // Late acceptance: handed over before the switch (fence 1), settled at fence 5.
+    insertAcceptedSubmission(db, 501, {
+      dispatchFence: 5,
+      handoverFence: 1,
+      body: messageBody('late-acceptance')
+    })
+    // Accepted command at fence 5: in range, must not consume the handoff.
+    insertAcceptedSubmission(db, 502, {
+      dispatchFence: 5,
+      handoverFence: null,
+      body: messageBody('/status', true)
+    })
+    db.exec('COMMIT')
+
+    const originalPrepare = db.prepare.bind(db)
+    let capturedFenceSql: string | undefined
+    let capturedFenceArgs: Parameters<ReturnType<Database['prepare']>['iterate']> = []
+    let bodyLookupRuns = 0
+    const prepareSpy = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
+      const stmt = originalPrepare(sql)
+      if (sql.includes('AS effective_fence')) {
+        capturedFenceSql = sql
+        const originalIterate = stmt.iterate.bind(stmt)
+        stmt.iterate = (...args) => {
+          capturedFenceArgs = args
+          return originalIterate(...args)
+        }
+      }
+      if (sql.includes('SELECT admission_body_json FROM journal_submission_attempts')) {
+        const originalGet = stmt.get.bind(stmt)
+        stmt.get = (...args) => {
+          bodyLookupRuns += 1
+          return originalGet(...args)
+        }
+      }
+      return stmt
+    })
+
+    expect(hasAcceptedOrdinarySubmissionAfter(db, target, 5, 6, 'sub:x')).toBe(false)
+    prepareSpy.mockRestore()
+
+    expect(capturedFenceSql).toBeDefined()
+    const plan = db
+      .prepare(`EXPLAIN QUERY PLAN ${capturedFenceSql!}`)
+      .all(...capturedFenceArgs)
+      .map((row) => String(row.detail))
+    expect(
+      plan.some((line) =>
+        line.includes(
+          'USING INDEX journal_submission_accepted_fence (session_id=? AND epoch=? AND <expr>>? AND <expr><?'
+        )
+      )
+    ).toBe(true)
+    expect(bodyLookupRuns).toBe(1)
+
+    const ordinaryAtFence5 = insertAcceptedSubmission(db, 503, {
+      dispatchFence: 5,
+      handoverFence: null,
+      body: messageBody('post-switch-ordinary')
+    })
+    expect(hasAcceptedOrdinarySubmissionAfter(db, target, 5, 6, 'sub:x')).toBe(true)
+    expect(hasAcceptedOrdinarySubmissionAfter(db, target, 5, 6, ordinaryAtFence5)).toBe(false)
+  } finally {
+    db.close()
+  }
+
+  // Fallback equivalence when the deferred index has not yet been built on an upgraded database.
+  const fallbackDb = new Database(dbPath)
+  try {
+    fallbackDb.exec('DROP INDEX journal_submission_accepted_fence')
+    expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(true)
+    expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:503')).toBe(false)
+    fallbackDb.prepare(`DELETE FROM journal_submission_attempts WHERE item_id='sub:503'`).run()
+    expect(hasAcceptedOrdinarySubmissionAfter(fallbackDb, target, 5, 6, 'sub:x')).toBe(false)
+  } finally {
+    fallbackDb.close()
+  }
+})

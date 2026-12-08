@@ -5,7 +5,9 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isPromptCommand } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { SEND_EFFECTIVE_FENCE_SQL } from './database/journal-submission-window-indexes'
 import type { JournalContinuedPayload } from './journal-reads'
+import { hasJournalTableIndex } from './journal-sql-index-presence'
 import { hasJournalStoredOutput } from './journal-stored-output'
 import { fitOversizedItemToBudget } from './journal-sql-continuation-payload'
 import {
@@ -85,15 +87,28 @@ export function hasAcceptedOrdinarySubmissionAfter(
   beforeFence: number,
   excludeItemId: string
 ): boolean {
+  // Seeks the fence range, so a long chat's accepted sends from before the switch are never visited.
+  const ranged = hasJournalTableIndex(
+    db,
+    'journal_submission_attempts',
+    'journal_submission_accepted_fence'
+  )
   const rows = db
     .prepare(
-      `SELECT item_id, COALESCE(handover_fence, dispatch_fence) AS effective_fence
-        FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
+      `SELECT item_id, ${SEND_EFFECTIVE_FENCE_SQL} AS effective_fence
+        FROM journal_submission_attempts INDEXED BY ${
+          ranged ? 'journal_submission_accepted_fence' : 'journal_submission_acceptance'
+        }
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
           AND accepted_sequence IS NOT NULL AND item_id<>?
-        ORDER BY accepted_sequence DESC`
+          ${ranged ? `AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?` : 'ORDER BY accepted_sequence DESC'}`
     )
-    .iterate(target.sessionId, target.epoch, excludeItemId)
+    .iterate(
+      target.sessionId,
+      target.epoch,
+      excludeItemId,
+      ...(ranged ? [minFence, beforeFence] : [])
+    )
   let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   for (const row of rows) {
