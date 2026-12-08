@@ -39,19 +39,48 @@ describe('getUsagePace', () => {
     expect(pace?.displayDeltaPercent).toBe(21)
   })
 
-  it('holds on-pace across the tolerance band and drops it one point past', () => {
+  it('holds on-pace across the reserve band and drops it one point past', () => {
     const expected = (2 / 7) * 100
-    expect(getUsagePace(weekly(expected + 2, 2 / 7), NOW)?.stage).toBe('on-pace')
+    expect(getUsagePace(weekly(expected, 2 / 7), NOW)?.stage).toBe('on-pace')
     expect(getUsagePace(weekly(expected - 2, 2 / 7), NOW)?.stage).toBe('on-pace')
-    expect(getUsagePace(weekly(expected + 3, 2 / 7), NOW)?.stage).toBe('deficit')
     expect(getUsagePace(weekly(expected - 3, 2 / 7), NOW)?.stage).toBe('reserve')
   })
 
-  it('never prints a delta inside the on-pace band', () => {
-    for (let used = 0; used <= 100; used += 1) {
-      const pace = getUsagePace(weekly(used, 2 / 7), NOW)
-      if (pace && pace.stage !== 'on-pace') {
-        expect(pace.displayDeltaPercent).toBeGreaterThan(2)
+  it('reports any spend ahead of the even burn as deficit, since it runs out before reset', () => {
+    const expected = (2 / 7) * 100
+    const pace = getUsagePace(weekly(expected + 2, 2 / 7), NOW)
+    expect(pace?.stage).toBe('deficit')
+    expect(pace?.displayDeltaPercent).toBe(2)
+    expect(pace?.willLastToReset).toBe(false)
+  })
+
+  it('never calls a window on pace that runs out before reset', () => {
+    // 97% used with 95% of the window gone: a 2-point lead, but empty before the reset.
+    const pace = getUsagePace(weekly(97, 0.95), NOW)
+    expect(pace?.stage).toBe('deficit')
+    expect(pace?.displayDeltaPercent).toBe(2)
+    expect(pace?.runsOutInMs).not.toBeNull()
+  })
+
+  it('prints at least 1% for a deficit whose lead rounds to zero', () => {
+    const pace = getUsagePace(weekly(50.4, 0.502), NOW)
+    expect(pace?.stage).toBe('deficit')
+    expect(pace?.displayDeltaPercent).toBe(1)
+  })
+
+  it('keeps the stage and the run-out outlook in agreement across the window', () => {
+    for (const elapsed of [0.1, 0.5, 0.95]) {
+      for (let used = 0; used <= 100; used += 0.5) {
+        const pace = getUsagePace(weekly(used, elapsed), NOW)
+        if (!pace) {
+          continue
+        }
+        expect(pace.stage === 'deficit').toBe(!pace.willLastToReset)
+        if (pace.stage === 'reserve') {
+          expect(pace.displayDeltaPercent).toBeGreaterThan(2)
+        } else if (pace.stage === 'deficit') {
+          expect(pace.displayDeltaPercent).toBeGreaterThanOrEqual(1)
+        }
       }
     }
   })

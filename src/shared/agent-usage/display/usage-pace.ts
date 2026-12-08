@@ -24,7 +24,7 @@ export type UsagePace = {
   runsOutInMs: number | null
 }
 
-/** Deltas at or under this read as noise rather than a trend. */
+/** Reserve at or under this reads as noise rather than a trend. */
 export const USAGE_PACE_ON_PACE_BAND_PERCENT = 2
 
 /** Below this much elapsed window, a burn rate extrapolated from it is fiction. */
@@ -115,23 +115,25 @@ export function getUsagePace(window: RateLimitWindow, now: number): UsagePace | 
 
   const usedPercent = clampUsedPercent(window.usedPercent)
   const deltaPercent = usedPercent - expectedUsedPercent
-  const displayDeltaPercent = Math.round(Math.abs(deltaPercent))
-  // Why: stage off the rounded magnitude so the band and the printed number can
-  // never disagree — a "2% in deficit" line under a ±2 on-pace band reads broken.
-  const stage: UsagePaceStage =
-    displayDeltaPercent <= USAGE_PACE_ON_PACE_BAND_PERCENT
+  const roundedDeltaPercent = Math.round(Math.abs(deltaPercent))
+  const runOut = projectRunOut(exactUsedPercent(window.usedPercent), elapsedMs, remainingMs)
+  // Why: any spend ahead of the even burn runs out before reset, so the band only
+  // absorbs reserve — "On pace · Runs out in 2h" contradicts itself.
+  const stage: UsagePaceStage = !runOut.willLastToReset
+    ? 'deficit'
+    : roundedDeltaPercent <= USAGE_PACE_ON_PACE_BAND_PERCENT
       ? 'on-pace'
-      : deltaPercent > 0
-        ? 'deficit'
-        : 'reserve'
+      : 'reserve'
 
   return {
     stage,
     deltaPercent,
-    displayDeltaPercent,
+    // A run-out that rounds to a 0% lead still reads as a deficit, never "0% in deficit".
+    displayDeltaPercent:
+      stage === 'deficit' ? Math.max(1, roundedDeltaPercent) : roundedDeltaPercent,
     expectedUsedPercent,
     usedPercent,
-    ...projectRunOut(exactUsedPercent(window.usedPercent), elapsedMs, remainingMs)
+    ...runOut
   }
 }
 

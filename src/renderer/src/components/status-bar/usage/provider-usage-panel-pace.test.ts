@@ -48,6 +48,10 @@ describe('ProviderPanel pace', () => {
     expect(renderWeekly(60, 2)).toContain('31% in deficit · Runs out in 1d 8h')
   })
 
+  it('reports a small lead late in the window as deficit, not on pace', () => {
+    expect(renderWeekly(97, 6.65)).toMatch(/2% in deficit · Runs out in \d+h/)
+  })
+
   it('mirrors the tick with the fill under remaining-percentage display', () => {
     const markup = renderWeekly(10, 2, 'remaining')
 
