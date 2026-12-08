@@ -198,3 +198,71 @@ describe('rich markdown round trip', () => {
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
   })
 })
+
+describe('linked images in rich markdown', () => {
+  it.each([
+    ['a linked image alone', '[![alt](i.png)](https://example.com)'],
+    ['a linked image inside a sentence', 'see [![a](i.png)](https://example.com/u) now'],
+    [
+      'a badge row of two linked images',
+      '[![build](b.svg)](https://ci.example.com) [![npm](n.svg)](https://npm.example.com)'
+    ],
+    ['a linked image with a link title', '[![a](i.png)](https://example.com "Home")'],
+    ['an image with a title inside a link', '[![a](i.png "Pic")](https://example.com)'],
+    ['a plain image', '![alt](i.png)'],
+    ['a plain link', '[text](https://example.com "T")'],
+    ['an image next to a link', '![a](i.png) [text](https://example.com)']
+  ])('keeps %s through two round trips', (_name, markdown) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(markdown)
+    expect(roundTripMarkdown(once)).toBe(markdown)
+  })
+
+  it.each([
+    [
+      'text before the image, then plain text',
+      '[text ![a](i.png)](https://example.com) plain',
+      '[text](https://example.com) [![a](i.png)](https://example.com) plain'
+    ],
+    [
+      'text before the image at the end of the paragraph',
+      '[text ![a](i.png)](https://example.com)',
+      '[text](https://example.com) [![a](i.png)](https://example.com)'
+    ],
+    [
+      'text on both sides of the image, then plain text',
+      '[x ![a](i.png) y](https://example.com) plain',
+      '[x](https://example.com) [![a](i.png)](https://example.com) [y](https://example.com) plain'
+    ]
+  ])('links only the text that carries the link with %s', (_name, markdown, expected) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it.each([
+    ['a destination with a space', '[![a](i.png)](<https://example.com/a b>)'],
+    ['a destination with parentheses', '[![a](i.png)](<https://example.com/a(b)>)'],
+    ['a destination with angle brackets', '[![a](i.png)](<https://example.com/a\\<b\\>c>)'],
+    [
+      'a destination with an escaped backslash before a bracket',
+      '[![a](i.png)](<https://example.com/a\\\\(b>)'
+    ],
+    ['a Windows path destination', '[![a](i.png)](C:\\docs\\x.png)'],
+    [
+      'a title with a backslash and quotes',
+      '[![a](i.png)](https://example.com "a\\b \\\\\\"c\\"")'
+    ],
+    ['a title with quotes', '[![a](i.png)](https://example.com "Say \\"hi\\"")']
+  ])('writes %s so it parses back unchanged', (_name, markdown) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(markdown)
+    expect(roundTripMarkdown(once)).toBe(markdown)
+  })
+
+  it('keeps the link when text shares the link with the image', () => {
+    const once = roundTripMarkdown('[![a](i.png) text](https://example.com)')
+    expect(once).toBe('[![a](i.png)](https://example.com) [text](https://example.com)')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+})
