@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks: { connectionId: string | null; usingWslRuntime: boolean; worktreePath: string } =
-  vi.hoisted(() => ({ connectionId: null, usingWslRuntime: false, worktreePath: '' }))
+const mocks: {
+  connectionId: string | null
+  wslRuntimeDistro: string | null
+  worktreePath: string
+} = vi.hoisted(() => ({ connectionId: null, wslRuntimeDistro: null, worktreePath: '' }))
 
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }
@@ -14,9 +17,11 @@ vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
   resolveAgentStagingWorktreePath: () => mocks.worktreePath,
   stageClientFilesForAgent: vi.fn()
 }))
-vi.mock('./terminal-drop-local-wsl', async () => ({
-  ...(await vi.importActual('./terminal-drop-local-wsl')),
-  isWorktreeUsingLocalWslRuntime: () => mocks.usingWslRuntime
+vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
+  getLocalProjectExecutionRuntimeContext: () =>
+    mocks.wslRuntimeDistro
+      ? { status: 'resolved', runtime: { kind: 'wsl', distro: mocks.wslRuntimeDistro } }
+      : undefined
 }))
 
 import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
@@ -32,7 +37,7 @@ type DropCase = {
   name: string
   userAgent: string
   worktreePath: string
-  usingWslRuntime: boolean
+  wslRuntimeDistro: string | null
   connectionId: string | null
   executionHostId: 'local' | 'ssh:target-1' | 'runtime:env-1'
   dragged: string[]
@@ -44,7 +49,7 @@ const cases: DropCase[] = [
     name: 'maps a WSL UNC worktree path to its Linux path',
     userAgent: WINDOWS_UA,
     worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: null,
     executionHostId: 'local',
     dragged: ['\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\notes.txt'],
@@ -54,7 +59,7 @@ const cases: DropCase[] = [
     name: 'maps every path of a multi-file drop and quotes the one with a space',
     userAgent: WINDOWS_UA,
     worktreePath: '\\\\wsl$\\Ubuntu\\home\\me\\repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: null,
     executionHostId: 'local',
     dragged: [
@@ -64,10 +69,40 @@ const cases: DropCase[] = [
     written: "'/home/me/repo/a b.txt' /home/me/repo/c.txt "
   },
   {
+    name: 'maps a WSL UNC worktree path even when the project runtime is not WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl$\\ubuntu\\home\\me\\repo\\notes.txt'],
+    written: '/home/me/repo/notes.txt '
+  },
+  {
+    name: "keeps another distro's UNC path when dropped on a WSL UNC worktree",
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl.localhost\\Debian\\home\\me\\notes.txt'],
+    written: "'\\\\wsl.localhost\\Debian\\home\\me\\notes.txt' "
+  },
+  {
+    name: "keeps another distro's UNC path when dropped on a drive-letter project that runs in WSL",
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl.localhost\\Debian\\home\\me\\notes.txt'],
+    written: "'\\\\wsl.localhost\\Debian\\home\\me\\notes.txt' "
+  },
+  {
     name: 'maps a drive-letter project that runs in WSL to /mnt',
     userAgent: WINDOWS_UA,
     worktreePath: 'C:\\repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: null,
     executionHostId: 'local',
     dragged: ['C:\\repo\\src\\notes.txt'],
@@ -77,7 +112,7 @@ const cases: DropCase[] = [
     name: 'decodes the Windows stand-in for a backslash in a file name on a drive-letter project that runs in WSL',
     userAgent: WINDOWS_UA,
     worktreePath: 'C:\\repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: null,
     executionHostId: 'local',
     dragged: ['C:\\repo\\a\uF05Cb.txt'],
@@ -87,7 +122,7 @@ const cases: DropCase[] = [
     name: 'keeps the Windows path for a native Windows shell',
     userAgent: WINDOWS_UA,
     worktreePath: 'C:\\repo',
-    usingWslRuntime: false,
+    wslRuntimeDistro: null,
     connectionId: null,
     executionHostId: 'local',
     dragged: ['C:\\repo\\src\\notes.txt'],
@@ -97,7 +132,7 @@ const cases: DropCase[] = [
     name: 'keeps a macOS path',
     userAgent: MAC_UA,
     worktreePath: '/Users/me/repo',
-    usingWslRuntime: false,
+    wslRuntimeDistro: null,
     connectionId: null,
     executionHostId: 'local',
     dragged: ['/Users/me/repo/notes.txt'],
@@ -107,7 +142,7 @@ const cases: DropCase[] = [
     name: 'keeps a backslash in the file name of an SSH target even when the local project uses WSL',
     userAgent: WINDOWS_UA,
     worktreePath: '/home/me/repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: 'conn-1',
     executionHostId: 'ssh:target-1',
     dragged: ['/home/me/repo/a\\b.txt'],
@@ -117,7 +152,7 @@ const cases: DropCase[] = [
     name: 'keeps a backslash in the file name of a runtime environment even when the local project uses WSL',
     userAgent: WINDOWS_UA,
     worktreePath: '/home/me/repo',
-    usingWslRuntime: true,
+    wslRuntimeDistro: 'Ubuntu',
     connectionId: null,
     executionHostId: 'runtime:env-1',
     dragged: ['/home/me/repo/a\\b.txt'],
@@ -198,7 +233,7 @@ describe('handleInternalTerminalFileDrop target paths', () => {
     async ({
       userAgent,
       worktreePath,
-      usingWslRuntime,
+      wslRuntimeDistro,
       connectionId,
       executionHostId,
       dragged,
@@ -206,7 +241,7 @@ describe('handleInternalTerminalFileDrop target paths', () => {
     }) => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
       mocks.worktreePath = worktreePath
-      mocks.usingWslRuntime = usingWslRuntime
+      mocks.wslRuntimeDistro = wslRuntimeDistro
       mocks.connectionId = connectionId
 
       const drop = await dropOnTerminal(executionHostId, dragged)
