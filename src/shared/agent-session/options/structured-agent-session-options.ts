@@ -46,6 +46,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   verifiedModelIds?: readonly string[]
   record: StructuredAgentSessionOptionRecord
   optionsAnswerPresent?: true
+  /** Accepted inputs were cleared while away and await the next options answer. */
+  acceptedInputsStale?: true
   sessionNeverStarted?: boolean
   /** Latest catalog observation, separate from static old-host seed knowledge. */
   catalogNamesConfiguredModel?: boolean
@@ -206,6 +208,7 @@ export function applyStructuredAgentSessionOptions(
   return {
     ...state,
     optionsAnswerPresent: true,
+    acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
