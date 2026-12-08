@@ -1,4 +1,6 @@
 import { projectStructuredAgentSessionMessages } from '@/components/native-chat/conversation/projection/structured-agent-session-message-projection'
+import { orderNativeChatDisplayMessages } from '../../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -165,6 +167,74 @@ describe('structured agent session message sender', () => {
     })
     calls[1]!.resolve(okSubmission(followUp.clientMessageId, 'accepted'))
     expect(await followUp.outcome).toBe('recorded')
+  })
+
+  it('renders chained pending sends after newly recorded host rows even with a +6s host timestamp and stale cursor', async () => {
+    const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    try {
+      const calls = deferredCalls()
+      const a = send('A', { now: 1000 })
+      const b = send('B', { now: 1050 })
+      const c = send('C', { now: 1100 })
+      await flush()
+
+      // Host records A at sequence 11 (reply arrives before journal cursor advances past 10),
+      // so B begins dispatching while the read owner's cursor is still stale.
+      calls[0]!.resolve({
+        ...okSubmission(a.clientMessageId, 'accepted'),
+        cursor: { epoch: 'e', sequence: 11 }
+      })
+      expect(await a.outcome).toBe('recorded')
+      await flush()
+
+      // Journal delivers A (host timestamp +6s later than B's client queuedAt) and A's reply while B and C are still sending.
+      const journalItems: AgentJournalRenderItem[] = [
+        {
+          itemId: agentJournalSubmissionKey(a.clientMessageId),
+          revision: 0,
+          sequence: 11,
+          observedAt: 7000,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'A' }] }
+        },
+        {
+          itemId: 'reply-to-a',
+          revision: 0,
+          sequence: 12,
+          observedAt: 7500,
+          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'A reply' }] }
+        }
+      ]
+      const projected = projectStructuredAgentSessionMessages(
+        journalItems,
+        getStructuredAgentSessionPendingSends(SESSION),
+        [submission(a.clientMessageId, 'accepted')]
+      )
+      const ordered = orderNativeChatDisplayMessages(projected)
+      expect(ordered.map((message) => message.id)).toEqual([
+        agentJournalSubmissionKey(a.clientMessageId),
+        'reply-to-a',
+        agentJournalSubmissionKey(b.clientMessageId),
+        agentJournalSubmissionKey(c.clientMessageId)
+      ])
+
+      // Even if B later times out as unconfirmed, its captured afterSequence reflects A's recorded cursor (11),
+      // so B stays anchored after A (never jumping above A).
+      await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+      expect(await b.outcome).toBe('unconfirmed')
+      const afterTimeout = orderNativeChatDisplayMessages(
+        projectStructuredAgentSessionMessages(
+          journalItems,
+          getStructuredAgentSessionPendingSends(SESSION),
+          [submission(a.clientMessageId, 'accepted')]
+        )
+      )
+      const idsAfterTimeout = afterTimeout.map((message) => message.id)
+      expect(idsAfterTimeout.indexOf(agentJournalSubmissionKey(b.clientMessageId))).toBeGreaterThan(
+        idsAfterTimeout.indexOf(agentJournalSubmissionKey(a.clientMessageId))
+      )
+    } finally {
+      stop()
+    }
   })
 
   it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {

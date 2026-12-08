@@ -14,6 +14,7 @@ import { nativeChatRewindReasonCopy } from '../../../messages/actions/native-cha
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
   findStructuredAgentSessionPendingSend,
+  getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
@@ -171,9 +172,16 @@ export function beginSend(
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
-  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, {
-    afterSequence: owner.getSnapshot().state.cursor?.sequence
-  })
+  const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
+    (max, item) =>
+      item.recordedCursor !== undefined
+        ? max === undefined
+          ? item.recordedCursor.sequence
+          : Math.max(max, item.recordedCursor.sequence)
+        : max,
+    owner.getSnapshot().state.cursor?.sequence
+  )
+  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, { afterSequence })
   const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
     runtimes.set(clientMessageId, {
       activity: owner.trackSend(clientMessageId),
