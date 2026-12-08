@@ -171,6 +171,7 @@ export async function withBackgroundWorktreeFsSlot<T>(
   stallTimer?.unref()
 
   try {
+    options.signal?.throwIfAborted()
     return await task()
   } finally {
     if (stallTimer !== null) {
