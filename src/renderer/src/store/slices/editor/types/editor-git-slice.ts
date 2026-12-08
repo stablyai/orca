@@ -15,7 +15,11 @@ import type {
 } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import type { PendingEditorFocusRequest, PendingEditorReveal } from './pending-editor-reveal'
+import type {
+  PendingEditorFocusRequest,
+  PendingEditorReveal,
+  PendingMarkdownAnchor
+} from './pending-editor-reveal'
 import type { FileSearchWorktreeState } from './file-search-worktree-state'
 import type { GitRuntimeOperationOptions } from './git-runtime-operation'
 
@@ -123,6 +127,11 @@ export type EditorGitSlice = {
 
   pendingEditorReveal: PendingEditorReveal | null
   setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
+  /** A heading for the next rich or preview render of `fileId`; the line reveal reaches only Monaco. */
+  pendingMarkdownAnchor: PendingMarkdownAnchor | null
+  setPendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
+  /** Clear `pending` once a surface used it, unless a newer link already replaced it. */
+  consumePendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
   pendingEditorFocusRequest: PendingEditorFocusRequest | null
   consumeEditorFocusRequest: (token: number) => void
 

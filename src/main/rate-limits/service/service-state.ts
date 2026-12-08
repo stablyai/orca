@@ -21,6 +21,7 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
+  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -94,6 +95,8 @@ export abstract class RateLimitServiceState {
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
+  // A thrown cycle saves no reading to pace the next automatic refresh.
+  protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
@@ -188,9 +191,17 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>
+  setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
+    this.usageHistory = recorder
+    recorder.record(this.state)
+    // A client that read state before the saved history loaded gets it without waiting for a poll.
+    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
+  }
+
   protected abstract pushToRenderer(): void
 
   protected buildInactiveArray(
@@ -240,6 +251,24 @@ export abstract class RateLimitServiceState {
     this.state = next
     this.usageHistory?.record(next)
     this.pushToRenderer()
+  }
+
+  protected pruneInactiveMap(
+    ids: readonly { id: string }[] | undefined,
+    cache: Map<string, ProviderRateLimits>,
+    fetching: Set<string>
+  ): void {
+    const currentIds = new Set((ids ?? []).map((account) => account.id))
+    for (const accountId of cache.keys()) {
+      if (!currentIds.has(accountId)) {
+        cache.delete(accountId)
+      }
+    }
+    for (const accountId of fetching) {
+      if (!currentIds.has(accountId)) {
+        fetching.delete(accountId)
+      }
+    }
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {

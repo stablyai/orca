@@ -3,10 +3,14 @@ import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
 } from '../managed-account-types'
+import { isCaseInsensitiveRuntimeRoot } from '../../file-access/cross-platform-path'
 
+/** Fold case by the path's owner: Windows drive/UNC folders, never a WSL guest's Linux folders. */
 function normalizeFolder(path: string, platform: NodeJS.Platform): string {
   const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return platform === 'win32' ? slashed.toLowerCase() : slashed
+  return platform === 'win32' && isCaseInsensitiveRuntimeRoot(path)
+    ? slashed.toLowerCase()
+    : slashed
 }
 
 /** Resolve the account actually used at launch; an account without its own login may use System default (null). */
