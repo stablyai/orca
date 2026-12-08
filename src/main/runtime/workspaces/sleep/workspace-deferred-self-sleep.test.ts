@@ -59,7 +59,10 @@ describe('WorkspaceDeferredSelfSleep', () => {
       expect(sleepWorktree).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(sleepWorktree).toHaveBeenCalledTimes(1)
-      expect(sleepWorktree).toHaveBeenCalledWith('repo::/wt', { markChatsAsleep: true })
+      expect(sleepWorktree).toHaveBeenCalledWith(
+        'repo::/wt',
+        expect.objectContaining({ markChatsAsleep: true, admitDeferred: expect.any(Function) })
+      )
 
       // If a new turn starts during the settle window, sleep is aborted.
       status = 'working'
@@ -270,6 +273,77 @@ describe('WorkspaceDeferredSelfSleep', () => {
         markChatsAsleep: true,
         excludeSessionId: 'sess-self'
       })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps terminal turn admission active while queued sleep waits behind earlier lifecycle work', async () => {
+    vi.useFakeTimers()
+    try {
+      let phase: AgentPhase = 'working'
+      const listeners = new Set<(change: AgentPaneChange) => void>()
+      let releaseQueuedSleep = (): void => undefined
+      let lastAdmitDeferred: (() => string | null) | undefined
+      const sleepWorktree = vi.fn(
+        async (_worktreeId: string, opts: { admitDeferred?: () => string | null }) => {
+          lastAdmitDeferred = opts.admitDeferred
+          await new Promise<void>((resolve) => {
+            releaseQueuedSleep = resolve
+          })
+        }
+      )
+      const deferred = new WorkspaceDeferredSelfSleep({
+        getStructuredHost: () => null,
+        agentTransitions: {
+          phaseOf: () => phase,
+          subscribe: (listener) => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          }
+        },
+        sleepWorktree,
+        terminalSettleMs: 50
+      })
+
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+      phase = 'done'
+      for (const listener of Array.from(listeners)) {
+        listener({
+          kind: 'moved',
+          paneKey: 'pane-1',
+          from: 'working',
+          to: 'done',
+          transition: 'turn-finished'
+        } as AgentPaneChange)
+      }
+      await vi.advanceTimersByTimeAsync(50)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+      // Before any new turn, queued admission permits sleeping.
+      expect(lastAdmitDeferred?.()).toBeNull()
+      expect(listeners.size).toBe(1)
+
+      // User starts a new terminal turn while sleep is still waiting in the lifecycle queue.
+      phase = 'working'
+      for (const listener of Array.from(listeners)) {
+        listener({
+          kind: 'moved',
+          paneKey: 'pane-1',
+          from: 'done',
+          to: 'working',
+          transition: 'prompt-submitted'
+        } as AgentPaneChange)
+      }
+      // Admission now refuses before terminal teardown, even if the phase later settles again.
+      phase = 'rest'
+      expect(lastAdmitDeferred?.()).toMatch(/^Cannot sleep workspace repo::\/wt /)
+      releaseQueuedSleep?.()
+      await Promise.resolve()
+      expect(listeners.size).toBe(0)
     } finally {
       vi.useRealTimers()
     }

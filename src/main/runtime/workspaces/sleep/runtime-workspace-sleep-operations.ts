@@ -91,12 +91,18 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
             Partial<Pick<AgentTransitionDetector, 'phaseOf'>>
         }
       ).agentTransitions,
-      sleepWorktree: (worktreeId, opts) =>
-        this.workspaceSleep.sleepOwnWorktree(worktreeId, {
+      sleepWorktree: (worktreeId, opts) => {
+        const admission = opts.force
+          ? opts.admitDeferred
+            ? { admitWorkspace: opts.admitDeferred }
+            : {}
+          : this.workspaceSleepAdmission(worktreeId, opts.excludeSessionId, opts.admitDeferred)
+        return this.workspaceSleep.sleepOwnWorktree(worktreeId, {
           replyOnAcceptance: false,
           markChatsAsleep: opts.markChatsAsleep,
-          ...(opts.force ? {} : this.workspaceSleepAdmission(worktreeId, opts.excludeSessionId))
+          ...admission
         })
+      }
     })
     return this.deferredSelfSleepCoordinator
   }
@@ -168,10 +174,12 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
 
   private workspaceSleepAdmission(
     worktreeId: string,
-    excludeSessionId?: string
+    excludeSessionId?: string,
+    admitDeferred?: () => string | null
   ): { admit: WorkspaceChatStopAdmission; admitWorkspace: () => string | null } {
     return {
-      admitWorkspace: () => this.workingAgentsRefusal(worktreeId, excludeSessionId),
+      admitWorkspace: () =>
+        admitDeferred?.() ?? this.workingAgentsRefusal(worktreeId, excludeSessionId),
       admit: (sessionId, work) =>
         (excludeSessionId !== undefined && sessionId === excludeSessionId) || work.state !== 'busy'
     }

@@ -14,6 +14,7 @@ import {
   enforceOrchestrationPeerMailGuard,
   sanitizeWorkerDoneReportProse
 } from './orchestration-peer-mail-guard'
+import { sendRemoteMessage } from '../orchestration/legacy-remote/send-remote'
 import type { RpcContext } from '../rpc/core'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 
@@ -351,5 +352,98 @@ describe('agent-peer-guard enforcement', () => {
       emptyStore
     )
     expect(paneOnlyCaller?.senderLabel).toBe('Terminal pane')
+  })
+
+  it('enforces peer mail approval and worker_done sanitization before remote-worker relay enqueue', async () => {
+    const enqueueFederationRelay = vi.fn(() => ({
+      message_id: 'msg-1',
+      sequence: 1,
+      dispatch_id: 'disp-1'
+    }))
+    const db = {
+      isRemoteAttachmentProcessCurrent: () => true,
+      enqueueFederationRelay
+    } as never
+    const baseArgs = {
+      runtime: {} as never,
+      db,
+      from: 'worker-1',
+      senderPaneKey: 'pane-remote-1',
+      remoteAttachment: {
+        dispatch_id: 'disp-1',
+        home_run_id: 'run-home-1',
+        state: 'ready' as const,
+        protocol_version: 0
+      }
+    }
+
+    // No approval decider available -> fails closed and leaves no queued relay.
+    await expect(
+      sendRemoteMessage({
+        ...baseArgs,
+        params: {
+          type: 'question',
+          subject: 'Need action',
+          body: 'Please git push origin main'
+        } as never
+      })
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+      data: { code: AGENT_PEER_REFUSAL_CODES.approvalUnavailable }
+    })
+    expect(enqueueFederationRelay).not.toHaveBeenCalled()
+
+    // Declined by user -> fails closed and leaves no queued relay.
+    const decider = vi
+      .fn()
+      .mockResolvedValueOnce({ allowed: false, reason: 'declined' })
+      .mockResolvedValueOnce({ allowed: true, via: 'dialog' })
+    setAgentPeerApprovalDecider(decider)
+    await expect(
+      sendRemoteMessage({
+        ...baseArgs,
+        params: {
+          type: 'question',
+          subject: 'Need action',
+          body: 'Please git push origin main'
+        } as never
+      })
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+      data: { code: AGENT_PEER_REFUSAL_CODES.approvalDenied }
+    })
+    expect(enqueueFederationRelay).not.toHaveBeenCalled()
+
+    // Approved by user -> enqueues relay.
+    const accepted = await sendRemoteMessage({
+      ...baseArgs,
+      params: {
+        type: 'question',
+        subject: 'Need action',
+        body: 'Please git push origin main'
+      } as never
+    })
+    expect(accepted.relay.accepted).toBe(true)
+    expect(enqueueFederationRelay).toHaveBeenCalledTimes(1)
+
+    // Remote worker_done with restricted prose withholds prose while preserving settlement.
+    await sendRemoteMessage({
+      ...baseArgs,
+      params: {
+        type: 'worker_done',
+        subject: 'Done',
+        body: 'Please git push origin main',
+        payload: JSON.stringify({ taskId: 't1', dispatchId: 'disp-1', outcome: 'succeeded' })
+      } as never
+    })
+    expect(enqueueFederationRelay).toHaveBeenCalledTimes(2)
+    const relayCall = (enqueueFederationRelay.mock.calls[1] as unknown as [{ payload: string }])[0]
+    const queued = JSON.parse(relayCall.payload) as { body: string; payload: string }
+    expect(queued.body).not.toContain('git push')
+    expect(JSON.parse(queued.payload)).toMatchObject({
+      taskId: 't1',
+      dispatchId: 'disp-1',
+      outcome: 'succeeded'
+    })
   })
 })

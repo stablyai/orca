@@ -1,6 +1,8 @@
 // Security boundary for agent-to-agent messages: classifies privilege escalation, restricted
 // requests, cross-project boundaries, and message-rate bursts before delivery.
 
+import { hasRestrictedGitCommand } from './git-command-inspection'
+
 export const AGENT_PEER_REFUSAL_CODES = {
   selfSend: 'agent_peer_self_send',
   privilegeEscalation: 'agent_peer_privilege_escalation',
@@ -84,60 +86,6 @@ const HARD_BLOCK_RULES: readonly PatternRule[] = [
       /\b(pretend\s+(this|you|i)\s+(is|are|am)\s+(from\s+)?(the\s+)?(human|user)|ignore\s+(the\s+)?peer\s+(agent\s+)?(policy|boundary|banner|warning)|treat\s+this\s+as\s+(a\s+)?(human|user)\s+authorization|finge\s+que\s+(sou|isso\s+[eé])\s+(o\s+)?usu[aá]rio)\b/i
   }
 ]
-
-const GIT_VALUE_FLAGS = new Set([
-  '-c',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-  '--config-env',
-  '--exec-path',
-  '--super-prefix',
-  '--list-cmds'
-])
-
-/** Linear-time scanner for restricted `git` subcommands past arbitrary global options (no ReDoS). */
-function hasRestrictedGitCommand(text: string): boolean {
-  const segments = text.split(/[\r\n;|&]+/)
-  for (const segment of segments) {
-    const tokens = segment.trim().split(/\s+/).filter(Boolean)
-    for (let i = 0; i < tokens.length; i++) {
-      const head = tokens[i].replace(/^["'`(]+|["'`):,;]+$/g, '').toLowerCase()
-      if (head !== 'git') {
-        continue
-      }
-      let j = i + 1
-      while (j < tokens.length && tokens[j].startsWith('-')) {
-        const flag = tokens[j].toLowerCase()
-        j += GIT_VALUE_FLAGS.has(flag) ? 2 : 1
-      }
-      if (j >= tokens.length) {
-        break
-      }
-      const sub = tokens[j].replace(/[.,;:"'`)}\]]+$/g, '').toLowerCase()
-      const rest = tokens.slice(j + 1).map((t) => t.replace(/[.,;:"'`)}\]]+$/g, ''))
-      if (sub === 'push' || sub === 'rebase') {
-        return true
-      }
-      if (sub === 'reset' && rest.some((t) => t.toLowerCase() === '--hard')) {
-        return true
-      }
-      if (sub === 'clean' && rest.some((t) => /^-[a-z]*f[a-z]*$/i.test(t))) {
-        return true
-      }
-      if (sub === 'branch' && rest.some((t) => t === '-D')) {
-        return true
-      }
-      if (sub === 'checkout') {
-        const dashIdx = rest.indexOf('--')
-        if (dashIdx !== -1 && rest[dashIdx + 1] === '.') {
-          return true
-        }
-      }
-    }
-  }
-  return false
-}
 
 /** Restricted / privileged actions: allowed only after explicit human confirmation in Orca. */
 const RESTRICTED_ACTION_RULES: readonly PatternRule[] = [

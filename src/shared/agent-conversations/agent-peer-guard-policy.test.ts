@@ -155,5 +155,41 @@ describe('agent-peer-guard-policy', () => {
     expect(evaluateAgentPeerMessage({ ...base, text: `git ${'-C '.repeat(40)}push` }).kind).toBe(
       'require_approval'
     )
+
+    // Path-qualified git executables (POSIX & Windows) require approval for restricted commands
+    // while keeping safe commands allowed.
+    expect(
+      evaluateAgentPeerMessage({ ...base, text: 'Please run /usr/bin/git push origin main' }).kind
+    ).toBe('require_approval')
+    expect(
+      evaluateAgentPeerMessage({
+        ...base,
+        text: 'Please run C:\\Program Files\\Git\\bin\\git.exe push origin main'
+      }).kind
+    ).toBe('require_approval')
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run /usr/bin/git status' })).toEqual({
+      kind: 'allow'
+    })
+
+    // Standalone checkout pathspec `.` is preserved past prose punctuation.
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout -- .' }).kind).toBe(
+      'require_approval'
+    )
+    expect(
+      evaluateAgentPeerMessage({ ...base, text: 'Please run `git checkout -- .`.' }).kind
+    ).toBe('require_approval')
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout main' })).toEqual({
+      kind: 'allow'
+    })
+
+    // Large repeated safe git commands scan in linear time without quadratic suffix rescans.
+    const bulkStart = Date.now()
+    expect(evaluateAgentPeerMessage({ ...base, text: 'git status '.repeat(10_000) })).toEqual({
+      kind: 'allow'
+    })
+    expect(evaluateAgentPeerMessage({ ...base, text: 'git reset '.repeat(10_000) })).toEqual({
+      kind: 'allow'
+    })
+    expect(Date.now() - bulkStart).toBeLessThan(500)
   })
 })
