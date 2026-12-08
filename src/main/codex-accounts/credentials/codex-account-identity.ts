@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -8,6 +9,9 @@ import {
   type CodexAuthIdentity as ResolvedCodexIdentity
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
+import { codexCredentialStoreMayBypassAuthJson } from '../../codex/configuration/settings/codex-credential-store-setting'
+import { createCodexCliAccountStatusReader } from './codex-cli-account-status'
+import { clearCodexCredentialStoreSignedOut } from '../../rate-limits/providers/codex/codex-credential-store-signed-out-backoff'
 
 const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
   'amazon-bedrock',
@@ -54,7 +58,9 @@ export class CodexAccountIdentity {
     private readonly assertManagedHomePath: (
       candidatePath: string,
       expectedAccountId?: string
-    ) => string | Promise<string>
+    ) => string | Promise<string>,
+    private readonly readCredentialStoreAccount: () => Promise<CodexSystemDefaultIdentity | null> = createCodexCliAccountStatusReader(),
+    private readonly systemCodexHomePath: () => string = () => join(homedir(), '.codex')
   ) {}
 
   async readFromHome(
@@ -113,14 +119,25 @@ export class CodexAccountIdentity {
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(provider: string | null): CodexSystemDefaultIdentity {
+  async resolveSystemDefault(provider: string | null): Promise<CodexSystemDefaultIdentity> {
     const usesProviderAuth = provider !== null && PROVIDERS_WITHOUT_OPENAI_AUTH.has(provider)
     let contents: string
     try {
-      contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
+      contents = readFileSync(join(this.systemCodexHomePath(), 'auth.json'), 'utf-8')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
+        if (!usesProviderAuth && (await this.systemConfigMayBypassAuthJson())) {
+          // Keyring sign-ins leave no auth.json; Codex reads its own credential store for us.
+          const fromCodex = await this.readCredentialStoreAccount()
+          if (fromCodex?.hasAuth) {
+            // A sign-in made outside Orca (`codex login`) ends the usage signed-out backoff.
+            clearCodexCredentialStoreSignedOut(this.systemCodexHomePath())
+          }
+          if (fromCodex && (fromCodex.hasAuth || !this.hasEnvApiKey())) {
+            return fromCodex
+          }
+        }
         // Environment API keys can authenticate without an auth.json file.
         return this.systemDefaultIdentity(
           false,
@@ -175,6 +192,16 @@ export class CodexAccountIdentity {
       email: null,
       providerAccountId: null,
       workspaceLabel: null
+    }
+  }
+
+  private async systemConfigMayBypassAuthJson(): Promise<boolean> {
+    try {
+      return codexCredentialStoreMayBypassAuthJson(
+        await readFile(join(this.systemCodexHomePath(), 'config.toml'), 'utf-8')
+      )
+    } catch {
+      return false
     }
   }
 

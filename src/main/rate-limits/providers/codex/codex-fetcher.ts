@@ -3,7 +3,10 @@ import type {
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexAuthError,
+  isCodexSignInMissingError
+} from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
@@ -13,10 +16,6 @@ import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/code
 import { resolveCodexCommand } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  resolveCodexHomeProcessLockKey,
-  withCodexHomeProcessLock
-} from '../../../codex-cli/codex-home-process-lock'
 import { isCodexStateDbBackfillPending } from '../../../codex/history/index/codex-state-db'
 import {
   hasCodexStateDbBackfillRecoveryGivenUp,
@@ -25,7 +24,8 @@ import {
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { getMainHttpClient } from '../../../network/http-client'
-import { probeCodexAuthPresence } from './codex-auth-presence'
+import { codexAuthPresenceRefusal, probeCodexAuthPresence } from './codex-auth-presence'
+import { readCodexUsageThroughProcessGate } from './codex-usage-probe-gate'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
   fetchCodexRateLimitsViaBackend,
@@ -33,7 +33,7 @@ import {
 } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
-import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
+import { abortedCodexRateLimitResult, codexUnavailable } from './codex-rate-limit-fetch-result'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import {
   consumeCodexRateLimitResetCreditFromBackend,
@@ -180,17 +180,6 @@ async function supplementBackendMetadata(
   return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
 }
 
-function codexUnavailable(error: string, status: 'error' | 'unavailable'): ProviderRateLimits {
-  return {
-    provider: 'codex',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status
-  }
-}
-
 async function fetchBackendUsage(
   options: CodexRateLimitFetchOptions | undefined,
   readUsage = fetchCodexRateLimitsViaBackend
@@ -220,25 +209,21 @@ async function readCodexRateLimits(
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  const authPresence = await probeCodexAuthPresence(options?.codexHomePath, {
+  const authProbe = await probeCodexAuthPresence(options?.codexHomePath, {
     signal: options?.signal
   })
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence === 'absent') {
-    return codexUnavailable('Codex not signed in', 'unavailable')
+  const refusal = codexAuthPresenceRefusal(authProbe.presence)
+  if (refusal) {
+    return codexUnavailable(refusal.error, refusal.status)
   }
-  if (authPresence !== 'present') {
-    return codexUnavailable(
-      authPresence === 'timeout'
-        ? 'Timed out while checking Codex sign-in status'
-        : 'Codex sign-in status is unavailable',
-      'error'
-    )
-  }
+  const credentialStore =
+    authProbe.presence === 'credential-store' ? authProbe.credentialStore : null
 
-  if (options?.backendUsageOnly) {
+  // HTTP reads need auth.json tokens; a credential-store sign-in is readable only through Codex.
+  if (options?.backendUsageOnly && !credentialStore) {
     return (
       (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
       codexUnavailable('Codex usage is unavailable', 'error')
@@ -282,8 +267,9 @@ async function readCodexRateLimits(
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(options?.codexHomePath),
+    const rpcResult = await readCodexUsageThroughProcessGate(
+      options?.codexHomePath,
+      credentialStore,
       () => fetchViaRpc(options)
     )
     if (options?.signal?.aborted) {
@@ -295,6 +281,9 @@ async function readCodexRateLimits(
       }
       const supplemented = await supplementBackendMetadata(rpcResult, options)
       return options?.signal?.aborted ? abortedCodexRateLimitResult() : supplemented
+    }
+    if (credentialStore && isCodexSignInMissingError(rpcResult.error)) {
+      return codexUnavailable('Codex not signed in', 'unavailable')
     }
     if (isCodexAuthError(rpcResult.error)) {
       const rejection = await classifyCodexApiKeyUsageRejection(rpcResult, options)
