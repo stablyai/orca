@@ -53,3 +53,35 @@ it('applies the global WSL default to a local folder workspace that spans severa
     runtime: { kind: 'wsl', distro: 'Ubuntu', reason: 'global-default' }
   })
 })
+
+it('leaves a folder that is not a resolved local folder unresolved, whatever repo is active', () => {
+  const sshFolder = makeFolderWorkspace({
+    id: 'fs',
+    folderPath: '/srv/mono',
+    connectionId: 'ssh-1',
+    executionHostId: 'ssh:ssh-1'
+  })
+  const state = {
+    activeRepoId: 'a',
+    activeWorktreeId: 'a::C:\\dev\\mono\\a',
+    projects: [],
+    repos: [repo('a')],
+    worktreesByRepo: {},
+    settings: createGlobalSettingsFixture({
+      localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
+    })
+  }
+  const wsl = { wslAvailable: true, availableWslDistros: ['Ubuntu'] }
+  const key = folderWorkspaceKey(sshFolder.id)
+
+  // Retained tab strips pass no folder catalog at all.
+  expect(getLocalProjectExecutionRuntimeContext(state, key, 'win32', wsl)).toBeUndefined()
+  expect(
+    getLocalProjectExecutionRuntimeContext(
+      { ...state, folderWorkspaces: [sshFolder], projectGroups: [group] },
+      key,
+      'win32',
+      wsl
+    )
+  ).toBeUndefined()
+})
