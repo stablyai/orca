@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { composeForward } from './google-gmail-draft-compose'
+import { composeForward, composeReply } from './google-gmail-draft-compose'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 
 const unexpected = async (): Promise<never> => {
@@ -122,4 +122,111 @@ it('forwards attachments whose bytes Gmail returns in the part body', async () =
     { name: 'inline.bin', type: 'application/octet-stream', data: inline },
     { name: 'remote.txt', type: 'text/plain', data: remote }
   ])
+})
+
+function replyApi(labelIds: string[], headers: Record<string, string>): GoogleApi {
+  const message = {
+    id: '1234567890abcdef',
+    threadId: 'fedcba0987654321',
+    labelIds,
+    payload: {
+      mimeType: 'text/plain',
+      headers: Object.entries(headers).map(([name, value]) => ({ name, value })),
+      body: { data: 'SGVsbG8' }
+    }
+  }
+  return {
+    email: 'reader@example.com',
+    get: async (_service, _url, read) => {
+      const value = read(message)
+      if (value === null) {
+        throw new Error('Unexpected Gmail response shape')
+      }
+      return value
+    },
+    find: unexpected,
+    send: unexpected,
+    bytes: unexpected
+  }
+}
+
+const sentFromAlias = replyApi(['SENT'], {
+  From: 'ops@example.com',
+  To: 'customer@example.net, ops@example.com',
+  Cc: 'partner@example.net, ops@example.com, reader@example.com',
+  Subject: 'Project update'
+})
+
+const reply = (api: GoogleApi, options: { replyAll?: boolean; to?: string[] } = {}) =>
+  composeReply(api, {
+    to: options.to ?? [],
+    cc: [],
+    bcc: [],
+    attachments: [],
+    replyAll: options.replyAll,
+    replyTo: 'gmail:msg:1234567890abcdef'
+  })
+
+it('replies to sent alias mail to its original recipients', async () => {
+  const { mime } = await reply(sentFromAlias)
+  expect(mime.to).toEqual(['customer@example.net'])
+  expect(mime.cc).toEqual([])
+})
+
+it('replies all to sent alias mail without the alias or the account', async () => {
+  const { mime } = await reply(sentFromAlias, { replyAll: true })
+  expect(mime.to).toEqual(['customer@example.net'])
+  expect(mime.cc).toEqual(['partner@example.net'])
+})
+
+it('keeps an explicit --to naming the alias a sent message came from', async () => {
+  const { mime } = await reply(sentFromAlias, { to: ['ops@example.com'] })
+  expect(mime.to).toEqual(['customer@example.net', 'ops@example.com'])
+})
+
+it('replies to incoming mail through its Reply-To', async () => {
+  const incoming = replyApi(['INBOX'], {
+    From: 'external@example.net',
+    'Reply-To': 'support@example.net',
+    To: 'reader@example.com',
+    Cc: 'partner@example.net',
+    Subject: 'Project update'
+  })
+  const { mime } = await reply(incoming, { replyAll: true })
+  expect(mime.to).toEqual(['support@example.net'])
+  expect(mime.cc).toEqual(['partner@example.net'])
+})
+
+it.each([
+  [
+    'extends the parent References',
+    { References: '<a@x> <b@x>', 'In-Reply-To': '<b@x>', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<a@x> <b@x> <c@x>'
+  ],
+  [
+    'falls back to a single parent In-Reply-To',
+    { 'In-Reply-To': '<b@x> (sent by b)', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<b@x> <c@x>'
+  ],
+  [
+    'skips a parent In-Reply-To naming several messages',
+    { 'In-Reply-To': '<a@x> <b@x>', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<c@x>'
+  ],
+  [
+    'keeps the ancestry of a parent without a Message-ID',
+    { References: '<a@x> <b@x>' },
+    undefined,
+    '<a@x> <b@x>'
+  ],
+  ['adds nothing when the parent has no ancestry or Message-ID', {}, undefined, undefined]
+])('%s', async (_name, headers: Record<string, string>, inReplyTo, references) => {
+  const { mime } = await reply(
+    replyApi(['INBOX'], { From: 'external@example.net', Subject: 'Hi', ...headers })
+  )
+  expect(mime.inReplyTo).toBe(inReplyTo)
+  expect(mime.references).toBe(references)
 })

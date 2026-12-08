@@ -54,6 +54,7 @@ import {
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
+import { triggerError } from '../platform/haptics/haptics'
 
 type AccountsNotice = { title: string; message: string }
 
@@ -188,12 +189,14 @@ export function MobileAccountsScreen() {
           codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
         const res = await client.sendRequest(method, params)
         if (!res.ok) {
+          triggerError()
           setNotice({ title, message: res.error.message })
         } else {
           // Refresh optimistically so disconnected subscription cannot delay feedback.
           await refresh()
         }
       } catch (e) {
+        triggerError()
         setNotice({ title, message: e instanceof Error ? e.message : String(e) })
       } finally {
         setBusyAccountId(null)
@@ -248,7 +251,7 @@ export function MobileAccountsScreen() {
             selected={activeAccountId === null}
             onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
           />
-          {state.accounts.map((account) => {
+          {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
             const inactiveEntry = !isActive
               ? getInactiveProviderUsage(snapshot, provider, account.id)

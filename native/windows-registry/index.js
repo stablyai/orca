@@ -1,10 +1,30 @@
 'use strict'
 
+const REQUIRED_CONTRACT_VERSION = 2
+const STALE_ADDON_ERROR_CODE = 'ERR_ORCA_STALE_NATIVE_ADDON'
+
+function assertAddonContract(loaded) {
+  if (
+    typeof loaded?.getKey !== 'function' ||
+    loaded?.contractVersion !== REQUIRED_CONTRACT_VERSION
+  ) {
+    const actual = loaded && typeof loaded === 'object' ? loaded.contractVersion : undefined
+    const error = new Error(
+      `Stale @orca/windows-registry native addon (contractVersion=${String(actual)}, expected ${REQUIRED_CONTRACT_VERSION}): ` +
+        'older builds return null for unreadable keys and fail open for managed policy. ' +
+        'Rebuild @orca/windows-registry.'
+    )
+    error.code = STALE_ADDON_ERROR_CODE
+    throw error
+  }
+  return loaded
+}
+
 // Load lazily because non-Windows installs have no addon, including during test collection.
 let addon = null
 function getAddon() {
   if (!addon) {
-    addon = require('./build/Release/orca_windows_registry.node')
+    addon = assertAddonContract(require('./build/Release/orca_windows_registry.node'))
   }
   return addon
 }
@@ -33,4 +53,10 @@ function getRegistryKey(root, path) {
   return byName
 }
 
-module.exports = { HK, getRegistryKey }
+module.exports = {
+  HK,
+  REQUIRED_CONTRACT_VERSION,
+  STALE_ADDON_ERROR_CODE,
+  assertAddonContract,
+  getRegistryKey
+}

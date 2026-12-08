@@ -1,30 +1,198 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isAntigravityStatusBarItemAvailable } from './status-bar-agent-gating'
 import {
-  getAntigravityStatusBarToggleAction,
-  isAntigravityStatusBarToggleChecked
+  getVisibleUsageProvider,
+  isAntigravityUsageConfigured,
+  isUsageEmptyState
 } from './status-bar-provider-visibility'
 
-const states = [true, false].flatMap((antigravityUsageEnabled) =>
-  [true, false].map((itemVisible) => ({ antigravityUsageEnabled, itemVisible }))
-)
+const SIGNED_OUT_AGY: ProviderRateLimits = {
+  provider: 'antigravity',
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: 'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.',
+  status: 'unavailable',
+  usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind: 'missing-credentials' }
+}
 
-it('never changes or requests this device opt-in from a remote-owned Antigravity toggle', () => {
-  for (const state of states) {
-    const remote = { ...state, remoteOwned: true }
-    expect(getAntigravityStatusBarToggleAction(remote)).toBe('toggle-item')
-    expect(isAntigravityStatusBarToggleChecked(remote)).toBe(state.itemVisible)
-  }
+const FETCHING_AGY: ProviderRateLimits = {
+  provider: 'antigravity',
+  session: null,
+  weekly: null,
+  updatedAt: 0,
+  error: null,
+  status: 'fetching'
+}
+
+const UNAVAILABLE = (provider: ProviderRateLimits['provider']): ProviderRateLimits => ({
+  provider,
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: null,
+  status: 'unavailable'
 })
 
-it('gates local Antigravity usage behind consent and stops polling when the item is hidden', () => {
-  const action = (antigravityUsageEnabled: boolean, itemVisible: boolean) =>
-    getAntigravityStatusBarToggleAction({
-      remoteOwned: false,
-      antigravityUsageEnabled,
-      itemVisible
-    })
-  expect(action(false, false)).toBe('request-enable')
-  expect(action(false, true)).toBe('request-enable')
-  expect(action(true, true)).toBe('disable-and-hide')
-  expect(action(true, false)).toBe('toggle-item')
+describe('Antigravity status-bar visibility', () => {
+  it('detects configured Antigravity across local, disabled, WSL, and remote hosts', () => {
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: ['antigravity'],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['claude'],
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    // WSL checks credentials before CLI presence, so missing-credentials alone must not show an uninstalled WSL agy.
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: true,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: SIGNED_OUT_AGY,
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: { ...UNAVAILABLE('antigravity'), updatedAt: 0 },
+        antigravityAccounts: [
+          {
+            accountId: 'acct-1',
+            email: 'a@example.com',
+            active: true,
+            rateLimits: SIGNED_OUT_AGY
+          }
+        ]
+      })
+    ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: { ...FETCHING_AGY, usageMetadata: { failureKind: 'missing-credentials' } },
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: [],
+        antigravity: {
+          ...UNAVAILABLE('antigravity'),
+          usageMetadata: { failureKind: 'cli-unavailable' }
+        },
+        antigravityAccounts: []
+      })
+    ).toBe(false)
+  })
+
+  it('keeps Antigravity item available during switch/sign-out when backed by saved accounts outside PATH', () => {
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        FETCHING_AGY,
+        { runtime: 'host', wslDistro: null },
+        true
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        SIGNED_OUT_AGY,
+        { runtime: 'host', wslDistro: null },
+        true
+      )
+    ).toBe(true)
+    expect(
+      isAntigravityStatusBarItemAvailable(
+        ['claude'],
+        SIGNED_OUT_AGY,
+        { runtime: 'host', wslDistro: null },
+        false
+      )
+    ).toBe(false)
+  })
+
+  it('keeps Antigravity visible on sign-out, unread, and switch without empty CTA', () => {
+    const settings = { antigravityConfigured: true }
+
+    expect(getVisibleUsageProvider('antigravity', SIGNED_OUT_AGY, settings)).toBe(SIGNED_OUT_AGY)
+    expect(getVisibleUsageProvider('antigravity', FETCHING_AGY, settings)).toBe(FETCHING_AGY)
+    expect(getVisibleUsageProvider('antigravity', null, settings)?.status).toBe('fetching')
+    expect(
+      getVisibleUsageProvider('antigravity', SIGNED_OUT_AGY, { antigravityConfigured: false })
+    ).toBeNull()
+
+    expect(
+      isUsageEmptyState(
+        {
+          claude: UNAVAILABLE('claude'),
+          codex: UNAVAILABLE('codex'),
+          gemini: UNAVAILABLE('gemini'),
+          opencodeGo: UNAVAILABLE('opencode-go'),
+          kimi: UNAVAILABLE('kimi'),
+          minimax: UNAVAILABLE('minimax'),
+          grok: UNAVAILABLE('grok'),
+          antigravity: SIGNED_OUT_AGY,
+          cursor: UNAVAILABLE('cursor'),
+          copilot: UNAVAILABLE('copilot'),
+          zcode: UNAVAILABLE('zcode'),
+          muse: UNAVAILABLE('muse'),
+          deepseek: UNAVAILABLE('deepseek')
+        },
+        settings
+      )
+    ).toBe(false)
+  })
 })

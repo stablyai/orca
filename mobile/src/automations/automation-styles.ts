@@ -6,8 +6,12 @@ import { layout, radii, spacing, typography } from '../theme/mobile-theme'
 export const automationStylesSheet = themedStyleSheet((colors) => ({
   // Grey under white groups in light, as Settings and MCP do.
   screen: { flex: 1, backgroundColor: colors.groupedPage },
-  // Inset like Source Control's switch under its bar.
-  tabs: { marginHorizontal: spacing.md, marginTop: spacing.sm, backgroundColor: colors.bgPanel },
+  // On the page's text edge, as the groups under it are.
+  tabs: {
+    marginHorizontal: layout.screenInset,
+    marginTop: spacing.sm,
+    backgroundColor: colors.bgPanel
+  },
   // Settings-style pages: sections carry their own spacing, as SettingsScreen's do.
   grouped: {
     flexGrow: 1,

@@ -44,6 +44,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.updateServerUnreachable',
       UPDATER_FAILURE_COPY.updateServerUnreachable
     ),
+  daemonProtocolDowngrade: () =>
+    translate(
+      'updates.failure.daemonProtocolDowngrade',
+      UPDATER_FAILURE_COPY.daemonProtocolDowngrade
+    ),
   channelUnsupportedPlatform: (param) => {
     const channel = param('channel')
     return channel === null
@@ -233,6 +238,14 @@ export function updaterMessageText(source: {
   messageParams?: unknown
 }): string {
   return codedText(source.messageCode, source.messageParams) ?? source.message
+}
+
+/** True when the message's code resolved to copy (prose), false when it falls back to raw text. */
+export function hasTranslatedUpdaterMessage(source: {
+  messageCode?: unknown
+  messageParams?: unknown
+}): boolean {
+  return codedText(source.messageCode, source.messageParams) !== null
 }
 
 /** The install-instructions result already names its reason; unknown reasons keep main's English. */

@@ -62,6 +62,8 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
+  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
+  normalizeArrayItems?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -76,8 +78,11 @@ const fingerprintOf = (server: McpCommandServer): string =>
     .update(JSON.stringify([server.command, server.args, server.env ?? {}]))
     .digest('hex')
 
-/** The user's login-shell environment with the server's own env over it, run from the home folder. */
-async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch> {
+/** The user's login-shell environment with the server's own env over it, run from `cwd`. */
+export async function prepareMcpCommandLaunch(
+  server: Pick<McpCommandServer, 'command' | 'args' | 'env'>,
+  cwd = homedir()
+): Promise<SharedMcpLaunch> {
   const env = structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
@@ -86,13 +91,12 @@ async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch>
   dropInheritedOrcaIdentityEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
-  const cwd = homedir()
   const expanded =
     server.command.startsWith('~/') ||
     (process.platform === 'win32' && server.command.startsWith('~\\'))
-      ? resolvePath(cwd, server.command.slice(2))
+      ? resolvePath(homedir(), server.command.slice(2))
       : server.command
-  // A relative path (`./bin/server`) is from the home folder it runs in, as an agent's is from its workspace.
+  // A relative path (`./bin/server`) is from the folder it runs in, as an agent's is from its workspace.
   const command =
     isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
@@ -113,7 +117,7 @@ export class SharedMcpProcesses {
   constructor(deps: Partial<Deps> = {}) {
     this.deps = {
       servers: sharedMcpProcessServers,
-      prepare: prepareLaunch,
+      prepare: (server) => prepareMcpCommandLaunch(server),
       ...deps
     }
   }
@@ -145,7 +149,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -181,7 +185,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed)
+      return await process.handle(req, res, parsed, normalizeArrayItems)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start

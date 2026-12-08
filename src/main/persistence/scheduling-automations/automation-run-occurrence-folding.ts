@@ -8,6 +8,7 @@ import {
   withFoldedEvent,
   type AutomationRunEvent
 } from '../../../shared/automation-event-triggers'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import type { AutomationRunOperations } from './automation-run-operations'
 
 export function touchAutomation(state: PersistedState, automationId: string, now: number): void {
@@ -46,7 +47,7 @@ export function foldOccurrence(
   if (
     event ? runHasEvent(run, event.key) : (run.lastOccurrenceAt ?? run.scheduledFor) === occurredAt
   ) {
-    return run
+    return markAutomationRunResultIgnored(run)
   }
   const counted: AutomationRun = {
     ...run,
@@ -55,11 +56,18 @@ export function foldOccurrence(
     lastOccurrenceAt: Math.max(run.lastOccurrenceAt ?? run.scheduledFor, occurredAt)
   }
   const updated = event ? withFoldedEvent(counted, event) : counted
+  const previousRuns = operations.state.automationRuns
+  let replacedCount = 0
   // Replace the array to invalidate identity-keyed list projections.
-  operations.state.automationRuns = operations.state.automationRuns.map((entry) =>
-    entry.id === run.id ? updated : entry
+  const nextRuns = previousRuns.map((entry) =>
+    entry.id === run.id ? ((replacedCount += 1), updated) : entry
   )
-  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
+  operations.state.automationRuns = nextRuns
+  operations.recordAutomationRunsDelta?.(
+    replacedCount === 1 ? { updates: [updated] } : null,
+    previousRuns,
+    nextRuns
+  )
   touchAutomation(operations.state, run.automationId, Date.now())
   operations.flush()
   return updated

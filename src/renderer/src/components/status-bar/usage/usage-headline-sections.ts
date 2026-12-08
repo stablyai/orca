@@ -4,6 +4,8 @@ import {
   formatWindowLabel
 } from './rate-limit-window-localized-label'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -13,7 +15,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getUsageWindowSections,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -27,9 +32,13 @@ export function usedSections(p: ProviderRateLimits, t?: Translate): UsageSection
   )
 }
 
-/** Windows that limit one model or tool (Fable, ZCode MCP), never the provider's ordinary requests. */
+/** Windows that limit one model or tool (Fable, ZCode MCP, Antigravity 3P), never the provider's primary pool. */
 export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWindow): boolean {
-  return window === p.fableWeekly || (p.provider === 'zcode' && window === p.monthly)
+  return (
+    window === p.fableWeekly ||
+    (p.provider === 'zcode' && window === p.monthly) ||
+    (p.provider === 'antigravity' && isAntigravitySecondaryBucket(p.buckets, window))
+  )
 }
 
 export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
@@ -47,12 +56,31 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
+function providerRosterSortRank(p: ProviderRateLimits): number {
+  const maxUsed = providerPrimaryMaxUsed(p)
+  if (maxUsed >= 0) {
+    return maxUsed
+  }
+  if (hasUsageData(p)) {
+    return -1
+  }
+  return p.usageMetadata?.ownerNotSetUp ? -3 : -2
+}
+
+/** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
+export function sortUsageRosterProviders(
+  providers: readonly ProviderRateLimits[]
+): ProviderRateLimits[] {
+  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
+  return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
+}
+
 export type ShortUsageLabelContext = {
   poolLabels?: PoolGroupLabelIndex
   bucketNames?: ReadonlySet<string>
 }
 
-// Buckets (Antigravity and Cursor pools) keep their name; windows use their duration.
+// Buckets (Gemini Flash/Pro) keep their model name; windows use their duration.
 export function shortUsageLabel(
   p: ProviderRateLimits,
   section: UsageSection,
@@ -78,13 +106,15 @@ export function shortUsageLabel(
     return section.label
   }
   return useRemainingDuration
-    ? formatRateLimitWindowChipLabel(section.window)
+    ? formatRateLimitWindowChipLabel(section.window, undefined, t)
     : formatWindowLabel(section.window.windowMinutes)
 }
 
 /**
- * Which windows a headline may come from. 'primary' (roster, account rows) skips Fable/MCP so they
- * never stand in for a missing primary reading; 'all' (status bar) keeps its original any-window pick.
+ * Which windows a headline may come from. 'primary' (roster, account rows) skips scoped pools
+ * (Fable, ZCode MCP, Antigravity 3P) so they never stand in for a primary reading; 'all' (status
+ * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity) still
+ * prefer it in getUsageHeadlineSection.
  */
 export type UsageHeadlineScope = 'primary' | 'all'
 
@@ -126,6 +156,20 @@ export function getUsageHeadlineSection(
     )
     if (primary) {
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
+    }
+  }
+  if (p.provider === 'copilot') {
+    const primary = headlineSections(p, t, scope).find(
+      (section) => section.label === COPILOT_AIC_BUCKET_NAME
+    )
+    if (primary) {
+      return { ...primary, label: shortUsageLabel(p, primary, true, t) }
+    }
+  }
+  if (p.provider === 'antigravity' && scope === 'all') {
+    const primary = getTightestUsageSection(p, t, 'primary')
+    if (primary) {
+      return primary
     }
   }
   return getTightestUsageSection(p, t, scope)

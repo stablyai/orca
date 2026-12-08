@@ -1,8 +1,33 @@
+import { getEventListeners, once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { holdThreadLockFolders } from './codex-thread-writer-locks'
+import type * as ProcessHost from '@orca/process-host'
+import { spawnProcess } from '@orca/process-host'
+import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const spawnHook: {
+  onChild?: (child: { stdout: { destroy: (err: Error) => void } | null }) => void
+} = vi.hoisted(() => ({}))
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  return {
+    ...actual,
+    spawnProcess: (...args: Parameters<typeof actual.spawnProcess>) => {
+      const child = actual.spawnProcess(...args)
+      spawnHook.onChild?.(child)
+      return child
+    }
+  }
+})
+
+import {
+  holdThreadLockFolders,
+  startCodexThreadLockProbe,
+  sweepCodexThreadLockFolder
+} from './codex-thread-writer-locks'
 
 const MINE = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
 const OTHER = '0199a1b3-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
@@ -15,6 +40,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  spawnHook.onChild = undefined
   rmSync(join(locks, '..'), { recursive: true, force: true })
 })
 
@@ -50,4 +76,95 @@ describe('holdThreadLockFolders', () => {
       expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
     }
   )
+})
+
+describe('sweepCodexThreadLockFolder', () => {
+  it.runIf(process.platform === 'win32')(
+    'waits for a native writer and leaves other threads alone',
+    async () => {
+      const heldPath = join(locks, `${MINE}.lock`)
+      const unrelatedPath = join(locks, `${OTHER}.lock`)
+      writeFileSync(unrelatedPath, '')
+      const probe = (mode: 'check' | 'wait') =>
+        startCodexThreadLockProbe([locks], false, [], undefined, [MINE], {
+          windowsWriterProbe: mode
+        })
+      await expect(probe('check')).resolves.toEqual({ answer: 'idle' })
+      const writer = spawnProcess({
+        program: windowsPowerShellPath(),
+        args: [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          "$f = [IO.File]::Open($env:ORCA_QA_LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $f.Lock(0, 1); [Console]::WriteLine('held'); [void][Console]::ReadLine(); $f.Dispose()"
+        ],
+        env: { ...process.env, ORCA_QA_LOCK: heldPath },
+        stdio: 'pipe'
+      })
+      const closed = once(writer, 'close')
+      try {
+        const firstOutput = await Promise.race([once(writer.stdout, 'data'), closed])
+        expect(String(firstOutput[0]).trim()).toBe('held')
+        await expect(probe('check')).resolves.toEqual({ answer: 'held' })
+        await expect(probe('wait')).resolves.toBeNull()
+        expect(existsSync(heldPath)).toBe(true)
+
+        // Release only once the second probe has started.
+        spawnHook.onChild = () => writer.stdin.end('\n')
+        await expect(probe('wait')).resolves.toEqual({ answer: 'idle' })
+        expect(existsSync(heldPath)).toBe(false)
+        expect(existsSync(unrelatedPath)).toBe(true)
+      } finally {
+        if (writer.exitCode === null) {
+          writer.kill()
+        }
+        await closed
+      }
+    },
+    25_000
+  )
+
+  it('removes the abort listener when reading from the helper stdout stream rejects', async () => {
+    const controller = new AbortController()
+    spawnHook.onChild = (child) => {
+      queueMicrotask(() => child.stdout?.destroy(new Error('stdout failed')))
+    }
+
+    await expect(
+      sweepCodexThreadLockFolder(locks, [MINE], { signal: controller.signal })
+    ).rejects.toThrow('stdout failed')
+    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+  })
+
+  it('sweeps >200 named candidate locks via stdin without listing the folder or touching unrelated locks', async () => {
+    const candidateIds = Array.from(
+      { length: 250 },
+      (_, i) => `0199a1b2-c3d4-7e5f-8a9b-${(i + 1).toString(16).padStart(12, '0')}`
+    )
+    const unrelatedIds = Array.from(
+      { length: 50 },
+      (_, i) => `0199a1b2-c3d4-7e5f-9999-${(i + 1).toString(16).padStart(12, '0')}`
+    )
+    for (const id of [...candidateIds, ...unrelatedIds]) {
+      writeFileSync(join(locks, `${id}.lock`), '')
+    }
+    writeFileSync(join(locks, '.coordination.lock'), '')
+
+    // On POSIX, 0o300 is searchable but not listable, proving opendir/readdir is never called.
+    if (process.platform !== 'win32') {
+      chmodSync(locks, 0o300)
+    }
+    try {
+      const outcome = await sweepCodexThreadLockFolder(locks, candidateIds)
+      expect(outcome).toBe('swept')
+    } finally {
+      if (process.platform !== 'win32') {
+        chmodSync(locks, 0o700)
+      }
+    }
+
+    expect(candidateIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toEqual([])
+    expect(unrelatedIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toHaveLength(50)
+  })
 })

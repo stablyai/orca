@@ -10,6 +10,20 @@ import type {
 export type WorkspaceGroupBy = PersistedUIState['groupBy']
 export type WorkspaceSortBy = PersistedUIState['sortBy']
 
+/** The shown Group by: the Host flag wins over the saved groupBy it leaves in place for older readers. */
+export function resolveWorkspaceGroupBy(
+  view: Pick<PersistedUIState, 'groupBy' | 'groupByHost'>
+): WorkspaceGroupBy {
+  return view.groupByHost === true ? 'host' : view.groupBy
+}
+
+/** The UI write for a Group by pick; Host never lands in groupBy, where an older build or RPC enum would drop it. */
+export function getGroupByChoiceUpdate(
+  choice: WorkspaceGroupBy
+): Pick<PersistedUIState, 'groupByHost'> & Partial<Pick<PersistedUIState, 'groupBy'>> {
+  return choice === 'host' ? { groupByHost: true } : { groupBy: choice, groupByHost: false }
+}
+
 export type WorkspaceViewChoice<Id extends string> = {
   id: Id
   label: string
@@ -20,7 +34,8 @@ export const WORKSPACE_GROUP_BY_CHOICES = [
   { id: 'none', label: 'None' },
   { id: 'workspace-status', label: 'Status' },
   { id: 'pr-status', label: 'PR' },
-  { id: 'repo', label: 'Project' }
+  { id: 'repo', label: 'Project' },
+  { id: 'host', label: 'Host' }
 ] as const satisfies readonly WorkspaceViewChoice<PersistedUIState['groupBy']>[]
 
 export const WORKSPACE_SORT_BY_CHOICES = [
@@ -73,6 +88,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'issue', label: 'GitHub issues' },
   { id: 'linear-issue', label: 'Linear issues' },
   { id: 'jira-issue', label: 'Jira issues' },
+  { id: 'pr', label: 'PR/MR link' },
   { id: 'comment', label: 'Notes' },
   { id: 'automation', label: 'Automation' },
   { id: 'cli', label: 'Orca CLI' },

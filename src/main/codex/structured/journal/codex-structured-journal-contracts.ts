@@ -13,6 +13,11 @@ import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
+export type CodexJournalItemNotification = Pick<
+  Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+>
+
 export type CodexActiveJournalItem = {
   threadId: string
   turnId: string | null
@@ -70,6 +75,8 @@ export type CodexJournalTranslator = {
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
   seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  /** Rows history import left running, by `codexTurnItemKey`. */
+  seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
   /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */
   seedRunningItems: (
     threadId: string,

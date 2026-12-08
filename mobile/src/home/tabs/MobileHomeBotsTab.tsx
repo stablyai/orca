@@ -1,11 +1,7 @@
 import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Animated as ScrollAnimated,
-  View,
-  type HostInstance
-} from 'react-native'
+import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
@@ -16,13 +12,18 @@ import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
-import { spacing } from '../../theme/mobile-theme'
+import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotRowsByComputer, MobileHomeBotRows } from '../bots/MobileHomeBotRow'
+import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
+import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import {
+  MobileSharedAgentRequestRows,
+  useSharedAgentRequests
+} from '../bots/MobileSharedAgentRequestRows'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import {
   DEFAULT_HOME_BOTS_FILTER,
@@ -52,6 +53,7 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -77,8 +79,8 @@ export function MobileHomeBotsTab(props: {
   )
   const newGroup = useHomeNewGroup({
     hosts: data.sortedHosts,
+    bots: data.bots,
     hostStates: data.hostStates,
-    botsByHost: data.botsByHost,
     clientOf,
     router: data.router,
     active: props.active
@@ -140,7 +142,10 @@ export function MobileHomeBotsTab(props: {
     </>
   )
   const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
-  const notice = useMemo(() => homeBotsNotice(data.bots, t), [data.bots, t])
+  const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
+  const requests = useSharedAgentRequests(hostIds)
+  const listed = requests.length > 0
+  const notice = useMemo(() => homeBotsNotice(data.bots, t, listed), [data.bots, t, listed])
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
   const shown = useMemo(
@@ -208,7 +213,9 @@ export function MobileHomeBotsTab(props: {
       ) : notice.kind === 'update' ? (
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
           {pageTitle}
-          <HomeBotsUpdateRows entries={notice.entries} />
+          <View style={styles.content}>
+            <HomeBotsUpdateRows entries={notice.entries} />
+          </View>
         </ScrollAnimated.ScrollView>
       ) : (
         <ScrollAnimated.ScrollView
@@ -218,46 +225,51 @@ export function MobileHomeBotsTab(props: {
           keyboardDismissMode="on-drag"
         >
           {pageTitle}
-          {shown.length === 0 && narrowed ? (
-            <MobileNoMatchState
-              onClear={() => {
-                setQuery('')
-                setFilter(DEFAULT_HOME_BOTS_FILTER)
-              }}
-              clearLabel={
-                homeBotsFilterCount(filter) > 0
-                  ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')
-                  : undefined
-              }
-            />
-          ) : grouped ? (
-            computers.map((computer, index) => (
-              <View key={computer.placeKey}>
-                <View style={styles.computer}>
+          <View style={styles.content}>
+            <MobileSharedAgentRequestRows requests={requests} />
+            {shown.length === 0 && narrowed ? (
+              <MobileNoMatchState
+                onClear={() => {
+                  setQuery('')
+                  setFilter(DEFAULT_HOME_BOTS_FILTER)
+                }}
+                clearLabel={
+                  homeBotsFilterCount(filter) > 0
+                    ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')
+                    : undefined
+                }
+              />
+            ) : grouped ? (
+              computers.map((computer, index) => (
+                <View key={computer.placeKey}>
                   <MobileHomeSectionHeading
                     title={computer.label}
                     count={computer.rows.length}
                     first={index === 0}
                   />
+                  <View style={list.group}>
+                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
+                  </View>
                 </View>
-                <MobileHomeBotRows rows={computer.rows} onOpen={props.onOpenBot} />
+              ))
+            ) : shown.length > 0 ? (
+              <View style={[list.group, styles.onlyGroup]}>
+                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
               </View>
-            ))
-          ) : (
-            <MobileHomeBotRows rows={shown} onOpen={props.onOpenBot} />
-          )}
-          {narrowed ? null : notice.kind === 'waiting' ? (
-            <View style={styles.connecting}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            </View>
-          ) : (
-            <>
-              {notice.lines.length > 0 ? (
-                <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
-              ) : null}
-              {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
-            </>
-          )}
+            ) : null}
+            {narrowed ? null : notice.kind === 'waiting' ? (
+              <View style={styles.connecting}>
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              </View>
+            ) : (
+              <>
+                {notice.lines.length > 0 ? (
+                  <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
+                ) : null}
+                {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
+              </>
+            )}
+          </View>
         </ScrollAnimated.ScrollView>
       )}
       {searchable ? (
@@ -272,12 +284,6 @@ export function MobileHomeBotsTab(props: {
       {chrome}
     </>
   )
-}
-
-/** More than one computer's rows: stops at the second computer it meets. */
-function spansComputers(rows: readonly HomeBotRow[]): boolean {
-  const first = rows[0]?.placeKey
-  return rows.some((row) => row.placeKey !== first)
 }
 
 /** `value` while `active`; hidden, the last shown one, so a hidden tab's search and grouping stay idle. */
@@ -305,15 +311,18 @@ type HomeBotsNotice =
  *  is too old or switched off, else a quiet line per computer it can't list. */
 export function homeBotsNotice(
   bots: Pick<HomeBots, 'rows' | 'unavailable' | 'listable' | 'awaiting'>,
-  t: Translate
+  t: Translate,
+  /** Shares offered to this account list above the rows, so the list isn't empty. */
+  requests = false
 ): HomeBotsNotice {
-  if (bots.rows.length === 0 && bots.awaiting) {
+  const empty = bots.rows.length === 0 && !requests
+  if (empty && bots.awaiting) {
     return { kind: 'waiting' }
   }
   const reasons = bots.unavailable
   const only = reasons[0]?.reason
   if (
-    bots.rows.length === 0 &&
+    empty &&
     !bots.listable &&
     (only === 'update' || only === 'off') &&
     reasons.every((entry) => entry.reason === only)
@@ -321,18 +330,13 @@ export function homeBotsNotice(
     return emptyNotice(only, reasons, t)
   }
   const lines = [
-    ...(bots.rows.length === 0
-      ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
-      : []),
+    ...(empty ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }] : []),
     ...reasons
       .filter((entry): entry is QuietReason => entry.reason !== 'update')
       .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
   ]
-  return {
-    kind: 'lines',
-    lines,
-    updates: distinct(reasons.filter((entry) => entry.reason === 'update'))
-  }
+  const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  return { kind: 'lines', lines, updates }
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.
@@ -418,7 +422,8 @@ function emptyNotice(
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  // Headings start where the rows' pictures do: the heading's own 4 pt inset plus this.
-  computer: { paddingHorizontal: spacing.md },
+  // Grouped like the Feed's Bots section: inset groups on the grey page.
+  content: { paddingHorizontal: layout.screenInset },
+  onlyGroup: { marginTop: spacing.sm },
   connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
 }))

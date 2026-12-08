@@ -1,5 +1,6 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
+import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
 import { onceClaimed, onceDueAt, onceRunFinished } from '../../shared/automation-once'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
@@ -14,19 +15,33 @@ export async function runDueAutomations(input: {
   captureTarget: (listed: Automation) => Automation
 }): Promise<void> {
   const { ctx, now } = input
-  for (const automation of ctx.store.listAutomations()) {
+  const automations = ctx.store.listAutomations()
+  const waitIds = automations
+    .filter((automation) => automation.once)
+    .map((automation) => automation.id)
+  const waitRuns =
+    waitIds.length > 0 && ctx.store.listAutomationRunsByAutomation
+      ? ctx.store.listAutomationRunsByAutomation(waitIds)
+      : null
+  for (const automation of automations) {
     if (!input.isActive()) {
       break
     }
-    if (automation.once && (await removeFinishedWait(ctx, automation.id))) {
+    const prefetchedRuns = waitRuns ? (waitRuns.get(automation.id) ?? []) : undefined
+    if (automation.once && (await removeFinishedWait(ctx, automation.id, prefetchedRuns))) {
       continue
     }
-    if (!automation.enabled || (onceDueAt(automation) ?? automation.nextRunAt) > now) {
+    if (
+      !automation.enabled ||
+      !automationIsDue(automation, now, (occurrence) =>
+        ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+      )
+    ) {
       continue
     }
     try {
       await (automation.once
-        ? runOnceDue(ctx, automation.id, now)
+        ? runOnceDue(ctx, automation.id, now, prefetchedRuns)
         : runScheduledOccurrence(ctx, input.captureTarget(automation), now))
     } catch (error) {
       if (
@@ -40,12 +55,26 @@ export async function runDueAutomations(input: {
   }
 }
 
+/** A wait's deadline is the exact time its owner named; only a schedule is spread. */
+export function automationIsDue(
+  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt'>,
+  now: number,
+  spreadMs: (occurrence: number) => number
+): boolean {
+  const onceDue = onceDueAt(automation)
+  if (onceDue !== null) {
+    return onceDue <= now
+  }
+  return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
+}
+
 /** A wait goes once its one run has finished, however it ended; true when it went. */
 async function removeFinishedWait(
   ctx: AutomationTriggerRunContext,
-  automationId: string
+  automationId: string,
+  prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<boolean> {
-  if (!ctx.once || !onceRunFinished(ctx.store.listAutomationRuns(automationId))) {
+  if (!ctx.once || !onceRunFinished(prefetchedRuns ?? ctx.store.listAutomationRuns(automationId))) {
     return false
   }
   try {
@@ -65,34 +94,67 @@ async function removeFinishedWait(
   }
 }
 
+function sameScheduledRefusalSkip(
+  runs: readonly ReadonlyAutomationRun[],
+  error: string,
+  dueAt: number
+): boolean {
+  const latest = runs.reduce<ReadonlyAutomationRun | null>(
+    (newest, run) => (!newest || (run.createdAt ?? 0) > (newest.createdAt ?? 0) ? run : newest),
+    null
+  )
+  return (
+    latest?.status === 'skipped_unavailable' &&
+    latest.trigger === 'scheduled' &&
+    latest.error === error &&
+    (latest.lastOccurrenceAt ?? latest.scheduledFor) === dueAt
+  )
+}
+
 /**
- * A wait at its deadline runs once, knowing the deadline came first; one with no deadline expires
- * unrun. Claimed in the automation's lane, so an event admitted there first wins and this starts nothing.
+ * A wait at its deadline, or a bot wait at its 30-day expiry, runs once; a non-bot wait with no
+ * deadline expires unrun. Claimed in the automation's lane, so an event admitted there first wins
+ * and this starts nothing.
  */
 export async function runOnceDue(
   ctx: AutomationTriggerRunContext,
   automationId: string,
-  now: number
+  now: number,
+  prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<void> {
+  if (prefetchedRuns && onceClaimed(prefetchedRuns)) {
+    return
+  }
   const admitted = await ctx.inLane(automationId, async () => {
     const automation = ctx.store.listAutomations().find((entry) => entry.id === automationId)
     const dueAt = automation ? onceDueAt(automation) : null
-    if (
-      !automation?.enabled ||
-      dueAt === null ||
-      dueAt > now ||
-      onceClaimed(ctx.store.listAutomationRuns(automationId))
-    ) {
+    if (!automation?.enabled || dueAt === null || dueAt > now) {
       return null
     }
-    if (automation.once?.by === undefined) {
+    const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
+    if (onceClaimed(runs)) {
+      return null
+    }
+    if (automation.once?.by === undefined && !automation.bot) {
+      if (prefetchedRuns && onceClaimed(ctx.store.listAutomationRuns(automationId))) {
+        return null
+      }
       await ctx.once?.expire(automation)
       return null
     }
     const target = ctx.resolveTarget(automation)
     const refusal = await ctx.describeRefusal(target)
-    // A refused deadline run claims nothing, so the next tick tries again.
-    if (refusal && (await ctx.runs.repeatSkip(automationId, refusal.error, dueAt))) {
+    // A refused deadline run claims nothing, so the next tick tries again; an unchanged refusal
+    // short-circuits here without rescanning history or re-publishing.
+    if (refusal) {
+      if (
+        sameScheduledRefusalSkip(runs, refusal.error, dueAt) ||
+        (await ctx.runs.repeatSkip(automationId, refusal.error, dueAt))
+      ) {
+        return null
+      }
+    }
+    if (prefetchedRuns && onceClaimed(ctx.store.listAutomationRuns(automationId))) {
       return null
     }
     const run = await ctx.runs.createRun(automation, dueAt, 'scheduled')

@@ -40,3 +40,46 @@ export async function readSavedUsageLimitCut(
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
 }
+
+/** Returns unopened sessions that are unmigrated or have a usage-limit status row at their current epoch,
+ *  or null when the partial index is not yet built. */
+export async function readUsageLimitCandidateSessions(
+  database: Pick<JournalSqlDatabase, 'readOnly' | 'readers'>,
+  sessionIds: readonly string[]
+): Promise<string[] | null> {
+  if (database.readOnly || sessionIds.length === 0) {
+    return []
+  }
+  const result = await database.readers.database({
+    kind: 'usage-limit-chats',
+    sessionIds: [...sessionIds]
+  })
+  if (result.kind !== 'usage-limit-chats') {
+    throw new Error('journal reader returned no usage-limit chats')
+  }
+  return result.sessionIds
+}
+
+export const CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS = 64
+
+export type MigratedUsageLimitCutRead =
+  | { kind: 'read'; cut: HostUsageLimitCut | null }
+  | { kind: 'unmigrated' }
+  | { kind: 'bounded' }
+
+/** Read-only, signal-cancellable, row-bounded saved cut lookup that never promotes legacy journal conversion. */
+export async function readMigratedSavedUsageLimitCut(
+  database: Pick<JournalSqlDatabase, 'sessionEpoch' | 'readers'>,
+  id: string,
+  options?: { signal?: AbortSignal; maxRows?: number }
+): Promise<MigratedUsageLimitCutRead> {
+  const epoch = await database.sessionEpoch(id, options)
+  if (epoch === null) {
+    return { kind: 'unmigrated' }
+  }
+  const { bounded, cut } = await journalSqlReads(database.readers, id).usageLimitCutBounded(
+    options?.maxRows ?? CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
+    options
+  )
+  return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
+}

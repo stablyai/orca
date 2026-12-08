@@ -5,6 +5,7 @@ import {
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
+  SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES
 } from './main-chunk-groups'
@@ -59,9 +60,11 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     return
   }
   const inputNames = new Set(Object.keys(input))
-  const missing = [...UNPACKED_MAIN_ENTRY_NAMES, ...LIGHTWEIGHT_WORKER_ENTRY_NAMES].filter(
-    (name) => !inputNames.has(name)
-  )
+  const missing = [
+    ...UNPACKED_MAIN_ENTRY_NAMES,
+    ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...SESSION_SCANNER_WORKER_ENTRY_NAMES
+  ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
       `[main-chunk-budget-guard] guarded entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
@@ -81,8 +84,16 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-thread-spawn': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 256 * 1024,
+  'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'warp-theme-parser-worker': 256 * 1024
+}
+
+const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof SESSION_SCANNER_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'session-scanner-service-entry': 1024 * 1024,
+  'session-search-worker-entry': 1024 * 1024
 }
 
 /**
@@ -90,7 +101,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
  * - Unpacked plain-Node/CLI/daemon entries may only reach `chunks/node-*.js` chunks.
  * - Unpacked chunk count, pre-whenReady static chunk count, and total chunk count stay within budget.
  * - Deferred `chunks/main-lazy-*.js` chunks stay out of `index.js`'s synchronous startup closure.
- * - Short-lived lightweight workers stay small instead of pulling in large CLI/daemon chunks.
+ * - Short-lived lightweight workers stay small instead of pulling in large CLI/daemon chunks
+ *   (byte budgets are sized for minified output, so unminified `'dce-only'` builds skip them).
  */
 export function createMainChunkBudgetGuardPlugin(): Plugin {
   return {
@@ -98,7 +110,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
     buildStart(options: NormalizedInputOptions) {
       assertGuardedEntryNamesAreInputs(options.input)
     },
-    generateBundle(_options, bundle: OutputBundle) {
+    generateBundle(options, bundle: OutputBundle) {
       if (this.meta.watchMode) {
         return
       }
@@ -185,21 +197,44 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
-      for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
-        const workerEntry = entryByName.get(workerName)
-        if (!workerEntry) {
+      // Session scanner and search workers must stay Zod-free to avoid ~12 MB V8/RSS bloat per isolate.
+      for (const scannerEntryName of SESSION_SCANNER_WORKER_ENTRY_NAMES) {
+        const scannerEntry = entryByName.get(scannerEntryName)
+        if (!scannerEntry) {
           continue
         }
-        const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
-        const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
-          (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
-          0
-        )
-        if (workerBytes > budgetBytes) {
-          throw new Error(
-            `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
-              `${workerBytes} bytes (budget ${budgetBytes})`
+        for (const chunk of collectChunkClosure(scannerEntry, byFileName, true)) {
+          const zodModule = Object.keys(chunk.modules).find((id) =>
+            id.replaceAll('\\', '/').includes('/node_modules/zod/')
           )
+          if (zodModule) {
+            throw new Error(
+              `[main-chunk-budget-guard] "${scannerEntryName}" reaches Zod via "${chunk.fileName}" ` +
+                `(${zodModule}). Keep session scanner/search worker graphs Zod-free.`
+            )
+          }
+        }
+      }
+
+      if (options.minify !== 'dce-only') {
+        for (const [workerName, budgetBytes] of [
+          ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS)
+        ]) {
+          const workerEntry = entryByName.get(workerName)
+          if (!workerEntry) {
+            continue
+          }
+          const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
+            (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
+            0
+          )
+          if (workerBytes > budgetBytes) {
+            throw new Error(
+              `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +
+                `${workerBytes} bytes (budget ${budgetBytes})`
+            )
+          }
         }
       }
 

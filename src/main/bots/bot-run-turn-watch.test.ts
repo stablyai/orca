@@ -8,7 +8,10 @@ import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-se
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
 import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
-import { readJournalDomainOperationWindow } from '../native-chat/agent-session-journal/journal-domain-operation-window'
+import {
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../native-chat/agent-session-journal/journal-domain-operation-window'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
 import type { ResolveDispatchInput } from '../native-chat/agent-session-journal/journal-store-contracts'
 import {
@@ -30,6 +33,7 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalAnsweredTurnIdentity,
+  AgentJournalItemBody,
   AgentJournalMessageItem,
   AgentJournalTurnJoin,
   AgentJournalTurnLifecycleState
@@ -128,7 +132,11 @@ function chatJournal(agent: 'codex' | 'claude' | 'pi', turn: AgentJournalItemIde
           now++
         )
       ),
-    writeTurn: (state: AgentJournalTurnLifecycleState, outcome?: AgentJournalTurnOutcome) =>
+    writeTurn: (
+      state: AgentJournalTurnLifecycleState,
+      outcome?: AgentJournalTurnOutcome,
+      userItemId = agentJournalSubmissionKey('person')
+    ) =>
       transaction(() =>
         applyJournalDomainItem(
           db,
@@ -141,17 +149,32 @@ function chatJournal(agent: 'codex' | 'claude' | 'pi', turn: AgentJournalItemIde
               turnId: 'turn-1',
               state,
               ...(outcome ? { outcome } : {}),
-              userItemId: agentJournalSubmissionKey('person')
+              userItemId
             },
             options: { turnScope: { kind: 'thread' }, fence: 1 }
           },
           now++
         )
       ),
-    window: () =>
-      readJournalDomainOperationWindow(new JournalSqlScope(db, 'chat', 'epoch'), {
-        operationIds: ['run']
-      })
+    writeTurnItem: (identity: AgentJournalItemIdentity, body: AgentJournalItemBody) =>
+      transaction(() =>
+        applyJournalDomainItem(
+          db,
+          target,
+          {
+            kind: 'item',
+            identity,
+            body,
+            options: {
+              turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) },
+              fence: 1
+            }
+          },
+          now++
+        )
+      ),
+    window: (anchors: JournalOperationWindowAnchors = { operationIds: ['run'] }) =>
+      readJournalDomainOperationWindow(new JournalSqlScope(db, 'chat', 'epoch'), anchors)
   }
 }
 
@@ -191,9 +214,9 @@ async function steeredRunEndsWithFailedTurn(
       return () => {}
     },
     subscribe: async () => () => {},
-    history: async () => ({ ok: false }),
     currentWork: async () => null,
     journalReads: async () => ({
+      queue: async () => ({ kind: 'get' as const, card: null }),
       operationWindow: async () => {
         reads += 1
         return journal.window()
@@ -227,13 +250,7 @@ it('a Codex run steered into a turn waits for it, and fails when that turn fails
   const echoes = createCodexDispatchEchoes()
   const sent = (clientMessageId: string, via: AgentJournalTurnJoin) => {
     echoes.arm(clientMessageId)
-    echoes.expect(
-      clientMessageId,
-      'thread',
-      via,
-      [{ type: 'text', text: clientMessageId }],
-      'turn-1'
-    )
+    echoes.expect(clientMessageId, 'thread', via, 'turn-1')
     return echoes.sentVia(clientMessageId)
   }
   const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
@@ -373,9 +390,11 @@ it("a run whose Codex never started says why, not only that the turn didn't fini
   const host = {
     subscribeTurnCompletions: () => () => {},
     subscribe: async () => () => {},
-    history: async () => ({ ok: false }),
     currentWork: async () => null,
-    journalReads: async () => ({ operationWindow: async () => journal.window() })
+    journalReads: async () => ({
+      queue: async () => ({ kind: 'get' as const, card: null }),
+      operationWindow: async () => journal.window()
+    })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
   const ended = await watchBotTurnEnds(host as never).next({
@@ -389,4 +408,104 @@ it("a run whose Codex never started says why, not only that the turn didn't fini
   ).toBe(
     "Codex couldn't start: failed to load configuration: url is not supported for stdio in `mcp_servers.notion`"
   )
+})
+it('a bot-run wake reads the operation window without tool output', async () => {
+  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
+  const fingerprint = journal.admit('run')
+  journal.dispatch({
+    clientMessageId: 'run',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  journal.accept('run', { providerIdentity: codexEcho(0) })
+  journal.writeTurn('running', undefined, agentJournalSubmissionKey('run'))
+  const toolOutput = 'line of tool output\n'.repeat(2_000)
+  journal.writeTurnItem(codexEcho(1), {
+    kind: 'tool-call',
+    name: 'shell',
+    callId: 'tool-1',
+    input: {},
+    state: 'completed',
+    output: { head: toolOutput, byteLength: toolOutput.length, digest: 'd', truncated: false }
+  })
+
+  let emitBatch: (event: { type: string }) => void = () => {}
+  const calls: { anchors: JournalOperationWindowAnchors; toolHead: string | undefined }[] = []
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async (listener: { emit: typeof emitBatch }) => {
+      emitBatch = listener.emit
+      return () => {}
+    },
+    currentWork: async () => null,
+    journalReads: async () => ({
+      queue: async () => ({ kind: 'get' as const, card: null }),
+      operationWindow: async (anchors: JournalOperationWindowAnchors) => {
+        const result = journal.window(anchors)
+        const tool = result.snapshot.items.find((item) => item.body.kind === 'tool-call')?.body
+        calls.push({
+          anchors,
+          toolHead: tool?.kind === 'tool-call' ? tool.output?.head : undefined
+        })
+        return result
+      }
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
+  const ended = watchBotTurnEnds(host as never).next({
+    sessionId: 'chat',
+    clientMessageId: 'run',
+    fingerprint
+  })
+  await vi.waitFor(() => expect(calls.length).toBe(1))
+
+  journal.writeTurnItem(codexEcho(2), {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'done' }]
+  })
+  journal.writeTurnItem(codexEcho(3), {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'NO_REPLY' }]
+  })
+  journal.writeTurn('completed', 'success', agentJournalSubmissionKey('run'))
+  emitBatch({ type: 'batch' })
+
+  expect(await ended).toEqual({ outcome: 'success', message: 'done' })
+  expect(calls.length).toBeGreaterThanOrEqual(2)
+  for (const call of calls) {
+    expect(call.anchors.withoutToolOutput).toBe(true)
+    expect(call.toolHead).toBe('')
+  }
+})
+
+it('detaches a disposed turn watch while its journal read is still waiting', async () => {
+  const pending = Promise.withResolvers<never>()
+  const entered = Promise.withResolvers<void>()
+  let subscribed = false
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async () => {
+      subscribed = true
+      return () => {
+        subscribed = false
+      }
+    },
+    journalReads: () => {
+      entered.resolve()
+      return pending.promise
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host implements the watch's pending journal-read and subscription boundaries
+  const watch = watchBotTurnEnds(host as never)
+  const end = watch.next({ sessionId: 'session', clientMessageId: 'message', fingerprint: 'body' })
+  const result = end.catch((error: unknown) => error)
+  await entered.promise
+  expect(subscribed).toBe(true)
+  watch.dispose()
+  expect(subscribed).toBe(false)
+  pending.reject(new Error('missing journal'))
+  expect(await result).toBeInstanceOf(Error)
 })

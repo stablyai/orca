@@ -1,6 +1,5 @@
 import {
   addPendingRemoval,
-  assertAcceptedBranchChoice,
   settlementsByWorktreeId,
   waitForPendingWorktreeRemoval,
   type RemovalSettlement
@@ -23,7 +22,7 @@ import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/workt
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
+import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -127,7 +126,7 @@ export function startBackgroundWorktreeRemoval(
   return settlement.result
 }
 
-/** Retry only after the folder is moved to trash or gone; preserve the originally accepted choices. */
+/** Retry a failed removal, honoring an explicit branch choice on retry since the earlier attempt did not complete. */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
@@ -146,22 +145,23 @@ export function retryFailedWorktreeRemoval(
   if (!failed) {
     return waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   }
-  assertAcceptedBranchChoice(failed, deleteBranch)
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
     const record: WorktreeRemovalRecord = {
       ...original,
-      force: force ?? original.force
+      force: force ?? original.force,
+      deleteBranch: deleteBranch ?? original.deleteBranch
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)
     const leftoverOnly: BackgroundWorktreeRemovalJob = {
       ...job,
       run: async (stopSignal) => {
-        // A newly registered checkout at the original path survives when only trashPath is being deleted.
-        if (!record.trashPath && (await isCheckoutRegistered(record, { signal: stopSignal }))) {
-          throw differentCheckoutAtPathError(record.worktreePath)
+        // A newly registered checkout at the original path survives when only trashPath is being deleted;
+        // an original partial-removal registration remains retryable once blocking files are cleared.
+        if (!record.trashPath) {
+          await assertRetryableRegisteredCheckout(record, { signal: stopSignal })
         }
         return job.run(stopSignal)
       }
@@ -250,7 +250,9 @@ async function settleBackgroundWorktreeRemoval(
       return
     }
     const result = await job.run(stopSignal)
-    finishedWorktreeRemovals.add(record)
+    if (!result.replacementCheckoutAtPath) {
+      finishedWorktreeRemovals.add(record)
+    }
     settle = (settlement) => settlement.resolve(result)
   } catch (error) {
     if (stopSignal.aborted) {
@@ -272,10 +274,10 @@ async function settleBackgroundWorktreeRemoval(
     settlementsByWorktreeId.delete(record.worktreeId)
     if (failure) {
       failedWorktreeRemovals.set(record.worktreeId, { ...record, failure })
-      // Git's catalog changed under a failed delete; cached scans still list the checkout.
-      runWorktreeChangeInvalidators(record.repoId)
     }
   }
+  // Completion or failure may have changed Git state; publishWorktreeRemovalChange is notify-only.
+  runWorktreeChangeInvalidators(record.repoId)
   // IPC and RPC coalesce separately; a replacement record must not strand this run's waiting request.
   if (settlement) {
     settle(settlement)

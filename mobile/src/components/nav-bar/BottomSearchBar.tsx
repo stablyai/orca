@@ -26,6 +26,8 @@ type BarButton = {
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
+  /** A primary drawn like the filter button instead of filled, e.g. Tasks' New issue. */
+  plain?: boolean
 }
 
 type BottomSearchBarProps = {
@@ -160,7 +162,7 @@ export function BottomSearchBar({
             }}
           />
         ) : primary ? (
-          <RoundButton button={primary} emphasis />
+          <RoundButton button={primary} emphasis={!primary.plain} />
         ) : null}
       </View>
     </View>

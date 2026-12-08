@@ -34,12 +34,21 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     context?: TerminalIdentityReadContext
   ): string
 
+  protected armDeliveryRecheck(_ptyId: string): void {}
+
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      preparePtyScreenBeforeEnter: (ptyId, options) =>
+        this.preparePtyScreenBeforeEnter(ptyId, options),
+      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+      verifyDeferredPointerInComposer: (ptyId, pointer) =>
+        this.verifyDeferredMailPointerInComposer(ptyId, pointer),
+      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {
@@ -93,7 +102,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     if (fromPtyId === 'foreign') {
       return {}
     }
-    const hostId = fromPtyId ?? this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    const hostId = fromPtyId ?? this.tryGetExecutionHostIdForWorktree(worktreeId)
     return hostId ? { executionHostId: hostId } : {}
   }
 
@@ -165,8 +174,9 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       ...(paneTitle ? { paneTitle } : {}),
       connected: slept !== undefined ? true : provenAbsent ? false : leaf.connected,
       writable: slept !== undefined ? true : provenAbsent ? false : leaf.writable,
-      // A pane with a status is never connected; its verdict says what the host knows.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane?.hasStatus
+      // A pane with a status is never connected; its verdict says what the host knows. A slept agent's
+      // pane carries a sleeping status yet answers as the idle agent.
+      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane?.hasStatus && slept === undefined
         ? { connected: false, writable: false }
         : {}),
       lastOutputAt: slept !== undefined ? (slept?.lastOutputAt ?? null) : leaf.lastOutputAt,
