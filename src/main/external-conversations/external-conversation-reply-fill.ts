@@ -3,6 +3,7 @@ import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorReplyFill,
   type JournalConnectorReplyKey,
+  type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
@@ -104,7 +105,7 @@ const LEGACY_QUIET_ENDING = /(?:^|\s)[`*_]*NO_REPLY[`*_.!]*\s*$/
 type ReplyFillJournal = Omit<ConnectorReplyJournal, 'read'> & {
   read(
     sessionId?: string,
-    keys?: readonly JournalConnectorReplyKey[]
+    options?: JournalConnectorReplyReadOptions
   ): Promise<JournalConnectorReplyRow[]>
 }
 
@@ -152,7 +153,7 @@ export function conversationReplyFill(
         }
       }
     }
-    const rows = (await store.read(turn.sessionId, keys))
+    const rows = (await store.read(turn.sessionId, { keys }))
       .filter((row) => order.has(keyOf(row.account, row.deliveryId)))
       .sort(
         (a, b) =>

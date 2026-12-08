@@ -4,17 +4,19 @@ import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorAcknowledgement,
   type JournalConnectorReplyKey,
+  type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
-/** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, or every one. */
+/** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
 export function readJournalConnectorReplies(
   db: Database.Database,
   sessionId?: string,
-  keys?: readonly JournalConnectorReplyKey[]
+  options?: JournalConnectorReplyReadOptions
 ): JournalConnectorReplyRow[] {
+  const keys = options?.keys
   if (keys !== undefined) {
     if (keys.length === 0) {
       return []
@@ -37,6 +39,21 @@ export function readJournalConnectorReplies(
         rows.push(row)
       }
     }
+    return rows.map(replyRowOf)
+  }
+  if (options?.unfilledOnly) {
+    const rows =
+      sessionId === undefined
+        ? db
+            .prepare(
+              'SELECT * FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL'
+            )
+            .all()
+        : db
+            .prepare(
+              'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
+            )
+            .all(sessionId)
     return rows.map(replyRowOf)
   }
   const rows =
@@ -162,9 +179,11 @@ export function updateJournalConnectorAcknowledgement(
   const { sessionId, epoch } = evidence
   if ('refused' in evidence) {
     const release = db.prepare(`UPDATE journal_connector_replies
-      SET acknowledgements=MAX(0,acknowledgements-1)
+      SET acknowledgements=MAX(0,acknowledgements-1),
+        outcome=CASE WHEN outcome='quiet' AND MAX(0,acknowledgements-1)=0 THEN 'no_answer' ELSE outcome END
       WHERE account=? AND delivery_id=? AND session_id=? AND epoch=?
-        AND outcome IS NULL AND acknowledgements>0`)
+        AND sent_at IS NULL AND acknowledgements>0
+        AND (outcome IS NULL OR outcome='quiet')`)
     for (const { account, deliveryId } of evidence.refused) {
       release.run(account, deliveryId, sessionId, epoch)
     }

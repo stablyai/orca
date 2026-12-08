@@ -25,6 +25,18 @@ export const JOURNAL_CONNECTOR_REPLY_PROSE_BYTES = 32 * 1024
 
 export type JournalConnectorReplyKey = { account: string; deliveryId: string }
 
+export type JournalConnectorReplyReadOptions = {
+  keys?: readonly JournalConnectorReplyKey[]
+  unfilledOnly?: true
+}
+
+export type JournalConnectorReplyReader = {
+  read(
+    sessionId?: string,
+    options?: JournalConnectorReplyReadOptions
+  ): Promise<JournalConnectorReplyRow[]>
+}
+
 /** Slack and Discord conversations are answered through the outbox; others keep their turn's end. */
 export const answersThroughOutbox = (source: string): boolean =>
   source === 'slack' || source === 'discord'

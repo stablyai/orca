@@ -46,6 +46,7 @@ export type JournalSqlDatabaseRead =
       kind: 'connector-replies'
       sessionId?: string
       keys?: readonly JournalConnectorReplyKey[]
+      unfilledOnly?: true
     }
   | { kind: 'connector-replies-owed'; account: string; after: string | null; limit: number }
   | {

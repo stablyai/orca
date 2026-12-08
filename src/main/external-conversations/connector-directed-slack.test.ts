@@ -246,7 +246,7 @@ describe('directed human Slack requests', () => {
     })
   })
 
-  it.each(['none', 'current', 'upgraded', 'upgraded-handed', 'rehanded'] as const)(
+  it.each(['none', 'current', 'upgraded', 'upgraded-handed', 'rehanded', 'nested-card'] as const)(
     'settles a steered mention under its original answer key (reacted: %s)',
     async (reaction) => {
       const reacted = reaction !== 'none'
@@ -256,7 +256,11 @@ describe('directed human Slack requests', () => {
       await input.send(request('tagged', CHANNEL, 'member', { mentioned: true }))
       if (reacted) {
         const sent =
-          reaction === 'rehanded' || reaction === 'upgraded-handed' ? 'second-send' : 'tagged'
+          reaction === 'nested-card'
+            ? 'third-send'
+            : reaction === 'rehanded' || reaction === 'upgraded-handed'
+              ? 'second-send'
+              : 'tagged'
         if (reaction === 'upgraded' || reaction === 'upgraded-handed') {
           p.db.prepare('UPDATE journal_connector_replies SET ack_message_id=NULL').run()
         }
@@ -264,6 +268,10 @@ describe('directed human Slack requests', () => {
           // The first handover was refused and the card returned; the second one was steered.
           repointJournalConnectorClaim(p.db, target, 'tagged', 'first-send')
           repointJournalConnectorClaim(p.db, target, 'tagged', sent)
+        }
+        if (reaction === 'nested-card') {
+          repointJournalConnectorClaim(p.db, target, 'tagged', 'card-2')
+          repointJournalConnectorClaim(p.db, target, 'card-2', sent)
         }
         p.db
           .prepare(`UPDATE journal_submission_attempts
@@ -588,9 +596,9 @@ describe('directed human Slack requests', () => {
     }
   )
 
-  it.each([false, true])(
-    'keeps the notice owed when an acknowledgement is released before the fill writes (released: %s)',
-    async (released) => {
+  it.each(['none', 'before-fill', 'after-fill'] as const)(
+    'keeps the notice owed when an acknowledgement is released (%s)',
+    async (release) => {
       const p = start({ bot: true })
       await ingress(p).send(request('ask', CHANNEL, 'member', { mentioned: true }))
       const keys = updateJournalConnectorAcknowledgement(p.db, {
@@ -599,8 +607,7 @@ describe('directed human Slack requests', () => {
         turnItemId: 'turn',
         openerKeys: [{ account: ACCOUNT, deliveryId: 'ask' }]
       })
-      // The fill read the row acknowledged; a refused send then released it.
-      if (released) {
+      if (release === 'before-fill') {
         updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
       }
       fillJournalConnectorReplies(
@@ -611,13 +618,20 @@ describe('directed human Slack requests', () => {
             deliveryId: 'ask',
             outcome: 'quiet',
             answerDeliveryId: 'ask',
+            toolsRan: true,
             acknowledged: true
           }
         ],
         NOW
       )
+      if (release === 'after-fill') {
+        updateJournalConnectorAcknowledgement(p.db, { ...target, refused: keys })
+      }
       expect(p.outcomes()).toEqual({
-        ask: { outcome: released ? 'no_answer' : 'quiet', head: 'ask' }
+        ask:
+          release === 'none'
+            ? { outcome: 'quiet', head: 'ask' }
+            : { outcome: 'no_answer', head: 'ask', toolsRan: true }
       })
     }
   )
@@ -675,8 +689,8 @@ describe('directed human Slack requests', () => {
     const fill = conversationReplyFill(
       () => ({
         ...p.journal,
-        read: async (sessionId, keys) => {
-          const rows = readJournalConnectorReplies(p.db, sessionId, keys)
+        read: async (sessionId, options) => {
+          const rows = readJournalConnectorReplies(p.db, sessionId, options)
           reads.push(rows.length)
           return rows
         }
@@ -699,18 +713,28 @@ describe('directed human Slack requests', () => {
       live: true
     })
     expect(reads).toEqual([1])
+    expect(
+      readJournalConnectorReplies(p.db, target.sessionId, { unfilledOnly: true })
+    ).toHaveLength(0)
     expect(p.outcomes().ask).toEqual({
       outcome: 'answered',
       prose: 'Started working on it.',
       head: 'ask'
     })
-    const plan = p.db
+    const pkPlan = p.db
       .prepare(
         'EXPLAIN QUERY PLAN SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
       )
       .all(ACCOUNT, 'ask', target.sessionId)
       .map((row) => String(row.detail))
-    expect(plan.some((line) => line.includes('PRIMARY KEY'))).toBe(true)
+    expect(pkPlan.some((line) => line.includes('PRIMARY KEY'))).toBe(true)
+    const openPlan = p.db
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
+      )
+      .all(target.sessionId)
+      .map((row) => String(row.detail))
+    expect(openPlan.some((line) => line.includes('journal_connector_replies_open'))).toBe(true)
   })
 
   it.each([

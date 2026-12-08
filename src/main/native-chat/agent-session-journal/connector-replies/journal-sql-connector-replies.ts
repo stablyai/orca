@@ -5,6 +5,7 @@ import type {
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyReadOptions,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
@@ -20,15 +21,16 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
-  /** Rows not yet accepted: one chat's, specific keys, or all of them. */
+  /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
   async read(
     sessionId?: string,
-    keys?: readonly JournalConnectorReplyKey[]
+    options?: JournalConnectorReplyReadOptions
   ): Promise<JournalConnectorReplyRow[]> {
     const result = await this.db.readers.database({
       kind: 'connector-replies',
       ...(sessionId === undefined ? {} : { sessionId }),
-      ...(keys === undefined ? {} : { keys })
+      ...(options?.keys === undefined ? {} : { keys: options.keys }),
+      ...(options?.unfilledOnly ? { unfilledOnly: true as const } : {})
     })
     if (result.kind !== 'connector-replies') {
       throw new Error('journal reader returned no connector replies')
