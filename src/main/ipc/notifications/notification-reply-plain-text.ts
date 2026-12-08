@@ -33,15 +33,40 @@ function notificationReplyTableRows(lines: string[]): Set<number> {
   return rows
 }
 
+function notificationReplyTableCells(trimmed: string): string[] {
+  let body = trimmed
+  if (body.startsWith('|')) {
+    body = body.slice(1)
+  }
+  if (body.endsWith('|') && !body.endsWith('\\|')) {
+    body = body.slice(0, -1)
+  }
+  const cells: string[] = []
+  let current = ''
+  for (let index = 0; index < body.length; index += 1) {
+    if (body[index] === '\\' && body[index + 1] === '|') {
+      current += '|'
+      index += 1
+      continue
+    }
+    if (body[index] === '|') {
+      cells.push(current.trim())
+      current = ''
+      continue
+    }
+    current += body[index]
+  }
+  cells.push(current.trim())
+  return cells
+}
+
 function isTableDelimiter(trimmed: string): boolean {
   if (!trimmed.includes('|')) {
     return false
   }
-  const cells = trimmed
-    .split('|')
-    .map((cell) => cell.trim())
-    .filter(Boolean)
-  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell))
+  const cells = notificationReplyTableCells(trimmed).filter(Boolean)
+  // A lone `-` is a cell value. A separator cell is at least three hyphens.
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
 }
 
 function notificationReplyPlainLine(trimmed: string): string {
@@ -54,11 +79,12 @@ function notificationReplyPlainLine(trimmed: string): string {
 }
 
 function notificationReplyTableLine(trimmed: string): string {
-  return trimmed
-    .replace(/^\||\|$/g, '')
-    .split('|')
-    .map((cell) => notificationReplyMarks(cell.trim()))
-    .filter((cell) => cell && !/^:?-+:?$/.test(cell))
+  if (isTableDelimiter(trimmed)) {
+    return ''
+  }
+  return notificationReplyTableCells(trimmed)
+    .map((cell) => notificationReplyMarks(cell))
+    .filter(Boolean)
     .join(' ')
     .trim()
 }
@@ -68,7 +94,7 @@ function notificationReplyMarks(text: string): string {
     text
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/`+/g, '')
-      // Two `**/` globs must not pair as one emphasis span.
-      .replace(/\*\*(?![*/])((?:(?!\*\*).)+?)\*\*/g, '$1')
+      // A `*` inside the span is a glob, not emphasis. `**/tmp/x**` still unwraps.
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
   )
 }

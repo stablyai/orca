@@ -114,6 +114,29 @@ describe('buildNotificationOptions', () => {
     ).toBe('Next: see src/**/*.ts and lib/**/*.js')
   })
 
+  it('keeps an escaped pipe, a dash cell, and a bold absolute path', () => {
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '| Pattern |\n| --- |\n| a\\|b |'
+      }).body
+    ).toBe('Pattern a|b')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '| Item | Value |\n| --- | --- |\n| widget | - |'
+      }).body
+    ).toBe('Item Value widget -')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Updated **/tmp/config.json**'
+      }).body
+    ).toBe('Updated /tmp/config.json')
+  })
+
   it('keeps a tool line when the reply is absent', () => {
     const options = buildNotificationOptions({
       source: 'agent-task-complete',
