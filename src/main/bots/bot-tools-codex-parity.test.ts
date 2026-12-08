@@ -7,6 +7,7 @@ import type * as SessionModule from '../codex/app-server/codex-app-server-sessio
 import { CodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
 import { addBotTool, botToolProblems, type BotToolsCli } from './bot-tools-host'
 import { connectBotTool, forgetBotToolSignIns } from './bot-tools-sign-in'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
 import {
   commitBotToolOAuth,
@@ -86,7 +87,7 @@ afterEach(async () => {
 
 const taken = (name: string) => ({
   kind: 'failed',
-  detail: `Your Codex already has a tool named ${name}, so this bot's ${name} can't run. Rename this bot's tool.`
+  detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
 })
 const opens = () => server.calls.filter(({ method }) => method === 'thread/start')
 
