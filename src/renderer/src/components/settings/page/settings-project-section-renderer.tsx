@@ -119,13 +119,14 @@ export function renderProjectSettingsSections(
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
                 removalSetups={settingsProject.setups}
+                // Local projects live on this desktop, whichever host the Settings scope shows.
                 isLocalWindowsProject={showsProjectRuntimeSetting(
                   repo,
-                  terminal.isWindowsTerminalHost
+                  terminal.localWslSupportedPlatform
                 )}
-                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+                wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
                 updateProject={(projectId, updates) =>
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }

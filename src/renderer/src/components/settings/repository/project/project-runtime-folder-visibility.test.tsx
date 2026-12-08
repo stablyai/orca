@@ -103,6 +103,11 @@ describe('project runtime setting for a Windows-drive folder (WSL default)', () 
     ).toMatchObject({ status: 'resolved', runtime: { kind: 'windows-host' } })
   })
 
+  it('offers it for a folder on a non-WSL network share', () => {
+    expect(showsProjectRuntimeSetting(folderRepo('\\\\nas\\share\\x'), true)).toBe(true)
+    expect(showsProjectRuntimeSetting(folderRepo('\\\\wsl$\\Ubuntu\\home\\me'), true)).toBe(false)
+  })
+
   it('hides the setting for WSL-share, WSL host, SSH, and non-Windows projects', () => {
     expect(
       showsProjectRuntimeSetting(folderRepo('\\\\wsl.localhost\\Ubuntu\\home\\me'), true)
