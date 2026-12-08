@@ -281,7 +281,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** False for a new chat's placeholder: nothing of it is read from its host. */
     readable: held.readable,
     /** A send is out, or a /clear holds sends; the chat takes none until it settles. */
-    sendOut: sending || sends.held,
+    sendOut: sends.held || sends.pending.some((e) => e.phase === 'sending' && !e.uploadState),
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
     send,

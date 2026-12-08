@@ -45,6 +45,8 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
+export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -153,8 +155,9 @@ export type RuntimeNotifier = {
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
-  /** `userInitiated` lets a chat tab move the window to another worktree. */
-  focusEditorTab?(tabId: string, worktreeId: string, options?: { userInitiated: true }): void
+  /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
+   *  worktree without showing that worktree. */
+  focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
   closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
