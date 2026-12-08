@@ -13,6 +13,7 @@ import {
   relayedWslHostStatusStoreOf,
   syncRelayedWslHostStatuses
 } from './relayed-wsl-host-statuses'
+import { refreshRelayedWslHosts, setRelayedWslHostStatusStore } from './relayed-wsl-host-catalog'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
@@ -49,6 +50,8 @@ const capabilities = () =>
   hostCapabilitiesFrom(readRuntimeStatuses(), toRuntimeExecutionHostId(relayedId))
 
 afterEach(() => {
+  vi.unstubAllGlobals()
+  setRelayedWslHostStatusStore(null)
   setRelayedWslHosts([])
   clearRuntimeCompatibilityCache()
 })
@@ -92,5 +95,21 @@ describe('a paired machine’s relayed WSL host status', () => {
     stop()
     const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
     expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
+  })
+
+  it('reads each listed host’s status whenever its machine’s list is read', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          listRelayedWslHosts: async () => [{ pairedEnvironmentId: 'windows', hosts: [view] }],
+          call: async () => ({ id: 'status.get', ok: true, result: status, _meta: {} })
+        }
+      }
+    })
+    setRelayedWslHostStatusStore(appStore())
+    await refreshRelayedWslHosts()
+    await vi.waitFor(() =>
+      expect(capabilities()).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
+    )
   })
 })

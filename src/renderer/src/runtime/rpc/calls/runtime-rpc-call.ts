@@ -12,6 +12,8 @@ import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
+import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
@@ -104,6 +106,41 @@ export async function callRuntimeRpcResponse<TResult>(
   method: string,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
+): Promise<RuntimeRpcSuccess<TResult>> {
+  try {
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+  } catch (error) {
+    if (!relayedRuntimeMoved(target, error)) {
+      throw error
+    }
+    // Why: another window taught main this relayed WSL host's new runtime; read it once here too.
+    clearRuntimeCompatibilityCache(target.environmentId)
+    await ensureRuntimeEnvironmentCompatible(target.environmentId, { timeoutMs: options.timeoutMs })
+    // A caller's own pin is its fence: it reads the new runtime on its next attempt, never here.
+    if (options.expectedEnvironmentRuntimeId !== undefined) {
+      throw error
+    }
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+  }
+}
+
+function relayedRuntimeMoved(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'runtime_environment_changed'
+  )
+}
+
+async function callRuntimeRpcResponseOnce<TResult>(
+  target: RuntimeClientTarget,
+  method: string,
+  params: unknown,
+  options: RuntimeRpcCallOptions
 ): Promise<RuntimeRpcSuccess<TResult>> {
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
