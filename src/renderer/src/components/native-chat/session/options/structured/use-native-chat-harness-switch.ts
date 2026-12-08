@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -78,6 +78,18 @@ export function useNativeChatHarnessSwitch(args: {
   const picked = useSyncExternalStore(subscribe, () =>
     watchesPick ? readNativeChatComposerDraft(scopeKey).targetSelection : undefined
   )
+
+  // Discard a stored pick once the chat moves away from the agent it was stamped against, without clobbering a newer pick.
+  useEffect(() => {
+    if (!watchesPick || !picked) {
+      return
+    }
+    if (picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent) {
+      if (readNativeChatComposerDraft(scopeKey).targetSelection === picked) {
+        setNativeChatComposerTargetSelection(scopeKey, undefined)
+      }
+    }
+  }, [activeAgent, picked, scopeKey, watchesPick])
 
   const switchTo = useCallback(
     async (

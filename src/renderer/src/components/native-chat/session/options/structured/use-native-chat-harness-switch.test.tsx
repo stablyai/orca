@@ -164,7 +164,7 @@ it('sends the chat agent explicitly, before any pick and after a pick back', asy
   expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
-it('stops applying a stamped pick once the chat moves to another agent', async () => {
+it('invalidates a stamped pick once the chat moves to another agent, even if it later returns', async () => {
   let activeAgent = 'claude'
   const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, activeAgent }))
   await act(async () => {
@@ -176,6 +176,13 @@ it('stops applying a stamped pick once the chat moves to another agent', async (
   hook.rerender()
   expect(hook.result.current?.pendingSwitch).toBeNull()
   expect(hook.result.current?.targetSelection).toEqual({ agent: 'antigravity' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+
+  activeAgent = 'claude'
+  hook.rerender()
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
 it('keeps switching unavailable when the gate is off', async () => {
