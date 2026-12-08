@@ -84,4 +84,22 @@ describe('Home WSL host agents', () => {
     ])
     expect(rows[1]).toMatchObject({ clearable: false, unread: undefined })
   })
+
+  it('counts a WSL host’s listed workspaces and active ones on its desktop’s card', () => {
+    const sleeping = { ...row('runtime:wsl', 'idle'), agents: [], status: 'inactive' as const }
+    const archived = { ...row('runtime:wsl', 'old'), isArchived: true }
+    const busy = { ...row('runtime:wsl', 'busy'), status: 'working' as const }
+    const bot = { ...busy, worktreeId: 'bot', botHome: true as const }
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [{ desktopHostId: 'desk', host: wsl }],
+      [[busy, sleeping, archived, bot]]
+    )
+    expect(info.desk).toMatchObject({ totalWorktrees: 3, activeCount: 2 })
+    // An offline desktop's card adds nothing: it keeps the desktop-only counts.
+    const offline = { desk: { ...desktop([]), agents: undefined } }
+    expect(withWslHostAgents(offline, [{ desktopHostId: 'desk', host: wsl }], [[busy]])).toBe(
+      offline
+    )
+  })
 })

@@ -222,24 +222,30 @@ function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(
   return { ...token, raw, text: token.text.replace(lineIndent, '') }
 }
 
+// Code lines that could read as a closing fence: a fence run followed only by fence characters and trailing
+// spaces or tabs. Accepting both is deliberate: it is the union of marked's and CommonMark's closing-fence rules.
+const BACKTICK_CLOSER_LINE = /^ {0,3}(`{3,})(?!`)[`~]*[ \t]*$/gm
+const TILDE_CLOSER_LINE = /^ {0,3}(~{3,})(?!~)[`~]*[ \t]*$/gm
+
+// Why: the fence must outgrow every code line that could close it, or the block ends early on reopen.
+function chooseFence(text: string, language: string, minLength: number): string {
+  const fenceChar = language.includes('`') ? '~' : '`'
+  const innerPattern = fenceChar === '~' ? TILDE_CLOSER_LINE : BACKTICK_CLOSER_LINE
+  let length = minLength
+  for (const match of text.matchAll(innerPattern)) {
+    length = Math.max(length, match[1].length + 1)
+  }
+  return fenceChar.repeat(length)
+}
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
   parseMarkdown(token, helpers) {
     return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
   },
-  renderMarkdown(node, helpers, context) {
+  renderMarkdown(node, helpers) {
     const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
-    if (!isMarkdownCarouselLanguage(language)) {
-      return CodeBlock.config.renderMarkdown?.(node, helpers, context) ?? ''
-    }
-
     const text = node.content ? helpers.renderChildren(node.content) : ''
-    const fenceChar = language.includes('`') ? '~' : '`'
-    const innerPattern = fenceChar === '~' ? /^ {0,3}(~{4,})/gm : /^ {0,3}(`{4,})/gm
-    let length = 4
-    for (const match of text.matchAll(innerPattern)) {
-      length = Math.max(length, match[1].length + 1)
-    }
-    const fence = fenceChar.repeat(length)
+    const fence = chooseFence(text, language, isMarkdownCarouselLanguage(language) ? 4 : 3)
     return [`${fence}${language}`, text, fence].join('\n')
   },
   addOptions() {

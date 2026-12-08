@@ -53,6 +53,7 @@ export type StoreRuntimeOptions = {
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
+  protectedSecrets?: ProtectedSecretPersistence
 }
 
 export class StoreRuntimeState {
@@ -88,6 +89,8 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
+  /** Session domains whose loaded or last-committed snapshot is confirmed on disk when not dirty. */
+  readonly durableSessionDomains = new Set<string>()
   readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
   githubCachePersistedAt = Date.now()
@@ -103,7 +106,7 @@ export class StoreRuntimeState {
   readonly staleGithubCacheTempCleanup: Promise<void>
   readonly staleProfileStateTempCleanup: Promise<void>
   readonly gitUsernameCache = new Map<string, string>()
-  readonly protectedSecrets = new ProtectedSecretPersistence()
+  readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
@@ -138,6 +141,7 @@ export class StoreRuntimeState {
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
+    this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS
