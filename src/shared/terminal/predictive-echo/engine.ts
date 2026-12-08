@@ -10,10 +10,11 @@ import {
   buildPredictionOp,
   createHiddenOverlay,
   evaluateEpochConfirmation,
-  resolveOpDeadlineAt,
+  resolveEarliestDeadlineAt,
   stampPendingInputAck
 } from './epoch-promotion'
 import {
+  captureContextRows,
   captureIdleAnchor,
   hasValidGridCoords,
   matchesIdleAnchor,
@@ -80,11 +81,17 @@ export class PredictiveEchoEngine {
   getSmoothedRttMs = (): number | null => this.rttGate.getSmoothedRttMs()
   isAdaptiveActive = (): boolean => this.rttGate.isActive()
   hasPendingPredictions = (): boolean => this.pendingOps.length > 0
-  recordRttSample = (sampleMs: number): void => this.rttGate.recordSample(sampleMs)
+  recordRttSample(sampleMs: number): void {
+    const wasActive = this.rttGate.isActive()
+    this.rttGate.recordSample(sampleMs)
+    if (this.rttGate.isActive() !== wasActive) {
+      this.recomputeOverlay()
+    }
+  }
 
-  /** Earliest expiry timestamp for the oldest pending op, or null when idle. */
+  /** Earliest effective expiry timestamp across pending ops, or null when idle. */
   getNextDeadlineAt(): number | null {
-    return resolveOpDeadlineAt(this.pendingOps[0], this.rttGate.getSmoothedRttMs())
+    return resolveEarliestDeadlineAt(this.pendingOps, this.rttGate.getSmoothedRttMs())
   }
 
   setMode(mode: PredictiveEchoMode): PredictiveEchoOverlayState {
@@ -153,10 +160,11 @@ export class PredictiveEchoEngine {
         return this.invalidateConfidence()
       }
       const baseline = captureRowBaseline(grid)
-      if (!baseline) {
+      const contextRows = baseline ? captureContextRows(grid) : null
+      if (!baseline || !contextRows) {
         return this.invalidateConfidence()
       }
-      this.active = { baseline, baseY: grid.baseY, sim: createRowSimState(baseline) }
+      this.active = { baseline, baseY: grid.baseY, sim: createRowSimState(baseline), contextRows }
     } else if (!matchesPendingBaseline(grid, this.active, this.activeContextRows())) {
       return this.invalidateConfidence()
     }
@@ -238,6 +246,7 @@ export class PredictiveEchoEngine {
     const verdict = evaluateEpochConfirmation(
       grid,
       this.active.baseline,
+      this.active.contextRows,
       this.pendingOps,
       matchedCount,
       last.epoch,
@@ -275,7 +284,7 @@ export class PredictiveEchoEngine {
       this.invalidateConfidence()
       return
     }
-    this.active = { baseline, baseY: grid.baseY, sim }
+    this.active = { baseline, baseY: grid.baseY, sim, contextRows: this.active.contextRows }
     this.recomputeOverlay()
   }
 

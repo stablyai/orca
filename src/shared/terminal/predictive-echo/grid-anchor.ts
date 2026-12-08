@@ -156,9 +156,10 @@ export type ActiveRowState = {
   readonly baseline: RowBaseline
   readonly baseY: number
   readonly sim: RowSimState
+  readonly contextRows: readonly string[]
 }
 
-/** Verify the authoritative row (and confirmed field context) still matches `active`. */
+/** Verify the authoritative row, next-column boundary, and confirmed field context still match `active`. */
 export function matchesPendingBaseline(
   grid: TerminalGridSnapshot,
   active: ActiveRowState,
@@ -174,7 +175,22 @@ export function matchesPendingBaseline(
     return false
   }
   const liveLine = grid.getLine(grid.baseY + grid.cursorY)
-  return liveLine !== null && matchesUnchangedRow(grid, active, liveLine, confirmedContextRows)
+  if (!liveLine || !matchesUnchangedRow(grid, active, liveLine, confirmedContextRows)) {
+    return false
+  }
+  // Check the cell immediately beyond the active span so newly drawn borders cannot be overwritten.
+  const spanEnd = Math.max(active.sim.dirtyMax, active.sim.visitedMax)
+  const boundaryEnd = Math.min(grid.cols - 1, Math.max(spanEnd + 1, active.sim.cursorCol + 1))
+  const scratch: MutableGridCell = { char: ' ', width: 1, dim: false }
+  for (let col = spanEnd + 1; col <= boundaryEnd; col += 1) {
+    const ch = liveLine.readCell(col, scratch)
+      ? resolveCellCharForRow(scratch, col, grid.cursorX)
+      : ' '
+    if (ch !== active.baseline.chars[col]) {
+      return false
+    }
+  }
+  return true
 }
 
 export function matchesUnchangedRow(

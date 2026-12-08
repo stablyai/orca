@@ -10,7 +10,7 @@ import {
   type ClassifiedPredictiveInput
 } from './policy'
 import { applyRowOp, createRowSimState, type PredictionOp, type RowBaseline } from './row-ops'
-import { captureContextRows, matchesContextRows } from './grid-anchor'
+import { matchesContextRows } from './grid-anchor'
 
 function canPromoteChar(char: string): boolean {
   return char.length === 1 && char !== '*' && char !== '#' && char !== ' '
@@ -64,10 +64,11 @@ export type EpochConfirmationResult =
   | { readonly kind: 'unchanged' }
   | { readonly kind: 'promoted'; readonly epoch: number; readonly contextRows: readonly string[] }
 
-/** Promote a tentative epoch on a surviving unmasked insert, or re-verify context rows if already confirmed. */
+/** Promote a tentative epoch on a surviving unmasked insert when context stayed intact, or re-verify confirmed context. */
 export function evaluateEpochConfirmation(
   grid: TerminalGridSnapshot,
   baseline: RowBaseline,
+  baselineContextRows: readonly string[],
   ops: readonly PredictionOp[],
   matchedCount: number,
   lastEpoch: number,
@@ -76,9 +77,8 @@ export function evaluateEpochConfirmation(
   confirmedContextRows: readonly string[] | null
 ): EpochConfirmationResult {
   if (lastEpoch > confirmedEpoch && hasPromotableSurvivingEdit(baseline, ops, matchedCount)) {
-    const contextRows = captureContextRows(grid)
-    return contextRows
-      ? { kind: 'promoted', epoch: lastEpoch, contextRows }
+    return matchesContextRows(grid, baselineContextRows)
+      ? { kind: 'promoted', epoch: lastEpoch, contextRows: baselineContextRows }
       : { kind: 'invalidate' }
   }
   if (confirmedEpoch === predictionEpoch) {
@@ -111,15 +111,24 @@ export function buildPredictionOp(
   }
 }
 
-export function resolveOpDeadlineAt(
-  head: PredictionOp | undefined,
+export function resolveEarliestDeadlineAt(
+  ops: readonly PredictionOp[],
   srttMs: number | null
 ): number | null {
-  if (!head) {
+  if (ops.length === 0) {
     return null
   }
-  const expiry = head.createdAt + computePredictionExpiryMs(srttMs)
-  return head.ackedAt === null ? expiry : Math.min(expiry, head.ackedAt + computeAckGraceMs(srttMs))
+  const expiryWindow = computePredictionExpiryMs(srttMs)
+  const ackWindow = computeAckGraceMs(srttMs)
+  let earliest = Number.POSITIVE_INFINITY
+  for (const op of ops) {
+    const expiry = op.createdAt + expiryWindow
+    const effective = op.ackedAt === null ? expiry : Math.min(expiry, op.ackedAt + ackWindow)
+    if (effective < earliest) {
+      earliest = effective
+    }
+  }
+  return earliest
 }
 
 export function createHiddenOverlay(style: PredictiveEchoStyle): PredictiveEchoOverlayState {
