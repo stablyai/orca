@@ -40,7 +40,7 @@ describe('answer card edges', () => {
     const joinsActivityAbove = (index: number) => index === 1
     expect(nativeChatAnswerCardAt(slots, 0, { ...noMarker, joinsActivityAbove })).toMatchObject({
       joinsBelow: true,
-      belowUnits: -2
+      belowUnits: -0.5
     })
     expect(nativeChatAnswerCardAt(slots, 1, { ...noMarker, joinsActivityAbove })).toMatchObject({
       joinsAbove: true,

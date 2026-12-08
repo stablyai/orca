@@ -227,6 +227,13 @@ export function deferUntilWslDistroRunning(
   }
 }
 
+/** Whether any distro has deferred work under one of these key prefixes; spawns nothing. */
+export function hasWslDistroWorkDeferred(keyPrefixes: readonly string[]): boolean {
+  return [...deferredTasksByDistro.values()].some((tasks) =>
+    [...tasks.keys()].some((key) => keyPrefixes.some((prefix) => key.startsWith(prefix)))
+  )
+}
+
 const settleProbes = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Deferred work a mid-stop list skipped should not wait on an unrelated probe: list once more past the settle. */
@@ -272,19 +279,4 @@ function logDeferredTaskFailure(error: unknown): void {
     '[wsl] deferred background work failed:',
     error instanceof Error ? error.message : String(error)
   )
-}
-
-export function _resetWslBackgroundDistroGateForTests(): void {
-  deferredTasksByDistro.clear()
-  for (const timer of settleProbes.values()) {
-    clearTimeout(timer)
-  }
-  settleProbes.clear()
-  unsubscribeObservations?.()
-  unsubscribeObservations = null
-  mayHaveStoppedAt.clear()
-  wokenAt.clear()
-  unsubscribeStops?.()
-  unsubscribeStops = null
-  noteListeners.clear()
 }

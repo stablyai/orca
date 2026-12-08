@@ -16,6 +16,8 @@ export const BOT_ACCESS_COPY = {
   confirmGoogle: 'Use your Google account',
   confirmGitHub: 'Comment and push on GitHub as you',
   confirmLinear: 'Update Linear issues as you',
+  confirmRoleWarning:
+    'Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.',
   // The phone's confirm, which words the grant in full; the desktop shows the lines above.
   descriptionOne:
     '{{person}} will be able to ask {{name}} from {{place}} and, through it, work on {{computer}} as you: run commands, open and change files, use your connected accounts, and approve its requests.',
@@ -25,6 +27,7 @@ export const BOT_ACCESS_COPY = {
   removeAnyTime: 'You can remove them from Who can ask at any time.',
   // {{computer}} for the desktop, which is the computer the bot runs on.
   thisComputer: 'this computer',
+  yourComputer: 'your computer',
   here: 'here',
   thisServer: 'this server',
   executionComputer: 'the computer this agent runs on',
@@ -54,6 +57,8 @@ export const BOT_ACCESS_COPY = {
   controlBriefIfAdded: 'Anyone you add can act as you here.',
   controlBriefOnHost: 'They can act as you on {{computer}}.',
   controlBriefIfAddedOnHost: 'Anyone you add can act as you on {{computer}}.',
+  // The GitHub setup's one-line warning once someone else can ask; the control line is its detail.
+  actsAsYou: 'They act as you on {{computer}}.',
   reachHeading: 'What {{name}} can reach',
   reachComputer: 'Your files, commands and accounts on {{computer}}',
   reachComputerDetail: 'As you, as far as the permission below allows.',
@@ -65,7 +70,8 @@ export const BOT_ACCESS_COPY = {
   codexNoSandbox: 'No Codex sandbox.',
   whoeverAskedApproves: 'If it asks, whoever asked can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
-  reachSlack: 'Post in Slack as @{{name}}',
+  reachSlack: 'Post in Slack as {{name}}',
+  reachDiscord: 'Post in Discord as {{name}}',
   reachGitHub: 'Comment, review and push on GitHub as you',
   reachGoogleEmail: 'Read and send your email',
   reachGoogleCalendar: 'Use your calendar',
@@ -103,9 +109,6 @@ export const BOT_ACCESS_COPY = {
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY
 
-/** {{computer}} and {{there}} on a phone, which is not the computer the bot runs on. */
-export const BOT_ACCESS_FROM_PHONE = { computer: 'your computer', there: 'there' } as const
-
 /** Name the execution host from the reader's device. */
 export type BotAccessHost =
   | { kind: 'this-computer' }
@@ -113,7 +116,13 @@ export type BotAccessHost =
   | { kind: 'owner-computer' }
   | { kind: 'unknown'; name: string | null }
 
-type PlaceWordId = 'thisComputer' | 'here' | 'thisServer' | 'there' | 'executionComputer'
+type PlaceWordId =
+  | 'thisComputer'
+  | 'yourComputer'
+  | 'here'
+  | 'thisServer'
+  | 'there'
+  | 'executionComputer'
 
 /** {{computer}} and {{there}} for `host`; `word` translates on the desktop. */
 export function botAccessPlace(
@@ -126,7 +135,8 @@ export function botAccessPlace(
     case 'server':
       return { computer: host.name?.trim() || word('thisServer'), there: word('there') }
     case 'owner-computer':
-      return BOT_ACCESS_FROM_PHONE
+      // Seen from a phone, which is not the computer the bot runs on.
+      return { computer: word('yourComputer'), there: word('there') }
     case 'unknown':
       return { computer: host.name?.trim() || word('executionComputer'), there: word('there') }
   }

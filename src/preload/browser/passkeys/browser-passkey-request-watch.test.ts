@@ -1,85 +1,73 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { installBrowserPasskeyRequestWatch } from './browser-passkey-request-watch'
 
-// Like Chromium with no authenticator: the request waits until its signal aborts.
-function waitForAbort(signal?: AbortSignal | null): Promise<Credential | null> {
-  return new Promise((_resolve, reject) => {
-    signal?.addEventListener('abort', () => reject(signal.reason))
-  })
-}
+describe('browser-passkey-request-watch', () => {
+  it('ignores synthetic untrusted pagehide and aborts live and held controllers on trusted pagehide', async () => {
+    const reports: boolean[] = []
+    const listeners = new Map<string, ((event: { isTrusted: boolean }) => void)[]>()
+    const globals: Record<string, unknown> = globalThis
+    const origCreds = globals.CredentialsContainer
+    const origWindow = globals.window
+    let capturedSignal: AbortSignal | undefined
 
-class PendingCredentialsContainer {
-  static asked = 0
-  get(options?: CredentialRequestOptions): Promise<Credential | null> {
-    PendingCredentialsContainer.asked += 1
-    return waitForAbort(options?.signal)
-  }
-  create(options?: CredentialCreationOptions): Promise<Credential | null> {
-    return waitForAbort(options?.signal)
-  }
-}
+    class FakeCredentialsContainer {
+      get(options?: { publicKey?: unknown; signal?: AbortSignal }): Promise<Credential | null> {
+        capturedSignal = options?.signal
+        return new Promise<Credential | null>((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+            once: true
+          })
+        })
+      }
+      create(): Promise<Credential | null> {
+        return new Promise<Credential | null>(() => {})
+      }
+    }
 
-const original = Object.getOwnPropertyDescriptor(globalThis, 'CredentialsContainer')
+    globals.CredentialsContainer = FakeCredentialsContainer
+    globals.window = {
+      addEventListener: (type: string, listener: (event: { isTrusted: boolean }) => void) => {
+        const list = listeners.get(type) ?? []
+        list.push(listener)
+        listeners.set(type, list)
+      }
+    }
 
-function install(mayAskSystem: () => boolean = () => true): {
-  credentials: PendingCredentialsContainer
-  reports: boolean[]
-  cancel: () => void
-} {
-  Object.defineProperty(globalThis, 'CredentialsContainer', {
-    configurable: true,
-    value: PendingCredentialsContainer
-  })
-  const reports: boolean[] = []
-  PendingCredentialsContainer.asked = 0
-  const cancel = installBrowserPasskeyRequestWatch((pending) => reports.push(pending), mayAskSystem)
-  return { credentials: new PendingCredentialsContainer(), reports, cancel }
-}
+    try {
+      let mayAskSystem = true
+      const cancel = installBrowserPasskeyRequestWatch(
+        (pending) => reports.push(pending),
+        () => mayAskSystem,
+        false
+      )
+      const creds = new FakeCredentialsContainer()
+      const livePromise = creds.get({ publicKey: {} }).catch((err: unknown) => err)
+      expect(reports).toEqual([true])
 
-const publicKey = { challenge: new Uint8Array(32) }
+      // Untrusted synthetic pagehide must not clear tracking or disable cancellation.
+      for (const listener of listeners.get('pagehide') ?? []) {
+        listener({ isTrusted: false })
+      }
+      expect(reports).toEqual([true])
+      expect(capturedSignal?.aborted).toBe(false)
 
-afterEach(() => {
-  if (original) {
-    Object.defineProperty(globalThis, 'CredentialsContainer', original)
-  } else {
-    Reflect.deleteProperty(globalThis, 'CredentialsContainer')
-  }
-})
+      // Start an agent-held request (Windows mode) and verify trusted pagehide aborts both.
+      mayAskSystem = false
+      const heldPromise = creds.get({ publicKey: {} }).catch((err: unknown) => err)
 
-describe('installBrowserPasskeyRequestWatch', () => {
-  it('reports a pending passkey request and cancels it as the user would', async () => {
-    const { credentials, reports, cancel } = install()
-    const request = credentials.get({ publicKey })
-    expect(reports).toEqual([true])
+      for (const listener of listeners.get('pagehide') ?? []) {
+        listener({ isTrusted: true })
+      }
+      expect(reports).toEqual([true, false])
+      expect(capturedSignal?.aborted).toBe(true)
+      expect(await livePromise).toBeInstanceOf(DOMException)
+      expect(await heldPromise).toBeInstanceOf(DOMException)
 
-    cancel()
-    await expect(request).rejects.toMatchObject({ name: 'NotAllowedError' })
-    expect(reports).toEqual([true, false])
-  })
-
-  it("keeps the page's own abort signal working", async () => {
-    const { credentials, reports } = install()
-    const page = new AbortController()
-    const request = credentials.get({ publicKey, signal: page.signal })
-    page.abort(new DOMException('page gave up', 'AbortError'))
-    await expect(request).rejects.toMatchObject({ name: 'AbortError' })
-    expect(reports).toEqual([true, false])
-  })
-
-  it("holds a request main keeps from the system dialog until it is cancelled or the user's own request replaces it", async () => {
-    let mayAskSystem = false
-    const { credentials, reports, cancel } = install(() => mayAskSystem)
-    const cancelled = credentials.get({ publicKey })
-    expect(PendingCredentialsContainer.asked).toBe(0)
-    expect(reports).toEqual([true])
-    cancel()
-    await expect(cancelled).rejects.toMatchObject({ name: 'NotAllowedError' })
-
-    const replaced = credentials.get({ publicKey })
-    mayAskSystem = true
-    void credentials.get({ publicKey }).catch(() => {})
-    await expect(replaced).rejects.toMatchObject({ name: 'NotAllowedError' })
-    expect(PendingCredentialsContainer.asked).toBe(1)
-    cancel()
+      cancel()
+      expect(reports).toEqual([true, false])
+    } finally {
+      globals.CredentialsContainer = origCreds
+      globals.window = origWindow
+    }
   })
 })

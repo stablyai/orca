@@ -128,6 +128,7 @@ export function ChatSettingsSection({
               settings={settings}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
+              hostScope={hostScope}
               onDirtyChange={onChatPromptDirtyChange}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges

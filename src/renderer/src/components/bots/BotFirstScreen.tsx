@@ -31,6 +31,7 @@ import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/sess
 import { NativeChatInstallStrip } from '../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
+import { useBotSignInWhere } from './bot-sign-in-where'
 
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
@@ -55,12 +56,15 @@ async function tryAgain(bot: Bot): Promise<void> {
 function TryAgain({
   bot,
   commandSetting,
-  signIn
+  signIn,
+  signInWhere
 }: {
   bot: Bot
   /** The agent's Command setting is why it failed, so its fix is one press away. */
   commandSetting: boolean
   signIn: NativeChatSignInNoticeView | null
+  /** The computer the agent isn't signed in on, when that is why it failed. */
+  signInWhere: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [asked, setAsked] = useState(false)
@@ -70,7 +74,7 @@ function TryAgain({
     <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
       {/* An agent whose Sign in opens its CLI says the step to take there. */}
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-        {signIn?.steps ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
+        {signIn?.steps ?? signInWhere ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
       </span>
       {commandSetting ? (
         <Button variant="outline" size="xs" onClick={settingsAction.onClick}>
@@ -150,6 +154,7 @@ function BotSetupSteps({
   const { install, signIn } = useBotSetupInstall(bot, failed && isVisible, retry)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
+  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
   const signInView =
     owed && !install && !signIn
       ? nativeChatSignInNoticeView(
@@ -205,6 +210,7 @@ function BotSetupSteps({
           bot={bot}
           commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
           signIn={signInView}
+          signInWhere={signInWhere}
         />
       ) : null}
     </div>
@@ -228,9 +234,10 @@ export function BotFirstScreen({
   }
   const reading = rows.some((row) => row.state === 'running')
   return (
-    <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 pb-10">
+    <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-6 pb-10">
       <BotAvatar
         bot={bot}
+        size="large"
         className={cn(
           'size-20 rounded-2xl text-3xl',
           !failed && isVisible && 'animate-pulse motion-reduce:animate-none'

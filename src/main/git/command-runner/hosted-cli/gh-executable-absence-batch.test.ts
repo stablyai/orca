@@ -1,25 +1,65 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GhExecutableAbsenceBatch } from './gh-executable-absence-batch'
+import { resolveCommand } from '../host-routing/wsl-command-resolution'
 
-it('shares gh absence on Windows when PATH has a quoted entry and a trailing semicolon', async () => {
-  const platform = process.platform
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  onTestFinished(() => {
-    Object.defineProperty(process, 'platform', { value: platform })
-  })
-  const cwd = await mkdtemp(join(tmpdir(), 'orca-gh-absence-'))
-  onTestFinished(() => rm(cwd, { recursive: true, force: true }))
-  const command = { binary: 'gh', args: ['repo', 'view'], cwd, wsl: null, wslMode: null }
-  const env = { Path: '"C:\\Orca Missing\\GitHub CLI";C:\\Orca Missing\\bin;', PATHEXT: '.EXE' }
-  const missing = Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' })
+const mocks = vi.hoisted(() => ({
+  isCommandOnLocalPath: vi.fn<() => Promise<boolean>>(async () => false),
+  resolveSelectedLocalCommand: vi.fn<() => Promise<string>>(async () => 'gh')
+}))
 
-  const batch = new GhExecutableAbsenceBatch()
-  onTestFinished(() => batch.close())
-  await batch.run(async () => {
-    await GhExecutableAbsenceBatch.recordMissing(command, env, missing)
-    await expect(GhExecutableAbsenceBatch.assertAvailable(command, env)).rejects.toBe(missing)
+vi.mock('../../../ipc/command-path/command-path-resolver', () => ({
+  isCommandOnLocalPath: mocks.isCommandOnLocalPath,
+  resolveSelectedLocalCommand: mocks.resolveSelectedLocalCommand
+}))
+
+const originalPlatform = process.platform
+let tempDir: string | null = null
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform })
+  vi.clearAllMocks()
+  if (tempDir) {
+    rmSync(tempDir, { recursive: true, force: true })
+    tempDir = null
+  }
+})
+
+describe('GhExecutableAbsenceBatch on win32', () => {
+  it('suppresses repeated gh spawns when resolveCommand resolves missing gh to System32\\gh and clears on success', async () => {
+    tempDir = mkdtempSync(path.join(tmpdir(), 'orca-gh-absence-'))
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const env: NodeJS.ProcessEnv = {
+      PATH: 'C:\\Program Files\\Git\\cmd',
+      SystemRoot: 'C:\\Windows',
+      PATHEXT: '.COM;.EXE;.BAT;.CMD'
+    }
+    const resolvedMissing = resolveCommand('gh', ['repo', 'view'], tempDir, undefined, { env })
+    expect(resolvedMissing.binary).toBe('C:\\Windows\\System32\\gh')
+    expect(resolvedMissing.command).toBe('gh')
+
+    const missingError = Object.assign(new Error('spawn C:\\Windows\\System32\\gh ENOENT'), {
+      code: 'ENOENT'
+    })
+    const batch = new GhExecutableAbsenceBatch()
+    try {
+      await batch.run(async () => {
+        await GhExecutableAbsenceBatch.recordMissing(resolvedMissing, env, missingError)
+        const availability = GhExecutableAbsenceBatch.assertAvailable(resolvedMissing, env)
+        expect(availability).not.toBeNull()
+        await expect(availability).rejects.toBe(missingError)
+
+        // Recording success with a resolved gh.exe binary clears the batch for the same logical command.
+        GhExecutableAbsenceBatch.recordSuccess(
+          { ...resolvedMissing, binary: 'C:\\Program Files\\GitHub CLI\\gh.exe' },
+          env
+        )
+        expect(GhExecutableAbsenceBatch.assertAvailable(resolvedMissing, env)).toBeNull()
+      })
+    } finally {
+      batch.close()
+    }
   })
 })

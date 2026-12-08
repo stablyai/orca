@@ -1,14 +1,14 @@
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 
-/** The row gap in `--spacing` units (`gap-5`, and the virtualizer's scaled 20 px). */
-const ROW_GAP_UNITS = 5
-/** `-mb-3`: a row the agent's next step follows directly sits close to it. */
-const TUCK_UNITS = 3
-/** `-mt-4`: a row opening on an activity row is drawn 4 px below the one above. */
-const ACTIVITY_JOIN_UNITS = 4
+/** The row gap in `--spacing` units (`gap-4`, and the virtualizer's scaled `NATIVE_CHAT_ROW_GAP_PX`). */
+const ROW_GAP_UNITS = 4
+/** `-mb-2`: a row the agent's next step follows directly sits close to it. */
+const TUCK_UNITS = 2
+/** `-mt-2.5`: a row opening on an activity row closes up to the one-line rows' own gap. */
+const ACTIVITY_JOIN_UNITS = 2.5
 const OUTSET_UNITS = 2
 
-/** Whether the row pulls the next one up with `-mb-3`. A row the "New" line follows keeps the full gap. */
+/** Whether the row pulls the next one up with `-mb-2`. A row the "New" line follows keeps the full gap. */
 export function nativeChatSlotTucksNextRow(
   slot: NativeChatTranscriptSlot,
   newRowsMarkerBelow: boolean
@@ -16,6 +16,7 @@ export function nativeChatSlotTucksNextRow(
   return (
     slot.kind === 'message' &&
     slot.continuesTurn === true &&
+    !slot.endsBlock &&
     !(slot.endsResponse && !slot.activeTurnIsWorking) &&
     !newRowsMarkerBelow
   )

@@ -31,6 +31,7 @@ export type QueuedMessageDragPresentation = {
 
 type Props = {
   cards: QueuedMessageCard[]
+  allCards: QueuedMessageCard[]
   reorder?: QueuedMessageReorder
   renderCard: (card: QueuedMessageCard, drag?: QueuedMessageDragPresentation) => ReactNode
 }
@@ -47,7 +48,7 @@ export function NativeChatQueuedMessageRows(props: Props): ReactNode {
     return props.cards.map((card) => props.renderCard(card))
   }
   // A changed membership or host cancels a drag; order publications keep stable row identities.
-  const membership = props.cards
+  const membership = props.allCards
     .map((card) => card.messageId)
     .sort()
     .join('\u0000')
@@ -182,13 +183,14 @@ function QueuedMessagePresentation({
   if (!renderer) {
     throw new Error('Queued message renderer is missing')
   }
+  const { setNodeRef, setActivatorNodeRef, transform, transition, attributes, listeners } = sortable
   const movable = card.hold !== 'sending'
   const label = t('components.native-chat.queuedMessages.reorderMessage', 'Reorder message')
   return renderer.renderCard(card, {
-    rowRef: sortable.setNodeRef,
+    rowRef: setNodeRef,
     rowStyle: {
-      transform: CSS.Transform.toString(sortable.transform),
-      transition: sortable.transition
+      transform: CSS.Transform.toString(transform),
+      transition
     },
     insertion,
     grip: movable ? (
@@ -199,10 +201,10 @@ function QueuedMessagePresentation({
               type="button"
               variant="ghost"
               size="icon-xs"
-              ref={sortable.setActivatorNodeRef}
+              ref={setActivatorNodeRef}
               className="h-7 w-5 cursor-grab touch-none active:cursor-grabbing"
-              {...sortable.attributes}
-              {...sortable.listeners}
+              {...attributes}
+              {...listeners}
               aria-label={label}
               aria-keyshortcuts="ArrowUp ArrowDown"
               aria-disabled={pending}

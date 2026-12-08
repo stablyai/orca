@@ -2,12 +2,19 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { QWEN_CODE_ACP_DIALECT } from '../acp/acp-dialects/qwen-code-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { windowsLocalAppDataBinDirectories } from '../acp/launch/acp-windows-install-directories'
 import { deliverQwenCodeInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  parseQwenCodeModelListing,
+  QWEN_CODE_MODEL_LISTING_ARGS,
+  QWEN_CODE_MODEL_LISTING_MIN_VERSION
+} from './qwen-code-model-listing'
 
 // Chats and terminals share QWEN_HOME's session store; Session History does not list Qwen rows yet.
 const QWEN_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -28,18 +35,23 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   dialect: QWEN_CODE_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qwen-code')?.loginCommand ?? [],
   account: directoryAccountBinding('QWEN_HOME', (homePath) => join(homePath, '.qwen')),
-  // The standalone installer's default location.
-  installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
+  installDirectories: ({ env, homePath }) =>
+    process.platform === 'win32'
+      ? windowsLocalAppDataBinDirectories(env, homePath, 'qwen-code')
+      : [join(homePath, '.local', 'bin')],
   // 0.16.0 added the auto mode that Approve for me selects.
   minimumVersions: ['0.16.0'],
   // Qwen enforces its own modes, and a new session may start in its auto mode, so each start sets one.
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto-edit', auto: 'auto', 'full-access': 'yolo' }
   },
-  // Only a session lists models, and Qwen cannot delete a listing session.
+  // 1.0.0 previews added `--list-models` without opening a session; older releases list in chats.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Qwen Code lists its models only inside a session it cannot delete'
+    kind: 'command',
+    args: QWEN_CODE_MODEL_LISTING_ARGS,
+    parse: parseQwenCodeModelListing,
+    listingNamesConfiguredModel: false,
+    supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
   },
   instructions: deliverQwenCodeInstructions,
   instructionsInWorkspace: true,

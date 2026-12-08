@@ -1,0 +1,396 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { CommandDiscoveryChild } from '../acp/discovery/testing/acp-command-discovery.test-fixture'
+import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
+import { AcpAtRestCommandCatalog } from '../acp/discovery/acp-at-rest-commands'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
+import { antigravityAgySignIn } from './antigravity-chat-route'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
+import { AGY_HOME_SKILL_FOLDERS, linkAntigravityUserSkills } from './antigravity-chat-user-skills'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+
+vi.mock('./agy-credential-presence', () => ({
+  agyCredentialPresence: async (home: string) =>
+    existsSync(join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
+      ? 'present'
+      : 'absent'
+}))
+vi.mock('./native-account-launch', () => ({
+  restoreSelectedAntigravityAccount: async () => undefined
+}))
+vi.mock('./antigravity-chat-api-key-store', () => ({ readAntigravityChatApiKey: async () => null }))
+
+const roots: string[] = []
+afterEach(() => {
+  forgetAntigravityHostAcpChecks()
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function fakeHost() {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agy-discovery-'))
+  roots.push(root)
+  const home = join(root, '.gemini')
+  const data = join(home, 'antigravity-cli')
+  mkdirSync(join(data, 'conversations'), { recursive: true })
+  const step = join(data, 'conversations', 'pending')
+  writeFileSync(step, 'RUNNING')
+  const login = join(data, 'antigravity-oauth-token')
+  writeFileSync(login, '{"account":"test"}')
+  return { root, home, step, login, env: { HOME: root, USERPROFILE: root } }
+}
+
+function connect(launch: ProviderProcessLaunch) {
+  const flag = (name: string) => {
+    const i = launch.args.indexOf(name)
+    return i === -1 ? undefined : launch.args[i + 1]
+  }
+  const home = flag('--gemini-dir') ?? join(launch.env!.HOME, '.gemini')
+  const data = join(home, flag('--app-data-dir') ?? 'antigravity-cli')
+  // agy's startup recovers a pending step anywhere in the selected conversation store (#51767).
+  const pending = join(data, 'conversations', 'pending')
+  if (existsSync(pending)) {
+    writeFileSync(pending, 'CANCELED')
+  }
+  const child = new CommandDiscoveryChild(launch, {})
+  child.agent.on('initialize', (frame) =>
+    child.agent.reply(frame, {
+      protocolVersion: 1,
+      agentInfo: { name: 'Antigravity ACP Server', version: '1.5.17' },
+      agentCapabilities: {
+        loadSession: true,
+        sessionCapabilities: { list: {}, resume: {} },
+        _meta: { antigravity: { systemPrompt: { append: true } } }
+      }
+    })
+  )
+  child.agent.on('session/list', (frame) => {
+    const configPath = join(home, 'config', 'config.json')
+    const hasConfigGateway =
+      existsSync(configPath) && Boolean(JSON.parse(readFileSync(configPath, 'utf8')).gateway?.url)
+    if (existsSync(join(data, 'antigravity-oauth-token')) || hasConfigGateway) {
+      child.agent.reply(frame, { sessions: [] })
+    } else {
+      child.agent.fail(frame, -32000, 'Authentication required')
+    }
+  })
+  child.agent.on('session/new', (frame) => {
+    const sessionId = 'listing'
+    const key =
+      existsSync(join(data, 'settings.json')) &&
+      JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')).auth?.type === 'gemini-api-key'
+    if (
+      !(key && launch.env?.GEMINI_API_KEY) &&
+      !existsSync(join(data, 'antigravity-oauth-token'))
+    ) {
+      child.agent.fail(frame, -32000, 'Authentication required')
+      return
+    }
+    const commands = existsSync(join(home, 'config', 'skills', 'review', 'SKILL.md'))
+      ? [{ name: 'review', description: 'Review' }]
+      : []
+    child.agent.notify('session/update', {
+      sessionId,
+      update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: commands
+      }
+    })
+    const modelId = key ? 'key-model' : 'google-model'
+    child.agent.reply(frame, {
+      sessionId,
+      models: { currentModelId: modelId, availableModels: [{ modelId, name: modelId }] }
+    })
+  })
+  return child
+}
+
+vi.mock('../acp/process/acp-agent-connection', () => ({ createAcpAgentConnection: connect }))
+
+it('checks compatibility and the current login without recovering an unrelated live turn', async () => {
+  const host = fakeHost()
+  const command = join(host.root, 'fake-agy')
+  writeFileSync(command, 'binary')
+  const input = {
+    command,
+    homePath: host.root,
+    stateDirectory: host.root,
+    env: host.env,
+    envToDelete: []
+  }
+  expect(await checkAntigravityHostAcp(input, { sessions: false })).toBe('ready')
+  // The shell home used to locate the binary can differ from agy's USERPROFILE on Windows.
+  expect(
+    await antigravityAgySignIn({
+      ...input,
+      homePath: join(host.root, 'shell'),
+      settings: {},
+      startsProgram: true
+    })
+  ).toBe('signedIn')
+  rmSync(host.login)
+  forgetAntigravityHostAcpChecks()
+  expect(await checkAntigravityHostAcp(input, { sessions: true })).toBe('signedOut')
+  expect(await checkAntigravityHostAcp(input, { sessions: false, start: false })).toBe('ready')
+  writeFileSync(command, 'replacement binary')
+  expect(await checkAntigravityHostAcp(input, { sessions: false, start: false })).toBe('unanswered')
+  expect(readFileSync(host.step, 'utf8')).toBe('RUNNING')
+})
+
+it('reads a resting chat’s slash commands without recovering turns in the host conversation store', async () => {
+  const host = fakeHost()
+  const skill = join(host.home, 'config', 'skills', 'review')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'SKILL.md'), 'Review')
+  const catalog = new AcpAtRestCommandCatalog(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveWorkspacePath: async () => host.root,
+    resolveCommand: () => process.execPath,
+    isWindowsProcessStartTimeAvailable: () => true,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connect
+  })
+  const record = agentSessionRecordFixture({
+    sessionId: 'resting',
+    provider: 'antigravity',
+    // Host agy follows the launch HOME, even when an older record pins a different one.
+    accountHome: { variable: 'GEMINI_HOME', path: join(host.root, 'previous', '.gemini') },
+    providerHandleChain: [
+      {
+        linkId: 'started',
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'previous-chat' },
+        origin: 'created',
+        mintedAtFence: 1,
+        observedAt: 1
+      }
+    ]
+  })
+  try {
+    expect(await catalog.settled(record, 9000, true)).toMatchObject([{ name: 'review' }])
+    expect(readFileSync(host.step, 'utf8')).toBe('RUNNING')
+  } finally {
+    await catalog.closeAll()
+  }
+})
+
+it('lists API-key models without recovering turns in the Orca chat home', async () => {
+  const host = fakeHost()
+  const home = join(host.root, 'antigravity-agy-chat')
+  const store = join(home, 'antigravity-acp', 'conversations')
+  mkdirSync(store, { recursive: true })
+  const pending = join(store, 'pending')
+  writeFileSync(pending, 'RUNNING')
+  const opened = Promise.withResolvers<CommandDiscoveryChild>()
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => ({ ...host.env, GEMINI_API_KEY: 'test-key' }),
+    resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'gemini-api-key' } }),
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      opened.resolve(child)
+      return child
+    }
+  })
+  expect(await probe({ variable: 'GEMINI_HOME', path: home })).toMatchObject({
+    models: [{ id: 'key-model' }]
+  })
+  expect(readFileSync(pending, 'utf8')).toBe('RUNNING')
+  const child = await opened.promise
+  const args = child.launch.args
+  const temporary = args[args.indexOf('--gemini-dir') + 1]!
+  try {
+    expect(existsSync(temporary)).toBe(true)
+  } finally {
+    child.exit()
+  }
+  await vi.waitFor(() => expect(existsSync(temporary)).toBe(false))
+})
+
+it('shares only the skill directories and keeps agy config migrations in each probe', async () => {
+  const host = fakeHost()
+  const orca = join(host.root, 'antigravity-agy-chat')
+  for (const skills of ['skills', join('config', 'skills'), join('antigravity-cli', 'skills')]) {
+    mkdirSync(join(host.home, skills), { recursive: true })
+  }
+  await linkAntigravityUserSkills(orca, host.root, process.platform, AGY_HOME_SKILL_FOLDERS)
+  for (const [source, appData] of [
+    [host.home, 'antigravity-cli'],
+    [orca, 'antigravity-acp']
+  ] as const) {
+    const config = join(source, 'config')
+    const privateFiles = ['hooks.json', 'mcp_config.json', '.migrated']
+    for (const name of privateFiles) {
+      writeFileSync(join(config, name), 'original')
+    }
+    mkdirSync(join(config, 'projects'))
+    const folder = mkdtempSync(join(host.root, 'probe-'))
+    const [, home] = await agyDiscoveryHomeArgs(folder, source)
+    for (const skills of ['skills', join('config', 'skills'), join(appData, 'skills')]) {
+      expect(realpathSync(join(home!, skills))).toBe(realpathSync(join(source, skills)))
+    }
+    const exposed = [...privateFiles, 'projects'].filter((name) =>
+      existsSync(join(home!, 'config', name))
+    )
+    writeFileSync(join(home!, 'config', '.migrated'), 'probe migration')
+    expect({ exposed, sourceMarker: readFileSync(join(config, '.migrated'), 'utf8') }).toEqual({
+      exposed: [],
+      sourceMarker: 'original'
+    })
+  }
+})
+
+it('preserves other ACP arguments when replacing the home of a listing', async () => {
+  const host = fakeHost()
+  const folder = mkdtempSync(join(host.root, 'probe-'))
+  const discovery = ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery
+  const result = await discovery.argsInSessionFolder!(
+    folder,
+    [
+      'acp',
+      '--process-per-session',
+      '--gemini-dir',
+      host.home,
+      '-gemini_dir',
+      host.home,
+      '--app-data-dir=antigravity-cli',
+      '--app_data_dir=antigravity-cli',
+      '--',
+      'operand'
+    ],
+    host.env
+  )
+  expect(result).toEqual([
+    'acp',
+    '--process-per-session',
+    '--gemini-dir',
+    join(folder, 'agy-home'),
+    '--app-data-dir',
+    'antigravity-cli',
+    '--',
+    'operand'
+  ])
+})
+
+it('preserves another host’s in-flight probe under the same profile', async () => {
+  const host = fakeHost()
+  const own = await agyDiscoveryFolder(host.root)
+  const peer = mkdtempSync(join(dirname(own.path), `run-${process.ppid}-`))
+  await own.remove()
+  const state = join(peer, 'active')
+  writeFileSync(state, 'in use')
+  utimesSync(peer, 1, 1)
+  expect(
+    await checkAntigravityHostAcp(
+      {
+        command: process.execPath,
+        env: host.env,
+        envToDelete: [],
+        homePath: host.root,
+        stateDirectory: host.root
+      },
+      { sessions: true }
+    )
+  ).toBe('ready')
+  expect(existsSync(state)).toBe(true)
+})
+
+it('copies ~/.gemini/config/config.json into personal discovery homes only and detects gateway sign-in', async () => {
+  const host = fakeHost()
+  rmSync(host.login)
+  const command = join(host.root, 'fake-agy')
+  writeFileSync(command, 'binary')
+  mkdirSync(join(host.home, 'config'), { recursive: true })
+  writeFileSync(
+    join(host.home, 'config', 'config.json'),
+    JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+  )
+  // Personal home discovery copies config.json so agy acp sees the user's gateway without OAuth.
+  expect(
+    await antigravityAgySignIn({
+      command,
+      homePath: host.root,
+      stateDirectory: host.root,
+      env: host.env,
+      envToDelete: [],
+      settings: {},
+      startsProgram: true
+    })
+  ).toBe('signedIn')
+
+  // Enterprise probes must not copy ~/.gemini/config/config.json and must not share personal gateway cache.
+  expect(
+    await checkAntigravityHostAcp(
+      {
+        command,
+        homePath: host.root,
+        stateDirectory: host.root,
+        env: host.env,
+        envToDelete: []
+      },
+      { sessions: true, includeUserGatewayConfig: false }
+    )
+  ).toBe('signedOut')
+
+  // Orca-owned homes do not inherit config/config.json by default, but personal Orca-home discovery opts in.
+  const orca = join(host.root, 'antigravity-agy-chat')
+  mkdirSync(join(orca, 'config'), { recursive: true })
+  writeFileSync(
+    join(orca, 'config', 'config.json'),
+    JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+  )
+  const folder = mkdtempSync(join(host.root, 'probe-orca-'))
+  const [, discoveryHome] = await agyDiscoveryHomeArgs(folder, orca)
+  expect(existsSync(join(discoveryHome!, 'config', 'config.json'))).toBe(false)
+
+  const orcaSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor({
+    variable: 'GEMINI_HOME',
+    path: orca
+  })!
+  expect(orcaSpec.modelDiscovery.kind).toBe('session')
+  if (orcaSpec.modelDiscovery.kind !== 'session') {
+    throw new Error('expected session model discovery')
+  }
+  const personalFolder = mkdtempSync(join(host.root, 'probe-orca-personal-'))
+  const personalArgs = await orcaSpec.modelDiscovery.argsInSessionFolder!(
+    personalFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'oauth-personal' } }
+  )
+  const personalDiscovery = personalArgs[personalArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(personalDiscovery, 'config', 'config.json'))).toBe(true)
+
+  const keyFolder = mkdtempSync(join(host.root, 'probe-host-key-'))
+  const keyArgs = await ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery.argsInSessionFolder!(
+    keyFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'gemini-api-key' } }
+  )
+  const keyDiscovery = keyArgs[keyArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(keyDiscovery, 'config', 'config.json'))).toBe(false)
+
+  // Oversized config/config.json (>1 MiB) fails staging instead of copying unbounded bytes.
+  writeFileSync(join(host.home, 'config', 'config.json'), 'x'.repeat(1024 * 1024 + 16))
+  const oversizedFolder = mkdtempSync(join(host.root, 'probe-oversized-'))
+  await expect(agyDiscoveryHomeArgs(oversizedFolder, host.home)).rejects.toThrow('File too large')
+})

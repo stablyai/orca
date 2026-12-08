@@ -12,10 +12,13 @@ export type VisibleHostedReviewRefreshTarget = {
   foregroundIntervalMs?: number | null
   selected: boolean
   refreshOnForeground?: boolean
+  /** A legacy wsl.exe bridge repo, dropped from polling while the window is unfocused (#53572). */
+  bridge?: boolean
   refresh: (
     force?: boolean,
     signal?: AbortSignal,
-    intent?: 'discovery' | 'timer'
+    /** `retry`: a never-successful read's backoff (no gh on the host), a poll like `timer`. */
+    intent?: 'discovery' | 'timer' | 'retry'
   ) => Promise<VisibleHostedReviewRefreshResult>
 } & OwningHostCadence
 
@@ -76,13 +79,15 @@ function discoveryIdentityChanged(
 }
 
 // One timer and one admission queue serve every visible branch.
+type InFlight = { target: VisibleHostedReviewRefreshTarget; controller: AbortController }
+
+// A never-successful read's backoff (no gh on the host) is a poll, like a timer read (#46567).
+const retryOrTimer = (entry: Entry) => (entry.target.fetchedAt === null ? 'retry' : 'timer')
+
 export function createVisibleHostedReviewRefreshScheduler() {
   const entries = new Map<string, Entry>()
   const recent = new Map<string, Entry>()
-  const inFlight = new Map<
-    string,
-    { target: VisibleHostedReviewRefreshTarget; controller: AbortController }
-  >()
+  const inFlight = new Map<string, InFlight>()
   let timer: ReturnType<typeof setTimeout> | null = null
   let visible = false
   let disposed = false
@@ -190,7 +195,7 @@ export function createVisibleHostedReviewRefreshScheduler() {
         continue
       }
       const force = entry.discovery || entry.failures > 0 || entry.target.fetchedAt === null
-      const intent = entry.discovery || entry.target.fetchedAt === null ? 'discovery' : 'timer'
+      const intent = entry.discovery ? 'discovery' : retryOrTimer(entry)
       entry.lastAttemptAt = now
       entry.discovery = false
       const startedTarget = entry.target

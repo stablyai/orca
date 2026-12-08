@@ -20,6 +20,7 @@ import {
   hasNonWslOwner,
   readWslHostDeployments,
   writeWslHostDeployment,
+  pinnableWslLinuxUser,
   type WslHostDeploymentRecord,
   type WslHostPendingStop
 } from './wsl-host-deployment-store'
@@ -111,7 +112,7 @@ export function addWslHostEnvironment(
 export function refreshWslHostPairing(
   userDataPath: string,
   environmentId: string,
-  args: { pairingCode: string } & WslHostPorts,
+  args: { pairingCode: string; linuxUser?: string | null } & WslHostPorts,
   now = Date.now()
 ): { environment: KnownRuntimeEnvironment; pairingChanged: boolean } {
   const offer = parseBridgedPairing(args.pairingCode)
@@ -141,10 +142,18 @@ export function refreshWslHostPairing(
     assertPairingUsesBridge(next, args.localPort)
   }
   const keyChanged = record.pairingPublicKeyB64 !== offer.publicKeyB64
-  if (record.localPort !== args.localPort || record.remotePort !== args.remotePort || keyChanged) {
+  // A record from before pinning takes the account its verified server runs as; a pin never moves.
+  const pinUser = record.linuxUser === undefined ? pinnableWslLinuxUser(args.linuxUser) : undefined
+  if (
+    record.localPort !== args.localPort ||
+    record.remotePort !== args.remotePort ||
+    keyChanged ||
+    pinUser
+  ) {
     // The previous key keeps the record bound to the old pairing until the write below lands.
     writeWslHostDeployment(userDataPath, environmentId, {
       ...record,
+      ...(pinUser ? { linuxUser: pinUser } : {}),
       localPort: args.localPort,
       remotePort: args.remotePort,
       pairingPublicKeyB64: offer.publicKeyB64,
@@ -212,6 +221,24 @@ export function setWslHostPendingStop(
   }
   const { pendingStop: _previous, ...rest } = record
   writeWslHostDeployment(userDataPath, environmentId, pendingStop ? { ...rest, pendingStop } : rest)
+}
+
+/** #49559: on (the default) drops the key; only an opt-out is stored. */
+export function setWslHostConnectOnLaunch(
+  userDataPath: string,
+  environmentId: string,
+  enabled: boolean
+): void {
+  const record = findWslHostDeployment(userDataPath, environmentId)
+  if (!record) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', 'This server is not a WSL host.')
+  }
+  const { connectOnLaunch: _previous, ...rest } = record
+  writeWslHostDeployment(
+    userDataPath,
+    environmentId,
+    enabled ? rest : { ...rest, connectOnLaunch: false }
+  )
 }
 
 /** Environment first: a crash between the writes leaves an ownerless record, never a bare server. */

@@ -209,6 +209,7 @@ const BROWSER = {
   sessionPartition: own('browserTab', 'sessionPartition'),
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
+  clientHost: own('browserTab', 'clientHost'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),
@@ -245,7 +246,8 @@ const SLEEPING = {
   connectionId: resumeRecord('connectionId'),
   launchConfig: resumeRecord('launchConfig'),
   origin: resumeRecord('origin'),
-  restoreOnTabOpenOnly: resumeRecord('restoreOnTabOpenOnly')
+  restoreOnTabOpenOnly: resumeRecord('restoreOnTabOpenOnly'),
+  terminalHandle: resumeRecord('terminalHandle')
 } as const satisfies Record<keyof SleepingAgentSessionRecord, DiskFieldWritten>
 
 const INCARNATION = {

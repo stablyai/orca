@@ -14,19 +14,23 @@ import {
   normalizeOptionalField,
   normalizePromptField
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import type { JournalTurnsBehind } from './journal-status-state'
 import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+  compareJournalStatusPositions,
+  type JournalStatusItem,
+  type JournalStatusPosition
+} from './journal-status-items'
+import {
+  extendTaskTeardown,
+  type TaskTeardownSuffix
+} from '../../../shared/agent-session/requests/turn-reply-task-teardown'
 
 export type JournalRequestStatus = {
   hasRequest: boolean
@@ -35,11 +39,7 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
-  turnsBehind?: JournalTurnsBehind
 }
-
-/** Bounds the scan; a full window still reports that more turns may be merged. */
-const TURNS_BEHIND_WINDOW = 8
 
 function* newestCandidates(
   ...populations: Iterable<JournalStatusItem>[]
@@ -89,11 +89,15 @@ export function readJournalSqlRequestStatus(
   }
   const commands = commandTurnsByBody(bodyOf)
   let latestRequest: StructuredAgentSessionLatestRequest | null = null
-  for (const { item } of newestCandidates(
+  let latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
+  for (const { item, position } of newestCandidates(
     selects({ kind: 'turns', root: true, floor }),
     selects({ kind: 'users', unknown: true, floor }),
     state.failedItems(floor)
   )) {
+    if (!latestTurnOrdinal && item.body.kind === 'turn') {
+      latestTurnOrdinal = { itemId: item.itemId, ordinal: position.ordinal }
+    }
     const submission = order.inputForItem(item.itemId)
     const current =
       submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
@@ -120,86 +124,140 @@ export function readJournalSqlRequestStatus(
     }
   }
   let assistant = ''
-  for (const { item } of newestCandidates(
+  let assistantRow: JournalStatusItem | undefined
+  for (const row of newestCandidates(
     selects({ kind: 'assistant-prose', floor }),
     selects({ kind: 'users', floor })
   )) {
-    if (isStructuredAgentSessionCommandRow(item, commands)) {
+    const { item } = row
+    if (
+      isStructuredAgentSessionCommandRow(item, commands) ||
+      codexBrowserCompletionTitle(item) !== null
+    ) {
       continue
     }
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    assistantRow = row
     break
   }
-  const quietAnswer = isQuietBotResult(assistant)
-  if (quietAnswer && botSession) {
+  let quietAnswer = botSession && isQuietBotResult(assistant)
+  if (quietAnswer) {
     // After a bot's quiet answer, its preview is its newest answer that said something.
     assistant = ''
-    for (const { item } of selects({ kind: 'assistant-prose', floor })) {
+    let fallbackAssistant = ''
+    let nextTurn: JournalStatusItem | undefined
+    let nextTurnLoaded = false
+    let boundaries: Iterator<JournalStatusItem> | undefined
+    let boundary: JournalStatusPosition | undefined
+    let nextBoundary: JournalStatusPosition | undefined
+    for (const { item, position } of selects({ kind: 'assistant-prose', floor })) {
       const prose = isStructuredAgentSessionCommandRow(item, commands)
         ? ''
         : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
-      if (prose.trim() && !isQuietBotResult(prose)) {
+      if (!prose.trim() || isQuietBotResult(prose)) {
+        continue
+      }
+      fallbackAssistant ||= prose
+      const scope = assistantRow?.item.turnScope
+      if (
+        !assistantRow ||
+        scope?.kind !== 'turn' ||
+        item.turnScope?.kind !== 'turn' ||
+        item.turnScope.turnItemId !== scope.turnItemId
+      ) {
+        assistant = fallbackAssistant
+        break
+      }
+      // Execution turns run serially, even when local commands interleave with an active turn.
+      if (!nextTurnLoaded) {
+        nextTurn = selects({
+          kind: 'next-execution-turn',
+          after: assistantRow.position
+        })
+          [Symbol.iterator]()
+          .next().value
+        nextTurnLoaded = true
+      }
+      if (boundaries === undefined) {
+        const blocked = markerFollowsWork(
+          selects({
+            kind: 'tools',
+            after: position,
+            before: nextTurn?.position,
+            turnItemId: scope.turnItemId
+          })
+        )
+        if (!blocked) {
+          assistant = prose
+          quietAnswer = false
+          break
+        }
+        boundaries = selects({
+          kind: 'reply-boundaries',
+          turnItemId: scope.turnItemId,
+          before: assistantRow.position,
+          ...(latestTurnOrdinal?.itemId === scope.turnItemId
+            ? { afterOrdinal: latestTurnOrdinal.ordinal }
+            : {}),
+          floor
+        })[Symbol.iterator]()
+        boundary = boundaries.next().value?.position
+        if (!boundary) {
+          assistant = fallbackAssistant
+          break
+        }
+      }
+      // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
+      while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
+        nextBoundary = boundary
+        boundary = boundaries.next().value?.position
+      }
+      if (
+        nextBoundary &&
+        compareJournalStatusPositions(nextBoundary, position) > 0 &&
+        !markerFollowsWork(
+          selects({
+            kind: 'tools',
+            after: position,
+            before: nextBoundary,
+            turnItemId: scope.turnItemId
+          })
+        )
+      ) {
         assistant = prose
+        quietAnswer = false
+        break
+      }
+      if (!boundary) {
+        assistant = fallbackAssistant
         break
       }
     }
+    assistant ||= fallbackAssistant
   }
-  const lastAssistantMessage = normalizeOptionalField(assistant, AGENT_STATUS_MAX_FIELD_LENGTH)
-  const turnsBehind =
-    quietAnswer && latestRequest?.kind === 'turn'
-      ? readTurnsBehind(state, floor, latestRequest.id, commands, bodyOf)
-      : undefined
+  const lastAssistantMessage = normalizeOptionalField(
+    botSession ? stripQuietBotMarker(assistant) : assistant,
+    AGENT_STATUS_MAX_FIELD_LENGTH
+  )
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
-    ...(quietAnswer ? { quietAnswer: true as const } : {}),
-    ...(turnsBehind ? { turnsBehind } : {})
+    ...(quietAnswer ? { quietAnswer: true as const } : {})
   }
 }
 
-/** Read from rows, not observed states, so a turn that ended unseen still counts. */
-function readTurnsBehind(
-  state: JournalSqlStatusContext,
-  floor: number,
-  latestTurnId: string,
-  commands: ReturnType<typeof commandTurnsByBody>,
-  bodyOf: Parameters<typeof latestStructuredAgentSessionAssistantMessage>[1]
-): JournalTurnsBehind {
-  const turns: JournalTurnsBehind['turns'][number][] = []
-  const seen = new Set([latestTurnId])
-  for (const { item, position } of state.select({ kind: 'turns', root: true, floor })) {
-    const turn = readAgentJournalTurn(item.body)
-    if (!turn || seen.has(turn.turnId)) {
-      continue
+/** Completed task teardown can follow an answer without turning it into commentary. */
+function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
+  let suffix: TaskTeardownSuffix | undefined
+  for (const { item } of tools) {
+    suffix = item.body.kind === 'tool-call' ? extendTaskTeardown(suffix, item.body) : undefined
+    if (!suffix) {
+      return true
     }
-    seen.add(turn.turnId)
-    if (turn.state === 'running') {
-      continue
-    }
-    if (turns.length === TURNS_BEHIND_WINDOW) {
-      return { turns, more: true }
-    }
-    const prose = state
-      .select({ kind: 'assistant-prose', floor, turnItemId: item.itemId })
-      [Symbol.iterator]()
-      .next().value?.item
-    const said =
-      prose && !isStructuredAgentSessionCommandRow(prose, commands)
-        ? latestStructuredAgentSessionAssistantMessage([prose], bodyOf)
-        : ''
-    turns.push({
-      id: turn.turnId,
-      sequence: position.sequence,
-      answered:
-        turn.state === 'completed' &&
-        readAgentJournalTurnOutcome(turn) !== null &&
-        said.trim() !== '' &&
-        !isQuietBotResult(said)
-    })
   }
-  return { turns, more: false }
+  return suffix?.kind === 'lookup'
 }
 
 /** Why the settled latest request failed: a refused send's rejection, else the newest failure status

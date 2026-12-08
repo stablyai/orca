@@ -7,9 +7,14 @@ export const WSL_HOST_CAPABILITY_CHANNEL = 'wslHosts:capabilityChanged'
 /** What an in-flight Add waits for, before the host has a status of its own. */
 export const WSL_HOST_ADD_PROGRESS_CHANNEL = 'wslHosts:addProgress'
 
+/** The launch step an Add's connect is on; deploy can't tell a fresh install from a no-op one, so both read as installing. */
+export type WslHostAddStage = 'starting-distro' | 'installing-server' | 'connecting'
+
 /** `detail` is null once the Add no longer waits on anything it can name. */
 export type WslHostAddProgress = {
   distro: string
+  /** Absent from older mains. */
+  stage?: WslHostAddStage
   detail: string | null
   detailCode?: string
   detailParams?: WslHostCopyParams
@@ -62,8 +67,12 @@ export type WslHostUpdateIntent = 'update' | 'force'
  */
 export const ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE = 'orcad_not_started_as_wsl_host'
 
-/** Update anyway over an uncounted census: Update's admission, pinned to the build the user confirmed. */
-export type WslHostPastUncountedTerminals = { incumbentVersion: string | null }
+/**
+ * Update past live terminals with Update's admission (so a newer Orca's host still refuses),
+ * pinned to the build the deferral was decided over. Counted terminals survive on their daemon;
+ * `uncounted` is the confirmed Update anyway, where terminals the server runs itself end.
+ */
+export type WslHostPastLiveTerminals = { incumbentVersion: string | null; uncounted?: true }
 
 /** A host a newer Orca runs refused this build: only Force (or updating Orca) changes that. */
 export const ORCAD_HOST_NEWER_DEFERRAL_CODE = 'orcad_host_newer'
@@ -80,6 +89,10 @@ export type WslHostDeferredUpdate = {
   forceable: boolean
   /** The build the deferral was decided over; Update anyway is pinned to it. Absent from older mains. */
   incumbentVersion?: string | null
+  /** Its census counted zero running chats, so passing live terminals ends no chat turn. */
+  countedNoChats?: true
+  /** The incumbent server is proven stopped and could not restart; only a kept daemon may hold terminals (#52171). */
+  incumbentStopped?: true
 }
 
 export type WslHostCapability = {
@@ -105,6 +118,8 @@ export type WslHostServerStop =
       reasonParams?: WslHostCopyParams
       verdict?: 'live' | 'unverifiable'
       kept?: boolean
+      /** Removed anyway (a repeated Remove, or forget): its server may still run in the distro. */
+      forgotten?: boolean
     }
 
 export type WslHostAddFailureKind =

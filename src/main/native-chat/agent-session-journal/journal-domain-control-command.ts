@@ -2,7 +2,6 @@ import { JOURNAL_STOP_EVENT_ITEM_ID } from './context-epochs/journal-stop-and-re
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -25,6 +24,7 @@ import { assertJournalFence } from './writing/journal-write-guards'
 import type { JournalDomainSubmissionCommit } from './journal-domain-submission-records'
 import type { JournalDomainInputCoordinate } from './journal-domain-input-commit'
 import { applyJournalDomainInputRecovery } from './journal-domain-input-recovery'
+import { withdrawStopTakenBackReplies } from './connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
@@ -35,7 +35,11 @@ import {
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { readJournalStoredItem } from './journal-stored-output-rows'
+import { readJournalDomainVisibleItem } from './journal-domain-visible-item'
+import {
+  journalDomainEditLeaseDeadline,
+  retireJournalDomainEditHolds
+} from './journal-domain-edit-leases'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -174,10 +178,21 @@ function acceptStop(
     ...(turnId !== null ? { turnId } : {}),
     at: savedAt
   }
-  const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
+  const withdrawn = Array.isArray(settled.value) ? settled.value : []
+  const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
     writeStop(db, target, sequence, operation.fence, event)
-  )
-  result.value = { mark, withdrawn: Array.isArray(settled.value) ? settled.value : [], turnId }
+    const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
+      covers: operation.coversConnectorFollowUps === true
+    })
+    const ids = cards.map((card) => card.messageId)
+    // A card the Stop's own withdrawal returned is published once, as the Stop left it.
+    result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]
+    if (retireJournalDomainEditHolds(db, target, ids)) {
+      result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
+    }
+    return ids
+  })
+  result.value = { mark, withdrawn, turnId }
   return result
 }
 
@@ -188,17 +203,18 @@ function writeMark(
   fence: number,
   savedAt: number,
   result: JournalDomainControlCommit,
-  write: (sequence: number) => void
+  /** Returns the cards it changed. */
+  write: (sequence: number) => readonly string[] | void
 ): AgentJournalCursor {
   const sequence = result.cursor.sequence + 1
-  write(sequence)
+  const cards = write(sequence) ?? []
   invalidateJournalDomainQueue(db, target, sequence)
   appendJournalSqlEvent(
     db,
     target,
     sequence,
     savedAt,
-    { items: [], submissions: [], cards: [] },
+    { items: [], submissions: [], cards: [...cards] },
     { fence, observedAt: savedAt }
   )
   result.cursor = { epoch: target.epoch, sequence }
@@ -261,9 +277,11 @@ function appendShutdownCut(
   result: JournalDomainControlCommit
 ): JournalDomainControlCommit {
   const itemId = agentJournalItemKey(input.identity)
-  const turn = readAgentJournalTurn(visibleItem(db, target, input.turnItemId)?.body)
+  const turn = readAgentJournalTurn(
+    readJournalDomainVisibleItem(db, target, input.turnItemId)?.body
+  )
   if (
-    visibleItem(db, target, itemId) ||
+    readJournalDomainVisibleItem(db, target, itemId) ||
     !turn ||
     agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) !==
       'interruption'
@@ -288,19 +306,6 @@ function appendShutdownCut(
   result.coordinates.push({ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence })
   result.value = { cursor: written.cursor, itemId, revision: item.revision }
   return result
-}
-
-function visibleItem(
-  db: Database.Database,
-  target: Target,
-  key: string
-): AgentJournalRenderItem | null {
-  const row = db
-    .prepare(`SELECT payload_json FROM journal_items
-    WHERE session_id=? AND epoch=? AND hidden=0 AND item_id=COALESCE((SELECT item_id FROM journal_item_aliases
-      WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
-    .get(target.sessionId, target.epoch, target.sessionId, target.epoch, key, key)
-  return row ? readJournalStoredItem(db, [target.sessionId, target.epoch], row.payload_json) : null
 }
 
 function physicalCoordinate(position: JournalDomainInputCoordinate): JournalWriterCoordinate {

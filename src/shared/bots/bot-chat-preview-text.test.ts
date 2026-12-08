@@ -2,17 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { botChatPreviewText } from './bot-chat-preview-text'
 
 describe('botChatPreviewText', () => {
-  it('keeps link labels and drops code ticks, bold and list marks', () => {
-    expect(
-      botChatPreviewText(
-        'I merged [#1024](https://github.com/o/r/pull/1024) into **`main`**.\n- Two conflicts'
-      )
-    ).toBe('I merged #1024 into main. Two conflicts')
+  it('drops single * and _ emphasis marks like ** and __', () => {
+    expect(botChatPreviewText('All *unit* tests pass, see _notes_ and **details**.')).toBe(
+      'All unit tests pass, see notes and details.'
+    )
   })
 
-  it('drops a markdown table', () => {
-    expect(botChatPreviewText('Results:\n\n| Run | State |\n|---|---|\n| 36 | ok |')).toBe(
-      'Results:'
-    )
+  it('keeps asterisks and underscores that do not mark emphasis', () => {
+    expect(botChatPreviewText('2 * 3 * 4 in snake_case_name')).toBe('2 * 3 * 4 in snake_case_name')
+    expect(botChatPreviewText('Run `*.ts` and `_private_` now')).toBe('Run *.ts and _private_ now')
   })
 })

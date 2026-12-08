@@ -1,7 +1,8 @@
 // The desktop's marks on a person's message: for one Orca delivered from Slack, GitHub, Linear or
 // Discord, the "Sam Lee · Slack" tag and the folded lines from people without access; for one another
 // person typed on their paired computer, "Sam Lee · Sam's MacBook Pro"; "Sent as goal".
-import { useState } from 'react'
+import { MobileNativeChatMessageDelivery } from '../notices/MobileNativeChatDeliveryNotice'
+import { createContext, useContext, useState } from 'react'
 import { Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native'
 import { ChevronRight, Goal } from 'lucide-react-native'
 import type { ConnectorMessageAsker } from '../../../../../../src/shared/connector-message-asker'
@@ -12,24 +13,38 @@ import {
   connectorNoAccessView
 } from '../../../../../../src/shared/connectors/connector-message-asker-view'
 import { MobileConnectorSourceIcon } from '../../../../bots/MobileConnectorSourceIcon'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatAutomationResultsCarried } from '../MobileNativeChatBotRowNotes'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileSlackMirrorPostLine } from '../../slack-mirror/MobileSlackMirrorPost'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { slackMirrorPostedAsker } from '../../../../../../src/shared/connectors/slack-mirror-state'
 import {
   otherPersonTypistWords,
-  type OtherPersonTypist
+  typistOtherThanViewer,
+  type PersonTypist
 } from '../../../../../../src/shared/agent-session/journal/agent-journal-typed-by'
 
 const ICON_SIZE = 12
 
+/** Whose this chat's view is: a shared agent's chat names the account it is shared with. Null for the
+ *  phone's own computers (it has no Orca sign-in of its own), where the host's comparison decides. */
+export const MobileChatViewerAccountContext = createContext<string | null>(null)
+
+/** The typist when someone other than the viewer, by the one rule the desktop uses. */
+export function usePhoneOtherPersonTypist(
+  typist: PersonTypist | undefined
+): PersonTypist | undefined {
+  return typistOtherThanViewer(typist, useContext(MobileChatViewerAccountContext))
+}
+
 // The phone has no avatar cache, so a person shows by initials, as the desktop does when it can't load one.
 function Initials({ name }: { name: string }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.initials}>
       <Text style={styles.initialsText}>{connectorAskerInitials(name)}</Text>
@@ -45,7 +60,7 @@ export function MobileNativeChatConnectorAskerTag({
   /** Only the place: a sender tag beside it already names who typed it. */
   nameless?: boolean
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const view = connectorAskerTagView(asker, t)
   const { own, name, place, open } = view
@@ -89,8 +104,8 @@ export function MobileNativeChatConnectorAskerTag({
 }
 
 /** "Sam Lee · Sam's MacBook Pro"; the phone has no tooltip, so it speaks the full line. */
-function MobileNativeChatTypedByTag({ typist }: { typist: OtherPersonTypist }): React.JSX.Element {
-  useMobileColorScheme()
+function MobileNativeChatTypedByTag({ typist }: { typist: PersonTypist }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
   return (
@@ -113,15 +128,32 @@ function MobileTypedMessageTags({
 }: {
   message: NativeChatMessage
 }): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
-  const typist = message.typedByOther
-  if (!posted && !typist) {
+  const typist = usePhoneOtherPersonTypist(message.typist)
+  const itemOwnerName = resolveBotItemOwnerName(message.itemOwner)
+  if (!posted && !typist && !itemOwnerName) {
     return null
   }
   return (
     <View style={[styles.marks, styles.marksEnd, styles.marksFull]}>
       <View style={styles.tagRow}>
+        {itemOwnerName ? (
+          <View
+            style={[styles.tag, styles.typistTag]}
+            accessible
+            accessibilityLabel={t('bots.items.chat.forBot', 'For {{name}}', {
+              name: itemOwnerName
+            })}
+          >
+            <Text style={styles.tagText}>{t('bots.items.chat.forBotLead', 'For')}</Text>
+            <Text numberOfLines={1} style={[styles.tagText, styles.name, styles.shrink]}>
+              {itemOwnerName}
+            </Text>
+          </View>
+        ) : null}
         {typist ? <MobileNativeChatTypedByTag typist={typist} /> : null}
         {posted && mirror ? (
           <MobileNativeChatConnectorAskerTag
@@ -139,9 +171,10 @@ export function MobileQueuedTypedByLine({
   typist,
   textStyle
 }: {
-  typist: OtherPersonTypist
+  typist: PersonTypist
   textStyle: StyleProp<TextStyle>
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
   return (
@@ -171,6 +204,7 @@ export function MobileNativeChatConnectorMarks({
   /** Aligned to the person's bubble. */
   end: boolean
 }): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
   const { asker } = message
   if (!asker) {
     return tagged && end ? <MobileTypedMessageTags message={message} /> : null
@@ -193,6 +227,7 @@ export function MobileNativeChatUserMessageNotes({
   return (
     <>
       <MobileSlackMirrorPostLine messageId={message.id} />
+      <MobileNativeChatMessageDelivery messageId={message.id} />
       {message.sentAs === 'goal' ? <MobileNativeChatSentAsGoal /> : null}
       {message.automationResultsCarried ? (
         <MobileNativeChatAutomationResultsCarried count={message.automationResultsCarried} />
@@ -202,7 +237,8 @@ export function MobileNativeChatUserMessageNotes({
 }
 
 export function MobileNativeChatSentAsGoal(): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View style={styles.sentAsGoal}>
@@ -220,7 +256,8 @@ export function MobileNativeChatConnectorNoAccessNote({
 }: {
   asker: ConnectorMessageAsker
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const view = connectorNoAccessView(asker, t)
@@ -272,7 +309,7 @@ export function MobileNativeChatConnectorNoAccessNote({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   marks: {
     alignItems: 'flex-start',
     gap: spacing.xs,

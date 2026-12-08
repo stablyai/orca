@@ -1,4 +1,8 @@
 import { canCreateWslHostService } from './wsl-host-service-availability'
+import {
+  isWslHostIdleStopped,
+  withWslHostIdleStop
+} from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 export { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 import { ipcMain } from 'electron'
@@ -48,7 +52,12 @@ import {
 } from './wsl-host-desktop-settings-push'
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
 import { wireWslNodeRuntimePrefetch } from '../../wsl/execution/wsl-node-runtime-prefetch'
+import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslHostRuntimeAccess } from './wsl-host-runtime-access'
+import {
+  registerWslHostLaunchHandlers,
+  startWslHostServiceThenLaunchConnect
+} from './wsl-host-launch-wiring'
 
 type WslHostHandlerArgs = {
   hostInitialization?: Promise<void>
@@ -72,7 +81,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
   }
   let automationWake: WslHostAutomationWake | null = null
   const runGate = {
-    isEnabled: () => args.store.getSettings().experimentalWslHosts === true,
+    isEnabled: () => isWslHostsSettingOn(args.store.getSettings()),
     hasServerFiles: fake ? () => fake.serverFiles !== 'missing' : hasOrcadTemplate
   }
   const created = new WslHostService({
@@ -98,9 +107,9 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       )
     }
   })
-  const onChange: typeof created.handleConnectionChange = (...args) =>
+  const onChange: typeof created.handleConnectionChange = (distro, connection, status) =>
     created
-      .handleConnectionChange(...args)
+      .handleConnectionChange(distro, connection, withWslHostIdleStop(distro, connection, status))
       .catch((error: unknown) =>
         console.warn('[wsl-hosts] Could not publish connection change', error)
       )
@@ -122,6 +131,14 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       statuses: () => created.getStatuses(),
       records: async () => await readWslHostRecordsQuietly(args.getUserDataPath()),
       connector,
+      // A phone may wake a host Orca itself stopped idle, never one the user stopped.
+      wakeIdleStopped: async (environmentId) => {
+        if (!isWslHostIdleStopped(environmentId)) {
+          return false
+        }
+        await created.ensureForRuntimeCall(environmentId, () => true, true)
+        return true
+      },
       ...runGate
     })
   )
@@ -143,29 +160,25 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
   args.store.onSettingsChanged((updates, settings) => {
+    const ready = (): ReturnType<typeof created.getStatuses> =>
+      created.getStatuses().filter((status) => status.state === 'ready')
     if (changesWslHostAccounts(updates)) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
-        }
+      for (const status of ready()) {
+        pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
-    if ('nativeChatAutoName' in updates) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
-        }
+    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
+      for (const status of ready()) {
+        pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
       }
     }
     if ('experimentalWslHosts' in updates) {
-      void created.enabledChanged(settings.experimentalWslHosts === true).catch((error) => {
+      void created.enabledChanged(isWslHostsSettingOn(settings)).catch((error) => {
         console.warn('[wsl-hosts] Could not apply the WSL hosts setting:', error)
       })
     }
   })
-  void created.start().catch((error: unknown) => {
-    console.warn('[wsl-hosts] Could not adopt WSL distro holders:', error)
-  })
+  startWslHostServiceThenLaunchConnect(created)
   return created
 }
 
@@ -237,7 +250,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:remove', async (_event, request: { environmentId: string }) => {
     if (args.store.getSettings().activeRuntimeEnvironmentId === request.environmentId) {
       throw new Error(
-        'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
       )
     }
     return wsl.remove(request.environmentId)
@@ -249,7 +262,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
       request: {
         environmentId: string
         intent?: unknown
-        pastUncountedTerminals?: unknown
+        pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
@@ -261,6 +274,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
   handle('wslHosts:getStatuses', () => wsl.getStatuses())
+  registerWslHostLaunchHandlers(handle, args.getUserDataPath)
   const visibleWork = new WslHostVisibleWorkByWindow()
   handle('wslHosts:setVisibleWork', (event, request: { environmentIds: string[] }) => {
     const sender = event.sender

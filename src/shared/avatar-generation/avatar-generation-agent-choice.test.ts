@@ -2,32 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { pickAvatarAgent } from './avatar-generation-agent-choice'
 
 describe('pickAvatarAgent', () => {
-  it('opens on the remembered agent while it is offered, even signed out', () => {
-    expect(
-      pickAvatarAgent(
-        [
-          { agent: 'codex', status: 'ready' },
-          { agent: 'grok', status: 'signed-out' }
-        ],
-        'grok'
-      )
-    ).toBe('grok')
-  })
+  it('skips signed-out chosen or remembered agents for a ready one, and returns null when none are ready', () => {
+    const mixed = [
+      { agent: 'codex', status: 'ready' },
+      { agent: 'antigravity', status: 'signed-out' }
+    ] as const
+    expect(pickAvatarAgent(mixed, null, 'antigravity')).toBe('codex')
+    expect(pickAvatarAgent(mixed, 'antigravity', 'antigravity')).toBe('codex')
 
-  it('falls back to the first ready agent when the remembered one is gone', () => {
-    expect(
-      pickAvatarAgent(
-        [
-          { agent: 'codex', status: 'signed-out' },
-          { agent: 'grok', status: 'ready' }
-        ],
-        undefined
-      )
-    ).toBe('grok')
-    expect(pickAvatarAgent([{ agent: 'codex', status: 'signed-out' }], 'grok')).toBe('codex')
-  })
+    const allReady = [
+      { agent: 'codex', status: 'ready' },
+      { agent: 'grok', status: 'ready' },
+      { agent: 'antigravity', status: 'ready' }
+    ] as const
+    expect(pickAvatarAgent(allReady, 'grok', 'antigravity')).toBe('grok')
+    expect(pickAvatarAgent(allReady, null, 'antigravity')).toBe('antigravity')
+    expect(pickAvatarAgent(allReady, null, null)).toBe('codex')
 
-  it('has no agent when none can make images', () => {
-    expect(pickAvatarAgent([], 'codex')).toBeNull()
+    const allSignedOut = [
+      { agent: 'codex', status: 'signed-out' },
+      { agent: 'antigravity', status: 'signed-out' }
+    ] as const
+    expect(pickAvatarAgent(allSignedOut, null, 'antigravity')).toBeNull()
+    expect(pickAvatarAgent(allSignedOut, 'codex', 'antigravity')).toBeNull()
+    expect(pickAvatarAgent([], null, 'codex')).toBeNull()
   })
 })

@@ -10,6 +10,8 @@ import {
   recipeVmWakeIntentFor
 } from '../../../shared/remote-runtime/recipe-vm-wake'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import type { RelayAntigravityCapabilityCache } from './relay-antigravity-generation'
+import { PendingRelayedGenerationRegistry } from './relay-generation-cancellation'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
 
 export type OpenedRelayLink = {
@@ -18,19 +20,31 @@ export type OpenedRelayLink = {
   host: MobileDesktopRelayHost
 }
 
+/** A phone, or (`delegatedScope: 'runtime'`) a paired desktop/web client relayed to a WSL host. */
 export type RelayedPhone = {
+  delegatedScope?: 'runtime'
+  /** Its key in the host's delegated-device sync; the device id unless set. */
+  phoneKey?: string
   connectionId: string
   deviceId: string
   deviceToken: string
   clientCapabilities: () => readonly RuntimeCapability[]
-  reply: (frame: string) => void
+  reply: (frame: string, method?: string) => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
+  /** False once its socket closed: a call still being routed then never opens a link. */
+  connected?: () => boolean
 }
 
 export class RelayLink {
   readonly abortController = new AbortController()
   readonly replies: RelayedPhoneReplies
   readonly opened: Promise<OpenedRelayLink>
+  readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
+  readonly pendingGenerations = new PendingRelayedGenerationRegistry()
+  /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
+  readonly channels = new Set<number>()
+  /** The host socket once open: client channel frames are sent on it as they arrive. */
+  socket: RemoteRuntimePassthroughSocket | null = null
 
   constructor(
     readonly environmentId: string,
@@ -40,6 +54,12 @@ export class RelayLink {
   ) {
     this.replies = new RelayedPhoneReplies(allocateStreamId)
     this.opened = open(this)
+    this.opened.then(
+      ({ socket }) => {
+        this.socket = socket
+      },
+      () => {}
+    )
   }
 
   /** Whether this link's preparation has returned, fixing the pairing it opens on: a re-pair after
@@ -118,6 +138,10 @@ export class RelayLink {
     )
     return false
   }
+}
+
+export function relayedPhoneKey(phone: Pick<RelayedPhone, 'deviceId' | 'phoneKey'>): string {
+  return phone.phoneKey ?? phone.deviceId
 }
 
 export function linkKey(connectionId: string, environmentId: string): string {

@@ -1,9 +1,9 @@
 // Settings › Connectors › Webhooks: the desktop's BotWebhooksCard as pages inside the bot's settings. Hooks are
 // made and their filters changed in chat; here the owner reads, copies, pauses, rotates, signs and deletes.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Webhook } from 'lucide-react-native'
+import { Plus, Webhook } from 'lucide-react-native'
 import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useNow } from '../../hooks/use-now'
@@ -12,29 +12,34 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import { SettingsNote } from '../../settings/settings-screen-frame'
+import { SettingsSection } from '../../settings/settings-screen-frame'
 import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-cards/MobileBotWebhookCard'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileBotWebhookDetail, WEBHOOK_WRITE } from './MobileBotWebhookDetail'
-import { MobileBotWebhookRotate, MobileBotWebhookSecret } from './MobileBotWebhookKeyPages'
+import { MobileBotWebhookDetail } from './MobileBotWebhookDetail'
+import {
+  MobileBotWebhookRotate,
+  MobileBotWebhookSecret,
+  useWaitingWebhookSecret
+} from './MobileBotWebhookKeyPages'
 import {
   webhookAgo,
   webhookErrorMessage,
   webhookHostLine,
+  webhookHostNeedsUpdate,
   webhookReplyErrorCode,
   webhookResultsTo,
   type WebhookErrorCode
 } from './mobile-webhook-copy'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   webhookDelete,
   webhookPause,
   webhookRotate,
   webhookSample,
   webhookSecretSet,
+  WEBHOOK_WRITE,
   type PhoneWebhook
 } from './mobile-webhook-operations'
 import { usePhoneWebhooks } from './use-phone-webhooks'
@@ -47,12 +52,9 @@ function lastCallLower(at: number | undefined, now: number, t: Translate): strin
 
 /** A hook's state alone, for a row whose caption already says when it was last called. */
 function hookState(hook: PhoneWebhook, t: Translate): string {
-  if (hook.state === 'live') {
-    return hook.lastCall
-      ? t('bots.webhooks.status.on', 'On')
-      : t('bots.webhooks.status.noCalls', 'No calls yet')
-  }
-  return mobileWebhookStatus(webhookStatusFact(hook), 0, t)
+  return hook.state === 'live'
+    ? t('bots.webhooks.status.on', 'On')
+    : mobileWebhookStatus(webhookStatusFact(hook), 0, t)
 }
 
 type SettingsContext = {
@@ -106,7 +108,7 @@ export function useMobileBotWebhookSettings(
 
 /** The desktop's Webhooks row face: how many hooks, the last call, and one status. */
 function WebhooksRow(props: { hooks: readonly PhoneWebhook[]; onOpen: () => void }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { hooks } = props
@@ -155,28 +157,38 @@ type WebhooksPageProps = {
 
 /** The bot's hooks, and one hook as a page with its ⋯ actions. */
 function WebhooksPage(props: WebhooksPageProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { changed } = props
   // Like the desktop's 30 s fallback, for what botsChanged doesn't cover, such as a call the cloud holds.
   useEffect(changed, [changed, now])
   const [open, setOpen] = useState<{ hookId: string; step: HookStep } | null>(null)
-  const hook = open ? props.hooks.find((candidate) => candidate.hookId === open.hookId) : undefined
-  useBackClaim(() => {
-    if (open && hook) {
-      setOpen(open.step === 'detail' ? null : { hookId: open.hookId, step: 'detail' })
-    } else {
-      props.onBack()
-    }
-    return true
-  })
-  if (open && hook) {
+  // A made secret the owner left before it arrived shows until they're done with it.
+  const waiting = useWaitingWebhookSecret(props.hooks)
+  const shown = waiting ? { hookId: waiting, step: 'secret' as const } : open
+  const hook = shown
+    ? props.hooks.find((candidate) => candidate.hookId === shown.hookId)
+    : undefined
+  // The signing secret page claims Back itself, so it can hold a made secret.
+  useBackClaim(
+    shown?.step === 'secret' && hook
+      ? null
+      : () => {
+          if (open && hook) {
+            setOpen(open.step === 'detail' ? null : { hookId: open.hookId, step: 'detail' })
+          } else {
+            props.onBack()
+          }
+          return true
+        }
+  )
+  if (shown && hook) {
     return (
       <HookPages
         {...props}
         hook={hook}
-        step={open.step}
+        step={shown.step}
         // A reply landing after the owner moved to another hook leaves that hook's page alone.
         setStep={(step) =>
           setOpen((current) =>
@@ -196,37 +208,29 @@ function WebhooksPage(props: WebhooksPageProps) {
         }}
       />
       {props.banner}
-      <SettingsNote>
-        {t(
-          'bots.webhooks.howToCallShort',
-          'Any tool or script can POST to a hook’s URL. Each hook starts one automation.'
-        )}
-      </SettingsNote>
-      <SectionHeader
-        title={t('bots.webhooks.hooks', 'Hooks')}
-        trailing={
-          props.onAskInChat ? (
-            <MobileBotTextButton
-              label={t('bots.webhooks.addInChat', 'Add in chat')}
-              onPress={() =>
-                props.onAskInChat?.(t('bots.webhooks.setUpDraft', 'Set up a webhook that '))
-              }
-            />
-          ) : undefined
-        }
-      />
-      <ListGroup>
+      <SettingsSection first>
         {props.hooks.map((candidate) => (
           <ListRow
             key={candidate.hookId}
             title={candidate.automationName}
             subtitle={`${webhookResultsTo(candidate.resultsTo, t)} · ${lastCallLower(candidate.lastCall?.at, now, t)}`}
+            subtitleLines={1}
             value={hookState(candidate, t)}
             navigates
             onPress={() => setOpen({ hookId: candidate.hookId, step: 'detail' })}
           />
         ))}
-      </ListGroup>
+        {props.onAskInChat ? (
+          <ListRow
+            key="add"
+            title={t('bots.webhooks.addInChat', 'Add in chat')}
+            leading={<Plus size={18} color={colors.textMuted} />}
+            onPress={() =>
+              props.onAskInChat?.(t('bots.webhooks.setUpDraft', 'Set up a webhook that '))
+            }
+          />
+        ) : null}
+      </SettingsSection>
     </>
   )
 }
@@ -241,10 +245,14 @@ function HookPages(
   const t = useMobileTranslation()
   const { client, hook, botName } = props
   const [busy, setBusy] = useState(false)
-  const hostLine = props.refreshError
-    ? (webhookHostLine(props.refreshError, botName, t) ??
-      webhookErrorMessage(props.refreshError, botName, t))
-    : webhookHostLine(hook.host, botName, t)
+  const hostUpdate = useHostUpdateToast()
+  const hostNeedsUpdate = webhookHostNeedsUpdate(props.refreshError ?? hook.host)
+  const hostLine = hostNeedsUpdate
+    ? null
+    : props.refreshError
+      ? (webhookHostLine(props.refreshError, botName, t) ??
+        webhookErrorMessage(props.refreshError, botName, t, hostUpdate.message))
+      : webhookHostLine(hook.host, botName, t)
   const ready = props.online && !props.refreshError && hook.host === 'online'
   const back = () => props.setStep('detail')
 
@@ -257,7 +265,14 @@ function HookPages(
     try {
       const reply = await send(client)
       if (!reply.ok) {
-        props.showToast(webhookErrorMessage(webhookReplyErrorCode(reply.error.code), botName, t))
+        props.showToast(
+          webhookErrorMessage(
+            webhookReplyErrorCode(reply.error.code),
+            botName,
+            t,
+            hostUpdate.message
+          )
+        )
         return null
       }
       props.changed()
@@ -269,7 +284,7 @@ function HookPages(
       props.showToast(
         isHostNotConnectedError(error)
           ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
-          : webhookErrorMessage('failed', botName, t)
+          : webhookErrorMessage('failed', botName, t, hostUpdate.message)
       )
       return null
     } finally {
@@ -367,6 +382,7 @@ function HookPages(
       version={props.version}
       banner={props.banner}
       hostLine={hostLine}
+      hostNeedsUpdate={hostNeedsUpdate}
       ready={ready}
       busy={busy}
       showToast={props.showToast}

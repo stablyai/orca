@@ -2,8 +2,9 @@
 // the page opens routed through the host, or on this device with its address pasted back.
 import { useSyncExternalStore } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { toast } from 'sonner'
-import { botHostUnroutedMessage, openOnServer } from '@/lib/bot-host-page'
+import { translate } from '@/i18n/i18n'
+import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
+import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -18,13 +19,10 @@ import {
   end,
   hostAttempts,
   newestStart,
-  openBotToolSignInPage,
   started,
   startedKey,
   type HostAttempt
 } from './bot-tool-sign-in-state'
-
-const NOT_THIS_SIGN_IN = 'That address isn’t from this sign-in. Paste the address you landed on.'
 
 /** A paste this window refuses before sending it; its words are fixed and safe to show. */
 export class BotToolPasteRefused extends Error {}
@@ -74,14 +72,17 @@ async function hostSignsInForDevices(hostId: ExecutionHostId): Promise<boolean> 
 export async function signInOnHost(
   bot: BotRef,
   name: string,
-  mode: 'routed' | 'paste'
+  mode: 'routed' | 'paste',
+  destination?: ConnectorBrowser
 ): Promise<string | null> {
   const key = startedKey(bot, name)
   if (!started.has(key)) {
     begin(key)
   }
   const start = newestStart.get(key)
-  starting.add(key)
+  starting.get(key)?.controller.abort()
+  const pending = { paste: mode === 'paste', controller: new AbortController() }
+  starting.set(key, pending)
   try {
     if (!(await hostSignsInForDevices(bot.hostId))) {
       end(key, 'failed', 'needs-update')
@@ -101,17 +102,27 @@ export async function signInOnHost(
       end(key, 'failed', view.state === 'failed' ? view.code : undefined)
       return null
     }
-    // A server's sign-in page opens only in its own session; this computer's browser has other logins.
-    if (mode === 'routed' && !openOnServer(bot.hostId, view.authorizationUrl, bot)) {
+    const target =
+      destination ??
+      (mode === 'paste'
+        ? 'regular'
+        : connectorBrowserChoices('loopback', { hostId: bot.hostId })[0])
+    const opened = await openConnectorPageIn(
+      target,
+      bot,
+      view.authorizationUrl,
+      pending.controller.signal
+    ).catch(() => false)
+    if (newestStart.get(key) !== start) {
       cancelOnHost(bot, view)
-      toast.error(botHostUnroutedMessage(bot.hostId))
+      return null
+    }
+    if (!opened) {
+      cancelOnHost(bot, view)
       end(key, 'failed', undefined)
       return null
     }
     hostAttempts.set(key, { bot, view, paste: mode === 'paste' })
-    if (mode === 'paste') {
-      openBotToolSignInPage(view.authorizationUrl)
-    }
     changed()
     void followOnHost(key, view.flowId)
     return view.authorizationUrl
@@ -121,8 +132,12 @@ export async function signInOnHost(
     }
     throw error
   } finally {
-    starting.delete(key)
-    connecting.delete(key)
+    if (starting.get(key) === pending) {
+      starting.delete(key)
+    }
+    if (newestStart.get(key) === start) {
+      connecting.delete(key)
+    }
   }
 }
 
@@ -132,8 +147,8 @@ function cancelOnHost(bot: BotRef, view: BotToolSignInAttemptView): void {
   }
 }
 
-// Host starts still waiting on the host's answer, by tool.
-const starting = new Set<string>()
+// Host starts still waiting on the host's answer or opening their browser, by tool.
+const starting = new Map<string, { paste: boolean; controller: AbortController }>()
 // The surfaces showing each tool's sign-in from this window (its row, the Add dialog, the chat card).
 const holders = new Map<string, number>()
 
@@ -161,10 +176,15 @@ export function holdHostSignIn(key: string): () => void {
 
 function leaveHostSignIn(key: string): void {
   const attempt = hostAttempts.get(key)
-  if (!attempt && !starting.has(key)) {
-    // None, or one on this computer, which its own browser finishes.
+  const pending = starting.get(key)
+  if (!attempt && !pending) {
     return
   }
+  // Routed attempts (local or host-routed) finish via their own browser; only paste needs a surface.
+  if (attempt ? !attempt.paste : !pending?.paste) {
+    return
+  }
+  pending?.controller.abort()
   // A start still answering sees it was left, and cancels what it started.
   newestStart.delete(key)
   if (attempt) {
@@ -228,7 +248,12 @@ export async function finishOnHost(key: string, address: string): Promise<void> 
   }
   const query = botToolSignInPastedQuery(address, view)
   if (query === null) {
-    throw new BotToolPasteRefused(NOT_THIS_SIGN_IN)
+    throw new BotToolPasteRefused(
+      translate(
+        'bots.tools.signIn.notThisSignIn',
+        'That address isn’t from this sign-in. Paste the address you landed on.'
+      )
+    )
   }
   take(key, { ...view, state: 'finishing' })
   try {

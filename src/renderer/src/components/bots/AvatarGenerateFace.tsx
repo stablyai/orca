@@ -1,54 +1,68 @@
 // The carousel's Generate face (the prompt icon, the run's progress, then the picture it made) and
 // the description field that takes the swatch row's place under it.
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, Pencil, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Pencil, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { AgentIconLabel } from '@/components/agent/agent-combobox-items'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
-import { MAX_AVATAR_DESCRIPTION_CHARS } from '../../../../shared/avatar-generation/avatar-generation-contract'
+import {
+  MAX_AVATAR_DESCRIPTION_CHARS,
+  type AvatarImageAgent
+} from '../../../../shared/avatar-generation/avatar-generation-contract'
 import { BOT_EDIT_HINT } from './bot-edit-hint'
-import { FieldNoteLine, sameNote, type FieldNote } from './AvatarGenerateFieldNote'
+import {
+  AvatarGenerateAgentMenu,
+  FieldNoteLine,
+  openAvatarAgentSignInSettings,
+  sameNote,
+  type FieldNote
+} from './AvatarGenerateFieldNote'
 import { BotPictureRowFold } from './BotPictureRowFold'
-import { useAvatarGeneration, type GeneratedAvatar } from './use-avatar-generation'
+import { useAvatarGeneration } from './use-avatar-generation'
+import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
 
 const TILE = 'size-28 rounded-xl'
 
 /** A picture the Generate slot shows: the one just made, or the user's own picture in use. */
 export type SlotPicture = { src: string; description: string }
 
+export type GenerateFaceDraft = { value: string; onChange: (value: string) => void }
+
 /**
  * The Generate face's state, shared by its tile and the line under the carousel. `applied` is the
  * user's own picture (generated earlier, uploaded, pasted or dropped); it holds the slot unless a
  * newer picture was just made. `onStart` runs as a picture is asked for (once the description passes
  * its checks), so a picture taken earlier and still being read can't replace it.
+ *
+ * A host above the popover (New bot, Import, a bot's picture button) keeps the face, so a run goes on
+ * with the popover closed: `background`. Its other options: see useAvatarGeneration.
  */
 export function useGenerateFace(
-  /** False when a picture taken in since it was asked for keeps the slot. */
-  onResult: (result: GeneratedAvatar) => boolean,
+  /** False when a picture taken in since keeps the slot. `apply`: see AvatarRequestHost. */
+  onResult: (result: GeneratedAvatar, apply: boolean) => boolean,
   applied: SlotPicture | null,
-  onStart?: () => void
+  onStart?: () => void,
+  options: GenerateFaceOptions & { draft?: GenerateFaceDraft } = {}
 ) {
   // A picture taken in after the last one made (an upload, an undo) wins the slot back.
   const [superseded, setSuperseded] = useState(false)
-  const generation = useAvatarGeneration((made) => {
-    setSuperseded(!onResult(made))
-  }, onStart)
+  const generation = useAvatarGeneration(
+    (made, apply) => {
+      setSuperseded(!onResult(made, apply))
+    },
+    onStart,
+    options
+  )
   const made = generation.result && !superseded ? generation.result : null
   const picture: SlotPicture | null = made
     ? { src: `data:image/png;base64,${made.png}`, description: made.description }
     : applied
-  const [description, setDescription] = useState('')
+  const [ownDescription, setOwnDescription] = useState('')
+  const description = options.draft?.value ?? ownDescription
+  const setDescription = options.draft?.onChange ?? setOwnDescription
   // Editing reopens the description field under a picture already made.
   const [editing, setEditing] = useState(false)
   // Bumped to move focus into the field; `select` also selects its text for retyping.
@@ -57,9 +71,14 @@ export function useGenerateFace(
     select: false
   })
   // The field folds to one line of description while the slot holds a picture.
-  const folded = picture !== null && !editing && generation.run.kind === 'idle'
+  const folded =
+    picture !== null &&
+    !editing &&
+    (generation.run.kind === 'idle' || generation.run.kind === 'saving')
   return {
     ...generation,
+    /** The run goes on with the picker closed. */
+    background: options.background ?? false,
     /** The picture just made, unless another was taken in since. */
     made,
     picture,
@@ -80,8 +99,18 @@ export function useGenerateFace(
       setFocus((now) => ({ count: now.count + 1, select: true }))
     },
     generate: () => {
+      if (generation.run.kind === 'saving') {
+        return
+      }
       setEditing(false)
       generation.generate(description)
+    },
+    /** As if just mounted: a run still going is released, and the description cleared. */
+    reset: () => {
+      generation.reset()
+      setSuperseded(false)
+      setDescription('')
+      setEditing(false)
     }
   }
 }
@@ -162,6 +191,17 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
           </span>
           <span className={AT_REST}>{t('bots.avatar.generate.generating', 'Generating…')}</span>
           <span className={ON_HOVER}>{t('bots.avatar.generate.cancel', 'Cancel')}</span>
+          {face.background ? (
+            // Closing the picker doesn't stop the run; the picture lands on its own.
+            <span
+              className={cn(
+                '-mt-1 max-w-full px-2 text-center text-[11px] leading-4 text-balance text-muted-foreground',
+                AT_REST
+              )}
+            >
+              {t('bots.avatar.generate.closeAnytime', 'Close anytime')}
+            </span>
+          ) : null}
         </PromptTile>
       </button>
     )
@@ -184,62 +224,13 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
   return <PromptTile />
 }
 
-function AgentMenu({
+function DescriptionField({
   face,
-  disabled
+  onSignIn
 }: {
   face: GenerateFace
-  disabled: boolean
+  onSignIn: (agent: AvatarImageAgent) => void
 }): React.JSX.Element {
-  const t = useTranslate()
-  const { agent, agents } = face
-  // One agent needs no choice; the progress line still names it.
-  if (!agent || agents.length < 2) {
-    return <span />
-  }
-  const label = getAgentLabel(agent)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          disabled={disabled}
-          aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
-            agent: label
-          })}
-        >
-          <AgentIcon agent={agent} size={14} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-36">
-        {agents.map((entry) => (
-          <DropdownMenuItem
-            key={entry.agent}
-            onSelect={() => {
-              face.selectAgent(entry.agent)
-              face.focusField(false)
-            }}
-          >
-            <Check
-              className={cn(
-                'size-4 shrink-0 text-foreground',
-                entry.agent === agent ? 'opacity-100' : 'opacity-0'
-              )}
-            />
-            <AgentIconLabel
-              icon={<AgentIcon agent={entry.agent} size={14} />}
-              label={getAgentLabel(entry.agent)}
-            />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
   const t = useTranslate()
   const ref = useRef<HTMLTextAreaElement>(null)
   const { count, select } = face.focus
@@ -272,7 +263,7 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
   }, [handlesEscape])
   useEffect(() => {
     const box = ref.current
-    if (count === 0 || !box) {
+    if (count === 0 || !box || box.disabled) {
       return
     }
     // The field may still be folding open; it takes focus without scrolling the dialog.
@@ -283,16 +274,37 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
       box.setSelectionRange(box.value.length, box.value.length)
     }
   }, [count, select])
-  const ready = face.description.trim().length > 0 && !running
+  const allSignedOut = face.agents.length > 0 && face.agent === null
+  const ready =
+    face.description.trim().length > 0 &&
+    face.agent !== null &&
+    !running &&
+    face.run.kind !== 'saving'
+  const onlySignedOutAgent = allSignedOut && face.agents.length === 1 ? face.agents[0].agent : null
+  const placeholder = onlySignedOutAgent
+    ? t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+        agent: getAgentLabel(onlySignedOutAgent)
+      })
+    : allSignedOut
+      ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
+      : t('bots.avatar.generate.placeholder', "Describe your bot's look…")
   return (
-    <div className="flex flex-col rounded-lg border border-input bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+    <div
+      className={cn(
+        'flex flex-col rounded-md border border-input bg-background dark:bg-input/30',
+        allSignedOut
+          ? 'bg-muted/40 dark:bg-input/15'
+          : 'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
+      )}
+    >
       <textarea
         ref={ref}
         value={face.description}
+        disabled={allSignedOut}
         // Read-only, not disabled, so focus stays and Esc can cancel.
         readOnly={running}
         maxLength={MAX_AVATAR_DESCRIPTION_CHARS}
-        placeholder={t('bots.avatar.generate.placeholder', "Describe your bot's look…")}
+        placeholder={placeholder}
         aria-label={t('bots.avatar.generate.describe', 'Picture description')}
         onChange={(event) => face.setDescription(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -304,10 +316,21 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
           }
         }}
         // Two lines at rest, growing to six, then scrolling.
-        className="scrollbar-sleek block max-h-[122px] min-h-[46px] w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground"
+        className="scrollbar-sleek block max-h-[122px] min-h-[46px] w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
       />
-      <div className="flex items-center justify-between px-1.5 pt-1 pb-1.5">
-        <AgentMenu face={face} disabled={running} />
+      {/* The agent glyph and the send button's edge both sit at the text's 10px side inset; the
+          button's bottom matches the text's 8px top inset. */}
+      <div className="flex items-center justify-between gap-2 pt-1 pr-2.5 pb-2 pl-1.5">
+        <AvatarGenerateAgentMenu
+          agent={face.agent}
+          agents={face.agents}
+          disabled={running}
+          onSelectAgent={(next) => {
+            face.selectAgent(next)
+            face.focusField(false)
+          }}
+          onSignIn={onSignIn}
+        />
         <Button
           type="button"
           size="icon-xs"
@@ -327,18 +350,28 @@ function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
  * with progress and Cancel or an error under it, folded to one line of description once a
  * picture is made.
  */
-export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Element {
+export function GenerateField({
+  face,
+  onOpenSignIn
+}: {
+  face: GenerateFace
+  /** Lets the host close its popover or dialog before navigating to Settings › Accounts. */
+  onOpenSignIn?: (open: () => void) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
-  const signedOut =
-    run.kind === 'idle' &&
-    face.agents.find((entry) => entry.agent === face.agent)?.status === 'signed-out'
+  const signIn = (target: AvatarImageAgent): void => {
+    const open = (): void => openAvatarAgentSignInSettings(target)
+    if (onOpenSignIn) {
+      onOpenSignIn(open)
+    } else {
+      open()
+    }
+  }
   const note: FieldNote | null =
-    run.kind === 'error'
+    run.kind === 'error' && run.failure !== 'signed-out'
       ? { failure: run.failure, agent: run.agent ?? face.agent }
-      : signedOut
-        ? { failure: 'signed-out', agent: face.agent }
-        : null
+      : null
   // The last note stays while its row folds away, so the row shrinks instead of vanishing.
   const [lastNote, setLastNote] = useState<FieldNote | null>(note)
   if (note && !sameNote(note, lastNote)) {
@@ -367,8 +400,10 @@ export function GenerateField({ face }: { face: GenerateFace }): React.JSX.Eleme
           </Tooltip>
         </p>
       </BotPictureRowFold>
-      <BotPictureRowFold open={!face.folded} className="px-1 pt-2 pb-1">
-        <DescriptionField face={face} />
+      {/* Inset by the popover's 12px content padding; the carousel's 4px of slack under its tiles
+          plus pt-2 makes the gap above 12px too. */}
+      <BotPictureRowFold open={!face.folded} className="px-3 pt-2 pb-3">
+        <DescriptionField face={face} onSignIn={signIn} />
         <BotPictureRowFold open={note !== null}>
           {shownNote ? <FieldNoteLine note={shownNote} /> : null}
         </BotPictureRowFold>

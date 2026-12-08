@@ -1,52 +1,124 @@
 import { describe, expect, it } from 'vitest'
-import {
-  decodeAccountsSnapshot,
-  type AccountsSnapshot,
-  type ProviderRateLimits
-} from '../accounts-snapshot'
-import { getSystemDefaultProviderUsage } from './usage-selectors'
+import { AccountsSnapshotSchema } from '../accounts-snapshot'
+import { getOtherUsageProviders, getSystemDefaultProviderUsage } from './usage-selectors'
 
-function claudeReading(usedPercent: number): ProviderRateLimits {
-  return {
-    provider: 'claude',
-    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
-    weekly: null,
-    updatedAt: 1,
-    error: null,
-    status: 'ok'
-  }
-}
-
-function snapshot(activeAccountId: string | null): AccountsSnapshot {
-  return decodeAccountsSnapshot({
-    claude: { accounts: [], activeAccountId },
-    codex: { accounts: [], activeAccountId: null },
+function snapshot(
+  codexTarget: { runtime: 'host' | 'wsl'; wslDistro: string | null },
+  usageMetadata?: unknown
+) {
+  return AccountsSnapshotSchema.parse({
+    claude: { accounts: [], activeAccountId: null },
+    codex: {
+      accounts: [{ id: 'work', email: 'work@example.com', updatedAt: 1 }],
+      activeAccountId: 'work'
+    },
     rateLimits: {
-      claude: claudeReading(80),
+      claude: null,
       codex: null,
-      inactiveClaudeAccounts: [
+      codexTarget,
+      inactiveClaudeAccounts: [],
+      inactiveCodexAccounts: [
         {
-          accountId: 'claude-system-default',
-          rateLimits: claudeReading(37),
+          accountId: 'codex-system-default',
+          rateLimits: {
+            provider: 'codex',
+            session: {
+              usedPercent: 12,
+              windowMinutes: 300,
+              resetsAt: null,
+              resetDescription: null
+            },
+            weekly: null,
+            updatedAt: 1,
+            error: null,
+            status: 'ok',
+            usageMetadata
+          },
           updatedAt: 1,
           isFetching: false
         }
-      ],
-      inactiveCodexAccounts: []
+      ]
     }
   })
 }
 
 describe('getSystemDefaultProviderUsage', () => {
-  it("shows the host's System default reading while a saved Claude account is selected", () => {
-    expect(
-      getSystemDefaultProviderUsage(snapshot('saved'), 'claude', 'saved').limits?.session
-    ).toEqual(expect.objectContaining({ usedPercent: 37 }))
+  it.each([
+    {
+      label: 'stamped',
+      metadata: { readingAccount: { accountId: null, runtime: 'host', wslDistro: null } }
+    },
+    { label: 'legacy', metadata: undefined }
+  ])('shows a $label host System default reading only on a host Codex target', ({ metadata }) => {
+    const host = getSystemDefaultProviderUsage(
+      snapshot({ runtime: 'host', wslDistro: null }, metadata),
+      'codex',
+      'work'
+    )
+    const wsl = getSystemDefaultProviderUsage(
+      snapshot({ runtime: 'wsl', wslDistro: 'Ubuntu' }, metadata),
+      'codex',
+      'work'
+    )
+    expect(host.limits?.session?.usedPercent).toBe(12)
+    expect(wsl.limits).toBeNull()
   })
 
-  it('shows the live reading while System default is selected', () => {
-    expect(getSystemDefaultProviderUsage(snapshot(null), 'claude', null).limits?.session).toEqual(
-      expect.objectContaining({ usedPercent: 80 })
+  it('does not treat a malformed reading stamp under the reserved key as legacy usage', () => {
+    const usage = getSystemDefaultProviderUsage(
+      snapshot(
+        { runtime: 'host', wslDistro: null },
+        { readingAccount: { accountId: 'work', runtime: 'moon', wslDistro: null } }
+      ),
+      'codex',
+      'work'
     )
+
+    expect(usage.limits).toBeNull()
+  })
+})
+
+describe('getOtherUsageProviders', () => {
+  it('retains signed-in unavailable providers with unsupportedUsage while hiding signed-out ones', () => {
+    const snap = AccountsSnapshotSchema.parse({
+      claude: { accounts: [], activeAccountId: null },
+      codex: { accounts: [], activeAccountId: null },
+      rateLimits: {
+        claude: null,
+        codex: null,
+        inactiveClaudeAccounts: [],
+        inactiveCodexAccounts: [],
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        },
+        kimi: {
+          provider: 'kimi',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: 'Not signed in to Kimi Code',
+          status: 'unavailable'
+        },
+        minimax: {
+          provider: 'minimax',
+          session: null,
+          weekly: null,
+          updatedAt: 100,
+          error: null,
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        }
+      }
+    })
+
+    const others = getOtherUsageProviders(snap)
+    expect(others.map((entry) => entry.provider)).toEqual(['grok'])
+    expect(others[0]?.error).toBe('Grok usage is not available yet for Grok Build 2.0 sign-ins')
   })
 })

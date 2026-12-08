@@ -31,7 +31,8 @@ export function resolveRuntimeTerminalTitle(
   tab: Pick<
     TerminalTab,
     'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'
-  >,
+  > &
+    Partial<Pick<TerminalTab, 'defaultTitle' | 'launchAgent' | 'startupCwd' | 'worktreeId'>>,
   generatedTitlesEnabled: boolean,
   liveTitle = tab.title
 ): string {
@@ -261,13 +262,4 @@ export function getEditorDraftVersionByFileId(
   openFiles: AppState['openFiles']
 ): ReadonlyMap<string, string> {
   return getEditorDraftHashCache(editorDrafts, openFiles).hashByFileId
-}
-
-export function resetRuntimeMobileSyncProjectionCachesForTests(): void {
-  graphState.cachedTabsProjection = null
-  graphState.cachedOpenFilesProjection = null
-  graphState.cachedBrowserWorkspacesProjection = null
-  graphState.cachedBrowserPagesProjection = null
-  graphState.cachedEditorDraftHashes = null
-  cachedDraftSourceFileIds = null
 }

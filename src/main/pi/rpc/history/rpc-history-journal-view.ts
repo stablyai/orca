@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
@@ -14,11 +15,13 @@ import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/
 /** Pi entries through entry are accounted for through this journal epoch/sequence; encoded in the Pi resume cursor. */
 export type PiHistoryClaim = { entry: string; epoch: string; sequence: number }
 
-const claimSchema = z.object({
-  entry: z.string().min(1),
-  epoch: z.string().min(1),
-  sequence: z.number().int().nonnegative()
-})
+const claimSchema = lazyZodSchema(() =>
+  z.object({
+    entry: z.string().min(1),
+    epoch: z.string().min(1),
+    sequence: z.number().int().nonnegative()
+  })
+)
 
 export function encodePiHistoryClaim(claim: PiHistoryClaim): string {
   return JSON.stringify(claim)
@@ -67,7 +70,11 @@ export async function readPiHistoryJournalView(
     // A prompt accepted before its turn row landed still counts from its acceptance.
     let ownWorkSequence = accepted.latestReceiptSequence
     await journal.reads.visitItems(
-      { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
+      {
+        kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+        // Only ids, kinds and turn facts are read here, never output text.
+        outputs: 'preview'
+      },
       (itemId, sequence, body) => {
         const identity = parseAgentJournalItemKey(itemId)
         if (

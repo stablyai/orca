@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   SkillPackageFileSchema,
   computeSkillPackageDigest,
+  rejectSkillPackagePathCollisions,
   validateSkillPackageName,
   validateSkillPackagePath,
   type SkillPackageFile
@@ -18,69 +20,79 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const PLUGIN_NAME_PATTERN = /^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/
 
-const AgentPluginAuthorSchema = z
-  .object({ name: z.string().optional(), email: z.string().optional(), url: z.string().optional() })
-  .strict()
+const AgentPluginAuthorSchema = lazyZodSchema(() =>
+  z
+    .object({
+      name: z.string().optional(),
+      email: z.string().optional(),
+      url: z.string().optional()
+    })
+    .strict()
+)
 
-export const AgentPluginManifestV1Schema = z
-  .object({
-    $schema: z.literal(AGENT_PLUGIN_SCHEMA_V1),
-    name: z.string().min(1).max(64).regex(PLUGIN_NAME_PATTERN),
-    version: z.string().optional(),
-    description: z.string().optional(),
-    author: AgentPluginAuthorSchema.optional(),
-    homepage: z.string().optional(),
-    repository: z.string().optional(),
-    license: z.string().optional(),
-    keywords: z.array(z.string()).optional(),
-    extensions: z.record(z.string(), z.record(z.string(), z.unknown())).optional()
-  })
-  .strict()
+export const AgentPluginManifestV1Schema = lazyZodSchema(() =>
+  z
+    .object({
+      $schema: z.literal(AGENT_PLUGIN_SCHEMA_V1),
+      name: z.string().min(1).max(64).regex(PLUGIN_NAME_PATTERN),
+      version: z.string().optional(),
+      description: z.string().optional(),
+      author: AgentPluginAuthorSchema.optional(),
+      homepage: z.string().optional(),
+      repository: z.string().optional(),
+      license: z.string().optional(),
+      keywords: z.array(z.string()).optional(),
+      extensions: z.record(z.string(), z.record(z.string(), z.unknown())).optional()
+    })
+    .strict()
+)
 
 export type AgentPluginManifestV1 = z.infer<typeof AgentPluginManifestV1Schema>
 
-export const SkillBundleEntrySchema = z
-  .object({
-    id: z.string().regex(ID_PATTERN),
-    name: z.string(),
-    description: z.string().max(4096),
-    digest: z.string().regex(SHA256_PATTERN),
-    files: z.array(SkillPackageFileSchema).min(1).max(512)
-  })
-  .strict()
+export const SkillBundleEntrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.string().regex(ID_PATTERN),
+      name: z.string(),
+      description: z.string().max(4096),
+      digest: z.string().regex(SHA256_PATTERN),
+      files: z.array(SkillPackageFileSchema).min(1).max(512)
+    })
+    .strict()
+)
 
 export type SkillBundleEntry = z.infer<typeof SkillBundleEntrySchema>
 
-export const SkillBundleManifestV1Schema = z
-  .object({
-    schemaVersion: z.literal(SKILL_BUNDLE_SCHEMA_VERSION),
-    packageId: z.string().regex(ID_PATTERN),
-    versionId: z.string().regex(ID_PATTERN),
-    bundleName: z.string().min(1).max(64).regex(PLUGIN_NAME_PATTERN),
-    description: z.string().max(4096),
-    createdAt: z.iso.datetime({ offset: true }),
-    skills: z.array(SkillBundleEntrySchema).min(1).max(512),
-    bundleDigest: z.string().regex(SHA256_PATTERN)
-  })
-  .strict()
+export const SkillBundleManifestV1Schema = lazyZodSchema(() =>
+  z
+    .object({
+      schemaVersion: z.literal(SKILL_BUNDLE_SCHEMA_VERSION),
+      packageId: z.string().regex(ID_PATTERN),
+      versionId: z.string().regex(ID_PATTERN),
+      bundleName: z.string().min(1).max(64).regex(PLUGIN_NAME_PATTERN),
+      description: z.string().max(4096),
+      createdAt: z.iso.datetime({ offset: true }),
+      skills: z.array(SkillBundleEntrySchema).min(1).max(512),
+      bundleDigest: z.string().regex(SHA256_PATTERN)
+    })
+    .strict()
+)
 
 export type SkillBundleManifestV1 = z.infer<typeof SkillBundleManifestV1Schema>
 
 function validateSkillFiles(files: readonly SkillPackageFile[]): void {
   let previousPath: string | null = null
-  const foldedPaths = new Set<string>()
   for (const file of files) {
     validateSkillPackagePath(file.path)
     if (previousPath !== null && file.path <= previousPath) {
       throw new Error('skill-bundle-manifest-path-order')
     }
     previousPath = file.path
-    const foldedPath = file.path.toLocaleLowerCase('en-US')
-    if (foldedPaths.has(foldedPath)) {
-      throw new Error('skill-bundle-case-collision')
-    }
-    foldedPaths.add(foldedPath)
   }
+  rejectSkillPackagePathCollisions(
+    files.map((file) => file.path),
+    'skill-bundle'
+  )
   if (!files.some((file) => file.path === 'SKILL.md')) {
     throw new Error('skill-package-skill-markdown-required')
   }

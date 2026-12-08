@@ -1,4 +1,6 @@
-import { Fragment, useMemo } from 'react'
+import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
+import { Fragment, useCallback, useMemo, useRef } from 'react'
 import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
@@ -12,32 +14,46 @@ import {
   useNativeChatTimedRows,
   type NativeChatTimedRow
 } from '../../conversation/slots/native-chat-timed-rows'
-import type { NativeChatTranscriptWindow } from './use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import type { NativeChatNewRowsMarkerState } from '../new-rows/native-chat-new-rows-marker'
 import {
+  NativeChatHeldTextSessionContext,
   NativeChatReplyRevealsContext,
+  NativeChatSaveFallbackContext,
   useNativeChatReplyReveals
 } from '../../markdown/native-chat-reply-reveals'
+import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
+import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
+import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
 
 /** Mounted rows own their height; only unloaded gaps use cached measurements. */
 export function NativeChatTranscriptItems({
+  transcriptKey,
   slots,
   timedRows,
   loadedMessageIds,
   context,
   window,
+  isFollowingEnd,
+  navigationRequest,
   newRowsMarker
 }: {
+  /** Names the transcript shown; a reused surface switching it drops the previous one's reveals. */
+  transcriptKey: string
   slots: readonly NativeChatTranscriptSlot[]
   /** Rows from outside the conversation, each drawn after the message it followed in time. */
   timedRows?: readonly NativeChatTimedRow[]
   loadedMessageIds: ReadonlySet<string>
   context: NativeChatTranscriptRowContext
   window: NativeChatTranscriptWindow
+  isFollowingEnd: () => boolean
+  navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
-  const rowKeys = useMemo(() => slots.map(nativeChatSlotKey), [slots])
-  const replyReveals = useNativeChatReplyReveals(rowKeys, loadedMessageIds)
+  // A streamed text revision draws the same rows, so its keys are its base's.
+  const keySlots = stageBesideStreamedText(slots)
+  const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
+  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
@@ -57,56 +73,92 @@ export function NativeChatTranscriptItems({
         })
       : false
   }
+  const { sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
+  const { railJump, revealIndex } = navigationRequest ?? {}
+  const transcript = useRef<HTMLDivElement>(null)
+  const setTranscript = useCallback(
+    (node: HTMLDivElement | null) => {
+      transcript.current = node
+      sizerRef(node)
+    },
+    [sizerRef]
+  )
   return (
     <NativeChatReplyRevealsContext.Provider value={replyReveals}>
-      <div ref={window.sizerRef} data-native-chat-window className="relative w-full">
-        {window.virtualItems.map((item, position) => {
-          const slot = slots[item.index]
-          if (!slot) {
-            return null
-          }
-          const previousEnd = window.virtualItems[position - 1]?.end ?? window.scrollMargin
-          const leavesWhole = nativeChatSlotLeavesWhole(slot)
-          return (
-            <Fragment key={item.key}>
-              <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
-              {/* A leaving row's negative top margin passes through to close the gap before it. */}
+      <NativeChatHeldTextSessionContext.Provider value={context.heldTextSession}>
+        <NativeChatSaveFallbackContext.Provider value={context.savesAsRepliesGrow ?? false}>
+          <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
+            <NativeChatFindLayoutAnchor
+              unfolded={window.unfoldedForFind}
+              transcript={transcript}
+              isFollowingEnd={isFollowingEnd}
+              restore={window.restoreFindAnchor}
+            >
               <div
-                data-index={item.index}
-                ref={window.measureRow}
-                className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+                ref={setTranscript}
+                data-native-chat-window
+                data-native-chat-gallery-root=""
+                className="relative w-full"
               >
-                <NativeChatTranscriptRow
-                  slot={slot}
-                  context={rowContext}
-                  newRowsMarker={
-                    rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
+                {virtualItems.map((item, position) => {
+                  const slot = slots[item.index]
+                  if (!slot) {
+                    return null
                   }
-                  newRowsMarkerBelow={newRowsMarkerBelow(item.index)}
-                  joinsActivityAbove={joinsActivityAbove(item.index)}
-                  answerCard={nativeChatAnswerCardAt(slots, item.index, {
-                    joinsActivityAbove,
-                    newRowsMarkerBelow
-                  })}
+                  const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+                  const leavesWhole = nativeChatSlotLeavesWhole(slot)
+                  return (
+                    <Fragment key={item.key}>
+                      <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
+                      {/* A leaving row's negative top margin passes through to close the gap before it. */}
+                      <div
+                        data-index={item.index}
+                        data-native-chat-row-key={rowKeys[item.index]}
+                        data-native-chat-message-id={
+                          slot.kind === 'message' ? slot.message.id : undefined
+                        }
+                        ref={measureRow}
+                        className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+                      >
+                        <NativeChatTranscriptRow
+                          slot={slot}
+                          revealedMember={
+                            item.index === revealIndex && railJump?.offset === undefined
+                              ? railJump?.messageId
+                              : undefined
+                          }
+                          context={rowContext}
+                          newRowsMarker={
+                            rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
+                          }
+                          newRowsMarkerBelow={newRowsMarkerBelow(item.index)}
+                          joinsActivityAbove={joinsActivityAbove(item.index)}
+                          answerCard={nativeChatAnswerCardAt(slots, item.index, {
+                            joinsActivityAbove,
+                            newRowsMarkerBelow
+                          })}
+                        />
+                      </div>
+                    </Fragment>
+                  )
+                })}
+                <div
+                  aria-hidden
+                  style={{
+                    height: Math.max(
+                      0,
+                      totalSize - ((virtualItems.at(-1)?.end ?? scrollMargin) - scrollMargin)
+                    )
+                  }}
                 />
               </div>
-            </Fragment>
-          )
-        })}
-        <div
-          aria-hidden
-          style={{
-            height: Math.max(
-              0,
-              window.totalSize -
-                ((window.virtualItems.at(-1)?.end ?? window.scrollMargin) - window.scrollMargin)
-            )
-          }}
-        />
-      </div>
-      {placed?.unplaced.map(({ key, node }) => (
-        <div key={key}>{node}</div>
-      ))}
+            </NativeChatFindLayoutAnchor>
+            {placed?.unplaced.map(({ key, node }) => (
+              <div key={key}>{node}</div>
+            ))}
+          </NativeChatImageGallery>
+        </NativeChatSaveFallbackContext.Provider>
+      </NativeChatHeldTextSessionContext.Provider>
     </NativeChatReplyRevealsContext.Provider>
   )
 }
@@ -114,10 +166,13 @@ export function NativeChatTranscriptItems({
 /** Rows drawn after the live turn's activity, outside the window: few, and the newest there are. */
 export function NativeChatWaitingTranscriptItems({
   slots,
-  context
+  context,
+  agentMail = true
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   context: NativeChatTranscriptRowContext
+  /** Ends with other agents' waiting mail; rows stacked outside a conversation have none. */
+  agentMail?: boolean
 }): React.JSX.Element {
   const joinsActivityAbove = (index: number): boolean => {
     const slot = slots[index]
@@ -133,18 +188,28 @@ export function NativeChatWaitingTranscriptItems({
   }
   return (
     <>
-      {slots.map((slot, index) => (
-        <NativeChatTranscriptRow
-          key={nativeChatSlotKey(slot)}
-          slot={slot}
-          context={context}
-          joinsActivityAbove={joinsActivityAbove(index)}
-          answerCard={nativeChatAnswerCardAt(slots, index, {
-            joinsActivityAbove,
-            newRowsMarkerBelow: () => false
-          })}
-        />
-      ))}
+      {slots.map((slot, index) => {
+        return (
+          // Wrapped as windowed rows are, and indexed so a returning reader's place names this message.
+          <div
+            key={nativeChatSlotKey(slot)}
+            data-native-chat-waiting-index={index}
+            data-native-chat-row-key={nativeChatSlotKey(slot)}
+            className={nativeChatSlotLeavesWhole(slot) ? 'w-full' : 'flow-root w-full'}
+          >
+            <NativeChatTranscriptRow
+              slot={slot}
+              context={context}
+              joinsActivityAbove={joinsActivityAbove(index)}
+              answerCard={nativeChatAnswerCardAt(slots, index, {
+                joinsActivityAbove,
+                newRowsMarkerBelow: () => false
+              })}
+            />
+          </div>
+        )
+      })}
+      {agentMail ? <NativeChatWaitingAgentMailRows /> : null}
     </>
   )
 }
@@ -159,8 +224,8 @@ export function NativeChatTranscriptRowStack({
   context: NativeChatTranscriptRowContext
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-5">
-      <NativeChatWaitingTranscriptItems slots={slots} context={context} />
+    <div className="flex flex-col gap-4">
+      <NativeChatWaitingTranscriptItems slots={slots} context={context} agentMail={false} />
     </div>
   )
 }

@@ -11,7 +11,6 @@ const CHANNEL_LABELS: Record<ReleaseChannel, (t: Translate) => string> = {
   stable: (t) => t('auto.components.settings.ReleaseChannelSection.stableLabel', 'Stable'),
   rc: (t) => t('auto.components.settings.ReleaseChannelSection.rcLabel', 'RC'),
   hourly: (t) => t('auto.components.settings.ReleaseChannelSection.hourlyLabel', 'Hourly'),
-  daily: (t) => t('auto.components.settings.ReleaseChannelSection.dailyLabel', 'Daily'),
   adhoc: (t) => t('auto.components.settings.ReleaseChannelSection.adhocLabel', 'Ad hoc')
 }
 
@@ -44,6 +43,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     translate(
       'updates.failure.updateServerUnreachable',
       UPDATER_FAILURE_COPY.updateServerUnreachable
+    ),
+  daemonProtocolDowngrade: () =>
+    translate(
+      'updates.failure.daemonProtocolDowngrade',
+      UPDATER_FAILURE_COPY.daemonProtocolDowngrade
     ),
   channelUnsupportedPlatform: (param) => {
     const channel = param('channel')
@@ -114,6 +118,8 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.linuxPackageMetadataUnusable',
       UPDATER_FAILURE_COPY.linuxPackageMetadataUnusable
     ),
+  teamUpdatePolicy: () =>
+    translate('updates.failure.teamUpdatePolicy', 'Your team manages Orca updates.'),
   unknownReleaseChannel: (param) => {
     const channel = param('channel')
     return channel === null
@@ -232,6 +238,14 @@ export function updaterMessageText(source: {
   messageParams?: unknown
 }): string {
   return codedText(source.messageCode, source.messageParams) ?? source.message
+}
+
+/** True when the message's code resolved to copy (prose), false when it falls back to raw text. */
+export function hasTranslatedUpdaterMessage(source: {
+  messageCode?: unknown
+  messageParams?: unknown
+}): boolean {
+  return codedText(source.messageCode, source.messageParams) !== null
 }
 
 /** The install-instructions result already names its reason; unknown reasons keep main's English. */
