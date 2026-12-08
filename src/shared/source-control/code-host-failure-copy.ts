@@ -32,6 +32,8 @@ export const CODE_HOST_FAILURE_COPY = {
     "GitHub doesn't let you approve or request changes on your own pull request.",
   'github.reviewPendingElsewhere':
     'You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.',
+  'github.reviewPendingOnOlderCommit':
+    'You have a review in progress on GitHub that was started on an older commit. Submit or discard it on GitHub first.',
   'github.reviewBodyRequired': 'Explain what needs to change before requesting changes.',
   'github.reviewEmpty': 'Add a summary or a line comment to submit a comment review.',
   'github.reviewTooManyComments': 'This review has too many pending comments to submit at once.',

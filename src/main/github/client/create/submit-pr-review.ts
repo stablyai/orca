@@ -134,19 +134,28 @@ async function submitIntoGitHubPendingReview(
       `${pullPath}/reviews?per_page=100`,
       '--paginate',
       '--jq',
-      '.[] | select(.state == "PENDING") | "\\(.id) \\(.node_id)"'
+      '.[] | select(.state == "PENDING") | "\\(.id) \\(.node_id) \\(.commit_id)"'
     ],
     ghOptions
   )
-  const [idText, nodeId] = (listed.trim().split('\n')[0] ?? '').split(' ')
+  const [idText, nodeId, commitId] = (listed.trim().split('\n')[0] ?? '').split(' ')
   const reviewId = Number(idText)
   if (!Number.isSafeInteger(reviewId) || reviewId < 1 || !nodeId) {
     return codeHostFailure('github.reviewPendingElsewhere')
   }
-  if (review.comments.length > 0) {
+  // Why: a pending review keeps its original commit, so submitting it would record the verdict on stale code.
+  if (commitId !== review.commitId) {
+    return codeHostFailure('github.reviewPendingOnOlderCommit')
+  }
+  // Why: a retry after a failed event POST must not re-add threads GitHub already accepted.
+  const alreadyAdded = await reviewThreadKeysInReview(pullPath, reviewId, ghOptions)
+  const comments = review.comments.filter((comment) => !alreadyAdded.has(reviewThreadKey(comment)))
+  if (comments.length > 0) {
     await ghExecFileAsync(['api', 'graphql', '--input', '-'], {
       ...ghOptions,
-      stdin: JSON.stringify(buildAddReviewThreadsRequest(nodeId, review.comments))
+      // Why: argv looks read-only, but stdin carries a mutation; a retry would duplicate threads.
+      idempotent: false,
+      stdin: JSON.stringify(buildAddReviewThreadsRequest(nodeId, comments))
     })
   }
   const body = review.body.trim()
@@ -163,6 +172,38 @@ async function submitIntoGitHubPendingReview(
     { ...ghOptions, stdin: JSON.stringify({ event: review.event, ...(body ? { body } : {}) }) }
   )
   return reviewResult(stdout, true)
+}
+
+function reviewThreadKey(comment: { path: string; line: number | null; body: string }): string {
+  return JSON.stringify([comment.path, comment.line, comment.body.replace(/\r\n/g, '\n').trim()])
+}
+
+async function reviewThreadKeysInReview(
+  pullPath: string,
+  reviewId: number,
+  ghOptions: GhExecOptions
+): Promise<Set<string>> {
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      `${pullPath}/reviews/${reviewId}/comments?per_page=100`,
+      '--paginate',
+      '--jq',
+      '.[] | [.path, (.line // .original_line), .body] | @json'
+    ],
+    ghOptions
+  )
+  const keys = new Set<string>()
+  for (const row of stdout.split('\n')) {
+    if (!row.trim()) {
+      continue
+    }
+    const [path, line, body]: unknown[] = JSON.parse(row)
+    if (typeof path === 'string' && typeof body === 'string') {
+      keys.add(reviewThreadKey({ path, line: typeof line === 'number' ? line : null, body }))
+    }
+  }
+  return keys
 }
 
 /** One GraphQL request that adds every Orca comment to an existing pending review. */

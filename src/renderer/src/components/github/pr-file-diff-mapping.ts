@@ -119,4 +119,6 @@ export type PRFilesCombinedDiffViewerProps = {
   pendingViewedPaths: ReadonlySet<string>
   onCommentAdded: (comment: PRComment) => void
   onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+  /** False where the review can't be submitted (closed or merged PRs), so line comments only post now. */
+  canStartReview?: boolean
 }

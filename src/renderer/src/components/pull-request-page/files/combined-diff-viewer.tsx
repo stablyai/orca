@@ -56,7 +56,8 @@ export function PRFilesCombinedDiffViewer({
   baseSha,
   pendingViewedPaths,
   onCommentAdded,
-  onViewedChange
+  onViewedChange,
+  canStartReview = true
 }: PRFilesCombinedDiffViewerProps): React.JSX.Element {
   const t = useTranslate()
   const isDark = useDocumentDarkTheme()
@@ -95,6 +96,7 @@ export function PRFilesCombinedDiffViewer({
     prNumber,
     prRepo,
     headSha,
+    canStartReview,
     onCommentAdded
   })
   // Why: section contents are fetched through sourceContext, so local and remote hosts must not share cache entries.

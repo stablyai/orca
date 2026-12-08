@@ -370,6 +370,7 @@ function PullRequestPageItem({
             fixChecksRequested={fixChecksRequested}
             onFixChecksRequestHandled={() => setFixChecksRequested(false)}
             onFixingChecksChange={setFixingChecks}
+            canStartReview={canSubmitReview}
           />
         )}
       </div>

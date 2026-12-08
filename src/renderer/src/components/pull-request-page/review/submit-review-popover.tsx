@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useId, useState } from 'react'
 import { LoaderCircle, MessageSquareText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -62,6 +62,9 @@ function successMessage(event: GitHubPRReviewEvent): string {
   return translate('auto.components.PullRequestPage.reviewSubmitted', 'Review submitted.')
 }
 
+// Why: module scope, so a popover remounted mid-submit cannot send the same pending comments again.
+const reviewKeysInFlight = new Set<string>()
+
 /** Sends the pending review and reports the outcome; true once GitHub accepted it. */
 async function submitPendingReview(args: {
   reviewKey: string
@@ -72,6 +75,20 @@ async function submitPendingReview(args: {
   >
   headSha: string
 }): Promise<boolean> {
+  if (reviewKeysInFlight.has(args.reviewKey)) {
+    return false
+  }
+  reviewKeysInFlight.add(args.reviewKey)
+  try {
+    return await sendPendingReview(args)
+  } finally {
+    reviewKeysInFlight.delete(args.reviewKey)
+  }
+}
+
+async function sendPendingReview(
+  args: Parameters<typeof submitPendingReview>[0]
+): Promise<boolean> {
   const snapshot = getPendingReview(args.reviewKey)
   const failedText = translate(
     'auto.components.PullRequestPage.reviewSubmitFailed',
@@ -94,7 +111,7 @@ async function submitPendingReview(args: {
       toast.error(codeHostErrorText(result) || failedText)
       return false
     }
-    completePendingReview(args.reviewKey, new Set(snapshot.comments.map((comment) => comment.id)))
+    completePendingReview(args.reviewKey, snapshot)
     toast.success(
       result.includedGitHubDrafts
         ? translate(
@@ -139,7 +156,6 @@ export function SubmitReviewPopover({
   const [open, setOpen] = useState(false)
   const [event, setEvent] = useState<GitHubPRReviewEvent>('COMMENT')
   const [submitting, setSubmitting] = useState(false)
-  const submitInFlightRef = useRef(false)
   const pending = usePendingReview(reviewKey)
   const pendingCount = pending.comments.length
   // Why: GitHub refuses Approve and Request changes on drafts and from the PR's author.
@@ -153,7 +169,7 @@ export function SubmitReviewPopover({
   const reviewLabel = t('auto.components.PullRequestPage.review', 'Review')
 
   const handleSubmit = async (): Promise<void> => {
-    if (submitInFlightRef.current || problem) {
+    if (reviewKeysInFlight.has(reviewKey) || problem) {
       return
     }
     if (!headSha) {
@@ -165,7 +181,6 @@ export function SubmitReviewPopover({
       )
       return
     }
-    submitInFlightRef.current = true
     setSubmitting(true)
     const submitted = await submitPendingReview({
       reviewKey,
@@ -173,7 +188,6 @@ export function SubmitReviewPopover({
       request: { repoPath, repoId: repoId ?? undefined, sourceContext, prNumber, prRepo },
       headSha
     })
-    submitInFlightRef.current = false
     if (!mountedRef.current) {
       return
     }

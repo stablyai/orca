@@ -96,11 +96,12 @@ export function clearPendingReview(key: string): void {
   updateReview(key, () => EMPTY_REVIEW)
 }
 
-/** Drops what a submitted review carried; comments added while it was in flight stay pending. */
-export function completePendingReview(key: string, submittedIds: ReadonlySet<string>): void {
+/** Drops what a submitted review carried; comments added or edited while it was in flight stay pending. */
+export function completePendingReview(key: string, submitted: PendingReview): void {
+  const submittedBodies = new Map(submitted.comments.map((comment) => [comment.id, comment.body]))
   updateReview(key, (review) => ({
-    summary: '',
-    comments: review.comments.filter((comment) => !submittedIds.has(comment.id))
+    summary: review.summary === submitted.summary ? '' : review.summary,
+    comments: review.comments.filter((comment) => submittedBodies.get(comment.id) !== comment.body)
   }))
 }
 

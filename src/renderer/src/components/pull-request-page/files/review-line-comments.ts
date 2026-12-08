@@ -50,21 +50,32 @@ export function usePullRequestLineComments(args: {
   prNumber: number
   prRepo?: GitHubOwnerRepo | null
   headSha: string | undefined
+  canStartReview: boolean
   onCommentAdded: (comment: PRComment) => void
 }): {
   inlineComments: DecoratedDiffComment[]
   primaryLabel: string
-  actions: DiffCommentDraftActions
+  actions: DiffCommentDraftActions | undefined
   onAddLineComment: (section: DiffSection, comment: LineCommentArgs) => Promise<boolean>
   onDeleteInlineComment: (inlineId: string) => void
   onUpdateInlineComment: (inlineId: string, body: string) => Promise<boolean>
 } {
-  const { comments, repoPath, repoId, sourceContext, prNumber, prRepo, headSha, onCommentAdded } =
-    args
+  const {
+    comments,
+    repoPath,
+    repoId,
+    sourceContext,
+    prNumber,
+    prRepo,
+    headSha,
+    canStartReview,
+    onCommentAdded
+  } = args
   const t = useTranslate()
   const reviewKey = pendingReviewKey({ repoId, repoPath, sourceContext, prRepo, prNumber })
   const pendingComments = usePendingReview(reviewKey).comments
-  const reviewInProgress = pendingComments.length > 0
+  // Why: a closed or merged PR has no submit control, so comments added to its review could never be sent.
+  const reviewInProgress = canStartReview && pendingComments.length > 0
   const pendingLabel = t('auto.components.PullRequestPage.pendingReviewComment', 'Pending')
   const inlineComments = useMemo(
     () => [
@@ -80,18 +91,20 @@ export function usePullRequestLineComments(args: {
     ? t('auto.components.PullRequestPage.addReviewComment', 'Add to review')
     : t('auto.components.PullRequestPage.startReview', 'Start review')
   // Why: GitHub's order: once a review is pending, Enter adds to it rather than posting alone.
-  const actions = useMemo<DiffCommentDraftActions>(
+  const actions = useMemo<DiffCommentDraftActions | undefined>(
     () =>
-      reviewInProgress
-        ? {
-            primaryId: LINE_ACTION_REVIEW,
-            secondary: { id: LINE_ACTION_SINGLE, label: singleLabel }
-          }
-        : {
-            primaryId: LINE_ACTION_SINGLE,
-            secondary: { id: LINE_ACTION_REVIEW, label: reviewLabel }
-          },
-    [reviewInProgress, reviewLabel, singleLabel]
+      !canStartReview
+        ? undefined
+        : reviewInProgress
+          ? {
+              primaryId: LINE_ACTION_REVIEW,
+              secondary: { id: LINE_ACTION_SINGLE, label: singleLabel }
+            }
+          : {
+              primaryId: LINE_ACTION_SINGLE,
+              secondary: { id: LINE_ACTION_REVIEW, label: reviewLabel }
+            },
+    [canStartReview, reviewInProgress, reviewLabel, singleLabel]
   )
 
   const onAddLineComment = useCallback(
