@@ -45,8 +45,7 @@ export async function remoteChunkedDownloadAvailable(
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,
   offset: number,
-  expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>,
-  signal?: AbortSignal
+  expectedEnvironmentPairingRevision?: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<RuntimeFileReadChunkResult> {
   return callRuntimeRpc<RuntimeFileReadChunkResult>(
     remoteArgs.target,
@@ -57,7 +56,7 @@ export async function readRemoteDownloadChunk(
       offset,
       length: REMOTE_DOWNLOAD_CHUNK_BYTES
     },
-    { timeoutMs: 60_000, expectedEnvironmentPairingRevision, signal }
+    { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
   )
 }
 
@@ -75,8 +74,7 @@ export async function downloadRemoteRuntimeFile(
   )
   return streamDownloadedFile(
     suggestedName,
-    (offset, signal) =>
-      readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision, signal),
+    (offset) => readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision),
     () =>
       callRuntimeRpc<{ size: number }>(
         remoteArgs.target,
@@ -108,12 +106,12 @@ export function downloadGrantedRuntimeFile(
   }
   return streamDownloadedFile(
     suggestedName,
-    (offset, signal) =>
+    (offset) =>
       callRuntimeRpc<RuntimeFileReadChunkResult>(
         grant.target,
         'files.readTerminalArtifactChunk',
         { ...file, offset, length: REMOTE_DOWNLOAD_CHUNK_BYTES },
-        { timeoutMs: 60_000, expectedEnvironmentPairingRevision, signal }
+        { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
       ),
     () =>
       callRuntimeRpc<{ size: number }>(grant.target, 'files.statTerminalArtifact', file, {
@@ -126,7 +124,7 @@ export function downloadGrantedRuntimeFile(
 /** Appends pages to a user-chosen local file until EOF, discarding it on any failure or cancel. */
 export async function streamDownloadedFile(
   suggestedName: string,
-  readChunk: (offset: number, signal: AbortSignal) => Promise<RuntimeFileReadChunkResult>,
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
   readSize?: () => Promise<number>
 ): Promise<RuntimeFileDownloadResult> {
   // Why: stat overlaps the save dialog; a failed stat only hides the total, never blocks the download.
@@ -147,7 +145,7 @@ export async function streamDownloadedFile(
     let offset = 0
     for (;;) {
       progress.signal.throwIfAborted()
-      const chunk = await readChunk(offset, progress.signal)
+      const chunk = await readChunk(offset)
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
