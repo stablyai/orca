@@ -28,9 +28,9 @@ export const ACCOUNTS_SECTION_IDS = {
 export const getColabSearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: 'accounts-colab',
-    title: translate('accounts.colab.title', 'Google Colab'),
+    title: translate('colabSettings.title', 'Google Colab'),
     description: translate(
-      'accounts.colab.description',
+      'colabSettings.description',
       'Manage Colab accounts, compute units, training runs and results.'
     ),
     keywords: ['gpu', 'credits', 'checkpoints', 'metrics', 'training']
