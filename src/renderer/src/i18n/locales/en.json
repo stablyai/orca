@@ -3956,7 +3956,12 @@
         "sshPlatformWithheld": "The SSH host has not reported its operating system yet. Connect to it and try again.",
         "runtimePlatformWithheld": "The Orca server has not reported its operating system yet. Reconnect to it and try again.",
         "runtimePlatformUpdate": "This Orca server does not report its operating system. Update the server to launch agents on it.",
-        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet."
+        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet.",
+        "relayedWslHostMachine": "the computer it runs on",
+        "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
+        "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
+        "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Couldn't verify which host owns this file. Reopen the file and try again."
@@ -6471,6 +6476,7 @@
             "8dea9b5cdf": "No enabled agents",
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
+            "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",
             "chatNotOverSsh": "No chat over SSH",
