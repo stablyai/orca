@@ -231,8 +231,7 @@ export class BotAvatarSync {
       return
     }
     this.sending.set(bot.id, avatar)
-    const writes = this.writes
-    const recoveries = this.recoveries
+    const { writes, recoveries } = this
     const icons = this.icons.get(bot.id)
     let sent = false
     let refused = false
@@ -251,6 +250,17 @@ export class BotAvatarSync {
       carried = icon !== null
       // The drawing the cloud last took for this bot, kept across restarts by the icon store.
       const shown = parsed.kind === 'mascot' && !icon ? await this.shown.get(bot.id) : null
+      // Reading the picture can cross a disable, deletion, unlink or picture change. Only the
+      // current linked bot may publish; releasing its slot lets a newer picture take its turn.
+      const current = this.deps.bots.enabled() ? this.lookup.byId(bot.id) : undefined
+      if (!current || !(current.slack || current.github) || pictureKey(current) !== avatar) {
+        this.sending.delete(bot.id)
+        this.prepared.delete(bot.id)
+        this.changedWhileSending.delete(bot.id)
+        this.resend(bot.id)
+        this.pump()
+        return
+      }
       // Read after the last wait, so the hold-back and the record go by the account the send goes as.
       const account = this.sent.account()
       sentAs = account
