@@ -25,6 +25,8 @@ const NON_WINDOWS_ALL_CHANNELS = [
   'wslMoveOrchestrator:userAction',
   'wslDriveProject:preview',
   'wslDriveProject:convert',
+  'wslDriveProject:repairWorktrees',
+  'wslMove:repairWindowsGitWorktrees',
   'wslDriveUnc:convert',
   'wslDriveUnc:recordStoreRewritten'
 ] as const
@@ -66,6 +68,13 @@ export function registerNonWindowsWslIpcStubs(): void {
   ipcMain.handle('wslDriveProject:convert', () => {
     throw new Error('wsl_drive_project_unavailable')
   })
+  ipcMain.handle('wslDriveProject:repairWorktrees', () => {
+    throw new Error('wsl_drive_project_unavailable')
+  })
+  ipcMain.handle('wslMove:repairWindowsGitWorktrees', () => ({
+    outcome: 'failed',
+    detail: 'unavailable'
+  }))
   ipcMain.handle('wslDriveUnc:convert', () => {
     throw new Error('wsl_drive_unc_unavailable')
   })
