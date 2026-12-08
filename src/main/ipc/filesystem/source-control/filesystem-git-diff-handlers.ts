@@ -62,7 +62,8 @@ export function registerFilesystemGitDiffHandlers(
               admissionTier: 'interactive',
               ...getGitDiffEncodingOptions(
                 args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
+                args.encoding?.guessFileEncoding,
+                args.encoding?.previewEncoding
               )
             }
           )
@@ -109,7 +110,8 @@ export function registerFilesystemGitDiffHandlers(
               admissionTier: 'interactive',
               ...getGitDiffEncodingOptions(
                 args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
+                args.encoding?.guessFileEncoding,
+                args.encoding?.previewEncoding
               )
             }
           )

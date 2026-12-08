@@ -1,3 +1,4 @@
+import type { GitDiffPreviewEncoding } from './git-diff-encoding'
 import type { GitBranchChangeStatus } from '../status/git-status-types'
 import type { LargeDiffRenderLimit } from '../../source-control/diff/large-diff-render-limit'
 
@@ -46,6 +47,8 @@ export type GitCommitCompareResult = {
 
 export type GitDiffTextResult = {
   kind: 'text'
+  /** Present when the host honors a non-UTF-8 encoding. */
+  encoding?: GitDiffPreviewEncoding
   originalContent: string
   modifiedContent: string
   originalIsBinary: false

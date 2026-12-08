@@ -68,7 +68,8 @@ export function useEditorPanelDiffContentLoader({
       const { settings } = useAppStore.getState()
       const encoding = getGitDiffEncodingOptions(
         settings?.diffFileEncoding,
-        settings?.diffGuessFileEncoding
+        settings?.diffGuessFileEncoding,
+        file.diffEncoding
       )
       const encodingKey = gitDiffEncodingKey(encoding)
       const generation = diffReadGenerationCounterRef.current + 1
@@ -80,7 +81,11 @@ export function useEditorPanelDiffContentLoader({
         return (
           diffReadGenerationRef.current[file.id] === generation &&
           gitDiffEncodingKey(
-            getGitDiffEncodingOptions(current?.diffFileEncoding, current?.diffGuessFileEncoding)
+            getGitDiffEncodingOptions(
+              current?.diffFileEncoding,
+              current?.diffGuessFileEncoding,
+              file.diffEncoding
+            )
           ) === encodingKey
         )
       }
@@ -194,12 +199,25 @@ export function useEditorPanelDiffContentLoader({
             if (!isCurrentRead()) {
               return
             }
-            setDiffContents((prev) => ({
-              ...prev,
-              [file.id]: { ...result, encodingKey }
-            }))
+            const content: DiffContent = {
+              ...result,
+              encodingKey,
+              requestedEncoding: file.diffEncoding
+            }
+            if (
+              result.kind === 'text' &&
+              file.diffEncoding &&
+              result.encoding !== file.diffEncoding
+            ) {
+              content.loadError = translate(
+                'auto.components.editor.EditorPanelActionsMenu.updateHost',
+                'Update Orca on the workspace host to view this diff in GB18030.'
+              )
+            }
+            setDiffContents((prev) => ({ ...prev, [file.id]: content }))
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
+              !file.diffEncoding &&
               file.diffSource === 'unstaged' &&
               result.kind === 'text' &&
               result.largeDiffRenderLimit === undefined
@@ -215,8 +233,17 @@ export function useEditorPanelDiffContentLoader({
               return
             }
             setDiffContents((prev) => {
-              // A poll's reload refused for a stopped WSL distro keeps the diff already shown.
-              if (prev[file.id] && isWslDistroNotRunningRefusal(err)) {
+              const cached = prev[file.id]
+              // Keep a draft's comparison or a stopped WSL host's last read across a failed refresh.
+              if (
+                cached &&
+                cached.requestedEncoding === file.diffEncoding &&
+                (isWslDistroNotRunningRefusal(err) ||
+                  (file.diffSource === 'unstaged' &&
+                    cached.kind === 'text' &&
+                    !cached.loadError &&
+                    useAppStore.getState().editorDrafts[file.id] !== undefined))
+              ) {
                 return prev
               }
               const message = translate(
@@ -229,9 +256,11 @@ export function useEditorPanelDiffContentLoader({
               return {
                 ...prev,
                 [file.id]: {
+                  requestedEncoding: file.diffEncoding,
+                  encodingKey,
                   kind: 'text',
                   originalContent: '',
-                  modifiedContent: message,
+                  modifiedContent: file.mode === 'diff' ? '' : message,
                   loadError: message,
                   originalIsBinary: false,
                   modifiedIsBinary: false

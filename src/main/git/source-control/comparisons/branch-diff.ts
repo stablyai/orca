@@ -1,8 +1,5 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
-import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
+import { dedupeGitDiffRead } from '../git-read-cache-invalidation'
 import { buildDiffResult } from '../diffs/diff-result'
 import {
   blobConversion,
@@ -20,17 +17,9 @@ export async function getBranchDiff(
   },
   options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
-  return gitDiffReadDedupe.run(
-    stableInFlightKey([
-      'branchDiff',
-      worktreePath,
-      args.headOid,
-      args.mergeBase,
-      args.filePath,
-      args.oldPath ?? null,
-      gitDiffEncodingKey(options),
-      ...gitRuntimeOptionsKey(options)
-    ]),
+  return dedupeGitDiffRead(
+    ['branchDiff', worktreePath, args.headOid, args.mergeBase, args.filePath, args.oldPath ?? null],
+    options,
     () => loadBranchDiff(worktreePath, args, options)
   )
 }

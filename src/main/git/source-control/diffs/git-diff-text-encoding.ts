@@ -1,6 +1,10 @@
 import { isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { isImageOrPdfPreviewPath } from './textconv-driver'
+import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import type { GitBlobReadResult } from './git-blob-read'
 
 // Combined diffs guess several sides on the same runtime thread.
 const ENCODING_SAMPLE_BYTES = 8 * 1024
@@ -108,4 +112,93 @@ async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<stri
     decoded = chunks.join('')
   }
   return decoded.includes('\uFFFD') || decoded.includes('\0') ? undefined : decoded
+}
+
+export function decodeChangedFilterOutput(raw: Buffer, output: Buffer, rawIsUtf8: boolean): string {
+  const utf8 = output.toString('utf8')
+  const gb18030 = tryDecodeGb18030(output)
+  if (gb18030 === undefined || gb18030 === utf8) {
+    return utf8
+  }
+  const original = rawIsUtf8 ? raw.toString('utf8') : tryDecodeGb18030(raw)
+  return original !== undefined && sameTextIgnoringCrlf(original, utf8) ? utf8 : gb18030
+}
+
+// A driver can transcode and normalize line endings in one pass. Compare without copying either diff.
+function sameTextIgnoringCrlf(left: string, right: string): boolean {
+  if (left === right) {
+    return true
+  }
+  let i = 0
+  let j = 0
+  while (i < left.length && j < right.length) {
+    if (left.startsWith('\r\n', i)) {
+      i++
+    }
+    if (right.startsWith('\r\n', j)) {
+      j++
+    }
+    if (left[i] !== right[j]) {
+      return false
+    }
+    i++
+    j++
+  }
+  return i === left.length && j === right.length
+}
+
+function tryDecodeGb18030(bytes: Buffer): string | undefined {
+  try {
+    return new TextDecoder('gb18030', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+export async function bufferToBlob(
+  buffer: Buffer,
+  filePath: string,
+  options: GitDiffEncodingOptions | undefined,
+  retainUtf8DiskSignature = false
+): Promise<GitBlobReadResult> {
+  const isBinary = isBinaryBuffer(buffer)
+  if (!isBinary && options?.previewEncoding) {
+    return {
+      content: new TextDecoder(options.previewEncoding).decode(buffer),
+      isBinary,
+      exists: true
+    }
+  }
+  // Encode previewable binaries for the renderer.
+  const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  const inspectLegacy =
+    options &&
+    (options.guessFileEncoding !== false ||
+      (options.fileEncoding && options.fileEncoding !== 'utf8'))
+  const decoded = options
+    ? ((await decodeGitDiffUtf16Text(
+        buffer,
+        options.fileEncoding,
+        isBinary && !isPreviewableBinary
+      )) ??
+      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
+    : undefined
+  if (decoded !== undefined) {
+    return {
+      content: decoded,
+      isBinary: false,
+      exists: true,
+      // Saves compare original disk bytes, and oversized diffs won't need a signature.
+      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+    }
+  }
+  return {
+    content: isBinary
+      ? isPreviewableBinary
+        ? buffer.toString('base64')
+        : ''
+      : buffer.toString('utf-8'),
+    isBinary,
+    exists: true
+  }
 }
