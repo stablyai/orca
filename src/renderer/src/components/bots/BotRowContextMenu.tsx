@@ -31,7 +31,7 @@ import {
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
-  getWorkspaceMarkerWindowKey,
+  getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
@@ -259,7 +259,7 @@ export function BotRowContextMenuContent({
   const workspaceId = folderWorkspaceKey(home.id)
   const isUnread = home.isUnread && !offline
   const ownershipIndex = useWindowOwnershipIndex()
-  const windowKey = getWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownershipIndex)
+  const windowKey = getSidebarWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownershipIndex)
   return (
     <BotSidebarRowMenuContent
       workspaceId={workspaceId}

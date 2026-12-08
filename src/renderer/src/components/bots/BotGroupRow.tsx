@@ -27,7 +27,7 @@ import { BotGroupFaces } from './BotGroupFaces'
 import { WindowMarkerLine } from '@/components/window-ownership/WindowMarkerBadge'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
-  getWorkspaceMarkerWindowKey,
+  getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 
@@ -63,7 +63,11 @@ export function BotGroupRow({
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
-  const windowMarkerKey = getWorkspaceMarkerWindowKey(workspaceId, group.hostId, ownershipIndex)
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
+    workspaceId,
+    group.hostId,
+    ownershipIndex
+  )
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)

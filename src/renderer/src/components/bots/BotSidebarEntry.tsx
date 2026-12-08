@@ -29,7 +29,7 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import {
-  getWorkspaceMarkerWindowKey,
+  getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
@@ -98,7 +98,7 @@ export function useBotSidebarEntryWorkspaces(
           .filter(
             (worktree) =>
               worktree !== activeLine &&
-              getWorkspaceMarkerWindowKey(
+              getSidebarWorkspaceMarkerWindowKey(
                 worktree.id,
                 worktree.hostId ?? home.executionHostId,
                 ownershipIndex
@@ -144,7 +144,7 @@ export function BotSidebarEntry({
   const offline = useBotHostOffline(bot.hostId)
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
-  const windowMarkerKey = getWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))

@@ -18,10 +18,14 @@ import {
   type WindowOwnershipLookup
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   claimWindowItem,
   currentWindowKey,
+  currentWindowWorkspaceRef,
   getWindowOwnershipSnapshot,
+  isTabWindow,
+  ownerWindowKeyOfWorkspace,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot,
   workspaceIdentityForRenderer
@@ -74,6 +78,39 @@ export function getWorkspaceMarkerWindowKey(
   }
   const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
   return markerWindowKeyForWorkspace(lookup, identity, thisWindowKey)
+}
+
+/** Suppress "Main Window" / parent-owner markers in a tab window for its own source workspace and children still living with that owner. */
+export function getSidebarWorkspaceMarkerWindowKey(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
+  thisWindowKey: string = currentWindowKey()
+): string | null {
+  const rawMarkerKey = getWorkspaceMarkerWindowKey(
+    workspaceKey,
+    executionHostId,
+    lookup,
+    thisWindowKey
+  )
+  if (!rawMarkerKey || !isTabWindow()) {
+    return rawMarkerKey
+  }
+  const tabRef = currentWindowWorkspaceRef(lookup.snapshot)
+  if (!tabRef) {
+    return null
+  }
+  const physicalTabKey = physicalWorkspaceOf(tabRef.workspaceKey)
+  const physicalKey = physicalWorkspaceOf(workspaceKey)
+  if (
+    physicalTabKey === physicalKey &&
+    (tabRef.hostId === (executionHostId ?? LOCAL_EXECUTION_HOST_ID) ||
+      physicalTabKey !== tabRef.workspaceKey)
+  ) {
+    return null
+  }
+  const parentOwnerKey = ownerWindowKeyOfWorkspace(physicalTabKey, tabRef.hostId, lookup.snapshot)
+  return rawMarkerKey === parentOwnerKey ? null : rawMarkerKey
 }
 
 /** O(1): returns the owning window key when another window owns this project, else null. */

@@ -151,15 +151,26 @@ export function useBotSidebarArrangement(
   homeWorkers: readonly BotHomeWorkersEntry[],
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>,
-  poppedOutIds?: ReadonlySet<string>
+  poppedOutIds?: ReadonlySet<string>,
+  options?: { readonly ignoreFilters?: boolean }
 ): Entry[] {
+  const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStore((s) => s.botSidebarView)
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  const canHide = canHidePoppedOut()
+  const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
+  const effectiveView = ignoreFilters
+    ? {
+        ...view,
+        hideSleepingBots: false,
+        hideSharedBots: false,
+        hidePoppedOutBots: false
+      }
+    : view
+  const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
   const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
@@ -188,16 +199,16 @@ export function useBotSidebarArrangement(
       withoutSharedBots(
         filterBotSidebarEntriesByHost(
           entries.map((entry, index) => ({ ...entry, index })),
-          visibleHostIds,
+          effectiveVisibleHostIds,
           isShared
         ),
-        view,
+        effectiveView,
         (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
       ),
-      canHide ? view : { ...view, hidePoppedOutBots: false },
+      canHide ? effectiveView : { ...effectiveView, hidePoppedOutBots: false },
       (entry) => poppedOutIds?.has(entry.id) === true
     ),
-    view,
+    effectiveView,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
       const room = roomStatuses.get(entry.id)

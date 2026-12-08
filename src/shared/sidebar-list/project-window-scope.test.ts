@@ -6,11 +6,14 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
+import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
 } from '../window-ownership/window-claims'
+import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { NO_WORKSPACE_ROW_FILTERS } from '../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../worktree/lineage-types'
@@ -19,6 +22,7 @@ import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow,
+  scopeFolderWorkspacesForProjectWindow,
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from './project-window-scope'
@@ -104,6 +108,7 @@ function buildProjectWindowRows(args: {
     repoOf,
     defaultHostId: LOCAL_EXECUTION_HOST_ID,
     worktreeLineageById: lineageById,
+    lineageParentIdentities: args.lineageParentIdentities,
     filters: {
       ...NO_WORKSPACE_ROW_FILTERS,
       ...args.filters
@@ -442,5 +447,100 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     const remoteRowInA = itemsInA.find((r) => r.worktree.id === 'b-remote-child')
     expect(remoteRowInA?.showProjectName).toBe(true)
     expect(remoteRowInA?.depth).toBe(1)
+  })
+
+  it('scopes local and SSH folder workspaces with their owning project groups and ignores inherited row filters in tab windows', () => {
+    const makeGroup = (
+      overrides: Partial<ProjectGroup> & { id: string; name: string }
+    ): ProjectGroup => ({
+      parentPath: null,
+      parentGroupId: null,
+      createdFrom: 'manual',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1,
+      ...overrides
+    })
+    const localGroup = makeGroup({ id: 'pg-local', name: 'Local Notes' })
+    const sshGroup = makeGroup({
+      id: 'pg-ssh',
+      name: 'Remote Notes',
+      connectionId: 'ssh-box'
+    })
+    const otherGroup = makeGroup({ id: 'pg-other', name: 'Other' })
+    const makeFolder = (overrides: Partial<FolderWorkspace>): FolderWorkspace => ({
+      id: 'fw-1',
+      projectGroupId: 'pg-local',
+      name: 'Folder 1',
+      folderPath: '/tmp/fw-1',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      ...overrides
+    })
+    const localFolder = makeFolder({ id: 'fw-1', projectGroupId: 'pg-local', name: 'Local Folder' })
+    const sshFolder = makeFolder({
+      id: 'fw-2',
+      projectGroupId: 'pg-ssh',
+      name: 'SSH Folder',
+      connectionId: 'ssh-box'
+    })
+    const archivedFolder = makeFolder({
+      id: 'fw-archived',
+      projectGroupId: 'pg-local',
+      isArchived: true
+    })
+    const emptySnapshot: WindowOwnershipSnapshot = { claims: [], ownerByWorkspace: {} }
+
+    const sshScoped = scopeFolderWorkspacesForProjectWindow({
+      scope: {
+        kind: 'tab',
+        windowKey: 'win-tab',
+        hostId: SSH_HOST,
+        workspaceKey: folderWorkspaceKey('fw-2'),
+        repoId: null,
+        snapshot: emptySnapshot
+      },
+      folderWorkspaces: [localFolder, sshFolder, archivedFolder],
+      projectGroups: [localGroup, sshGroup, otherGroup]
+    })
+    expect(sshScoped.scopedFolderWorkspaces.map((folder) => folder.id)).toEqual(['fw-2'])
+    expect(sshScoped.scopedProjectGroups.map((group) => group.id)).toEqual(['pg-ssh'])
+
+    // Tab windows ignore inherited row filters (no filter bar) and keep their default-branch / sleeping workspace visible.
+    const wsMain = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
+    const wsChild = makeWorktree('b-child', 'repo-b', { hostId: SERVER_HOST })
+    const tabRows = buildProjectWindowRows({
+      repos: [repoA, makeRepo('repo-b', 'Repo B', SERVER_HOST)],
+      worktrees: [wsMain, wsChild],
+      lineageParentIdentities: new Map([
+        [getWorktreeHostIdentity(wsChild), getWorktreeHostIdentity(wsMain)]
+      ]),
+      projectWindowScope: {
+        kind: 'tab',
+        windowKey: 'win-tab',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: 'a-main',
+        repoId: 'repo-a',
+        snapshot: emptySnapshot
+      },
+      filters: {
+        hideDefaultBranchWorkspace: true,
+        hideSleepingWorkspaces: true,
+        hideWorkspacesFromOtherDevices: true
+      }
+    })
+    expect(tabRows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
+      'a-main',
+      'b-child'
+    ])
   })
 })

@@ -8,7 +8,7 @@ import {
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WindowOwnershipLookup } from '../../../../shared/window-ownership/window-ownership-lookup'
-import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** A row's key across hosts: ids are random per host, so the same id on two hosts is two rows. */
@@ -45,7 +45,7 @@ export function poppedOutBotEntryKeys(
 ): Set<string> {
   return new Set(
     entries.flatMap((entry) =>
-      getWorkspaceMarkerWindowKey(
+      getSidebarWorkspaceMarkerWindowKey(
         folderWorkspaceKey(entry.home.id),
         entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
         ownershipIndex

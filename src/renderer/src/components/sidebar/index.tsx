@@ -13,12 +13,14 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarList } from './chrome/ScopedWindowSidebarList'
+import { TabWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
   isBotWindow,
   isProjectWindow,
   isSingleWorkspaceWindow,
+  isTabWindow,
   useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
@@ -97,6 +99,7 @@ function Sidebar({
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
   const botScoped = isBotWindow()
+  const tabWindow = isTabWindow()
   const workspaceScoped = isSingleWorkspaceWindow()
   const setScoped = projectScoped || botScoped || workspaceScoped
   const sidebarBody = useAppStore((s) =>
@@ -133,11 +136,7 @@ function Sidebar({
       onToggleGroupCollapse: (groupKey: string) =>
         setAgentsCollapsedGroupKeys((prev) => {
           const next = new Set(prev)
-          if (next.has(groupKey)) {
-            next.delete(groupKey)
-          } else {
-            next.add(groupKey)
-          }
+          void (next.has(groupKey) ? next.delete(groupKey) : next.add(groupKey))
           return next
         })
     }),
@@ -301,6 +300,18 @@ function Sidebar({
       )}
     </React.Fragment>
   )
+  const scopedSidebarListProps = {
+    worktreeScrollOffsetRef,
+    worktreeScrollAnchorRef,
+    workspaceBoardOpen,
+    onWorktreeCardClick: closeWorkspaceBoard,
+    onWorkspaceBoardMenuOpenChange: setWorkspaceBoardMenuOpen,
+    onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
+    onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
+    onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview,
+    projectsCollapseTarget,
+    onProjectsCollapseTargetChange: setProjectsCollapseTarget
+  }
   const sections = projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]
 
   return (
@@ -337,19 +348,15 @@ function Sidebar({
                     <React.Suspense fallback={null}>
                       <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
                     </React.Suspense>
+                  ) : tabWindow ? (
+                    <TabWindowSidebarHost
+                      onOpenBot={closeWorkspaceBoard}
+                      {...scopedSidebarListProps}
+                    />
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarList
                       projectRepoId={projectClaim?.repoId}
-                      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-                      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-                      workspaceBoardOpen={workspaceBoardOpen}
-                      onWorktreeCardClick={closeWorkspaceBoard}
-                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                      projectsCollapseTarget={projectsCollapseTarget}
-                      onProjectsCollapseTargetChange={setProjectsCollapseTarget}
+                      {...scopedSidebarListProps}
                     />
                   ) : (
                     <>
