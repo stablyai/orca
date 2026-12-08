@@ -27,7 +27,7 @@ import {
   upsertProjectHostSetup
 } from './project-host-routing'
 import { toastProjectAddFailure } from './project-add-failure-toast'
-import { upsertProjectKeepingLocalName } from '../../../../shared/project/catalog/project-compatibility-merge'
+import { upsertHostSetupProject } from './host-setup-local-choices'
 
 export function createProjectHostSetupActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -81,7 +81,7 @@ export function createProjectHostSetupActions(
                 repoMatchesHostIdentity(entry, repo.id, repoHostId) ? repo : entry
               )
             : [...s.repos, repo]
-          const nextProjects = upsertProjectKeepingLocalName(s.projects, fetchedProject, nextRepos)
+          const nextProjects = upsertHostSetupProject(s.projects, fetchedProject, nextRepos, target)
           // The toast and the caller name the project as kept here, not the host's folder name.
           project = nextProjects.find((entry) => entry.id === fetchedProject.id) ?? fetchedProject
           const nextSetups = upsertProjectHostSetup(s.projectHostSetups, setup)
@@ -125,7 +125,7 @@ export function createProjectHostSetupActions(
         })
         const project = normalizeProjectRow(result.project)
         set((s) => ({
-          projects: upsertProjectKeepingLocalName(s.projects, project, s.repos),
+          projects: upsertHostSetupProject(s.projects, project, s.repos, target),
           projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
         }))
         return { project, setup }
@@ -176,7 +176,7 @@ export function createProjectHostSetupActions(
             : s.repos
           return {
             repos: nextRepos,
-            projects: upsertProjectKeepingLocalName(s.projects, project, nextRepos),
+            projects: upsertHostSetupProject(s.projects, project, nextRepos, target),
             projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
           }
         })
