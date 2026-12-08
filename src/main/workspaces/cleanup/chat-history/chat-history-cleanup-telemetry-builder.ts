@@ -234,7 +234,7 @@ export async function countOtherAgentsInGoneFolders(
   cwds: readonly string[],
   parentIds: ReadonlySet<string>,
   listed: ListedFolders,
-  settings: object,
+  settings: Pick<GlobalSettings, 'telemetry'>,
   resumed: boolean,
   signal?: AbortSignal
 ): Promise<number> {
@@ -242,7 +242,7 @@ export async function countOtherAgentsInGoneFolders(
     cwds.length === 0 ||
     resumed ||
     signal?.aborted ||
-    resolveConsent(settings as GlobalSettings).effective !== 'enabled'
+    resolveConsent(settings).effective !== 'enabled'
   ) {
     return 0
   }

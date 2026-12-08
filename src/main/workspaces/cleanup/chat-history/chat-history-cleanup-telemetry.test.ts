@@ -44,6 +44,7 @@ function makeStore(
     ...(opts.liveWs
       ? {
           getAllWorktreeMeta: () =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep only reads worktree IDs from the map.
             ({ [`r1::${opts.liveWs}`]: { displayName: 'live-ws' } }) as ReturnType<
               ReturnType<typeof partialRuntimeStore>['getAllWorktreeMeta']
             >
@@ -69,6 +70,7 @@ function makeNativeChat(
   workspaceKind: 'git-worktree' | 'folder' = 'git-worktree'
 ): AgentSessionRecord {
   const ts = NOW - 2 * 3600_000
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep only reads sessionId, provider, timestamps, location, and lease.
   return {
     sessionId,
     provider: 'claude',
