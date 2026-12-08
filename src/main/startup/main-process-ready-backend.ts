@@ -13,6 +13,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
+import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
@@ -107,9 +108,17 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   state.backend = backend
   const forwarder = createBackendRuntimeForwarder(backend)
+  const terminalForwarder = createBackendTerminalForwarder(backend, {
+    getMainWindow: () => state.mainWindow ?? undefined,
+    trackSender: (sender) => forwarder.trackSender(sender)
+  })
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
-  app.once('will-quit', () => forwarder.dispose())
+  terminalForwarder.register()
+  app.once('will-quit', () => {
+    terminalForwarder.dispose()
+    forwarder.dispose()
+  })
   app.on('activate', options.handleMacAppActivation)
   if (process.platform === 'linux') {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
