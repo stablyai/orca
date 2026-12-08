@@ -208,16 +208,21 @@ export function renderClaudeAccountsSection(
               active={systemClaudeActive}
               detail={
                 <span className="truncate">
-                  {skipsWslLanes || shownLaneBlocked
+                  {shownLaneBlocked
                     ? t(
                         'accounts.selection.claudeWslLanesNotReset',
                         "WSL Claude accounts can't be reset from here yet."
                       )
-                    : t(
-                        'auto.components.settings.AccountsPane.e05d0ff737',
-                        'Use your current {{value0}} Claude login.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
+                    : skipsWslLanes
+                      ? t(
+                          'accounts.selection.claudeSwitchesHostOnly',
+                          'Switches the host only. WSL keeps its current Claude account.'
+                        )
+                      : t(
+                          'auto.components.settings.AccountsPane.e05d0ff737',
+                          'Use your current {{value0}} Claude login.',
+                          { value0: accountRuntimeSentenceLabel }
+                        )}
                 </span>
               }
               onSelect={() =>
