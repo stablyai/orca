@@ -69,6 +69,11 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setHideDefaultBranchWorkspace(false)
     }
   },
+  hideSecondaryWorkspaces: ({ state, worktree }) => {
+    if (!worktree.id.startsWith('folder:') && worktree.isMainWorktree === false) {
+      state.setHideSecondaryWorkspaces(false)
+    }
+  },
   hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {
     if (isAutomationGeneratedWorkspace(worktree)) {
       state.setHideAutomationGeneratedWorkspaces(false)

@@ -177,6 +177,7 @@ export function useWorktreeJumpPaletteStoreState({
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const hideDefaultBranchWorkspace = useAppStore((state) => state.hideDefaultBranchWorkspace)
+  const hideSecondaryWorkspaces = useAppStore((state) => state.hideSecondaryWorkspaces)
   const hideAutomationGeneratedWorkspaces = useAppStore(
     (state) => state.hideAutomationGeneratedWorkspaces
   )
@@ -261,6 +262,7 @@ export function useWorktreeJumpPaletteStoreState({
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hideDefaultBranchWorkspace,
+    hideSecondaryWorkspaces,
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,

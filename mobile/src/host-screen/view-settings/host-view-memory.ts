@@ -38,7 +38,9 @@ export function cachedHostView(
   hostId: string | undefined
 ): MobileViewState | null {
   const view = hostId ? queryClient.getQueryData<MobileViewState>(hostViewKey(hostId)) : undefined
-  return view ? withSupportedGroupBy(view) : null
+  return view
+    ? { ...withSupportedGroupBy(view), secondaryWorkspaceFilterSupported: undefined }
+    : null
 }
 
 /** Holds the host's remembered view while the list is mounted; `remember` records each view it draws. */

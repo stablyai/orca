@@ -24,6 +24,7 @@ export type PersistedUIWriteBaseline = {
   workspaceHostScope: PersistedUIState['workspaceHostScope']
   visibleWorkspaceHostIds: PersistedUIState['visibleWorkspaceHostIds']
   hideDefaultBranchWorkspace: boolean
+  hideSecondaryWorkspaces: boolean
   hideAutomationGeneratedWorkspaces: boolean
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
@@ -60,6 +61,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   workspaceHostScope: true,
   visibleWorkspaceHostIds: true,
   hideDefaultBranchWorkspace: true,
+  hideSecondaryWorkspaces: true,
   hideAutomationGeneratedWorkspaces: true,
   hideCliCreatedWorkspaces: true,
   hideDetachedHeadWorkspaces: true,

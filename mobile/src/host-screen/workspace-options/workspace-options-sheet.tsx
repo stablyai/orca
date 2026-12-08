@@ -55,6 +55,10 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'hostScreen.workspaceOptionsSheet.showDefaultBranch',
       'Default branch'
     ),
+    hideSecondaryWorkspaces: t(
+      'hostScreen.workspaceOptionsSheet.showSecondaryWorkspaces',
+      'Secondary workspaces'
+    ),
     hideAutomationGeneratedWorkspaces: t(
       'hostScreen.workspaceOptionsSheet.showAutomationWorkspaces',
       'Automations'
@@ -177,6 +181,7 @@ function WorkspaceOptionsContent({
     getShownWorkspaceViewSections({
       groupBy: state.view.groupBy,
       hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
+      secondaryWorkspaceFilterSupported: state.view.secondaryWorkspaceFilterSupported === true,
       hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
       newCardStyle: state.view.newCardStyle,
       hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),

@@ -125,6 +125,7 @@ export const hostViewSettingsSchema = z
       sortBy: salvagedOptional('sortBy', z.enum(WORKSPACE_SORT_BY_ARMS)),
       hideSleepingWorkspaces: salvagedOptional('hideSleepingWorkspaces', z.boolean()),
       hideDefaultBranchWorkspace: salvagedOptional('hideDefaultBranchWorkspace', z.boolean()),
+      hideSecondaryWorkspaces: salvagedOptional('hideSecondaryWorkspaces', z.boolean()),
       hideAutomationGeneratedWorkspaces: salvagedOptional(
         'hideAutomationGeneratedWorkspaces',
         z.boolean()
@@ -158,9 +159,13 @@ export const hostViewSettingsSchema = z
         z.array(z.string()).nullable()
       ),
       workspaceHostScope: salvagedOptional('workspaceHostScope', z.string())
-    })
+    }),
+    acceptsHideSecondaryWorkspaces: salvagedOptional('acceptsHideSecondaryWorkspaces', z.boolean())
   })
-  .transform((reply) => reply.ui)
+  .transform((reply) => ({
+    ...reply.ui,
+    acceptsHideSecondaryWorkspaces: reply.acceptsHideSecondaryWorkspaces === true
+  }))
 
 // Most writes read acceptance alone; keep activation opaque for its second consumer.
 // headlessActivationNeedsHostRenderer is a total guard inside a fire-and-forget startup task: a throwing reader would cause an unhandled rejection and skip terminal loading.

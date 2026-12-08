@@ -29,6 +29,13 @@ export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
     return
   }
   revealRepoInProjectFilter(state, wt.repoId)
+  if (
+    state.hideSecondaryWorkspaces &&
+    !wt.id.startsWith('folder:') &&
+    wt.isMainWorktree === false
+  ) {
+    state.setHideSecondaryWorkspaces(false)
+  }
   if (state.hideAutomationGeneratedWorkspaces && isAutomationGeneratedWorkspace(wt)) {
     state.setHideAutomationGeneratedWorkspaces(false)
   }

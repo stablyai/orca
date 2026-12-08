@@ -43,6 +43,7 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
     a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
     a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
+    a.hideSecondaryWorkspaces === b.hideSecondaryWorkspaces &&
     a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
     a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&

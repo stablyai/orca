@@ -131,6 +131,7 @@ export const WORKSPACE_VIEW_OPTIONS = [
     label: 'Except default branch'
   },
   { key: 'hideDefaultBranchWorkspace', section: 'filters', label: 'Hide default branch' },
+  { key: 'hideSecondaryWorkspaces', section: 'filters', label: 'Primary workspaces only' },
   {
     key: 'hideAutomationGeneratedWorkspaces',
     section: 'filters',
@@ -151,6 +152,7 @@ export type WorkspaceViewOptionKey = WorkspaceViewOption['key']
 export type WorkspaceViewOptionContext = {
   groupBy: PersistedUIState['groupBy']
   hideSleepingWorkspaces: boolean
+  secondaryWorkspaceFilterSupported?: boolean
   hideWorkspacesFromOtherDevices: boolean
   newCardStyle: boolean
   /** Any host besides this machine; the host picker has nothing to choose otherwise. */
@@ -173,6 +175,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
   hideDefaultBranchWorkspace: () => true,
+  hideSecondaryWorkspaces: (context) => context.secondaryWorkspaceFilterSupported !== false,
   hideAutomationGeneratedWorkspaces: () => true,
   hideCliCreatedWorkspaces: () => true,
   // Why the current value: an active filter must stay reachable to turn it off.

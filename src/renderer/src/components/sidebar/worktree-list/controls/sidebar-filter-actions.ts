@@ -14,6 +14,7 @@ export type SidebarFilterState = {
   showSleepingWorkspaces: boolean
   filterRepoIds: readonly string[]
   hideDefaultBranchWorkspace: boolean
+  hideSecondaryWorkspaces: boolean
   hideAutomationGeneratedWorkspaces: boolean
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
@@ -29,6 +30,7 @@ export function sidebarWorkspaceRowFilters(state: SidebarFilterState): Workspace
     hideSleepingWorkspaces: !state.showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+    hideSecondaryWorkspaces: state.hideSecondaryWorkspaces,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
@@ -52,6 +54,7 @@ export function selectSidebarFilterState(
     cachedSidebarFilterState.showSleepingWorkspaces === state.showSleepingWorkspaces &&
     cachedSidebarFilterState.filterRepoIds === state.filterRepoIds &&
     cachedSidebarFilterState.hideDefaultBranchWorkspace === state.hideDefaultBranchWorkspace &&
+    cachedSidebarFilterState.hideSecondaryWorkspaces === state.hideSecondaryWorkspaces &&
     cachedSidebarFilterState.hideAutomationGeneratedWorkspaces ===
       state.hideAutomationGeneratedWorkspaces &&
     cachedSidebarFilterState.hideCliCreatedWorkspaces === state.hideCliCreatedWorkspaces &&
@@ -69,6 +72,7 @@ export function selectSidebarFilterState(
     showSleepingWorkspaces: state.showSleepingWorkspaces,
     filterRepoIds: state.filterRepoIds,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+    hideSecondaryWorkspaces: state.hideSecondaryWorkspaces,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
@@ -89,6 +93,7 @@ export type SidebarFilterSetters = Pick<
   | 'setShowSleepingWorkspaces'
   | 'setAlwaysShowDefaultBranchWorkspace'
   | 'setHideDefaultBranchWorkspace'
+  | 'setHideSecondaryWorkspaces'
   | 'setHideAutomationGeneratedWorkspaces'
   | 'setHideCliCreatedWorkspaces'
   | 'setHideDetachedHeadWorkspaces'
@@ -110,6 +115,8 @@ const RESET_SIDEBAR_FILTER: Record<
     ),
   hideDefaultBranchWorkspace: (store) =>
     store.setHideDefaultBranchWorkspace(NO_WORKSPACE_ROW_FILTERS.hideDefaultBranchWorkspace),
+  hideSecondaryWorkspaces: (store) =>
+    store.setHideSecondaryWorkspaces(NO_WORKSPACE_ROW_FILTERS.hideSecondaryWorkspaces),
   hideAutomationGeneratedWorkspaces: (store) =>
     store.setHideAutomationGeneratedWorkspaces(
       NO_WORKSPACE_ROW_FILTERS.hideAutomationGeneratedWorkspaces

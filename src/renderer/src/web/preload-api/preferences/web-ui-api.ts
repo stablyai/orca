@@ -47,10 +47,14 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
+  let primaryFilterHost: string | undefined
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
+    if (!environmentId || environmentId !== primaryFilterHost) {
+      delete hostUpdates.hideSecondaryWorkspaces
+    }
     explorerRoots.prepare(environmentId, hostUpdates)
     return { environmentId, hostUpdates }
   }
@@ -72,10 +76,14 @@ export function createWebUiApi(): WebUiApi {
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const incoming = withClientReadMarkKeys(hostUI, environmentId)
     const local = readLocalWebUIState()
     const next = {
       ...mergeHostWebUIState(local, incoming),
+      ...(!environmentId || environmentId !== primaryFilterHost
+        ? { hideSecondaryWorkspaces: local.hideSecondaryWorkspaces }
+        : {}),
       osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
       featureInteractions: mergeFeatureInteractionState(
         local.featureInteractions,
@@ -96,7 +104,10 @@ export function createWebUiApi(): WebUiApi {
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult<{
+          ui: PairedUiState
+          acceptsHideSecondaryWorkspaces?: unknown
+        }>('ui.get', undefined, 15_000)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           return readLocalWebUIState()
         }
@@ -104,6 +115,8 @@ export function createWebUiApi(): WebUiApi {
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           return readLocalWebUIState()
         }
+        primaryFilterHost =
+          result.acceptsHideSecondaryWorkspaces === true ? environmentId : undefined
         return persistHostState(result.ui)
       } catch {
         return readLocalWebUIState()
