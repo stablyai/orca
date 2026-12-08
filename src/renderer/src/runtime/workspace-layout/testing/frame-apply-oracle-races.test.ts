@@ -325,6 +325,92 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
     expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
   })
 
+  it('keeps activeLeafId on a still-resuming pane during unmounted phone wake when the sibling binds first', async () => {
+    const { tabId } = await sleepingSplitInMain()
+
+    // Phone wake starts both panes on an unmounted tab (no local renderer binding writes).
+    await frame({
+      bindings: {
+        set: [
+          { leafId: SPLIT_LEAF_A, status: 'starting' },
+          { leafId: SPLIT_LEAF_B, status: 'starting' }
+        ]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    // Inactive sibling finishes resuming first while the active pane is still starting.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+
+    // Active pane finishes resuming second; focus remains on it without needing a mounted manager.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, ptyId: 'pty-a' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId).toEqual({
+      [SPLIT_LEAF_A]: 'pty-a',
+      [SPLIT_LEAF_B]: 'pty-b'
+    })
+  })
+
+  it('moves activeLeafId to the bound sibling when a resuming pane fails or ends without binding', async () => {
+    const { tabId } = await sleepingSplitInMain()
+
+    await frame({
+      bindings: {
+        set: [
+          { leafId: SPLIT_LEAF_A, status: 'starting' },
+          { leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }
+        ]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    // Resume fails: the failed pane must not hold focus over the live bound sibling.
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, status: 'failed', statusReason: 'spawn failed' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
+
+    // Start cleared without binding (status removed) also falls back to the bound sibling.
+    store.getState().setTabLayout(tabId, {
+      ...store.getState().terminalLayoutsByTabId[tabId]!,
+      activeLeafId: SPLIT_LEAF_A
+    })
+    await frame({
+      bindings: {
+        set: [{ leafId: SPLIT_LEAF_A, status: 'resuming' }]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
+
+    await frame({
+      bindings: {
+        removed: [SPLIT_LEAF_A]
+      }
+    })
+    expect(errors).toEqual([])
+    expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
+  })
+
   describe('the oracle still fails a title the tab bar shows wrong', () => {
     const only = (terminal: Record<string, string>, label: Record<string, string>): LiveTitles => ({
       terminal: (id) => terminal[id],
