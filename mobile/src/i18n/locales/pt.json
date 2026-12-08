@@ -37,7 +37,12 @@
       "usageSignInLabel": "Desconectado"
     },
     "usage": {
-      "percentLeft": "{{value}}% restante"
+      "percentLeft": "{{value}}% restante",
+      "balance": "Saldo",
+      "balanceBreakdown": "Recarregado: {{toppedUp}} · Concedido: {{granted}}",
+      "currencyBalance": "Saldo ({{currency}})",
+      "insufficientBalance": "Saldo insuficiente para chamadas de API",
+      "noBalanceReported": "Saldo não informado"
     },
     "hostSignIn": {
       "errors": {
@@ -439,6 +444,8 @@
       "moreActions": "Mais ações"
     },
     "messageActionsSheet": {
+      "editAndResend": "Editar e reenviar",
+      "copyAndStartNewChat": "Copiar e abrir novo chat",
       "clipboardRejected": "A área de transferência rejeitou o texto.",
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
@@ -938,6 +945,15 @@
         "handedOff": "Repassado",
         "task": "Tarefa"
       }
+    },
+    "newChat": {
+      "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente abrir o chat com {{agent}} novamente.",
+      "fullMessageUnavailable": "Não foi possível carregar a mensagem completa.",
+      "imageCopyFailed": "Não foi possível copiar a imagem desta mensagem.",
+      "imagesNotCopied": "Não foi possível copiar algumas imagens para o novo chat.",
+      "terminalImagesNotCopied": "Não foi possível copiar as imagens para o terminal.",
+      "draftAdded": "A mensagem foi adicionada ao novo chat.",
+      "draftNotAdded": "O novo chat já tem conteúdo no campo de entrada. A mensagem não foi adicionada."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está off-line · em {{time}}",

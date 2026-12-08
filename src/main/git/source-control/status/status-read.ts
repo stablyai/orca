@@ -14,6 +14,7 @@ import {
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
+import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import {
   findExistingWorktreeSymlinkPaths,
@@ -180,6 +181,14 @@ async function runGetStatus(
         entries.push(unmergedEntry)
       }
     }
+  }
+  // Untracked rows print after every changed and unmerged row, so a cap reached among them hid none.
+  const lastRecord = parser.statusRecords.at(-1)
+  if (didHitLimit && !(lastRecord?.type === 'entry' && lastRecord.entry.area === 'untracked')) {
+    // The commit box counts staged rows and blocks on conflicts; neither may hide past the cap.
+    entries.push(
+      ...(await readIndexRowsPastLimit(worktreePath, hostWorktreePath, entries, options, limit))
+    )
   }
 
   if (statusSucceeded && !didHitLimit) {

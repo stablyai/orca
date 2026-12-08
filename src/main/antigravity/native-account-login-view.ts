@@ -313,7 +313,7 @@ export function antigravityAccountState(
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
   const accounts = vault.accounts.map((account) => {
-    const { credentials, usage: _usage, ...summary } = account
+    const { credentials, usage: _usage, signedOutAt: _signedOutAt, ...summary } = account
     return {
       ...summary,
       email: summary.email ?? readAgyCredentialEmail(credentials)

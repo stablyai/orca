@@ -30,6 +30,8 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
+    /** Exact commit OID verified against the merged review when `containsHead` is true. */
+    headOid?: string
   }
   /** Closed (unmerged) review for the branch; used for dedicated bot cleanup when HEAD is pushed. */
   closedReview?: {
@@ -120,6 +122,8 @@ export type WorkspaceCleanupCandidate = {
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
+    /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
+    missingCheckout?: boolean
   }
   fingerprint: string
 }

@@ -7,6 +7,10 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionSendDelivery,
+  structuredAgentSessionSendSwitchesAgent
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import type {
   JournalContinuationLaunch,
@@ -101,8 +105,9 @@ export async function admitStructuredAgentSessionSend(
     targetSelection = undefined
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
-  const switchesAgent = Boolean(
-    targetSelection && record && targetSelection.agent !== record.provider
+  const switchesAgent = structuredAgentSessionSendSwitchesAgent(
+    targetSelection?.agent,
+    record?.provider
   )
   const approvalRefusal = switchesAgent
     ? queuedPickApprovalRefusal(targetSelection!.agent, record!)
@@ -172,7 +177,11 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode: switchesAgent || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        deliveryMode: structuredAgentSessionSendDelivery({
+          requested: params.delivery,
+          targetAgent: targetSelection?.agent,
+          currentAgent: record?.provider
+        }),
         ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
           ? { owesWork: true as const }
           : {}),

@@ -80,6 +80,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
 ]
 
 const MOBILE_WEB_APP_PREFIXES = [
+  '.github/actions/check-mobile-web-session/',
   '.github/scripts/prepare-ubuntu-apt.sh',
   'config/scripts/build-mobile-web-app',
   // Every file here feeds the page build (its plugins, chunking, manifest, verifier), so all of it.
@@ -103,6 +104,9 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/app/',
   'mobile/src/',
   'mobile/packages/',
+  // The session check's mock host.
+  'mobile/scripts/mock-server',
+  'mobile/scripts/mobile-lag-scenario.ts',
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
