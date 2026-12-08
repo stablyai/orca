@@ -347,12 +347,13 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       const fake = {
         exited: false,
         ready: Promise.resolve(),
-        keep: { endedChats: new Set<string>() }
+        keep: { endedChats: new Map<string, string>() }
       }
       const servers = new PooledRelayServers<typeof fake, unknown>({
         reattach: async () => {
           throw new Error('boom')
-        }
+        },
+        endedHere: () => false
       })
       await expect(
         servers.handBack('r-1', fake, async () => {

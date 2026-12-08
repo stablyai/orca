@@ -2,6 +2,8 @@ import { afterEach, expect, it } from 'vitest'
 import { foldAgentSessionStatusEvent } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { AgentSessionStatusEvent } from '../../../shared/agent-session/agent-session-wire'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { STRUCTURED_AGENT_SESSION_DELETE_METHOD } from '../../runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method'
+import { installProviderRelayRecords } from '../../provider-relay/provider-relay-placed-records'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
@@ -13,12 +15,17 @@ import {
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  installProviderRelayRunGate,
+  setProviderRelayRunPlacement
+} from '../../provider-relay/app-provider-relays'
 import { deleteOrcaChat } from './orca-chat-delete'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
+  installProviderRelayRecords(null)
 })
 
 const fold = (events: readonly AgentSessionStatusEvent[]) =>
@@ -122,4 +129,62 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
   expect(waitingAtClose).toBe(0)
   expect(dispatch).toHaveBeenCalledTimes(1)
+})
+
+// A chat whose run is on a kept shared server: with no run gate (delivery stopped), nothing proves
+// that run over, so the delete refuses and the chat stays.
+it('keeps an unproven pooled run and admits deletion only from the owner after exit proof', async () => {
+  setProviderRelayRunPlacement(SESSION, {
+    kind: 'relayed',
+    relayId: 'pool-relay',
+    daemon: { instance: 'daemon-start', pid: 7, startedAtMs: 1 },
+    workload: 'kept-workload'
+  })
+  rig = await createQueuedMessageTestRig()
+  const { host, store, drafts, workingSend, send } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await workingSend()
+  await send('follow-up for the unproven run')
+  await eventually(async () => expect(await drafts()).toHaveLength(1))
+  installProviderRelayRecords({ get: store.getRecord, list: store.listRecords })
+  installProviderRelayRunGate(null)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  const runtime = {
+    ensureStructuredAgentSessionHost: async () => {},
+    answerLayoutWrite: async <T extends object>(write: () => Promise<T>) => ({
+      ...(await write()),
+      frameSeq: 0
+    }),
+    bots: { list: () => [] },
+    chatTabPeople: () => [],
+    closeChatTabs: async () => ({ hostList: true }),
+    captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+    currentLocalStructuredSessionPresentation: () => null,
+    removeCapturedStructuredSessionSavedTabs: () => {},
+    getOrchestrationDb: () => {
+      throw new Error('no orchestration db in this test')
+    }
+  } as unknown as OrcaRuntimeService
+
+  await expect(
+    STRUCTURED_AGENT_SESSION_DELETE_METHOD.handler(
+      { sessionId: SESSION },
+      { runtime, caller: { kind: 'local-cli' } }
+    )
+  ).rejects.toThrow('Only the owner deletes chats')
+  expect(await drafts()).toHaveLength(1)
+
+  expect(await deleteOrcaChat(runtime, SESSION)).toEqual({
+    outcome: 'refused',
+    reason: 'unavailable'
+  })
+  expect(store.getRecord(SESSION)?.sessionId).toBe(SESSION)
+  expect(await drafts()).toHaveLength(0)
+
+  installProviderRelayRunGate(async () => 'gone')
+  expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
+  expect(store.getRecord(SESSION)).toBeNull()
 })

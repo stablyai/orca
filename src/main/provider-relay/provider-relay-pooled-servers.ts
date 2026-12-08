@@ -8,7 +8,7 @@ import { pooledRelayRunGate, type PooledRelayRun } from './provider-relay-pooled
 export type PooledRelayServer = {
   readonly exited: boolean
   readonly ready: Promise<unknown>
-  readonly keep?: { readonly endedChats: ReadonlySet<string> } | undefined
+  readonly keep?: { readonly endedChats: ReadonlyMap<string, string> } | undefined
 }
 
 /** Relayed shared servers by relay: attaches each kept relay once across all its chats. */
@@ -21,6 +21,8 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
   constructor(
     private readonly host: {
       reattach: (spec: Spec, relay: KeptProviderRelay, run: PooledRelayRun) => S | Promise<S>
+      /** Whether this run's part on its server was proven over: its next run is a new one. */
+      endedHere: (sessionId: string, run: PooledRelayRun) => boolean
     }
   ) {}
 
@@ -57,7 +59,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
   async serverFor(sessionId: string, run: PooledRelayRun, spec: Spec): Promise<S | null> {
     await this.handing.get(run.relayId)
     let server = this.byRelay.get(run.relayId)
-    if (server && !server.exited && server.keep?.endedChats.has(sessionId)) {
+    if (this.host.endedHere(sessionId, run)) {
       return null
     }
     if (!server || server.exited) {
@@ -78,7 +80,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
         }
       }
     }
-    if (server.keep?.endedChats.has(sessionId) && !server.exited) {
+    if (this.host.endedHere(sessionId, run)) {
       return null
     }
     try {

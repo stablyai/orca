@@ -12,7 +12,9 @@ export abstract class PooledRelayKeep<L extends { handedOff: boolean }> {
   protected fenced = false
   protected wakeAck: (() => void) | null = null
   toDaemon = false
-  readonly endedChats = new Set<string>()
+  /** Chats whose close here proved their part ended (until one opens here again), by the lease
+   *  workload that ended: their run is over though the server runs on for others. */
+  readonly endedChats = new Map<string, string>()
 
   protected abstract leases(): Iterable<L>
   protected abstract isExited(): boolean

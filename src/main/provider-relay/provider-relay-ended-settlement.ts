@@ -5,6 +5,7 @@ import {
   forgetKeptProviderRelay,
   forgetProviderRelayListingEntry,
   forgetProviderRelayRunVerdict,
+  invalidateProviderRelayLookup,
   keptProviderRelay,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
@@ -17,6 +18,13 @@ import {
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
 import { captureProviderRelayObservation } from './provider-relay-ownership'
+import {
+  keptProviderRelayStart,
+  providerRelayDeleteRunCurrent,
+  providerRelayDeleteRunGate,
+  type ProviderRelayDeleteRun
+} from './provider-relay-delete-proof'
+import { providerRelayPlacedRunOf } from './provider-relay-placed-records'
 import { providerRelayRunGate, type ProviderRelayRunLiveness } from './provider-relay-run-liveness'
 import {
   providerRelayAgentShared,
@@ -67,7 +75,12 @@ async function verifySingleRelay(
       exited: current.exit !== null
     }
   }
-  return sharedProviderRelayPartEnded(chatKey, current)
+  return sharedProviderRelayPartEnded(
+    chatKey,
+    current,
+    instance,
+    providerRelayPlacedRunOf(chatKey)?.placement ?? null
+  )
     ? { verdict: 'gone', relayGone: false, treeCloseUnproven: false, exited: current.exit !== null }
     : {
         verdict: 'kept',
@@ -167,10 +180,43 @@ export async function settleEndedKeptProviderRelay(
             : 'unreachable'
     throw new KeptProviderRelayUnreachableError(chatKey, reason)
   }
+  return finishSettlement(chatKey, relay, relayGone)
+}
+
+/** Retry reaping an exited relay's unproven tree before asking its daemon start again. */
+export async function settleEndedKeptProviderRelayForDelete(
+  chatKey: string,
+  relay: KeptProviderRelay,
+  captured: ProviderRelayDeleteRun
+): Promise<null> {
+  if (relay.info.treeCloseUnproven) {
+    const { info, channel } = relay
+    const sameRun = () =>
+      keptProviderRelayStart(relay) === captured.daemon.instance &&
+      providerRelayDeleteRunCurrent(chatKey, captured)
+    if (info.exit === null || info.relayId !== captured.relayId || !sameRun()) {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
+    await channel.close(info.relayId).catch(() => null)
+    if (!sameRun()) {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
+    invalidateProviderRelayLookup(captured.daemon.instance, info.relayId)
+    if ((await providerRelayDeleteRunGate(chatKey, captured)) !== 'gone') {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
+  }
+  if (!providerRelayDeleteRunCurrent(chatKey, captured)) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  return finishSettlement(chatKey, relay, !providerRelayAgentShared(relay.info.agent))
+}
+
+function finishSettlement(chatKey: string, relay: KeptProviderRelay, relayGone: boolean): null {
   forgetKeptProviderRelay(chatKey, relay)
   forgetProviderRelayRunVerdict(chatKey)
-  if (instance && relayGone) {
-    forgetProviderRelayListingEntry(instance, info.relayId)
+  if (relay.daemonInstance && relayGone) {
+    forgetProviderRelayListingEntry(relay.daemonInstance, relay.info.relayId)
   }
   if (providerRelayRebinding(chatKey)) {
     throw new KeptProviderRelayEndedError(chatKey)

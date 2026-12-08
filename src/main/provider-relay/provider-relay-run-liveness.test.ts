@@ -611,6 +611,7 @@ describe('targeted provider relay liveness lookup', () => {
 
     // 1. Reattach failure (non-Ended error) re-asks the gate and returns null once gone.
     const failingAttach = new PooledRelayServers({
+      endedHere: () => false,
       reattach: async () => {
         throw new Error('transport failed')
       }
@@ -622,6 +623,7 @@ describe('targeted provider relay liveness lookup', () => {
 
     let attachAttempts = 0
     const attachThenGone = new PooledRelayServers({
+      endedHere: () => false,
       reattach: async () => {
         attachAttempts += 1
         verdict = 'gone'
@@ -638,6 +640,7 @@ describe('targeted provider relay liveness lookup', () => {
     rejectedReady.catch(() => {})
     const cachedBadServer = { exited: false, ready: rejectedReady }
     const servers = new PooledRelayServers({
+      endedHere: () => false,
       reattach: () => cachedBadServer
     })
     await expect(servers.serverFor('chat-ready', run, {})).rejects.toBeInstanceOf(
@@ -656,6 +659,7 @@ describe('targeted provider relay liveness lookup', () => {
       { exited: boolean; ready: Promise<unknown> },
       unknown
     >({
+      endedHere: () => false,
       reattach: () => {
         reattachCalls += 1
         return freshServer

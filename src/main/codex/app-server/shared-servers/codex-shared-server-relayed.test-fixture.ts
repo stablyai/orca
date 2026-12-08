@@ -57,14 +57,25 @@ export type ScriptedRelay = {
   detachFails: Error | null
 }
 
-const scripted: { relays: ScriptedRelay[]; failOpen: Error | null } = { relays: [], failOpen: null }
+type ScriptedOpenFailure = Error | ((relay: CodexAppServerRelayAs) => Promise<Error>)
+
+const scripted: {
+  relays: ScriptedRelay[]
+  failOpen: ScriptedOpenFailure | null
+  holdNext: { method: string; until: Deferred<void> } | null
+} = { relays: [], failOpen: null, holdNext: null }
 
 export function scriptedRelays(): ScriptedRelay[] {
   return scripted.relays
 }
 
-export function failNextScriptedOpen(error: Error): void {
-  scripted.failOpen = error
+export function failNextScriptedOpen(failure: ScriptedOpenFailure): void {
+  scripted.failOpen = failure
+}
+
+/** The next relay opened holds its `method` requests until `until` settles. */
+export function holdNextScriptedWrite(method: string, until: Deferred<void>): void {
+  scripted.holdNext = { method, until }
 }
 
 const RequestLine = lazyZodSchema(() =>
@@ -115,14 +126,18 @@ async function openScripted(
   relayAs: CodexAppServerRelayAs
 ): Promise<CodexRelay.OpenedCodexRelay> {
   if (scripted.failOpen) {
-    const error = scripted.failOpen
+    const failure = scripted.failOpen
     scripted.failOpen = null
-    throw error
+    throw typeof failure === 'function' ? await failure(relayAs) : failure
   }
   const launch = actual.codexRelayLaunch(relayAs, () => false)
   const connect = Promise.withResolvers<void>()
   const durable: ScriptedRelay['durable'] = { hold: null, calls: 0 }
   const heldWrites = new Map<string, Deferred<void>>()
+  if (scripted.holdNext) {
+    heldWrites.set(scripted.holdNext.method, scripted.holdNext.until)
+    scripted.holdNext = null
+  }
   const answering: { relay: ScriptedRelay | null } = { relay: null }
   const channel = fakeProviderRelayChannel({
     attach: async () => EMPTY_RELAY_ATTACH,
@@ -191,16 +206,17 @@ export function withScriptedRelay(actual: typeof CodexRelay): typeof CodexRelay 
 }
 
 /** A pool that runs its servers under the (scripted) daemon, with a test-held process sweep. */
-export function relayedPool(sweep: (leaseId: string) => Promise<boolean>): CodexSharedServerPool {
+export function relayedPool(
+  sweep: (leaseId: string) => Promise<boolean>,
+  pool = new CodexSharedServerPool(undefined, async (_pid, leaseId) => sweep(leaseId))
+): CodexSharedServerPool {
   installProviderRelayRoute({
     current: async () => null,
     all: async () => [],
     appVersion: 'test',
     idleStopMs: () => null
   })
-  return withKnownVersion(
-    new CodexSharedServerPool(undefined, async (_pid, leaseId) => sweep(leaseId))
-  )
+  return withKnownVersion(pool)
 }
 
 /** Lets queued microtasks and immediates run, a bounded number of turns. */
@@ -213,6 +229,7 @@ export async function settleTurns(turns = 20): Promise<void> {
 export function resetScriptedRelays(): void {
   scripted.relays = []
   scripted.failOpen = null
+  scripted.holdNext = null
 }
 
 export function leaseOf(connection: CodexAppServerConnection): CodexSharedServerLease {

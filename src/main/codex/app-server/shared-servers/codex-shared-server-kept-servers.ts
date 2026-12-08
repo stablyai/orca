@@ -8,8 +8,9 @@ import { PooledRelayServers } from '../../../provider-relay/provider-relay-poole
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
+import type { ProviderRelayDeleteRun } from '../../../provider-relay/provider-relay-delete-proof'
 import {
-  codexPooledRunGate,
+  codexPooledRunGateForDelete,
   codexSharedRelayServerKey,
   type CodexPooledRun,
   type CodexPooledServerPlacement
@@ -29,7 +30,9 @@ export class CodexKeptServers {
 
   constructor(private readonly host: PoolHost) {
     this.servers = new PooledRelayServers({
-      reattach: (spec, relay, run) => this.reattachServer(spec, relay, run)
+      reattach: (spec, relay, run) => this.reattachServer(spec, relay, run),
+      endedHere: (sessionId, run) =>
+        this.endedWorkload(sessionId, run.relayId, run.daemon.instance) === run.workload
     })
   }
 
@@ -41,8 +44,11 @@ export class CodexKeptServers {
     this.servers.forget(server)
   }
 
-  holds(sessionId: string, relayId: string): boolean {
-    return this.servers.holds(sessionId, relayId)
+  endedWorkload(sessionId: string, relayId: string, instance: string): string | undefined {
+    const server = this.servers.find(relayId)
+    return server && !server.exited && this.placements.get(server)?.daemon.instance === instance
+      ? server.keep.endedChats.get(sessionId)
+      : undefined
   }
 
   serverFor(
@@ -53,26 +59,28 @@ export class CodexKeptServers {
     return this.servers.serverFor(sessionId, run, spec)
   }
 
-  /** Finds or reattaches the kept server for deleting an unopened chat; never spawns a new server. */
+  /** Finds or reattaches the kept server for deleting an unopened chat; never spawns a new server.
+   *  `captured`: the record's run when the delete began, which every daemon answer must be about. */
   async serverForDelete(
     sessionId: string,
-    run: CodexPooledRun
+    run: CodexPooledRun,
+    captured: ProviderRelayDeleteRun
   ): Promise<{ kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'unreachable' }> {
     await this.servers.awaitHandBack(run.relayId)
     let server = this.servers.find(run.relayId)
-    if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
+    if (this.endedWorkload(sessionId, run.relayId, run.daemon.instance) === run.workload) {
       return { kind: 'ended' }
     }
     if (!server || server.exited) {
       if (server?.exited) {
         await server.afterReap()
-        if (server.workloadVerdict() !== 'exited') {
+        if (!server.keep.exitUnobserved && server.workloadVerdict() !== 'exited') {
           return { kind: 'unreachable' }
         }
       }
       let relay: KeptProviderRelay | null
       try {
-        relay = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
+        relay = await codexPooledRunGateForDelete(sessionId, captured)
       } catch {
         return { kind: 'unreachable' }
       }
@@ -88,12 +96,15 @@ export class CodexKeptServers {
           run
         )
     }
+    if (this.placements.get(server)?.daemon.instance !== run.daemon.instance) {
+      return { kind: 'unreachable' }
+    }
     try {
       await server.ready
     } catch (error) {
       if (error instanceof KeptProviderRelayEndedError) {
         try {
-          const current = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
+          const current = await codexPooledRunGateForDelete(sessionId, captured)
           if (!current) {
             return { kind: 'ended' }
           }

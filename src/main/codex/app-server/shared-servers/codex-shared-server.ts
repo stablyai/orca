@@ -303,9 +303,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
   workloadVerdict = (): DescendantTreeVerdict =>
-    this.physicalConnection
-      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
-      : 'exited'
+    (!this.keep.exitUnobserved &&
+      (this.physicalConnection ? this.physicalConnection.closeResult?.tree : 'exited')) ||
+    'unverifiable'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
   afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()

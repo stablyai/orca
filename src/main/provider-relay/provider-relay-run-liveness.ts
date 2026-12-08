@@ -66,6 +66,8 @@ const CONNECT_WAIT_MS = 1_000
 export type ProviderRelayRunGateOptions = {
   /** Require daemon/app subtree-close proof before treating an exited relay as gone (e.g. chat delete). */
   requireTreeCloseProof?: boolean
+  /** The process identities alone cannot prove a pooled chat's workload ended. */
+  requireDaemonListing?: boolean
 }
 
 /**
@@ -81,19 +83,17 @@ export async function providerRelayRunLiveness(
     waitMs?: number
     fresh?: boolean
     observe?: boolean
-    requireTreeCloseProof?: boolean
-  } = {}
+  } & ProviderRelayRunGateOptions = {}
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
   const fresh = options.fresh === true
-  const requireTreeCloseProof = options.requireTreeCloseProof === true
   if (options.observe === true) {
-    return decide(record, waitMs, fresh, null, requireTreeCloseProof)
+    return decide(record, waitMs, fresh, null, options)
   }
   const ask = beginProviderRelayRunAsk(record.sessionId)
   let verdict: ProviderRelayRunLiveness | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask, requireTreeCloseProof)
+    verdict = await decide(record, waitMs, fresh, ask, options)
     return verdict
   } finally {
     noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
@@ -106,8 +106,9 @@ async function decide(
   fresh: boolean,
   /** The ask's number; null observes only. */
   ask: number | null,
-  requireTreeCloseProof: boolean
+  options: ProviderRelayRunGateOptions
 ): Promise<ProviderRelayRunLiveness> {
+  const requireTreeCloseProof = options.requireTreeCloseProof === true
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
       forgetListedProviderRelayChat(record.sessionId)
@@ -118,6 +119,9 @@ async function decide(
   const local = record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
   const placement = currentPlacement(record)
   if (!route || !providerRelayMayKeep(record.provider, local) || placement?.kind !== 'relayed') {
+    if (options.requireDaemonListing) {
+      return 'unknown'
+    }
     forget()
     return 'gone'
   }
@@ -157,7 +161,7 @@ async function decide(
       (keptProviderRelayOutstanding(info) ||
         keptProviderRelayAttachable(info, reportsOutputEnded, placement.daemon.instance) ||
         (requireTreeCloseProof && info.treeCloseUnproven === true)) &&
-      !sharedProviderRelayPartEnded(record.sessionId, info)
+      !sharedProviderRelayPartEnded(record.sessionId, info, placement.daemon.instance, placement)
     ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
       // newer app; its refusal says so.
@@ -206,18 +210,20 @@ async function decide(
   }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
-  const proven = await processesProvenGone(
-    record,
-    ask === null
-      ? null
-      : {
-          chatKey: record.sessionId,
-          current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
-        },
-    placement,
-    waitMs,
-    requireTreeCloseProof
-  )
+  const proven = options.requireDaemonListing
+    ? 'unproven'
+    : await processesProvenGone(
+        record,
+        ask === null
+          ? null
+          : {
+              chatKey: record.sessionId,
+              current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
+            },
+        placement,
+        waitMs,
+        requireTreeCloseProof
+      )
   if (proven !== 'unproven') {
     if (proven === 'daemon-and-agent-gone') {
       settleProviderRelay(placement.daemon.instance, placement.relayId)
@@ -244,11 +250,7 @@ async function instanceClient(
   instance: string,
   waitMs: number
 ): Promise<DaemonClient | null> {
-  const clients = await withTimeout(
-    all().catch(() => []),
-    waitMs,
-    []
-  )
+  const clients = await withTimeout(all(), waitMs, [])
   for (const client of clients) {
     watchProviderRelayClient(client)
   }
