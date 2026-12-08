@@ -1,3 +1,4 @@
+import { getLocalProjectWorktreeGitOptions } from '../../../../../workspaces/execution-host/project-runtime-git-options'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
@@ -20,7 +21,8 @@ export const HOSTED_REVIEW_METHODS = [
         throw new Error('Repository unavailable on this host')
       }
       return (await import('../../../../../gitcode/connection-status')).gitCodeConnectionStatus(
-        repo
+        repo,
+        repo ? getLocalProjectWorktreeGitOptions(runtime.requireStore(), repo) : undefined
       )
     }
   }),

@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  HostedReviewCreationEligibility,
+  HostedReviewProvider
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { getEnterpriseGitHubRepoSlug } from '../github/repositories/github-enterprise-repository'
 import { acquire, release } from '../github/execution/github-operation-slots'
@@ -123,20 +126,49 @@ export function reviewCopy(provider: HostedReviewProvider): {
   }
 }
 
-export async function isProviderAuthenticated(
+export async function getProviderAuthBlock(
   provider: HostedReviewCreationProvider,
   repoPath: string,
   executionHostId: ExecutionHostId,
-  options: HostedReviewExecutionOptions = {}
-): Promise<boolean> {
+  options: HostedReviewExecutionOptions
+): Promise<
+  | (Pick<
+      HostedReviewCreationEligibility,
+      'canCreate' | 'blockedReason' | 'nextAction' | 'gitCodeAccessFailure'
+    > &
+      Partial<Pick<HostedReviewCreationEligibility, 'reviewLookupOutcome'>>)
+  | null
+> {
   if (provider === 'gitcode') {
-    return (await import('../gitcode/api-request'))
-      .gitCodeRequest('user', undefined, { repoPath, executionHostId, ...options })
-      .then(
-        () => true,
-        () => false
-      )
+    const { gitCodeRequest } = await import('../gitcode/api-request')
+    try {
+      await gitCodeRequest('user', undefined, { repoPath, executionHostId, ...options })
+      return null
+    } catch (error) {
+      const { gitCodeAccessFailure } = await import('../gitcode/connection-status')
+      const failure = gitCodeAccessFailure(error)
+      if (failure !== 'unauthorized') {
+        return {
+          canCreate: false,
+          blockedReason: null,
+          nextAction: null,
+          gitCodeAccessFailure: failure,
+          reviewLookupOutcome: 'unavailable'
+        }
+      }
+    }
+  } else if (await isProviderAuthenticated(provider, repoPath, executionHostId, options)) {
+    return null
   }
+  return { canCreate: false, blockedReason: 'auth_required', nextAction: 'authenticate' }
+}
+
+async function isProviderAuthenticated(
+  provider: Exclude<HostedReviewCreationProvider, 'gitcode'>,
+  repoPath: string,
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions
+): Promise<boolean> {
   if (provider === 'azure-devops') {
     return (
       await import('../azure-devops/pull-request-creation')

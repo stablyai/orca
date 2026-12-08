@@ -7,7 +7,7 @@ import {
 import type { WorkspaceAttachment } from '../worktree/types'
 import {
   getWorkspaceAttachmentKey,
-  getWorkspaceAttachmentUrlScope,
+  matchesWorkspaceReferenceUrl,
   normalizeWorkspaceAttachments
 } from './workspace-attachment-normalization'
 
@@ -84,10 +84,7 @@ export function summarizeWorkspaceReviewChecks(
       review &&
       review.provider === item.provider &&
       review.number === item.number &&
-      (!item.url ||
-        (review.url &&
-          getWorkspaceAttachmentUrlScope(item) ===
-            getWorkspaceAttachmentUrlScope({ ...item, url: review.url })))
+      (!item.url || (review.url && matchesWorkspaceReferenceUrl(item, review.url)))
     reviewStates.add(matches ? review.state : undefined)
     if (matches && detail?.stale) {
       summary.stale += 1

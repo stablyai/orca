@@ -34,7 +34,7 @@ import {
   type HostedReviewBaseProbe,
   type HostedReviewCreationEligibilityInput
 } from './hosted-review-creation-git-state'
-import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
+import { getProviderAuthBlock, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
   hasHostedReviewLocalGitOptions,
@@ -246,13 +246,9 @@ export async function getHostedReviewCreationEligibility(
   if ((args.behind ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_sync', nextAction: 'sync' }
   }
-  if (!(await isProviderAuthenticated(provider, args.repoPath, args.executionHostId, args))) {
-    return {
-      ...baseResult,
-      canCreate: false,
-      blockedReason: 'auth_required',
-      nextAction: 'authenticate'
-    }
+  const authBlock = await getProviderAuthBlock(provider, args.repoPath, args.executionHostId, args)
+  if (authBlock) {
+    return { ...baseResult, ...authBlock }
   }
   if ((args.ahead ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }

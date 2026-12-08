@@ -15,6 +15,7 @@ import {
   localizedCreateException
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  isCrossRepositoryReview,
   hostedReviewBaseForGeneration,
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
@@ -30,6 +31,7 @@ import {
   type CreatePrIntentReviewOptions,
   type CreatePrIntentRunToken
 } from './create-pr-intent-flow'
+import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../ai/text-generation-defaults'
 import {
   createPrIntentRunIsCurrent,
@@ -74,6 +76,16 @@ export function useSourceControlCreatePrIntentReview({
         !token.branch ||
         !shouldAttemptCreateHostedReviewForIntent(eligibility)
       ) {
+        return false
+      }
+
+      // Refreshed eligibility renders the inline composer once branch preparation finishes.
+      if (
+        eligibility.provider === 'gitcode' &&
+        (!eligibility.repositoryRoute || isCrossRepositoryReview(eligibility.repositoryRoute))
+      ) {
+        const message = resolveBlockedCreateReviewNoticeMessage(eligibility)
+        setCreatePrIntentNotice(operationStore, message ? { tone: 'destructive', message } : null)
         return false
       }
 

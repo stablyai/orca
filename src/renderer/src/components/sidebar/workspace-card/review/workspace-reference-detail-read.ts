@@ -1,3 +1,4 @@
+import { matchesWorkspaceReferenceUrl } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import '@/store/slices/linear/linear-issue-read'
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
@@ -11,7 +12,6 @@ import { issueCacheSuffix } from '@/store/github/cache/cache-identity'
 import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
 import { isWorkspaceRepositoryAttachment } from '../metadata/worktree-attachment-editing'
 import {
-  matchesWorkspaceReferenceUrl,
   getWorkspaceReferenceLinearWorkspaceId,
   matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetails,

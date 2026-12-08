@@ -1,4 +1,3 @@
-import { getWorkspaceAttachmentUrlScope } from '../../shared/workspace-attachments/workspace-attachment-normalization'
 import { gitCodeSlug } from './provider'
 import { parseWorkspaceReferenceUrl } from '../../shared/workspace-attachments/workspace-reference-identity'
 import { gitCodeRequest, type GitCodeRequestContext } from './api-request'
@@ -71,7 +70,9 @@ function pipelineStatus(status: string | null | undefined): HostedReviewInfo['st
 
 export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
   const reference = parseWorkspaceReferenceUrl(url, 'gitcode')
-  const slug = gitCodeSlug(getWorkspaceAttachmentUrlScope(reference).replace(/^http:/, 'https:'))
+  const slug = gitCodeSlug(
+    reference.url!.replace(/^http:/, 'https:').replace(/\/merge_requests\/\d+$/, '')
+  )
   if (!slug) {
     throw new Error('Expected a GitCode repository URL.')
   }
@@ -81,12 +82,54 @@ export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) 
 export async function gitCodeReviewByNumber(
   slug: string,
   number: number,
+  context?: GitCodeRequestContext,
+  listed?: HostedReviewInfo
+) {
+  const pr = pull.parse(await gitCodeRequest(`repos/${slug}/pulls/${number}`, undefined, context))
+  const details = review(slug, pr)
+  if (details.status !== 'neutral') {
+    return details
+  }
+  if (!listed) {
+    try {
+      const state = details.state === 'open' || details.state === 'draft' ? 'open' : 'all'
+      for await (const rows of pullPages(slug, pr.head.ref, state, context)) {
+        const row = rows.find((row) => row.number === number)
+        if (row) {
+          listed = review(slug, row)
+          break
+        }
+      }
+    } catch {
+      // A failed supplementary status read leaves the exact review usable.
+    }
+  }
+  return listed && details.headSha === listed.headSha
+    ? { ...details, status: listed.status }
+    : details
+}
+
+async function* pullPages(
+  slug: string,
+  branch: string,
+  state: 'all' | 'open',
   context?: GitCodeRequestContext
 ) {
-  return review(
-    slug,
-    pull.parse(await gitCodeRequest(`repos/${slug}/pulls/${number}`, undefined, context))
-  )
+  for (let page = 1; page <= 10; page++) {
+    const rows = z
+      .array(pull)
+      .parse(
+        await gitCodeRequest(
+          `repos/${slug}/pulls?head=${encodeURIComponent(branch)}&state=${state}&sort=updated&direction=desc&per_page=100&page=${page}`,
+          undefined,
+          context
+        )
+      )
+    yield rows
+    if (rows.length < 100) {
+      return
+    }
+  }
 }
 
 export async function gitCodeBranchReview(
@@ -94,19 +137,9 @@ export async function gitCodeBranchReview(
   input: Pick<ForgeReviewForBranchInput, 'branch' | 'currentHeadOid'> & GitCodeRequestContext,
   sourceSlug = slug
 ) {
-  const headQuery = encodeURIComponent(input.branch)
   let previous: HostedReviewInfo | null = null
-  for (const state of ['all', 'open']) {
-    for (let page = 1; page <= 10; page++) {
-      const rows = z
-        .array(pull)
-        .parse(
-          await gitCodeRequest(
-            `repos/${slug}/pulls?head=${headQuery}&state=${state}&sort=updated&direction=desc&per_page=100&page=${page}`,
-            undefined,
-            input
-          )
-        )
+  for (const state of ['all', 'open'] as const) {
+    for await (const rows of pullPages(slug, input.branch, state, input)) {
       for (const pr of rows) {
         if (
           pr.head.ref !== input.branch ||
@@ -116,14 +149,7 @@ export async function gitCodeBranchReview(
         }
         let item = review(slug, pr)
         if (item.state === 'open' || item.state === 'draft') {
-          const details = await gitCodeReviewByNumber(slug, item.number, input)
-          item = {
-            ...details,
-            status:
-              details.status === 'neutral' && details.headSha === item.headSha
-                ? item.status
-                : details.status
-          }
+          item = await gitCodeReviewByNumber(slug, item.number, input, item)
         }
         if (item.state === 'open' || item.state === 'draft') {
           return item

@@ -4,6 +4,7 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
+import { matchWorkspaceReferenceReview } from '../review/workspace-reference-details'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
@@ -177,10 +178,7 @@ export function useWorktreeCardSecondaryDetails({
         const draft = initial.filter((entry) => getWorkspaceAttachmentKey(entry) !== key)
         updates = {
           ...buildWorkspaceAttachmentEdits({ initial, draft }),
-          ...(item.provider === 'github' &&
-          hoverReview?.provider === 'github' &&
-          hoverReview.number === item.number &&
-          (!item.url || item.url === hoverReview.url)
+          ...(item.provider === 'github' && matchWorkspaceReferenceReview(item, hoverReview)
             ? { suppressedGitHubPR: item.number }
             : {})
         }

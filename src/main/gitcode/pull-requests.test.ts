@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { gitCodeSlug } from './provider'
-import { gitCodeBranchReview } from './pull-requests'
+import { gitCodeBranchReview, gitCodeReviewByUrl } from './pull-requests'
 
 import { gitCodeRequest } from './api-request'
 vi.mock('./api-request', () => ({ gitCodeRequest: vi.fn() }))
@@ -122,4 +122,31 @@ it('continues past a PR merged at another head between listing and detail lookup
       'fork/project'
     )
   ).toMatchObject({ number: 4, state: 'open' })
+})
+
+it('resolves a linked fork PR and inherits CI only from its own list row and head', async () => {
+  const row = {
+    number: 12,
+    title: 'Feature',
+    state: 'open',
+    updated_at: '2026-01-01',
+    head: { ref: 'main', sha: 'current', repo: { full_path: 'fork/issues' } }
+  }
+  let sha = 'current'
+  vi.mocked(gitCodeRequest).mockImplementation(async (path) => {
+    if (path === 'repos/team/issues/pulls/12') {
+      return row
+    }
+    return [
+      { ...row, number: 11, pipeline_status: 'passed' },
+      { ...row, head: { ...row.head, sha }, pipeline_status: 'failed' }
+    ]
+  })
+  const url = 'http://gitcode.com/Team/Issues/pull/12/files'
+  expect(await gitCodeReviewByUrl(url, {})).toMatchObject({
+    url: 'https://gitcode.com/team/issues/merge_requests/12',
+    status: 'failure'
+  })
+  sha = 'older'
+  expect(await gitCodeReviewByUrl(url, {})).toMatchObject({ status: 'neutral' })
 })
