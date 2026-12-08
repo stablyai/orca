@@ -40,10 +40,25 @@ export async function remindAboutOldBots(
     if (!oldBotReminderDue(move, now)) {
       continue
     }
-    // Marked first: a notice that fails is better skipped once than sent every minute.
-    await runtime.bots.update(bot.id, (current) => ({
-      move: nextBotMove(current.move, { kind: 'reminded', at: now }) ?? null
-    }))
+    // Marked first: a notice that fails is better skipped once than sent every minute. Rechecked on
+    // the move as saved now, with any question since the list read: a keep, a cancel or a new
+    // question since then sends nothing.
+    let reminded = false
+    await runtime.bots.update(bot.id, (current) => {
+      const latest = lastQuestionAt(runtime, bot.id)
+      const quiet =
+        latest !== undefined && latest > (current.move?.lastQuestionAt ?? 0)
+          ? nextBotMove(current.move, { kind: 'question', at: latest })
+          : current.move
+      if (!oldBotReminderDue(quiet, now)) {
+        return null
+      }
+      reminded = true
+      return { move: nextBotMove(quiet, { kind: 'reminded', at: now }) ?? null }
+    })
+    if (!reminded) {
+      continue
+    }
     runtimeBotOwnerNotice(runtime).notify({
       id: `bot-move-old:${bot.id}`,
       title: botOwnerNoticeText('oldBotQuiet', { bot: bot.name }),

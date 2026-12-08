@@ -44,6 +44,16 @@ describe('the old bot', () => {
         type: 'handoff'
       })?.message
     ).toContain('--on host-b')
+    // A computer name with a space stays one argument.
+    expect(
+      botRequestRefusal({
+        enabled: true,
+        target: { ...target, move: { ...old, peer: 'Work Laptop' } },
+        senderBotId: 'x',
+        toOtherChat: false,
+        type: 'handoff'
+      })?.message
+    ).toContain('--on "Work Laptop"')
   })
 
   it('while moving in, takes only the old bot’s questions', () => {

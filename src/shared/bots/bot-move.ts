@@ -2,6 +2,7 @@
 // take, and what the old bot still does. The source's bot becomes `<name> (old)`, which only answers
 // questions; the target's new bot takes work only once its package is unpacked. Never both.
 import * as z from 'zod'
+import { quoteArgument } from '../orchestration/mailbox/orchestration-report-follow-up'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const BOT_MOVE_ROLES = ['old', 'moving'] as const
@@ -178,6 +179,6 @@ export function botMoveMailAllowed(
 
 export function botMovedRefusalText(name: string, move: BotMove): string {
   return move.role === 'old'
-    ? `${name} moved to ${move.peer} and only answers questions there about the move; send it to ${move.peerBot} with --on ${move.peer}.`
+    ? `${name} moved to ${move.peer} and only answers questions there about the move; send it to ${move.peerBot} with --on ${quoteArgument(move.peer)}.`
     : `${name} is still moving here from ${move.peer} and takes no mail yet; try again once its move is done.`
 }
