@@ -7,6 +7,7 @@ import {
   fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
+  runtimeEnvironmentSubscribe,
   type RuntimeRpcRequest
 } from '../runtime-file-client-test-harness'
 
@@ -51,8 +52,13 @@ function isChunkParams(params: unknown): params is { offset: number; length: num
   return typeof params === 'object' && params !== null && 'offset' in params && 'length' in params
 }
 
-function serveFile({ statFails = false }: { statFails?: boolean } = {}): void {
-  runtimeEnvironmentCall.mockImplementation(({ method, params }: RuntimeRpcRequest) => {
+const closePendingRead = vi.fn()
+
+function serveFile({
+  statFails = false,
+  cancelDuringChunkAt
+}: { statFails?: boolean; cancelDuringChunkAt?: number } = {}): void {
+  const respond = ({ method, params }: RuntimeRpcRequest): Promise<unknown> => {
     if (method === 'files.stat') {
       return Promise.resolve(
         statFails
@@ -67,6 +73,10 @@ function serveFile({ statFails = false }: { statFails?: boolean } = {}): void {
     }
     if (method === 'files.readChunk' && isChunkParams(params)) {
       const { offset, length } = params
+      if (offset === cancelDuringChunkAt) {
+        queueMicrotask(() => toast.controller.abort())
+        return new Promise(() => {})
+      }
       const bytesRead = Math.max(0, Math.min(length, FILE_BYTES - offset))
       return Promise.resolve({
         id: 'rpc',
@@ -80,6 +90,12 @@ function serveFile({ statFails = false }: { statFails?: boolean } = {}): void {
       })
     }
     return Promise.reject(new Error(`unexpected method ${method}`))
+  }
+  runtimeEnvironmentCall.mockImplementation(respond)
+  runtimeEnvironmentSubscribe.mockImplementation((request, callbacks) => {
+    void respond(request).then(callbacks.onResponse)
+    const pending = isChunkParams(request.params) && request.params.offset === cancelDuringChunkAt
+    return Promise.resolve({ unsubscribe: pending ? closePendingRead : () => {} })
   })
 }
 
@@ -88,6 +104,7 @@ beforeEach(() => {
   toast.totalBytes = null
   toast.updates = []
   toast.closed = false
+  closePendingRead.mockReset()
   fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 't1' })
   fsAppendDownloadedFileChunk.mockResolvedValue(undefined)
   fsFinishDownloadedFile.mockResolvedValue({ canceled: false, destinationPath: '/local/big.bin' })
@@ -155,5 +172,17 @@ describe('remote file download progress and cancel', () => {
     await downloadRuntimeFile(context, '/remote/repo/big.bin', 'big.bin')
 
     expect(closedAtFinish).toBe(true)
+  })
+
+  it('abandons the chunk read in flight when canceled and discards the partial file', async () => {
+    serveFile({ cancelDuringChunkAt: 393_216 })
+
+    const result = await downloadRuntimeFile(context, '/remote/repo/big.bin', 'big.bin')
+
+    expect(result).toEqual({ canceled: true })
+    expect(closePendingRead).toHaveBeenCalledTimes(1)
+    expect(fsAppendDownloadedFileChunk).toHaveBeenCalledTimes(1)
+    expect(fsFinishDownloadedFile).not.toHaveBeenCalled()
+    expect(fsCancelDownloadedFile).toHaveBeenCalledWith({ transferId: 't1' })
   })
 })
