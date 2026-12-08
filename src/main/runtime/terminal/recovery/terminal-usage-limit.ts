@@ -200,62 +200,68 @@ export class TerminalUsageLimit {
         result = await inFlight
       }
       if (result === undefined && terminal.hostAccount() === account) {
-        if (
-          !Number.isFinite(after) ||
-          turnEndedAt <= after ||
-          turnEndedAt > now ||
-          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
-        ) {
-          return UNMOVED
-        }
-        const isCurrent = () =>
-          this.deps.isSwitchingEnabled() &&
-          isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
-          this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
-          (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
-        if (!isCurrent()) {
-          return UNMOVED
-        }
-        const switchPromise = (async () => {
-          const home = await terminal.hostLaunchHome?.()
-          if (!home) {
-            return undefined
+        // Another woken follower may have already claimed leadership; join it before retrying.
+        const replacement = this.inFlightSwitchByProvider.get(adapter.provider)
+        if (replacement) {
+          result = await replacement
+        } else {
+          if (
+            !Number.isFinite(after) ||
+            turnEndedAt <= after ||
+            turnEndedAt > now ||
+            cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
+          ) {
+            return UNMOVED
           }
-          return adapter.switch({
-            provider: adapter.provider,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            cuts: [
-              {
-                id: `terminal:${paneKey}`,
-                subject: {
-                  kind: 'terminal',
-                  paneKey,
-                  ptyId: pane.pty.ptyId,
-                  ...(pane.session?.transcriptPath && {
-                    transcriptPath: pane.session.transcriptPath
-                  }),
-                  resumes: terminal.resumes && !pane.cannotFollow
-                },
-                cut: {
-                  chain: 0,
-                  turnItemId: String(turnEndedAt),
-                  turnEndedAt,
-                  ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
-                },
-                home,
-                ...(account !== null && { launchedAccountId: account })
-              }
-            ],
-            isCurrent,
-            commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
-          })
-        })()
-        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
-        try {
-          result = await switchPromise
-        } finally {
-          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
-            this.inFlightSwitchByProvider.delete(adapter.provider)
+          const isCurrent = () =>
+            this.deps.isSwitchingEnabled() &&
+            isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
+            this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
+            (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
+          if (!isCurrent()) {
+            return UNMOVED
+          }
+          const switchPromise = (async () => {
+            const home = await terminal.hostLaunchHome?.()
+            if (!home) {
+              return undefined
+            }
+            return adapter.switch({
+              provider: adapter.provider,
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              cuts: [
+                {
+                  id: `terminal:${paneKey}`,
+                  subject: {
+                    kind: 'terminal',
+                    paneKey,
+                    ptyId: pane.pty.ptyId,
+                    ...(pane.session?.transcriptPath && {
+                      transcriptPath: pane.session.transcriptPath
+                    }),
+                    resumes: terminal.resumes && !pane.cannotFollow
+                  },
+                  cut: {
+                    chain: 0,
+                    turnItemId: String(turnEndedAt),
+                    turnEndedAt,
+                    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+                  },
+                  home,
+                  ...(account !== null && { launchedAccountId: account })
+                }
+              ],
+              isCurrent,
+              commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
+            })
+          })()
+          this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
+          try {
+            result = await switchPromise
+          } finally {
+            if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
+              this.inFlightSwitchByProvider.delete(adapter.provider)
+            }
           }
         }
       }
