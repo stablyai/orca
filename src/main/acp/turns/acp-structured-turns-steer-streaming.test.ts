@@ -202,15 +202,22 @@ describe('a message sent while agy is replying', () => {
     expect(h.turns.running).toBe(false)
   })
 
-  it('starts its turn at once when the last reply has ended', async () => {
+  it('sent after a reply ends, waits out the tool calls that reply asked for', async () => {
     const h = await createHarness()
     h.send('m1', 'first question')
     await tick()
-    h.reply('Done.')
+    h.reply('Looking.')
     h.usage()
     await tick()
 
     h.send('m2', 'follow-up')
+    await tick()
+    h.toolCall()
+    h.toolDone()
+    await tick()
+    expect(h.turns.heldSends).toContain('m2')
+
+    h.reply('Follow-up answer.')
     await tick()
     expect(h.turns.heldSends).not.toContain('m2')
   })
@@ -278,6 +285,9 @@ describe('a message sent while agy is replying', () => {
           label
         ).toEqual(['m1', 'm2'])
         const released = reached > 5
+        // Only an answer shows the agent read the message; a Stop may come first.
+        const { answeredInTurn } = h.settlements[1] as { answeredInTurn?: unknown }
+        expect(answeredInTurn !== undefined, label).toBe(ending === 'answered' && !released)
         const ended = h.endedTurns()
         if (ending !== 'torn down') {
           expect(ended, label).toEqual(released || ending === 'unreadable' ? ['m1', 'm2'] : ['m1'])

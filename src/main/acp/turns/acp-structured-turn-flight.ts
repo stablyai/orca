@@ -287,8 +287,11 @@ export class AcpTurnFlight {
     }
     this.steering = null
     const { clientMessageId } = entry.send
-    const turn = active && this.ctx.deps.lane.promptTurnIdentity(active.send.clientMessageId)
-    this.ctx.sink.accept(clientMessageId, turn ?? undefined)
+    // A Stop may come before the agent reads the steer.
+    const read = result.stopReason === 'end_turn' && this.ctx.stopCancel() === null
+    const turn =
+      read && active && this.ctx.deps.lane.promptTurnIdentity(active.send.clientMessageId)
+    this.ctx.sink.accept(clientMessageId, turn || undefined)
     if (active?.settled) {
       // Both prompts end here; the later answer says how, such as a Stop's.
       active.settled = undefined

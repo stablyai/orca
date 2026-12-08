@@ -314,11 +314,12 @@ describe('ACP concurrent session/prompt steering', () => {
     const stop = chat.rig.stop()
     expect(await stopped).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
     await chat.request(CANCEL)
+    // No longer waiting, though the agent has yet to end its turn.
+    const unmarked = ['Keep working.', 'Second.', 'First reply.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(unmarked))
     chat.agent.reply(second, { stopReason: 'cancelled' })
     expect(await stop).toMatchObject({ ok: true })
-    await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual(['Keep working.', 'Second.', 'First reply.'])
-    )
+    expect(await chat.drawn()).toEqual(unmarked)
   })
 
   it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {

@@ -3,7 +3,7 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 /** Where an agent whose `usage_update` closes each model step reads a prompt sent mid-turn: at its
  *  next step, after the step in progress and the tool calls that step asked for. */
 export class AcpSteerReadPoint {
-  private phase: 'generating' | 'tools' | 'ended' = 'generating'
+  private generating = true
   /** A step with no output did not run: a session's first prompt reports usage before it starts. */
   private output = false
   /** The last step's running calls; an older one still running is background work. */
@@ -15,15 +15,15 @@ export class AcpSteerReadPoint {
   }
 
   promptStarted(): void {
-    this.phase = 'generating'
+    this.generating = true
     this.output = false
     this.calls.clear()
     this.waitsFor = null
   }
 
   steerSent(): void {
-    this.waitsFor =
-      this.phase === 'generating' ? 'step-end' : this.phase === 'tools' ? 'next-step' : null
+    // A step's calls arrive after its usage, so a step just ended may still have some to come.
+    this.waitsFor = this.generating ? 'step-end' : 'next-step'
   }
 
   /** True when this update is the first to show the agent past the read point. */
@@ -38,7 +38,7 @@ export class AcpSteerReadPoint {
         return false
       }
       this.output = false
-      this.phase = 'ended'
+      this.generating = false
       this.calls.clear()
       if (this.waitsFor === 'step-end') {
         this.waitsFor = 'next-step'
@@ -53,7 +53,7 @@ export class AcpSteerReadPoint {
     if (!streams) {
       return false
     }
-    this.phase = 'generating'
+    this.generating = true
     this.output = true
     return this.waitsFor === 'next-step' && this.reach()
   }
@@ -66,11 +66,11 @@ export class AcpSteerReadPoint {
     if (update.status === 'completed' || update.status === 'failed') {
       // With its last call done, the agent starts its next step.
       if ((this.calls.delete(update.toolCallId) || starts) && this.calls.size === 0) {
-        this.phase = 'generating'
+        this.generating = true
       }
     } else if (starts) {
       this.calls.add(update.toolCallId)
-      this.phase = 'tools'
+      this.generating = false
     }
   }
 

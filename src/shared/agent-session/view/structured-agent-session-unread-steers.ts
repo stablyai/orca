@@ -6,6 +6,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
+import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
 
 const NONE: ReadonlySet<string> = new Set()
 
@@ -19,12 +20,21 @@ export function structuredAgentSessionUnreadSteers(
     return NONE
   }
   const sent = new Set(pending.map((each) => agentJournalSubmissionKey(each.clientMessageId)))
+  const stopped = (turn: string): boolean =>
+    items.some(
+      ({ itemId, turnScope }) =>
+        turnScope?.kind === 'turn' &&
+        turnScope.turnItemId === turn &&
+        isStructuredAgentSessionStopNote(itemId)
+    )
   const unread = items.filter(({ itemId, turnScope }) => {
     if (!sent.has(itemId) || turnScope?.kind !== 'turn') {
       return false
     }
     const turn = parseAgentJournalItemKey(turnScope.turnItemId)
-    return turn?.provider === 'legacy' && turn.agent === 'antigravity'
+    return (
+      turn?.provider === 'legacy' && turn.agent === 'antigravity' && !stopped(turnScope.turnItemId)
+    )
   })
   return new Set(unread.map(({ itemId }) => itemId))
 }
