@@ -198,25 +198,15 @@ export function UsageTrendChart({
         />
         {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
         {showRecordingSince ? (
-          <>
-            <line
-              x1={recordStartX}
-              y1={PAD_T}
-              x2={recordStartX}
-              y2={PAD_T + PLOT_H}
-              strokeWidth={1}
-              strokeDasharray="2 2"
-              className="stroke-border/80"
-            />
-            <foreignObject x={PAD_L + 4} y={PAD_T} width={plotW - 6} height={14}>
-              <div
-                className="w-full truncate text-[9px] leading-[12px] text-muted-foreground"
-                style={{ textAlign: recordStartX > PAD_L + plotW * 0.5 ? 'right' : 'left' }}
-              >
-                {recordingLabel}
-              </div>
-            </foreignObject>
-          </>
+          <line
+            x1={recordStartX}
+            y1={PAD_T}
+            x2={recordStartX}
+            y2={PAD_T + PLOT_H}
+            strokeWidth={1}
+            strokeDasharray="2 2"
+            className="stroke-border/80"
+          />
         ) : null}
         {accountLines.map((line) => {
           if (highlightedLine && line.id === highlightedLine.id) {
@@ -320,6 +310,22 @@ export function UsageTrendChart({
               className={`${mainFillClass} stroke-popover`}
             />
           </>
+        ) : null}
+        {showRecordingSince ? (
+          <foreignObject
+            x={PAD_L + 4}
+            y={PAD_T}
+            width={plotW - 6}
+            height={14}
+            className="pointer-events-none"
+          >
+            <div
+              className="w-full truncate text-[9px] leading-[12px] text-muted-foreground"
+              style={{ textAlign: recordStartX > PAD_L + plotW * 0.5 ? 'right' : 'left' }}
+            >
+              {recordingLabel}
+            </div>
+          </foreignObject>
         ) : null}
         <text
           x={PAD_L}
