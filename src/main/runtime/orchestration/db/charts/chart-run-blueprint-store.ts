@@ -13,6 +13,7 @@ type RunBlueprintRow = {
   chart_name: string
   shape: ChartShape
   blueprint_json: string
+  launch_worktree_id: string | null
   created_at: string
 }
 
@@ -40,6 +41,7 @@ function toRunBlueprintRecord(row: RunBlueprintRow): RunBlueprintRecord {
     chartName: row.chart_name,
     shape: row.shape,
     blueprint: parseStoredBlueprint(row.blueprint_json),
+    launchWorktreeId: row.launch_worktree_id,
     createdAt: row.created_at
   }
 }
@@ -59,25 +61,29 @@ function saveRunBlueprintSnapshot(
   const normalized = OrchestrationChartBlueprintSchema.parse(input.blueprint)
   this.db
     .prepare(
-      `INSERT INTO orchestration_run_blueprints (run_id, chart_id, chart_name, shape, blueprint_json)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO orchestration_run_blueprints (
+         run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id
+       )
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(run_id) DO UPDATE SET
          chart_id = excluded.chart_id,
          chart_name = excluded.chart_name,
          shape = excluded.shape,
-         blueprint_json = excluded.blueprint_json`
+         blueprint_json = excluded.blueprint_json,
+         launch_worktree_id = COALESCE(excluded.launch_worktree_id, orchestration_run_blueprints.launch_worktree_id)`
     )
     .run(
       input.runId,
       input.chartId ?? null,
       normalized.name,
       normalized.shape,
-      JSON.stringify(normalized)
+      JSON.stringify(normalized),
+      input.launchWorktreeId ?? null
     )
   this.hasAnyRunBlueprintsCache = true
   const row = this.db
     .prepare(
-      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, created_at
+      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id, created_at
        FROM orchestration_run_blueprints WHERE run_id = ?`
     )
     .get(input.runId)
@@ -91,7 +97,7 @@ function getRunBlueprint(this: OrchestrationDb, runId: string): RunBlueprintReco
   }
   const row = this.db
     .prepare(
-      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, created_at
+      `SELECT run_id, chart_id, chart_name, shape, blueprint_json, launch_worktree_id, created_at
        FROM orchestration_run_blueprints WHERE run_id = ?`
     )
     .get(runId)

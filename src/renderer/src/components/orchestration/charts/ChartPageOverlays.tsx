@@ -61,6 +61,7 @@ export function ChartPageOverlays({
   return (
     <>
       <NewChartDialog
+        key={newDialogOpen ? `new-${activeShape}` : 'new-closed'}
         open={newDialogOpen}
         defaultShape={activeShape}
         onOpenChange={onNewDialogOpenChange}
@@ -101,6 +102,7 @@ export function ChartPageOverlays({
       />
 
       <StartTeamConfirmDialog
+        key={startDialogOpen ? `start-${blueprint.id}-${blueprint.name}` : 'start-closed'}
         open={startDialogOpen}
         blueprint={blueprint}
         workspace={workspace}

@@ -581,15 +581,15 @@ it('onChartDecisionGateResolved handles Accept and continue, Retry upstream once
   )
   const gateId = esc.action === 'escalated' ? esc.gateId : ''
 
-  await rpcHarness.call(
-    'orchestration.gateResolve',
-    { id: gateId, resolution: 'Accept and continue' },
-    { runtime, caller: { kind: 'desktop' } }
-  )
-  expect(db.getSeatBinding(started.runId, 'review')?.status).toBe('running')
+  const resolvedAccept = db.resolveGate(gateId, 'Accept and continue')!
+  await onChartDecisionGateResolved(stubRt, db, resolvedAccept, { launcher })
+  const reviewAfterAccept = db.getSeatBinding(started.runId, 'review')!
+  expect(reviewAfterAccept.status).toBe('running')
+  expect(reviewAfterAccept.dispatchId).not.toBe(reviewB3.dispatchId)
+  expect(db.getTask(reviewAfterAccept.taskId!)?.spec).toContain('Accept and continue')
 
   const gateRetry = db.createGate({
-    taskId: reviewB3.taskId!,
+    taskId: reviewAfterAccept.taskId!,
     question: 'Retry?',
     options: ['Accept and continue', 'Retry upstream once more', 'Stop pipeline']
   })
@@ -604,17 +604,21 @@ it('onChartDecisionGateResolved handles Accept and continue, Retry upstream once
   )
 
   const gateStop = db.createGate({
-    taskId: reviewB3.taskId!,
+    taskId: reviewAfterAccept.taskId!,
     question: 'Stop?',
     options: ['Accept and continue', 'Retry upstream once more', 'Stop pipeline']
   })
   db.db
     .prepare('UPDATE orchestration_pipeline_stage_state SET gate_id = ? WHERE gate_id = ?')
     .run(gateStop.id, gateRetry.id)
-  const resolvedStop = db.resolveGate(gateStop.id, 'Stop pipeline')!
-  await onChartDecisionGateResolved(stubRt, db, resolvedStop, { launcher })
+  await rpcHarness.call(
+    'orchestration.gateResolve',
+    { id: gateStop.id, resolution: 'Stop pipeline' },
+    { runtime, caller: { kind: 'desktop' } }
+  )
+  await Promise.resolve()
   expect(db.getSeatBinding(started.runId, 'review')?.status).toBe('vacant')
-  expect(db.getTask(reviewB3.taskId!)?.status).toBe('failed')
+  expect(db.getTask(reviewAfterAccept.taskId!)?.status).toBe('failed')
 })
 
 it('orchestration.chartSeatPromote rewires failed manager edges and buildChartRunSnapshot + subscribeChartRun reflect orphaned/quarantined state', async () => {

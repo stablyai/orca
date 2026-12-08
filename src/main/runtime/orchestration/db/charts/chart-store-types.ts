@@ -28,6 +28,7 @@ export type RunBlueprintRecord = {
   chartName: string
   shape: ChartShape
   blueprint: OrchestrationChartBlueprint
+  launchWorktreeId: string | null
   createdAt: string
 }
 
@@ -35,6 +36,7 @@ export type SaveRunBlueprintInput = {
   runId: string
   chartId?: string | null
   blueprint: OrchestrationChartBlueprint
+  launchWorktreeId?: string | null
 }
 
 export type SeatBindingRecord = {

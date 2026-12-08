@@ -48,14 +48,13 @@ function normalizeProjectBlueprint(
 }
 
 async function readVerifiedRepoChartFile(
-  dirPath: string,
   realDirPath: string,
   slug: string,
   projectId: string | undefined
 ): Promise<OrchestrationChartBlueprint | null> {
   const fileName = `${slug}.yaml`
   const verified = await lstatRegularFileOrMissing(
-    join(dirPath, fileName),
+    join(realDirPath, fileName),
     realDirPath,
     fileName,
     'read'
@@ -122,12 +121,7 @@ export async function listRepoCharts(
       continue
     }
     try {
-      const loaded = await readVerifiedRepoChartFile(
-        resolved.dirPath,
-        resolved.realDirPath,
-        slug,
-        projectId
-      )
+      const loaded = await readVerifiedRepoChartFile(resolved.realDirPath, slug, projectId)
       if (loaded) {
         charts.push(loaded)
       }
@@ -159,7 +153,7 @@ export async function readRepoChart(
       'Refusing to read .orca/orchestration through a symlinked or non-directory path.'
     )
   }
-  return readVerifiedRepoChartFile(resolved.dirPath, resolved.realDirPath, slug, projectId)
+  return readVerifiedRepoChartFile(resolved.realDirPath, slug, projectId)
 }
 
 export async function writeRepoChart(
@@ -172,7 +166,7 @@ export async function writeRepoChart(
   }
   const ensured = await ensureSafeRepoChartDir(projectRoot)
   const fileName = `${blueprint.slug}.yaml`
-  const finalPath = join(ensured.dirPath, fileName)
+  const finalPath = join(ensured.realDirPath, fileName)
   await lstatRegularFileOrMissing(finalPath, ensured.realDirPath, fileName, 'overwrite')
   await assertWindowsUsableNewPath(finalPath)
 
@@ -215,7 +209,7 @@ export async function deleteRepoChart(projectRoot: string, slug: string): Promis
     )
   }
   const fileName = `${slug}.yaml`
-  const finalPath = join(resolved.dirPath, fileName)
+  const finalPath = join(resolved.realDirPath, fileName)
   const verified = await lstatRegularFileOrMissing(
     finalPath,
     resolved.realDirPath,

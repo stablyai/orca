@@ -169,9 +169,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
+        const initialTo = to
+        const initialRunId = messageRunId ?? routing.run?.id
         checkHierarchySend(
           db,
-          messageRunId,
+          initialRunId,
           from,
           to,
           params.type,
@@ -217,6 +219,17 @@ export const ORCHESTRATION_SEND_METHODS = [
           messageRunId = deliverable.runId ?? messageRunId
           if (deliverable.warning) {
             sendWarnings.push(deliverable.warning)
+          }
+          if (to !== initialTo || (deliverable.runId && deliverable.runId !== initialRunId)) {
+            checkHierarchySend(
+              db,
+              messageRunId ?? routing.run?.id,
+              from,
+              to,
+              params.type,
+              routing.dispatchId,
+              sender.orcaSessionId
+            )
           }
         }
         if (federatedTarget) {

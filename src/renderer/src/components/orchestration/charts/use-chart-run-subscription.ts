@@ -46,6 +46,8 @@ export function useChartRunSubscription({
     let disposed = false
     let unsubscribe: (() => void) | undefined
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const effectiveTarget: RuntimeClientTarget =
+      envKey === 'local' ? { kind: 'local' } : { kind: 'environment', environmentId: envKey }
     setLoading(true)
     setError(null)
 
@@ -53,7 +55,7 @@ export function useChartRunSubscription({
       if (disposed) {
         return
       }
-      void rpcReadChartRun(target, runId)
+      void rpcReadChartRun(effectiveTarget, runId)
         .then((res) => {
           if (!disposed) {
             setSnapshot(res.snapshot)
@@ -65,7 +67,7 @@ export function useChartRunSubscription({
         })
 
       void subscribeRuntimeRpc(
-        target,
+        effectiveTarget,
         'orchestration.chartRunSubscribe',
         { runId },
         {
@@ -137,8 +139,6 @@ export function useChartRunSubscription({
       unsubscribe?.()
       unsubscribe = undefined
     }
-    // envKey encodes target identity safely without object reference churn.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, envKey, runId])
 
   return { snapshot, loading, error }

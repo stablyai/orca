@@ -12,6 +12,10 @@ import { useShallow } from 'zustand/react/shallow'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartInspectorPanel } from './ChartInspectorPanel'
 import { ChartLiveMapOverlay, createLiveSeatActionHandlers } from './ChartLiveMapOverlay'
@@ -50,16 +54,31 @@ export default function OrchestrationChartsPage({
   const setActiveRunId = useAppStore((s) => s.setActiveOrchestrationRunId)
   const selectedChartId = useAppStore((s) => s.selectedOrchestrationChartId)
   const setSelectedChartId = useAppStore((s) => s.setSelectedOrchestrationChartId)
-  const workspaceSlice = useAppStore(
-    useShallow((s) => ({
-      activeWorktreeId: s.activeWorktreeId,
-      repos: s.repos,
-      worktreesByRepo: s.worktreesByRepo,
-      folderWorkspaces: s.folderWorkspaces
-    }))
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
+  const workspace = useMemo(
+    () =>
+      resolveActiveChartWorkspace({
+        activeWorktreeId,
+        repos,
+        worktreesByRepo,
+        folderWorkspaces
+      }),
+    [activeWorktreeId, folderWorkspaces, repos, worktreesByRepo]
   )
-  const workspace = useMemo(() => resolveActiveChartWorkspace(workspaceSlice), [workspaceSlice])
-  const rpcTarget = workspace?.target ?? LOCAL_RPC_TARGET
+  const workspaceId = workspace?.workspaceId
+  const workspaceTargetKind = workspace?.target.kind
+  const workspaceEnvironmentId =
+    workspace?.target.kind === 'environment' ? workspace.target.environmentId : undefined
+  const rpcTarget = useMemo<RuntimeClientTarget>(
+    () =>
+      workspaceTargetKind === 'environment' && workspaceEnvironmentId
+        ? { kind: 'environment', environmentId: workspaceEnvironmentId }
+        : LOCAL_RPC_TARGET,
+    [workspaceEnvironmentId, workspaceTargetKind]
+  )
 
   const editor = useOrchestrationChartEditorStore(
     useShallow((s) => ({
@@ -106,7 +125,7 @@ export default function OrchestrationChartsPage({
 
   const refreshSavedCharts = useCallback(async () => {
     try {
-      const res = await rpcListCharts(rpcTarget, workspace?.workspaceId)
+      const res = await rpcListCharts(rpcTarget, workspaceId)
       useOrchestrationChartEditorStore.getState().setSavedCharts(res.charts)
       if (selectedChartId) {
         const match = res.charts.find((c) => c.id === selectedChartId)
@@ -118,7 +137,7 @@ export default function OrchestrationChartsPage({
     } catch {
       // Offline/fixture fallback keeps local catalog unchanged.
     }
-  }, [rpcTarget, selectedChartId, setSelectedChartId, workspace?.workspaceId])
+  }, [rpcTarget, selectedChartId, setSelectedChartId, workspaceId])
 
   const refreshLiveRuns = useCallback(async () => {
     if (fixtureRuns) {

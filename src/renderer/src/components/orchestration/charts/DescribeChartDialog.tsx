@@ -55,7 +55,7 @@ export function DescribeChartDialog({
     { value: 'auto', label: t('orchestrationCharts.ai.cliAuto', 'Orca default CLI') },
     { value: 'claude', label: t('orchestrationCharts.agent.claude', 'Claude') },
     { value: 'codex', label: t('orchestrationCharts.agent.codex', 'Codex') },
-    { value: 'gemini', label: t('orchestrationCharts.agent.gemini', 'Gemini') }
+    { value: 'cursor', label: t('orchestrationCharts.agent.cursor', 'Cursor') }
   ] as const
   const [prompt, setPrompt] = useState('')
   const [agentId, setAgentId] = useState<string>('auto')
@@ -95,19 +95,18 @@ export function DescribeChartDialog({
         if (!result.canceled) {
           setError(result.error)
         }
-        return
+      } else {
+        onDraftApplied(autoLayoutChartBlueprint(result.blueprint))
+        onOpenChange(false)
+        setPrompt('')
       }
-      onDraftApplied(autoLayoutChartBlueprint(result.blueprint))
-      onOpenChange(false)
-      setPrompt('')
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(err instanceof Error ? err.message : String(err))
       }
-    } finally {
-      abortRef.current = null
-      setBusy(false)
     }
+    abortRef.current = null
+    setBusy(false)
   }
 
   return (

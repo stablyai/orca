@@ -2,8 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { OrchestrationChartBlueprint } from '../../../../shared/orchestration/charts/chart-schema'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { resolveChartPreambleContext } from './chart-preamble'
+import { assertHierarchyGroupSendAllowed } from './chart-group-send-policy'
 import { assertHierarchySendAllowed } from './chart-topology-policy'
 import { assertHierarchyWorkerStartAllowed } from './chart-worker-start-policy'
+import { createOrchestrationRpcHarness } from '../../rpc/methods/orchestration/rpc-test-harness'
 
 const openDbs: OrchestrationDb[] = []
 
@@ -389,4 +391,124 @@ it('uses O(1) bypass on non-chart runs without querying run blueprints', () => {
     creatorDispatch: dispatchA
   })
   expect(spy).not.toHaveBeenCalled()
+})
+
+it('blocks hierarchy group broadcasts and derives live manager failure from worker_dispatches', async () => {
+  const { db, run, blueprint, tMgr, dMgr, dWa, dWb } = setupHierarchyRun()
+
+  expect(() =>
+    assertHierarchyGroupSendAllowed(db, {
+      runId: run.id,
+      fromHandle: 'term_wa',
+      senderDispatchId: dWa.id,
+      groupAddress: '@all',
+      messageType: 'status',
+      recipients: [{ to: `dispatch:${dWb.id}`, runId: run.id }]
+    })
+  ).toThrowError(expect.objectContaining({ code: 'hierarchy_routing_refused' }))
+
+  expect(() =>
+    assertHierarchyGroupSendAllowed(db, {
+      runId: run.id,
+      fromHandle: 'term_wa',
+      senderDispatchId: dWa.id,
+      groupAddress: '@worktree:other',
+      messageType: 'status',
+      recipients: [{ to: 'outside_terminal' }]
+    })
+  ).toThrowError(expect.objectContaining({ code: 'hierarchy_routing_refused' }))
+  expect(db.listChartRefusals(run.id).length).toBeGreaterThanOrEqual(2)
+
+  // Real RPC harness verify: crashed manager worker_dispatches enables fallback & promotion even if binding.status stayed 'running'.
+  const harness = createOrchestrationRpcHarness()
+  const rpcState = harness.setup(false)
+  try {
+    const hRun = rpcState.db.createRun({
+      objective: 'Live status derivation',
+      coordinatorHandle: 'chart_coord_hier-team',
+      coordinatorPaneKey: null
+    })
+    rpcState.db.saveRunBlueprintSnapshot({ runId: hRun.id, chartId: blueprint.id, blueprint })
+    const hDir = rpcState.db.createTask({ runId: hRun.id, spec: 'Dir' })
+    const hMgr = rpcState.db.createTask({ runId: hRun.id, parentId: hDir.id, spec: 'Mgr' })
+    const hWa = rpcState.db.createTask({ runId: hRun.id, parentId: hMgr.id, spec: 'Wa' })
+    const dHDir = rpcState.db.createDispatchContext({
+      taskId: hDir.id,
+      assigneeHandle: 'h_dir',
+      creator: { kind: 'system' },
+      maxDepth: 10
+    })
+    const { dispatch: dHMgr } = rpcState.db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: hMgr.id,
+      startOptions: { agent: 'codex' }
+    })
+    rpcState.db.prepareStartingWorkerAuthority({
+      dispatchId: dHMgr.id,
+      handle: 'h_mgr',
+      paneKey: 'tab_hm:44444444-4444-4444-8444-444444444444',
+      processIncarnation: 'runtime_test:h_mgr:1',
+      worktreeId: 'wt_root',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    rpcState.db.markWorkerDispatchReady(dHMgr.id)
+    const dHWa = rpcState.db.createDispatchContext({
+      taskId: hWa.id,
+      assigneeHandle: 'h_wa',
+      creator: { kind: 'system' },
+      maxDepth: 10
+    })
+    rpcState.db.upsertSeatBinding({
+      runId: hRun.id,
+      seatId: 'director',
+      taskId: hDir.id,
+      dispatchId: dHDir.id,
+      agentHandle: 'h_dir',
+      status: 'running'
+    })
+    rpcState.db.upsertSeatBinding({
+      runId: hRun.id,
+      seatId: 'manager',
+      taskId: hMgr.id,
+      dispatchId: dHMgr.id,
+      agentHandle: 'h_mgr',
+      status: 'running'
+    })
+    rpcState.db.upsertSeatBinding({
+      runId: hRun.id,
+      seatId: 'worker_a',
+      taskId: hWa.id,
+      dispatchId: dHWa.id,
+      agentHandle: 'h_wa',
+      status: 'running'
+    })
+
+    // Crashed worker process without binding status mutation
+    rpcState.db.failDispatch(dHMgr.id, 'Process exited unexpectedly', { workerProcessExited: true })
+    expect(rpcState.db.getSeatBinding(hRun.id, 'manager')?.status).toBe('running')
+
+    expect(() =>
+      assertHierarchySendAllowed(rpcState.db, {
+        runId: hRun.id,
+        fromHandle: 'h_wa',
+        senderDispatchId: dHWa.id,
+        to: `run:${hRun.id}`,
+        messageType: 'escalation'
+      })
+    ).not.toThrow()
+
+    await expect(
+      harness.call(
+        'orchestration.chartSeatPromote',
+        { runId: hRun.id, seatId: 'worker_a' },
+        { runtime: rpcState.runtime, caller: { kind: 'desktop' } }
+      )
+    ).resolves.toMatchObject({ promoted: true, previousManagerSeatId: 'manager' })
+  } finally {
+    harness.cleanup()
+  }
+  expect(tMgr.id).toBeTruthy()
+  expect(dMgr.id).toBeTruthy()
 })

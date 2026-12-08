@@ -62,6 +62,9 @@ export function computeSeatStatus(args: {
   if (binding?.status === 'vacant') {
     return 'vacant'
   }
+  if (binding?.status === 'failed' && worker?.state !== 'starting' && worker?.state !== 'ready') {
+    return 'failed'
+  }
   if (pendingGatesCount > 0 || pendingApprovalsCount > 0 || binding?.status === 'needs_you') {
     return 'needs_you'
   }
@@ -89,6 +92,32 @@ export function computeSeatStatus(args: {
     return 'running'
   }
   return 'waiting'
+}
+
+export function resolveLiveSeatStatus(
+  db: OrchestrationDb,
+  runId: string,
+  seatId: string
+): ChartSeatLiveStatus {
+  const binding = db.getSeatBinding(runId, seatId) ?? undefined
+  const task = binding?.taskId ? db.getTask(binding.taskId) : undefined
+  const dispatch = binding?.dispatchId
+    ? db.getDispatchContextById(binding.dispatchId)
+    : task
+      ? db.getDispatchContext(task.id)
+      : undefined
+  const worker = dispatch ? db.getWorkerDispatch(dispatch.id) : undefined
+  const pendingGatesCount = task
+    ? db.listGates({ taskId: task.id, status: 'pending' }).filter((g) => g.run_id === runId).length
+    : 0
+  return computeSeatStatus({
+    binding,
+    task,
+    dispatch,
+    worker,
+    pendingGatesCount,
+    pendingApprovalsCount: 0
+  })
 }
 
 export function hasDeadOrVacantManagerAncestor(

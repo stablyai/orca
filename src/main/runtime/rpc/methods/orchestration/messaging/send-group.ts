@@ -28,6 +28,7 @@ import {
   assertGroupRecipientsReachable,
   filterReadableGroupRecipients
 } from './send-delivery-admission'
+import { assertHierarchyGroupSendAllowed } from '../../../../orchestration/charts/chart-group-send-policy'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -123,39 +124,26 @@ export async function sendGroupMessage(args: {
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
 }): Promise<unknown> {
-  const {
-    params,
-    runtime,
-    db,
-    from,
-    groupAddress,
-    sender,
-    senderPaneKey,
-    senderRunId,
-    explicitRunId,
-    legacyCoordinatorRunId,
-    revalidateLegacyCoordinator,
-    recordMutationReceipt
-  } = args
+  const { params, runtime, db, from, groupAddress, sender } = args
   // Audience follows the sender's binding, never a caller-supplied message Run or payload.
   function resolveAudienceRunId(): string {
     const coordinated =
-      (explicitRunId ? db.getCoordinatedRun(sender, explicitRunId) : undefined) ??
+      (args.explicitRunId ? db.getCoordinatedRun(sender, args.explicitRunId) : undefined) ??
       db.getCurrentRunForCoordinator(sender)
     const runId =
       coordinated?.id ??
-      db.getActiveDispatchForIdentity(from, senderPaneKey)?.run_id ??
-      legacyCoordinatorRunId
+      db.getActiveDispatchForIdentity(from, args.senderPaneKey)?.run_id ??
+      args.legacyCoordinatorRunId
     if (!runId) {
       throw new OrchestrationError(
         'invalid_argument',
         `${groupAddress} addresses the sender's Run, and ${from} is not bound to one. Send to run:<id> or dispatch:<id> instead.`
       )
     }
-    if (explicitRunId && explicitRunId !== runId) {
+    if (args.explicitRunId && args.explicitRunId !== runId) {
       throw new OrchestrationError(
         'invalid_argument',
-        `${groupAddress} addresses Run ${runId}, not explicitly requested Run ${explicitRunId}.`
+        `${groupAddress} addresses Run ${runId}, not explicitly requested Run ${args.explicitRunId}.`
       )
     }
     return runId
@@ -176,7 +164,7 @@ export async function sendGroupMessage(args: {
     candidates: GroupCandidate[]
     groupWarnings: SendRecipientWarning[]
   } {
-    revalidateLegacyCoordinator?.()
+    args.revalidateLegacyCoordinator?.()
     if (!worktreeGroup) {
       audienceRunId = resolveAudienceRunId()
     }
@@ -242,8 +230,8 @@ export async function sendGroupMessage(args: {
           runtime,
           db,
           handle,
-          senderRunId,
-          explicitRunId,
+          senderRunId: args.senderRunId,
+          explicitRunId: args.explicitRunId,
           legacyAdoptedMailboxOwner
         })
   })
@@ -254,7 +242,7 @@ export async function sendGroupMessage(args: {
     runtime,
     db,
     handle: from,
-    senderRunId,
+    senderRunId: args.senderRunId,
     legacyAdoptedMailboxOwner
   })
   const senderMailboxKey = senderRecipient.ok
@@ -281,7 +269,16 @@ export async function sendGroupMessage(args: {
   }
 
   const threadId = params.threadId ?? `thread_${Date.now()}`
-  const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id
+  const senderDispatchId = db.getActiveDispatchForIdentity(from, args.senderPaneKey)?.id
+  assertHierarchyGroupSendAllowed(db, {
+    runId: audienceRunId ?? args.senderRunId,
+    fromHandle: from,
+    senderDispatchId,
+    senderSessionId: sender.orcaSessionId,
+    groupAddress,
+    messageType: params.type,
+    recipients: uniqueRecipients
+  })
   const messages = db.insertMessages(
     uniqueRecipients.map((resolution) => ({
       from,
@@ -292,12 +289,12 @@ export async function sendGroupMessage(args: {
       priority: params.priority as MessagePriority,
       threadId,
       payload: params.payload,
-      senderPaneKey,
+      senderPaneKey: args.senderPaneKey,
       senderDispatchId,
       runId: resolution.runId,
       deliveryContract: legacyWorkerDeliveryContract(
         runtime,
-        resolution.runId ?? legacyCoordinatorRunId,
+        resolution.runId ?? args.legacyCoordinatorRunId,
         resolution.to
       ),
       // A group send reaches many mailboxes at once; it hands work to no one chat.
@@ -314,7 +311,7 @@ export async function sendGroupMessage(args: {
     recipients: messages.length,
     ...(groupWarnings.length > 0 ? { warnings: groupWarnings } : {})
   }
-  return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
+  return recordReceiptBeforeNudge(args.recordMutationReceipt, receipt, () => {
     for (const message of messages) {
       runtime.notifyMessageArrived(message.to_handle, message.type)
     }

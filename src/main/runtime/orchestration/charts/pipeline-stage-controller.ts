@@ -1,12 +1,10 @@
-import type {
-  ChartSeat,
-  OrchestrationChartBlueprint
-} from '../../../../shared/orchestration/charts/chart-schema'
+import type { ChartSeat } from '../../../../shared/orchestration/charts/chart-schema'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
-import type { SeatBindingRecord } from '../db/charts/chart-store-types'
+import type { RunBlueprintRecord, SeatBindingRecord } from '../db/charts/chart-store-types'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow, MessageRow, RunRow } from '../db/orchestration-records'
+import { OrchestrationError } from '../orchestration-error'
 import {
   buildSeatTaskSpec,
   launchSeatWorker,
@@ -16,22 +14,31 @@ import { notifyChartRunChanged } from './chart-run-events'
 
 export function resolveChartRunWorktreeId(
   db: OrchestrationDb,
-  blueprint: OrchestrationChartBlueprint,
-  bindings: readonly SeatBindingRecord[],
-  preferredDispatchId?: string
+  runBlueprint: Pick<RunBlueprintRecord, 'blueprint' | 'launchWorktreeId'>,
+  bindings: readonly SeatBindingRecord[]
 ): string {
-  const candidates = [
-    preferredDispatchId,
-    ...bindings.map((b) => b.dispatchId ?? undefined)
-  ].filter((id): id is string => Boolean(id))
-
-  for (const dispatchId of candidates) {
-    const worker = db.getWorkerDispatch(dispatchId)
+  const launchWorktreeId = runBlueprint.launchWorktreeId?.trim()
+  if (launchWorktreeId) {
+    return launchWorktreeId
+  }
+  const currentSeatIds = new Set(
+    runBlueprint.blueprint.seats
+      .filter((seat) => seat.workspaceMode === 'current')
+      .map((seat) => seat.id)
+  )
+  for (const binding of bindings) {
+    if (!currentSeatIds.has(binding.seatId) || !binding.dispatchId) {
+      continue
+    }
+    const worker = db.getWorkerDispatch(binding.dispatchId)
     if (worker?.worktree_id) {
       return worker.worktree_id
     }
   }
-  return blueprint.projectId ?? 'current'
+  throw new OrchestrationError(
+    'not_found',
+    'Cannot resolve launch worktree for chart run; specify a worktree explicitly.'
+  )
 }
 
 export function buildPipelineHandoffContext(
@@ -115,7 +122,7 @@ export async function onWorkerDonePipelineAdvance(
 
   const bindings = db.listSeatBindings(input.runId)
   const bindingBySeatId = new Map(bindings.map((b) => [b.seatId, b]))
-  const callerWorktreeId = resolveChartRunWorktreeId(db, blueprint, bindings, input.dispatchId)
+  const callerWorktreeId = resolveChartRunWorktreeId(db, runBlueprint, bindings)
   const outgoingEdges = blueprint.edges.filter(
     (edge) => edge.kind === 'handoff' && edge.source === upstreamBinding.seatId
   )

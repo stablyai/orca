@@ -103,9 +103,7 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
     }>(client, flags, 'orchestration.chartGateReject', {
       dispatch: getRequiredStringFlag(flags, 'dispatch'),
       reason: getRequiredStringFlag(flags, 'reason'),
-      from: await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from', {
-        validateEnvHandle: true
-      })
+      from: await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     })
     printResult(result, json, (value) =>
       value.action === 'escalated'

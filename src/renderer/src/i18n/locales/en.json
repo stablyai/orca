@@ -33853,7 +33853,8 @@
     "agent": {
       "codex": "Codex",
       "claude": "Claude",
-      "gemini": "Gemini"
+      "gemini": "Gemini",
+      "cursor": "Cursor"
     },
     "workspace": {
       "gitRepo": "Git repository",

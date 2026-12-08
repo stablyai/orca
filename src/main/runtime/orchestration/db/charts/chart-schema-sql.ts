@@ -15,6 +15,7 @@ export const CHART_SCHEMA_SQL = `
     chart_name TEXT NOT NULL,
     shape TEXT NOT NULL CHECK(shape IN ('hierarchy','pipeline')),
     blueprint_json TEXT NOT NULL,
+    launch_worktree_id TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 

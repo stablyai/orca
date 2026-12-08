@@ -303,4 +303,26 @@ describe('prepareSourceControlReadOnlyPlan for Antigravity', () => {
       }).result
     ).rejects.toThrow('The agent cannot apply session-only text task settings')
   })
+
+  it('blocks all tools (including read) when running dsh in toolFree orchestration-chart-draft mode', async () => {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'dsh', model: 'default', toolFree: true },
+      'draft an orchestration chart'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    const prepared = await prepareSourceControlReadOnlyPlan({
+      agentId: 'dsh',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner(''),
+      operation: 'orchestration-chart-draft'
+    }).result
+    const pluginFile = prepared.taskFiles?.find((f) => f.name === 'text-task-policy.mjs')
+    expect(pluginFile?.content).toContain('does not permit tool execution')
+    expect(pluginFile?.content).not.toContain("exec.name === 'read'")
+  })
 })

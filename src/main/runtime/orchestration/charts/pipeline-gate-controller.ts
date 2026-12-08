@@ -1,7 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import { isDispatchAssignee } from '../db/dispatch-context/dispatch-lookup'
-import { settleActiveDispatchesForTask } from '../db/dispatch-context/dispatch-completion'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import {
@@ -59,15 +58,10 @@ export function reopenAndRelaunchUpstream(args: {
     status: 'waiting'
   })
 
-  settleActiveDispatchesForTask(db, upstreamBinding.taskId, 'completed')
+  db.completeActiveDispatchesForTask(upstreamBinding.taskId)
   db.updateTaskStatus(upstreamBinding.taskId, 'ready')
 
-  const callerWorktreeId = resolveChartRunWorktreeId(
-    db,
-    runBlueprint.blueprint,
-    bindings,
-    upstreamBinding.dispatchId ?? args.downstreamDispatchId
-  )
+  const callerWorktreeId = resolveChartRunWorktreeId(db, runBlueprint, bindings)
   const specOverride = buildSeatTaskSpec(
     runBlueprint.blueprint,
     upstreamSeatDef,
@@ -202,9 +196,14 @@ export async function rejectPipelineStageHandoff(
   }
 
   const existingEscalation = db.findPipelineGateEscalation(dispatch.run_id, gatedEdge.id)
+  const priorGate = existingEscalation?.gateId ? db.getGate(existingEscalation.gateId) : undefined
+  const reusableGate = priorGate?.status === 'pending' ? priorGate : undefined
   const question = `Quality gate (${upstreamSeatDef?.role ?? gatedEdge.source} -> ${downstreamSeatDef?.role ?? gatedEdge.target}) exceeded ${maxRejectRounds} reject rounds. Latest reason: ${input.reason}`
+  if (!reusableGate) {
+    db.completeActiveDispatchesForTask(dispatch.task_id)
+  }
   const gate =
-    (existingEscalation?.gateId ? db.getGate(existingEscalation.gateId) : undefined) ??
+    reusableGate ??
     db.createGate({
       taskId: dispatch.task_id,
       question,

@@ -7,6 +7,7 @@ import type { SeatBindingRecord } from '../db/charts/chart-store-types'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { notifyChartRunChanged } from './chart-run-events'
+import { resolveLiveSeatStatus } from './chart-run-snapshot-builders'
 
 const UPWARD_REPORT_TYPES = new Set([
   'worker_done',
@@ -65,7 +66,7 @@ export function resolveHierarchyExpectedRoute(
   return parts.join('; ')
 }
 
-function resolveSeatByMessageAddress(
+export function resolveSeatByMessageAddress(
   db: OrchestrationDb,
   runId: string,
   address: string,
@@ -162,10 +163,8 @@ export function assertHierarchySendAllowed(
     if (!managerId) {
       return
     }
-    const managerBinding = db.getSeatBinding(input.runId, managerId)
-    const managerMissing =
-      managerBinding !== null &&
-      (managerBinding.status === 'failed' || managerBinding.status === 'vacant')
+    const managerStatus = resolveLiveSeatStatus(db, input.runId, managerId)
+    const managerMissing = managerStatus === 'failed' || managerStatus === 'vacant'
     const chainEndDone = fromSeatDef?.chainEndsHere === true && input.messageType === 'worker_done'
     if (managerMissing || chainEndDone) {
       return
@@ -234,13 +233,21 @@ export function checkHierarchySend(
   senderDispatchId: string | undefined,
   senderSessionId: string | null | undefined
 ): void {
-  if (!runId || !db.hasAnyRunBlueprints()) {
+  if (!db.hasAnyRunBlueprints()) {
+    return
+  }
+  const addressedDispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : undefined
+  const effectiveRunId =
+    runId ??
+    (addressedDispatchId ? db.getDispatchContextById(addressedDispatchId)?.run_id : undefined)
+  if (!effectiveRunId) {
     return
   }
   assertHierarchySendAllowed(db, {
-    runId,
+    runId: effectiveRunId,
     fromHandle,
     to,
+    addressedDispatchId,
     messageType: messageType ?? 'status',
     senderDispatchId,
     senderSessionId

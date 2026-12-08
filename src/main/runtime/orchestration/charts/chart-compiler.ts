@@ -153,7 +153,8 @@ export async function startChartRun(
   db.saveRunBlueprintSnapshot({
     runId: run.id,
     chartId: runBlueprint.id,
-    blueprint: runBlueprint
+    blueprint: runBlueprint,
+    launchWorktreeId: scope.id
   })
 
   const seatById = new Map(runBlueprint.seats.map((s) => [s.id, s]))

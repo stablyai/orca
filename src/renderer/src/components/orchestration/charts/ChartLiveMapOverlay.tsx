@@ -129,9 +129,10 @@ export function ChartLiveMapOverlay({
       onRebindSeatIdChange(null)
       setRebindTerminal('')
       onActionCompleted()
-    } finally {
-      setBusyAction(false)
+    } catch {
+      // RPC client handles displaying the error banner/toast.
     }
+    setBusyAction(false)
   }
 
   return (

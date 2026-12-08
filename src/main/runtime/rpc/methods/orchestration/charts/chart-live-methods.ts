@@ -62,7 +62,7 @@ export const ORCHESTRATION_CHART_LIVE_METHODS = [
     name: 'orchestration.chartRunRead',
     permission: 'workspace',
     share: 'not-shared',
-    access: { kind: 'localOnly', targets: {} },
+    access: { kind: 'localOnly', targets: { runId: 'run' } },
     params: ChartRunReadParams,
     handler: (params, { runtime }) => {
       const snapshot = buildChartRunSnapshot(runtime, runtime.getOrchestrationDb(), params.runId)
@@ -81,8 +81,11 @@ export const ORCHESTRATION_CHART_LIVE_METHODS = [
     share: 'not-shared',
     access: { kind: 'localOnly', targets: { runId: 'run' } },
     params: ChartRunSubscribeParams,
-    handler: ({ runId }, { runtime, signal, connectionId, requestId }, emit) =>
-      new Promise<void>((resolve) => {
+    handler: ({ runId }, { runtime, signal, connectionId, requestId }, emit) => {
+      if (!runtime.getOrchestrationDb().getRunBlueprint(runId)) {
+        throw new OrchestrationError('not_found', `Chart-backed run "${runId}" was not found.`)
+      }
+      return new Promise<void>((resolve) => {
         if (signal?.aborted) {
           resolve()
           return
@@ -106,5 +109,6 @@ export const ORCHESTRATION_CHART_LIVE_METHODS = [
           close()
         }
       })
+    }
   })
 ]

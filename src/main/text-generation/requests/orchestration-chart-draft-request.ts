@@ -34,26 +34,42 @@ function draftFolder(): string {
   return join(tmpdir(), 'orca-chart-draft')
 }
 
-function resolveDraftGenerationParams(
+export function resolveDraftGenerationParams(
   input: { agentId?: string; model?: string },
   settings: Parameters<typeof resolveCommitMessageSettings>[0]
 ): { ok: true; params: ResolvedSourceControlAiGenerationParams } | { ok: false; error: string } {
-  if (input.agentId && isTuiAgent(input.agentId)) {
-    const spec = getCommitMessageAgentSpec(input.agentId)
-    if (spec && !isNamingOnlyTextAgent(input.agentId)) {
+  const requestedAgent = input.agentId?.trim()
+  if (requestedAgent) {
+    if (requestedAgent === 'custom') {
       return {
-        ok: true,
-        params: {
-          agentId: input.agentId,
-          model: input.model?.trim() || spec.defaultModelId,
-          usesOrcaDefaultModel: !input.model?.trim(),
-          agentCommandOverride: settings.agentCmdOverrides?.[input.agentId]
-        }
+        ok: false,
+        error: 'Custom shell commands are not permitted for AI chart drafting.'
+      }
+    }
+    const spec = isTuiAgent(requestedAgent) ? getCommitMessageAgentSpec(requestedAgent) : undefined
+    if (!spec || isNamingOnlyTextAgent(requestedAgent)) {
+      return {
+        ok: false,
+        error: `Agent "${requestedAgent}" does not support AI chart drafting.`
+      }
+    }
+    return {
+      ok: true,
+      params: {
+        agentId: spec.id,
+        model: input.model?.trim() || spec.defaultModelId,
+        usesOrcaDefaultModel: !input.model?.trim(),
+        agentCommandOverride: settings.agentCmdOverrides?.[spec.id]
       }
     }
   }
+
   const resolved = resolveCommitMessageSettings(settings, undefined, 'commitMessage')
-  if (resolved.ok) {
+  if (
+    resolved.ok &&
+    resolved.params.agentId !== 'custom' &&
+    !isNamingOnlyTextAgent(resolved.params.agentId)
+  ) {
     return input.model?.trim()
       ? {
           ok: true,
@@ -65,17 +81,26 @@ function resolveDraftGenerationParams(
         }
       : resolved
   }
+
   const fallbackChoice = resolveCommitMessageAgentChoice(
     undefined,
     settings.defaultTuiAgent,
     settings.disabledTuiAgents
   )
   const fallbackSpec =
-    fallbackChoice && fallbackChoice !== 'custom'
+    fallbackChoice && fallbackChoice !== 'custom' && !isNamingOnlyTextAgent(fallbackChoice)
       ? getCommitMessageAgentSpec(fallbackChoice)
       : undefined
   if (!fallbackSpec) {
-    return { ok: false, error: resolved.error }
+    return {
+      ok: false,
+      error:
+        resolved.ok && resolved.params.agentId === 'custom'
+          ? 'Custom shell commands are not permitted for AI chart drafting. Select a built-in CLI agent.'
+          : !resolved.ok
+            ? resolved.error
+            : 'No supported built-in CLI agent is enabled for AI chart drafting.'
+    }
   }
   return {
     ok: true,

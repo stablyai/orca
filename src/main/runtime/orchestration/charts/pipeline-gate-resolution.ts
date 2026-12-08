@@ -1,12 +1,16 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStartContext } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import type { PipelineStageStateRecord } from '../db/charts/chart-store-types'
-import { settleActiveDispatchesForTask } from '../db/dispatch-context/dispatch-completion'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DecisionGateRow } from '../db/orchestration-records'
-import type { ChartSeatWorkerLauncher } from './chart-seat-launcher'
+import {
+  buildSeatTaskSpec,
+  launchSeatWorker,
+  type ChartSeatWorkerLauncher
+} from './chart-seat-launcher'
 import { notifyChartRunChanged } from './chart-run-events'
 import { reopenAndRelaunchUpstream } from './pipeline-gate-controller'
+import { buildPipelineHandoffContext, resolveChartRunWorktreeId } from './pipeline-stage-controller'
 
 function findTransitionByGateId(
   db: OrchestrationDb,
@@ -44,6 +48,64 @@ function findTransitionByGateId(
     : null
 }
 
+async function relaunchDownstreamWithGateOverride(args: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  runBlueprint: NonNullable<ReturnType<OrchestrationDb['getRunBlueprint']>>
+  gate: DecisionGateRow
+  sourceSeatId: string
+  targetSeatId: string
+  resolution: string
+  options?: { launcher?: ChartSeatWorkerLauncher; ctx?: WorkerStartContext }
+}): Promise<void> {
+  const { runtime, db, runBlueprint, gate, sourceSeatId, targetSeatId, resolution, options } = args
+  const run = db.getRun(runBlueprint.runId)
+  const seatById = new Map(runBlueprint.blueprint.seats.map((s) => [s.id, s]))
+  const downstreamSeatDef = seatById.get(targetSeatId)
+  if (!run || !downstreamSeatDef) {
+    return
+  }
+  db.completeActiveDispatchesForTask(gate.task_id)
+  const task = db.getTask(gate.task_id)
+  if (task && task.status !== 'ready') {
+    db.updateTaskStatus(task.id, 'ready')
+  }
+  const bindings = db.listSeatBindings(runBlueprint.runId)
+  const bindingBySeatId = new Map(bindings.map((b) => [b.seatId, b]))
+  const requiredSources = runBlueprint.blueprint.edges
+    .filter((candidate) => candidate.kind === 'handoff' && candidate.target === targetSeatId)
+    .map((candidate) => candidate.source)
+  const baseHandoff = buildPipelineHandoffContext(
+    seatById,
+    requiredSources,
+    sourceSeatId,
+    '',
+    db,
+    bindingBySeatId
+  )
+  const overrideNote = `Quality gate override (${gate.id}): User resolved "${resolution}". Accept upstream work without rejecting this quality gate again, complete your stage, and report worker_done.`
+  const combinedContext = baseHandoff ? `${baseHandoff}\n\n${overrideNote}` : overrideNote
+  const callerWorktreeId = resolveChartRunWorktreeId(db, runBlueprint, bindings)
+  const specOverride = buildSeatTaskSpec(
+    runBlueprint.blueprint,
+    downstreamSeatDef,
+    run.objective,
+    combinedContext
+  )
+  await launchSeatWorker({
+    runtime,
+    db,
+    run,
+    blueprint: runBlueprint.blueprint,
+    seat: downstreamSeatDef,
+    taskId: gate.task_id,
+    callerWorktreeId,
+    ctx: options?.ctx ?? { runtime },
+    launcher: options?.launcher,
+    specOverride
+  })
+}
+
 export async function onChartDecisionGateResolved(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -70,30 +132,16 @@ export async function onChartDecisionGateResolved(
 
   if (resolution === 'Accept and continue') {
     if (downstreamBinding) {
-      db.upsertSeatBinding({
-        runId: stageRow.runId,
-        seatId: downstreamBinding.seatId,
-        taskId: downstreamBinding.taskId,
-        dispatchId: downstreamBinding.dispatchId,
-        agentHandle: downstreamBinding.agentHandle,
-        orcaSessionId: downstreamBinding.orcaSessionId,
-        status: 'running'
+      await relaunchDownstreamWithGateOverride({
+        runtime,
+        db,
+        runBlueprint,
+        gate,
+        sourceSeatId: edge.source,
+        targetSeatId: edge.target,
+        resolution,
+        options
       })
-      const targetMailbox = downstreamBinding.dispatchId
-        ? `dispatch:${downstreamBinding.dispatchId}`
-        : downstreamBinding.agentHandle
-      if (targetMailbox) {
-        const msg = db.insertMessage({
-          runId: stageRow.runId,
-          from: db.getRun(stageRow.runId)?.coordinator_handle ?? `run:${stageRow.runId}`,
-          to: targetMailbox,
-          subject: 'Quality gate override: Accept and continue',
-          body: `The user resolved gate ${gate.id} with "Accept and continue". Proceed with completing your stage.`,
-          type: 'status',
-          priority: 'high'
-        })
-        runtime.notifyMessageArrived(msg.to_handle, msg.type)
-      }
     }
   } else if (resolution === 'Retry upstream once more') {
     await reopenAndRelaunchUpstream({
@@ -108,8 +156,8 @@ export async function onChartDecisionGateResolved(
       options
     })
   } else {
-    settleActiveDispatchesForTask(db, gate.task_id, 'failed', 'Pipeline stopped at quality gate.')
-    db.updateTaskStatus(gate.task_id, 'failed')
+    db.completeActiveDispatchesForTask(gate.task_id)
+    db.updateTaskStatus(gate.task_id, 'failed', 'Pipeline stopped at quality gate.')
     if (downstreamBinding) {
       db.upsertSeatBinding({
         runId: stageRow.runId,

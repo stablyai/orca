@@ -15,13 +15,16 @@ import {
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { launchSeatWorker, startChartRun } from '../../../../orchestration/charts/chart-compiler'
 import { notifyChartRunChanged } from '../../../../orchestration/charts/chart-run-events'
+import { resolveLiveSeatStatus } from '../../../../orchestration/charts/chart-run-snapshot-builders'
 import { rejectPipelineStageHandoff } from '../../../../orchestration/charts/pipeline-gate-controller'
 import { resolveChartRunWorktreeId } from '../../../../orchestration/charts/pipeline-stage-controller'
-import { settleActiveDispatchesForTask } from '../../../../orchestration/db/dispatch-context/dispatch-completion'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import type { RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { isPersonCaller } from '../access/worker-approval-access'
+import { assertLifecycleCallerIsNotAnotherParty } from '../messaging/lifecycle-caller-fence'
+import { assertCallerHandleMatchesEvidence, orchestrationCallerIdentity } from '../runs/run-scope'
 
 function requireChartControlOwner({ ctx }: { ctx: RpcContext }): void {
   if (!isPersonCaller(ctx)) {
@@ -59,16 +62,49 @@ export const ORCHESTRATION_CHART_RUN_CONTROL_METHODS = [
     params: ChartGateRejectParams,
     handler: async (params, ctx) => {
       const db = ctx.runtime.getOrchestrationDb()
-      const callerHandle = params.from ?? ctx.orchestrationCaller?.address
-      const callerPaneKey = params.from
-        ? (ctx.runtime.getOrchestrationDispatchAuthority?.(params.from)?.paneKey ??
-          ctx.runtime.getTerminalPaneKey(params.from) ??
-          undefined)
-        : undefined
+      const person = isPersonCaller(ctx)
+      let callerHandle = ctx.orchestrationCaller ? ctx.orchestrationCaller.address : params.from
+      let callerPaneKey: string | undefined = ctx.orchestrationCaller?.paneKey ?? undefined
+      if (!person && !ctx.orchestrationCaller) {
+        callerHandle ??=
+          ctx.orchestrationCompatibilityCallerAuthority?.terminalHandle ??
+          ctx.orchestrationCompatibilityEvidence?.terminalHandle
+        if (callerHandle) {
+          assertCallerHandleMatchesEvidence(
+            ctx.runtime,
+            callerHandle,
+            ctx.orchestrationCompatibilityEvidence
+          )
+          const reporter = resolveWorkerReporterIdentity(ctx.runtime, db, {
+            from: callerHandle,
+            authority: ctx.orchestrationCompatibilityCallerAuthority,
+            hasSessionCaller: false,
+            evidence: ctx.orchestrationCompatibilityEvidence,
+            candidateDispatchId: params.dispatch
+          })
+          const sender = orchestrationCallerIdentity(ctx.runtime, {
+            handle: callerHandle,
+            session: undefined,
+            paneKey: reporter.paneKey
+          })
+          callerPaneKey = sender.paneKey ?? undefined
+          assertLifecycleCallerIsNotAnotherParty(ctx.runtime, {
+            from: callerHandle,
+            fromPaneKey: callerPaneKey,
+            evidence: ctx.orchestrationCompatibilityEvidence
+          })
+          if (!ctx.orchestrationCompatibilityCallerAuthority && reporter.unrecoveredStaleWorker()) {
+            throw new OrchestrationError(
+              'forbidden',
+              'Terminal caller identity could not be verified for quality gate rejection.'
+            )
+          }
+        }
+      }
       return rejectPipelineStageHandoff(runtimeFromContext(ctx), db, {
         dispatchId: params.dispatch,
         reason: params.reason,
-        isPerson: isPersonCaller(ctx),
+        isPerson: person,
         callerHandle,
         callerPaneKey,
         callerSessionId: sessionCallerOf(ctx.orchestrationCaller)?.orcaSessionId
@@ -131,18 +167,13 @@ export const ORCHESTRATION_CHART_RUN_CONTROL_METHODS = [
       if (!taskId) {
         throw new OrchestrationError('not_found', `Seat "${params.seatId}" has no bound task.`)
       }
-      settleActiveDispatchesForTask(db, taskId, 'failed', 'Rebinding chart seat.')
+      db.completeActiveDispatchesForTask(taskId)
       db.updateTaskStatus(taskId, 'ready')
 
       const bindings = db.listSeatBindings(params.runId)
       const callerWorktreeId = params.worktree?.trim()
         ? (await runtime.showTerminalWorkspaceLaunchScope(params.worktree.trim())).id
-        : resolveChartRunWorktreeId(
-            db,
-            updatedBlueprint,
-            bindings,
-            existingBinding.dispatchId ?? undefined
-          )
+        : resolveChartRunWorktreeId(db, runBlueprint, bindings)
 
       const receipt = await launchSeatWorker({
         runtime,
@@ -193,14 +224,11 @@ export const ORCHESTRATION_CHART_RUN_CONTROL_METHODS = [
       }
       const oldManagerId = managerEdge.source
       const oldManagerBinding = db.getSeatBinding(params.runId, oldManagerId)
-      if (
-        oldManagerBinding &&
-        oldManagerBinding.status !== 'failed' &&
-        oldManagerBinding.status !== 'vacant'
-      ) {
+      const oldManagerStatus = resolveLiveSeatStatus(db, params.runId, oldManagerId)
+      if (oldManagerStatus !== 'failed' && oldManagerStatus !== 'vacant') {
         throw new OrchestrationError(
           'invalid_state',
-          `Cannot promote "${params.seatId}" while manager "${oldManagerId}" is still ${oldManagerBinding.status}.`
+          `Cannot promote "${params.seatId}" while manager "${oldManagerId}" is still ${oldManagerStatus}.`
         )
       }
 
