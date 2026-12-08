@@ -19,7 +19,7 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 describe('durable mutation group commit — adversarial ordering & boundaries', () => {
   // Freeze wall-clock Date so slow CI runners cannot trip the 50 ms apply-time cap mid-batch in count-boundary tests.
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] })
     vi.setSystemTime(1_700_000_000_000)
   })
   afterEach(() => {

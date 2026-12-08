@@ -165,7 +165,7 @@ function buildLargeScaleProfileState(directory: string) {
 }
 
 it('commits a 1,500-command burst at 3,925 worktrees / 366 repos / 8 partitions in 24 writes instead of 1,500', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.useFakeTimers({ toFake: ['Date', 'performance'] })
   vi.setSystemTime(NOW)
   appDir = mkdtempSync(join(tmpdir(), 'orca-group-commit-perf-app-'))
   storeDir = mkdtempSync(join(tmpdir(), 'orca-group-commit-perf-store-'))

@@ -1,241 +1,51 @@
-import { types } from 'node:util'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { isMainLayoutCacheOracleEnabled } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
+import { recordSaveBaselineInPlaceMismatch } from '../../profile-state/writer/profile-state-writer-diagnostics'
 import type {
   ProfileStateDomainPatch,
   ProfileStateDomainPatchOperation
 } from '../../profile-state/documents/profile-state-domain-patches'
 import { isContentPatchedSaveDomain } from '../../profile-save-domains'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
+import {
+  SlicedBaselineEntryHashSeeder,
+  SlicedBaselineIdleAuditor,
+  structuralEntryHash,
+  type BaselineDomainEntry
+} from './workspace-session-save-baseline-entry-hash'
+import {
+  contentSnapshotSavedNode,
+  diffSavedNodes,
+  isPlainContainer,
+  recordSavedNodeEntryJson,
+  snapshotSavedNode,
+  type EntryHashDiffState,
+  type ReusedContainerVerifyMode,
+  type SavedNode
+} from './workspace-session-save-baseline-node'
 
-/** One saved value; published sessions replace every container on the edited path so unchanged
- *  subtrees can be reused by identity under main-owned layout. A content-compared domain keeps only
- *  each entry's JSON (`content`), never the values. */
-type SavedNode = {
-  value?: unknown
-  keys?: string[]
-  children?: SavedNode[]
-  json?: string
-  content?: string
+export { isPlainContainer } from './workspace-session-save-baseline-node'
+
+/** Shipped-build periodic key/identity audit cadence on patched saves (~2 ms at 16 MB). */
+export const SAVE_BASELINE_AUDIT_EVERY_N_SAVES = 32
+/** Idle delay after a committed async write before auditing acknowledged containers in shipped builds. */
+export const SAVE_BASELINE_IDLE_AUDIT_MS = 60_000
+
+export type WorkspaceSessionSaveBaselineOptions = {
+  /** 'throw' in test and e2e-oracle builds; 'heal' in shipped builds (count, clear, write whole). */
+  verifyMode?: 'throw' | 'heal'
+  /** Shipped-build audit cadence on patched saves; defaults to SAVE_BASELINE_AUDIT_EVERY_N_SAVES. */
+  auditEveryNSaves?: number
 }
 
 export type WorkspaceSessionSaveCandidate = {
   domain: string
   epoch: number
   node: SavedNode | undefined
-}
-
-// Anything JSON.stringify would not write as a plain key list is compared and saved whole.
-export function isPlainContainer(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return (
-    (prototype === Object.prototype || prototype === null) &&
-    !('toJSON' in value && typeof value.toJSON === 'function')
-  )
-}
-
-function serializableKeys(value: Record<string, unknown>): string[] {
-  const keys: string[] = []
-  for (const key of Object.keys(value)) {
-    const child = value[key]
-    // JSON.stringify drops these members.
-    if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
-      keys.push(key)
-    }
-  }
-  return keys
-}
-
-function verifyReusedContainerUnchanged(
-  value: Record<string, unknown>,
-  previous: SavedNode,
-  path: string[]
-): void {
-  const prevKeys = previous.keys!
-  const prevChildren = previous.children!
-  const currentKeys = serializableKeys(value)
-  if (!sameKeys(currentKeys, prevKeys)) {
-    throw new Error(
-      `Saved session container ${JSON.stringify(path)} was edited in place; replace every container on the path or clear the save baseline`
-    )
-  }
-  for (let index = 0; index < prevKeys.length; index++) {
-    const key = prevKeys[index]!
-    const childValue = value[key]
-    const prevChild = prevChildren[index]!
-    if (!Object.is(childValue, prevChild.value)) {
-      throw new Error(
-        `Saved session entry ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
-      )
-    }
-    if (prevChild.keys && prevChild.children) {
-      if (!isPlainContainer(childValue)) {
-        throw new Error(
-          `Saved session container ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
-        )
-      }
-      verifyReusedContainerUnchanged(childValue, prevChild, [...path, key])
-    } else if (prevChild.json !== undefined && JSON.stringify(childValue) !== prevChild.json) {
-      throw new Error(
-        `Saved session entry ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
-      )
-    }
-  }
-}
-
-function snapshot(
-  value: unknown,
-  depth: number,
-  previous?: SavedNode,
-  reuseUnchanged = false,
-  verifyReused = false,
-  path: string[] = []
-): SavedNode {
-  if (depth === 0 || !isPlainContainer(value)) {
-    return { value }
-  }
-  if (
-    reuseUnchanged &&
-    previous &&
-    previous.value === value &&
-    previous.keys &&
-    previous.children
-  ) {
-    if (verifyReused) {
-      verifyReusedContainerUnchanged(value, previous, path)
-    }
-    return previous
-  }
-  const prevByKey =
-    reuseUnchanged && previous?.keys && previous.children && depth > 1
-      ? new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
-      : null
-  const keys = serializableKeys(value)
-  const children: SavedNode[] = []
-  for (const key of keys) {
-    const child = value[key]
-    if (verifyReused) {
-      path.push(key)
-      children.push(snapshot(child, depth - 1, prevByKey?.get(key), reuseUnchanged, true, path))
-      path.pop()
-    } else {
-      children.push(snapshot(child, depth - 1, prevByKey?.get(key), reuseUnchanged))
-    }
-  }
-  return { value, keys, children }
-}
-
-/** A depth-1 domain by each entry's JSON; null when only a whole save writes it as it should. */
-function contentSnapshot(
-  value: Record<string, unknown>,
-  serializeEntry: (key: string, value: unknown) => string | undefined | null
-): SavedNode | null {
-  if (types.isProxy(value)) {
-    return null
-  }
-  const keys: string[] = []
-  const children: SavedNode[] = []
-  for (const key of Object.keys(value)) {
-    const json = serializeEntry(key, value[key])
-    if (json === null) {
-      return null
-    }
-    // The whole domain's JSON drops these entries too.
-    if (json !== undefined) {
-      keys.push(key)
-      children.push({ content: json })
-    }
-  }
-  return { keys, children }
-}
-
-// Tests record each captured entry's JSON so an in-place edit that skips clear() fails loudly.
-
-function recordEntryJson(node: SavedNode): void {
-  if (node.children) {
-    node.children.forEach(recordEntryJson)
-  } else if (node.json === undefined) {
-    node.json = JSON.stringify(node.value)
-  }
-}
-
-function sameKeys(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((key, index) => key === b[index])
-}
-
-function diff(
-  current: SavedNode,
-  previous: SavedNode,
-  path: string[],
-  operations: ProfileStateDomainPatchOperation[]
-): void {
-  if (current === previous) {
-    return
-  }
-  if (!current.keys || !current.children || !previous.keys || !previous.children) {
-    if (current.content !== undefined) {
-      // Content-compared entry: its JSON is the change, and the payload.
-      if (current.content !== previous.content) {
-        operations.push({ kind: 'set', path: [...path], payload: current.content })
-      }
-      return
-    }
-    if (
-      import.meta.env.MODE === 'test' &&
-      previous.json !== undefined &&
-      Object.is(current.value, previous.value) &&
-      JSON.stringify(current.value) !== previous.json
-    ) {
-      throw new Error(
-        `Saved session entry ${JSON.stringify(path)} was edited in place; replace it or clear the save baseline`
-      )
-    }
-    if (current.keys || previous.keys || !Object.is(current.value, previous.value)) {
-      operations.push({ kind: 'set', path: [...path], payload: JSON.stringify(current.value) })
-    }
-    return
-  }
-  const { keys, children } = current
-  if (sameKeys(keys, previous.keys)) {
-    for (let index = 0; index < keys.length; index++) {
-      path.push(keys[index]!)
-      diff(children[index]!, previous.children[index]!, path, operations)
-      path.pop()
-    }
-    return
-  }
-  const before = new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
-  for (let index = 0; index < keys.length; index++) {
-    path.push(keys[index]!)
-    const prior = before.get(keys[index]!)
-    if (prior) {
-      diff(children[index]!, prior, path, operations)
-    } else {
-      const child = children[index]!
-      operations.push({
-        kind: 'set',
-        path: [...path],
-        payload: child.content ?? JSON.stringify(child.value)
-      })
-    }
-    path.pop()
-  }
-  const present = new Set(keys)
-  const kept = previous.keys.filter((key) => {
-    if (!present.has(key)) {
-      operations.push({ kind: 'remove', path: [...path, key] })
-    }
-    return present.has(key)
-  })
-  // The writer appends new keys, so any other order change must be sent explicitly.
-  kept.push(...keys.filter((key) => !before.has(key)))
-  if (!sameKeys(keys, kept)) {
-    operations.push({ kind: 'order', path: [...path], keys })
-  }
+  /** True when the candidate contains leaves that still need off-hot-path entry hashing. */
+  hasUnseededLeaves?: boolean
 }
 
 export type CachedWorktreeMetaEntry = {
@@ -249,12 +59,131 @@ export type CachedWorktreeMetaEntry = {
  */
 export class WorkspaceSessionSaveBaseline {
   private epoch = 0
+  private readonly savesSinceAuditByDomain = new Map<string, number>()
+  private readonly seededEntryHashDomains = new Set<string>()
+  private verifyMode: 'throw' | 'heal'
+  private auditEveryNSaves: number
   private readonly acknowledged = new Map<string, SavedNode>()
   /** Per-row WorktreeMeta JSON memo tied to this baseline lifetime; cleared on clear(). */
   worktreeMetaJsonCache = new WeakMap<object, CachedWorktreeMetaEntry>()
 
+  constructor(options: WorkspaceSessionSaveBaselineOptions = {}) {
+    this.verifyMode =
+      options.verifyMode ??
+      (import.meta.env.MODE === 'test' ||
+      (import.meta.env.MODE === 'e2e' && isMainLayoutCacheOracleEnabled())
+        ? 'throw'
+        : 'heal')
+    this.auditEveryNSaves = Math.max(
+      1,
+      options.auditEveryNSaves ?? SAVE_BASELINE_AUDIT_EVERY_N_SAVES
+    )
+  }
+
+  /** Override verification mode or cadence (used by Store options in tests). */
+  configure(options: WorkspaceSessionSaveBaselineOptions): void {
+    if (options.verifyMode !== undefined) {
+      this.verifyMode = options.verifyMode
+    }
+    if (options.auditEveryNSaves !== undefined) {
+      this.auditEveryNSaves = Math.max(1, options.auditEveryNSaves)
+    }
+  }
+
+  get isSelfHealMode(): boolean {
+    return this.verifyMode === 'heal'
+  }
+
+  get currentEpoch(): number {
+    return this.epoch
+  }
+
   hasAcknowledged(domain: string): boolean {
     return Boolean(this.acknowledged.get(domain)?.keys)
+  }
+
+  hasAcknowledgedContainers(): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return false
+    }
+    for (const node of this.acknowledged.values()) {
+      if (node.value !== undefined && node.keys && node.children) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Creates a time-sliced seeder for acknowledged domains whose leaves lack entry hashes. */
+  createEntryHashSeeder(): { epoch: number; seeder: SlicedBaselineEntryHashSeeder } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.verifyMode !== 'heal') {
+      return null
+    }
+    const entries: BaselineDomainEntry[] = []
+    for (const [domain, node] of this.acknowledged) {
+      if (
+        node.value !== undefined &&
+        node.keys &&
+        node.children &&
+        !this.seededEntryHashDomains.has(domain)
+      ) {
+        entries.push({ domain, node })
+      }
+    }
+    if (entries.length === 0) {
+      return null
+    }
+    return { epoch: this.epoch, seeder: new SlicedBaselineEntryHashSeeder(entries) }
+  }
+
+  markEntryHashesSeeded(domains: readonly string[], epoch: number): void {
+    if (epoch !== this.epoch) {
+      return
+    }
+    for (const domain of domains) {
+      if (this.acknowledged.has(domain)) {
+        this.seededEntryHashDomains.add(domain)
+      }
+    }
+  }
+
+  /** Creates a time-sliced idle auditor checking container identity and leaf structural hashes. */
+  createIdleAuditor(): { epoch: number; auditor: SlicedBaselineIdleAuditor } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
+    const entries: BaselineDomainEntry[] = []
+    for (const [domain, node] of this.acknowledged) {
+      if (node.value !== undefined && node.keys && node.children) {
+        entries.push({ domain, node })
+      }
+    }
+    if (entries.length === 0) {
+      return null
+    }
+    return { epoch: this.epoch, auditor: new SlicedBaselineIdleAuditor(entries) }
+  }
+
+  handleIdleAuditMismatches(mismatched: readonly string[], epoch: number): string[] {
+    if (epoch !== this.epoch || mismatched.length === 0) {
+      return []
+    }
+    for (const domain of mismatched) {
+      recordLayoutFallback('save_baseline.in_place_mismatch')
+      recordSaveBaselineInPlaceMismatch(domain, 'idle')
+    }
+    this.clear()
+    return [...mismatched]
+  }
+
+  /** Synchronous idle audit (container identity + leaf structural hashes); clears baseline on mismatch. */
+  auditAcknowledged(): string[] {
+    const session = this.createIdleAuditor()
+    if (!session) {
+      return []
+    }
+    const result = session.auditor.runSlice(Infinity)
+    return this.handleIdleAuditMismatches(result.mismatchedDomains, session.epoch)
   }
 
   /** With 'patch', a patch when the writer holds an acknowledged copy; otherwise the caller saves it
@@ -275,40 +204,100 @@ export class WorkspaceSessionSaveBaseline {
     }
     const previous = this.acknowledged.get(domain)
     const shouldRecordEntryJson = Boolean(
-      import.meta.env.MODE === 'test' && !content && process.env.VITEST
+      this.verifyMode === 'throw' &&
+      import.meta.env.MODE === 'test' &&
+      !content &&
+      process.env.VITEST
     )
     const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN
-    const verifyReused =
-      reuseUnchanged &&
-      (import.meta.env.MODE === 'test' ||
-        (import.meta.env.MODE === 'e2e' && isMainLayoutCacheOracleEnabled()))
+    let verifyReused: ReusedContainerVerifyMode = 'off'
+    if (reuseUnchanged && !content && previous?.keys) {
+      if (this.verifyMode === 'throw') {
+        verifyReused = 'throw'
+      } else if (mode === 'patch') {
+        const count = (this.savesSinceAuditByDomain.get(domain) ?? 0) + 1
+        if (count >= this.auditEveryNSaves) {
+          this.savesSinceAuditByDomain.set(domain, 0)
+          verifyReused = 'heal'
+        } else {
+          this.savesSinceAuditByDomain.set(domain, count)
+        }
+      }
+    }
+    const healState = verifyReused === 'heal' ? { mismatched: false } : undefined
     const node = !isPlainContainer(value)
       ? undefined
       : content
-        ? (contentSnapshot(value, serializeEntry) ?? undefined)
-        : snapshot(value, depth, previous, reuseUnchanged, verifyReused)
-    if (shouldRecordEntryJson && node) {
-      recordEntryJson(node)
+        ? (contentSnapshotSavedNode(value, serializeEntry) ?? undefined)
+        : snapshotSavedNode(
+            value,
+            depth,
+            // In heal mode, whole saves capture fresh so an earlier in-place edit cannot stay pinned.
+            this.verifyMode === 'heal' && mode === 'whole' ? undefined : previous,
+            reuseUnchanged && !(this.verifyMode === 'heal' && mode === 'whole'),
+            verifyReused,
+            [],
+            healState
+          )
+    if (healState?.mismatched) {
+      recordLayoutFallback('save_baseline.in_place_mismatch')
+      recordSaveBaselineInPlaceMismatch(domain, 'save')
+      this.clear()
+      const freshNode = isPlainContainer(value) ? snapshotSavedNode(value, depth) : undefined
+      return {
+        candidate: {
+          domain,
+          epoch: this.epoch,
+          node: freshNode,
+          hasUnseededLeaves: Boolean(freshNode)
+        }
+      }
     }
-    const candidate = { domain, epoch: this.epoch, node }
+    if (shouldRecordEntryJson && node) {
+      recordSavedNodeEntryJson(node)
+    }
     if (mode === 'whole' || !node || !previous?.keys) {
-      return { candidate }
+      return {
+        candidate: {
+          domain,
+          epoch: this.epoch,
+          node,
+          hasUnseededLeaves: !content && Boolean(node)
+        }
+      }
     }
     const operations: ProfileStateDomainPatchOperation[] = []
-    diff(node, previous, [], operations)
+    const entryHashState: EntryHashDiffState | undefined =
+      reuseUnchanged && this.verifyMode === 'heal' && !content
+        ? { hashLeaf: structuralEntryHash, hasUnseededContainer: false }
+        : undefined
+    diffSavedNodes(node, previous, [], operations, entryHashState)
+    const candidate: WorkspaceSessionSaveCandidate = {
+      domain,
+      epoch: this.epoch,
+      node,
+      hasUnseededLeaves: Boolean(
+        entryHashState &&
+        (entryHashState.hasUnseededContainer || !this.seededEntryHashDomains.has(domain))
+      )
+    }
     return { patch: { domain, operations }, candidate }
   }
 
   /** Call only after the writer committed every candidate's domain. */
   acknowledge(candidates: readonly WorkspaceSessionSaveCandidate[]): void {
-    for (const { domain, epoch, node } of candidates) {
+    for (const { domain, epoch, node, hasUnseededLeaves } of candidates) {
       if (epoch !== this.epoch) {
         continue
       }
       if (node) {
         this.acknowledged.set(domain, node)
+        if (hasUnseededLeaves) {
+          this.seededEntryHashDomains.delete(domain)
+        }
       } else {
         this.acknowledged.delete(domain)
+        this.seededEntryHashDomains.delete(domain)
       }
     }
   }
@@ -316,7 +305,9 @@ export class WorkspaceSessionSaveBaseline {
   /** After a failed or complete write; an acknowledgement already in flight is dropped too. */
   clear(): void {
     this.acknowledged.clear()
+    this.seededEntryHashDomains.clear()
     this.worktreeMetaJsonCache = new WeakMap()
+    this.savesSinceAuditByDomain.clear()
     this.epoch += 1
   }
 }

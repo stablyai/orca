@@ -553,7 +553,7 @@ describe('durable mutation group commit', () => {
 
   it('bounds each group-commit batch so batch 1 replies without waiting on batch 2, and isolates a mid-burst failure', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] })
     vi.setSystemTime(1_700_000_000_000)
     try {
       const harness = await createMultiPartitionStore()

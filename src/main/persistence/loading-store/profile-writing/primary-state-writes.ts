@@ -12,8 +12,15 @@ import type {
   QueuedDurableMutationEntry
 } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
-import { writeProfileStateInWorker } from './primary-state-write-worker'
-import type { DurableMutationOptions, DurableProfileStateMutation } from '../store-runtime-state'
+import { writeProfileStateInWorkerWithSealing } from './primary-state-write-worker'
+import type {
+  BatchableDurableMutationOptions,
+  BatchableDurableProfileStateMutation,
+  DurableMutationOptions,
+  DurableProfileStateMutation,
+  KeepOnWriteFailureDurableMutationOptions,
+  SoloDurableMutationOptions
+} from '../store-runtime-state'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 import {
@@ -66,6 +73,18 @@ export class PrimaryStateWriteOperations {
   }
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
+  runDurableMutation<T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options: BatchableDurableMutationOptions
+  ): Promise<T>
+  runDurableMutation<T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: SoloDurableMutationOptions | KeepOnWriteFailureDurableMutationOptions
+  ): Promise<T>
+  runDurableMutation<T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ): Promise<T>
   runDurableMutation<T>(
     mutate: () => DurableProfileStateMutation<T>,
     options?: DurableMutationOptions
@@ -283,45 +302,14 @@ export async function writeToDiskAsync(
   }
   const gen = runtime.writeGeneration
   if (runtime.profileStateAuthority?.asynchronous) {
-    try {
-      if (!(await sealProtectedSecretsBeforeCapture(owner))) {
-        return false
+    return writeProfileStateInWorkerWithSealing(
+      owner[primaryStateWriteOperationsContext],
+      runtime.profileStateAuthority,
+      wholeSessions,
+      () => {
+        void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
       }
-      return await writeProfileStateInWorker(
-        owner[primaryStateWriteOperationsContext],
-        runtime.profileStateAuthority,
-        wholeSessions
-      )
-    } finally {
-      // A failure belongs to this save only; exports and later saves seal it afresh.
-      runtime.protectedSecrets.forgetFailedSeals()
-    }
+    )
   }
   return writeToDiskSync(owner[primaryStateWriteOperationsContext], { expectedGeneration: gen })
-}
-
-// A secret edited while its seal ran is sealed again; past the bound, capture seals as it always has.
-const SEAL_AHEAD_ROUNDS = 3
-
-/** Seal changed secrets before capture so the snapshot never seals synchronously or misses a seal. */
-async function sealProtectedSecretsBeforeCapture(
-  owner: PrimaryStateWriteOperations
-): Promise<boolean> {
-  const { runtime, serialization } = owner[primaryStateWriteOperationsContext]
-  for (let round = 0; round < SEAL_AHEAD_ROUNDS; round++) {
-    const sealing = runtime.protectedSecrets.sealAhead(
-      serialization.protectedPlaintexts(runtime.dirtyProfileStateDomains)
-    )
-    if (!sealing) {
-      return true
-    }
-    await sealing
-    if (runtime.fatalMutationError) {
-      throw runtime.fatalMutationError
-    }
-    if (runtime.writesFrozen) {
-      return false
-    }
-  }
-  return true
 }

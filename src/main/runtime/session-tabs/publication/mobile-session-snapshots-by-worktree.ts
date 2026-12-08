@@ -55,6 +55,48 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 
+type SnapshotVersionBumpFieldRole = 'version' | 'content'
+
+/** Exhaustive field table so adding any snapshot field fails typecheck until classified here. */
+const SNAPSHOT_VERSION_BUMP_FIELD_ROLES = {
+  snapshotVersion: 'version',
+  worktree: 'content',
+  worktreeInstanceId: 'content',
+  publicationEpoch: 'content',
+  activeGroupId: 'content',
+  activeTabId: 'content',
+  activeTabType: 'content',
+  tabGroups: 'content',
+  tabGroupLayout: 'content',
+  retiredTerminalSurfaces: 'content',
+  browserPageInventory: 'content',
+  tabs: 'content'
+} as const satisfies Record<keyof RuntimeMobileSessionTabsSnapshot, SnapshotVersionBumpFieldRole>
+
+function isSnapshotFieldKey(key: string): key is keyof RuntimeMobileSessionTabsSnapshot {
+  return Object.hasOwn(SNAPSHOT_VERSION_BUMP_FIELD_ROLES, key)
+}
+
+const SNAPSHOT_CONTENT_FIELDS: readonly (keyof RuntimeMobileSessionTabsSnapshot)[] = Object.entries(
+  SNAPSHOT_VERSION_BUMP_FIELD_ROLES
+).flatMap(([field, role]) => (role === 'content' && isSnapshotFieldKey(field) ? [field] : []))
+
+export function isVersionOnlySnapshotBump(
+  previous: RuntimeMobileSessionTabsSnapshot | undefined,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  if (previous === undefined) {
+    return false
+  }
+  for (let i = 0; i < SNAPSHOT_CONTENT_FIELDS.length; i++) {
+    const field = SNAPSHOT_CONTENT_FIELDS[i]!
+    if (previous[field] !== next[field]) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Indexes PTYs inside the map's own writes so PTY title/output fanout never scans the fleet. */
 export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   string,
@@ -177,12 +219,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       previous.activeTabType === value.activeTabType &&
       previous.tabGroupLayout === value.tabGroupLayout &&
       previous.publicationEpoch === value.publicationEpoch
-    const isVersionOnlyBump =
-      sameStructureRefs &&
-      previous.worktree === value.worktree &&
-      previous.worktreeInstanceId === value.worktreeInstanceId &&
-      previous.retiredTerminalSurfaces === value.retiredTerminalSurfaces &&
-      previous.browserPageInventory === value.browserPageInventory
+    const isVersionOnlyBump = isVersionOnlySnapshotBump(previous, value)
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {

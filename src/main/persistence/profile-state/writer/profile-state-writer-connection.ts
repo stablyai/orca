@@ -3,6 +3,7 @@ import {
   createProfileStateWriterRequest,
   isExpectedProfileStateWriterSuccess,
   type PendingProfileStateWriterRequest,
+  type ProfileStateWriterConnectionOptions,
   type SuccessfulProfileStateWriterResponse
 } from './profile-state-writer-request'
 import {
@@ -10,28 +11,23 @@ import {
   ProfileStateWriterError
 } from './profile-state-writer-errors'
 import {
+  isProfileStateWriterEvent,
   isProfileStateWriterResponse,
   type ProfileStateWriterCommand,
   type ProfileStateWriterFailureOutcome,
   type ProfileStateWriterInitialization
 } from './profile-state-writer-protocol'
-import { recordProfileStateWriterFault } from './profile-state-writer-diagnostics'
+import {
+  handleProfileStateWriterEvent,
+  recordProfileStateWriterFault
+} from './profile-state-writer-diagnostics'
 import {
   PROFILE_STATE_WRITER_SLOW_WARNING_MS,
   startProfileStateWriterSlowWarning
 } from './profile-state-writer-slow-warning'
 import { ProfileStateWriterThread } from './profile-state-writer-thread'
 
-export type ProfileStateWriterConnectionOptions = {
-  workerPath?: string
-  /** One diagnostic warning; delay alone never fails the request. */
-  slowWarningMs?: number
-  onFailure?: (error: Error) => void
-  onSaveDelayChanged?: (delayed: boolean) => void
-  reportInitializationFailure?: boolean
-  /** Monotonic clock; replace in tests to model stalled main loops. */
-  clock?: () => number
-}
+export type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
 
 /** Store coalesces snapshots; this connection admits one materialized command. */
 export class ProfileStateWriterConnection {
@@ -236,6 +232,9 @@ export class ProfileStateWriterConnection {
   private receive(value: unknown): void {
     if (this.failure) {
       return
+    }
+    if (isProfileStateWriterEvent(value)) {
+      return handleProfileStateWriterEvent(value)
     }
     const pending = this.active
     if (!isProfileStateWriterResponse(value) || !pending || value.id !== pending.id) {

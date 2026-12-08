@@ -6,7 +6,10 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
+import type {
+  BatchableDurableProfileStateMutation,
+  DurableProfileStateMutation
+} from '../../loading-store/store-runtime-state'
 import { diffStringSets } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
@@ -93,6 +96,14 @@ function changedTabIds(
 }
 
 /** Wrap only layout-owner mutations; switch-off builds must not even evaluate fence. */
+export function fencedIfLayoutOwner<V>(
+  fence: () => Fence | null,
+  mutate: () => BatchableDurableProfileStateMutation<V>
+): () => BatchableDurableProfileStateMutation<V>
+export function fencedIfLayoutOwner<V>(
+  fence: () => Fence | null,
+  mutate: () => DurableProfileStateMutation<V>
+): () => DurableProfileStateMutation<V>
 export function fencedIfLayoutOwner<V>(
   fence: () => Fence | null,
   mutate: () => DurableProfileStateMutation<V>

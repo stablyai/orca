@@ -11,6 +11,7 @@ import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layo
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { bumpPtyBindingGeneration } from '../../loading-store/terminal-bindings/pty-binding-generations'
 import type {
+  BatchableDurableProfileStateMutation,
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../../loading-store/store-runtime-state'
@@ -122,6 +123,18 @@ export function reboundLeafIds(
   return rebound
 }
 
+export function raisingBindingGenerations<T>(
+  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
+  mutate: () => BatchableDurableProfileStateMutation<T>
+): () => BatchableDurableProfileStateMutation<T>
+export function raisingBindingGenerations<T>(
+  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T>
 export function raisingBindingGenerations<T>(
   runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
   hostIds: readonly WorkspaceSessionPartitionId[],

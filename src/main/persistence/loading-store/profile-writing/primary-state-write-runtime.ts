@@ -30,6 +30,8 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'state'
   | 'writeGeneration'
   | 'writeTimer'
+  | 'saveBaselineAuditTimer'
+  | 'saveBaselineIdleAuditMs'
   | 'writesFrozen'
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
@@ -144,6 +146,10 @@ export async function stopAfterFailedPrimaryStateMutation(
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
+  }
+  if (runtime.saveBaselineAuditTimer) {
+    clearTimeout(runtime.saveBaselineAuditTimer)
+    runtime.saveBaselineAuditTimer = null
   }
   suspendGithubCachePersistence(runtime)
   await runtime.profileStateAuthority?.close?.()
