@@ -6,12 +6,11 @@ import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publicati
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './database/journal-domain-migrations'
 import { runJournalTransaction } from './database/journal-database'
+import { JournalForkStages } from './journal-fork-stages'
+import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { insertJournalDomainItemRows } from './journal-domain-import-rows'
+import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
 import { JOURNAL_COMPRESSED_WIRE_VERSION, journalDomainItemWire } from './journal-domain-item-wire'
-import {
-  preparedStoredOutputBytes,
-  STORED_OUTPUT_WRITER_MAX_BYTES
-} from './journal-stored-output-rewrite'
 import {
   compactJournalStoredOutputPage,
   JOURNAL_STORED_OUTPUT_CURSOR
@@ -20,17 +19,9 @@ import {
   commitPreparedStoredOutputRow,
   prepareOversizedStoredOutputRow
 } from './journal-stored-output-oversized'
-import {
-  hydrateJournalItemOutput,
-  storeJournalItemOutput,
-  settleJournalLazyOutputs
-} from './journal-stored-output'
+import { hydrateJournalItemOutput, storeJournalItemOutput } from './journal-stored-output'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import {
-  readJournalDomainClientForms,
-  readJournalDomainItemDetail
-} from './journal-domain-item-presentation'
-import { capJournalToolOutput, JOURNAL_TOOL_OUTPUT_CAP_BYTES } from './journal-tool-output-cap'
+import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from './journal-tool-output-cap'
 
 const TARGET = { sessionId: 'chat', epoch: 'epoch' }
 const PREFIX = [TARGET.sessionId, TARGET.epoch] as const
@@ -241,7 +232,7 @@ function drainCompaction(db: Database.Database): number {
   }
 }
 
-it('strips duplicate previews, preserves hydrated parity including v1.4.265, and retroactively caps >64 KiB & >2 MiB rows', () => {
+it('preserves historical output and removes only verified duplicate previews, including across downgrade', () => {
   const db = openDb()
   expect(Number(db.pragma('user_version', { simple: true }))).toBe(JOURNAL_DOMAIN_SCHEMA_VERSION)
   expect(JOURNAL_DOMAIN_SCHEMA_VERSION).toBe(2)
@@ -275,7 +266,7 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
   const mediumInline = makeToolItem('medium-inline', 3, mediumText)
   insertRawRow(db, mediumInline, { ordinal: 3 })
 
-  // 4. Existing output_blob finished tool-call > 64 KiB (must be retroactively capped to 64 KiB).
+  // 4. Existing output_blob finished tool-call > 64 KiB and an inline copy above the same threshold.
   const overCapText = `START-BLOB\n${'uncapped legacy tool output line\n'.repeat(5_000)}END-BLOB`
   const overCap = makeToolItem('over-cap-blob', 4, overCapText)
   const overCapLegacy = legacyStoredRow(overCap, overCapText)
@@ -286,6 +277,9 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
     wireBytes: Buffer.byteLength(JSON.stringify(overCap), 'utf8')
   })
 
+  const overCapInline = makeToolItem('over-cap-inline', 12, overCapText)
+  insertRawRow(db, overCapInline, { ordinal: 12 })
+
   // 5. Existing inline > 2 MiB failed Codex-style tool-call with stale 4 MiB detail_json.
   const hugeText = `START-HUGE\n${'failed shell stdout line\n'.repeat(100_000)}END-HUGE`
   expect(Buffer.byteLength(hugeText, 'utf8')).toBeGreaterThan(2 * 1024 * 1024)
@@ -295,7 +289,7 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
     detailJson: JSON.stringify({ ...hugeInline, shortened: true })
   })
 
-  // 6. Stored tool-call <= 64 KiB UTF-8 whose JSON escapes push jsonBytes > 64 KiB + 2 (must NOT be capped).
+  // 6. Stored tool-call <= 64 KiB UTF-8 whose JSON escapes push jsonBytes > 64 KiB + 2.
   const escapedText = '\u0001'.repeat(15_000)
   expect(Buffer.byteLength(escapedText, 'utf8')).toBeLessThan(JOURNAL_TOOL_OUTPUT_CAP_BYTES)
   expect(Buffer.byteLength(JSON.stringify(escapedText), 'utf8')).toBeGreaterThan(
@@ -388,7 +382,9 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
     ['under-cap', beforeUnderCap],
     ['large-diff', beforeDiff],
     ['medium-inline', beforeMedium],
-    ['escaped-under-cap', beforeEscaped]
+    ['escaped-under-cap', beforeEscaped],
+    ['over-cap-blob', overCap],
+    ['over-cap-inline', overCapInline]
   ] as const) {
     const row = readRow(db, id)
     const blob = expectBlob(row.output_blob)
@@ -404,27 +400,15 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
     expect(hydrateV14265Shape(raw, blob)).toEqual(expected)
   }
 
-  // Check retroactively capped output_blob row > 64 KiB.
-  const expectedOverCap = capJournalToolOutput(overCap, undefined)
-  const overCapAfter = readRow(db, 'over-cap-blob')
-  const overCapBlob = expectBlob(overCapAfter.output_blob)
-  const overCapRaw: AgentJournalRenderItem = JSON.parse(String(overCapAfter.payload_json))
-  expect(overCapRaw.body.kind === 'tool-call' && overCapRaw.body.output?.head).toBe('')
-  expect(hydrateJournalItemOutput(overCapRaw, overCapBlob)).toEqual(expectedOverCap)
-  expect(hydrateV14265Shape(overCapRaw, overCapBlob)).toEqual(expectedOverCap)
+  expect(Buffer.from(expectBlob(readRow(db, 'over-cap-blob').output_blob))).toEqual(
+    overCapLegacy.blob
+  )
 
-  // Check capped & compressed > 2 MiB inline row (plus detail_json cleared!).
-  const expectedHuge = capJournalToolOutput(hugeInline, undefined)
+  // Outputs above the compression ceiling stay inline.
   const hugeAfter = readRow(db, 'huge-inline')
-  const hugeBlob = expectBlob(hugeAfter.output_blob)
-  const hugeRaw: AgentJournalRenderItem = JSON.parse(String(hugeAfter.payload_json))
-  expect(hugeAfter.detail_json).toBeNull()
-  expect(hugeRaw.body.kind === 'tool-call' && hugeRaw.body.output?.head).toBe('')
-  expect(hydrateJournalItemOutput(hugeRaw, hugeBlob)).toEqual(expectedHuge)
-  expect(hydrateV14265Shape(hugeRaw, hugeBlob)).toEqual(expectedHuge)
-  const hugeDetail = readJournalDomainItemDetail(db, TARGET, 'huge-inline')
-  settleJournalLazyOutputs(hugeDetail)
-  expect(hugeDetail).toEqual(expectedHuge)
+  expect(hugeAfter.output_blob).toBeNull()
+  expect(hugeAfter.payload_json).toBe(JSON.stringify(hugeInline))
+  expect(hugeAfter.detail_json).toBe(JSON.stringify({ ...hugeInline, shortened: true }))
 
   // Check running row stayed inline and untouched.
   const runningAfter = readRow(db, 'running-tool')
@@ -509,10 +493,11 @@ it('resumes monotonically across bounded slices and is idempotent once caught up
   expect(after).toEqual({ kind: 'stored-output-compaction', more: false })
 })
 
-it('caps finished tool-call outputs before storing during row import', () => {
+it('preserves finished historical output on import and caps only new saves', () => {
   const db = openDb()
   const oversized = `IMPORT-START\n${'imported tool output line\n'.repeat(5_000)}IMPORT-END`
   const item = makeToolItem('imported-oversized', 1, oversized)
+  const displayed = makeToolItem(item.itemId, 1, `${oversized}\nDISPLAYED`)
   runJournalTransaction(db, () => {
     insertJournalDomainItemRows(db, TARGET, [
       {
@@ -521,6 +506,7 @@ it('caps finished tool-call outputs before storing during row import', () => {
         executionOwner: null,
         hidden: false,
         item,
+        displayed,
         turnItemId: null,
         originalStopNoteJson: null,
         queueCommandTurn: false,
@@ -537,11 +523,107 @@ it('caps finished tool-call outputs before storing during row import', () => {
   const raw: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
   expect(raw.body.kind === 'tool-call' && raw.body.output?.head).toBe('')
   const hydrated = hydrateJournalItemOutput(raw, blob)
-  expect(hydrated).toEqual(capJournalToolOutput(item, undefined))
-  expect(hydrateV14265Shape(raw, blob)).toEqual(capJournalToolOutput(item, undefined))
+  expect(hydrated).toEqual(item)
+  expect(readJournalDomainItemDetail(db, TARGET, item.itemId)).toEqual(displayed)
+
+  const revision = { ...item, revision: 2, sequence: 2 }
+  const newItem = makeToolItem('new-oversized', 3, oversized)
+  runJournalTransaction(db, () => {
+    writeJournalDomainCurrentItem(db, TARGET, {
+      item: revision,
+      previous: { item: hydrated, ordinal: 1, hidden: false },
+      hidden: false,
+      ownerFence: 1
+    })
+    writeJournalDomainCurrentItem(db, TARGET, { item: newItem, hidden: false, ownerFence: 1 })
+  })
+
+  const revised = readRow(db, item.itemId)
+  expect(readJournalStoredItem(db, PREFIX, revised.payload_json, revised.output_blob)).toEqual(
+    revision
+  )
+  const saved = readRow(db, newItem.itemId)
+  const finished = hydrateJournalItemOutput<AgentJournalRenderItem>(
+    JSON.parse(String(saved.payload_json)),
+    expectBlob(saved.output_blob)
+  )
+  const output = finished.body.kind === 'tool-call' ? finished.body.output : undefined
+  expect(output).toMatchObject({ truncated: true, byteLength: Buffer.byteLength(oversized) })
+  expect(Buffer.byteLength(output!.head)).toBe(64 * 1024)
+  expect(output!.head.startsWith('IMPORT-START')).toBe(true)
+  expect(output!.head.endsWith('IMPORT-END')).toBe(true)
 })
 
-it('hands oversized >512 KiB rows off the writer, slices >16 MiB rows in SQLite, and guards commits by revision', () => {
+it('copies historical tool output exactly into a private fork stage', () => {
+  const db = openDb()
+  db.prepare('UPDATE journal_chat_state SET last_sequence=1').run()
+  const stages = new JournalForkStages(db, '/tmp')
+  const began = stages.apply(
+    {
+      kind: 'fork-stage-begin',
+      input: {
+        target: { ...TARGET, ownerToken: 'fork-owner' },
+        identity: {
+          sessionId: TARGET.sessionId,
+          workspaceId: 'workspace',
+          hostId: 'host',
+          agent: 'codex',
+          providerHandle: null
+        },
+        fence: 1,
+        operationId: 'fork',
+        fingerprint: 'fork-fingerprint',
+        source: {
+          sessionId: 'source',
+          throughItemId: 'source-boundary',
+          capability: 'checkpoint',
+          retained: 'source-retained',
+          location: {
+            executionHostId: 'local',
+            wslDistro: null,
+            workspaceId: 'workspace',
+            workspaceKind: 'folder'
+          },
+          submissionsToken: null
+        }
+      }
+    },
+    1
+  )
+  if (!began || !('token' in began)) {
+    throw new Error('expected a private fork stage')
+  }
+  const output = `start\n${'copied output 😀\n'.repeat(6_000)}end`
+  const tool = makeToolItem('forked-tool', 2, output)
+  const result = runJournalTransaction(db, () =>
+    stages.apply(
+      {
+        kind: 'fork-stage-page',
+        token: began.token,
+        ordinal: 0,
+        items: [
+          {
+            identity: { provider: 'codex', threadId: 'source-thread', turnId: 'turn', ordinal: 1 },
+            body: tool.body,
+            ownerFence: 1
+          }
+        ]
+      },
+      2
+    )
+  )
+  expect(result).toMatchObject({ accepted: 1 })
+  const row = db
+    .prepare('SELECT payload_json, output_blob FROM journal_items WHERE session_id=? AND epoch=?')
+    .get(TARGET.sessionId, stages.epochs(TARGET.sessionId)[0])!
+  const copied = hydrateJournalItemOutput<AgentJournalRenderItem>(
+    JSON.parse(String(row.payload_json)),
+    expectBlob(row.output_blob)
+  )
+  expect(copied.body).toEqual(tool.body)
+})
+
+it('advances compaction past intact 17 MiB inline output and guards prepared commits by revision', () => {
   const db = openDb()
   const hugeText = `EDGE-START-😀-${'x'.repeat(17 * 1024 * 1024)}-😀-EDGE-END`
   const hugeItem = makeToolItem('huge-17m', 1, hugeText, 'failed')
@@ -564,34 +646,31 @@ it('hands oversized >512 KiB rows off the writer, slices >16 MiB rows in SQLite,
   )
   expect(cursorBeforeCommit).toBeLessThan(rowid)
 
-  // Reader prepares the capped + compressed row via bounded SQLite edge slices.
   const prepared = prepareOversizedStoredOutputRow(db, rowid)
-  expect(prepared.action).toBe('update')
+  expect(prepared).toEqual({ kind: 'stored-output-prepared', rowid, action: 'skip' })
+  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+  const afterHuge = readRow(db, hugeItem.itemId)
+  expect(afterHuge.output_blob).toBeNull()
+  expect(afterHuge.payload_json).toBe(JSON.stringify(hugeItem))
+  expect(compactJournalStoredOutputPage(db, true)).toEqual({
+    kind: 'stored-output-compaction',
+    more: false
+  })
 
   // Simulate a concurrent revision bump on another row: stale prepared commit must not clobber it.
-  const concurrentItem = makeToolItem('concurrent-2m', 2, 'y'.repeat(2_500_000), 'failed')
+  const concurrentItem = makeToolItem('concurrent-1m', 2, 'y'.repeat(1024 * 1024), 'failed')
   insertRawRow(db, concurrentItem, { ordinal: 2 })
   const concurrentRowId = Number(
-    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('concurrent-2m')!.rowid
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get(concurrentItem.itemId)!.rowid
   )
   const stalePrepared = prepareOversizedStoredOutputRow(db, concurrentRowId)
   expect(stalePrepared.action).toBe('update')
   db.prepare('UPDATE journal_items SET revision=revision+1 WHERE rowid=?').run(concurrentRowId)
 
-  // Commit the 17 MiB row and verify exact capJournalToolOutput parity.
-  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
-  const afterHuge = readRow(db, 'huge-17m')
-  const afterHugeBlob = expectBlob(afterHuge.output_blob)
-  const afterHugeRaw: AgentJournalRenderItem = JSON.parse(String(afterHuge.payload_json))
-  expect(afterHugeRaw.body.kind === 'tool-call' && afterHugeRaw.body.output?.head).toBe('')
-  expect(hydrateJournalItemOutput(afterHugeRaw, afterHugeBlob)).toEqual(
-    capJournalToolOutput(hugeItem, undefined)
-  )
-
-  // Stale commit on concurrent-2m must leave the newer revision untouched while advancing cursor.
   runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, stalePrepared, true))
-  const afterConcurrent = readRow(db, 'concurrent-2m')
+  const afterConcurrent = readRow(db, concurrentItem.itemId)
   expect(afterConcurrent.output_blob).toBeNull()
+  expect(afterConcurrent.payload_json).toBe(JSON.stringify(concurrentItem))
 })
 
 it('does not overwrite a replacement item that reuses the same rowid and revision between prepare and commit', () => {
@@ -674,55 +753,6 @@ it('skips oversized prepared commits whose remaining payload+wire+blob exceeds 5
   }
 })
 
-it('round-trips a recapped compressible tool call through wire_blob instead of wire_version=1 with NULL wire_json', () => {
-  const db = openDb()
-  const rawOutput = `RECAPPED-START\n${'compressible tool output line\n'.repeat(4_000)}RECAPPED-END`
-  const legacyTool = makeToolItem('recap-wire-blob', 1, rawOutput)
-  const legacy = legacyStoredRow(legacyTool, rawOutput)
-  // Seed as an older wire_version=1 row with wire_json (pre-#54037 format).
-  insertRawRow(db, legacyTool, {
-    ordinal: 1,
-    payloadJson: legacy.payloadJson,
-    blob: legacy.blob,
-    wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
-    wireBytes: 2_000,
-    wireJson: JSON.stringify(legacyTool),
-    wireBlob: null
-  })
-
-  drainCompaction(db)
-
-  const row = readRow(db, 'recap-wire-blob')
-  expect(row.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
-  expect(row.wire_json).toBeNull()
-  expectBlob(row.wire_blob)
-  expect(Number(row.wire_bytes)).toBeGreaterThan(0)
-  expectBlob(row.output_blob)
-
-  const hydrated = readJournalStoredItem(db, PREFIX, row.payload_json, row.output_blob)
-  expect(hydrated.body.kind).toBe('tool-call')
-  if (hydrated.body.kind === 'tool-call') {
-    expect(hydrated.body.output?.head).toContain('RECAPPED-START')
-    expect(hydrated.body.output?.head).toContain('RECAPPED-END')
-    expect(hydrated.body.output?.truncated).toBe(true)
-    expect(Buffer.byteLength(hydrated.body.output?.head ?? '', 'utf8')).toBeLessThanOrEqual(
-      JOURNAL_TOOL_OUTPUT_CAP_BYTES
-    )
-  }
-
-  const forms = readJournalDomainClientForms(db, TARGET, ['recap-wire-blob'])
-  const form = forms.get('recap-wire-blob')
-  expect(form).toBeDefined()
-  expect(form?.item.body.kind).toBe('tool-call')
-  if (form?.item.body.kind === 'tool-call') {
-    expect(form.item.body.output?.head).toContain('RECAPPED-START')
-    expect(form.item.body.output?.truncated).toBe(true)
-    expect(form.item.body.output?.byteLength).toBe(
-      hydrated.body.kind === 'tool-call' ? hydrated.body.output?.byteLength : -1
-    )
-  }
-})
-
 it('compacts wire_version=-1 rows in both the bounded writer pass and the oversized reader pass', () => {
   const db = openDb()
   const boundedOutput = `COMPRESSED-BOUNDED-START\n${'bounded compressed line\n'.repeat(3_500)}COMPRESSED-BOUNDED-END`
@@ -731,33 +761,22 @@ it('compacts wire_version=-1 rows in both the bounded writer pass and the oversi
   const oversizedOutput = `COMPRESSED-OVER-START\n${'oversized compressed line\n'.repeat(30_000)}COMPRESSED-OVER-END`
   const oversizedTool = makeToolItem('v-neg1-oversized', 2, oversizedOutput)
   const oversizedLegacy = legacyStoredRow(oversizedTool, oversizedOutput)
-  const staleWire = journalDomainItemWire(
-    makeToolItem('stale-wire', 1, 'STALE-UNCAPPED-MARKER\n'.repeat(2_000))
-  )
-  expect(staleWire.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
-  expect(staleWire.wireBlob).not.toBeNull()
+  for (const [ordinal, tool, legacy] of [
+    [1, boundedTool, boundedLegacy],
+    [2, oversizedTool, oversizedLegacy]
+  ] as const) {
+    insertRawRow(db, tool, { ordinal, payloadJson: legacy.payloadJson, blob: legacy.blob })
+    expect(readRow(db, tool.itemId).wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+  }
+  const boundedBefore = readRow(db, boundedTool.itemId)
+  const oversizedBefore = readRow(db, oversizedTool.itemId)
 
-  insertRawRow(db, boundedTool, {
-    ordinal: 1,
-    payloadJson: boundedLegacy.payloadJson,
-    blob: boundedLegacy.blob,
-    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
-    wireBytes: staleWire.wireBytes,
-    wireJson: null,
-    wireBlob: staleWire.wireBlob
-  })
-  insertRawRow(db, oversizedTool, {
-    ordinal: 2,
-    payloadJson: oversizedLegacy.payloadJson,
-    blob: oversizedLegacy.blob,
-    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
-    wireBytes: staleWire.wireBytes,
-    wireJson: null,
-    wireBlob: staleWire.wireBlob
-  })
-
-  // First slice handles bounded row and hands off oversized wire_version=-1 row to the reader.
-  const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  // Writer slices handle the bounded row and hand off the oversized wire_version=-1 row to the reader;
+  // a slow runner can spend the 5 ms slice on the bounded row, so the handoff may come a slice later.
+  let first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  for (let slice = 0; first.oversizedRowId === undefined && first.more && slice < 10; slice++) {
+    first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  }
   const oversizedRowId = Number(
     db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('v-neg1-oversized')!.rowid
   )
@@ -765,121 +784,17 @@ it('compacts wire_version=-1 rows in both the bounded writer pass and the oversi
 
   const prepared = prepareOversizedStoredOutputRow(db, oversizedRowId)
   expect(prepared.action).toBe('update')
-  if (prepared.action === 'update') {
-    expect(prepared.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
-    expect(prepared.wireJson).toBeNull()
-    expectBlob(prepared.wireBlob)
-  }
   runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
   drainCompaction(db)
 
-  const forms = readJournalDomainClientForms(db, TARGET, ['v-neg1-bounded', 'v-neg1-oversized'])
-  for (const [id, startMarker, endMarker] of [
-    ['v-neg1-bounded', 'COMPRESSED-BOUNDED-START', 'COMPRESSED-BOUNDED-END'],
-    ['v-neg1-oversized', 'COMPRESSED-OVER-START', 'COMPRESSED-OVER-END']
+  for (const [expected, before] of [
+    [boundedTool, boundedBefore],
+    [oversizedTool, oversizedBefore]
   ] as const) {
-    const row = readRow(db, id)
-    expect(row.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
-    expect(row.wire_json).toBeNull()
-    expectBlob(row.wire_blob)
-    const parsed: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
-    expect(parsed.body.kind === 'tool-call' ? parsed.body.output?.head : null).toBe('')
-    const hydrated = readJournalStoredItem(db, PREFIX, row.payload_json, row.output_blob)
-    expect(hydrated.body.kind).toBe('tool-call')
-    if (hydrated.body.kind === 'tool-call') {
-      expect(hydrated.body.output?.head).toContain(startMarker)
-      expect(hydrated.body.output?.head).toContain(endMarker)
-      expect(Buffer.byteLength(hydrated.body.output?.head ?? '', 'utf8')).toBeLessThanOrEqual(
-        JOURNAL_TOOL_OUTPUT_CAP_BYTES
-      )
-    }
-    const form = forms.get(id)
-    expect(form?.item.body.kind).toBe('tool-call')
-    if (form?.item.body.kind === 'tool-call') {
-      expect(form.item.body.output?.head).toContain(startMarker)
-      expect(form.item.body.output?.head).not.toContain('STALE-UNCAPPED-MARKER')
-      expect(form.item.body.output?.truncated).toBe(true)
-    }
+    const after = readRow(db, expected.itemId)
+    const raw: AgentJournalRenderItem = JSON.parse(String(after.payload_json))
+    expect(raw.body.kind === 'tool-call' && raw.body.output?.head).toBe('')
+    expect(after).toEqual({ ...before, payload_json: after.payload_json })
+    expect(hydrateJournalItemOutput(raw, expectBlob(after.output_blob))).toEqual(expected)
   }
-})
-
-it('skips direct writeCappedRow updates whose payload+wire_blob+output_blob exceeds 512 KiB', () => {
-  const db = openDb()
-  // Deterministic semi-compressible ~400 KiB input + ~81 KiB output: payload is ~481 KiB (< 512 KiB)
-  // while recapping produces a ~205 KiB wire_blob so total UPDATE bytes (~604 KiB) exceed 512 KiB.
-  let seed = 0x12345678
-  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'
-  let noisy = ''
-  for (let i = 0; i < 250_000; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    noisy += alphabet[(seed >>> 20) & 63]
-  }
-  const inputText = `${noisy}${'a'.repeat(149_000)}`
-  const outputText = 'x'.repeat(82_000)
-  const item: AgentJournalRenderItem = {
-    itemId: 'direct-write-over-512k',
-    revision: 1,
-    sequence: 1,
-    observedAt: 1,
-    body: {
-      kind: 'tool-call',
-      name: 'shell',
-      callId: 'direct-write-over-512k',
-      input: { data: inputText },
-      state: 'completed',
-      output: {
-        head: outputText,
-        byteLength: outputText.length,
-        digest: 'd-direct-over',
-        truncated: false
-      }
-    }
-  }
-  const rawPayload = JSON.stringify(item)
-  const rawPayloadBytes = Buffer.byteLength(rawPayload, 'utf8')
-  expect(rawPayloadBytes).toBeGreaterThan(470_000)
-  expect(rawPayloadBytes).toBeLessThan(STORED_OUTPUT_WRITER_MAX_BYTES)
-
-  const capped = capJournalToolOutput(item, undefined)
-  expect(capped).not.toBe(item)
-  const cappedPayload = JSON.stringify(capped)
-  const cappedStored = storeJournalItemOutput(capped)!
-  const cappedWire = journalDomainItemWire(capped, cappedPayload)
-  expect(cappedWire.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
-  expectBlob(cappedWire.wireBlob)
-  const wouldWriteBytes = preparedStoredOutputBytes({
-    payloadJson: JSON.stringify(cappedStored.item),
-    wireJson: cappedWire.wireJson,
-    wireBlob: cappedWire.wireBlob,
-    detailJson: cappedWire.detailJson,
-    outputBlob: cappedStored.blob
-  })
-  expect(wouldWriteBytes).toBeGreaterThan(STORED_OUTPUT_WRITER_MAX_BYTES)
-
-  insertRawRow(db, item, {
-    ordinal: 1,
-    payloadJson: rawPayload,
-    blob: null,
-    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
-    wireBytes: cappedWire.wireBytes,
-    wireJson: null,
-    wireBlob: null
-  })
-  const rowid = Number(
-    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('direct-write-over-512k')!
-      .rowid
-  )
-
-  const result = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
-  expect(result).toEqual({ kind: 'stored-output-compaction', more: false })
-
-  const after = readRow(db, 'direct-write-over-512k')
-  expect(after.payload_json).toBe(rawPayload)
-  expect(after.output_blob).toBeNull()
-  const cursor = Number(
-    db
-      .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-      .get(JOURNAL_STORED_OUTPUT_CURSOR)!.value
-  )
-  expect(cursor).toBe(rowid)
 })

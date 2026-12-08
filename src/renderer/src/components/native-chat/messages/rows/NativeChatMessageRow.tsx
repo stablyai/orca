@@ -48,13 +48,16 @@ export type NativeChatDeliveryNotice =
       text?: never
       onDismiss?: never
       onEdit?: never
+      onRetry?: never
       onSend?: never
+      onSendAgain?: never
+      waiting?: never
       detail?: never
       failureKind?: never
       signIn?: never
     }
   | {
-      sending?: never
+      sending?: true
       text: string
       detail?: string
       failureKind?: string
@@ -62,12 +65,17 @@ export type NativeChatDeliveryNotice =
       signIn?: { agentName: string; account?: AgentSessionAccountKind }
       onDismiss?: () => void
       onEdit?: () => void
+      onRetry?: () => void
       onSend?: () => void
+      onSendAgain?: () => void
+      /** Not a failure: the message waits for its host or upload, so the line reads quiet. */
+      waiting?: true
     }
 
 export type MessageRowProps = {
   message: NativeChatMessage
   agentName?: string
+  hostAgentName?: string
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
@@ -84,8 +92,6 @@ export type MessageRowProps = {
   /** In a turn: whether this row holds the response's actions (its last words, else its last images). */
   endsResponse?: boolean
   latestResponse?: boolean
-  /** Response controls may hang into the gap below; otherwise they keep their own height. */
-  actionsHang?: boolean
   /** Align this message's top to the top of the scroll viewport. */
   onScrollMessageToTop: (el: HTMLElement) => void
   deliveryNotice?: NativeChatDeliveryNotice
@@ -127,6 +133,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const {
     message,
     agentName,
+    hostAgentName,
     activeTurnIsWorking,
     onScrollMessageToTop,
     deliveryNotice,
@@ -329,6 +336,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             messageId={message.id}
             timestamp={message.timestamp}
             agentName={agentName}
+            hostAgentName={hostAgentName}
             suppressUsageLimitRow={blocks.length === 1}
           />
         )}

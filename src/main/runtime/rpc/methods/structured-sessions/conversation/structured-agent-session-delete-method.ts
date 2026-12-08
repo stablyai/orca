@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ChatDeleteParams,
   OptionsParams
@@ -10,10 +11,11 @@ import {
 import { ownerOnly } from '../../bots-caller-gates'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 
-export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineMethod({
+export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   // The host removes the chat and applies the optional history operation after its commit.
   name: 'agentSession.delete',
   permission: 'workspace',
+  share: 'not-shared',
   params: ChatDeleteParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
@@ -25,6 +27,7 @@ export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineMethod({
 export const STRUCTURED_AGENT_SESSION_DELETE_OPTIONS_METHOD = defineMethod({
   name: 'agentSession.deleteOptions',
   permission: 'workspace',
+  share: 'not-shared',
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)

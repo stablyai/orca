@@ -24,7 +24,8 @@ import {
   savedPairedPortForwards,
   savePairedPortForwards,
   setPairedPortForwardStore,
-  type PairedPortForwardStore
+  type PairedPortForwardStore,
+  type SavedForwardChange
 } from './paired-port-forward-saved'
 import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
 import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
@@ -43,7 +44,10 @@ import {
 import { assertSocksClientOwnerLookup } from '../../browser/network/tunnels/remote-browser-socks-client-owner'
 
 type PairedPortForwardsDeps = {
-  resolveConnection: (environmentId: string) => Promise<PairedRuntimeConnection>
+  resolveConnection: (
+    environmentId: string,
+    options?: { prepare?: boolean }
+  ) => Promise<PairedRuntimeConnection>
   onChanged: (environmentId: string) => void
   /** Saved forwards by environment; absent where nothing persists them. */
   saved?: PairedPortForwardStore
@@ -63,9 +67,7 @@ export function configurePairedPortForwards(next: PairedPortForwardsDeps): void 
 
 type ForwardSpec = ForwardMapping & { environmentId: string; label?: string }
 
-export function listPairedPortForwards(environmentId?: string): PortForwardEntry[] {
-  return manager.listForwards(environmentId)
-}
+export const listPairedPortForwards = (id?: string): PortForwardEntry[] => manager.listForwards(id)
 
 /** Servers with forwards here or saved, including one whose first forward is still starting. */
 export function pairedPortForwardEnvironmentIds(): string[] {
@@ -95,7 +97,7 @@ export function addPairedPortForward(spec: ForwardSpec): Promise<PortForwardEntr
         spec.label
       )
       .catch(retireIdleTunnelAfter(spec.environmentId))
-    save(spec.environmentId, hostKey)
+    save(spec.environmentId, hostKey, [], { entry, source: 'manual' })
     deps?.onChanged(spec.environmentId)
     return entry
   })
@@ -127,7 +129,7 @@ export function updatePairedPortForward(
         spec.label
       )
       dropPairedPortForwardSession(spec.id)
-      save(spec.environmentId, hostKey, [current])
+      save(spec.environmentId, hostKey, [current], { entry, source: 'manual' })
       return entry
     } catch (error) {
       // A disconnect closed every forward; saving that would erase what reconnecting restores.
@@ -171,9 +173,15 @@ export function ensurePairedPortForward(args: {
    *  saved, on a port the OS picks (the server's helper port number is one this computer's own
    *  simulators start on), closed when the session ends. */
   session?: string
+  /** Verify the server's forward tunnel attaches before handing out the local port. */
+  verify?: boolean
 }): Promise<{ entry: PortForwardEntry; created: boolean }> {
   return serializePortForwardChange(forwardChangeKey(args.environmentId), async () => {
     const hostKey = await requireForwardableServer(args.environmentId)
+    const tunnel = tunnelFor(args.environmentId, hostKey)
+    if (args.verify) {
+      await tunnel.ensureConnected().catch(retireIdleTunnelAfter(args.environmentId))
+    }
     // Every paired forward dials the server's own loopback, so its port and owner name the service.
     const existing = manager
       .listForwards(args.environmentId)
@@ -181,7 +189,6 @@ export function ensurePairedPortForward(args: {
     if (existing) {
       return { entry: existing, created: false }
     }
-    const tunnel = tunnelFor(args.environmentId, hostKey)
     const entry = await addPairedForwardOnFirstFreePort(manager, tunnel, {
       localPort: args.session ? 0 : args.remotePort,
       remoteHost: 'localhost',
@@ -194,7 +201,7 @@ export function ensurePairedPortForward(args: {
       retireIdleTunnel(args.environmentId)
       throw new Error('This emulator session has ended.')
     }
-    save(args.environmentId, hostKey)
+    save(args.environmentId, hostKey, [], { entry, source: 'link' })
     deps?.onChanged(args.environmentId)
     return { entry, created: true }
   })
@@ -312,9 +319,10 @@ async function requireForwardableServer(environmentId: string): Promise<string> 
   return hostKey
 }
 
-function tunnelFor(environmentId: string, hostKey: string): PairedPortForwardTunnel {
-  return openPairedForwardTunnel(environmentId, hostKey, requireConnectionResolver())
-}
+const tunnelFor = (environmentId: string, hostKey: string): PairedPortForwardTunnel =>
+  openPairedForwardTunnel(environmentId, hostKey, (id) =>
+    requireConnectionResolver()(id, { prepare: true })
+  )
 
 function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'] {
   if (!deps) {
@@ -323,13 +331,8 @@ function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'
   return deps.resolveConnection
 }
 
-function save(
-  environmentId: string,
-  hostKey: string | undefined,
-  dropped?: readonly ForwardMapping[]
-): void {
-  savePairedPortForwards(environmentId, hostKey, manager.listForwards(environmentId), dropped)
-}
+const save = (id: string, hostKey: string | undefined, ...change: SavedForwardChange): void =>
+  savePairedPortForwards(id, hostKey, manager.listForwards(id), ...change)
 
 function retireIdleTunnel(environmentId: string): void {
   if (manager.listForwards(environmentId).length === 0) {
@@ -345,6 +348,4 @@ function retireIdleTunnelAfter(environmentId: string): (error: unknown) => never
   }
 }
 
-function forwardChangeKey(environmentId: string): string {
-  return `runtime:${environmentId}`
-}
+const forwardChangeKey = (environmentId: string): string => `runtime:${environmentId}`

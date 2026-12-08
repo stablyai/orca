@@ -20,6 +20,8 @@ export type ChatHistorySweepResult = {
   /** Chats left for a later sweep, neither deleted nor failed. */
   /** Chats left for a later try: an older Orca's copy of each is still being converted. */
   skipped?: string[]
+  /** Last finished folder key when a pass stopped on budget; omitted once the pass reaches the end. */
+  resumeAfter?: string
 }
 
 export type GoneFolderGroupKeptCounts = {
@@ -38,6 +40,8 @@ export type GoneFolderSweepScope = {
   listed: ListedFolders
   parentIds: Set<string>
   kept?: GoneFolderGroupKeptCounts
+  resumeAfter?: string
+  budgetEndsAt?: number
 }
 
 /**
@@ -111,12 +115,15 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
         ? current.fingerprint
         : listedCatalogFingerprint(scope.store)
     // Claims also follow symlinks, which can be retargeted without any catalog change.
-    if (current?.fingerprint === fingerprint && (await listedLinksUnchanged(current.listed))) {
+    if (
+      current?.fingerprint === fingerprint &&
+      (await listedLinksUnchanged(current.listed, scope.signal))
+    ) {
       current.revision = revision
       return current
     }
-    const listedNow = await readListedFolders(scope.store)
-    const parentsNow = await readWorkspaceParents(scope.store, listedNow)
+    const listedNow = await readListedFolders(scope.store, scope.signal)
+    const parentsNow = await readWorkspaceParents(scope.store, listedNow, scope.signal)
     current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
     return current
   }
@@ -133,15 +140,34 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     !scope.signal?.aborted &&
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
-    (await isStillGone(folder, siblings))
-  if (byFolder.size > 0 && !scope.signal?.aborted) {
-    await onGroupsReady?.([...byFolder.values()].map((group) => group.chats))
+    (await isStillGone(folder, siblings)) &&
+    !scope.signal?.aborted
+  const pendingGroups = [...byFolder.entries()]
+    .filter(([key]) => scope.resumeAfter === undefined || key > scope.resumeAfter)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+  if (pendingGroups.length > 0 && !scope.signal?.aborted) {
+    await onGroupsReady?.(pendingGroups.map(([, group]) => group.chats))
   }
-  for (const [key, { folder, chats: group }] of byFolder) {
+  let processedGroups = 0
+  let lastFinishedKey: string | undefined
+  for (const [key, { folder, chats: group }] of pendingGroups) {
+    if (scope.signal?.aborted) {
+      return result
+    }
+    if (
+      processedGroups > 0 &&
+      scope.budgetEndsAt !== undefined &&
+      performance.now() >= scope.budgetEndsAt
+    ) {
+      result.resumeAfter = lastFinishedKey
+      return result
+    }
     if (!(await stillGone(key, folder))) {
       if (scope.kept) {
         scope.kept.stillAllowedFalse += group.length
       }
+      processedGroups += 1
+      lastFinishedKey = key
       continue
     }
     const removed = await remove(key, group, () => stillGone(key, folder))
@@ -151,6 +177,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     for (const sessionId of removed.skipped ?? []) {
       ;(result.skipped ??= []).push(sessionId)
     }
+    processedGroups += 1
+    lastFinishedKey = key
   }
   return result
 }

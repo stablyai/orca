@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs'
-import { access, mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, mkdir, mkdtemp, realpath, rename, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
 /** Plain Node helper packaged by config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs. */
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
@@ -98,8 +99,33 @@ export async function materializeMacDaemonBundle(
           .catch(() => 'daemon-entry.js' as const)
       : 'daemon-entry.js'
   const copy = describeCopy(join(root, name), resolvedEntry)
-  // Only verified copies are published, so later launches can reuse them without re-verification.
-  if (existsSync(copy.directory)) {
+  const isNodeCopyReady = async (): Promise<boolean> => {
+    const [execOk, entryOk] = await Promise.all([
+      Promise.all([
+        access(copy.execPath, constants.X_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.execPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f),
+      Promise.all([
+        access(copy.entryPath, constants.R_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.entryPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f)
+    ])
+    return execOk && entryOk
+  }
+  // Only reuse a published copy when its executable and entry script are actually present.
+  if (await isNodeCopyReady()) {
     return copy
   }
   ensurePrivateDir(root)
@@ -124,11 +150,20 @@ export async function materializeMacDaemonBundle(
     if (verified.code !== 0 || verified.timedOut) {
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }
-    await rename(staging, copy.directory).catch((error: unknown) => {
-      // A competing publisher verified the same helper before publishing.
-      if (!existsSync(copy.directory)) {
-        throw error
+    await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
+      if (await isNodeCopyReady()) {
+        return
       }
+      await rename(staging, copy.directory).catch(async (error: unknown) => {
+        if (await isNodeCopyReady()) {
+          return
+        }
+        if (signal.aborted) {
+          throw error
+        }
+        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
+        await rename(staging, copy.directory)
+      })
     })
     return copy
   } finally {

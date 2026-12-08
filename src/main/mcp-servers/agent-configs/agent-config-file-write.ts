@@ -25,10 +25,10 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
+import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 import { isReplaceableReadOnlyBackup } from '../../filesystem/rolling-file-backup'
 import {
   heldPathForTarget,
-  linkWithoutReplacing,
   newHeldPathOf,
   recoverStaleHeldConfigs,
   restoreHeldAgentConfigAt
@@ -137,6 +137,23 @@ export async function readAgentConfigText(
       }
     }
   })
+}
+
+/** The rolling `.bak` beside `path`'s published target; null when absent, symlinked or blank. */
+export async function readAgentConfigBackupText(path: string): Promise<string | null> {
+  const backup = `${await publishedPath(path)}.bak`
+  if ((await lstatIfPresent(backup))?.isSymbolicLink()) {
+    return null
+  }
+  try {
+    const text = await readFile(backup, 'utf8')
+    return isBlankFileContent(text) ? null : text
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
 }
 
 /**

@@ -1,11 +1,13 @@
 import { lstat, realpath, rm, stat, unlink } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
 import { isOutsideProtectedRoots, type ProtectedRoot } from './codex-rollout-protected-roots'
 import { isEmptyLegacyCopyName } from './codex-rollout-legacy-copy-names'
 import type { RolloutName } from './codex-rollout-names'
-import type { RolloutUnlinkBlock } from './codex-rollout-unlink-guard'
+import type { RolloutUnlinkBlock, RolloutWaitKey } from './codex-rollout-unlink-guard'
 
 /** One name as found: what it reads (a link's target), and enough to tell if it changed. */
 export type NameState = {
@@ -14,6 +16,7 @@ export type NameState = {
   isHardLink: boolean
   /** dev:ino of the file it reads; null for a dangling link. */
   content: string | null
+  entryVersion: string
   version: string
   size: number
   nlink: bigint
@@ -59,6 +62,7 @@ export async function readName(name: RolloutName): Promise<NameState | null> {
         ? `path:${name.path}`
         : `${target.dev}:${target.ino}`
       : null,
+    entryVersion: [entry.ino, entry.size, entry.mtimeNs].join(':'),
     version: [
       entry.ino,
       entry.size,
@@ -105,7 +109,8 @@ export function freedBytesOf(removed: readonly NameState[]): number {
 export async function removeRolloutName(
   path: string,
   protectedRoots: readonly ProtectedRoot[],
-  verifyUnchanged?: () => Promise<boolean>
+  verifyUnchanged?: () => Promise<boolean>,
+  signal?: AbortSignal
 ): Promise<'removed' | 'absent' | 'protected' | 'forkIndexIncomplete'> {
   try {
     if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
@@ -115,6 +120,7 @@ export async function removeRolloutName(
     if (verifyUnchanged && !(await verifyUnchanged())) {
       return 'forkIndexIncomplete'
     }
+    signal?.throwIfAborted()
     await unlink(path)
     return 'removed'
   } catch (error) {
@@ -123,6 +129,35 @@ export async function removeRolloutName(
     }
     throw error
   }
+}
+
+export async function finalizeDeletedRollout(args: {
+  names: readonly RolloutName[]
+  stem: string
+  rolloutId: string
+  threadId: string | null
+  protectedRoots: readonly ProtectedRoot[]
+  references: CodexRolloutHistoryReferences | null
+  released: RolloutWaitKey[]
+}): Promise<void> {
+  if ((await readNames(args.names)).length === 0) {
+    const f = await args.references?.forget(args.rolloutId, args.threadId)
+    if (args.threadId && args.rolloutId === args.threadId) {
+      args.released.push(`spawn:${args.threadId}`)
+    }
+    if (f?.base) {
+      args.released.push(`rollout:${f.base}`)
+    }
+    if (f?.attachedParent) {
+      args.released.push(`attached:${f.attachedParent}`)
+    }
+  }
+  const marker = join(
+    resolveOrcaManagedCodexHomePath(),
+    '.orca-session-copies',
+    `${args.stem}.json`
+  )
+  await removeRolloutCopyMarker(marker, args.protectedRoots).catch(() => undefined)
 }
 
 export async function removeRolloutCopyMarker(
@@ -158,10 +193,12 @@ export async function checkFoundRolloutNamesEligible(
 export async function unlinkVerifiedRolloutNames(args: {
   found: readonly NameState[]
   versions: ReadonlyMap<string, string>
+  reconciledContents?: ReadonlySet<string>
   protectedRoots: readonly ProtectedRoot[]
   isOpen: () => Promise<boolean>
   beforeUnlink?: () => Promise<RolloutUnlinkBlock | null>
   verifyUnchanged?: () => Promise<boolean>
+  signal?: AbortSignal
   onRemoved?: (state: NameState) => void
 }): Promise<{
   removed: NameState[]
@@ -171,7 +208,8 @@ export async function unlinkVerifiedRolloutNames(args: {
   let sawProtected = false
   // Links first: removing a link's target first would read as the link having changed.
   const order = [...args.found].sort((a, b) => Number(a.isHardLink) - Number(b.isHardLink))
-  for (const { name } of order) {
+  for (const original of order) {
+    const { name } = original
     const blocked = await args.beforeUnlink?.()
     if (blocked) {
       return { removed, outcome: blocked }
@@ -180,13 +218,26 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (!state) {
       continue
     }
-    if (state.version !== args.versions.get(name.path)) {
+    const targetReconciled =
+      !original.isHardLink &&
+      original.content !== null &&
+      args.reconciledContents?.has(original.content) === true
+    if (
+      targetReconciled
+        ? state.content !== null || state.entryVersion !== original.entryVersion
+        : state.version !== args.versions.get(name.path)
+    ) {
       return { removed, outcome: 'changedMidCheck' }
     }
     if (await args.isOpen()) {
       return { removed, outcome: 'openInCodex' }
     }
-    const status = await removeRolloutName(state.path, args.protectedRoots, args.verifyUnchanged)
+    const status = await removeRolloutName(
+      state.path,
+      args.protectedRoots,
+      args.verifyUnchanged,
+      args.signal
+    )
     if (status === 'removed') {
       removed.push(state)
       args.onRemoved?.(state)

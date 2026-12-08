@@ -1,9 +1,8 @@
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { FreedForkParents } from './codex-rollout-fork-links'
 import type { CodexForkIndexIncompleteReason } from './codex-rollout-history-references'
 
 /** Messages between the sweep and the worker holding its Codex fork index. */
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-
 export type CodexHistorySettings = Pick<GlobalSettings, 'codexSessionSourceHome'>
 export type CodexHistoryHomes = { homes: string[]; protectedRoots: string[] }
 export type CodexHistoryThread = { filePath: string; databasePath: string; archived: boolean }
