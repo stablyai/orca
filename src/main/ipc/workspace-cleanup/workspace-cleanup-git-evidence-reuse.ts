@@ -154,6 +154,10 @@ function repoEvidenceReuse(args: {
     worktree: Worktree,
     coordinatorBranch: string | null | undefined
   ): Promise<EvidenceKeys | null> => {
+    // Always re-verify prunable checkouts fresh on disk rather than reusing cached absence.
+    if (worktree.prunable) {
+      return null
+    }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
       (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))

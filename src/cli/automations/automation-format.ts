@@ -19,6 +19,7 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
+import { formatAutomationRunTimestamps } from './automation-run-timestamps'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -102,7 +103,9 @@ function formatWhen(automation: Automation): string {
 function formatOnce(automation: Automation): string {
   const by = automation.once?.by
   if (by === undefined) {
-    return `runs once, only on an event (ends unrun 30 days after it was made)`
+    return automation.bot
+      ? `runs once, on an event or after 30 days if nothing came`
+      : `runs once, only on an event (ends unrun 30 days after it was made)`
   }
   // A reminder: no event, so only its time starts it.
   return (automation.on ?? []).length === 0
@@ -268,17 +271,6 @@ function formatAutomationRunFollowUp(
       ? 'Follow up on the same host and profile (preserve your connection/profile settings)'
       : 'Follow up'
   return `${prefix}: ${command.join(' ')}`
-}
-
-function formatAutomationRunTimestamps(run: AutomationRun): string[] {
-  if (run.launchedAt != null) {
-    return [`launchedAt: ${new Date(run.launchedAt).toISOString()}`]
-  }
-  // Only show the older dispatch timestamp when the run's status confirms handoff.
-  if (run.dispatchedAt != null && (run.status === 'dispatched' || run.status === 'completed')) {
-    return [`dispatchedAt: ${new Date(run.dispatchedAt).toISOString()}`]
-  }
-  return []
 }
 
 export function formatAutomationRun(

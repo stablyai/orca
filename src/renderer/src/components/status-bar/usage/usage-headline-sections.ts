@@ -101,7 +101,7 @@ export function shortUsageLabel(
     return section.label
   }
   return useRemainingDuration
-    ? formatRateLimitWindowChipLabel(section.window)
+    ? formatRateLimitWindowChipLabel(section.window, undefined, t)
     : formatWindowLabel(section.window.windowMinutes)
 }
 

@@ -249,6 +249,12 @@ export type StructuredAgentSessionHostDeps = {
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
+    /** Earliest reset among other cooling-down accounts when switching is on. */
+    earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
+    /** Whether automatic account switching is currently enabled on this host. */
+    isAutomaticAccountSwitchingOn?: () => boolean
+    /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
+    allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
