@@ -19,7 +19,7 @@ export function startRun(): CellRun {
 
 export function markRunCommitted(filePath: string, key: string): void {
   updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
+    const run = Object.hasOwn(runs, key) ? runs[key] : undefined
     return run ? { runs: { ...runs, [key]: { ...run, outputs: [], committed: true } } } : {}
   })
 }

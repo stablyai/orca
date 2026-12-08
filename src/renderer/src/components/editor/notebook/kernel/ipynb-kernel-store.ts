@@ -118,7 +118,10 @@ export function useCellRun(
     store,
     useShallow((state) => {
       const session = state.sessions[filePath] ?? IDLE_SESSION
-      return { run: session.runs[key], queued: session.queue.some((cell) => cell.key === key) }
+      return {
+        run: readCellRun(session, key),
+        queued: session.queue.some((cell) => cell.key === key)
+      }
     })
   )
 }
@@ -136,7 +139,11 @@ export function useUncommittedRunKeys(filePath: string): string[] {
 }
 
 export function getCellRun(filePath: string, key: string): CellRun | undefined {
-  return getSession(filePath).runs[key]
+  return readCellRun(getSession(filePath), key)
+}
+
+function readCellRun(session: NotebookKernelSession, key: string): CellRun | undefined {
+  return Object.hasOwn(session.runs, key) ? session.runs[key] : undefined
 }
 
 export function runningCellKey(session: NotebookKernelSession): string | null {
