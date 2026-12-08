@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import type { UsageDetailsViewByAgent } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'
@@ -131,7 +131,7 @@ export const usageDetailsFooterOpen = defineFixture({
 })
 
 function ViewSwitchFixture() {
-  const [view, setView] = useState<UsageDetailsView>('ring')
+  const [viewByAgent, setViewByAgent] = useState<UsageDetailsViewByAgent>({})
   return (
     <TooltipProvider>
       <div className="p-4">
@@ -142,8 +142,11 @@ function ViewSwitchFixture() {
           <UsageDetailsSubContentView
             sections={[sampleSection]}
             display="remaining"
-            view={view}
-            onViewChange={setView}
+            view="ring"
+            viewByAgent={viewByAgent}
+            onAgentViewChange={(provider, next) =>
+              setViewByAgent((prev) => ({ ...prev, [provider]: next }))
+            }
             readings={{ version: 1, series: {} }}
             now={NOW}
             oldestUpdatedAt={NOW - 2 * MIN}
@@ -351,7 +354,8 @@ export const usageDetailsAllAgentsRing = defineFixture({
           sections={buildAllAgentsSections()}
           display="remaining"
           view="ring"
-          onViewChange={noop}
+          viewByAgent={{ codex: 'ring', claude: 'trend', antigravity: 'ring' }}
+          onAgentViewChange={noop}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
@@ -372,7 +376,7 @@ export const usageDetailsAntigravity4Window = defineFixture({
           sections={[buildAllAgentsSections()[2]]}
           display="remaining"
           view="ring"
-          onViewChange={noop}
+          onAgentViewChange={noop}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}

@@ -5,21 +5,31 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import {
+  resolveAgentUsageDetailsView,
+  type UsageDetailsView,
+  type UsageDetailsViewByAgent
+} from '../../../../../shared/agent-usage/display/usage-details-view'
 import {
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { formatTimeAgo, ProviderIcon } from './provider-usage-panel'
 import { PooledUsageRing } from './PooledUsageRing'
-import { UsageDetailsViewPicker, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
+import {
+  pickTightestWindowPool,
+  UsageDetailsAgentViewToggle,
+  UsageDetailsWindowSegmentedControl
+} from './UsageDetailsControls'
+import { UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
-import type { UsageDetailsAgentSection } from './usage-details-model'
+import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
 
 function AgentRingsRow({
   section,
+  activePool,
   display,
   view,
   readings,
@@ -29,6 +39,7 @@ function AgentRingsRow({
   onHoverAccount
 }: {
   section: UsageDetailsAgentSection
+  activePool: UsageDetailsWindowPool | null
   display: UsagePercentageDisplay
   view: UsageDetailsView
   readings: UsageReadingsSnapshot | null
@@ -36,7 +47,7 @@ function AgentRingsRow({
   now: number
   highlightedAccountId: string | null
   onHoverAccount: (accountId: string | null) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
 
   if (section.pools.length === 0) {
@@ -95,22 +106,26 @@ function AgentRingsRow({
     )
   }
 
+  if (!activePool) {
+    return null
+  }
+
   return (
-    <div className="flex w-full flex-wrap justify-center gap-x-4 gap-y-3 pb-2 pt-2.5">
-      {section.pools.map((wp) => (
-        <UsageDetailsWindowCell
-          key={wp.key}
-          section={section}
-          wp={wp}
-          display={display}
-          view={view}
-          readings={readings}
-          readingsHostId={readingsHostId}
-          now={now}
-          highlightedAccountId={highlightedAccountId}
-          onHoverAccount={onHoverAccount}
-        />
-      ))}
+    <div className="flex w-full justify-center pb-2 pt-2.5">
+      <UsageDetailsWindowCell
+        key={activePool.key}
+        section={section}
+        wp={activePool}
+        display={display}
+        view={view}
+        readings={readings}
+        readingsHostId={readingsHostId}
+        now={now}
+        highlightedAccountId={highlightedAccountId}
+        onHoverAccount={onHoverAccount}
+        singleChart
+        hideWindowLabel={section.pools.length > 1}
+      />
     </div>
   )
 }
@@ -120,7 +135,8 @@ export function UsageDetailsSubContentView({
   sections,
   display,
   view = 'ring',
-  onViewChange,
+  viewByAgent,
+  onAgentViewChange,
   readings = null,
   readingsHostId = LOCAL_USAGE_READINGS_HOST_ID,
   now,
@@ -134,7 +150,8 @@ export function UsageDetailsSubContentView({
   sections: readonly UsageDetailsAgentSection[]
   display: UsagePercentageDisplay
   view?: UsageDetailsView
-  onViewChange?: (view: UsageDetailsView) => void
+  viewByAgent?: UsageDetailsViewByAgent
+  onAgentViewChange?: (provider: ProviderId, view: UsageDetailsView) => void
   readings?: UsageReadingsSnapshot | null
   readingsHostId?: string
   now: number
@@ -149,6 +166,9 @@ export function UsageDetailsSubContentView({
   const [hovered, setHovered] = useState<{ provider: ProviderId; accountId: string } | null>(null)
   const [openRowTipKey, setOpenRowTipKey] = useState<string | null>(null)
   const [suppressedResetKey, setSuppressedResetKey] = useState<string | null>(null)
+  const [selectedWindowByProvider, setSelectedWindowByProvider] = useState<
+    Partial<Record<ProviderId, string>>
+  >({})
 
   return (
     <div
@@ -175,9 +195,6 @@ export function UsageDetailsSubContentView({
               })}
             </span>
           ) : null}
-          {sections.length > 0 && onViewChange ? (
-            <UsageDetailsViewPicker view={view} onViewChange={onViewChange} />
-          ) : null}
         </div>
       </div>
 
@@ -201,6 +218,15 @@ export function UsageDetailsSubContentView({
             const singleWho = single ? [single.label, single.sub].filter(Boolean).join(' · ') : ''
             const resetAction = resetActionByProvider?.[section.provider] ?? null
             const highlightedId = hovered?.provider === section.provider ? hovered.accountId : null
+            const agentView = resolveAgentUsageDetailsView(section.provider, viewByAgent, view)
+            const hasChartData = !section.balanceLabel && section.pools.some((p) => p.pool !== null)
+            const showViewToggle = hasChartData && Boolean(onAgentViewChange)
+            const selectedKey = selectedWindowByProvider[section.provider]
+            const activePool =
+              section.pools.length > 0
+                ? (section.pools.find((p) => p.key === selectedKey) ??
+                  pickTightestWindowPool(section.pools))
+                : null
 
             return (
               <div
@@ -208,16 +234,20 @@ export function UsageDetailsSubContentView({
                 data-usage-details-agent={section.provider}
                 className={cn('pb-2.5 pt-3', index > 0 && 'border-t border-border/70')}
               >
-                <div className="flex h-[22px] items-center gap-2 font-medium">
+                <div className="flex h-[24px] items-center gap-2 font-medium">
                   <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
                     <ProviderIcon provider={section.provider} />
                   </span>
-                  <span>{section.name}</span>
+                  <span className="shrink-0">{section.name}</span>
                   {singleWho ? (
-                    <span className="truncate font-normal text-muted-foreground">{singleWho}</span>
+                    <span className="min-w-0 truncate font-normal text-muted-foreground">
+                      {singleWho}
+                    </span>
                   ) : null}
                   {!multi && resetAction ? (
-                    <span className="ml-auto shrink-0">{resetAction}</span>
+                    <span className={cn('shrink-0', !showViewToggle && 'ml-auto')}>
+                      {resetAction}
+                    </span>
                   ) : null}
                   {section.balanceLabel ? (
                     <Tooltip>
@@ -239,15 +269,41 @@ export function UsageDetailsSubContentView({
                         )}
                       </TooltipContent>
                     </Tooltip>
+                  ) : showViewToggle && onAgentViewChange ? (
+                    <span className="ml-auto shrink-0">
+                      <UsageDetailsAgentViewToggle
+                        provider={section.provider}
+                        agentName={section.name}
+                        view={agentView}
+                        onViewChange={(next) => onAgentViewChange(section.provider, next)}
+                      />
+                    </span>
                   ) : null}
                 </div>
 
                 {section.balanceLabel ? null : (
                   <>
+                    {section.pools.length > 1 && activePool ? (
+                      <div className="flex justify-center pt-2.5">
+                        <UsageDetailsWindowSegmentedControl
+                          provider={section.provider}
+                          agentName={section.name}
+                          pools={section.pools}
+                          selectedKey={activePool.key}
+                          onSelect={(key) =>
+                            setSelectedWindowByProvider((prev) => ({
+                              ...prev,
+                              [section.provider]: key
+                            }))
+                          }
+                        />
+                      </div>
+                    ) : null}
                     <AgentRingsRow
                       section={section}
+                      activePool={activePool}
                       display={display}
-                      view={view}
+                      view={agentView}
                       readings={readings}
                       readingsHostId={readingsHostId}
                       now={now}
@@ -259,6 +315,7 @@ export function UsageDetailsSubContentView({
                     {multi ? (
                       <UsageDetailsAccountTable
                         section={section}
+                        selectedWindowKey={activePool?.key}
                         display={display}
                         now={now}
                         highlightedAccountId={highlightedId}
