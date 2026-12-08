@@ -30,7 +30,7 @@ export {
 
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 19
+export const MAX_UNPACKED_MAIN_CHUNKS = 20
 export const MAX_PRE_WHEN_READY_CHUNKS = 17
 export const MAX_TOTAL_MAIN_CHUNKS = 35
 
@@ -57,6 +57,7 @@ const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 54 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
+  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`, priority: 52.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
@@ -195,6 +196,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
       const zodIsolatedWorkerIds = reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES)
+      const zodIsolatedStaticIds = collectReachableModules(
+        idsFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
+        getModuleInfo,
+        false
+      )
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
       const unpackedWorkerIds = reachableFor(
@@ -214,9 +220,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         }
         const isMainStatic = rawMainStaticIds.has(id)
 
-        if (workerCoreIds.has(id)) {
+        const normalizedId = normalizeModulePath(id)
+        if (
+          workerCoreIds.has(id) ||
+          normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
+          normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts')
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
-        } else if (normalizeModulePath(id).includes('/node_modules/zod/')) {
+        } else if (normalizedId.includes('/node_modules/zod/')) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}zod`)
         } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
@@ -263,7 +274,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             id,
             isMainStatic
               ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-              : `${UNPACKED_CHUNK_PREFIX}workers-zod`
+              : zodIsolatedStaticIds.has(id)
+                ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+                : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
           )
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
