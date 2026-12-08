@@ -67,3 +67,16 @@ it('maps a Linux path into a UNC worktree when the WSL caller stands on a drive 
     vi.unstubAllEnvs()
   }
 })
+
+it('maps a Linux path into a UNC worktree from WSL_DISTRO_NAME off Windows', async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+  try {
+    const ctx = createContext(false, '/home/u', '\\\\wsl.localhost\\Ubuntu\\home\\u\\proj')
+    expect(await resolveFilePath(ctx, 'id:wt-1', '/home/u/proj/src/a.ts')).toBe('src/a.ts')
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs()
+  }
+})

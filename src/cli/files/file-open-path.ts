@@ -14,8 +14,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 
 // Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
 function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  // The bridge keeps the caller's distro when /mnt/c makes cwd a drive path.
-  const distro = getWslCallerDistro(cwd)
+  // The bridge keeps the caller's distro when /mnt/c makes cwd a drive path; interop may set WSL_DISTRO_NAME.
+  const distro = getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME
   if (
     !distro ||
     !path.startsWith('/') ||
