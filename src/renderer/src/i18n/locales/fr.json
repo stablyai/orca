@@ -15109,7 +15109,8 @@
           "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
           "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
-          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant."
+          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant.",
+          "keyPlaceholder": "Collez votre clé API DeepSeek (sk-...)"
         }
       },
       "right": {
