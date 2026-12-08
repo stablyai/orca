@@ -115,6 +115,7 @@ function formatAgentRow(row: AgentConversationRow): string {
   return [
     `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
     `  id: ${address(row)}`,
+    ...(row.model ? [`  model: ${row.model}`] : []),
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
       ? [

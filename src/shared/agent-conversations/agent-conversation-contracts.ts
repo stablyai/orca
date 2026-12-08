@@ -13,6 +13,8 @@ export type AgentConversationRow = {
   orcaSessionId: string | null
   kind: AgentConversationKind
   agent: string | null
+  /** The model the agent reports using now; absent when it reports none or the host predates it. */
+  model?: string
   state: AgentStatusState
   /** The lead agent's state, even when background work keeps the combined state working. */
   mainAgentState?: AgentStatusState
