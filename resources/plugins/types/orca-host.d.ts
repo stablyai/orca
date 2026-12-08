@@ -322,9 +322,9 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Opens one file's diff in an editor tab of Orca's window: a commit against its parent, or the working tree (`staged` reads the index); desktop app only. Since host API 1.13. */
+    /** Opens one file's diff in an editor tab of Orca's window. `target` is `WIP` for the working tree (`staged` reads the index, `oldPath` names a rename's source) or a full 40/64-character commit id to compare the commit against its parent; no other target is accepted, and `staged` is refused for a commit. Desktop app only. Since host API 1.13. */
     "editor.openDiff": {
-      params: { workspaceId: string; repo: string; path: string; target: string; staged?: boolean }
+      params: { workspaceId: string; repo: string; path: string; target: string; staged?: boolean; oldPath?: string }
       result: { opened: true }
       surfaces: "worker"
     }
