@@ -81,6 +81,7 @@ function createAccountSwitchController(
         ? { collect: () => {}, apply: verdicts.releasePending }
         : undefined
     }
+    const pendingAtStart = verdicts.snapshotPending()
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
@@ -222,7 +223,7 @@ function createAccountSwitchController(
           }
           verdicts.recordCandidates(candidates, moved, isMovedBySwitch, processedKeys, released)
         }
-        await verdicts.reconcilePass(processedKeys, deferredKeys, released)
+        await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released)
       }
     }
   }

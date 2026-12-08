@@ -79,6 +79,8 @@ export function eligibleAccountSwitchCut(
   }
 }
 
+const turnKey = (sessionId: string, turnItemId: string) => `${sessionId}\0${turnItemId}`
+
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
 export function createAccountSwitchVerdicts(
   deps: StructuredAgentSessionMutationContext['deps'],
@@ -87,6 +89,9 @@ export function createAccountSwitchVerdicts(
   defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>
 ) {
   const entries = new Map<string, SwitchVerdictEntry>()
+  const bySession = new Map<string, Set<string>>()
+  const byTurn = new Map<string, string>()
+  const pending = new Set<string>()
   let hooks: AccountSwitchRuntimeHooks = {
     running: () => true,
     cancelling: () => false,
@@ -97,10 +102,50 @@ export function createAccountSwitchVerdicts(
   const active = () =>
     hooks.running() && deps.usageLimitAutoContinue?.isAccountSwitchingEnabled?.() === true
 
+  const resolveWaiters = (entry: SwitchVerdictEntry, verdict: AccountSwitchVerdict) => {
+    for (const resolve of entry.waiters) {
+      resolve(verdict)
+    }
+    entry.waiters.clear()
+  }
+
+  const insert = (key: string, entry: SwitchVerdictEntry) => {
+    entries.set(key, entry)
+    const keys = bySession.get(entry.sessionId) ?? new Set<string>()
+    keys.add(key)
+    bySession.set(entry.sessionId, keys)
+    byTurn.set(turnKey(entry.sessionId, entry.turnItemId), key)
+    if (entry.verdict === undefined) {
+      pending.add(key)
+    }
+  }
+
+  const remove = (key: string) => {
+    const entry = entries.get(key)
+    if (!entry) {
+      return
+    }
+    entries.delete(key)
+    pending.delete(key)
+    const keys = bySession.get(entry.sessionId)
+    keys?.delete(key)
+    if (keys?.size === 0) {
+      bySession.delete(entry.sessionId)
+    }
+    const tk = turnKey(entry.sessionId, entry.turnItemId)
+    if (byTurn.get(tk) === key) {
+      byTurn.delete(tk)
+    }
+  }
+
   const dropSettledForSession = (sessionId: string, keepKey?: string) => {
-    for (const [key, entry] of entries) {
-      if (entry.sessionId === sessionId && key !== keepKey && entry.verdict !== undefined) {
-        entries.delete(key)
+    const keys = bySession.get(sessionId)
+    if (!keys) {
+      return
+    }
+    for (const key of keys) {
+      if (key !== keepKey && entries.get(key)?.verdict !== undefined) {
+        remove(key)
       }
     }
   }
@@ -113,23 +158,19 @@ export function createAccountSwitchVerdicts(
     released?: Set<string>
   ) => {
     const existing = entries.get(key)
-    if (existing?.verdict === 'moved') {
+    if (existing?.verdict === 'moved' || existing?.verdict === verdict) {
       return
     }
     if (!existing) {
       dropSettledForSession(sessionId, key)
-      entries.set(key, { sessionId, turnItemId, verdict, waiters: new Set() })
-      return
-    }
-    if (existing.verdict === verdict) {
+      insert(key, { sessionId, turnItemId, verdict, waiters: new Set() })
       return
     }
     const wasPending = existing.verdict === undefined
     existing.verdict = verdict
-    for (const resolve of existing.waiters) {
-      resolve(verdict)
-    }
-    existing.waiters.clear()
+    pending.delete(key)
+    dropSettledForSession(existing.sessionId, key)
+    resolveWaiters(existing, verdict)
     if (wasPending && verdict === 'stays' && released) {
       released.add(existing.sessionId)
     }
@@ -144,9 +185,7 @@ export function createAccountSwitchVerdicts(
   const wait = (entry: SwitchVerdictEntry): Promise<AccountSwitchVerdict> =>
     entry.verdict !== undefined
       ? Promise.resolve(entry.verdict)
-      : new Promise<AccountSwitchVerdict>((resolve) => {
-          entry.waiters.add(resolve)
-        })
+      : new Promise((resolve) => entry.waiters.add(resolve))
 
   const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): boolean => {
     if (!cut) {
@@ -154,11 +193,8 @@ export function createAccountSwitchVerdicts(
     }
     const key = automaticSwitchCutIdentity(id, cut)
     const existing = entries.get(key)
-    if (existing?.verdict === 'stays') {
-      return false
-    }
-    if (existing?.verdict === 'moved') {
-      return true
+    if (existing?.verdict !== undefined) {
+      return existing.verdict === 'moved'
     }
     if (
       !eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling) ||
@@ -168,7 +204,7 @@ export function createAccountSwitchVerdicts(
     }
     if (!existing) {
       dropSettledForSession(id, key)
-      entries.set(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
+      insert(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
       hooks.onHold()
     }
     return true
@@ -178,10 +214,10 @@ export function createAccountSwitchVerdicts(
     id: string,
     turnItemId: string
   ): Promise<AccountSwitchVerdict | null> => {
-    for (const entry of entries.values()) {
-      if (entry.sessionId === id && entry.turnItemId === turnItemId) {
-        return wait(entry)
-      }
+    const existingKey = byTurn.get(turnKey(id, turnItemId))
+    const existing = existingKey !== undefined ? entries.get(existingKey) : undefined
+    if (existing) {
+      return wait(existing)
     }
     const cut = await hooks.readCut(id).catch(() => null)
     if (!cut || cut.turnItemId !== turnItemId || !holdsEnd(id, cut)) {
@@ -218,53 +254,54 @@ export function createAccountSwitchVerdicts(
     }
   }
 
+  // Only reconcile keys already pending when this pass began; mid-pass holds wait for rerun.
   const reconcilePass = async (
+    pendingAtStart: ReadonlySet<string>,
     processedKeys: ReadonlySet<string>,
     deferredKeys: ReadonlySet<string>,
     released: Set<string>
   ) => {
-    for (const [key, entry] of entries) {
-      if (entry.verdict === undefined && !processedKeys.has(key) && !deferredKeys.has(key)) {
+    for (const key of pendingAtStart) {
+      const entry = entries.get(key)
+      if (
+        entry &&
+        entry.verdict === undefined &&
+        !processedKeys.has(key) &&
+        !deferredKeys.has(key)
+      ) {
         record(key, entry.sessionId, entry.turnItemId, 'stays', released)
       }
     }
     await notifyReleased(released)
   }
 
-  const releasePending = async () => {
-    const released = new Set<string>()
-    for (const [key, entry] of entries) {
-      if (entry.verdict === undefined) {
-        record(key, entry.sessionId, entry.turnItemId, 'stays', released)
-      }
-    }
-    await notifyReleased(released)
-  }
+  const releasePending = () => reconcilePass(new Set(pending), new Set(), new Set(), new Set())
 
   const retain = (shown: ReadonlySet<string>) => {
-    for (const [key, entry] of entries) {
-      if (!shown.has(entry.sessionId)) {
-        if (entry.verdict === undefined) {
-          for (const resolve of entry.waiters) {
-            resolve('stays')
-          }
-          entry.waiters.clear()
+    for (const [sessionId, keys] of bySession) {
+      if (shown.has(sessionId)) {
+        continue
+      }
+      for (const key of keys) {
+        const entry = entries.get(key)
+        if (entry && entry.verdict === undefined) {
+          resolveWaiters(entry, 'stays')
         }
-        entries.delete(key)
+        remove(key)
       }
     }
   }
 
   const clear = () => {
-    for (const entry of entries.values()) {
-      if (entry.verdict === undefined) {
-        for (const resolve of entry.waiters) {
-          resolve('stays')
-        }
-        entry.waiters.clear()
+    for (const key of pending) {
+      const entry = entries.get(key)
+      if (entry) {
+        resolveWaiters(entry, 'stays')
       }
     }
-    entries.clear()
+    for (const c of [entries, bySession, byTurn, pending]) {
+      c.clear()
+    }
   }
 
   return {
@@ -273,7 +310,8 @@ export function createAccountSwitchVerdicts(
     },
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
-    hasPending: () => [...entries.values()].some((e) => e.verdict === undefined),
+    hasPending: () => pending.size > 0,
+    snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
     awaitSwitch,
     recordCandidates,

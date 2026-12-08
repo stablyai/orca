@@ -230,3 +230,48 @@ for (const agent of ['claude', 'codex'] as const) {
     }
   })
 }
+
+it('does not prematurely release a cut held mid-tick before rerun can switch it', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  try {
+    let firstStarted!: () => void
+    const firstEntered = new Promise<void>((resolve) => {
+      firstStarted = resolve
+    })
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let calls = 0
+    ctx.setSwitch(async ({ cuts }) => {
+      calls += 1
+      if (calls === 1) {
+        firstStarted()
+        await firstGate
+        return { ...cuts[0], movedTo: 'acct-2@example.test', handled: cuts }
+      }
+      return { ...cuts[0], movedTo: 'acct-3@example.test', handled: cuts }
+    })
+
+    await ctx.startTurn('turn-first')
+    await ctx.failWithUsageLimit('turn-first', NOW + 10)
+    await firstEntered
+
+    // While tick 1 is suspended in adapter.switch, a new chain-0 cut arrives and registers a hold.
+    ctx.bumpState()
+    await ctx.startTurn('turn-between')
+    await ctx.startTurn('turn-mid-tick')
+    const midTurnId = await ctx.failWithUsageLimit('turn-mid-tick', NOW + 20)
+    const midCut = await ctx.rig.host
+      .collaboratorsForTests()
+      .clientDelivery.readUsageLimitCut(SESSION, true)
+    expect(midCut).toMatchObject({ turnItemId: midTurnId, chain: 0 })
+    const midPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, midTurnId)
+    releaseFirst()
+
+    expect(await midPromise).toBe('moved')
+    expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
