@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -213,5 +214,101 @@ describe('rich markdown inline html beside destinations', () => {
       expect(encodeRawMarkdownHtmlForRichEditor(destination, codec)).toBe(destination)
     }
     expect(roundTripMarkdown('a <span>b</span>')).toBe('a <span>b</span>')
+  })
+})
+
+function reopenedLinkHrefs(markdown: string): (string | null)[] {
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({ codec }),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
+    contentType: 'markdown'
+  })
+  try {
+    const hrefs: (string | null)[] = []
+    editor.state.doc.descendants((node: ProseMirrorNode) => {
+      for (const mark of node.marks) {
+        if (mark.type.name === 'link') {
+          hrefs.push(mark.attrs.href)
+        }
+      }
+    })
+    return hrefs
+  } finally {
+    editor.destroy()
+  }
+}
+
+describe('rich markdown link destinations', () => {
+  const cases: { name: string; source: string; href: string; saved: string }[] = [
+    {
+      name: 'a space in the url',
+      source: '[x](<https://a.b/my file.pdf>)',
+      href: 'https://a.b/my file.pdf',
+      saved: '[x](<https://a.b/my file.pdf>)'
+    },
+    {
+      name: 'an unbalanced closing paren',
+      source: '[x](https://a.b/x\\))',
+      href: 'https://a.b/x)',
+      saved: '[x](<https://a.b/x)>)'
+    },
+    {
+      name: 'an unbalanced opening paren',
+      source: '[x](<https://a.b/x(>)',
+      href: 'https://a.b/x(',
+      saved: '[x](<https://a.b/x(>)'
+    },
+    {
+      name: 'an escaped angle bracket',
+      source: '[x](<https://a.b/a\\>b c>)',
+      href: 'https://a.b/a>b c',
+      saved: '[x](<https://a.b/a\\>b c>)'
+    },
+    {
+      name: 'a space in a relative name',
+      source: '[x](<my file.pdf>)',
+      href: 'my file.pdf',
+      saved: '[x](<my file.pdf>)'
+    },
+    {
+      name: 'a title with a spaced relative name',
+      source: '[x](<my file.pdf> "t")',
+      href: 'my file.pdf',
+      saved: '[x](<my file.pdf> "t")'
+    },
+    {
+      name: 'balanced parens (control)',
+      source: '[x](https://a.b/a_(b))',
+      href: 'https://a.b/a_(b)',
+      saved: '[x](https://a.b/a_(b))'
+    },
+    {
+      name: 'a plain url (control)',
+      source: '[x](https://a.b/x)',
+      href: 'https://a.b/x',
+      saved: '[x](https://a.b/x)'
+    },
+    {
+      name: 'a title with a spaced url',
+      source: '[x](<https://a.b/my file.pdf> "t")',
+      href: 'https://a.b/my file.pdf',
+      saved: '[x](<https://a.b/my file.pdf> "t")'
+    },
+    {
+      name: 'a title with a plain url (control)',
+      source: '[x](https://a.b/x "t")',
+      href: 'https://a.b/x',
+      saved: '[x](https://a.b/x "t")'
+    }
+  ]
+
+  it.each(cases)('keeps the link target across a save with $name', ({ source, href, saved }) => {
+    expect(reopenedLinkHrefs(source)).toEqual([href])
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(saved)
+    expect(reopenedLinkHrefs(once)).toEqual([href])
+    expect(roundTripMarkdown(once)).toBe(saved)
   })
 })
