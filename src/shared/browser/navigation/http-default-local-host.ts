@@ -1,3 +1,6 @@
+import { isLinkLocalAddress } from '../../network/link-local-address'
+import { isLoopbackAddress } from '../../network/loopback-address'
+
 export const IPV4_PATTERN =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 
@@ -15,6 +18,17 @@ export function isPrivateIpv4(host: string): boolean {
     (first === 172 && second >= 16 && second <= 31) ||
     (first === 169 && second === 254) ||
     (first === 192 && second === 168)
+  )
+}
+
+export function isHttpDefaultLocalIpv6(host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
+  const firstHextet = Number.parseInt(bare.split(':')[0] ?? '', 16)
+  return (
+    bare === '::' ||
+    isLoopbackAddress(bare) ||
+    isLinkLocalAddress(bare) ||
+    (Number.isInteger(firstHextet) && (firstHextet & 0xfe00) === 0xfc00) // ULA fc00::/7
   )
 }
 
