@@ -123,7 +123,7 @@ function sendUnixRpc(endpoint, authToken, method, params, timeoutMs = 20_000) {
     socket.setEncoding('utf8')
     socket.on('error', (err) => done(err))
     socket.on('data', (chunk) => {
-      buf += chunk
+      buf += String(chunk)
       const idx = buf.indexOf('\n')
       if (idx !== -1) {
         const line = buf.slice(0, idx)
