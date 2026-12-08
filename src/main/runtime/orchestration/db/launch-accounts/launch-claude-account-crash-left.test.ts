@@ -132,3 +132,30 @@ it('lets a plain create reach an existing chat when the shared binding step fail
   await expect(plain).resolves.toEqual({ ok: true })
   await first
 })
+
+it('founds a plain create of a fresh id when the store cannot write but holds no binding', async () => {
+  // Another connection holds the write lock: a delete fails, a read still answers.
+  const locked = {
+    getLaunchClaudeAccount: (id: string) => db.getLaunchClaudeAccount(id),
+    recordLaunchClaudeAccount: () => {
+      throw new Error('database is locked')
+    },
+    deleteLaunchClaudeAccount: () => {
+      throw new Error('database is locked')
+    }
+  }
+  const result = await createWithLaunchClaudeAccount({
+    db: locked,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => {
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  expect(result.ok).toBe(true)
+  expect(chats.has('session-1')).toBe(true)
+})
