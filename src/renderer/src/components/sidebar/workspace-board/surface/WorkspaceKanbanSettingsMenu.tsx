@@ -20,6 +20,7 @@ import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/prese
 
 type WorkspaceKanbanSettingsMenuProps = {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  hostManagedStatuses: readonly WorkspaceStatusDefinition[]
   syncTaskStatusFromWorkspaceBoard: boolean
   onSyncTaskStatusFromWorkspaceBoardChange: (enabled: boolean) => void
   onRenameStatus: (statusId: string, label: string) => void
@@ -32,6 +33,7 @@ type WorkspaceKanbanSettingsMenuProps = {
 
 export default function WorkspaceKanbanSettingsMenu({
   workspaceStatuses,
+  hostManagedStatuses,
   syncTaskStatusFromWorkspaceBoard,
   onSyncTaskStatusFromWorkspaceBoardChange,
   onRenameStatus,
@@ -44,6 +46,7 @@ export default function WorkspaceKanbanSettingsMenu({
   const t = useTranslate()
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
+  const hostManagedLabelId = React.useId()
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -211,6 +214,43 @@ export default function WorkspaceKanbanSettingsMenu({
             {t('auto.components.sidebar.WorkspaceKanbanSettingsMenu.79eb990aa4', 'Add status')}
           </Button>
         </div>
+        {hostManagedStatuses.length > 0 ? (
+          <div
+            role="group"
+            aria-labelledby={hostManagedLabelId}
+            className="mt-2 border-t border-border/70 pt-2"
+          >
+            <DropdownMenuLabel id={hostManagedLabelId}>
+              {t(
+                'auto.components.sidebar.WorkspaceKanbanSettingsMenu.hostManagedStatuses',
+                'Host-managed statuses'
+              )}
+            </DropdownMenuLabel>
+            <p className="px-2 text-[11px] leading-4 text-muted-foreground">
+              {t(
+                'auto.components.sidebar.WorkspaceKanbanSettingsMenu.hostManagedStatusesReadOnly',
+                'Read-only here. Edit these statuses on their paired hosts.'
+              )}
+            </p>
+            <ul role="presentation" className="mt-1 space-y-0.5 px-2">
+              {hostManagedStatuses.map((status) => {
+                const meta = getWorkspaceStatusVisualMeta(status, t)
+                return (
+                  <li
+                    key={status.id}
+                    role="presentation"
+                    className="flex items-center gap-1.5 px-1 py-0.5 text-[12px]"
+                  >
+                    <meta.icon aria-hidden="true" className={cn('size-3.5 shrink-0', meta.tone)} />
+                    <span className="min-w-0 break-words">
+                      {translateWorkspaceBoardStatusLabel(status)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
