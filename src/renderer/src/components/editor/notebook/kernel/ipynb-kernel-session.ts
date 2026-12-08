@@ -9,6 +9,7 @@ import type {
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { applyKernelOutput } from './ipynb-kernel-outputs'
+import { clearInterruptTimer } from './ipynb-kernel-interrupt'
 import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
   getSession,
@@ -20,7 +21,8 @@ import {
   type QueuedCell
 } from './ipynb-kernel-store'
 
-const INTERRUPT_STALL_MS = 10_000
+export { interruptKernel } from './ipynb-kernel-interrupt'
+
 const currentStarts = new Map<string, symbol>()
 
 /** Reports a failure in the first queued cell (a toast when nothing was queued) and drops the queue. */
@@ -167,6 +169,7 @@ export async function runCells(
 }
 
 export function restartKernel(filePath: string): void {
+  clearInterruptTimer(filePath)
   updateSession(filePath, stopRuns)
   void start(filePath)
 }
@@ -181,16 +184,6 @@ export function selectEnvironment(filePath: string, environment: PythonEnvironme
   } else {
     restartKernel(filePath)
   }
-}
-
-export function interruptKernel(filePath: string): void {
-  const key = runningCellKey(getSession(filePath))
-  void window.api.notebook.interrupt({ filePath })
-  setTimeout(() => {
-    if (key !== null && runningCellKey(getSession(filePath)) === key) {
-      updateSession(filePath, () => ({ interruptStalled: true }))
-    }
-  }, INTERRUPT_STALL_MS)
 }
 
 function enterSetupPhase(filePath: string, phase: KernelSetup['phase']): KernelSetup | null {
@@ -274,6 +267,7 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
   }
   const session = getSession(filePath)
   if (frame.type === 'exit') {
+    clearInterruptTimer(filePath)
     const died = translate('auto.components.editor.IpynbViewer.kernelDied', 'The kernel died.')
     updateSession(filePath, (current) => ({
       ...stopRuns(current, [noticeOutput(died + fenced(frame.detail))]),
@@ -286,6 +280,7 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
     return
   }
   if (frame.type === 'done') {
+    clearInterruptTimer(filePath)
     updateSession(filePath, ({ queue, runs }) => ({
       // Like Jupyter, an error (including an interrupt) cancels the cells queued after it.
       queue: frame.status === 'ok' ? queue : [],
@@ -314,6 +309,7 @@ useAppStore.subscribe((state, previous) => {
   for (const filePath of Object.keys(store.getState().sessions)) {
     if (!state.openFiles.some((file) => file.filePath === filePath)) {
       currentStarts.delete(filePath)
+      clearInterruptTimer(filePath)
       void window.api.notebook.shutdownKernel({ filePath })
       store.setState(({ sessions }) => {
         const { [filePath]: _closed, ...rest } = sessions
