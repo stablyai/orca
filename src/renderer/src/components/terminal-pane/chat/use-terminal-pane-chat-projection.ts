@@ -178,6 +178,14 @@ export function useTerminalPaneChatProjection({
     }),
     shallow
   )
+  const menuAgent = resolveAgentForLeaf(contextMenuLeafId)
+  // Only a Claude or Codex conversation this pane already holds can move to another host.
+  const menuChatMovePaneKey =
+    contextMenuLeafId !== null &&
+    menuAgentSessionId !== null &&
+    (menuAgent === 'claude' || menuAgent === 'codex')
+      ? makePaneKey(tabId, contextMenuLeafId)
+      : null
   const contextMenuIsChatView = effectiveChatViewMode && contextMenuLeafId === chatLeafId
   const handleContextMenuToggleNativeChat = useCallback(() => {
     const leafId = getContextMenuLeafId()
@@ -202,6 +210,7 @@ export function useTerminalPaneChatProjection({
   return {
     menuAgentSessionId,
     menuAgentIdAvailable,
+    menuChatMovePaneKey,
     chatLeafStillMounted,
     chatPane,
     chatPanePtyId,

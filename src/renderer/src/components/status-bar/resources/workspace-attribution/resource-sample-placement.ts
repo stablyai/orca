@@ -12,7 +12,14 @@ import {
 /** Where a sampled workspace's row goes, and how it is named. */
 export type SamplePlacement = Pick<
   UnifiedWorktreeRow,
-  'worktreeId' | 'worktreeName' | 'repoId' | 'repoName' | 'isRemote' | 'hostLabel' | 'unplaced'
+  | 'worktreeId'
+  | 'worktreeName'
+  | 'repoId'
+  | 'repoName'
+  | 'isRemote'
+  | 'hostLabel'
+  | 'sampledHostId'
+  | 'unplaced'
 > & { readOnly?: true }
 
 /** The catalog inputs placement reads; a sample's cached rows stay valid while these keep their identity. */
@@ -67,6 +74,7 @@ export function pairedSamplePlacement(
     repoName: (owned && ctx.repoDisplayNameById.get(repoId)) || wt.repoName,
     isRemote: true,
     hostLabel: host.hostLabel,
+    sampledHostId: host.hostId,
     readOnly: true
   }
 }

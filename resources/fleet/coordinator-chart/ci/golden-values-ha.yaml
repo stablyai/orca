@@ -1,0 +1,6 @@
+ha:
+  enabled: true
+  s3:
+    endpoint: https://s3.example.test
+    bucket: orca-coordinator-replica
+    credentialsSecret: coordinator-replica-s3

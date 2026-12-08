@@ -14,7 +14,8 @@ export function HostListHeader({
   onRepair,
   serverHosts,
   serverRows,
-  hostName
+  hostName,
+  fleetSection
 }: {
   title: ReactElement | undefined
   connState: ConnectionState
@@ -25,6 +26,8 @@ export function HostListHeader({
   /** Every server row the desktop listed, before search or filters narrow them. */
   serverRows: readonly Worktree[]
   hostName: string
+  /** The coordinator's Fleet, right above its Bots, which lead the list. */
+  fleetSection?: ReactElement | null
 }) {
   // Why (#52540): under the title, so an empty, searched or filtered list all say it the same way.
   const wslHostGaps = useMemo(
@@ -40,6 +43,7 @@ export function HostListHeader({
       {wslHostGaps.length > 0 ? (
         <DesktopWslHostNoticeLine gaps={wslHostGaps} computerName={hostName} />
       ) : null}
+      {fleetSection}
     </>
   )
 }

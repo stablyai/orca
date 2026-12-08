@@ -1,3 +1,4 @@
+import { usageLimitAccountFacts } from '../../worker-accounts/worker-account-report-facts'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -186,6 +187,7 @@ export function sendWorkerReport(
     dispatchId,
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
+    ...usageLimitAccountFacts(db, dispatchId, stop.requestError?.kind),
     ...(stop.approval ? { approval: stop.approval } : {})
   }
   // A worker_done its Run home has not acknowledged yet is still a report.

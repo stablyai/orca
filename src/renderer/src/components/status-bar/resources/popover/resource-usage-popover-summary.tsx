@@ -262,7 +262,7 @@ export function renderResourceUsageSummary(
     <div className="shrink-0 border-b border-border px-3 py-2.5 text-xs tabular-nums">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <span className="min-w-0 font-medium text-foreground wrap-anywhere">
-          {t('resourceManager.memory', 'Memory')}
+          {t('resourceManager.memoryOnThisComputer', 'Memory on this computer')}
         </span>
         <span
           className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground"

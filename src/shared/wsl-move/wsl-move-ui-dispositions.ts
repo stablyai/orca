@@ -211,6 +211,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
   '_groupByHostFromHostFilterMigrated',
+  '_hostUsageStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',

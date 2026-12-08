@@ -1,0 +1,14 @@
+{{- if and .Values.podDisruptionBudget.enabled (ne .Values.mode "on-demand") }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "orca-worker-pool.fullname" . }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  # An eviction cuts a running turn, which resumes on another member; drain it in Orca first for a clean move.
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -89,7 +89,7 @@ import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-hos
 import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
+import { fleetCapabilitiesMask, switchedRuntimeCapabilities } from './runtime-status-fleet'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
@@ -172,7 +172,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (olderUnreadHost ? 1 << 21 : 0) |
       (mobileWebBundle ? 1 << 22 : 0) |
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
-      (floatingWorkspaceEnabled ? 1 << 24 : 0)
+      (floatingWorkspaceEnabled ? 1 << 24 : 0) |
+      (fleetCapabilitiesMask(this.store?.getSettings?.()) << 25)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -233,7 +234,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           : []),
         ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
         ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
-        ...darkSwitchRuntimeCapabilities(),
+        ...switchedRuntimeCapabilities(this.store?.getSettings?.()),
         // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
         ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
       )

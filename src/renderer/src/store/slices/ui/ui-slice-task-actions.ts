@@ -9,6 +9,7 @@ import {
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
+import { LOCAL_FLEET_VIEW } from '../../../../../shared/orchestration/fleet-dashboard/fleet-view-request'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -26,6 +27,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     previousViewBeforeMobile: 'terminal',
     previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
+    previousViewBeforeFleet: 'terminal',
+    fleetView: LOCAL_FLEET_VIEW,
     setActiveView: (view) => set({ activeView: view }),
     taskPageData: {},
     taskResumeState: undefined,

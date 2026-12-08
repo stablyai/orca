@@ -29,10 +29,32 @@ import {
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
 
-type OrchestrationDisplay = {
+import {
+  agentVerdictDisplayMark,
+  workerHidesTurnFault,
+  type AgentRowWorkerFacts
+} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentMainAgentStatus } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+
+type OrchestrationDisplay = AgentRowWorkerFacts & {
   taskTitle?: string | null
   displayName?: string | null
   parentPaneKey?: string | null
+}
+
+/** A running worker's lead fault orchestration does not report is not its verdict on the phone either. */
+function rowMainAgent(
+  mainAgent: AgentMainAgentStatus,
+  orchestration: OrchestrationDisplay | undefined
+): AgentMainAgentStatus {
+  if (
+    !workerHidesTurnFault(orchestration) ||
+    agentVerdictDisplayMark({ state: 'done', mainAgent }) !== 'failed'
+  ) {
+    return mainAgent
+  }
+  const { outcome: _outcome, failure: _failure, ...rest } = mainAgent
+  return rest
 }
 
 /** A terminal agent by its handle; a chat by its Orca session address. */
@@ -129,7 +151,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       toolName: source.toolName,
       toolInput: source.toolInput,
       interrupted: source.interrupted,
-      ...(source.mainAgent ? { mainAgent: source.mainAgent } : {}),
+      ...(source.mainAgent ? { mainAgent: rowMainAgent(source.mainAgent, orchestration) } : {}),
       stateStartedAt: source.stateStartedAt,
       updatedAt: source.updatedAt,
       ...(source.children !== undefined ? { children: source.children } : {}),

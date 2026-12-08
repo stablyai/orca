@@ -272,6 +272,16 @@ Copies of a machine image share the server identity: the pairing key, the paired
 - `orca serve reset-identity` does the same reset on demand. Stop Orca on that machine first; the command asks for confirmation, or pass `--yes`.
 - Each reset moves the replaced files into a new folder under `orca-identity-backups` in the Orca data directory (the five most recent are kept). To undo an unwanted reset, stop Orca and copy the files from that folder back into the data directory.
 
+### Workers after a restart
+
+A headless server has no one to answer the offer to resume work a restart cut. Set `ORCA_RESUME_WORK_ON_RESTART=1` in the environment that starts `orca serve` (for example a container restarted on the same disk) to resume each orchestration worker in its own conversation once, as the desktop setting **Resume work on restart** does. A worker its coordinator has since moved to another server is never resumed there.
+
+### Moving workers between servers
+
+`orca orchestration worker-move --dispatch <id> --to <server>` (or **Move to…** on a worker row) moves a worker at the end of a turn: its commits, uncommitted and untracked work (credential files such as `.env` stay behind) and its agent conversation continue on the other server as the same Task. With the fleet setting on, a worker whose server stops responding is resumed elsewhere the same way, and a move asked for while the worker is in a turn is queued: the worker moves when that turn ends, its row shows **Moving to … after this turn** with **Cancel**, and `worker-move --cancel --dispatch <id>` drops it. If the queued move can no longer run then (the target left, or placement refuses it), it is dropped and Orca says why.
+
+This needs no shared storage: each server keeps its turns on its own disk and the coordinator copies the newest one to the target. Servers that already share a directory can set `ORCA_SESSION_ARCHIVE_DIR` to it so turns are not copied; it is optional, and without it everything works as described.
+
 ### Mobile from a headless server
 
 For the Orca mobile app, request a mobile-scoped QR code and link:

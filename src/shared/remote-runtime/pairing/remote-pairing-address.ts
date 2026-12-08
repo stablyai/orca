@@ -1,3 +1,4 @@
+import { parseBootstrapPairingLink } from './bootstrap-pairing-link'
 import { parsePairingCode } from './pairing'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 import { isTailnetIPv4Address } from '../../network/tailnet-address'
@@ -145,6 +146,27 @@ export function parseHostAccessLink(input: string): ParseHostAccessLinkResult {
     ok: true,
     value: {
       pairing,
+      displayEndpoint: endpoint.host,
+      endpointKind: classifyRemotePairingHostname(endpoint.hostname)
+    }
+  }
+}
+
+export type HostAccessDestination = Omit<ParsedHostAccessLink, 'pairing'>
+
+/** Where a pasted link leads, for display: an ordinary link, or a coordinator's install link whose
+ *  key is learned (and proven) only when it is added. */
+export function parseHostAccessDestination(
+  input: string
+): { ok: true; value: HostAccessDestination } | Extract<ParseHostAccessLinkResult, { ok: false }> {
+  const bootstrap = parseBootstrapPairingLink(input)
+  if (!bootstrap) {
+    return parseHostAccessLink(input)
+  }
+  const endpoint = new URL(bootstrap.endpoint)
+  return {
+    ok: true,
+    value: {
       displayEndpoint: endpoint.host,
       endpointKind: classifyRemotePairingHostname(endpoint.hostname)
     }

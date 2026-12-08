@@ -22,7 +22,7 @@ const LOCAL_WORKTREE_SCAN_CONCURRENCY = 1
 const DU_TIMEOUT_MS = 120_000
 const DU_MAX_BUFFER_BYTES = 16 * 1024 * 1024
 
-async function readLocalDuDepthOne(rootPath: string, signal?: AbortSignal): Promise<string> {
+export async function readLocalDuDepthOne(rootPath: string, signal?: AbortSignal): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let child: ReturnType<typeof spawnProcessOnWorkerThread> | undefined

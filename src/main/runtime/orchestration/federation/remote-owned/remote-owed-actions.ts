@@ -33,7 +33,8 @@ const CANCEL_TIMEOUT_MS = 120_000
 const RESEND_CONCURRENCY = 4
 
 /** Codes that mean the server never answered, or this Orca never sent: a resend keeps its key. */
-const NO_ANSWER_CODES = new Set([
+/** Codes a call fails with when the server may not have answered it. */
+export const NO_ANSWER_CODES: ReadonlySet<string> = new Set([
   ...REMOTE_SERVER_UNREACHABLE_CODES,
   'invalid_runtime_response',
   'peer_changed',

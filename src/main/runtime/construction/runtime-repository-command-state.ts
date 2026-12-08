@@ -44,8 +44,15 @@ import {
 import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveTuiAgentLaunchArgs } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
+  /** The launch args a fresh terminal worker of this agent gets here, permission mode included. */
+  hostAgentLaunchArgs(agent: TuiAgent): string {
+    return resolveTuiAgentLaunchArgs(agent, this.requireStore().getSettings())
+  }
+
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
     getRuntimeSettings: () => this.requireStore().getSettings(),

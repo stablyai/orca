@@ -105,6 +105,7 @@
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 { "el": "NotificationsMuted" },
+                { "el": "WorkerHost", "when": "!place.compactLine" },
                 {
                   "el": "HostBadge",
                   "when": "vars.v1 && !vars.metaRow && vars.hostBadge",

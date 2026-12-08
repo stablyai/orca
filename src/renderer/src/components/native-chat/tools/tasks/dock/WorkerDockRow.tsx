@@ -126,13 +126,21 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  // Why the scheduler chose its host, for a worker a selector or spread placed.
+  const placed = row?.placement
+    ? t('components.native-chat.workerDock.placedOn', 'Placed on {{host}}: {{why}}', {
+        host: row.placement.host,
+        why: row.placement.why
+      })
+    : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '',
     state,
     progress,
-    remote
+    remote,
+    placed
   ]
     .filter(Boolean)
     .join(' · ')
@@ -143,6 +151,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
+      title={placed || undefined}
       // `isolate` keeps the status mark's z-index (below) inside this row.
       className="group/worker relative isolate flex min-w-0 rounded-md text-foreground hover:bg-accent has-focus-visible:bg-accent"
     >

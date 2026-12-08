@@ -1,3 +1,4 @@
+import type { BootstrapPairingProbe } from '../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,
@@ -121,6 +122,9 @@ export type RuntimeApi = {
       pairingCode: string
       allowLoopback?: boolean
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    /** A helm-installed server's one-time link: waiting until it answers with a proven key. Absent
+     *  in the web client. */
+    probeBootstrapPairing?: (args: { pairingCode: string }) => Promise<BootstrapPairingProbe>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {
       selector: string

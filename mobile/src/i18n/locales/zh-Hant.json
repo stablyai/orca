@@ -2026,7 +2026,9 @@
         "needsYouCount": "{{count}} 個需要你",
         "runningCount": "{{count}} 個執行中",
         "workersRegion": "工作者",
-        "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
+        "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者",
+        "stateOnHost": "{{state}} · 在 {{host}}",
+        "onHost": "在 {{host}}"
       },
       "slackMirror": {
         "retry": "重試",
@@ -2728,7 +2730,9 @@
       "moreActions": "更多操作",
       "automations": "自動化",
       "mcpServers": "MCP 伺服器",
-      "sharedLinks": "共用連結"
+      "sharedLinks": "共用連結",
+      "fleet": "機群",
+      "openFleetHint": "開啟這台電腦的機群：資源與 worker"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} 項未提交的變更",
@@ -2882,7 +2886,8 @@
       "workspace": "工作區",
       "automations": "自動化",
       "mcpServers": "MCP 伺服器",
-      "editComputer": "編輯主機"
+      "editComputer": "編輯主機",
+      "fleet": "機群"
     }
   },
   "newWorkspace": {
@@ -8502,6 +8507,202 @@
     "credentials": "憑證",
     "unreadableCommand": "無法讀取已儲存的環境變數值。請在下方重新輸入。"
   },
+  "fleet": {
+    "notAvailable": "無法取得",
+    "coordinator": {
+      "selfTitle": "此協調器",
+      "self": "此協調器",
+      "basic": "基本模式：一個協調器，無備用",
+      "unavailable": "已開啟 HA；目前無法取得其狀態",
+      "ha": "HA：領導者 {{leader}}，自 {{since}}；上次接管 {{takeover}}；複本延遲 {{lag}}"
+    },
+    "host": {
+      "lastSeen": "上次回應 {{age}}",
+      "version": "Orca {{version}}",
+      "draining": "正在清空",
+      "workerRam": "Worker 記憶體",
+      "ofBudget": "{{used}} / {{limit}}",
+      "noBudget": "{{used}}，未設定預算",
+      "workers": "Worker",
+      "workersOf": "{{n}}/{{max}}",
+      "lowDiskOpen": "{{host}} 磁碟空間不足：開啟空間",
+      "lowDisk": "磁碟空間不足"
+    },
+    "job": {
+      "state": "作業 {{state}}"
+    },
+    "pool": {
+      "title": "集區 {{name}}",
+      "members": "成員 {{n}}/{{max}}",
+      "waiting": "{{n}} 個啟動在等待，最早的 {{age}}",
+      "quota": "配額餘量",
+      "quotaError": "未讀取：{{reason}}",
+      "quotaText": "剩餘：記憶體 {{memory}}，{{cpu}} 個 CPU，{{pods}} 個 Pod（{{age}}）",
+      "noQuota": "未讀取 namespace 配額"
+    },
+    "action": {
+      "suspendIdle": "暫停閒置成員",
+      "markBack": "標示為已返回",
+      "markAway": "標示為離開",
+      "undrain": "取消清空",
+      "drain": "清空…",
+      "budget": "Worker 預算…",
+      "move": "遷移…",
+      "open": "開啟",
+      "freeUpSpace": "釋放空間…"
+    },
+    "projects": {
+      "title": "專案上限"
+    },
+    "events": {
+      "empty": "機群中尚未發生任何事。"
+    },
+    "page": {
+      "title": "機群",
+      "refresh": "立即詢問主機",
+      "loading": "正在讀取機群…",
+      "unreadable": "協調器的回覆格式此 Orca 無法讀取。請在兩端更新 Orca。",
+      "error": "協調器沒有回應：{{reason}}"
+    },
+    "mobile": {
+      "off": "此電腦上的機群頁面已關閉。請在那台電腦的 設定 → 實驗性 中開啟。"
+    },
+    "tab": {
+      "hosts": "主機（{{n}}）",
+      "pools": "集區（{{n}}）",
+      "events": "事件"
+    },
+    "budgetDialog": {
+      "ram": "Worker 記憶體（GiB）",
+      "cpu": "Worker CPU",
+      "max": "同時執行的 worker",
+      "title": "{{name}} 上的 worker 預算"
+    },
+    "dialog": {
+      "emptyNoLimit": "留空：不限制",
+      "save": "儲存",
+      "emptyRemoves": "留空：移除限制"
+    },
+    "drainDialog": {
+      "title": "清空 {{name}}？",
+      "description": "不再將新工作送往那裡。每個 worker 會在目前回合結束時遷移；指令作業會自行結束。若要停止，請選擇「取消清空」。",
+      "planning": "正在讀取計畫…",
+      "empty": "那裡目前沒有執行任何內容。",
+      "jobWaits": "等待其結束",
+      "confirm": "清空"
+    },
+    "moveDialog": {
+      "target": "目標主機",
+      "queuedDescription": "若處於閒置，會立即遷移。若正處於某個回合，遷移會加入佇列並在該回合結束時執行；之後在那裡從該回合繼續。"
+    },
+    "suspendDialog": {
+      "title": "暫停 {{name}} 的閒置成員？",
+      "description": "沒有工作的成員現在停止並保留其磁碟區；當工作需要空間時，集區會恢復它們。",
+      "confirm": "暫停"
+    },
+    "projectDialog": {
+      "max": "同時執行的 worker"
+    },
+    "queuedMove": {
+      "badge": "本回合結束後遷移到 {{host}}",
+      "moving": "正在遷移到 {{host}}…",
+      "queued": "已加入佇列：目前回合結束後遷移到 {{host}}",
+      "warning": "屆時可能無法執行：{{reason}}",
+      "cancel": "取消遷移"
+    },
+    "state": {
+      "live": "線上",
+      "suspect": "無回應",
+      "away": "離開",
+      "left": "已退出",
+      "lost": "已遺失",
+      "workerRunning": "1 個 Worker 正在執行",
+      "workersRunning": "{{n}} 個 Worker 正在執行",
+      "noPlaced": "沒有已分派的 worker"
+    },
+    "age": {
+      "seconds": "{{n}} 秒前",
+      "minutes": "{{n}} 分鐘前",
+      "hours": "{{n}} 小時前",
+      "days": "{{n}} 天前"
+    },
+    "reason": {
+      "sleepNotice": "睡眠通知",
+      "silent": "超過寬限期仍無回應",
+      "owner": "由你標示",
+      "poolSuspended": "集區成員已暫停",
+      "evidenceGone": "其 Pod 或磁碟區已不存在",
+      "userConfirmed": "由你確認遺失",
+      "awayTtl": "離開時間過長"
+    },
+    "event": {
+      "hostSuspect": "{{name}} 停止回應",
+      "hostLive": "{{name}} 恢復回應",
+      "hostAway": "{{name}} 已離開（{{reason}}）",
+      "hostWoke": "{{name}} 已喚醒",
+      "hostRestarted": "{{name}} 已重新啟動",
+      "hostLost": "{{name}} 已遺失（{{reason}}）",
+      "hostLeft": "{{name}} 已退出機群",
+      "drainStarted": "正在清空 {{name}}",
+      "drainEnded": "{{name}} 重新接收工作",
+      "poolGrew": "集區 {{pool}} 擴充：{{name}}",
+      "poolSuspended": "集區 {{pool}}：{{name}} 已暫停",
+      "poolResumed": "集區 {{pool}}：{{name}} 已恢復",
+      "poolRemoved": "集區 {{pool}}：{{name}} 已移除",
+      "poolFailed": "集區 {{pool}}：{{name}} 失敗",
+      "startQueued": "一個啟動在等待：{{reason}}",
+      "startBlocked": "一個啟動被拒絕：{{reason}}",
+      "movedFresh": "一個 worker 從 {{from}} 遷移到 {{to}} 並重新開始",
+      "resumed": "一個 worker 在 {{to}} 上恢復（原在 {{from}}），從第 {{turn}} 回合起",
+      "moved": "一個 worker 從 {{from}} 遷移到 {{to}}，從第 {{turn}} 回合繼續",
+      "queuedMoveFailed": "佇列中遷移到 {{to}} 的操作未執行：{{reason}}",
+      "spaceReclaimed": "已在 {{name}} 上釋放空間：{{reason}}"
+    },
+    "role": {
+      "useTitle": "要將 {{name}} 用作機群工作節點嗎？",
+      "useDescription": "它仍是你可以開啟的遠端主機。合適時，協調器也可以在那裡啟動工作節點。以其他金鑰重新配對會結束此設定。",
+      "useConfirm": "用作機群工作節點",
+      "use": "用作機群工作節點…",
+      "stopTitle": "要停止將 {{name}} 用作機群工作節點嗎？",
+      "stopDescription": "不再有新工作送往那裡。它的工作節點會在下一回合結束時移到其他主機，或在那裡完成；之後它只是遠端主機。",
+      "stopConfirm": "停止用作工作節點",
+      "stop": "停止用作工作節點…",
+      "keep": "保留為機群工作節點…",
+      "leaving": "正在離開機群",
+      "remoteLine": "遠端主機 · 非機群工作節點"
+    },
+    "computerUse": {
+      "ready": "電腦操作",
+      "unavailable": "電腦操作無法使用"
+    },
+    "tree": {
+      "remoteHosts": "主機（非工作節點）（{{n}}）"
+    },
+    "usage": {
+      "loading": "正在讀取用量…",
+      "old": "請更新此主機上的 Orca 以查看依工作區的用量。",
+      "error": "主機沒有回應：{{reason}}",
+      "empty": "此主機上沒有執行終端機或代理程式。",
+      "cpu": "CPU {{value}}%",
+      "terminal": "終端機 {{n}}",
+      "pid": "pid {{pid}}",
+      "title": "依工作區的用量",
+      "sortBy": "排序方式",
+      "sort": {
+        "memory": "記憶體",
+        "cpu": "CPU",
+        "name": "名稱"
+      },
+      "column": {
+        "name": "名稱",
+        "cpu": "CPU",
+        "memory": "記憶體"
+      },
+      "summary_other": "{{memory}} · CPU {{cpu}}% · {{count}} 個工作區",
+      "terminalCount_other": "{{count}} 個終端機",
+      "workspaceCount_other": "{{count}} 個工作區"
+    }
+  },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",
     "onHost": "位於 {{host}}",
@@ -8567,6 +8768,76 @@
       "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
       "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
       "listSeparator": "、"
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "這台電腦",
+      "coordinator": "協調器",
+      "paired": "已配對主機",
+      "vm": "虛擬機器",
+      "pod": "臨時 Pod",
+      "ssh": "SSH 主機"
+    },
+    "runsOn": "執行於 {{name}}",
+    "kindLine": "類型：{{kind}}",
+    "poolLine": "集區：{{pool}}",
+    "openInFleetHint": "在 Fleet 中顯示"
+  },
+  "workspaceSpace": {
+    "reclaim": {
+      "diskFree": "共 {{total}}，可用 {{free}}",
+      "diskFreeOnly": "可用 {{free}}",
+      "action": {
+        "clear": "清除",
+        "removeWorktree": "移除工作樹",
+        "remove": "移除"
+      },
+      "scanningLong": "正在測量閒置的工作樹與快取…",
+      "needsUpdate": "{{host}} 上的空間功能需要更新 Orca",
+      "description": "閒置的工作樹、Orca 不再追蹤的資料夾與快取。尚未提交與推送的工作絕不會列為可刪除。",
+      "offerUnmanaged": "列出 Orca 未管理的資料夾",
+      "offerUnmanagedHint": "每一項在刪除前仍會詢問。",
+      "empty": "目前這裡沒有可釋放的內容。",
+      "removing": "正在移除…",
+      "confirm": {
+        "clearTitle": "清除 {{name}}？",
+        "removeTitle": "移除 {{name}}？",
+        "worktreeBody": "移除 {{host}} 上的簽出（{{size}}）：{{path}}。其分支會保留。{{reason}}。",
+        "body": "將永久刪除 {{host}} 上的 {{size}}：{{path}}。{{reason}}。",
+        "unmanagedWarning": "Orca 未管理此資料夾。請確認過後再刪除。"
+      },
+      "unknownSize": "未知大小",
+      "removed": "已在 {{host}} 上移除",
+      "freed": "已在 {{host}} 上釋放 {{size}}",
+      "notRemoved": "未移除",
+      "title": "釋放 {{host}} 上的空間",
+      "group": {
+        "idle": "閒置的工作區，乾淨且已推送",
+        "caches": "Orca 快取",
+        "unmanaged": "Orca 未管理的 Git 工作樹",
+        "stray": "已不再是工作樹的資料夾",
+        "kept": "保留：有尚未提交或推送的工作",
+        "big": "其他大型資料夾（僅顯示）"
+      },
+      "reason": {
+        "idle_one": "乾淨、已推送，閒置 {{count}} 天",
+        "idle_other": "乾淨、已推送，閒置 {{count}} 天",
+        "unmanaged": "非 Orca 管理 · 乾淨且已推送",
+        "notWorktree": "不是 Git 簽出 · 未管理",
+        "broken": "其 Git 連結已遺失，無法檢查變更 · 未管理",
+        "updateCache": "已下載的 Orca 更新安裝程式",
+        "chatScratch_one": "{{count}} 天未動過的聊天暫存資料夾",
+        "chatScratch_other": "{{count}} 天未動過的聊天暫存資料夾",
+        "bigCache": "大型快取資料夾；若不再使用請自行清除",
+        "uncommitted": "有尚未提交的工作",
+        "unpushed": "有尚未推送的提交",
+        "gitUnknown": "Git 無法確認其乾淨且已推送"
+      },
+      "name": {
+        "updates": "Orca 更新下載",
+        "chatScratch": "聊天暫存資料夾"
+      }
     }
   }
 }

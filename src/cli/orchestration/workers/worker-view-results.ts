@@ -1,3 +1,6 @@
+import type { HostRunLocation } from '../../../shared/execution-host/host-run-location'
+import type { WorkerAttachment } from '../../../shared/orchestration/workers/worker-attach-contract'
+import type { PlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
 // What workerShow and workerList answer, as the CLI reads it; import-free so tsconfig.node.json can list it.
 
 export type WorkerProjection = {
@@ -23,6 +26,11 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  /** Why a selector placed it on its host, and why not each other one; null when none did. */
+  placement?: PlacementExplanation | null
+  /** What this agent is attached to (worker-start --with), and the agents attached to it. */
+  attachedTo?: WorkerAttachment
+  attachments?: WorkerAttachment[]
   dispatch: {
     id: string
     taskId: string
@@ -73,6 +81,8 @@ export type WorkerListResult = {
     projection?: WorkerProjection
     /** Only on a worker a paired server runs, listed from this Orca's record of it. */
     server?: RemoteWorkerServer
+    /** Where it runs; absent from an Orca that predates it. */
+    host?: HostRunLocation
   }[]
   counts: Record<string, number>
   page?: { hasMore: boolean; nextCursor: string | null; total: number }

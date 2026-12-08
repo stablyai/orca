@@ -1,4 +1,5 @@
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { AttachedLaunchRole } from '../../../../../../../../shared/agent-launch/permissions/attached-role-agent-args'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   homeTabListOf,
@@ -33,6 +34,8 @@ export type WorkerEffect = {
   createdAt?: number
   /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
   hostScope?: string
+  /** A created worktree's branch, so a coordinator carrying its pushes through the credential gateway can bind them to it. */
+  branch?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -87,6 +90,10 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
+  /** This worker's own account (`--account` or a coordinator's grant); absent keeps the host's. */
+  accountEnv?: Record<string, string>
+  /** An attached tester or reviewer: its agent CLI holds to the role. */
+  attachedRole?: AttachedLaunchRole
   taskId: string
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
@@ -110,6 +117,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(args.accountEnv ? { accountEnv: { ...args.accountEnv } } : {}),
+    ...(args.attachedRole ? { attachedRole: args.attachedRole } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false

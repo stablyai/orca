@@ -313,17 +313,6 @@ export const WorktreeRow = React.memo(function WorktreeRow({
               )}
               {rowLabel}
             </span>
-            {/* Use execution-host evidence; missing samples also occur during local warm reattach. */}
-            {worktree.isRemote && (
-              <span className="shrink-0 text-2xs text-muted-foreground">
-                {worktree.hostLabel
-                  ? `· ${worktree.hostLabel}`
-                  : t(
-                      'auto.components.status.bar.ResourceUsageStatusSegment.21cacb16d1',
-                      '· remote'
-                    )}
-              </span>
-            )}
           </button>
         </ResourceRowLead>
         <MetricPair

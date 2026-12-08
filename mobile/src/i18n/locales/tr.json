@@ -2009,7 +2009,9 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "runningCount": "{{count}} çalışıyor",
         "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin",
+        "stateOnHost": "{{state}} · {{host}} üzerinde",
+        "onHost": "{{host}} üzerinde"
       }
     },
     "pullDownMenu": {
@@ -2735,7 +2737,9 @@
       "automations": "Otomasyonlar",
       "moreActions": "Diğer işlemler",
       "sharedLinks": "Paylaşılan bağlantılar",
-      "mcpServers": "MCP sunucuları"
+      "mcpServers": "MCP sunucuları",
+      "fleet": "Filo",
+      "openFleetHint": "Bu bilgisayarın filosunu açar: kaynakları ve worker'ları"
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "“{{name}}” ({{branch}}) silinsin mi?",
@@ -2889,7 +2893,8 @@
       "workspace": "Çalışma Alanı",
       "automations": "Otomasyonlar",
       "mcpServers": "MCP sunucuları",
-      "editComputer": "Sunucuyu düzenle"
+      "editComputer": "Sunucuyu düzenle",
+      "fleet": "Filo"
     }
   },
   "newWorkspace": {
@@ -8970,6 +8975,281 @@
     "cantReach": "{{host}} adresine ulaşılamıyor",
     "credentials": "Kimlik bilgileri"
   },
+  "fleet": {
+    "notAvailable": "mevcut değil",
+    "coordinator": {
+      "selfTitle": "Bu koordinatör",
+      "self": "bu koordinatör",
+      "basic": "Temel mod: tek koordinatör, yedek yok",
+      "unavailable": "HA açık; durumu şu anda mevcut değil",
+      "ha": "HA: lider {{leader}}, {{since}} beri; son devralma {{takeover}}; kopya gecikmesi {{lag}}"
+    },
+    "host": {
+      "lastSeen": "son görülme {{age}}",
+      "version": "Orca {{version}}",
+      "draining": "Boşaltılıyor",
+      "workerRam": "Worker RAM'i",
+      "ofBudget": "{{limit}} içinden {{used}}",
+      "noBudget": "{{used}}, bütçe ayarlı değil",
+      "workers": "Worker'lar",
+      "workersOf": "{{max}} içinden {{n}}",
+      "lowDiskOpen": "{{host}} üzerinde disk az: Alanı aç",
+      "lowDisk": "Disk az"
+    },
+    "job": {
+      "state": "iş {{state}}"
+    },
+    "pool": {
+      "title": "Havuz {{name}}",
+      "members": "{{max}} üyeden {{n}}",
+      "waiting": "{{n}} başlatma bekliyor, en eskisi {{age}}",
+      "quota": "Kotada boş yer",
+      "quotaError": "okunamadı: {{reason}}",
+      "quotaText": "boş: bellek {{memory}}, {{cpu}} CPU, {{pods}} pod ({{age}})",
+      "noQuota": "namespace kotası okunmadı"
+    },
+    "action": {
+      "suspendIdle": "Boştakileri askıya al",
+      "markBack": "Geri döndü olarak işaretle",
+      "markAway": "Uzakta olarak işaretle",
+      "undrain": "Boşaltmayı bitir",
+      "drain": "Boşalt…",
+      "budget": "Worker bütçesi…",
+      "move": "Taşı…",
+      "open": "Aç",
+      "freeUpSpace": "Yer aç…"
+    },
+    "projects": {
+      "title": "Proje sınırları"
+    },
+    "events": {
+      "empty": "Filoda henüz bir şey olmadı."
+    },
+    "page": {
+      "title": "Filo",
+      "refresh": "Ana makineleri şimdi sorgula",
+      "loading": "Filo okunuyor…",
+      "unreadable": "Koordinatör bu Orca'nın okuyamadığı bir biçimde yanıt verdi. Orca'yı iki tarafta da güncelleyin.",
+      "error": "Koordinatör yanıt vermedi: {{reason}}"
+    },
+    "mobile": {
+      "off": "Filo sayfası bu bilgisayarda kapalı. Orada Ayarlar → Deneysel bölümünden açın.",
+      "summary": "{{live}} canlı · {{away}} uzakta · {{pools}} havuz",
+      "seeAll": "Tümünü gör"
+    },
+    "tab": {
+      "hosts": "Ana makineler ({{n}})",
+      "pools": "Havuzlar ({{n}})",
+      "events": "Olaylar"
+    },
+    "budgetDialog": {
+      "ram": "Worker RAM'i (GiB)",
+      "cpu": "Worker CPU'ları",
+      "max": "Aynı anda worker",
+      "title": "{{name}} üzerindeki worker bütçesi"
+    },
+    "dialog": {
+      "emptyNoLimit": "Boş: sınır yok",
+      "save": "Kaydet",
+      "emptyRemoves": "Boş: sınırı kaldır"
+    },
+    "drainDialog": {
+      "title": "{{name}} boşaltılsın mı?",
+      "description": "Oraya yeni iş gitmez. Her worker mevcut turunun sonunda taşınır; komut işleri kendiliğinden biter. Durdurmak için “Boşaltmayı bitir”.",
+      "planning": "Plan okunuyor…",
+      "empty": "Şu anda orada çalışan bir şey yok.",
+      "jobWaits": "bitmesini bekler",
+      "confirm": "Boşalt"
+    },
+    "moveDialog": {
+      "target": "Hedef ana makine",
+      "queuedDescription": "Dinleniyorsa hemen taşınır. Bir turun ortasındaysa taşıma sıraya alınır ve o tur bitince çalışır; orada o turdan devam eder."
+    },
+    "suspendDialog": {
+      "title": "{{name}} içindeki boştaki üyeler askıya alınsın mı?",
+      "description": "İşi olmayan üyeler şimdi durur ve birimlerini korur; iş yer gerektirdiğinde havuz onları sürdürür.",
+      "confirm": "Askıya al"
+    },
+    "projectDialog": {
+      "max": "Aynı anda worker"
+    },
+    "join": {
+      "generate": "Worker katılım bağlantısı oluştur…",
+      "pool": {
+        "name": "Ad",
+        "memory": "RAM (GiB)",
+        "image": "İmaj",
+        "namespace": "Namespace",
+        "labels": "Etiketler",
+        "title": "Katılınabilir havuz oluştur",
+        "confirm": "Havuz oluştur"
+      },
+      "workers": {
+        "pool": "havuz {{name}}",
+        "joined": "{{age}} katıldı",
+        "offline": "bağlı değil"
+      },
+      "links": {
+        "title": "Katılım bağlantıları ({{n}} içinden {{active}} etkin)",
+        "hostLink": "makine bağlantısı",
+        "revoke": "İptal et"
+      },
+      "card": {
+        "joinablePools": "Katılınabilir havuzlar",
+        "copy": "Ayrıntıları kopyala",
+        "copied": "Havuz ayrıntıları kopyalandı"
+      },
+      "createPool": "Katılınabilir havuz oluştur…",
+      "copyFailed": "Panoya ulaşılamadı.",
+      "dialog": {
+        "title": "Worker katılım bağlantısı oluştur",
+        "ttl": "Geçerlilik"
+      },
+      "result": {
+        "title": "Worker katılım bağlantısı",
+        "description": "Yalnızca şimdi gösterilir. Kopyalayın, sonra makinede aşağıdaki komutu çalıştırıp bağlantıyı yapıştırın."
+      },
+      "copy": "Bağlantıyı kopyala",
+      "copied": "Katılım bağlantısı kopyalandı",
+      "copyCommand": "Komutu kopyala",
+      "commandCopied": "Komut kopyalandı",
+      "done": "Bitti",
+      "remove": "Kaldır…",
+      "removeDialog": {
+        "title": "{{name}} filodan kaldırılsın mı?",
+        "description": "Önce boşaltılır: yeni iş durur, süren turlar biter ya da taşınır. Sonra eşleşmesi kaldırılır ve emekliye ayrılır: bu kurulumla yeniden katılamaz. Bir havuz üyesiyse havuzu kümede de küçültün.",
+        "confirm": "Kaldır"
+      },
+      "deletePoolDialog": {
+        "confirm": "Havuzu sil",
+        "title": "{{name}} havuzu silinsin mi?",
+        "description": "Katılım bağlantıları çalışmaz olur, üyeleri boşaltılır ve ayrılır. Kümedeki dağıtımı da silin."
+      }
+    },
+    "pools": {
+      "coordinator": "Koordinatör",
+      "workersOf": "{{name}} worker'ları"
+    },
+    "register": {
+      "kubernetes": "Kubernetes havuzu…",
+      "machine": "VM veya makine…",
+      "title": "Worker kaydet"
+    },
+    "tree": {
+      "kubernetes": "Kubernetes ve havuzlar ({{n}})",
+      "machine": "{{name}} · tek makinede {{n}} sunucu",
+      "machines": "VM'ler ve makineler ({{n}})",
+      "noMachines": "Bu koordinatör için henüz çalışan makine yok.",
+      "noPods": "Bu koordinatör için henüz çalışan pod veya havuz üyesi yok.",
+      "noResources": "henüz kaynak bildirilmedi",
+      "onMachine": "{{name}} üzerinde",
+      "otherCoordinators": "Diğer koordinatörler",
+      "pool": "Havuz {{name}} · {{n}} üye · {{load}} çalışıyor",
+      "remoteHosts": "Ana bilgisayarlar, çalışan değil ({{n}})"
+    },
+    "agents": {
+      "more": "ve {{n}} tane daha"
+    },
+    "queuedMove": {
+      "badge": "Bu turdan sonra {{host}} üzerine taşınıyor",
+      "moving": "{{host}} üzerine taşınıyor…",
+      "queued": "Sıraya alındı: mevcut tur bitince {{host}} üzerine taşınacak",
+      "warning": "O zaman çalışmayabilir: {{reason}}",
+      "cancel": "Taşımayı iptal et"
+    },
+    "state": {
+      "live": "Etkin",
+      "suspect": "Yanıt vermiyor",
+      "away": "Uzakta",
+      "left": "Ayrıldı",
+      "lost": "Kayıp",
+      "workerRunning": "1 worker çalışıyor",
+      "workersRunning": "{{n}} worker çalışıyor",
+      "noPlaced": "Yerleştirilen worker yok"
+    },
+    "age": {
+      "seconds": "{{n}} sn önce",
+      "minutes": "{{n}} dk önce",
+      "hours": "{{n}} sa önce",
+      "days": "{{n}} g önce"
+    },
+    "reason": {
+      "sleepNotice": "uyku bildirimi",
+      "silent": "tolerans süresinden uzun sessiz",
+      "owner": "sizin tarafınızdan işaretlendi",
+      "poolSuspended": "havuz üyesi askıya alındı",
+      "evidenceGone": "pod'u veya birimi yok",
+      "userConfirmed": "sizin tarafınızdan kayıp onaylandı",
+      "awayTtl": "çok uzun süre uzakta"
+    },
+    "event": {
+      "hostSuspect": "{{name}} yanıt vermeyi bıraktı",
+      "hostLive": "{{name}} yeniden yanıt veriyor",
+      "hostAway": "{{name}} uzakta ({{reason}})",
+      "hostWoke": "{{name}} uyandı",
+      "hostRestarted": "{{name}} yeniden başladı",
+      "hostLost": "{{name}} kayıp ({{reason}})",
+      "hostLeft": "{{name}} filodan ayrıldı",
+      "drainStarted": "{{name}} boşaltılıyor",
+      "drainEnded": "{{name}} yeniden iş kabul ediyor",
+      "poolGrew": "{{pool}} havuzu büyüdü: {{name}}",
+      "poolSuspended": "Havuz {{pool}}: {{name}} askıya alındı",
+      "poolResumed": "Havuz {{pool}}: {{name}} sürdürüldü",
+      "poolRemoved": "Havuz {{pool}}: {{name}} kaldırıldı",
+      "poolFailed": "Havuz {{pool}}: {{name}} başarısız",
+      "startQueued": "Bir başlatma bekliyor: {{reason}}",
+      "startBlocked": "Bir başlatma reddedildi: {{reason}}",
+      "movedFresh": "Bir worker {{from}} konumundan {{to}} konumuna taşındı ve baştan başladı",
+      "resumed": "Bir worker {{to}} üzerinde sürdürüldü ({{from}} üzerindeydi), {{turn}}. turdan",
+      "moved": "Bir worker {{from}} konumundan {{to}} konumuna taşındı, {{turn}}. turdan sürdürüldü",
+      "queuedMoveFailed": "{{to}} için sıradaki taşıma çalışmadı: {{reason}}",
+      "spaceReclaimed": "{{name}} üzerinde yer açıldı: {{reason}}"
+    },
+    "role": {
+      "useTitle": "{{name}} filo çalışanı olarak kullanılsın mı?",
+      "useDescription": "Açabileceğin bir uzak ana bilgisayar olarak kalır. Sığdıklarında koordinatör orada çalışan da başlatabilir. Başka bir anahtarla yeniden eşleştirme bunu sonlandırır.",
+      "useConfirm": "Filo çalışanı olarak kullan",
+      "use": "Filo çalışanı olarak kullan…",
+      "stopTitle": "{{name}} filo çalışanı olarak kullanılmaktan çıkarılsın mı?",
+      "stopDescription": "Oraya yeni iş gitmez. Çalışanları bir sonraki tur sonunda başka ana bilgisayarlara taşınır ya da orada biter; sonra yalnızca uzak ana bilgisayar olur.",
+      "stopConfirm": "Çalışan olarak kullanmayı bırak",
+      "stop": "Çalışan olarak kullanmayı bırak…",
+      "keep": "Filo çalışanı olarak tut…",
+      "leaving": "Filodan ayrılıyor",
+      "remoteLine": "Uzak ana bilgisayar · filo çalışanı değil"
+    },
+    "computerUse": {
+      "ready": "Bilgisayar kullanımı",
+      "unavailable": "Bilgisayar kullanımı kullanılamıyor"
+    },
+    "usage": {
+      "loading": "Kullanım okunuyor…",
+      "old": "Çalışma alanına göre kullanımı görmek için bu ana bilgisayardaki Orca’yı güncelleyin.",
+      "error": "Ana bilgisayar yanıt vermedi: {{reason}}",
+      "empty": "Bu ana bilgisayarda terminal veya ajan çalışmıyor.",
+      "cpu": "CPU %{{value}}",
+      "terminal": "Terminal {{n}}",
+      "pid": "pid {{pid}}",
+      "title": "Çalışma alanına göre kullanım",
+      "sortBy": "Sırala",
+      "sort": {
+        "memory": "Bellek",
+        "cpu": "CPU",
+        "name": "Ad"
+      },
+      "column": {
+        "name": "Ad",
+        "cpu": "CPU",
+        "memory": "Bellek"
+      },
+      "summary_one": "{{memory}} · CPU %{{cpu}}, {{count}} çalışma alanında",
+      "summary_other": "{{memory}} · CPU %{{cpu}}, {{count}} çalışma alanında",
+      "terminalCount_one": "{{count}} terminal",
+      "terminalCount_other": "{{count}} terminal",
+      "workspaceCount_one": "{{count}} çalışma alanı",
+      "workspaceCount_other": "{{count}} çalışma alanı"
+    }
+  },
   "hostFolders": {
     "chooseFolderTitle": "Klasör seçin",
     "onHost": "{{host}} üzerinde",
@@ -9021,5 +9301,75 @@
     "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
     "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
     "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "Bu bilgisayar",
+      "coordinator": "Koordinatör",
+      "paired": "Eşlenmiş ana makine",
+      "vm": "Sanal makine",
+      "pod": "Geçici pod",
+      "ssh": "SSH ana makinesi"
+    },
+    "runsOn": "{{name}} üzerinde çalışıyor",
+    "kindLine": "Tür: {{kind}}",
+    "poolLine": "Havuz: {{pool}}",
+    "openInFleetHint": "Fleet içinde gösterir"
+  },
+  "workspaceSpace": {
+    "reclaim": {
+      "diskFree": "{{total}} içinde {{free}} boş",
+      "diskFreeOnly": "{{free}} boş",
+      "action": {
+        "clear": "Temizle",
+        "removeWorktree": "Worktree'yi kaldır",
+        "remove": "Kaldır"
+      },
+      "scanningLong": "Boştaki worktree'ler ve önbellekler ölçülüyor…",
+      "needsUpdate": "{{host}} üzerindeki Alan için Orca güncellemesi gerekiyor",
+      "description": "Boştaki worktree'ler, Orca'nın artık izlemediği klasörler ve önbellekler. Commit edilmemiş ve push edilmemiş iş asla önerilmez.",
+      "offerUnmanaged": "Orca'nın yönetmediği klasörleri de öner",
+      "offerUnmanagedHint": "Her biri silinmeden önce yine sorar.",
+      "empty": "Şu anda burada açılacak yer yok.",
+      "removing": "Kaldırılıyor…",
+      "confirm": {
+        "clearTitle": "{{name}} temizlensin mi?",
+        "removeTitle": "{{name}} kaldırılsın mı?",
+        "worktreeBody": "{{host}} üzerindeki checkout ({{size}}) kaldırılır: {{path}}. Dalı kalır. {{reason}}.",
+        "body": "Bu, {{host}} üzerindeki {{size}} veriyi kalıcı olarak siler: {{path}}. {{reason}}.",
+        "unmanagedWarning": "Orca bu klasörü yönetmiyor. Yalnızca kontrol ettiysen sil."
+      },
+      "unknownSize": "bilinmeyen bir miktar",
+      "removed": "{{host}} üzerinde kaldırıldı",
+      "freed": "{{host}} üzerinde {{size}} yer açıldı",
+      "notRemoved": "Kaldırılmadı",
+      "title": "{{host}} üzerinde yer aç",
+      "group": {
+        "idle": "Boştaki çalışma alanları, temiz ve push edilmiş",
+        "caches": "Orca önbellekleri",
+        "unmanaged": "Orca'nın yönetmediği Git worktree'leri",
+        "stray": "Artık worktree olmayan klasörler",
+        "kept": "Tutuldu: commit edilmemiş ya da push edilmemiş iş var",
+        "big": "Diğer büyük klasörler (yalnızca gösterilir)"
+      },
+      "reason": {
+        "idle_one": "Temiz, push edilmiş, {{count}} gündür boşta",
+        "idle_other": "Temiz, push edilmiş, {{count}} gündür boşta",
+        "unmanaged": "Orca tarafından yönetilmiyor · temiz ve push edilmiş",
+        "notWorktree": "Git checkout'u değil · yönetilmiyor",
+        "broken": "Git bağlantısı kaybolmuş, değişiklikleri kontrol edilemiyor · yönetilmiyor",
+        "updateCache": "İndirilmiş Orca güncelleme yükleyicileri",
+        "chatScratch_one": "{{count}} gündür dokunulmamış sohbet taslak klasörleri",
+        "chatScratch_other": "{{count}} gündür dokunulmamış sohbet taslak klasörleri",
+        "bigCache": "Büyük önbellek klasörü; kullanılmıyorsa kendin temizle",
+        "uncommitted": "Commit edilmemiş iş var",
+        "unpushed": "Push edilmemiş commit'ler var",
+        "gitUnknown": "Git temiz ve push edilmiş olduğunu doğrulayamadı"
+      },
+      "name": {
+        "updates": "Orca güncelleme indirmeleri",
+        "chatScratch": "Sohbet taslak klasörleri"
+      }
+    }
   }
 }

@@ -185,6 +185,8 @@ export type PersistedUIState = {
   _deepseekStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on host usage status item. */
+  _hostUsageStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */

@@ -171,14 +171,6 @@ export function ResourceTree({
                   {label !== group.repoName && (
                     <span className="shrink-0 text-muted-foreground">{group.repoName}</span>
                   )}
-                  {group.hasRemoteChildren && (
-                    <span className="shrink-0 text-2xs text-muted-foreground">
-                      {t(
-                        'auto.components.status.bar.ResourceUsageStatusSegment.21cacb16d1',
-                        '· remote'
-                      )}
-                    </span>
-                  )}
                 </ResourceRowLead>
                 <MetricPair cpu={group.cpu} memory={group.memory} />
               </div>

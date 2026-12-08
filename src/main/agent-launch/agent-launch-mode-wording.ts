@@ -56,7 +56,11 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   chat_runtime_not_installed:
     "its chat runtime isn't installed on this host (install it from a new chat tab in Orca)",
   chat_cannot_run_orca_commands:
-    "this agent's chats can't run Orca commands as themselves yet, so a chat worker couldn't report"
+    "this agent's chats can't run Orca commands as themselves yet, so a chat worker couldn't report",
+  launch_account_pinned:
+    'it runs on an account the coordinator gave it, which only a terminal takes yet',
+  attached_role_limits:
+    "its role's git limits ride on its launch environment, which only a terminal takes yet"
 }
 
 export function downgraded(

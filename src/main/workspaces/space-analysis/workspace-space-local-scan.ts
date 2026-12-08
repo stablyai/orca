@@ -36,7 +36,7 @@ function normalizeDuPath(pathValue: string): string {
   return trimmed.length > 0 ? trimmed : pathValue
 }
 
-function parseDuOutput(stdout: string): Map<string, number> {
+export function parseDuOutput(stdout: string): Map<string, number> {
   const sizes = new Map<string, number>()
   for (const line of stdout.split('\n')) {
     const normalizedLine = line.endsWith('\r') ? line.slice(0, -1) : line
@@ -48,7 +48,7 @@ function parseDuOutput(stdout: string): Map<string, number> {
   return sizes
 }
 
-async function scanLocalEntry(
+export async function scanLocalEntry(
   entryPath: string,
   name: string,
   signal?: AbortSignal

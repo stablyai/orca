@@ -1,6 +1,7 @@
 import type { CommandHandler } from './dispatch'
 import { AGENT_HANDLER_GROUPS } from '../agents/agent-handler-groups'
 import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
+import { FLEET_HANDLER_GROUPS } from './orchestration-fleet-handler-group'
 import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from '../jira/jira-handler-group'
@@ -143,6 +144,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'orchestration worker-show',
       'orchestration worker-read',
       'orchestration worker-stop',
+      'orchestration worker-move',
       'orchestration approve',
       'orchestration deny',
       'orchestration worker-abandon',
@@ -165,6 +167,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () =>
       (await import('../orchestration/orchestration-handlers.js')).ORCHESTRATION_HANDLERS
   },
+  ...FLEET_HANDLER_GROUPS,
   {
     name: 'emulator',
     keys: [

@@ -7,6 +7,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { RuntimeHostResourceSample } from '../workspace-attribution/resource-usage-merge-types'
 import { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 afterEach(cleanup)
 
@@ -57,7 +58,7 @@ function renderBody(options: {
     renderResourceUsagePopoverBody(
       {
         setPopoverBodyNode: vi.fn(),
-        unifiedRepos: [],
+        hostGroup: { hostId: LOCAL_EXECUTION_HOST_ID, label: 'This computer', repos: [] },
         teammateRows: null,
         resourceSnapshot: options.resourceSnapshot,
         memoryUnavailable: options.memoryUnavailable,
@@ -75,10 +76,7 @@ function renderBody(options: {
         sharedAgentUsage: null,
         deleteWorktree: vi.fn(),
         handleKillSession: vi.fn(),
-        appCollapsed: true,
-        setAppCollapsed: vi.fn(),
         daemonUnreachable: false,
-        runtimeHostNotices: [],
         runtimeHostResources: options.runtimeHostResources
       },
       testTranslate

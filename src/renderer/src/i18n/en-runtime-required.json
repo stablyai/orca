@@ -3631,6 +3631,131 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "fleet": {
+    "age": {
+      "days": "{{n}} d ago",
+      "hours": "{{n}} h ago",
+      "minutes": "{{n}} min ago",
+      "seconds": "{{n}} s ago"
+    },
+    "agents": {
+      "idle": "{{n}} idle",
+      "many": "{{n}} agents: {{states}}",
+      "none": "No agents running",
+      "one": "1 agent: {{states}}",
+      "stateIdle": "idle",
+      "stateWaiting": "waiting",
+      "stateWorking": "working",
+      "waiting": "{{n}} waiting",
+      "working": "{{n}} working"
+    },
+    "coordinator": {
+      "basic": "Basic mode: one coordinator, no standby",
+      "ha": "HA: leader {{leader}} since {{since}}; last takeover {{takeover}}; replica lag {{lag}}",
+      "unavailable": "HA on; its status is not available now"
+    },
+    "event": {
+      "commitsShared": "Commits shared from {{from}} to {{to}}: {{what}}",
+      "drainEnded": "{{name}} takes work again",
+      "drainStarted": "Draining {{name}}",
+      "filesSent": "Files sent from {{from}} to {{to}}: {{what}}",
+      "hostAway": "{{name}} went away ({{reason}})",
+      "hostLeft": "{{name}} left the fleet",
+      "hostLive": "{{name}} answers again",
+      "hostLost": "{{name}} lost ({{reason}})",
+      "hostRestarted": "{{name}} restarted",
+      "hostSuspect": "{{name}} stopped answering",
+      "hostWoke": "{{name}} woke up",
+      "moved": "A worker moved from {{from}} to {{to}}, resumed from turn {{turn}}",
+      "movedFresh": "A worker moved from {{from}} to {{to}} and started over",
+      "poolFailed": "Pool {{pool}}: {{name}} failed",
+      "poolGrew": "Pool {{pool}} grew: {{name}}",
+      "poolRemoved": "Pool {{pool}}: {{name}} removed",
+      "poolResumed": "Pool {{pool}}: {{name}} resumed",
+      "poolSuspended": "Pool {{pool}}: {{name}} suspended",
+      "queuedMoveFailed": "A queued move to {{to}} did not run: {{reason}}",
+      "resumed": "A worker resumed on {{to}} (was on {{from}}) from turn {{turn}}",
+      "spaceReclaimed": "Space freed on {{name}}: {{reason}}",
+      "startBlocked": "A start was refused: {{reason}}",
+      "startQueued": "A start is waiting: {{reason}}"
+    },
+    "host": {
+      "full": "full, takes no new work ({{reason}})"
+    },
+    "join": {
+      "error": {
+        "poolFull": "The pool has no free seat.",
+        "poolUnknown": "That pool no longer exists.",
+        "publicAddress": "The coordinator has only a public address. Workers join over a private network."
+      },
+      "expired": "expired",
+      "expires": "expires {{at}}",
+      "joined": "{{n}} joined",
+      "noExpiry": "no expiry",
+      "ondemand": {
+        "short": "{{busy}} busy · {{idle}} idle · {{starting}} starting / {{max}}",
+        "waitingManager": "Waiting for its manager to join"
+      },
+      "revoked": "revoked",
+      "ttlHour": "1 hour",
+      "ttlHours": "{{n}} hours",
+      "ttlMinutes": "{{n}} minutes",
+      "usedOf": "{{n}} of {{max}} used"
+    },
+    "move": {
+      "ramFree": "{{ram}} free"
+    },
+    "pool": {
+      "membersLine": "{{busy}} busy · {{idle}} idle · {{starting}} starting of {{max}}"
+    },
+    "queuedMove": {
+      "badge": "Moving to {{host}} after this turn",
+      "moving": "Moving to {{host}}…",
+      "queued": "Queued: moves to {{host}} when the current turn ends"
+    },
+    "reason": {
+      "awayTtl": "away too long",
+      "evidenceGone": "its pod or volume is gone",
+      "owner": "marked by you",
+      "poolSuspended": "pool member suspended",
+      "silent": "silent past the grace period",
+      "sleepNotice": "sleep notice",
+      "userConfirmed": "confirmed lost by you"
+    },
+    "state": {
+      "away": "Away",
+      "left": "Left",
+      "live": "Live",
+      "lost": "Lost",
+      "noPlaced": "No placed workers",
+      "suspect": "Not answering",
+      "workerRunning": "1 worker running",
+      "workersRunning": "{{n}} workers running"
+    },
+    "transfer": {
+      "commits": "{{n}} commits at {{ref}}",
+      "files": "{{n}} files in {{inbox}}",
+      "sharedFrom": "Shared from {{other}}: {{what}}",
+      "sharedWith": "Shared with {{other}}: {{what}}"
+    },
+    "tree": {
+      "diskFree": "{{free}} disk free",
+      "workers": "{{n}} workers",
+      "workersOf": "{{n}} of {{max}} workers"
+    },
+    "trustDialog": {
+      "coordinatorLogins": "Logins from coordinator",
+      "coordinatorLoginsHelp": "This coordinator lends its Claude and Codex logins to every agent it starts there. Full access.",
+      "notApproved": "Not approved yet",
+      "notApprovedHelp": "Not approved yet: choose how agents sign in. It takes no work until then.",
+      "systemLogin": "Worker system login",
+      "systemLoginHelp": "Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins."
+    },
+    "usage": {
+      "cpu": "CPU {{value}}%",
+      "ram": "RAM {{value}}"
+    }
+  },
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}"
@@ -3749,6 +3874,10 @@
       "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Orca manages it as a WSL host, so its pairing cannot be replaced here.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
       "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Orca.",
+      "installLinkExpired": "This install link has expired. Make a new install command.",
+      "installLinkNotOffered": "The server offers no pairing for this link: it is still starting, or the link was used already.",
+      "installLinkProofMismatch": "The server at this address could not prove it was installed with this link. Nothing was paired.",
+      "installLinkStarting": "The new server does not answer yet. Wait until it has started, then try again.",
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
       "managedDeployment": "Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
       "nameTaken": "A server named \"{{name}}\" already exists.",
@@ -4400,6 +4529,16 @@
     "compact": {
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",
       "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces"
+    },
+    "reclaim": {
+      "idleDays_one": "Idle {{count}} day",
+      "idleDays_other": "Idle {{count}} days",
+      "reason": {
+        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
+        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
+        "idle_one": "Clean, pushed, idle {{count}} day",
+        "idle_other": "Clean, pushed, idle {{count}} days"
+      }
     }
   },
   "worktree": {

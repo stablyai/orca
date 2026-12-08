@@ -1,3 +1,5 @@
+import { resolveBootstrapPairing } from '../pairing/bootstrap-pairing-resolve'
+import type { BootstrapPairingProbe } from '../../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
@@ -128,6 +130,18 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
         )
       }
       return result
+    }
+  )
+  // The new server's state only; the resolved link (with its token) never leaves main.
+  ipcMain.handle(
+    'runtimeEnvironments:probeBootstrapPairing',
+    async (_event, args: { pairingCode: unknown }): Promise<BootstrapPairingProbe> => {
+      const code = typeof args?.pairingCode === 'string' ? args.pairingCode : ''
+      const resolved = await resolveBootstrapPairing(code)
+      if (resolved.state === 'not-bootstrap') {
+        return { state: 'invalid', reason: 'not-a-bootstrap-link' }
+      }
+      return resolved.state === 'ready' ? { state: 'ready' } : resolved
     }
   )
   ipcMain.handle(

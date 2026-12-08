@@ -98,6 +98,15 @@ export function isFromWorkspaceAgentRow(scope: Element, target: EventTarget | nu
   return row?.closest(`[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`) === scope
 }
 
+/** The pane key of the agent row a right-click landed on; null off a row or on a subagent row. */
+export function agentRowPaneKey(target: EventTarget | null): string | null {
+  return (
+    closestContextMenuElement(target, '[data-agent-pane-key]')?.getAttribute(
+      'data-agent-pane-key'
+    ) || null
+  )
+}
+
 /** A right-click on an agent row that this menu's owner rendered into a portal, such as its details hover. */
 export function isOwnedWorktreeContextMenuPortal(
   target: EventTarget | null,

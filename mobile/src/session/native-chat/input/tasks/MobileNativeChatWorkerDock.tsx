@@ -111,6 +111,17 @@ function dotState(state: WorkerDockEntry['state']): AgentDotState {
   }
 }
 
+/** The row's state with the host the scheduler placed it on, when one did. */
+function placedState(t: Translate, state: string | undefined, row: DockRow): string | undefined {
+  if (!row.placement) {
+    return state
+  }
+  const host = row.placement.host
+  return state
+    ? t('components.native-chat.workerDock.stateOnHost', '{{state}} · on {{host}}', { state, host })
+    : t('components.native-chat.workerDock.onHost', 'On {{host}}', { host })
+}
+
 /** The Chats tab's worker row for a dock entry, so a worker reads the same in both places. */
 function treeWorker(row: DockRow): BotChatTreeWorker {
   const settled = row.state === 'failed' || row.state === 'unexpected' || row.state === 'idle'
@@ -219,7 +230,7 @@ function MobileNativeChatWorkerDockImpl({
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={question ?? reason ?? preciseState}
+                subtitle={question ?? reason ?? placedState(t, preciseState, row)}
                 stateLabel={preciseState}
                 leading={
                   badge ? (

@@ -11,7 +11,8 @@ import {
   ORCAD_EXTERNAL_MODULES,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
-  orcadChildOutputFilename
+  orcadChildOutputFilename,
+  orcadReleaseVersion
 } from './orcad-entry-build.mjs'
 import { createRequire } from 'node:module'
 import {
@@ -21,7 +22,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -268,7 +268,7 @@ const childResults = await Promise.all(
 
 const result = await buildOrcadEntry(SERVER_OUT_FILE)
 const cliResult = await buildOrcadCli(join(OUT_DIR, ORCAD_CLI_ENTRY_FILENAME))
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const cliVersion = orcadReleaseVersion(ROOT)
 // Why commit: the stamp keys one serve-supervisor snapshot per build.
 const cliPackage = {
   type: 'commonjs',

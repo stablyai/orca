@@ -33,6 +33,21 @@ const PortsStatusSegment = lazyWithRetry(() =>
     default: module.PortsStatusSegment
   }))
 )
+const HostUsageStatusSegment = lazyWithRetry(() =>
+  import('./host-usage/HostUsageStatusSegment').then((module) => ({
+    default: module.HostUsageStatusSegment
+  }))
+)
+const LowDiskStatusSegment = lazyWithRetry(() =>
+  import('./workspace-storage/reclaim/LowDiskStatusSegment').then((module) => ({
+    default: module.LowDiskStatusSegment
+  }))
+)
+const SpaceReclaimDialogHost = lazyWithRetry(() =>
+  import('./workspace-storage/reclaim/SpaceReclaimDialogHost').then((module) => ({
+    default: module.SpaceReclaimDialogHost
+  }))
+)
 const SshStatusSegment = lazyWithRetry(() =>
   import('./host-connections/SshStatusSegment').then((module) => ({
     default: module.SshStatusSegment
@@ -74,6 +89,7 @@ export function StatusBarSurface({
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showHostUsage,
     showPorts,
     showResourceUsage,
     showSsh
@@ -114,6 +130,13 @@ export function StatusBarSurface({
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
+            {!isPairedWebClientWindow() ? (
+              <>
+                <LowDiskStatusSegment />
+                <SpaceReclaimDialogHost />
+              </>
+            ) : null}
+            {showHostUsage ? <HostUsageStatusSegment /> : null}
             {showResourceUsage ? <ResourceUsageStatusSegment /> : null}
             {showPorts ? <PortsStatusSegment /> : null}
             {showSsh ? <SshStatusSegment /> : null}

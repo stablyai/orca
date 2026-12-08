@@ -1,0 +1,54 @@
+import type { JoinablePoolSize } from './worker-join-contract'
+import type { ObservedPoolPod, PoolPlanStatus, PoolPodCreate } from './pool-pod-plan'
+
+/** The chart values an on-demand pool's manager runs with (helm sets them, Orca cannot). */
+export type PoolChartValues = {
+  /** repository@sha256:... of the worker pods. */
+  image: string
+  chartVersion: string
+  namespace: string
+  persistence: boolean
+  storageClass: string | null
+  storageGib: number
+  managerCpu: number
+  managerMemoryMib: number
+  networkPolicy: boolean
+}
+
+/** One sync with the manager: what to change now; it answers with the pods it sees after. */
+export type PoolManagerSyncParams = {
+  pool: string
+  create: PoolPodCreate[]
+  delete: string[]
+  /** true: a worker runs there; false: its worker's files were cleaned and it is warm again. */
+  mark: { name: string; used: boolean }[]
+  /** Persistent volumes whose host is gone for good (its member removed). */
+  deleteVolumes?: string[]
+}
+
+export type PoolManagerSyncResult = {
+  pods: ObservedPoolPod[]
+  chart: PoolChartValues
+  /** The pool's persistent volumes (absent from managers without persistence). */
+  volumes?: string[]
+  /** Changes Kubernetes refused this time (e.g. quota), each with its pod. */
+  errors: string[]
+}
+
+/** One pod in the pool's Fleet card. */
+export type PoolManagerPod = {
+  name: string
+  state: 'busy' | 'idle' | 'starting' | 'waiting-room' | 'failed'
+  size: JoinablePoolSize
+  problem: string | null
+}
+
+/** What the coordinator knows of an on-demand pool's manager. */
+export type PoolManagerStatus = {
+  connected: boolean
+  chart: PoolChartValues | null
+  pods: PoolManagerPod[]
+  counts: PoolPlanStatus
+  lastSyncAt: string | null
+  lastError: string | null
+}

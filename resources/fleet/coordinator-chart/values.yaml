@@ -1,0 +1,73 @@
+# Orca's "Create coordinator" fills these in and copies one `helm upgrade --install` command.
+
+image:
+  # Orca's worker image (the same one the worker pool chart uses); the published chart pins the delivery's digest below. Override both to use another.
+  repository: ghcr.io/stablyai/orca-worker
+  # sha256:<64 hex>; wins over tag when set.
+  digest: ""
+  # Used only without a digest; empty = the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+service:
+  # The IP address hosts, desktops, phones and pool members dial (a private one for pools: join links
+  # never carry public or DNS addresses). Pairing links carry it, so it must not change after pairing.
+  address: ""
+  port: 6768
+  type: LoadBalancer
+  annotations: {}
+  loadBalancerSourceRanges: []
+  externalTrafficPolicy: Local
+
+# Always on: the coordinator's database, pairings and workspaces live here. One volume per replica.
+# volumeClaimTemplates are immutable: a later size change is done on the PVC itself.
+persistence:
+  size: 20Gi
+  # Empty = the cluster's default storage class.
+  storageClass: ""
+
+pairing:
+  # A Secret holding the one-time pairing link Orca minted (key `link`, orca://pair?bootstrap=...). Orca's
+  # command creates it from stdin, so the link never sits in Helm values; the coordinator accepts exactly that
+  # one pairing until the link expires.
+  existingSecret: ""
+  # The link as a value instead (it is then kept in the Helm release); prefer existingSecret.
+  bootstrap: ""
+
+# The single coordinator's term. After running HA, a single coordinator must start above the highest
+# term HA used (its keys container says which); hosts refuse a lower one.
+epoch: 1
+
+ha:
+  # Two replicas, Kubernetes Lease election (takeover in about 8 s), a stale leader fenced by its term.
+  # Each replica keeps its own volume (local SQLite); Litestream ships the leader's databases to an
+  # S3-compatible bucket that the next leader restores from. The store must support conditional writes.
+  enabled: false
+  replicas: 2
+  litestreamImage: litestream/litestream:0.5.18@sha256:513bff62a88fc0c86c73d27333c41c54c89fe890a7c32a551600adff9309b11b
+  s3:
+    endpoint: ""
+    bucket: ""
+    prefix: coordinator
+    # Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+    credentialsSecret: ""
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 4Gi
+  limits:
+    memory: 4Gi
+
+priorityClassName: ""
+terminationGracePeriodSeconds: 60
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podLabels: {}
+podAnnotations: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

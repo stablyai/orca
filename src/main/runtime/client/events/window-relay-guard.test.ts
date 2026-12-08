@@ -117,7 +117,11 @@ const ACTS: Record<string, Census> = {
   closeTerminal: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
   closeTerminalPane: { fields: ['worktree'], args: (n) => [TAB, LEAF, n.worktree] },
   closeTerminalTab: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
-  resumeSleepingAgents: { fields: ['worktree'], args: (n) => [n.worktree, PANE] }
+  resumeSleepingAgents: { fields: ['worktree'], args: (n) => [n.worktree, PANE] },
+  setTabViewMode: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree, tabId: TAB, viewMode: 'chat' }]
+  }
 }
 const ASYNC = [
   'revealTerminalSession',

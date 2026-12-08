@@ -768,6 +768,16 @@
       "uploaded_other": "Uploaded {{count}} files to {{folder}}"
     }
   },
+  "fleet": {
+    "usage": {
+      "summary_one": "{{memory}} · CPU {{cpu}}% in {{count}} workspace",
+      "summary_other": "{{memory}} · CPU {{cpu}}% in {{count}} workspaces",
+      "terminalCount_one": "{{count}} terminal",
+      "terminalCount_other": "{{count}} terminals",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces"
+    }
+  },
   "home": {
     "bots": {
       "waits": {
@@ -1079,6 +1089,16 @@
     "workspaceTrustDrawers": {
       "directories_one": "{{count}} directory",
       "directories_other": "{{count}} directories"
+    }
+  },
+  "workspaceSpace": {
+    "reclaim": {
+      "reason": {
+        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
+        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
+        "idle_one": "Clean, pushed, idle {{count}} day",
+        "idle_other": "Clean, pushed, idle {{count}} days"
+      }
     }
   },
   "worktree": {

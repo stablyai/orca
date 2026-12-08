@@ -11,6 +11,9 @@ import {
 } from './workspace-space-format'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { selectActiveUsageHostId } from '../host-usage/host-usage-active-host'
+import { openSpaceReclaim } from './reclaim/space-reclaim-open-store'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 export function WorkspaceSpaceCompactPanel({
   onOpenFullPage
@@ -26,6 +29,8 @@ export function WorkspaceSpaceCompactPanel({
   const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
   const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)
+  // Why: Free up follows the host of the focused workspace; Review stays this computer's full page.
+  const activeHostId = useAppStore(selectActiveUsageHostId)
 
   const scan = useCallback((): void => {
     void refreshWorkspaceSpace().catch(() => {
@@ -147,6 +152,13 @@ export function WorkspaceSpaceCompactPanel({
             : analysis
               ? t('workspaceSpace.compact.rescan', 'Rescan')
               : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => openSpaceReclaim(activeHostId ?? LOCAL_EXECUTION_HOST_ID)}
+        >
+          {t('workspaceSpace.compact.freeUp', 'Free up')}
         </Button>
         <Button variant="ghost" size="xs" onClick={onOpenFullPage}>
           {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a', 'Review')}

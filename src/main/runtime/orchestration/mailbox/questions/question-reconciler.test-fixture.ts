@@ -13,7 +13,8 @@ export function startRestingQuestionReconciler(
       chatReceiving: () => null,
       chatHandingOver: () => false,
       terminal: () => null,
-      terminalHandingOver: () => false
+      terminalHandingOver: () => false,
+      shellOpen: () => false
     },
     notices,
     sessionParty: (sessionId) => `session:${sessionId}`,

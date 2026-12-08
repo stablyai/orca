@@ -6,6 +6,8 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import type { WorkerStartInput } from '../worker-start-input'
+import { attachedRoleOf } from './worker-placement-guards'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree,
@@ -22,7 +24,9 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   taskId: string
   parentPermission?: CoordinatorChatPermission
-  launch: { preferences?: AgentLaunchPreferences }
+  params: WorkerStartInput
+  /** accountEnv is this worker's own account; never part of a receipt, since it can hold a token. */
+  launch: { preferences?: AgentLaunchPreferences; accountEnv?: Record<string, string> }
   effects: WorkerEffect[]
 }
 
@@ -71,7 +75,9 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        ...attachedRoleOf(args.params),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.launch.accountEnv ? { accountEnv: args.launch.accountEnv } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,

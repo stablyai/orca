@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { afterRemoteItemImported } from './peer-mail-fleet-import'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { PeerMailItem } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -331,11 +332,13 @@ export class PeerMailRelay {
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (getRemoteRunLink(db, item.conversationId)) {
       const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
-      return importRemoteOwnedItem(db, remoteServerPin(server), item, {
+      const imported = importRemoteOwnedItem(db, remoteServerPin(server), item, {
         name: server.name,
         notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
         deletedChat: deletedCoordinatorChat
       })
+      afterRemoteItemImported(this.runtime, db, item, Boolean(imported))
+      return imported
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined

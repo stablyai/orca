@@ -36,6 +36,7 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
+import { archiveWorkerTurnAtFence } from './worker-turn-fence-archive'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
@@ -200,6 +201,11 @@ export class TerminalWorkerTurnStops {
     )
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
+    }
+    // A pending prompt is a fence too: the tool call it asks about has not run.
+    if (resolved.target.kind === 'local') {
+      const dispatchId = resolved.target.dispatch.id
+      archiveWorkerTurnAtFence(this.deps.getDb, dispatchId, () => this.stillStopped(stop) !== null)
     }
   }
 

@@ -1,15 +1,10 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
-import { isDevCliInvocation } from '../recovery/runtime-compatibility'
-import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { formatWorkerStart, type WorkerReleaseReceipt } from './worker-output'
 import {
   isLiveWorkerStart,
@@ -24,67 +19,24 @@ import {
 } from '../agent-view'
 import { explainOlderRuntimeRunRequired } from '../recovery/older-runtime-run-binding'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
-import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { buildWorkerStartParams } from './worker-start-params'
+import { runWorkerSpread } from './worker-spread-handler'
+import { formatPlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
-    const { flags, client, cwd, json } = ctx
+    const { flags, client, json } = ctx
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
-    const terminal = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
-      const status = await client.call<RuntimeStatus>('status.get')
-      if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
-        )
-      }
+    if (flags.has('spread')) {
+      await runWorkerSpread(ctx, await buildWorkerStartParams(ctx), wakeNote)
+      return
     }
-    const task = getOptionalStringFlag(flags, 'task')
-    const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
-    const taskTitle = getOptionalStringFlag(flags, 'task-title')
-    const deps = getOptionalStringFlag(flags, 'deps')
-    const parent = getOptionalStringFlag(flags, 'parent')
-    const item = getOptionalStringFlag(flags, 'item')
-    const forQuestion = getOptionalStringFlag(flags, 'for')
-    const params = {
-      task,
-      ...(spec ? { spec } : {}),
-      ...(taskTitle ? { taskTitle } : {}),
-      ...(deps ? { deps } : {}),
-      ...(parent ? { parent } : {}),
-      // The host checks the caller is a bot's own chat and the item is open, then records it.
-      ...(item ? { origin: `bot-item:${item}` } : {}),
-      ...(forQuestion ? { forQuestion } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
-      worktree: getOptionalStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
-      repo: getOptionalStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
-      displayName: getOptionalStringFlag(flags, 'display-name'),
-      comment: getOptionalStringFlag(flags, 'comment'),
-      setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
-      model,
-      effort,
-      terminal,
-      retryOf: getOptionalStringFlag(flags, 'retry-of'),
-      timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
-      run: getOptionalStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
-      devMode: isDevCliInvocation()
-    }
+    const params = await buildWorkerStartParams(ctx)
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
     const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
       client,
@@ -108,6 +60,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     if (result.result.state !== 'ready') {
       process.exitCode = 1
+    }
+    if (result.result.placement && !json) {
+      process.stderr.write(`${formatPlacementExplanation(result.result.placement).join('\n')}\n`)
+    } else if (typeof result.result.placementNote === 'string') {
+      process.stderr.write(`${result.result.placementNote}\n`)
     }
     const keepOpenState =
       (flags.has('keep-open') ||

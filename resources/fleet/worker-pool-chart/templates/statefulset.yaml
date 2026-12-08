@@ -1,0 +1,53 @@
+{{- if ne .Values.mode "on-demand" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "orca-worker-pool.fullname" . }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  serviceName: {{ include "orca-worker-pool.fullname" . }}
+  podManagementPolicy: Parallel
+  # A pod is replaced only when deleted, so a running turn is never cut by a rollout.
+  updateStrategy:
+    type: OnDelete
+  # The volume holds the member's installation id: kept, a recreated pod rejoins on its old seat.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orca-worker-pool.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "orca-worker-pool.workerPodSpec" . | nindent 6 }}
+        {{- if not .Values.persistence.enabled }}
+        - name: home
+          emptyDir: {}
+        {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}
+{{- end }}

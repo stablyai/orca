@@ -66,5 +66,31 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
     ]
+  },
+  {
+    path: ['account', 'worker-login', 'set'],
+    summary: 'Save the login this computer hands to Claude workers it starts on paired servers',
+    usage: 'orca account worker-login set --agent claude --account <id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+    notes: [
+      'Run `claude setup-token` signed in as that account, then paste its token here (or pipe it on stdin). The token is long-lived and never refreshes, so a worker using it cannot sign this computer out.',
+      'The token is stored encrypted on this computer and is sent only to a paired server that starts a worker on that account (`worker-start --on <server> --account <id|selected|spread>`).'
+    ],
+    examples: ['orca account worker-login set --agent claude --account <id>']
+  },
+  {
+    path: ['account', 'worker-login', 'clear'],
+    summary: 'Remove the worker login saved for one Claude account',
+    usage: 'orca account worker-login clear --agent claude --account <id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+    notes: [
+      'Workers already running keep their login until they stop; revoke the token at claude.ai to end it at once.'
+    ]
+  },
+  {
+    path: ['account', 'worker-login', 'list'],
+    summary: 'Show which saved Claude accounts have a worker login',
+    usage: 'orca account worker-login list [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS]
   }
 ]

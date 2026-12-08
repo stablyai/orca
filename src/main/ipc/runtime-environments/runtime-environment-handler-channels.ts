@@ -4,6 +4,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:addFromPairingCode',
   'runtimeEnvironments:verifyAndAddFromPairingCode',
   'runtimeEnvironments:repairFromPairingCode',
+  'runtimeEnvironments:probeBootstrapPairing',
   'runtimeEnvironments:resolve',
   'runtimeEnvironments:bindTeammateView',
   'runtimeEnvironments:remove',

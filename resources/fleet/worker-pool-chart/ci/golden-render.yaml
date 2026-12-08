@@ -1,0 +1,266 @@
+---
+# Source: orca-worker-pool/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+  # Members dial out; nothing dials in.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.10/32
+      ports:
+        - protocol: TCP
+          port: 6768
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.0/24
+
+---
+# Source: orca-worker-pool/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  # An eviction cuts a running turn, which resumes on another member; drain it in Orca first for a clean move.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+
+---
+# Source: orca-worker-pool/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+automountServiceAccountToken: false
+
+---
+# Source: orca-worker-pool/templates/statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  replicas: 2
+  serviceName: example
+  podManagementPolicy: Parallel
+  # A pod is replaced only when deleted, so a running turn is never cut by a rollout.
+  updateStrategy:
+    type: OnDelete
+  # The volume holds the member's installation id: kept, a recreated pod rejoins on its old seat.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orca-worker
+        app.kubernetes.io/instance: example
+        app.kubernetes.io/part-of: example
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: orca-worker-pool-0.1.0
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: example
+      priorityClassName: low
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: example-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: machine-id
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              home=$1
+              saved="$home/.orca-machine-id"
+              valid() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{32}$' && [ "$1" != 00000000000000000000000000000000 ]; }
+              id=$(cat "$saved" 2>/dev/null || true)
+              # A home whose credentials were sealed under the image's id before this init existed keeps that id.
+              if ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name 'orcad-secret-store-*.json' 2>/dev/null | head -n 1)" ]; then
+                id=$(cat /etc/machine-id 2>/dev/null || true)
+              fi
+              valid "$id" || id=$(tr -d '-' </proc/sys/kernel/random/uuid)
+              printf '%s\n' "$id" >"$saved"
+              printf '%s\n' "$id" >/run/orca-machine/machine-id
+            - machine-id
+            - "/var/lib/orca"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: machine-id
+              mountPath: /run/orca-machine
+      containers:
+        - name: orca
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - "/usr/bin/tini"
+            - "--"
+            - /bin/sh
+            - -c
+          # One serve per volume (flock); it dials out to the coordinator with the mounted join link.
+          args:
+            - |
+              set -eu
+              mkdir -p "/var/lib/orca/workspaces"
+              exec flock --no-fork --nonblock "/var/lib/orca/.orca-serve.lock" \
+                orca-ide serve --bind 127.0.0.1 --port 6768 --no-pairing \
+                --join-file /etc/orca-join/link \
+                --project-root "/var/lib/orca/workspaces"
+          env:
+            - name: ORCA_ELECTRON_NO_SANDBOX
+              value: "1"
+            - name: ORCA_WORKER_FLEET
+              value: "1"
+            - name: ORCA_RESUME_WORK_ON_RESTART
+              value: "1"
+            - name: ORCA_INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            limits:
+              memory: 2Gi
+            requests:
+              cpu: "1"
+              memory: 2Gi
+          # serve listens on loopback only, so probes run inside the pod.
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "const s = require(\"node:net\").connect(6768, \"127.0.0.1\"); s.on(\"connect\", () => s.end()); s.on(\"error\", () => process.exit(1));"
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "const s = require(\"node:net\").connect(6768, \"127.0.0.1\"); s.on(\"connect\", () => s.end()); s.on(\"error\", () => process.exit(1));"
+            timeoutSeconds: 2
+            periodSeconds: 5
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: join
+              mountPath: /etc/orca-join
+              readOnly: true
+            - name: machine-id
+              mountPath: /etc/machine-id
+              subPath: machine-id
+              readOnly: true
+      volumes:
+        - name: join
+          secret:
+            secretName: example-join
+            defaultMode: 0400
+            items:
+              - key: link
+                path: link
+        - name: machine-id
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 20Gi

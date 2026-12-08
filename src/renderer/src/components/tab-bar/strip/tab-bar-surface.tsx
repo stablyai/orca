@@ -24,6 +24,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import { TabStripHostChip } from '../../host-run-location/TabHostChips'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
@@ -251,6 +252,7 @@ export function renderTabBarSurface(
           botGroup={botGroup}
         />
       </DropdownMenu>
+      <TabStripHostChip worktreeId={worktreeId} groupId={resolvedGroupId} />
     </div>
   )
 }

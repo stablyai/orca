@@ -29,6 +29,8 @@ export type QuestionPartyReads = {
     working: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
+  /** An open terminal that never ran an agent: a script or person at its shell still reads mail. */
+  shellOpen(handle: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -75,7 +77,7 @@ export async function readQuestionPartyFacts(
     } else if (party.startsWith('terminal:')) {
       const handle = party.slice('terminal:'.length)
       const terminal = reads.terminal(handle)
-      running.set(party, terminal?.working === true)
+      running.set(party, terminal?.working === true || reads.shellOpen(handle))
       if (terminal && !terminal.asking && terminal.takesInput) {
         ptys.set(party, terminal.ptyId)
         mailboxes.set(party, [

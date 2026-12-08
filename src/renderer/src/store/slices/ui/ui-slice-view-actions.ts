@@ -145,6 +145,22 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforeMobile
       })),
+    openFleetPage: (request) =>
+      set((state) => ({
+        activeView: 'fleet',
+        fleetView: {
+          target: request?.target ?? { kind: 'local' },
+          intent: request?.intent ?? null,
+          label: request?.label ?? null,
+          seq: state.fleetView.seq + 1
+        },
+        previousViewBeforeFleet:
+          state.activeView === 'fleet' ? state.previousViewBeforeFleet : state.activeView
+      })),
+    closeFleetPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeFleet
+      })),
     openPluginsPage: () =>
       set((state) => ({
         activeView: 'plugins',

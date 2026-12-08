@@ -1,0 +1,2210 @@
+---
+# Source: orca-coordinator/templates/service.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-coordinator
+      app.kubernetes.io/instance: example
+      app.kubernetes.io/component: coordinator
+
+---
+# Source: orca-coordinator/templates/access.yaml
+# The coordinator's ServiceAccount. Its token is projected only into the keys init container and the HA
+# supervisor (never the Orca container), and reaches only this coordinator's objects, by name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+automountServiceAccountToken: false
+
+---
+# Source: orca-coordinator/templates/access.yaml
+# Pairing identity, filled by the keys container on first start. Kept on uninstall: a new one would
+# unpair every client and host.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-identity
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-ssh
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/access.yaml
+# HA's term and state hand-over; kept so a later single coordinator still sees which terms HA used.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-state
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/scripts.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-scripts
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+data:
+  keys.mjs: |-
+    // Init container `keys`: the coordinator's pairing identity and SSH key.
+    // Each lives in its own Kubernetes Secret. A Secret with every key is used as it is; an empty
+    // one is filled once, here, with freshly generated keys (written back to that Secret only, with an
+    // optimistic update so two starts can never write two identities); a Secret with only some keys
+    // stops the start. The keys are then written to in-memory volumes that the Orca container mounts
+    // read-only. Values are never printed.
+    // Witness: the home volume records the fingerprints it was served with (IDENTITY_WITNESS). An empty
+    // Secret on a home that has a witness, or a Secret with other keys, is a refusal, never a new
+    // identity: an emptied or recreated Secret would otherwise silently unpair every client and host.
+    // Deliberate rotation = delete the witness file. IDENTITY_WITNESS=off skips it (no home);
+    // unset is an error.
+    import { execFileSync } from 'node:child_process'
+    import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+    import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+    import { tmpdir } from 'node:os'
+    import { join } from 'node:path'
+    import { presence, readSecret, writeSecret } from './kube-secret.mjs'
+    import { guardCoordinatorTerm } from './term-guard.mjs'
+    
+    const NAME = process.env.ORCA_COORDINATOR_NAME ?? 'orca-coordinator'
+    const IDENTITY_DIR = process.env.IDENTITY_DIR ?? '/run/orca-identity'
+    const SSH_DIR = process.env.SSH_DIR ?? '/run/orca-ssh'
+    const IDENTITY_KEYS = ['orca-e2ee-keypair.json', 'host-installation.json', 'agent-session-authority.key']
+    const SSH_KEYS = ['id_ed25519', 'id_ed25519.pub']
+    // Fail closed: the base sets the home path; only a variant without a home (v2) says `off`.
+    const WITNESS = process.env.IDENTITY_WITNESS ?? ''
+    if (!WITNESS) { throw new Error('IDENTITY_WITNESS must be a file on the home volume, or off') }
+    
+    function sha256(...parts) {
+      const hash = createHash('sha256')
+      for (const part of parts) { hash.update(part).update('\0') }
+      return hash.digest('hex')
+    }
+    
+    /** Public parts only: what clients and forges know this coordinator by. */
+    const FINGERPRINT = {
+      identity: (data) => sha256(JSON.parse(data['orca-e2ee-keypair.json'].toString('utf8')).publicKeyB64, data['host-installation.json']),
+      ssh: (data) => sha256(data['id_ed25519.pub'].toString('utf8').trim().split(' ').slice(0, 2).join(' '))
+    }
+    
+    function readWitness() {
+      if (WITNESS === 'off' || !existsSync(WITNESS)) { return {} }
+      return JSON.parse(readFileSync(WITNESS, 'utf8'))
+    }
+    
+    function writeWitness(witness) {
+      if (WITNESS === 'off') { return }
+      writeFileSync(`${WITNESS}.next`, JSON.stringify(witness), { mode: 0o600 })
+      renameSync(`${WITNESS}.next`, WITNESS)
+    }
+    
+    function b64(buffer) {
+      return Buffer.from(buffer).toString('base64')
+    }
+    
+    /** Orca's formats: a tweetnacl box keypair (X25519), an installation id, a 32-byte HMAC key. */
+    function newIdentity() {
+      const { privateKey, publicKey } = generateKeyPairSync('x25519')
+      const secret = Buffer.from(privateKey.export({ format: 'jwk' }).d, 'base64url')
+      const pub = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url')
+      return {
+        'orca-e2ee-keypair.json': JSON.stringify({ v: 1, publicKeyB64: b64(pub), secretKeyB64: b64(secret) }),
+        'host-installation.json': JSON.stringify({ installationId: randomUUID() }),
+        'agent-session-authority.key': randomBytes(32)
+      }
+    }
+    
+    function checkIdentity(data) {
+      const pair = JSON.parse(data['orca-e2ee-keypair.json'].toString('utf8'))
+      const ok =
+        pair.v === 1 &&
+        Buffer.from(pair.publicKeyB64 ?? '', 'base64').length === 32 &&
+        Buffer.from(pair.secretKeyB64 ?? '', 'base64').length === 32 &&
+        typeof JSON.parse(data['host-installation.json'].toString('utf8')).installationId === 'string' &&
+        data['agent-session-authority.key'].length === 32
+      if (!ok) { throw new Error(`Secret ${NAME}-identity holds a malformed identity; refusing to start`) }
+    }
+    
+    function newSshKey() {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-'))
+      try {
+        execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', NAME, '-f', join(dir, 'k')], {
+          stdio: ['ignore', 'ignore', 'inherit']
+        })
+        return { id_ed25519: readFileSync(join(dir, 'k')), 'id_ed25519.pub': readFileSync(join(dir, 'k.pub')) }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    
+    function checkSshKey(data) {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-'))
+      try {
+        writeFileSync(join(dir, 'k'), data.id_ed25519, { mode: 0o600 })
+        const derived = execFileSync('ssh-keygen', ['-y', '-f', join(dir, 'k')]).toString().trim().split(' ').slice(0, 2)
+        const stored = data['id_ed25519.pub'].toString().trim().split(' ').slice(0, 2)
+        if (derived.join(' ') !== stored.join(' ')) {
+          throw new Error(`Secret ${NAME}-ssh: the public key does not belong to the private key`)
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    
+    async function ensure(kind, secretName, keys, generate, check, witness) {
+      const read = await readSecret(secretName)
+      const state = presence(read.data, keys)
+      if (state === 'some') {
+        throw new Error(`Secret ${secretName} has only some of ${keys.join(', ')}; fix it by hand`)
+      }
+      if (state === 'all') {
+        check(read.data)
+        if (witness[kind] && witness[kind] !== FINGERPRINT[kind](read.data)) {
+          throw new Error(`Secret ${secretName} holds other keys than this home was served with; restore the Secret, or delete ${WITNESS} for a deliberate rotation`)
+        }
+        console.log(`keys: ${secretName}: using the stored keys`)
+        return read.data
+      }
+      if (witness[kind]) {
+        throw new Error(`Secret ${secretName} is empty but this home was served with keys; restore the Secret from its backup instead of minting new ones`)
+      }
+      const fresh = generate()
+      await writeSecret(secretName, read, { ...read.data, ...fresh })
+      console.log(`keys: ${secretName}: generated and stored new keys`)
+      const stored = await readSecret(secretName)
+      check(stored.data)
+      return stored.data
+    }
+    
+    function materialize(dir, keys, data) {
+      for (const key of keys) {
+        // A rerun in the same pod finds the earlier read-only copy.
+        rmSync(join(dir, key), { force: true })
+        writeFileSync(join(dir, key), data[key], { mode: 0o400 })
+      }
+    }
+    
+    await guardCoordinatorTerm()
+    const witness = readWitness()
+    const identity = await ensure('identity', `${NAME}-identity`, IDENTITY_KEYS, newIdentity, checkIdentity, witness)
+    const ssh = await ensure('ssh', `${NAME}-ssh`, SSH_KEYS, newSshKey, checkSshKey, witness)
+    writeWitness({ identity: FINGERPRINT.identity(identity), ssh: FINGERPRINT.ssh(ssh) })
+    materialize(IDENTITY_DIR, IDENTITY_KEYS, identity)
+    materialize(SSH_DIR, SSH_KEYS, ssh)
+    const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(SSH_DIR, 'id_ed25519.pub')]).toString().trim()
+    console.log(`keys: SSH public key ${fingerprint}`)
+    
+  kube-secret.mjs: |-
+    // Minimal Kubernetes Secret client for the coordinator's init containers. It reads the projected
+    // ServiceAccount token (mounted into the init containers only) and talks to the API server over
+    // the in-cluster CA. It never prints Secret values.
+    import { readFileSync } from 'node:fs'
+    import { request } from 'node:https'
+    
+    const TOKEN_DIR = process.env.KUBE_TOKEN_DIR ?? '/run/kube-api'
+    const NAMESPACE = process.env.POD_NAMESPACE ?? ''
+    
+    function call(method, path, body) {
+      const token = readFileSync(`${TOKEN_DIR}/token`, 'utf8').trim()
+      const ca = readFileSync(`${TOKEN_DIR}/ca.crt`)
+      const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body))
+      return new Promise((resolve, reject) => {
+        const req = request(
+          {
+            host: process.env.KUBERNETES_SERVICE_HOST,
+            port: process.env.KUBERNETES_SERVICE_PORT ?? 443,
+            method,
+            path,
+            ca,
+            headers: {
+              authorization: `Bearer ${token}`,
+              accept: 'application/json',
+              ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {})
+            },
+            timeout: 15_000
+          },
+          (res) => {
+            const chunks = []
+            res.on('data', (chunk) => chunks.push(chunk))
+            res.on('end', () => {
+              const text = Buffer.concat(chunks).toString('utf8')
+              let json = null
+              try {
+                json = text ? JSON.parse(text) : null
+              } catch {
+                // A proxy or an API server error page: keep the status, drop the body.
+              }
+              resolve({ status: res.statusCode ?? 0, json })
+            })
+          }
+        )
+        req.on('timeout', () => req.destroy(new Error(`${method} ${path} timed out`)))
+        req.on('error', reject)
+        if (payload) { req.write(payload) }
+        req.end()
+      })
+    }
+    
+    function secretPath(name) {
+      if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || !NAMESPACE) {
+        throw new Error(`bad Secret name or namespace: ${name}`)
+      }
+      return `/api/v1/namespaces/${NAMESPACE}/secrets/${name}`
+    }
+    
+    /** The Secret's data as Buffers, and its resourceVersion for an optimistic update. */
+    export async function readSecret(name) {
+      const res = await call('GET', secretPath(name))
+      if (res.status !== 200) {
+        throw new Error(`reading Secret ${name}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+      const data = Object.fromEntries(
+        Object.entries(res.json.data ?? {}).map(([key, value]) => [key, Buffer.from(value, 'base64')])
+      )
+      return { data, resourceVersion: res.json.metadata.resourceVersion, secret: res.json }
+    }
+    
+    /**
+     * Replaces the Secret's data with `data`, only if nobody changed it since `read` (HTTP 409 then).
+     * Keys not in `data` are dropped, so callers pass the full set.
+     */
+    export async function writeSecret(name, read, data) {
+      const body = {
+        ...read.secret,
+        data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Buffer.from(v).toString('base64')]))
+      }
+      const res = await call('PUT', secretPath(name), body)
+      if (res.status !== 200) {
+        throw new Error(`writing Secret ${name}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+    }
+    
+    /** A namespaced object by API path suffix (e.g. `coordination.k8s.io/v1/leases/x`); null when it doesn't exist. */
+    export async function readObject(apiGroupPath, kindAndName) {
+      if (!NAMESPACE || !/^[a-z0-9./-]+$/.test(apiGroupPath) || !/^[a-z]+\/[a-z0-9-]+$/.test(kindAndName)) {
+        throw new Error(`bad object path: ${apiGroupPath} ${kindAndName}`)
+      }
+      const res = await call('GET', `/${apiGroupPath}/namespaces/${NAMESPACE}/${kindAndName}`)
+      if (res.status === 404) { return null }
+      if (res.status !== 200) {
+        throw new Error(`reading ${kindAndName}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+      return res.json
+    }
+    
+    /** Which of `keys` are present: all, none, or some (an operator error to stop on). */
+    export function presence(data, keys) {
+      const present = keys.filter((key) => data[key]?.length > 0)
+      return present.length === keys.length ? 'all' : present.length === 0 ? 'none' : 'some'
+    }
+    
+  link-identity.sh: |-
+    #!/bin/sh
+    # Links the identity and SSH key that the `keys` init container materialized (in-memory, read-only
+    # mounts) into Orca's user data and HOME. Callable on its own (v2 runs it too); needs
+    # ORCA_USER_DATA_PATH and HOME; exits non-zero when it refuses.
+    # A regular file where a link belongs means Orca replaced the identity (an instance-id change or an
+    # interrupted rotation). Serving would fork the coordinator's identity, so stop and let an operator
+    # decide.
+    set -eu
+    ud=${ORCA_USER_DATA_PATH:?}
+    identity_dir=${ORCA_IDENTITY_DIR:-/run/orca-identity}
+    ssh_dir=${ORCA_SSH_KEY_DIR:-/run/orca-ssh}
+    mkdir -p "$ud" "$HOME/.ssh"
+    chmod 700 "$HOME/.ssh"
+    
+    link() {
+      if [ -L "$2" ]; then
+        [ "$(readlink "$2")" = "$1" ] || ln -sfn "$1" "$2"
+      elif [ -e "$2" ]; then
+        echo "orca-coordinator: $2 is not the identity from its Secret; refusing to serve" >&2
+        exit 1
+      else
+        ln -s "$1" "$2"
+      fi
+    }
+    for f in orca-e2ee-keypair.json host-installation.json agent-session-authority.key; do
+      [ -s "$identity_dir/$f" ] || { echo "orca-coordinator: identity file $f missing" >&2; exit 1; }
+      link "$identity_dir/$f" "$ud/$f"
+    done
+    for f in id_ed25519 id_ed25519.pub; do
+      [ -s "$ssh_dir/$f" ] || { echo "orca-coordinator: SSH key file $f missing" >&2; exit 1; }
+      link "$ssh_dir/$f" "$HOME/.ssh/$f"
+    done
+    
+  machine-id.sh: |-
+    #!/bin/sh
+    # Init container: this pod's own machine id, mounted over /etc/machine-id (the image's copy is the same in
+    # every pod). Kept in the home so a restart keeps it: Orca binds its sealed credentials to it.
+    set -eu
+    home=$1
+    saved="$home/.orca-machine-id"
+    valid() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{32}$' && [ "$1" != 00000000000000000000000000000000 ]; }
+    id=$(cat "$saved" 2>/dev/null || true)
+    # A home whose credentials were sealed under the image's id before this init existed keeps that id.
+    if ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name 'orcad-secret-store-*.json' 2>/dev/null | head -n 1)" ]; then
+      id=$(cat /etc/machine-id 2>/dev/null || true)
+    fi
+    valid "$id" || id=$(tr -d '-' </proc/sys/kernel/random/uuid)
+    printf '%s\n' "$id" >"$saved"
+    printf '%s\n' "$id" >/run/orca-machine/machine-id
+    
+  start.sh: |-
+    #!/bin/sh
+    # Main container of the coordinator pod: links its keys (link-identity.sh), then serves under an
+    # exclusive lock on the user-data directory (a second runtime on the same volume refuses to start).
+    set -eu
+    here=$(dirname "$0")
+    mkdir -p "$ORCA_USER_DATA_PATH" "$HOME/workspaces"
+    sh "$here/link-identity.sh"
+    
+    : "${ORCA_PAIRING_ADDRESS:?the Service address hosts and clients dial}"
+    exec flock --no-fork --nonblock "$ORCA_USER_DATA_PATH/.kubernetes-serve.lock" \
+      orca-ide serve --bind 0.0.0.0 --port "${ORCA_SERVE_PORT:-6768}" --pairing-address "$ORCA_PAIRING_ADDRESS" \
+      --no-pairing --project-root "$HOME/workspaces"
+    
+  term-guard.mjs: |-
+    // A single coordinator (fixed ORCA_COORDINATOR_EPOCH) refuses to start when the opt-in HA set already used a higher
+    // term here: another copy may lead, and hosts would refuse this one anyway. It reads the HA state Secret's term and
+    // the Lease (both absent when HA never ran). The fleet vote in Orca (coordinator fence) is the second line.
+    import { readObject } from './kube-secret.mjs'
+    
+    export async function guardCoordinatorTerm() {
+      const raw = process.env.ORCA_COORDINATOR_EPOCH?.trim()
+      if (!raw) { return }
+      const epoch = Number(raw)
+      if (!Number.isSafeInteger(epoch) || epoch < 1) {
+        throw new Error(`ORCA_COORDINATOR_EPOCH must be a positive integer, got "${raw}"`)
+      }
+      const state = await readObject('api/v1', `secrets/${process.env.ORCA_HA_STATE_SECRET ?? 'orca-coordinator-state'}`)
+      const lease = await readObject('apis/coordination.k8s.io/v1', `leases/${process.env.ORCA_HA_LEASE_NAME ?? 'orca-coordinator-leader'}`)
+      const used = Math.max(
+        Number(state?.metadata?.annotations?.['orca.coordinator/state-epoch'] ?? 0),
+        lease?.spec?.leaseTransitions ? lease.spec.leaseTransitions + 1 : 0
+      )
+      // Strictly above: an equal term is the last HA leader's own term. Missing objects (HA never ran) read as 0;
+      // any other API error has already thrown, so this never starts unchecked.
+      if (used > 0 && epoch <= used) {
+        throw new Error(
+          `The HA coordinator already used term ${used} here (this one has ${epoch}). Stop the HA set first, then set ORCA_COORDINATOR_EPOCH above ${used} to run this single coordinator (values: epoch).`
+        )
+      }
+      console.log(`term-guard: term ${epoch} is above every term used here (${used || 'none'})`)
+    }
+    
+
+---
+# Source: orca-coordinator/templates/scripts.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-ha-scripts
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+data:
+  children.mjs: |-
+    // Child processes the supervisor owns (orca serve, litestream) and the small files it shares with orca.
+    import { spawn } from 'node:child_process'
+    import { connect } from 'node:net'
+    import { rename, writeFile, readFile } from 'node:fs/promises'
+    
+    export function startChild(name, command, args, env, onExit) {
+      const child = spawn(command, args, { env, stdio: ['ignore', 'inherit', 'inherit'] })
+      child.once('exit', (code, signal) => onExit({ name, code, signal }))
+      child.once('error', (error) => {
+        console.error(`[ha] ${name} failed to start: ${error.message}`)
+      })
+      return child
+    }
+    
+    /** SIGTERM, then SIGKILL after graceMs; resolves when the child is gone. */
+    export function stopChild(child, graceMs) {
+      if (!child || child.exitCode !== null || child.signalCode !== null) {
+        return Promise.resolve()
+      }
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => child.kill('SIGKILL'), graceMs)
+        child.once('exit', () => {
+          clearTimeout(timer)
+          resolve()
+        })
+        child.kill('SIGTERM')
+      })
+    }
+    
+    export function killNow(child) {
+      if (child && child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL')
+      }
+    }
+    
+    let tmpCounter = 0
+    
+    /** Unique temp name per write: concurrent writers of one file (heartbeat and renew) must not share it. */
+    export async function writeFileAtomic(path, text, mode = 0o600) {
+      tmpCounter += 1
+      const tmp = `${path}.${process.pid}.${tmpCounter}.tmp`
+      await writeFile(tmp, text, { mode })
+      await rename(tmp, path)
+    }
+    
+    export async function readJson(path) {
+      try {
+        return JSON.parse(await readFile(path, 'utf8'))
+      } catch {
+        return undefined
+      }
+    }
+    
+    export function tcpAnswers(port, timeoutMs = 1000) {
+      return new Promise((resolve) => {
+        const socket = connect(port, '127.0.0.1')
+        const done = (ok) => {
+          socket.destroy()
+          resolve(ok)
+        }
+        socket.setTimeout(timeoutMs, () => done(false))
+        socket.once('connect', () => done(true))
+        socket.once('error', () => done(false))
+      })
+    }
+    
+  config.mjs: |-
+    // HA mode is opt-in: every prerequisite is checked up front and a missing one refuses startup with a clear
+    // message (exit 78), never a half-working leader.
+    import { access, constants, mkdir, writeFile, rm } from 'node:fs/promises'
+    import { join } from 'node:path'
+    
+    export const EXIT_CONFIG = 78
+    export const EXIT_SELF_FENCE = 86
+    
+    export class ConfigError extends Error {}
+    
+    function required(env, name) {
+      const value = env[name]?.trim()
+      if (!value) {
+        throw new ConfigError(`HA coordinator refuses to start: ${name} is not set.`)
+      }
+      return value
+    }
+    
+    export function readConfig(env) {
+      const store = (env.ORCA_HA_REPLICA_STORE ?? '').trim()
+      let replica
+      if (store === 's3') {
+        replica = {
+          kind: 's3',
+          bucket: required(env, 'S3_BUCKET'),
+          endpoint: required(env, 'S3_ENDPOINT'),
+          prefix: env.ORCA_HA_REPLICA_PREFIX?.trim() || 'coordinator'
+        }
+        required(env, 'AWS_ACCESS_KEY_ID')
+        required(env, 'AWS_SECRET_ACCESS_KEY')
+      } else if (store === 'file') {
+        replica = { kind: 'file', root: required(env, 'ORCA_HA_REPLICA_DIR') }
+      } else {
+        throw new ConfigError(
+          'HA coordinator refuses to start: ORCA_HA_REPLICA_STORE must be "s3" or "file" (HA needs a replica store; without one run the single-replica coordinator).'
+        )
+      }
+      const userData = required(env, 'ORCA_USER_DATA_PATH')
+      const runDir = env.ORCA_HA_RUN_DIR?.trim() || '/run/orca-ha'
+      return {
+        identity: required(env, 'POD_NAME'),
+        namespace: required(env, 'POD_NAMESPACE'),
+        leaseName: env.ORCA_HA_LEASE_NAME?.trim() || 'orca-coordinator-leader',
+        stateSecret: env.ORCA_HA_STATE_SECRET?.trim() || 'orca-coordinator-state',
+        identitySecret: env.ORCA_HA_IDENTITY_SECRET?.trim() || 'orca-coordinator-identity',
+        leaseDurationMs: 15_000,
+        renewDeadlineMs: 10_000,
+        retryPeriodMs: 2_000,
+        userData,
+        runDir,
+        leaseFile: join(runDir, 'lease.json'),
+        announceFile: join(runDir, 'announce.json'),
+        statusFile: join(runDir, 'status.json'),
+        // sha256 of each handed-over file as the state Secret holds it; orca waits on it before answering an install link.
+        handoverFile: join(runDir, 'handed-over.json'),
+        // Never in runDir: the orca container can write there, and Litestream expands the store keys into this file.
+        litestreamConfig: env.ORCA_HA_LITESTREAM_CONFIG?.trim() || join(runDir, 'litestream.yml'),
+        litestream: env.ORCA_HA_LITESTREAM?.trim() || '/opt/orca-ha/bin/litestream',
+        servePort: Number(env.ORCA_HA_SERVE_PORT ?? 6768),
+        healthPort: Number(env.ORCA_HA_HEALTH_PORT ?? 8086),
+        replica,
+        podIp: required(env, 'POD_IP'),
+        nodeName: required(env, 'NODE_NAME'),
+        service: env.ORCA_HA_SERVICE?.trim() || 'orca-coordinator',
+        endpointSlice: env.ORCA_HA_ENDPOINT_SLICE?.trim() || 'orca-coordinator-leader',
+        endpointPorts: JSON.parse(env.ORCA_HA_ENDPOINT_PORTS ?? '[{"name":"orca","port":6768,"protocol":"TCP"}]')
+      }
+    }
+    
+    /** Local checks: the binary runs, the directories are writable, a file replica root is mounted. */
+    export async function checkLocalPrerequisites(config) {
+      try {
+        await access(config.litestream, constants.X_OK)
+      } catch {
+        throw new ConfigError(`HA coordinator refuses to start: litestream is missing at ${config.litestream}.`)
+      }
+      for (const dir of [config.userData, config.runDir, ...(config.replica.kind === 'file' ? [config.replica.root] : [])]) {
+        try {
+          await mkdir(dir, { recursive: true })
+          const probe = join(dir, `.ha-write-probe-${process.pid}`)
+          await writeFile(probe, '')
+          await rm(probe)
+        } catch (error) {
+          throw new ConfigError(`HA coordinator refuses to start: ${dir} is not writable (${error.code ?? error.message}).`)
+        }
+      }
+    }
+    
+  endpoint-slice.mjs: |-
+    // Leader routing without touching pods: the Service has no selector, and the leader writes the one named
+    // EndpointSlice behind it (RBAC by resourceName). Standbys stay ready for rollouts and PDBs; only the slice says
+    // who serves. A partitioned ex-leader can't write; the next leader overwrites the slice at takeover.
+    export class LeaderEndpoint {
+      constructor({ api, namespace, name, service, podName, podIp, nodeName, ports }) {
+        this.api = api
+        this.path = `/apis/discovery.k8s.io/v1/namespaces/${namespace}/endpointslices/${name}`
+        this.service = service
+        this.podName = podName
+        this.podIp = podIp
+        this.nodeName = nodeName
+        this.ports = ports
+        this.namespace = namespace
+      }
+    
+      /**
+       * Reconciles the slice: points the Service at this pod (ready) or withdraws this pod's address. Reads every time,
+       * so a slice reset by anything else is re-asserted on the next tick; the PUT carries the read's resourceVersion,
+       * so a newer leader's write makes a stale withdraw fail instead of clearing it.
+       */
+      async publish(ready) {
+        const current = await this.api('GET', this.path)
+        const addresses = (current.endpoints ?? []).flatMap((endpoint) => endpoint.addresses ?? [])
+        const pointsHere = addresses.includes(this.podIp)
+        if (!ready && !pointsHere) {
+          return
+        }
+        if (ready && pointsHere && addresses.length === 1 && current.endpoints[0].conditions?.ready === true) {
+          return
+        }
+        const endpoints = ready
+          ? [
+              {
+                addresses: [this.podIp],
+                conditions: { ready: true, serving: true, terminating: false },
+                nodeName: this.nodeName,
+                targetRef: { kind: 'Pod', name: this.podName, namespace: this.namespace }
+              }
+            ]
+          : []
+        await this.api('PUT', this.path, {
+          ...current,
+          metadata: { ...current.metadata, labels: { ...current.metadata.labels, 'kubernetes.io/service-name': this.service } },
+          addressType: 'IPv4',
+          ports: this.ports,
+          endpoints
+        })
+      }
+    }
+    
+  first-term.mjs: |-
+    // The first HA term may start on a volume a single coordinator used (replica 0 keeps that PVC when HA is turned
+    // on). Until a term has seeded the replica store from it, that volume is the only copy: nothing may clear it, and
+    // only replica 0 (which holds it) may lead.
+    import { readdir, rm } from 'node:fs/promises'
+    
+    export const SEEDED_ANNOTATION = 'orca.coordinator/seeded'
+    
+    /** True once a term shipped its databases and state to the store: from then on a leader restores from there. */
+    export function isSeeded(stateSecret) {
+      return stateSecret?.metadata?.annotations?.[SEEDED_ANNOTATION] === 'true'
+    }
+    
+    /** StatefulSet ordinal from the pod name (`<set>-<n>`); null when it has none. */
+    export function ordinalOf(podName) {
+      const match = /-(\d+)$/.exec(podName ?? '')
+      return match ? Number(match[1]) : null
+    }
+    
+    /** Before the store is seeded only replica 0 leads: another replica's empty volume must not become the copy. */
+    export function mayLead({ seeded, podName }) {
+      return seeded || ordinalOf(podName) === 0
+    }
+    
+    /** A standby (or a new leader) drops its local copy only when the store holds a newer one to restore. */
+    export async function prepareUserData(dir, { seeded }) {
+      if (!seeded) {
+        return 'kept'
+      }
+      for (const name of await readdir(dir).catch(() => [])) {
+        await rm(`${dir}/${name}`, { recursive: true, force: true })
+      }
+      return 'cleared'
+    }
+    
+  health.mjs: |-
+    // /livez: the supervisor runs. /readyz: healthy (standby or leader). /leaderz: this pod serves (leader, announced).
+    import { createServer } from 'node:http'
+    
+    export function startHealthServer(port, isReady, isLeader) {
+      const server = createServer(async (req, res) => {
+        if (req.url === '/livez') {
+          res.writeHead(200).end('ok\n')
+          return
+        }
+        if (req.url === '/readyz' || req.url === '/leaderz') {
+          const check = req.url === '/readyz' ? isReady : isLeader
+          const verdict = await check().catch((error) => ({ ready: false, why: error.message }))
+          res.writeHead(verdict.ready ? 200 : 503).end(`${verdict.why}\n`)
+          return
+        }
+        res.writeHead(404).end()
+      })
+      server.listen(port, '0.0.0.0')
+      return server
+    }
+    
+  k8s-api.mjs: |-
+    // Minimal Kubernetes API client for the in-cluster service account: no dependencies, token re-read per call
+    // (projected tokens rotate).
+    import { readFile } from 'node:fs/promises'
+    import { request } from 'node:https'
+    
+    // The pod mounts a projected short-lived token here (automountServiceAccountToken is off).
+    const SA_DIR = process.env.ORCA_HA_KUBE_API_DIR ?? '/run/kube-api'
+    
+    export class KubeApiError extends Error {
+      constructor(status, body) {
+        super(`Kubernetes API answered ${status}: ${String(body).slice(0, 300)}`)
+        this.status = status
+      }
+    }
+    
+    export function inClusterApi({ timeoutMs = 4000 } = {}) {
+      const host = process.env.KUBERNETES_SERVICE_HOST
+      const port = process.env.KUBERNETES_SERVICE_PORT ?? '443'
+      if (!host) {
+        throw new Error('KUBERNETES_SERVICE_HOST is not set; the supervisor runs only in a pod.')
+      }
+      let ca
+      return async function call(method, path, body, contentType = 'application/json') {
+        ca ??= await readFile(`${SA_DIR}/ca.crt`)
+        const token = (await readFile(`${SA_DIR}/token`, 'utf8')).trim()
+        const payload = body === undefined ? undefined : JSON.stringify(body)
+        return await new Promise((resolve, reject) => {
+          const req = request(
+            {
+              host,
+              port,
+              method,
+              path,
+              ca,
+              timeout: timeoutMs,
+              headers: {
+                authorization: `Bearer ${token}`,
+                accept: 'application/json',
+                ...(payload === undefined
+                  ? {}
+                  : { 'content-type': contentType, 'content-length': Buffer.byteLength(payload) })
+              }
+            },
+            (res) => {
+              const chunks = []
+              res.on('data', (chunk) => chunks.push(chunk))
+              res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf8')
+                if (res.statusCode >= 200 && res.statusCode < 300) {
+                  resolve(text ? JSON.parse(text) : undefined)
+                } else {
+                  reject(new KubeApiError(res.statusCode, text))
+                }
+              })
+            }
+          )
+          req.on('timeout', () => req.destroy(new Error(`Kubernetes API ${method} ${path} timed out`)))
+          req.on('error', reject)
+          if (payload !== undefined) {
+            req.write(payload)
+          }
+          req.end()
+        })
+      }
+    }
+    
+  lease-election.mjs: |-
+    // Kubernetes Lease leader election with an epoch fence (client-go semantics: a lease expires only after it has not
+    // changed for its duration in *our* observation, so clock skew between replicas doesn't matter; clock rate does).
+    // Every acquisition bumps leaseTransitions in the same resourceVersion-CAS update, and the epoch is
+    // leaseTransitions + 1, so epochs are >= 2 and strictly increase per term (a single-replica coordinator uses 1).
+    import { KubeApiError } from './k8s-api.mjs'
+    
+    export const REPLICA_EPOCH_ANNOTATION = 'orca.coordinator/replica-epoch'
+    export const REPLICA_DBS_ANNOTATION = 'orca.coordinator/replica-dbs'
+    
+    export function epochOf(lease) {
+      return (lease?.spec?.leaseTransitions ?? 0) + 1
+    }
+    
+    function microTime(nowUnixMs) {
+      return new Date(nowUnixMs).toISOString().replace(/\.(\d{3})Z$/, '.$1000Z')
+    }
+    
+    export class LeaseElection {
+      /**
+       * @param {object} options
+       * @param {(method: string, path: string, body?: unknown, contentType?: string) => Promise<any>} options.api
+       * @param {string} options.namespace
+       * @param {string} options.name
+       * @param {string} options.identity this pod's name
+       * @param {number} options.leaseDurationMs 15 s
+       * @param {() => number} options.monotonicMs
+       * @param {() => number} options.wallMs
+       */
+      constructor({ api, namespace, name, identity, leaseDurationMs, monotonicMs, wallMs }) {
+        this.api = api
+        this.path = `/apis/coordination.k8s.io/v1/namespaces/${namespace}/leases/${name}`
+        this.collection = `/apis/coordination.k8s.io/v1/namespaces/${namespace}/leases`
+        this.name = name
+        this.namespace = namespace
+        this.identity = identity
+        this.leaseDurationMs = leaseDurationMs
+        this.monotonicMs = monotonicMs
+        this.wallMs = wallMs
+        this.observed = undefined
+        this.observedAtMs = 0
+      }
+    
+      observe(lease) {
+        if (lease?.metadata?.resourceVersion !== this.observed?.metadata?.resourceVersion) {
+          this.observed = lease
+          this.observedAtMs = this.monotonicMs()
+        }
+        return lease
+      }
+    
+      async read() {
+        try {
+          return this.observe(await this.api('GET', this.path))
+        } catch (error) {
+          if (error instanceof KubeApiError && error.status === 404) {
+            this.observed = undefined
+            return undefined
+          }
+          throw error
+        }
+      }
+    
+      /** True when nobody holds the lease, or its holder hasn't renewed within the duration we observed. */
+      isFree(lease) {
+        const holder = lease?.spec?.holderIdentity
+        if (!lease || !holder) {
+          return true
+        }
+        if (holder === this.identity) {
+          return true
+        }
+        return this.monotonicMs() - this.observedAtMs > this.leaseDurationMs
+      }
+    
+      /** One attempt; returns the epoch when this replica now holds a new term, undefined otherwise. */
+      async tryAcquire() {
+        const lease = await this.read()
+        if (!this.isFree(lease)) {
+          return undefined
+        }
+        const now = microTime(this.wallMs())
+        const spec = {
+          holderIdentity: this.identity,
+          leaseDurationSeconds: Math.round(this.leaseDurationMs / 1000),
+          acquireTime: now,
+          renewTime: now,
+          leaseTransitions: (lease?.spec?.leaseTransitions ?? 0) + 1
+        }
+        try {
+          const written = lease
+            ? await this.api('PUT', this.path, { ...lease, spec: { ...lease.spec, ...spec } })
+            : await this.api('POST', this.collection, {
+                apiVersion: 'coordination.k8s.io/v1',
+                kind: 'Lease',
+                metadata: { name: this.name, namespace: this.namespace },
+                spec
+              })
+          this.observe(written)
+          this.held = written
+          return epochOf(written)
+        } catch (error) {
+          if (error instanceof KubeApiError && (error.status === 409 || error.status === 422)) {
+            return undefined
+          }
+          throw error
+        }
+      }
+    
+      /**
+       * Renews the held term. Throws LeaseLostError when the lease changed hands or term; other errors (API down,
+       * timeouts) propagate and the caller's renew deadline decides.
+       */
+      async renew(annotations) {
+        const epoch = epochOf(this.held)
+        const update = (lease) => ({
+          ...lease,
+          metadata: {
+            ...lease.metadata,
+            annotations: { ...lease.metadata.annotations, ...annotations }
+          },
+          spec: { ...lease.spec, renewTime: microTime(this.wallMs()) }
+        })
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const base = attempt === 0 ? this.held : await this.read()
+          if (base?.spec?.holderIdentity !== this.identity || epochOf(base) !== epoch) {
+            throw new LeaseLostError(base)
+          }
+          try {
+            this.held = this.observe(await this.api('PUT', this.path, update(base)))
+            return this.held
+          } catch (error) {
+            if (!(error instanceof KubeApiError && error.status === 409)) {
+              throw error
+            }
+          }
+        }
+        throw new LeaseLostError(this.observed)
+      }
+    
+      /** Clean stop: hand the lease over at once (ReleaseOnCancel). Only after every guarded effect stopped. */
+      async release() {
+        if (!this.held) {
+          return
+        }
+        const base = await this.read()
+        if (base?.spec?.holderIdentity !== this.identity || epochOf(base) !== epochOf(this.held)) {
+          return
+        }
+        await this.api('PUT', this.path, {
+          ...base,
+          spec: { ...base.spec, holderIdentity: '', leaseDurationSeconds: 1 }
+        })
+        this.held = undefined
+      }
+    }
+    
+    export class LeaseLostError extends Error {
+      constructor(lease) {
+        super(
+          `Lease lost: now held by ${lease?.spec?.holderIdentity || 'nobody'} in term ${epochOf(lease)}`
+        )
+      }
+    }
+    
+  orca-replica.sh: |-
+    #!/bin/sh
+    # Entry of the orca container of an HA replica. It holds no Kubernetes token and no replica-store keys: the
+    # supervisor container restores user data and writes go.json for its term; this starts orca for that term and
+    # records how it ended. orca fences itself on the lease file the supervisor keeps current (ORCA_COORDINATOR_LEASE_FILE).
+    set -u
+    run=${ORCA_HA_RUN_DIR:-/run/orca-ha}
+    while :; do
+      epoch=$(node -e 'try{const g=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(Number.isSafeInteger(g.epoch)&&g.epoch>=1)console.log(g.epoch)}catch{}' "$run/go.json")
+      [ -n "$epoch" ] && [ ! -e "$run/exited-$epoch.json" ] && break
+      sleep 0.2
+    done
+    echo "orca-replica: starting orca for term $epoch"
+    export ORCA_COORDINATOR_EPOCH="$epoch"
+    export ORCA_COORDINATOR_LEASE_FILE="$run/lease.json"
+    export ORCA_COORDINATOR_ANNOUNCE_FILE="$run/announce.json"
+    export ORCA_COORDINATOR_STATUS_FILE="$run/status.json"
+    export ORCA_HA_HANDOVER_FILE="$run/handed-over.json"
+    export IDENTITY_WITNESS=off
+    set -- ${ORCA_HA_ORCA_COMMAND:-/bin/sh /opt/orca-coordinator/scripts/start.sh}
+    "$@" &
+    child=$!
+    trap 'kill -TERM "$child" 2>/dev/null' TERM INT
+    wait "$child"; code=$?
+    # A trap interrupts the first wait; wait again for the real exit status.
+    kill -0 "$child" 2>/dev/null && { wait "$child"; code=$?; }
+    printf '{"epoch":%s,"code":%s}\n' "$epoch" "$code" > "$run/exited-$epoch.json.tmp" && mv "$run/exited-$epoch.json.tmp" "$run/exited-$epoch.json"
+    echo "orca-replica: orca for term $epoch exited with $code"
+    exit "$code"
+    
+  replica.mjs: |-
+    // Litestream driver: finds the coordinator's SQLite databases, writes the replicate config for one epoch's prefix,
+    // restores a prefix into an empty user-data directory, and reports when every database has a replica.
+    import { spawn } from 'node:child_process'
+    import { open, readdir, mkdir, writeFile, stat } from 'node:fs/promises'
+    import { dirname, join, relative } from 'node:path'
+    
+    // Regenerable or bulky user-data trees: never replicated, never scanned.
+    export const SKIPPED_DIRS = new Set([
+      'Cache',
+      'Code Cache',
+      'GPUCache',
+      'Crashpad',
+      'Partitions',
+      'blob_storage',
+      'logs',
+      'terminal-history',
+      'speech-models',
+      'Dictionaries',
+      'shell-wrappers',
+      'daemon'
+    ])
+    
+    /** SQLite in WAL mode: header magic plus write/read version 2 (bytes 18, 19). */
+    async function isWalDatabase(path) {
+      let handle
+      try {
+        handle = await open(path, 'r')
+        const header = Buffer.alloc(20)
+        const { bytesRead } = await handle.read(header, 0, 20, 0)
+        return (
+          bytesRead === 20 &&
+          header.toString('latin1', 0, 16) === 'SQLite format 3\u0000' &&
+          header[18] === 2 &&
+          header[19] === 2
+        )
+      } catch {
+        return false
+      } finally {
+        await handle?.close()
+      }
+    }
+    
+    /** Relative paths of every WAL-mode database under `root`, sorted; backups and sidecars excluded. */
+    export async function discoverDatabases(root) {
+      const found = []
+      async function walk(dir) {
+        let entries
+        try {
+          entries = await readdir(dir, { withFileTypes: true })
+        } catch {
+          return
+        }
+        for (const entry of entries) {
+          const path = join(dir, entry.name)
+          if (entry.isDirectory()) {
+            if (!SKIPPED_DIRS.has(entry.name)) {
+              await walk(path)
+            }
+          } else if (
+            entry.isFile() &&
+            !/-(wal|shm|journal|txid)$/.test(entry.name) &&
+            !entry.name.includes('.backup.') &&
+            (await isWalDatabase(path))
+          ) {
+            found.push(relative(root, path))
+          }
+        }
+      }
+      await walk(root)
+      return found.sort()
+    }
+    
+    /** Where one epoch's copy of a database lives in the replica store. */
+    export function replicaLocation(store, epoch, dbRelativePath) {
+      const key = `epoch-${epoch}/${dbRelativePath}`
+      return store.kind === 'file'
+        ? { path: join(store.root, key) }
+        : {
+            type: 's3',
+            bucket: store.bucket,
+            path: `${store.prefix}/${key}`,
+            endpoint: store.endpoint,
+            'force-path-style': true
+          }
+    }
+    
+    export function replicaUrl(store, epoch, dbRelativePath) {
+      const location = replicaLocation(store, epoch, dbRelativePath)
+      if (store.kind === 'file') {
+        return `file://${location.path}`
+      }
+      const query = new URLSearchParams({ endpoint: store.endpoint, forcePathStyle: 'true' })
+      return `s3://${store.bucket}/${location.path}?${query}`
+    }
+    
+    /** Litestream config (YAML is a superset of JSON) replicating `databases` into this epoch's prefix. */
+    export function replicateConfig(store, epoch, userData, databases) {
+      return JSON.stringify(
+        {
+          ...(store.kind === 's3' ? { 'access-key-id': '${AWS_ACCESS_KEY_ID}', 'secret-access-key': '${AWS_SECRET_ACCESS_KEY}' } : {}),
+          'shutdown-sync-timeout': '10s',
+          dbs: databases.map((db) => ({
+            path: join(userData, db),
+            'busy-timeout': '5s',
+            replica: { ...replicaLocation(store, epoch, db), 'sync-interval': '1s' }
+          }))
+        },
+        null,
+        2
+      )
+    }
+    
+    export async function writeReplicateConfig(path, store, epoch, userData, databases) {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(path, replicateConfig(store, epoch, userData, databases), { mode: 0o600 })
+    }
+    
+    function run(binary, args, { timeoutMs }) {
+      return new Promise((resolve, reject) => {
+        const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+        const out = []
+        const err = []
+        const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+        child.stdout.on('data', (chunk) => out.push(chunk))
+        child.stderr.on('data', (chunk) => err.push(chunk))
+        child.on('error', (error) => {
+          clearTimeout(timer)
+          reject(error)
+        })
+        child.on('close', (code, signal) => {
+          clearTimeout(timer)
+          const stdout = Buffer.concat(out).toString('utf8')
+          const stderr = Buffer.concat(err).toString('utf8')
+          if (code === 0) {
+            resolve(stdout)
+          } else {
+            reject(new Error(`${binary} ${args[0]} failed (${signal ?? code}): ${stderr.trim().slice(-500)}`))
+          }
+        })
+      })
+    }
+    
+    /**
+     * Restores every database of `epoch`'s prefix into the (empty) user-data directory. The Lease names this copy as
+     * complete, so a database missing from the store is an error, never an empty start.
+     */
+    export async function restoreDatabases({ litestream, store, epoch, userData, databases, timeoutMs = 120_000 }) {
+      for (const db of databases) {
+        const output = join(userData, db)
+        await mkdir(dirname(output), { recursive: true })
+        await run(litestream, ['restore', '-integrity-check', 'quick', '-o', output, replicaUrl(store, epoch, db)], {
+          timeoutMs
+        })
+        const restored = await stat(output).catch(() => undefined)
+        if (!restored?.isFile() || restored.size === 0) {
+          throw new Error(`restore of ${db} from term ${epoch} produced no database`)
+        }
+      }
+    }
+    
+    /**
+     * Ships every database once, now. Continuous `replicate` initializes a database only on its first WAL change, so
+     * an idle coordinator would never get a copy; this seeds the epoch's prefix before continuous replication starts.
+     */
+    export async function snapshotOnce({ litestream, configPath, timeoutMs = 120_000 }) {
+      await run(litestream, ['replicate', '-config', configPath, '-once', '-force-snapshot'], { timeoutMs })
+    }
+    
+    /** True once each database has at least one LTX file in this epoch's prefix. */
+    export async function replicasPresent({ litestream, store, epoch, databases }) {
+      for (const db of databases) {
+        let listed
+        try {
+          listed = JSON.parse(await run(litestream, ['ltx', '-json', replicaUrl(store, epoch, db)], { timeoutMs: 15_000 }))
+        } catch {
+          return false
+        }
+        if (!Array.isArray(listed) || listed.length === 0) {
+          return false
+        }
+      }
+      return true
+    }
+    
+  state-files.mjs: |-
+    // Non-SQLite user data the leader must hand over (pairing state, paired-host registry, small keys), kept in one
+    // Kubernetes Secret. Every write is a resourceVersion CAS that also checks the Secret's epoch annotation, so an
+    // ex-leader can't overwrite what a newer term claimed: the API server is the store-level fence.
+    import { readFile, readdir, mkdir, writeFile, rename, lstat } from 'node:fs/promises'
+    import { dirname, join, relative, sep } from 'node:path'
+    import { KubeApiError } from './k8s-api.mjs'
+    
+    export const STATE_EPOCH_ANNOTATION = 'orca.coordinator/state-epoch'
+    const MAX_STATE_BYTES = 768 * 1024
+    
+    /** Top-level names (or `dir/*` + name) that are handed over; anything else is local to the replica. Small, bounded
+     *  files only: usage logs and caches a new leader rebuilds stay out, so the Secret limit never decides a takeover. */
+    export const STATE_ALLOWLIST = [
+      'orca-devices.json',
+      // Which one-time install link this coordinator adopted: a takeover never adopts it again.
+      'pairing-bootstrap.json',
+      'orca-environments.json',
+      'orca-host-instance.json',
+      'runtime-network-source-policy.json',
+      'orca-profile-index.json',
+      'codex-pane-accounts.json',
+      'codex-hook-trust.json',
+      'claude-observed-config-dirs.json',
+      'profiles/*/orca-secret-protection.json',
+      'profiles/*/browser-host-client-identity.json'
+    ]
+    
+    function matches(pattern, path) {
+      const want = pattern.split('/')
+      const have = path.split(sep)
+      return want.length === have.length && want.every((part, i) => part === '*' || part === have[i])
+    }
+    
+    /** Secret data keys allow [-._a-zA-Z0-9]; '/' becomes '..' (never part of an allowlisted name). */
+    export function keyOf(path) {
+      return path.split(sep).join('..')
+    }
+    
+    export function pathOf(key) {
+      return key.split('..').join('/')
+    }
+    
+    /** Allowlisted regular files under root, as { relativePath: base64 }. Symlinks (identity from Secrets) skipped. */
+    export async function collectStateFiles(root) {
+      const files = {}
+      async function walk(dir, depth) {
+        let entries
+        try {
+          entries = await readdir(dir, { withFileTypes: true })
+        } catch {
+          return
+        }
+        for (const entry of entries) {
+          const path = join(dir, entry.name)
+          const rel = relative(root, path)
+          if (entry.isDirectory() && depth < 1 && STATE_ALLOWLIST.some((p) => p.startsWith(`${entry.name}/`))) {
+            await walk(path, depth + 1)
+          } else if (entry.isFile() && STATE_ALLOWLIST.some((p) => matches(p, rel))) {
+            files[rel] = (await readFile(path)).toString('base64')
+          }
+        }
+      }
+      await walk(root, 0)
+      const bytes = Object.values(files).reduce((sum, value) => sum + value.length, 0)
+      if (bytes > MAX_STATE_BYTES) {
+        throw new Error(`Handed-over state is ${bytes} bytes, over the ${MAX_STATE_BYTES} limit of one Secret.`)
+      }
+      return files
+    }
+    
+    /** Top-level user-data names neither replicated nor handed over, for the startup log (decide each explicitly). */
+    export async function unclassifiedEntries(root, known) {
+      const names = await readdir(root).catch(() => [])
+      return names.filter(
+        (name) =>
+          !known.has(name) &&
+          !STATE_ALLOWLIST.some((p) => p === name || p.startsWith(`${name}/`)) &&
+          !/-(wal|shm|journal|txid)$/.test(name) &&
+          !/^\..+-litestream$/.test(name)
+      )
+    }
+    
+    export class StateSecret {
+      constructor({ api, namespace, name }) {
+        this.api = api
+        this.path = `/api/v1/namespaces/${namespace}/secrets/${name}`
+        this.collection = `/api/v1/namespaces/${namespace}/secrets`
+        this.name = name
+        this.namespace = namespace
+        this.lastWritten = undefined
+      }
+    
+      async read() {
+        try {
+          return await this.api('GET', this.path)
+        } catch (error) {
+          if (error instanceof KubeApiError && error.status === 404) {
+            return undefined
+          }
+          throw error
+        }
+      }
+    
+      static epochOf(secret) {
+        return Number(secret?.metadata?.annotations?.[STATE_EPOCH_ANNOTATION] ?? 0)
+      }
+    
+      /**
+       * Claims the Secret for `epoch` (only upwards) and returns the files the previous term left. Throws
+       * StaleStateError when a newer term already claimed it.
+       */
+      async claim(epoch) {
+        const current = await this.read()
+        if (StateSecret.epochOf(current) > epoch) {
+          throw new StaleStateError(StateSecret.epochOf(current), epoch)
+        }
+        const annotations = { ...current?.metadata?.annotations, [STATE_EPOCH_ANNOTATION]: String(epoch) }
+        const written = current
+          ? await this.api('PUT', this.path, { ...current, metadata: { ...current.metadata, annotations } })
+          : await this.api('POST', this.collection, {
+              apiVersion: 'v1',
+              kind: 'Secret',
+              type: 'Opaque',
+              metadata: { name: this.name, namespace: this.namespace, annotations },
+              data: {}
+            })
+        this.lastWritten = written.data ?? {}
+        return Object.fromEntries(Object.entries(written.data ?? {}).map(([key, value]) => [pathOf(key), value]))
+      }
+    
+      /** Marks the store seeded (see first-term.mjs); refuses once another term claimed the Secret. */
+      async markSeeded(epoch, annotation) {
+        const current = await this.read()
+        if (StateSecret.epochOf(current) !== epoch) {
+          throw new StaleStateError(StateSecret.epochOf(current), epoch)
+        }
+        const annotations = { ...current.metadata?.annotations, [annotation]: 'true' }
+        await this.api('PUT', this.path, { ...current, metadata: { ...current.metadata, annotations } })
+      }
+    
+      /** Paths whose content differs from the last hand-over (for the log when a write fails). */
+      changedSince(files) {
+        const last = this.lastWritten ?? {}
+        const paths = new Set([...Object.keys(files), ...Object.keys(last).map(pathOf)])
+        return [...paths].filter((path) => files[path] !== last[keyOf(path)])
+      }
+    
+      /** Writes `files` when they changed; refuses (StaleStateError) once another term claimed the Secret. */
+      async publish(epoch, files) {
+        const data = Object.fromEntries(Object.entries(files).map(([path, value]) => [keyOf(path), value]))
+        if (JSON.stringify(data) === JSON.stringify(this.lastWritten)) {
+          return false
+        }
+        const current = await this.read()
+        if (StateSecret.epochOf(current) !== epoch) {
+          throw new StaleStateError(StateSecret.epochOf(current), epoch)
+        }
+        const written = await this.api('PUT', this.path, { ...current, data })
+        this.lastWritten = written.data ?? {}
+        return true
+      }
+    }
+    
+    export class StaleStateError extends Error {
+      constructor(claimed, mine) {
+        super(`The state Secret belongs to term ${claimed}; this replica holds term ${mine}.`)
+      }
+    }
+    
+    /** Writes handed-over files into an empty user-data directory (atomic per file, owner-only). */
+    export async function restoreStateFiles(root, files) {
+      for (const [rel, value] of Object.entries(files)) {
+        if (rel.split('/').some((part) => part === '..' || part === '') || !STATE_ALLOWLIST.some((p) => matches(p, rel))) {
+          throw new Error(`Refusing to restore unexpected state path ${rel}`)
+        }
+        const target = join(root, rel)
+        await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+        const existing = await lstat(target).catch(() => undefined)
+        if (existing?.isSymbolicLink()) {
+          continue
+        }
+        await writeFile(`${target}.restore`, Buffer.from(value, 'base64'), { mode: 0o600 })
+        await rename(`${target}.restore`, target)
+      }
+    }
+    
+  supervisor.mjs: |-
+    // HA coordinator supervisor: one leader per Lease term runs
+    // `orca serve` on a local copy of user data; Litestream ships its SQLite to the replica store under epoch-<term>;
+    // standbys restore the latest term's copy when they win the Lease. The leader fences itself (kills orca, exits 86)
+    // once it can't renew before the deadline, so it stops before anyone else may lead.
+    import { createHash } from 'node:crypto'
+    import { readdir, rm, watch, access } from 'node:fs/promises'
+    import { performance } from 'node:perf_hooks'
+    import { writeFileSync } from 'node:fs'
+    import { inClusterApi, KubeApiError } from './k8s-api.mjs'
+    import { LeaseElection, LeaseLostError, REPLICA_DBS_ANNOTATION, REPLICA_EPOCH_ANNOTATION } from './lease-election.mjs'
+    import { discoverDatabases, replicasPresent, restoreDatabases, snapshotOnce, writeReplicateConfig } from './replica.mjs'
+    import { collectStateFiles, restoreStateFiles, StateSecret, StaleStateError, unclassifiedEntries } from './state-files.mjs'
+    import { killNow, readJson, startChild, stopChild, tcpAnswers, writeFileAtomic } from './children.mjs'
+    import { startHealthServer } from './health.mjs'
+    import { isSeeded, mayLead, prepareUserData, SEEDED_ANNOTATION } from './first-term.mjs'
+    import { LeaderEndpoint } from './endpoint-slice.mjs'
+    import { checkLocalPrerequisites, ConfigError, EXIT_CONFIG, EXIT_SELF_FENCE, readConfig } from './config.mjs'
+    
+    const log = (message) => console.log(`[ha] ${new Date().toISOString()} ${message}`)
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const mono = () => performance.now()
+    const HEARTBEAT_HORIZON_MS = 2_500
+    
+    const state = { role: 'standby', epoch: undefined, litestream: undefined, stopping: false, reconfiguring: false, config: undefined }
+    
+    /** orca runs in its own container (no token, no store keys); a lease file naming no time left stops it within
+     *  half a second, and it can't send one more host call meanwhile. */
+    function revokeLeaseFile() {
+      if (state.config && state.epoch !== undefined) {
+        try {
+          writeFileSync(state.config.leaseFile, `${JSON.stringify({ epoch: state.epoch, renewDeadlineUnixMs: 1 })}\n`)
+        } catch (error) {
+          console.error(`[ha] could not revoke the lease file: ${error.message}`)
+        }
+      }
+    }
+    
+    function fence(reason) {
+      log(`FENCE term ${state.epoch}: ${reason}; revoking orca's lease, killing litestream, exiting ${EXIT_SELF_FENCE}`)
+      revokeLeaseFile()
+      killNow(state.litestream)
+      process.exit(EXIT_SELF_FENCE)
+    }
+    
+    class PromotionAborted extends Error {}
+    
+    /** SIGTERM during a promotion stops it at the next step; the shutdown then releases the Lease. */
+    function abortIfStopping() {
+      if (state.stopping) {
+        throw new PromotionAborted('stopping during promotion')
+      }
+    }
+    
+    const exists = (path) => access(path).then(() => true, () => false)
+    
+    /** A standby starts clean: wait until an orca of an earlier term in this pod is gone, then drop its files. */
+    async function settleEarlierTerm(config) {
+      const go = await readJson(`${config.runDir}/go.json`)
+      if (go?.epoch !== undefined && !(await exists(`${config.runDir}/exited-${go.epoch}.json`))) {
+        state.epoch = go.epoch
+        revokeLeaseFile()
+        state.epoch = undefined
+        const until = mono() + 20_000
+        while (mono() < until && !(await exists(`${config.runDir}/exited-${go.epoch}.json`)) && (await tcpAnswers(config.servePort))) {
+          await sleep(250)
+        }
+      }
+      for (const name of await readdir(config.runDir).catch(() => [])) {
+        if (name === 'go.json' || name.startsWith('exited-') || name.startsWith('announce') || name.startsWith('lease.json') || name.startsWith('status.json') || name.startsWith('handed-over')) {
+          await rm(`${config.runDir}/${name}`, { force: true })
+        }
+      }
+    }
+    
+    /** Tells orca which state the next leader would restore, as sha256 per file (it waits on this before answering an
+     *  install link, so a used link never comes back after a takeover). */
+    let lastHandover
+    async function writeHandover(config, files) {
+      const hashes = Object.fromEntries(Object.entries(files).map(([path, b64]) => [path, createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex')]))
+      const text = `${JSON.stringify({ epoch: state.epoch, files: hashes })}\n`
+      if (text !== lastHandover) {
+        await writeFileAtomic(config.handoverFile, text, 0o644)
+        lastHandover = text
+      }
+    }
+    
+    /**
+     * The Lease, the state Secret and the leader EndpointSlice are pre-created (no create rights): all must exist and be
+     * readable. Missing or forbidden refuses startup; an unreachable API server (a partition) is waited out as a standby.
+     */
+    async function checkApiAccess(api, config) {
+      for (const path of [
+        `/apis/coordination.k8s.io/v1/namespaces/${config.namespace}/leases/${config.leaseName}`,
+        `/api/v1/namespaces/${config.namespace}/secrets/${config.stateSecret}`,
+        `/apis/discovery.k8s.io/v1/namespaces/${config.namespace}/endpointslices/${config.endpointSlice}`
+      ]) {
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            await api('GET', path)
+            break
+          } catch (error) {
+            if (error instanceof KubeApiError && error.status < 500) {
+              throw new ConfigError(`HA coordinator refuses to start: cannot read ${path} (${error.message}).`)
+            }
+            if (attempt === 1 || attempt % 15 === 0) {
+              log(`Kubernetes API unreachable (${error.message}); waiting as a standby`)
+            }
+            await sleep(config.retryPeriodMs)
+          }
+        }
+      }
+    }
+    
+    async function identityPresent(api, config) {
+      try {
+        const secret = await api('GET', `/api/v1/namespaces/${config.namespace}/secrets/${config.identitySecret}`)
+        return Object.keys(secret?.data ?? {}).length > 0
+      } catch {
+        return false
+      }
+    }
+    
+    function startRenewing(election, config, annotations) {
+      let lastRenewOk = mono()
+      // orca's deadline is the renew deadline, but never more than 2.5 s ahead: the file is rewritten every 500 ms, so
+      // if this supervisor dies (and with it litestream) orca stops accepting work within 2.5 s.
+      const writeLeaseFile = () => {
+        const leaseLeftMs = lastRenewOk + config.renewDeadlineMs - mono()
+        return writeFileAtomic(
+          config.leaseFile,
+          `${JSON.stringify({ epoch: state.epoch, renewDeadlineUnixMs: Date.now() + Math.min(leaseLeftMs, HEARTBEAT_HORIZON_MS) })}\n`
+        )
+      }
+      setInterval(() => {
+        writeLeaseFile().catch((error) => log(`lease file write failed: ${error.message}`))
+      }, 500).unref()
+      const renewOnce = async () => {
+        try {
+          await election.renew(annotations())
+          lastRenewOk = mono()
+          await writeLeaseFile()
+        } catch (error) {
+          if (error instanceof LeaseLostError) {
+            fence(error.message)
+          }
+          log(`renew failed (${error.message}); deadline in ${Math.round(lastRenewOk + config.renewDeadlineMs - mono())} ms`)
+        }
+      }
+      setInterval(() => {
+        if (mono() - lastRenewOk > config.renewDeadlineMs) {
+          fence('renew deadline passed')
+        }
+      }, 200).unref()
+      setInterval(renewOnce, config.retryPeriodMs).unref()
+      // orca asks for an immediate re-read when a host claims a newer term.
+      ;(async () => {
+        try {
+          for await (const event of watch(config.runDir)) {
+            if (event.filename === 'lease.json.recheck') {
+              log('lease re-check requested by orca')
+              await renewOnce()
+            }
+          }
+        } catch (error) {
+          log(`re-check watch stopped: ${error.message}`)
+        }
+      })()
+      return writeLeaseFile()
+    }
+    
+    async function waitForReplicas(config, databases) {
+      const until = mono() + 60_000
+      while (mono() < until) {
+        if (await replicasPresent({ litestream: config.litestream, store: config.replica, epoch: state.epoch, databases })) {
+          return
+        }
+        await sleep(1000)
+      }
+      throw new Error('replicas did not appear in the store within 60 s')
+    }
+    
+    function startLitestream(config) {
+      state.litestream = startChild('litestream', config.litestream, ['replicate', '-config', config.litestreamConfig], process.env, ({ code, signal }) => {
+        if (!state.stopping && !state.reconfiguring && state.role === 'leader') {
+          fence(`litestream exited (${signal ?? code}); the store would stop receiving changes`)
+        }
+      })
+    }
+    
+    async function promote(api, election, config) {
+      const started = mono()
+      const lease = election.held
+      const fromEpoch = Number(lease.metadata?.annotations?.[REPLICA_EPOCH_ANNOTATION] ?? 0)
+      const databases = JSON.parse(lease.metadata?.annotations?.[REPLICA_DBS_ANNOTATION] ?? '[]')
+      if (fromEpoch > 0 && !(await identityPresent(api, config))) {
+        throw new ConfigError('a replica exists but the identity Secret is empty: refusing to start with a new identity')
+      }
+      // Renew from the first moment: a slow restore must not let the term lapse. Annotations change only once this
+      // term's copy exists in the store.
+      let annotations = {}
+      await startRenewing(election, config, () => annotations)
+      const stateSecret = new StateSecret({ api, namespace: config.namespace, name: config.stateSecret })
+      const seeded = isSeeded(await stateSecret.read())
+      if (!mayLead({ seeded, podName: config.identity })) {
+        throw new Error('the replica store is not seeded yet: only replica 0 (the volume a single coordinator used) may lead first')
+      }
+      const files = await stateSecret.claim(state.epoch)
+      abortIfStopping()
+      if (seeded) {
+        await prepareUserData(config.userData, { seeded })
+        if (fromEpoch > 0) {
+          await restoreDatabases({ litestream: config.litestream, store: config.replica, epoch: fromEpoch, userData: config.userData, databases })
+        }
+        await restoreStateFiles(config.userData, files)
+        log(`term ${state.epoch}: restored ${databases.length} databases from term ${fromEpoch || 'none'} and ${Object.keys(files).length} state files in ${Math.round(mono() - started)} ms`)
+      } else {
+        // The first term: this volume (maybe a single coordinator's) is the only copy; it seeds the store as it is.
+        log(`term ${state.epoch}: seeding the replica store from this replica's volume`)
+      }
+      abortIfStopping()
+      let replicated = await discoverDatabases(config.userData)
+      if (replicated.length > 0) {
+        await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, replicated)
+        await snapshotOnce({ litestream: config.litestream, configPath: config.litestreamConfig })
+        startLitestream(config)
+        await waitForReplicas(config, replicated)
+      }
+      abortIfStopping()
+      // From here a takeover restores this term's copy.
+      if (replicated.length > 0) {
+        annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(replicated) }
+        await election.renew(annotations)
+      }
+      if (seeded) {
+        await writeHandover(config, files)
+      } else {
+        // Only now may other replicas lead and standbys drop their local copies.
+        const seedFiles = await collectStateFiles(config.userData)
+        await stateSecret.publish(state.epoch, seedFiles)
+        await stateSecret.markSeeded(state.epoch, SEEDED_ANNOTATION)
+        await writeHandover(config, seedFiles)
+        log(`term ${state.epoch}: replica store seeded (${replicated.length} databases, ${Object.keys(seedFiles).length} state files)`)
+      }
+      // The orca container waits for this file; it starts orca for this term only.
+      await writeFileAtomic(`${config.runDir}/go.json`, `${JSON.stringify({ epoch: state.epoch })}\n`, 0o644)
+      setInterval(async () => {
+        const exited = await readJson(`${config.runDir}/exited-${state.epoch}.json`)
+        if (!exited || state.stopping) {
+          return
+        }
+        if (exited.code === EXIT_SELF_FENCE) {
+          fence('orca fenced itself')
+        }
+        log(`orca exited (${exited.code}); handing over`)
+        void shutdown(api, election, config, 1)
+      }, 500).unref()
+      state.role = 'leader'
+      routeWhileLeading(api, config)
+      const since = new Date().toISOString()
+      await writeStatus(config, since)
+      setInterval(() => void writeStatus(config, since), 5_000).unref()
+      log(`term ${state.epoch}: leader, orca released ${Math.round(mono() - started)} ms after winning the Lease`)
+      // Hand over non-SQLite state and pick up databases orca creates later.
+      setInterval(async () => {
+        let files
+        try {
+          files = await collectStateFiles(config.userData)
+          await stateSecret.publish(state.epoch, files)
+          await writeHandover(config, files)
+        } catch (error) {
+          if (error instanceof StaleStateError) {
+            fence(error.message)
+          }
+          // Oversized or unwritable: keep serving with the last handed-over state (a takeover would restore that);
+          // logged every time so it is noticed, never a reason to step down.
+          const pending = files ? stateSecret.changedSince(files) : []
+          log(`state publish failed: ${error.message}; a takeover now would miss changes to: ${pending.join(', ') || 'unknown files'}`)
+        }
+      }, 1000).unref()
+      setInterval(async () => {
+        // One reconfiguration at a time, never during a shutdown; `reconfiguring` (not `stopping`) tells the
+        // litestream exit handler that this stop is intended.
+        if (state.reconfiguring || state.stopping) {
+          return
+        }
+        const found = await discoverDatabases(config.userData)
+        if (found.join() === replicated.join()) {
+          return
+        }
+        state.reconfiguring = true
+        let restarted = () => {}
+        state.reconfiguration = new Promise((resolve) => {
+          restarted = resolve
+        })
+        try {
+          log(`databases changed: ${found.join(', ')}`)
+          await stopChild(state.litestream, 15_000)
+          // Restart even when a shutdown began meanwhile: it waits for this, then for orca's last commits to ship.
+          await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, found)
+          // Seed new databases now (an idle one would otherwise never ship); a failure still restarts replication.
+          await snapshotOnce({ litestream: config.litestream, configPath: config.litestreamConfig }).catch((error) =>
+            log(`seeding the new databases failed: ${error.message}`)
+          )
+          startLitestream(config)
+          restarted()
+          if (state.stopping) {
+            return
+          }
+          await waitForReplicas(config, found).catch((error) => fence(error.message))
+          replicated = found
+          annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(found) }
+        } finally {
+          restarted()
+          state.reconfiguring = false
+        }
+      }, 5_000).unref()
+      const known = new Set(replicated.map((db) => db.split('/')[0]))
+      const unclassified = await unclassifiedEntries(config.userData, known)
+      if (unclassified.length > 0) {
+        log(`user-data entries neither replicated nor handed over: ${unclassified.join(', ')}`)
+      }
+    }
+    
+    /** Serving = leader, term announced to the hosts, orca answering. */
+    async function leaderVerdict(config) {
+      if (state.role !== 'leader' || state.stopping) {
+        return { ready: false, why: state.stopping ? 'stopping' : 'standby' }
+      }
+      const announced = await readJson(config.announceFile)
+      if (announced?.epoch !== state.epoch) {
+        return { ready: false, why: `term ${state.epoch} not yet announced to hosts` }
+      }
+      return (await tcpAnswers(config.servePort))
+        ? { ready: true, why: `leader term ${state.epoch}` }
+        : { ready: false, why: 'orca not answering' }
+    }
+    
+    /** The fleet view's picture of this set (orca reads it through ORCA_COORDINATOR_STATUS_FILE). */
+    function writeStatus(config, since) {
+      const status = {
+        replicaId: config.identity,
+        leader: config.identity,
+        leaderSince: since,
+        lastTakeoverAt: since,
+        // Litestream reports no shipped position to a sidecar process; the sync interval (1 s) bounds it.
+        replicaLagMs: null,
+        epoch: state.epoch
+      }
+      return writeFileAtomic(config.statusFile, `${JSON.stringify(status)}\n`, 0o644).catch((error) => log(`status write failed: ${error.message}`))
+    }
+    
+    function routeWhileLeading(api, config) {
+      state.endpoint = new LeaderEndpoint({
+        api,
+        namespace: config.namespace,
+        name: config.endpointSlice,
+        service: config.service,
+        podName: config.identity,
+        podIp: config.podIp,
+        nodeName: config.nodeName,
+        ports: config.endpointPorts
+      })
+      setInterval(async () => {
+        if (state.stopping) {
+          return
+        }
+        const verdict = await leaderVerdict(config)
+        await state.endpoint.publish(verdict.ready).catch((error) => log(`endpoint update failed: ${error.message}`))
+      }, 1000).unref()
+    }
+    
+    let shuttingDown
+    
+    /** Runs once, whoever asks first (a signal, orca exiting, a failed promotion). */
+    function shutdown(api, election, config, code) {
+      shuttingDown ??= stopAndHandOver(api, election, config, code)
+      return shuttingDown
+    }
+    
+    async function stopAndHandOver(api, election, config, code) {
+      state.stopping = true
+      await state.promotion?.catch(() => {})
+      log(`stopping (term ${state.epoch ?? '-'})`)
+      await state.endpoint?.publish(false).catch((error) => log(`endpoint withdraw failed: ${error.message}`))
+      // Litestream must be running while orca's last commits land: let an in-flight reconfiguration restart it, and
+      // restart it from the current config if it died.
+      await state.reconfiguration
+      if ((await exists(`${config.runDir}/go.json`)) && (await exists(config.litestreamConfig)) && (!state.litestream || state.litestream.exitCode !== null || state.litestream.signalCode !== null)) {
+        log('litestream not running during the hand-over; restarting it for the final commits')
+        startLitestream(config)
+      }
+      if (await exists(`${config.runDir}/go.json`)) {
+        // A pod SIGTERM reached orca too and it stops on its own; any other reason (orca or a step failed) must stop it
+        // here. Either way its last commits reach the store before the hand-over.
+        if (code !== 0) {
+          revokeLeaseFile()
+        }
+        const until = mono() + 25_000
+        while (mono() < until && !(await exists(`${config.runDir}/exited-${state.epoch}.json`)) && (await tcpAnswers(config.servePort))) {
+          await sleep(250)
+        }
+        revokeLeaseFile()
+      }
+      await stopChild(state.litestream, 12_000)
+      if (election.held) {
+        await election.release().catch((error) => log(`release failed: ${error.message}`))
+      }
+      process.exit(code)
+    }
+    
+    async function main() {
+      const config = readConfig(process.env)
+      await checkLocalPrerequisites(config)
+      const api = inClusterApi()
+      await checkApiAccess(api, config)
+      const election = new LeaseElection({ api, namespace: config.namespace, name: config.leaseName, identity: config.identity, leaseDurationMs: config.leaseDurationMs, monotonicMs: mono, wallMs: Date.now })
+      // Ready = this replica is healthy (standby or leader), so rollouts and the PDB work; the EndpointSlice says who
+      // serves (leaderVerdict).
+      startHealthServer(config.healthPort, async () => ({ ready: !state.stopping, why: state.role }), () => leaderVerdict(config))
+      for (const signal of ['SIGTERM', 'SIGINT']) {
+        process.on(signal, () => void shutdown(api, election, config, 0))
+      }
+      // A returning ex-leader never serves its own copy.
+      state.config = config
+      await settleEarlierTerm(config)
+      const stateSecret = new StateSecret({ api, namespace: config.namespace, name: config.stateSecret })
+      let seeded = isSeeded(await stateSecret.read())
+      const local = await prepareUserData(config.userData, { seeded })
+      log(`standby ${config.identity}, store ${config.replica.kind}, local copy ${local}${seeded ? '' : ' (store not seeded yet)'}`)
+      while (!state.stopping) {
+        if (!seeded) {
+          seeded = isSeeded(await stateSecret.read().catch(() => undefined))
+          if (seeded) {
+            // Seeded by replica 0 meanwhile: this copy is stale from here on.
+            await prepareUserData(config.userData, { seeded })
+          }
+        }
+        // A pod being deleted never takes a new term; before seeding only replica 0 tries.
+        const epoch =
+          state.stopping || !mayLead({ seeded, podName: config.identity })
+            ? undefined
+            : await election.tryAcquire().catch((error) => log(`acquire failed: ${error.message}`))
+        if (epoch !== undefined) {
+          state.epoch = epoch
+          log(`won the Lease: term ${epoch}`)
+          state.promotion = promote(api, election, config)
+          try {
+            await state.promotion
+          } catch (error) {
+            if (!(error instanceof PromotionAborted)) {
+              console.error(`[ha] promotion failed: ${error.message}`)
+              await shutdown(api, election, config, error instanceof ConfigError ? EXIT_CONFIG : 1)
+            }
+          }
+          return
+        }
+        await sleep(config.retryPeriodMs)
+      }
+    }
+    
+    main().catch((error) => {
+      console.error(`[ha] ${error.message}`)
+      revokeLeaseFile()
+      killNow(state.litestream)
+      process.exit(error instanceof ConfigError ? EXIT_CONFIG : 1)
+    })
+    
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+rules:
+# keys: fills the empty identity and SSH Secrets once (optimistic update), then only reads them.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [example-identity, example-ssh]
+  verbs: [get, update]
+# The single coordinator's start guard reads HA's term; the HA supervisor hands state over in it.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [example-state]
+  verbs: [get, update]
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  resourceNames: [example-leader]
+  verbs: [get, update]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  resourceNames: [example-leader]
+  verbs: [get, update]
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+subjects:
+- kind: ServiceAccount
+  name: example
+  namespace: coordinators
+roleRef:
+  kind: Role
+  name: example
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Source: orca-coordinator/templates/service.yaml
+# One address for desktops, phones, the CLI and hosts. Single coordinator: the selector picks its pod.
+# HA: no selector; the leader writes its pod into the one EndpointSlice below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+  - name: orca
+    port: 6768
+    targetPort: orca
+    protocol: TCP
+
+---
+# Source: orca-coordinator/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-pods
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/component: coordinator
+  ports:
+  - name: orca
+    port: 6768
+    targetPort: orca
+
+---
+# Source: orca-coordinator/templates/statefulset.yaml
+# One StatefulSet for both modes, so turning HA on is a `helm upgrade` (same volume template): replica 0
+# keeps the single coordinator's volume and seeds the replica store from it. Turning HA off is refused.
+# Single: 1 replica, fixed term. HA: replicas behind a Lease; each keeps its own volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  replicas: 2
+  serviceName: example-pods
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-coordinator
+      app.kubernetes.io/instance: example
+      app.kubernetes.io/component: coordinator
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orca-coordinator
+        app.kubernetes.io/instance: example
+        app.kubernetes.io/component: coordinator
+      annotations:
+        checksum/scripts: 39f9532e463ef2b45d362e2c7ca9e38ee04a3c3fd22f5d95cb6f8d0f7fd9fe92
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: example
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: orca-coordinator
+                app.kubernetes.io/instance: example
+                app.kubernetes.io/component: coordinator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: litestream
+        image: litestream/litestream:0.5.18@sha256:513bff62a88fc0c86c73d27333c41c54c89fe890a7c32a551600adff9309b11b
+        command: [/bin/sh, -c, 'cp /usr/local/bin/litestream /opt/orca-ha/bin/litestream']
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 50m, memory: 32Mi}
+          limits: {memory: 64Mi}
+        volumeMounts:
+        - {name: ha-bin, mountPath: /opt/orca-ha/bin}
+      - name: machine-id
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [/bin/sh, /opt/orca-coordinator/scripts/machine-id.sh, /var/lib/orca]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {memory: 64Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: machine-id, mountPath: /run/orca-machine}
+      - name: keys
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [node, /opt/orca-coordinator/scripts/keys.mjs]
+        env:
+        - {name: ORCA_COORDINATOR_NAME, value: "example"}
+        - {name: ORCA_HA_STATE_SECRET, value: "example-state"}
+        - {name: ORCA_HA_LEASE_NAME, value: "example-leader"}
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef: {fieldPath: metadata.namespace}
+        # The home remembers which identity it served, so an emptied Secret never mints a new one.
+        - {name: IDENTITY_WITNESS, value: /var/lib/orca/.orca-coordinator-identity}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 256Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: kube-api, mountPath: /run/kube-api, readOnly: true}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: identity, mountPath: /run/orca-identity}
+        - {name: ssh, mountPath: /run/orca-ssh}
+        - {name: tmp, mountPath: /tmp}
+      containers:
+      # Supervisor: the only container with the Kubernetes token and the replica store's keys.
+      - name: ha
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [/usr/bin/tini, --, node, /opt/orca-ha/scripts/supervisor.mjs]
+        ports:
+        - {name: ha-health, containerPort: 8086}
+        env:
+        - {name: ORCA_HA_REPLICA_STORE, value: s3}
+        - {name: S3_ENDPOINT, value: "https://s3.example.test"}
+        - {name: S3_BUCKET, value: "orca-coordinator-replica"}
+        - {name: ORCA_HA_REPLICA_PREFIX, value: "coordinator"}
+        - {name: ORCA_HA_KUBE_API_DIR, value: /run/kube-api}
+        # Only this container mounts it: the orca container must not rewrite what Litestream runs with the keys.
+        - {name: ORCA_HA_LITESTREAM_CONFIG, value: /run/orca-ha-private/litestream.yml}
+        - {name: ORCA_HA_LEASE_NAME, value: "example-leader"}
+        - {name: ORCA_HA_STATE_SECRET, value: "example-state"}
+        - {name: ORCA_HA_IDENTITY_SECRET, value: "example-identity"}
+        - {name: ORCA_HA_SERVICE, value: "example"}
+        - {name: ORCA_HA_ENDPOINT_SLICE, value: "example-leader"}
+        - name: POD_IP
+          valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        - name: POD_NAME
+          valueFrom: {fieldRef: {fieldPath: metadata.name}}
+        - name: POD_NAMESPACE
+          valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+        envFrom:
+        - secretRef: {name: "coordinator-replica-s3"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 200m, memory: 256Mi}
+          limits: {memory: 512Mi}
+        # Standbys pass startup and liveness (supervisor up) and stay unready until they lead.
+        startupProbe:
+          httpGet: {path: /livez, port: ha-health}
+          periodSeconds: 2
+          failureThreshold: 30
+        livenessProbe:
+          httpGet: {path: /livez, port: ha-health}
+          periodSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet: {path: /readyz, port: ha-health}
+          periodSeconds: 2
+          failureThreshold: 1
+        volumeMounts:
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: ha-scripts, mountPath: /opt/orca-ha/scripts, readOnly: true}
+        - {name: ha-bin, mountPath: /opt/orca-ha/bin, readOnly: true}
+        - {name: ha-run, mountPath: /run/orca-ha}
+        - {name: ha-private, mountPath: /run/orca-ha-private}
+        - {name: kube-api, mountPath: /run/kube-api, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+      - name: orca
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        # No token, no store keys: starts for the term the supervisor names, exits when its lease runs out.
+        command: [/usr/bin/tini, --, /bin/sh, /opt/orca-ha/scripts/orca-replica.sh]
+        ports:
+        - {name: orca, containerPort: 6768}
+        env:
+        # Fixed in both modes: a changing id would rotate the pairing identity.
+        - {name: ORCA_INSTANCE_ID, value: "example"}
+        - {name: ORCA_PAIRING_ADDRESS, value: "203.0.113.10:6768"}
+        - {name: ORCA_SERVE_PORT, value: "6768"}
+        - {name: ORCA_ELECTRON_NO_SANDBOX, value: "1"}
+        # Pools and join links are worker fleet features; a headless serve has no setting to turn it on.
+        - {name: ORCA_WORKER_FLEET, value: "1"}
+        - {name: ORCA_PAIRING_BOOTSTRAP_FILE, value: /run/orca-bootstrap/link}
+        - name: POD_IP
+          valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        resources:
+          limits:
+            memory: 4Gi
+          requests:
+            cpu: "1"
+            memory: 4Gi
+        volumeMounts:
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts, readOnly: true}
+        - {name: identity, mountPath: /run/orca-identity, readOnly: true}
+        - {name: ssh, mountPath: /run/orca-ssh, readOnly: true}
+        - {name: bootstrap, mountPath: /run/orca-bootstrap, readOnly: true}
+        - {name: machine-id, mountPath: /etc/machine-id, subPath: machine-id, readOnly: true}
+        - {name: ha-scripts, mountPath: /opt/orca-ha/scripts, readOnly: true}
+        - {name: ha-run, mountPath: /run/orca-ha}
+      volumes:
+      - name: scripts
+        configMap:
+          name: example-scripts
+          defaultMode: 0555
+      - name: kube-api
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - {key: ca.crt, path: ca.crt}
+      # Keys live in memory only, never on the volume.
+      - name: identity
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ssh
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: tmp
+        emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      - name: machine-id
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      # The one-time pairing link; optional so a removed Secret never blocks a restart.
+      - name: bootstrap
+        secret:
+          secretName: example-pairing
+          optional: true
+          defaultMode: 0400
+      - name: ha-scripts
+        configMap:
+          name: example-ha-scripts
+          defaultMode: 0444
+      - name: ha-run
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ha-private
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ha-bin
+        emptyDir: {sizeLimit: 200Mi}
+  volumeClaimTemplates:
+  - metadata:
+      name: home
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 20Gi
+
+---
+# Source: orca-coordinator/templates/service.yaml
+# No endpoints here on purpose: the leader owns that field and an upgrade must never reset it.
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: example-leader
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+    kubernetes.io/service-name: example
+addressType: IPv4
+ports:
+- name: orca
+  port: 6768
+  protocol: TCP
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: example-leader
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+spec: {}

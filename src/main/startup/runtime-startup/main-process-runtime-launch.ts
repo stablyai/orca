@@ -191,6 +191,11 @@ async function launchDesktopMode(
       showRuntimeRpcStartupFailureDialog(win, runtimeRpcStartResult.error)
     })
   }
+  if (runtimeRpcStartResult.ok) {
+    void import('../../runtime/orchestration/worker-join/worker-join-host-install').then((m) =>
+      m.installWorkerJoinHostFromRpc(runtimeRpc, getCanonicalUserDataPath())
+    )
+  }
   // Register before proxy await so concurrent token mints wait rather than fail provider_missing; installer requests are already guarded.
   startMainProcessRelayService(runtimeRpc)
   connectMainProcessConnectorCloud()

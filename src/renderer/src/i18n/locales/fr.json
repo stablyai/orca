@@ -599,7 +599,13 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "hostUsageTitle": "Utilisation de l’hôte",
+        "hostUsageDescription": "Affiche le CPU, la mémoire et l’espace disque libre de l’hôte où s’exécute l’espace de travail actif.",
+        "hostUsageKeywordCpu": "cpu",
+        "hostUsageKeywordRam": "ram",
+        "hostUsageKeywordDisk": "disque",
+        "hostUsageToggleDescription": "Affiche la charge CPU, la mémoire et l’espace disque libre de l’hôte actif. Cliquez pour les détails."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -5860,14 +5866,12 @@
             "f85af9cda6": "Instantanés de ressources et sessions de terminal indisponibles.",
             "f8e0d794b4": "Le daemon ne répond pas",
             "59f178fe11": "{{value0}}, daemon injoignable",
-            "21cacb16d1": "· distant",
             "73a3fd68a9": "Réduire le dépôt",
             "b12e31dfcb": "Développer le dépôt",
             "d659d71d2d": "Reprendre l'espace de travail {{value0}}",
             "bbcd9b7b85": "Réduire l'espace de travail",
             "c4a8968bdd": "Développer l'espace de travail",
             "b10695d6ce": "Tuer la session",
-            "288a4dd177": "Orca",
             "53dd5560ae": "Réduire Orca",
             "e419d27083": "Développer Orca",
             "41ae4fa725": "Arrêt forcé…",
@@ -5881,8 +5885,7 @@
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
             "e9a5d3c2b1f0": "Tuer {{value0}} ?",
-            "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues.",
-            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources."
+            "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gérer les hôtes distants…",
@@ -22963,8 +22966,10 @@
         "retry": "Réessayer",
         "dismiss": "Ignorer",
         "remoteOwner": "Arrêtez ou effacez-le depuis l’ordinateur sur lequel il s’exécute",
+        "placedOn": "Placé sur {{host}} : {{why}}",
         "alreadyStopped": "Déjà arrêté",
         "cantStop": "Arrêt impossible pour le moment",
+        "moveNeedsUpdate": "Impossible de déplacer ce worker : Orca doit d'abord être mis à jour sur l'ordinateur qui exécute ce chat.",
         "clearAllLabel_one": "Effacer le worker en échec",
         "clearAllLabel_other": "Effacer les {{count}} workers en échec",
         "clearAllLabel_many": "Effacer les {{count}} workers en échec",
@@ -23027,6 +23032,11 @@
         "clearFailedWorkers": "Effacer les workers en échec",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "moveTo": "Déplacer vers…",
+        "moveName": "Déplacer {{name}} vers un autre ordinateur",
+        "moveLoading": "Chargement des ordinateurs…",
+        "moveNoTargets": "Aucun autre ordinateur n’est associé",
+        "moveHere": "Cet ordinateur",
         "elsewhereRow_one": "{{chat}}, {{count}} worker en cours, ouvre la discussion",
         "elsewhereRowStatic_one": "{{chat}}, {{count}} worker en cours",
         "elsewhereRow_other": "{{chat}}, {{count}} workers en cours, ouvre la discussion",
@@ -26532,7 +26542,6 @@
     },
     "resources": "Ressources",
     "ptys": "PTY",
-    "memory": "Mémoire",
     "trackedMemoryOfCapacity": "{{tracked}} comptabilisés sur {{capacity}} de RAM physique",
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
@@ -31932,5 +31941,401 @@
     "removal": {
       "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
     }
+  },
+  "fleet": {
+    "member": {
+      "running": "en cours",
+      "warm": "prêt",
+      "starting": "démarrage",
+      "suspended": "suspendu",
+      "removing": "suppression",
+      "failed": "en échec"
+    },
+    "notAvailable": "non disponible",
+    "pool": {
+      "title": "Pool {{name}}",
+      "members": "{{n}} membres sur {{max}}",
+      "waiting": "{{n}} démarrages en attente, le plus ancien {{age}}",
+      "budgetMemory": "Mémoire du budget",
+      "noBudget": "aucun budget défini",
+      "budgetPods": "Pods du budget",
+      "quota": "Quota disponible",
+      "quotaError": "non lu : {{reason}}",
+      "quotaText": "mémoire {{memory}}, {{cpu}} CPU, {{pods}} pods restants ({{age}})",
+      "noQuota": "aucun quota de namespace lu",
+      "sizes": "Tailles",
+      "node": "nœud {{node}}",
+      "restarts": "redémarrages {{n}}",
+      "storage": "stockage {{kind}}"
+    },
+    "action": {
+      "poolBudget": "Budget…",
+      "suspendIdle": "Suspendre les inactifs",
+      "edit": "Modifier…",
+      "markBack": "Marquer de retour",
+      "markAway": "Marquer absent",
+      "undrain": "Arrêter de vider",
+      "drain": "Vider…",
+      "budget": "Budget des workers…",
+      "open": "Ouvrir",
+      "move": "Déplacer…",
+      "failed": "Le coordinateur a refusé : {{reason}}"
+    },
+    "host": {
+      "ofBudget": "{{used}} sur {{limit}}",
+      "workersOf": "{{n}} sur {{max}}",
+      "lastSeen": "vu {{age}}",
+      "draining": "En cours de vidage",
+      "version": "Orca {{version}}",
+      "workerRam": "RAM des workers",
+      "noBudget": "{{used}}, aucun budget défini",
+      "freeRam": "RAM libre",
+      "freeOf": "{{free}} libres sur {{total}}",
+      "cpu": "CPU",
+      "cpuText": "charge {{load}} sur {{cpus}} CPU",
+      "disk": "Disque libre",
+      "workers": "Workers",
+      "actions": "Actions de l’hôte"
+    },
+    "page": {
+      "title": "Flotte",
+      "close": "Fermer Flotte",
+      "refresh": "Interroger les hôtes",
+      "error": "Le coordinateur n’a pas répondu : {{reason}}",
+      "loading": "Lecture de la flotte…",
+      "sectionError": "Non disponible : {{reason}}",
+      "unreadable": "Le coordinateur a répondu dans un format que cet Orca ne peut pas lire. Mettez Orca à jour des deux côtés."
+    },
+    "tab": {
+      "hosts": "Hôtes ({{n}})",
+      "pools": "Pools ({{n}})",
+      "events": "Événements"
+    },
+    "pools": {
+      "empty": "Aucun pool. Un pool crée et suspend des hôtes à la demande, par exemple des pods Kubernetes.",
+      "coordinator": "Coordinateur",
+      "workersOf": "Workers de {{name}}"
+    },
+    "projects": {
+      "title": "Limites par projet"
+    },
+    "dialog": {
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "emptyNoLimit": "Vide : pas de limite",
+      "emptyRemoves": "Vide : supprimer la limite"
+    },
+    "drainDialog": {
+      "title": "Vider {{name}} ?",
+      "description": "Aucun nouveau travail n’y est envoyé. Chaque worker part à la fin de son tour en cours ; les tâches de commande se terminent d’elles-mêmes. « Arrêter de vider » pour annuler.",
+      "confirm": "Vider",
+      "planning": "Lecture du plan…",
+      "empty": "Rien n’y tourne en ce moment.",
+      "jobWaits": "attend sa fin"
+    },
+    "coordinator": {
+      "selfTitle": "Ce coordinateur",
+      "self": "ce coordinateur",
+      "basic": "Mode de base : un coordinateur, sans secours",
+      "unavailable": "HA activée ; son état n’est pas disponible pour le moment",
+      "ha": "HA : leader {{leader}} depuis {{since}} ; dernière reprise {{takeover}} ; retard de réplique {{lag}}"
+    },
+    "events": {
+      "empty": "Rien ne s’est encore passé dans la flotte."
+    },
+    "suspendDialog": {
+      "title": "Suspendre les membres inactifs de {{name}} ?",
+      "description": "Les membres sans travail s’arrêtent maintenant et gardent leurs volumes ; le pool les reprend quand le travail a besoin de place.",
+      "confirm": "Suspendre"
+    },
+    "moveDialog": {
+      "title": "Déplacer {{name}} ?",
+      "confirm": "Déplacer",
+      "none": "Aucun autre hôte actif n’accepte de travail en ce moment.",
+      "target": "Hôte cible",
+      "queuedDescription": "S’il est au repos, il est déplacé tout de suite. S’il est en plein tour, le déplacement est mis en file et s’exécute à la fin de ce tour ; il reprend là-bas à partir de ce tour."
+    },
+    "drain": {
+      "waiting": "attend la fin de son tour",
+      "moving": "déplacement",
+      "moved": "déplacé",
+      "failed": "non déplacé",
+      "done": "Vidé : plus de workers ni de tâches",
+      "progress": "Vidage : {{moved}} workers déplacés sur {{total}}, {{jobs}} tâches en cours"
+    },
+    "worker": {
+      "minutes": "{{n}} min",
+      "hours": "{{n}} h"
+    },
+    "job": {
+      "state": "tâche {{state}}"
+    },
+    "settings": {
+      "title": "Flotte",
+      "description": "Une page pour les hôtes et pools où cet Orca place des workers : état, place disponible et workers, avec vidage, déplacement et budgets. Aussi sur le téléphone associé.",
+      "keywordHosts": "hôtes",
+      "keywordPools": "pools",
+      "keywordWorkers": "workers",
+      "toggleLabel": "Activer ou désactiver la page Flotte",
+      "workerFleetTitle": "Flotte de workers",
+      "workerFleetDescription": "Surveiller les hôtes appairés qui exécutent des workers : détecter un hôte perdu ou en veille, retenir son travail au réveil, reprendre ou déplacer les workers vers un autre hôte, choisir des hôtes avec de la place et donner une connexion aux workers. Désactivé, les workers --on fonctionnent comme avant.",
+      "keywordMove": "déplacer",
+      "workerFleetToggleLabel": "Activer ou désactiver la flotte de workers",
+      "computerUseTitle": "Proposer le contrôle de l’ordinateur à mon coordinateur",
+      "computerUseDescription": "Quand cet Orca est un worker de la flotte, les agents que son coordinateur démarre ici peuvent piloter ce bureau (macOS : Accessibilité et Enregistrement de l’écran autorisés, session déverrouillée). Le travail qui a besoin du contrôle de l’ordinateur n’est placé que sur les hôtes qui le proposent."
+    },
+    "budgetDialog": {
+      "used": "Les workers occupent {{ram}} et {{cpu}} CPU en ce moment.",
+      "title": "Budget des workers sur {{name}}",
+      "ram": "RAM des workers (Gio)",
+      "cpu": "CPU des workers",
+      "max": "Workers simultanés"
+    },
+    "poolBudgetDialog": {
+      "title": "Budget du pool {{name}}",
+      "description": "La plus stricte entre cette limite et le quota du namespace s’applique. Au moins une limite est requise.",
+      "cpu": "CPU",
+      "memory": "Mémoire (Gio)",
+      "pods": "Pods"
+    },
+    "projectDialog": {
+      "title": "Workers simultanés pour {{name}}",
+      "running": "{{n}} en cours.",
+      "max": "Workers simultanés"
+    },
+    "state": {
+      "live": "Actif",
+      "suspect": "Ne répond pas",
+      "away": "Absent",
+      "left": "Parti",
+      "lost": "Perdu",
+      "workerRunning": "1 worker en cours",
+      "workersRunning": "{{n}} workers en cours",
+      "noPlaced": "Aucun worker placé"
+    },
+    "age": {
+      "seconds": "il y a {{n}} s",
+      "minutes": "il y a {{n}} min",
+      "hours": "il y a {{n}} h",
+      "days": "il y a {{n}} j"
+    },
+    "reason": {
+      "sleepNotice": "avis de mise en veille",
+      "silent": "silencieux au-delà du délai de grâce",
+      "owner": "marqué par vous",
+      "poolSuspended": "membre du pool suspendu",
+      "evidenceGone": "son pod ou volume a disparu",
+      "userConfirmed": "confirmé perdu par vous",
+      "awayTtl": "absent trop longtemps"
+    },
+    "event": {
+      "hostSuspect": "{{name}} ne répond plus",
+      "hostLive": "{{name}} répond de nouveau",
+      "hostAway": "{{name}} est absent ({{reason}})",
+      "hostWoke": "{{name}} s’est réveillé",
+      "hostRestarted": "{{name}} a redémarré",
+      "hostLost": "{{name}} perdu ({{reason}})",
+      "hostLeft": "{{name}} a quitté la flotte",
+      "drainStarted": "Vidage de {{name}}",
+      "drainEnded": "{{name}} accepte de nouveau du travail",
+      "poolGrew": "Le pool {{pool}} a grandi : {{name}}",
+      "poolSuspended": "Pool {{pool}} : {{name}} suspendu",
+      "poolResumed": "Pool {{pool}} : {{name}} repris",
+      "poolRemoved": "Pool {{pool}} : {{name}} supprimé",
+      "poolFailed": "Pool {{pool}} : {{name}} en échec",
+      "startQueued": "Un démarrage attend : {{reason}}",
+      "startBlocked": "Un démarrage a été refusé : {{reason}}",
+      "movedFresh": "Un worker est passé de {{from}} à {{to}} et a recommencé",
+      "resumed": "Un worker a repris sur {{to}} (était sur {{from}}) à partir du tour {{turn}}",
+      "moved": "Un worker est passé de {{from}} à {{to}}, repris à partir du tour {{turn}}",
+      "queuedMoveFailed": "Un déplacement en file vers {{to}} n’a pas eu lieu : {{reason}}"
+    },
+    "join": {
+      "generate": "Générer un lien d’adhésion de worker…",
+      "pool": {
+        "name": "Nom",
+        "memory": "RAM (Gio)",
+        "image": "Image",
+        "namespace": "Namespace",
+        "labels": "Libellés",
+        "title": "Créer un pool rejoignable",
+        "confirm": "Créer le pool",
+        "nameHint": "Minuscules, chiffres et tirets.",
+        "labelsHint": "key=value, séparés par des virgules."
+      },
+      "workers": {
+        "pool": "pool {{name}}",
+        "joined": "rattaché {{age}}",
+        "connected": "connecté",
+        "offline": "non connecté",
+        "actions": "Actions du worker {{name}}"
+      },
+      "links": {
+        "title": "Liens d’adhésion ({{active}} actifs sur {{n}})",
+        "hostLink": "lien de machine",
+        "revoke": "Révoquer"
+      },
+      "createPool": "Créer un pool rejoignable…",
+      "copyFailed": "Impossible d’accéder au presse-papiers.",
+      "dialog": {
+        "title": "Générer un lien d’adhésion de worker",
+        "ttl": "Valable",
+        "description": "Une machine qui exécute Orca rejoint ce coordinateur comme worker avec ce lien. Il fonctionne une fois et seulement jusqu’à son expiration.",
+        "confirm": "Générer",
+        "label": "Libellé (facultatif)",
+        "labelPlaceholder": "machine de build"
+      },
+      "result": {
+        "title": "Lien d’adhésion de worker",
+        "description": "Affiché uniquement maintenant. Copiez-le, puis sur la machine lancez la commande ci-dessous et collez le lien.",
+        "command": "Sur la machine (lit le lien sur stdin) :",
+        "paste": "Collez le lien et appuyez sur Entrée, puis Ctrl+D (macOS, Linux) ou Ctrl+Z et Entrée (Windows). Ou enregistrez-le dans un fichier et lancez `orca join --link-file <file>`. Le lien ne passe jamais par la ligne de commande."
+      },
+      "copy": "Copier le lien",
+      "copied": "Lien d’adhésion copié",
+      "copyCommand": "Copier la commande",
+      "commandCopied": "Commande copiée",
+      "done": "Terminé",
+      "remove": "Retirer…",
+      "removeDialog": {
+        "title": "Retirer {{name}} de la flotte ?",
+        "description": "Il est d’abord vidé : le nouveau travail s’arrête et les tours en cours se terminent ou sont déplacés. Puis il est dissocié et retiré : il ne peut plus rejoindre avec cette installation. Pour un membre de pool, réduisez aussi le pool dans le cluster.",
+        "confirm": "Retirer"
+      },
+      "card": {
+        "copy": "Copier les détails",
+        "copied": "Détails du pool copiés",
+        "coordinator": "Coordinateur",
+        "saved": "Enregistré. Appliquez le Secret, puis helm install (voir README.md).",
+        "joinable": "rejoignable",
+        "seats": "Places",
+        "download": "Télécharger l’archive"
+      },
+      "deletePoolDialog": {
+        "confirm": "Supprimer le pool",
+        "title": "Supprimer le pool {{name}} ?",
+        "description": "Ses liens d’adhésion cessent de fonctionner et ses membres sont vidés puis partent. Supprimez aussi le déploiement dans le cluster."
+      },
+      "weight": {
+        "light": "Travail léger",
+        "heavy": "Travail lourd"
+      },
+      "ttlMinutes": "{{n}} minutes",
+      "ttlHour": "1 heure",
+      "ttlHours": "{{n}} heures",
+      "revoked": "révoqué",
+      "noExpiry": "sans expiration",
+      "expired": "expiré",
+      "expires": "expire {{at}}",
+      "joined": "{{n}} rattachés",
+      "usedOf": "{{n}} sur {{max}} utilisés",
+      "error": {
+        "poolFull": "Le pool n’a plus de place libre.",
+        "poolUnknown": "Ce pool n’existe plus.",
+        "publicAddress": "Le coordinateur n’a qu’une adresse publique. Les workers rejoignent par un réseau privé."
+      }
+    },
+    "sidebar": {
+      "openOf": "Flotte de {{name}}",
+      "open": "Ouvrir la flotte"
+    },
+    "register": {
+      "kubernetes": "Pool Kubernetes…",
+      "kubernetesHint": "Un pool joignable : copiez ses détails ou téléchargez le chart Helm avec son Secret d'adhésion.",
+      "machine": "VM ou machine…",
+      "machineHint": "Un lien d'adhésion à usage unique : lancez `orca join` sur la machine.",
+      "title": "Enregistrer un worker"
+    },
+    "tree": {
+      "diskFree": "{{free}} de disque libre",
+      "kubernetes": "Kubernetes et pools ({{n}})",
+      "machine": "{{name}} · {{n}} serveurs sur une machine",
+      "machines": "VM et machines ({{n}})",
+      "noMachines": "Aucune machine ne travaille encore pour ce coordinateur.",
+      "noPods": "Aucun pod ni membre de pool ne travaille encore pour ce coordinateur.",
+      "noResources": "aucune ressource signalée",
+      "onMachine": "sur {{name}}",
+      "pool": "Pool {{name}} · {{n}} membres · {{load}} en cours",
+      "showPools": "Pools et workers",
+      "unreachable": "ne répond pas : {{reason}}",
+      "unreadable": "répond dans un format que cet Orca ne peut pas lire",
+      "workers": "{{n}} workers",
+      "workersOf": "{{n}} sur {{max}} workers",
+      "remoteHosts": "Hôtes, pas des workers ({{n}})"
+    },
+    "agents": {
+      "none": "Aucun agent en cours",
+      "working": "{{n}} au travail",
+      "waiting": "{{n}} en attente",
+      "idle": "{{n}} inactifs",
+      "one": "1 agent : {{states}}",
+      "many": "{{n}} agents : {{states}}",
+      "stateWorking": "au travail",
+      "stateWaiting": "en attente",
+      "stateIdle": "inactif",
+      "error": "agents illisibles : {{reason}}",
+      "bot": "bot {{name}}",
+      "more": "et {{n}} de plus",
+      "placed": "Workers placés ({{n}})"
+    },
+    "queuedMove": {
+      "queued": "En file d’attente : passera sur {{host}} à la fin du tour en cours",
+      "warning": "Il pourrait alors échouer : {{reason}}",
+      "badge": "Passe sur {{host}} après ce tour",
+      "moving": "Passage sur {{host}} en cours…",
+      "cancel": "Annuler le déplacement"
+    },
+    "role": {
+      "useTitle": "Utiliser {{name}} comme worker de la flotte ?",
+      "useDescription": "Il reste un hôte distant que vous pouvez ouvrir. Le coordinateur peut aussi y démarrer des workers quand ils tiennent. Un nouvel appairage avec une autre clé y met fin.",
+      "useConfirm": "Utiliser comme worker de la flotte",
+      "use": "Utiliser comme worker de la flotte…",
+      "stopTitle": "Ne plus utiliser {{name}} comme worker de la flotte ?",
+      "stopDescription": "Aucun nouveau travail n’y est envoyé. Ses workers passent sur d’autres hôtes à la fin de leur prochain tour, ou y terminent ; ensuite ce n’est plus qu’un hôte distant.",
+      "stopConfirm": "Ne plus utiliser comme worker",
+      "stop": "Ne plus utiliser comme worker…",
+      "keep": "Garder comme worker de la flotte…",
+      "leaving": "Quitte la flotte",
+      "remoteLine": "Hôte distant · pas un worker de la flotte",
+      "actions": "Actions de l’hôte pour {{name}}"
+    },
+    "computerUse": {
+      "ready": "Contrôle de l’ordinateur",
+      "unavailable": "Contrôle de l’ordinateur indisponible",
+      "readyHint": "Les workers placés ici peuvent contrôler l’ordinateur.",
+      "unavailableHint": "Proposé, mais inutilisable pour l’instant : {{reason}}"
+    }
+  },
+  "statusBar": {
+    "hostUsage": {
+      "thisComputer": "Cet ordinateur",
+      "cpuShort": "CPU {{value}} %",
+      "ramShort": "RAM {{value}}",
+      "diskShort": "{{value}} libres",
+      "aria": "Utilisation de l’hôte {{host}} : {{summary}}",
+      "tooltip": "Utilisation sur {{host}}",
+      "cpuLabel": "Processeurs",
+      "loadLabel": "Charge (1 min)",
+      "ramLabel": "Mémoire",
+      "ramDetail": "{{used}} sur {{total}} utilisés",
+      "diskLabel": "Disque libre",
+      "agentsLabel": "Agents en cours",
+      "openInFleet": "Afficher dans Fleet",
+      "menuItem": "Utilisation de l’hôte"
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "Cet ordinateur",
+      "coordinator": "Coordinateur",
+      "paired": "Hôte appairé",
+      "vm": "Machine virtuelle",
+      "pod": "Pod éphémère",
+      "ssh": "Hôte SSH"
+    },
+    "runsOn": "S’exécute sur {{name}}",
+    "kindLine": "Type : {{kind}}",
+    "poolLine": "Pool : {{pool}}",
+    "openInFleet": "Cliquez pour l’afficher dans Fleet"
   }
 }

@@ -21,11 +21,14 @@ export async function printServeReady(options: ServeOptions): Promise<void> {
   await state.core.serveReadinessPublisher.publish(
     {
       runtimeId: runtime.getRuntimeId(),
-      ...(await buildServePairingReadiness(options, runtimeRpc)),
+      ...(await buildServePairingReadiness(options, runtimeRpc, app.getPath('userData'))),
       // WSL barrier fails open; pending warns clients PTY launch may still race repair.
       managedWslCliReconciliation: state.managedWslCliReconciliationStatus
     },
     output
+  )
+  void import('../../runtime/orchestration/worker-join/worker-join-host-install').then((m) =>
+    m.installWorkerJoinHostFromRpc(runtimeRpc, app.getPath('userData'))
   )
   notifyServeSupervisorReady(runtime.getRuntimeId())
   // Successful readiness disproves the previous serve-abort park.

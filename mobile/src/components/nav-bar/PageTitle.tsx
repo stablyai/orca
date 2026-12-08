@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Animated,
   Platform,
+  Pressable,
   Text,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent
 } from 'react-native'
-import { layout, spacing, type } from '../../theme/mobile-theme'
+import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // Title plus one subtitle line before the first layout reports the real height.
 const FALLBACK_TITLE_HEIGHT = 62
@@ -22,18 +23,46 @@ type PageTitleProps = {
   /** One line under the title, e.g. a status dot and "Connected". */
   subtitle?: ReactNode
   onLayout?: (event: LayoutChangeEvent) => void
+  /** Makes the title block a button, e.g. a host's name that opens its Fleet. */
+  onPress?: () => void
+  accessibilityHint?: string
 }
 
 // A list's title at the top of its content; it scrolls away and the bar's own title fades in.
-export function PageTitle({ title, subtitle, onLayout }: PageTitleProps) {
+export function PageTitle({
+  title,
+  subtitle,
+  onLayout,
+  onPress,
+  accessibilityHint
+}: PageTitleProps) {
   const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={styles.block} onLayout={onLayout}>
+  const content = (
+    <>
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
       {subtitle !== undefined ? <View style={styles.subtitleRow}>{subtitle}</View> : null}
-    </View>
+    </>
+  )
+  if (!onPress) {
+    return (
+      <View style={styles.block} onLayout={onLayout}>
+        {content}
+      </View>
+    )
+  }
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.block, pressed && pressedStyle]}
+      onLayout={onLayout}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
+    >
+      {content}
+    </Pressable>
   )
 }
 

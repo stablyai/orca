@@ -23,7 +23,8 @@ describe('a question a chat-mode worker takes by checking mail', () => {
     chatHandingOver: () => false,
     // As the runtime reads it: a structured worker's handle names no terminal.
     terminal: () => null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    shellOpen: () => false
   }
 
   beforeEach(() => {

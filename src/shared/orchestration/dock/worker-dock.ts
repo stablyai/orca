@@ -57,7 +57,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** The host placement chose for it and why (arch §8.9); absent when nothing placed it. */
+    placement: z.object({ host: z.string(), why: z.string() }).optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
