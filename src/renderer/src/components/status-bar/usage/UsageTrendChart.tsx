@@ -125,6 +125,18 @@ export function UsageTrendChart({
   const nowX = xOf(trend.nowMs)
   const recordStartX = firstSolid ? xOf(firstSolid.tMs) : nowX
   const showRecordingSince = trend.isDayOne && firstSolid !== undefined && recordStartX > PAD_L + 6
+  const recordingLabel = showRecordingSince
+    ? t('auto.components.status.bar.UsageDetails.recordingSince', 'Recording since {{time}}', {
+        time: fmtUsageTipTime(trend.recordedSinceMs ?? trend.nowMs, trend.windowMinutes)
+      })
+    : ''
+  const estLabelW = Math.min(plotW - 8, recordingLabel.length * 4.8)
+  const labelLeft = recordStartX - 5 - estLabelW >= PAD_L + 4
+  const labelX = labelLeft
+    ? recordStartX - 5
+    : recordStartX + 5 + estLabelW <= vbW - PAD_R
+      ? recordStartX + 5
+      : Math.max(PAD_L + 4, vbW - PAD_R - estLabelW)
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
@@ -204,23 +216,13 @@ export function UsageTrendChart({
               className="stroke-border/80"
             />
             <text
-              x={
-                recordStartX > PAD_L + 120
-                  ? recordStartX - 5
-                  : Math.max(PAD_L + 4, recordStartX + 5)
-              }
-              y={PAD_T + 10}
-              textAnchor={recordStartX > PAD_L + 120 ? 'end' : 'start'}
-              fontSize={9}
+              x={labelX}
+              y={PAD_T + 9}
+              textAnchor={labelLeft ? 'end' : 'start'}
+              fontSize={8.5}
               className="fill-muted-foreground"
             >
-              {t(
-                'auto.components.status.bar.UsageDetails.recordingSince',
-                'Recording since {{time}}',
-                {
-                  time: fmtUsageTipTime(trend.recordedSinceMs ?? trend.nowMs, trend.windowMinutes)
-                }
-              )}
+              {recordingLabel}
             </text>
           </>
         ) : null}
