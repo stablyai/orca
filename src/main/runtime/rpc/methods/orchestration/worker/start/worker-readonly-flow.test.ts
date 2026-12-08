@@ -22,7 +22,11 @@ import {
 } from '../../structured-workers/worker-readonly-session-registry'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
-import { finalizeLocalWorkerReadOnlyStart } from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
+import {
+  captureReadOnlyBaselineBeforeCarriedBrief,
+  createLocalReadOnlyTracker,
+  finalizeLocalWorkerReadOnlyStart
+} from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 import { createStructuredAgentSessionOutgrownRetirement } from '../../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-outgrown-retirement'
 import { startFederatedWorker } from '../../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
@@ -226,6 +230,60 @@ describe('worker-start --readonly -> worker_done flow', () => {
           }
         }
       })
+    } finally {
+      h.close()
+    }
+  })
+
+  it('keeps a carried-brief baseline capture pending across a rejected worker_done and drops it once one is accepted', async () => {
+    const repo = initTempGitRepo()
+    const { h, dispatcher, dispatch, task, handle } = await setupWorker(repo, true)
+    const registerCarriedCapture = () =>
+      createLocalReadOnlyTracker({
+        runtime: h.runtime,
+        db: h.db,
+        readonly: true,
+        createsWorktree: true,
+        requestedWorktree: 'new-top-level',
+        coordinatorWorktreeId: 'wt-coord',
+        dispatchId: dispatch.id
+      }).finalizePlacement(
+        WORKSPACE_X,
+        'terminal',
+        'codex',
+        false,
+        { state: 'running', startupPolicy: 'wait-for-setup' },
+        true
+      )
+    const sendDone = (taskId: string) =>
+      dispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: handle,
+            type: 'worker_done',
+            subject: 'Audit done',
+            body: 'Done.',
+            payload: JSON.stringify({ taskId, dispatchId: dispatch.id, outcome: 'succeeded' })
+          },
+          { sessionId: SESSION_Y }
+        )
+      )
+    try {
+      await registerCarriedCapture()
+      expect(resultOf(await sendDone('task_unknown'))).toMatchObject({
+        lifecycle: { action: 'rejected' }
+      })
+      // The Dispatch is still open, so its brief fetch still owes the post-Setup capture.
+      expect((await captureReadOnlyBaselineBeforeCarriedBrief(dispatch.id))?.gitSnapshot).toBe(
+        'enabled'
+      )
+
+      await registerCarriedCapture()
+      expect(resultOf(await sendDone(task.id))).toMatchObject({
+        lifecycle: { action: 'completed' }
+      })
+      expect(await captureReadOnlyBaselineBeforeCarriedBrief(dispatch.id)).toBeUndefined()
     } finally {
       h.close()
     }

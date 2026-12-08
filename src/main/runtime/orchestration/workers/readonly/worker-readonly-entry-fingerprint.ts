@@ -81,10 +81,13 @@ async function readNestedGitState(rootPath: string): Promise<string | null> {
   return `GITHEAD:${headRaw}|REF:${resolvedRef}|INDEX:${indexPart}`
 }
 
-async function fingerprintDirectory(rootPath: string): Promise<string> {
+/** `remaining` is shared by every directory of one capture, so many nested repos stay bounded. */
+async function fingerprintDirectory(
+  rootPath: string,
+  budget: { remaining: number }
+): Promise<string> {
   const hash = createHash('sha256')
   let visited = 0
-  let hashedBytes = 0
   let truncated = false
 
   async function walk(dirPath: string, relPrefix: string, depth: number): Promise<void> {
@@ -116,9 +119,9 @@ async function fingerprintDirectory(rootPath: string): Promise<string> {
           const canHash =
             visited <= MAX_CONTENT_HASH_FILES &&
             info.size <= MAX_STREAM_HASH_BYTES &&
-            hashedBytes + info.size <= MAX_TOTAL_HASH_BYTES
+            info.size <= budget.remaining
           if (canHash) {
-            hashedBytes += info.size
+            budget.remaining -= info.size
           }
           const fp = await fingerprintFile(fullPath, info, canHash)
           hash.update(`F:${rel}:${fp}\0`)
@@ -207,6 +210,7 @@ export async function fingerprintDirtyEntries(
   const allowContentHash =
     entries.size <= MAX_CONTENT_HASH_FILES && totalHashBytes <= MAX_TOTAL_HASH_BYTES
   const hashes: Record<string, string> = {}
+  const directoryBudget = { remaining: MAX_TOTAL_HASH_BYTES }
   for (const { relPath, fullPath, info } of stated) {
     try {
       if (info.isSymbolicLink()) {
@@ -214,7 +218,7 @@ export async function fingerprintDirtyEntries(
       } else if (info.isFile()) {
         setOwnRecordEntry(hashes, relPath, await fingerprintFile(fullPath, info, allowContentHash))
       } else if (info.isDirectory()) {
-        setOwnRecordEntry(hashes, relPath, await fingerprintDirectory(fullPath))
+        setOwnRecordEntry(hashes, relPath, await fingerprintDirectory(fullPath, directoryBudget))
       }
     } catch {
       // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.

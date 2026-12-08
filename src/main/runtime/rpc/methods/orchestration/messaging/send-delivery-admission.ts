@@ -15,6 +15,7 @@ import {
 import { assertDispatchMailboxDeliverable, type SendRecipientWarning } from './recipient-routing'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
+import { clearPendingCarriedBriefBaselineCapture } from '../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 
 function readUnreadableHold(
   runtime: Pick<OrcaRuntimeService, 'readTerminalMailHold'>,
@@ -168,6 +169,10 @@ export function finishPointToPointReceipt(
 ): unknown {
   const db = runtime.getOrchestrationDb()
   const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
+  if (settled) {
+    // Only an accepted report ends the Dispatch; a rejected one keeps its pending brief capture.
+    clearPendingCarriedBriefBaselineCapture(settled)
+  }
   followThroughWorkerReport(runtime, db, settled)
   const skip = federated || type === 'worker_done' || type === 'heartbeat'
   const receipt = skip

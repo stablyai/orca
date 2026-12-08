@@ -7,6 +7,7 @@ import type {
   WorkerReadOnlyVerification,
   WorkerReadOnlyViolation
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
+import { OrchestrationError } from '../../orchestration-error'
 
 const MAX_VIOLATION_PATHS_TOTAL = 200
 // Keeps serialized `readonlyVerification` well below the 64 KiB federated relay envelope cap even when JSON-escaped.
@@ -71,19 +72,20 @@ export function boundViolationPaths(
   }
 }
 
-/** Shrink violation path lists to fit the remaining relay byte budget so a large report body never trips the 64 KiB cap. */
+/** Fits the verification beside the full report body: fewer violation paths, then none, then no
+ *  `reason`. It is never dropped, so a padded body cannot hide a violation; past that it throws. */
 export function fitReadOnlyVerificationToRelayBudget(
   verification: WorkerReadOnlyVerification,
   buildEnvelope: (candidate: WorkerReadOnlyVerification) => string,
   maxBytes = FEDERATION_RELAY_MAX_BYTES
 ): WorkerReadOnlyVerification {
-  if (
-    !verification.readonlyViolation ||
-    Buffer.byteLength(buildEnvelope(verification), 'utf8') <= maxBytes
-  ) {
+  if (Buffer.byteLength(buildEnvelope(verification), 'utf8') <= maxBytes) {
     return verification
   }
   const violation = verification.readonlyViolation
+  if (!violation) {
+    return withoutReasonWithinRelayBudget(verification, buildEnvelope, maxBytes)
+  }
   const totalCounts = violation.totalCounts ?? {
     added: violation.added.length,
     modified: violation.modified.length,
@@ -107,6 +109,9 @@ export function fitReadOnlyVerificationToRelayBudget(
   }
   const emptyCandidate = makeCandidate(0)
   const emptyBytes = Buffer.byteLength(buildEnvelope(emptyCandidate), 'utf8')
+  if (emptyBytes > maxBytes) {
+    return withoutReasonWithinRelayBudget(emptyCandidate, buildEnvelope, maxBytes)
+  }
   const remaining = Math.max(0, maxBytes - emptyBytes - 64)
   // Account for JSON double-escaping inside the relay envelope by halving the byte budget, then step down if needed.
   let budget = Math.floor(remaining / 2)
@@ -118,6 +123,23 @@ export function fitReadOnlyVerificationToRelayBudget(
     budget = Math.floor(budget / 2)
   }
   return emptyCandidate
+}
+
+function withoutReasonWithinRelayBudget(
+  candidate: WorkerReadOnlyVerification,
+  buildEnvelope: (candidate: WorkerReadOnlyVerification) => string,
+  maxBytes: number
+): WorkerReadOnlyVerification {
+  const { reason: _reason, ...minimal } = candidate
+  const over = Buffer.byteLength(buildEnvelope(minimal), 'utf8') - maxBytes
+  if (over <= 0) {
+    return minimal
+  }
+  throw new OrchestrationError(
+    'relay_quota_exceeded',
+    `This report is ${over} bytes too large to carry its read-only verification within the 64 KiB relay limit. Shorten the report body by at least ${over} bytes and resend.`,
+    { effectsApplied: false }
+  )
 }
 
 const FULL_SESSION_POLICY_AGENTS = new Set(['claude', 'codex'])

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatWorkerStart } from '../../../../../cli/orchestration/workers/worker-output'
+import type { WorkerReadOnlyVerification } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { isKnownRemoteStartFailure } from '../../legacy-remote-home/federated-worker-start-receipts'
@@ -13,10 +14,12 @@ import {
   compareReadOnlyGitSnapshots,
   parseWorkerReadOnlyStartOptions
 } from './worker-readonly-git-snapshot'
+import { fitReadOnlyVerificationToRelayBudget } from './worker-readonly-guarantee'
 import {
   captureReadOnlyBaselineBeforeCarriedBrief,
   createLocalReadOnlyTracker
 } from './worker-readonly-orchestration'
+import { registerWorkerStartWait } from '../../../rpc/methods/orchestration/worker/start/readiness/worker-start-waits'
 
 const tempDirs: string[] = []
 
@@ -331,7 +334,59 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
     }
   })
 
-  it('captures carried-brief wait-for-setup baseline before brief release and does not overwrite it after worker edits', async () => {
+  it('never drops the read-only verification to fit the relay cap: sheds paths and reason, then refuses', () => {
+    const violation = {
+      readonly: true as const,
+      method: 'git_snapshot_only' as const,
+      gitCheck: 'violation' as const,
+      status: 'violation' as const,
+      readonlyViolation: {
+        headChanged: false,
+        baselineHead: 'a',
+        currentHead: 'a',
+        added: Array.from({ length: 50 }, (_, i) => `added_${i}.txt`),
+        modified: [],
+        deleted: []
+      },
+      reason: 'r'.repeat(400)
+    }
+    const envelope = (body: string) => (candidate: WorkerReadOnlyVerification) =>
+      JSON.stringify({ body, payload: JSON.stringify({ readonlyVerification: candidate }) })
+    const fits = (body: string, max: number) =>
+      fitReadOnlyVerificationToRelayBudget(violation, envelope(body), max)
+    const { reason: _reason, ...bare } = violation
+    const emptyPaths = {
+      ...bare,
+      readonlyViolation: {
+        ...bare.readonlyViolation,
+        added: [],
+        truncated: true as const,
+        totalCounts: { added: 50, modified: 0, deleted: 0 }
+      }
+    }
+    const bareEmptyBytes = Buffer.byteLength(envelope('')(emptyPaths), 'utf8')
+
+    // No room even for an empty path list with its reason: keep status and counts, drop the reason.
+    const tight = fits('', bareEmptyBytes)
+    expect(tight).toEqual(emptyPaths)
+    // A body that leaves no room for the bare verdict is refused, never relayed without it.
+    expect(() => fits('', bareEmptyBytes - 1)).toThrow(
+      expect.objectContaining({ code: 'relay_quota_exceeded' })
+    )
+    // A clean verdict near the cap loses only its reason.
+    const clean = { ...bare, gitCheck: 'clean' as const, status: 'clean' as const }
+    const { readonlyViolation: _v, ...cleanBare } = clean
+    const cleanWithReason = { ...cleanBare, reason: 'r'.repeat(400) }
+    const cleanBytes = Buffer.byteLength(envelope('')(cleanBare), 'utf8')
+    expect(fitReadOnlyVerificationToRelayBudget(cleanWithReason, envelope(''), cleanBytes)).toEqual(
+      cleanBare
+    )
+    expect(() =>
+      fitReadOnlyVerificationToRelayBudget(cleanWithReason, envelope(''), cleanBytes - 1)
+    ).toThrow(expect.objectContaining({ code: 'relay_quota_exceeded' }))
+  })
+
+  it('captures the carried-brief post-Setup baseline once, before brief release or at hand-over, and keeps it across a background wait', async () => {
     const repo = initGitRepo()
     const db = new OrchestrationDb(':memory:')
     try {
@@ -372,11 +427,11 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
       )
       expect(finalized.receipt?.gitSnapshot).toBe('shared_worktree_unverified')
 
-      // Setup finishes and writes setup-output.txt before the agent calls `orchestration.brief`.
-      // Even if readiness settles early on `turn_started` (running beforeHandOver first), the pending
-      // capture stays registered until `orchestration.brief` runs, and concurrent brief calls share one promise.
+      // Setup outlasts the caller's budget: the background wait that takes over keeps the capture.
+      registerWorkerStartWait(started.dispatch.id, async () => undefined)
+      // Setup finishes and writes setup-output.txt before the agent calls `orchestration.brief`;
+      // concurrent brief calls share one post-Setup capture.
       writeFileSync(path.join(repo, 'setup-output.txt'), 'from-setup\n', 'utf8')
-      expect(await finalized.beforeHandOver?.()).toBeUndefined()
       const [firstBriefReceipt, secondBriefReceipt] = await Promise.all([
         captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id),
         captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id)
@@ -384,7 +439,7 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
       expect(firstBriefReceipt?.gitSnapshot).toBe('enabled')
       expect(secondBriefReceipt?.gitSnapshot).toBe('enabled')
 
-      // Worker reads brief and edits a file AFTER brief release; subsequent beforeHandOver returns cached receipt.
+      // Worker edits a file AFTER brief release; the later hand-over reuses that capture.
       writeFileSync(path.join(repo, 'worker-edit.txt'), 'from-worker\n', 'utf8')
       const handOverReceipt = await finalized.beforeHandOver?.()
       expect(handOverReceipt?.gitSnapshot).toBe('enabled')
@@ -404,6 +459,41 @@ describe('worker-readonly worktree overlap, relay bounds, and carried-brief timi
         status: 'violation',
         readonlyViolation: { added: ['worker-edit.txt'], modified: [], deleted: [] }
       })
+
+      // Readiness can settle before the brief fetch: the hand-over takes the post-Setup capture itself,
+      // so its receipt matches the stored baseline, and the later brief fetch joins that capture.
+      const early = db.createStartingWorkerDispatch({
+        creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'pane:coord' },
+        maxDepth: 2,
+        taskSpec: 'Inspect repo again',
+        taskRunId: run.id,
+        startOptions: { readonly: true },
+        runtimeEpoch: 'rt-1'
+      })
+      const earlyPlaced = await createLocalReadOnlyTracker({
+        runtime,
+        db,
+        readonly: true,
+        createsWorktree: true,
+        requestedWorktree: 'new-top-level',
+        coordinatorWorktreeId: 'wt-coord',
+        dispatchId: early.dispatch.id
+      }).finalizePlacement(
+        'wt-new',
+        'terminal',
+        'codex',
+        false,
+        { state: 'running', startupPolicy: 'wait-for-setup' },
+        true
+      )
+      expect((await earlyPlaced.beforeHandOver?.())?.gitSnapshot).toBe('enabled')
+      expect(
+        parseWorkerReadOnlyStartOptions(db.getWorkerDispatch(early.dispatch.id)?.start_options)
+          .baseline
+      ).toMatchObject({ kind: 'git', sharedWorktree: false })
+      expect(
+        (await captureReadOnlyBaselineBeforeCarriedBrief(early.dispatch.id))?.gitSnapshot
+      ).toBe('enabled')
 
       // Minor #7 & #8: incompatible_runtime is a known remote start failure, and CLI text covers all Git-ignored untracked files.
       expect(isKnownRemoteStartFailure('incompatible_runtime')).toBe(true)

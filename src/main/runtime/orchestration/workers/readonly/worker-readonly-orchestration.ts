@@ -173,16 +173,13 @@ export function createLocalReadOnlyTracker(args: {
           preLaunchBaseline: undefined
         })
       if (startupPromptCarried) {
-        // Carried-brief terminal workers fetch their brief as soon as Setup ends; capture before
-        // returning the brief so post-brief worker edits are never absorbed into the baseline.
-        // Keep the pending capture registered if readiness settles on turn_started before brief fetch.
+        // Carried-brief terminal workers fetch their brief as soon as Setup ends; the brief fetch
+        // and the hand-over share one post-Setup capture, so the receipt matches the stored baseline
+        // and post-brief worker edits are never absorbed into it.
         let capturedPromise: Promise<WorkerReadOnlyStartReceipt | undefined> | undefined
         const captureOnce = () => (capturedPromise ??= capturePostSetup())
         pendingCarriedBriefBaselineCaptures.set(args.dispatchId, captureOnce)
-        return {
-          receipt,
-          beforeHandOver: async () => (capturedPromise ? await capturedPromise : undefined)
-        }
+        return { receipt, beforeHandOver: captureOnce }
       }
       return { receipt, beforeHandOver: capturePostSetup }
     }
@@ -282,9 +279,6 @@ export async function verifyReadOnlyWorkerDone<T extends { type?: string; payloa
 ): Promise<T> {
   if (params.type !== 'worker_done') {
     return params
-  }
-  if (dispatchId) {
-    clearPendingCarriedBriefBaselineCapture(dispatchId)
   }
   const workerDispatch = dispatchId ? db.getWorkerDispatch(dispatchId) : undefined
   const readOnlyOptions = parseWorkerReadOnlyStartOptions(workerDispatch?.start_options)

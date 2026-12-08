@@ -8,7 +8,8 @@ export function registerWorkerStartWait(
   dispatchId: string,
   wait: (signal: AbortSignal) => Promise<void>
 ): void {
-  cancelWorkerStartWait(dispatchId)
+  // Replacing a wait keeps the carried-brief baseline capture; only a stop or abandon drops it.
+  waits.get(dispatchId)?.controller.abort()
   const controller = new AbortController()
   const ended = wait(controller.signal).finally(() => {
     if (waits.get(dispatchId)?.controller === controller) {
