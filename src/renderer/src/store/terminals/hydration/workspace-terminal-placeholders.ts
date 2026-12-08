@@ -1,3 +1,4 @@
+import { markUnlistedSessionWorkspace } from './unlisted-session-workspaces'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import '../../../../../shared/orca-profiles/constants'
@@ -117,6 +118,9 @@ export function buildRuntimeSessionPlaceholders({
     }
     nextWorktreesByRepo =
       nextWorktreesByRepo === worktreesByRepo ? { ...worktreesByRepo } : nextWorktreesByRepo
+    if (source === 'saved') {
+      markUnlistedSessionWorkspace(placeholder)
+    }
     nextWorktreesByRepo[parsed.repoId] = [...current, placeholder]
   }
   return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo, staleSessionKeys }
