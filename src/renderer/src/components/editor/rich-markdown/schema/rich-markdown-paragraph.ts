@@ -95,11 +95,15 @@ function getEscapableLines(
   return hasNonEscapable && escapable.length === lineCount ? escapable : null
 }
 
-function escapeParagraphBlockStarts(
+// Setext heading text follows paragraph rules, so its renderer reuses this escaping.
+export function escapeParagraphBlockStarts(
   markdown: string,
   content: JSONContent[] | undefined,
   helpers: MarkdownRendererHelpers
 ): string {
+  if (!MAY_START_BLOCK.test(markdown)) {
+    return markdown
+  }
   if (!markdown.includes('\n')) {
     return escapeBlockStartLine(markdown, true)
   }
@@ -125,11 +129,7 @@ export const RichMarkdownParagraph = Paragraph.extend({
     const rendered = baseRenderMarkdown
       ? baseRenderMarkdown(node, helpers, ctx)
       : helpers.renderChildren(node.content ?? [])
-    if (
-      !rendered ||
-      TABLE_PARENT_TYPES.has(ctx?.parentType ?? '') ||
-      !MAY_START_BLOCK.test(rendered)
-    ) {
+    if (!rendered || TABLE_PARENT_TYPES.has(ctx?.parentType ?? '')) {
       return rendered
     }
     return escapeParagraphBlockStarts(rendered, node.content, helpers)
