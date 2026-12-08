@@ -1,5 +1,8 @@
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { botRequestSendKey } from './bot-request-chain'
+import { botRequestAttachmentIdentity, botRequestSendKey } from './bot-request-chain'
 
 const text = { subject: 'Update', body: 'Please confirm receipt.' }
 const bot = { id: 'bot-1', chatSessionId: 'home-chat' }
@@ -28,4 +31,36 @@ it('keeps a repeated send by name the same once the first one started the Home C
   const first = botRequestSendKey('turn:1', beforeHome, null, 'handoff', text)
   const again = botRequestSendKey('turn:1', bot, null, 'handoff', text)
   expect(again).toBe(first)
+})
+
+it('keys two different images of one subject as two sends and a re-sent image as one', () => {
+  const first = botRequestSendKey('turn:1', bot, null, 'handoff', text, ['digest-a'])
+  const different = botRequestSendKey('turn:1', bot, null, 'handoff', text, ['digest-b'])
+  const again = botRequestSendKey('turn:1', bot, null, 'handoff', text, ['digest-a'])
+  expect(different).not.toBe(first)
+  expect(again).toBe(first)
+})
+
+it("keeps a file-less send's key exactly as it was before images joined the key", () => {
+  const plain = botRequestSendKey('turn:1', bot, 'chat-a', 'handoff', text)
+  const named = botRequestSendKey('turn:1', bot, 'chat-a', 'handoff', text, [])
+  expect(named).toBe(plain)
+})
+
+it('identifies an image by its bytes, not by the store path a copy minted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-send-key-'))
+  const shot = join(dir, 'shot.png')
+  await writeFile(shot, Buffer.from('pixels-one'))
+  const copy = join(dir, 'copy.png')
+  await writeFile(copy, Buffer.from('pixels-one'))
+  const other = join(dir, 'other.png')
+  await writeFile(other, Buffer.from('pixels-two'))
+  const identity = await botRequestAttachmentIdentity([shot])
+  expect(identity).toEqual(await botRequestAttachmentIdentity([copy]))
+  expect(await botRequestAttachmentIdentity([other])).not.toEqual(identity)
+})
+
+it("keeps an unreadable image's path as its identity instead of failing the send", async () => {
+  const missing = join(await mkdtemp(join(tmpdir(), 'orca-send-key-')), 'gone.png')
+  expect(await botRequestAttachmentIdentity([missing])).toEqual([missing])
 })

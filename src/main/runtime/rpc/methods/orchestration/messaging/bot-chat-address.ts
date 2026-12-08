@@ -2,6 +2,7 @@
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import {
   terminalWorkerStartCommand,
   terminalWorkerTargetOfRef
@@ -15,6 +16,7 @@ import {
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -68,7 +70,12 @@ export async function routeBotMail(
       '--file cannot ride a --chat new send: the chat does not exist yet, so pass --item <n> or --chat <id>. Nothing was sent.'
     )
   }
-  const mail = await withItemMailFiles(context.runtime, input, chat)
+  const mail = await withItemMailFiles(
+    context.runtime,
+    input,
+    chat,
+    await groupRoomClaimSession(context.runtime, callerSessionId, input.to)
+  )
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
   if (newChat) {
@@ -165,6 +172,26 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
   }
   const bots = runtime.bots.list()
   return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
+}
+
+/** A group member's mail lands in the target's chat in its room, so files sent with it claim there,
+ *  never in the bot's Home outside the room; null when this send is not one of those. The same
+ *  member-of-group lookup `groupPeerScope` delivers by. */
+async function groupRoomClaimSession(
+  runtime: OrcaRuntimeService,
+  senderSessionId: string | undefined,
+  to: string
+): Promise<string | null> {
+  if (!senderSessionId || !isBotGroupMemberSession(senderSessionId)) {
+    return null
+  }
+  const name = parseBotAddress(to)
+  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  if (!bot) {
+    return null
+  }
+  const found = runtimeBotGroups(runtime).store.memberOf(senderSessionId)
+  return found?.group.members.find((member) => member.botId === bot.id)?.sessionId ?? null
 }
 
 /** `orca bot chats` prints `chat:<id>`; the bare id and a session address name one chat. */
