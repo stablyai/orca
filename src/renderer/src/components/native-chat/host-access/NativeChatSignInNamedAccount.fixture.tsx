@@ -62,7 +62,7 @@ function NamedAccountNotices() {
           account="managed"
           setup={{
             ...managedBase,
-            signInAccountLabel: 'backup@example.test',
+            signInAccountLabel: 'Backup',
             switchedToSignInAccount: true
           }}
         />
@@ -77,7 +77,7 @@ function NamedAccountNotices() {
             signIn: null,
             install: null,
             host: { kind: 'local' },
-            signInAccountLabel: 'Team (team@example.test)',
+            signInAccountLabel: 'Team',
             switchedToSignInAccount: true
           }}
         />
