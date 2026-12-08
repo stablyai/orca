@@ -41,7 +41,11 @@ import {
   runScenarioSshAllReconnect,
   runScenarioSystemSleepWake
 } from './rig-scenarios-system.mjs'
-import { makePerRunTempDir, safeResetGeneratedDir } from './rig-safety.mjs'
+import {
+  installAgentStubOverrides,
+  makePerRunTempDir,
+  safeResetGeneratedDir
+} from './rig-safety.mjs'
 
 const ALL_SCENARIOS = [
   'cold-start',
@@ -300,6 +304,10 @@ async function main() {
   }
   console.log(`[rig] Cloning seed profile to ${runCopyDir}...`)
   copyProfile(opts.seed, runCopyDir)
+  const stubInfo = installAgentStubOverrides(runCopyDir, sandboxHome)
+  console.log(
+    `[rig] Installed agent stub overrides (${stubInfo.stubPath}; json=${stubInfo.patchedJson}, dbs=${stubInfo.patchedDbs.length})`
+  )
 
   const launchOpts = (label) => ({
     userDataDir: runCopyDir,

@@ -326,9 +326,12 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 }
 
 /**
- * Concurrent agent-resume wave: actually launches 20 sleeping local agent panes (real PTY spawns, NOT recordOnly).
- * - layoutOwner='main': concurrent layout.apply { type: 'wake' } without recordOnly (triggers runLayoutPaneStarts -> daemon PTY spawns).
- * - layoutOwner='window': concurrent window.api.pty.spawn with resumeProviderSession + layout binding + clearSleepingAgentSession + debounce flush.
+ * Concurrent agent-resume wave: actually launches 20 sleeping local agent panes (real PTY spawns, NOT recordOnly)
+ * against stubbed agent commands (settings.agentCmdOverrides) so no real claude/codex CLIs or API quotas are touched.
+ * - layoutOwner='main': concurrent layout.apply { type: 'wake' } without recordOnly (triggers runLayoutPaneStarts -> daemon PTY spawns)
+ *   and polls until ptyIdsByLeafId binds back in the renderer.
+ * - layoutOwner='window': concurrent window.api.pty.spawn with the same stubbed resume command + layout binding +
+ *   clearSleepingAgentSession + 300ms debounce flush (stops at spawn reply + debounce).
  */
 export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
@@ -339,6 +342,7 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
       const useMainLayout = ${JSON.stringify(useMainLayout)};
       const mode = useMainLayout ? 'layout-apply-wake-launch' : 'pty-spawn-resume-wave';
       const s = store.getState();
+      const cmdOverrides = s.settings?.agentCmdOverrides ?? {};
       const localWtById = new Map(
         Object.values(s.worktreesByRepo ?? {})
           .flat()
@@ -350,6 +354,11 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
       );
       const wave = sleeping.slice(0, 20);
       if (wave.length === 0) return { skipped: true, mode, reason: 'no sleeping local agent sessions' };
+      // Refuse to launch if agentCmdOverrides is missing for any target agent (prevents running real CLIs).
+      const unstubbed = [...new Set(wave.map((rec) => rec.agent).filter((a) => !cmdOverrides[a]))];
+      if (unstubbed.length > 0) {
+        throw new Error('Refusing to run agent-resume-wave without agentCmdOverrides for: ' + unstubbed.join(', '));
+      }
 
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const t0 = performance.now();
@@ -395,6 +404,11 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
           wave.map(async (rec) => {
             const wt = localWtById.get(rec.worktreeId);
             const leafId = rec.paneKey.slice(rec.tabId.length + 1);
+            const override = cmdOverrides[rec.agent];
+            const resumeId = String(rec.providerSession?.id ?? '').replace(/[^a-zA-Z0-9_-]/g, '');
+            const command = rec.agent === 'codex'
+              ? override + ' resume ' + resumeId
+              : override + ' --resume ' + resumeId;
             const spawned = await window.api.pty.spawn({
               cols: 120,
               rows: 36,
@@ -402,6 +416,7 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
               worktreeId: rec.worktreeId,
               tabId: rec.tabId,
               leafId,
+              command,
               launchAgent: rec.agent,
               resumeProviderSession: rec.providerSession,
               resumeOrigin: 'saved',
@@ -433,6 +448,7 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
       await new Promise((r) => setTimeout(r, 300));
       return {
         mode,
+        stubbed: true,
         waveSize: wave.length,
         succeeded,
         launchedPtys,
