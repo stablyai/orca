@@ -11,8 +11,7 @@ CREATE TABLE IF NOT EXISTS launch_claude_accounts (
 );
 `
 
-/** The latest record wins. Callers write only while the chat is being created, so a create that
- *  failed leaves nothing a later create of the same id inherits. */
+/** The latest record wins. Callers write only while the chat is being created. */
 export function recordLaunchClaudeAccount(
   this: OrchestrationDb,
   sessionId: string,
@@ -26,6 +25,11 @@ export function recordLaunchClaudeAccount(
     .run(sessionId, accountId)
 }
 
+/** Drops a binding no chat was committed for, so a later create of the id does not inherit it. */
+export function deleteLaunchClaudeAccount(this: OrchestrationDb, sessionId: string): void {
+  this.db.prepare(`DELETE FROM launch_claude_accounts WHERE session_id = ?`).run(sessionId)
+}
+
 export function getLaunchClaudeAccount(this: OrchestrationDb, sessionId: string): string | null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins account_id as TEXT NOT NULL.
   const row = this.db
@@ -37,8 +41,13 @@ export function getLaunchClaudeAccount(this: OrchestrationDb, sessionId: string)
 export type LaunchClaudeAccountMethods = {
   recordLaunchClaudeAccount: typeof recordLaunchClaudeAccount
   getLaunchClaudeAccount: typeof getLaunchClaudeAccount
+  deleteLaunchClaudeAccount: typeof deleteLaunchClaudeAccount
 }
 
 export function attachLaunchClaudeAccountStore(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { recordLaunchClaudeAccount, getLaunchClaudeAccount })
+  Object.assign(ctor.prototype, {
+    recordLaunchClaudeAccount,
+    getLaunchClaudeAccount,
+    deleteLaunchClaudeAccount
+  })
 }

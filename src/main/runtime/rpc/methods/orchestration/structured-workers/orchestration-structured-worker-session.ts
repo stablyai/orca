@@ -1,7 +1,4 @@
-import {
-  bindLaunchClaudeAccount,
-  confirmLaunchClaudeAccount
-} from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
+import { withLaunchAccount } from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import {
   closeStructuredAgentSessionChild,
@@ -71,7 +68,9 @@ export function releaseStructuredWorkerSession(
   if (!runtime?.forgetStructuredSessionMail) {
     return
   }
-  for (const sessionId of structuredWorkerSession({ sessionId: workerSessionId }).lineage) {
+  for (const sessionId of structuredWorkerSession({
+    sessionId: workerSessionId
+  }).lineage) {
     runtime.forgetStructuredSessionMail(sessionId)
   }
 }
@@ -169,41 +168,39 @@ export async function createStructuredWorkerSession(args: {
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
-    if (args.claudeAccountId) {
-      bindLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
-    }
-    created = await createStructuredAgentSessionForWorktree({
-      runtime: args.runtime,
-      ensureHost: async () => {
-        await args.runtime.ensureStructuredAgentSessionHost()
-        return requireInstalledHost()
-      },
-      caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },
-      envelope: {
-        sessionId,
-        clientOperationId: mintAgentSessionOperationId(Date.now()),
-        expectedRuntimeFence: null,
-        // prepare supplies the host attach fingerprint; this in-process id has no replayed RPC create intent.
-        payloadFingerprint: ''
-      },
-      worktree: `id:${args.worktreeId}`,
-      agent: args.agent,
-      person: args.person,
-      // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
-      ...(args.options ? { options: args.options } : {}),
-      // A named model replaces the saved selection so another model's options cannot ride along.
-      ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-      // Dispatching a worker is background work; it must not pull the surface away from the user.
-      atRest: true,
-      activate: false
-    })
+    const createChat = () =>
+      createStructuredAgentSessionForWorktree({
+        runtime: args.runtime,
+        ensureHost: async () => {
+          await args.runtime.ensureStructuredAgentSessionHost()
+          return requireInstalledHost()
+        },
+        caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },
+        envelope: {
+          sessionId,
+          clientOperationId: mintAgentSessionOperationId(Date.now()),
+          expectedRuntimeFence: null,
+          // prepare supplies the host attach fingerprint; this in-process id has no replayed RPC create intent.
+          payloadFingerprint: ''
+        },
+        worktree: `id:${args.worktreeId}`,
+        agent: args.agent,
+        person: args.person,
+        // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
+        ...(args.options ? { options: args.options } : {}),
+        // A named model replaces the saved selection so another model's options cannot ride along.
+        ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        // Dispatching a worker is background work; it must not pull the surface away from the user.
+        atRest: true,
+        activate: false
+      })
+    created = await withLaunchAccount(args.runtime, sessionId, args.claudeAccountId, createChat)
     if (!created.ok) {
       throw new OrchestrationError(
         'agent_unconfigured',
         `The structured ${args.agent} session for this worker was refused: ${created.refusal.message}`
       )
     }
-    confirmLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
     if (!record || !structuredWorkerHostScope(record.location)) {
@@ -242,7 +239,9 @@ export async function discardStructuredWorkerSession(
   if (!host) {
     return
   }
-  const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
+  const outcome = await closeStructuredAgentSessionChild(sessionId, {
+    runtime
+  })
   if (!outcome.stopped) {
     console.warn(
       '[orchestration] failed to discard a half-started structured worker',
