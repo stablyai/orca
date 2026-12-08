@@ -61,15 +61,19 @@ describe('local POSIX pwsh launch plan', () => {
     expect(resolvePosixPaneShellPathForSpawn).toHaveBeenCalledWith('pwsh', '/bin')
   })
 
-  it("resolves without the AppImage's own PATH entries that the spawn environment strips", async () => {
-    resolvePosixPaneShellPathForSpawn.mockResolvedValue('/bin/pwsh')
-    const env = { PATH: '/tmp/.mount_orca/usr/bin:/bin', APPDIR: '/tmp/.mount_orca' }
-    const spawn = { cwd: '/tmp', cols: 80, rows: 24, shellOverride: 'pwsh', env }
+  // The AppImage helper splits PATH on the host delimiter, which is `;` on a Windows host.
+  it.skipIf(process.platform === 'win32')(
+    "resolves without the AppImage's own PATH entries that the spawn environment strips",
+    async () => {
+      resolvePosixPaneShellPathForSpawn.mockResolvedValue('/bin/pwsh')
+      const env = { PATH: '/tmp/.mount_orca/usr/bin:/bin', APPDIR: '/tmp/.mount_orca' }
+      const spawn = { cwd: '/tmp', cols: 80, rows: 24, shellOverride: 'pwsh', env }
 
-    createLocalPtyLaunchPlan(spawn, () => ({}))
+      createLocalPtyLaunchPlan(spawn, () => ({}))
 
-    expect(resolvePosixPaneShellPathForSpawn).toHaveBeenCalledWith('pwsh', '/bin')
-  })
+      expect(resolvePosixPaneShellPathForSpawn).toHaveBeenCalledWith('pwsh', '/bin')
+    }
+  )
 
   it('plans other shells synchronously without resolving', () => {
     const spawn = { cwd: '/tmp', cols: 80, rows: 24, shellOverride: '/bin/zsh' }
