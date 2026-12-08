@@ -36,7 +36,9 @@ function isIgnoredDirectory(name: string): boolean {
  */
 async function isGitDirectory(dir: string): Promise<boolean> {
   try {
-    const info = await stat(join(dir, '.git'))
+    // lstat: a `.git` symlink can point anywhere on disk, and its target's refs would then be
+    // reported as this workspace's. Git does not treat such a link as a work directory either.
+    const info = await lstat(join(dir, '.git'))
     return info.isDirectory() || info.isFile()
   } catch {
     return false

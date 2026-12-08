@@ -86,3 +86,17 @@ describe('resolveWorktreeHostPath', () => {
     }
   )
 })
+
+describe('resolveGitMetadataPath pointer text', () => {
+  it('strips the line terminator but keeps pathname spaces', () => {
+    expect(resolveGitMetadataPath('/', '/tmp/metadata  \n', { platform: 'linux' })).toBe(
+      '/tmp/metadata  '
+    )
+  })
+
+  it('keeps a relative pointer as a path from the base', () => {
+    expect(resolveGitMetadataPath('/repo', '../shared.git\r\n', { platform: 'linux' })).toBe(
+      '/shared.git'
+    )
+  })
+})

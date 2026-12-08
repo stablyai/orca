@@ -23,7 +23,11 @@ export function resolveGitMetadataPath(
   rawPath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
-  return resolveGitPathValue(basePath, rawPath.trim(), options)
+  // A pointer arrives as a config-file value. Strip leading padding and the line terminator, but
+  // keep trailing spaces: a pathname may legitimately end in them
+  // (`--separate-git-dir="/tmp/metadata  "`), and trimming would point later checks elsewhere.
+  const value = rawPath.replace(/[\r\n]+$/, '').replace(/^[ \t]+/, '')
+  return resolveGitPathValue(basePath, value, options)
 }
 
 /** Git config returns decoded path values where whitespace can be part of a directory name. */

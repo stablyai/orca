@@ -235,3 +235,21 @@ describe('scanWorkspaceRepos metadata hardening', () => {
     expect(repo).toMatchObject({ relPath: '', branch: null, head: null })
   })
 })
+
+describe('scanWorkspaceRepos .git links', () => {
+  it.skipIf(process.platform === 'win32')(
+    'TC-005-17 异常：.git 是符号链接时不算工作目录，链接目标的 refs 不外泄',
+    async () => {
+      const root = await makeRoot()
+      const elsewhere = await makeRoot()
+      await makeRepo(elsewhere, 'main', 'f'.repeat(40))
+      const repoDir = join(root, 'repo')
+      await mkdir(repoDir, { recursive: true })
+      await symlink(join(elsewhere, '.git'), join(repoDir, '.git'), 'dir')
+
+      const repos = await scanWorkspaceRepos(root)
+
+      expect(repos).toEqual([])
+    }
+  )
+})

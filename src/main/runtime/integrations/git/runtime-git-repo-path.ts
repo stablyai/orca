@@ -75,8 +75,9 @@ async function isRepositoryRoot(dir: string): Promise<boolean> {
     if (!info.isFile()) {
       return false
     }
-    const text = await readFile(dotGit, 'utf8')
-    const match = /^gitdir:\s*(.+)$/m.exec(text.trim())
+    // Strip only the line terminator: a gitdir pathname may end in spaces.
+    const text = (await readFile(dotGit, 'utf8')).replace(/\r?\n$/, '')
+    const match = /^gitdir:[ \t]?(.*)$/m.exec(text)
     // The shared resolver translates guest-rooted (.git written inside WSL) pointers on Windows,
     // the same way repository discovery reads them.
     const gitDir = match ? resolveGitMetadataPath(dir, match[1]) : null

@@ -165,3 +165,18 @@ describe('gitRepoRootFor repository marker', () => {
     await expect(gitRepoRootFor(root, 'detached')).resolves.toBe(await realpath(detached))
   })
 })
+
+describe('gitRepoRootFor pointer text', () => {
+  it('accepts a separate git dir whose pathname ends in spaces', async () => {
+    const root = await makeRoot()
+    const repo = join(root, 'repo')
+    await mkdir(repo, { recursive: true })
+    const spacedGitDir = join(root, 'metadata  ')
+    await mkdir(join(spacedGitDir, 'objects'), { recursive: true })
+    await mkdir(join(spacedGitDir, 'refs'), { recursive: true })
+    await writeFile(join(spacedGitDir, 'HEAD'), 'ref: refs/heads/main\n')
+    await writeFile(join(repo, '.git'), `gitdir: ${spacedGitDir}\n`)
+
+    await expect(gitRepoRootFor(root, 'repo')).resolves.toBe(await realpath(repo))
+  })
+})
