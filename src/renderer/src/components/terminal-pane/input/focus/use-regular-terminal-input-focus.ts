@@ -76,6 +76,7 @@ export function useRegularTerminalInputFocus({
         container,
         activeElement: document.activeElement,
         pointerTarget: event.target,
+        pointerButton: event.button,
         syncFocused
       })
     }
