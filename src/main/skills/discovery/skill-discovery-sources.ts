@@ -174,7 +174,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-gemini',
       'Gemini CLI home',
-      pathApi.join(home, '.gemini', 'skills'),
+      pathApi.join(agentHome('GEMINI_CLI_HOME', '.gemini'), 'skills'),
       'home',
       ['agent-skills'],
       'gemini'

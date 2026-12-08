@@ -93,7 +93,7 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       ]
     }
     case 'gemini':
-      return [join(homeDir, '.gemini', 'settings.json')]
+      return [join(agentHomeDirIn(homeDir, 'GEMINI_CLI_HOME', '.gemini'), 'settings.json')]
     case 'copilot':
       return [join(envDir(env, 'COPILOT_HOME') ?? join(homeDir, '.copilot'), 'mcp-config.json')]
     case 'pi':

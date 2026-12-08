@@ -38,7 +38,8 @@ import {
 } from './agent-session-directories'
 
 export const defaultCodexHomeDir = (): string => defaultAgentHomeDir('CODEX_HOME', '.codex')
-const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
+const geminiSessionsDir = (): string =>
+  join(defaultAgentHomeDir('GEMINI_CLI_HOME', '.gemini'), 'tmp')
 const copilotSessionsDir = (): string =>
   join(
     resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
@@ -133,7 +134,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   gemini: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
+      sessionRootDirs(options.geminiSessionsDir ?? geminiSessionsDir(), wslHomeDirs, [
         '.gemini',
         'tmp'
       ]),

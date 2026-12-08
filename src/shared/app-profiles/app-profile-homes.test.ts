@@ -88,6 +88,9 @@ describe('app profile homes', () => {
         ])
     ]
     expect(paths.filter((path) => !underProfile(path))).toEqual([])
+    expect(defaultAgentHomeDir('GEMINI_CLI_HOME', '.gemini')).toBe(
+      join(work, 'orca-home', 'agents', 'gemini', '.gemini')
+    )
     // Another host's home keeps its own folders.
     expect(orcaHomeDir('/remote/home')).toBe('/remote/home/.orca')
     expect(agentHomeDirIn('/remote/home', 'CODEX_HOME', '.codex')).toBe('/remote/home/.codex')
@@ -141,15 +144,22 @@ describe('app profile homes', () => {
       codexHomeSessionsDir(),
       defaultCodexHomeDir(),
       getClaudePluginMetadataPaths(homedir(), '/repo').installedPlugins,
-      ...(['copilot', 'kiro', 'cline', 'codebuddy', 'openclaw'] as const).map(
+      ...(['copilot', 'kiro', 'cline', 'codebuddy', 'openclaw', 'gemini'] as const).map(
         (agent) => AI_VAULT_AGENT_SOURCES[agent]!.rootDirs({}, [])[0]
       ),
-      ...['home-codex', 'codex-plugin-cache', 'home-qoder', 'home-copilot'].map(skillRoot),
+      ...['home-codex', 'codex-plugin-cache', 'home-qoder', 'home-copilot', 'home-gemini'].map(
+        skillRoot
+      ),
       ...(['claude', 'grok', 'codebuddy', 'kiro'] as const).map(
         (id) => installRoots[id] ?? `missing ${id}`
       )
     ]
     expect(paths.filter((path) => !underProfile(path))).toEqual([])
+    const { formerSkillRootPaths } =
+      await import('../../main/skills/bundled-skill-install/former-skill-roots')
+    expect(formerSkillRootPaths({ scope: 'global', homeDirectory: homedir() })).toEqual([
+      join(work, 'orca-home', 'agents', 'gemini', '.gemini', 'skills')
+    ])
   })
 
   it("read only the profile's Claude config, OpenClaw sessions and Codex lock", async () => {

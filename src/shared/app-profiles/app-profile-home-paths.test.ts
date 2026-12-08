@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const ROOT = join(__dirname, '..', '..', '..')
 // `~/.orca` and the folder of each agent in APP_PROFILE_AGENT_HOME_VARIABLES.
 const AGENT_DIRS =
-  'orca|claude|claude\\.json|codex|grok|copilot|hermes|kimi-code|kiro|openclaw|mimocode|qwen|qoder|codebuddy|cline'
+  'orca|claude|claude\\.json|codex|grok|copilot|hermes|kimi-code|kiro|openclaw|mimocode|gemini|qwen|qoder|codebuddy|cline'
 const RAW_PATTERNS = [
   // join(homedir(), '.claude'), os.homedir() + '.claude.json', over a line break too.
   new RegExp(`homedir\\(\\)[^;]{0,60}?['"\`/]\\.(${AGENT_DIRS})(?![\\w.-])`, 'g'),
@@ -36,6 +36,7 @@ const FOLDER_VARIABLE: Record<string, string> = {
   kiro: 'KIRO_HOME',
   openclaw: 'OPENCLAW_STATE_DIR',
   mimocode: 'MIMOCODE_HOME',
+  gemini: 'GEMINI_CLI_HOME',
   qwen: 'QWEN_HOME',
   qoder: 'QODER_CONFIG_DIR',
   codebuddy: 'CODEBUDDY_CONFIG_DIR',
@@ -174,8 +175,43 @@ const ALLOWED: Allowed[] = [
     line: 'antigravity-cli',
     reason: 'the files of the run that Orca started; agy has no folder variable, so it writes there'
   },
+  { file: 'src/main/skills/discovery/antigravity-plugin-skill-sources.ts', reason: ANTIGRAVITY },
+  {
+    file: 'src/main/antigravity/agy-login-copy.ts',
+    line: 'antigravity-cli',
+    reason: "agy's own login file, which this copy reads; agy has no folder variable"
+  },
   { file: 'src/main/antigravity/antigravity-chat-user-skills.ts', reason: ANTIGRAVITY },
   { file: 'src/main/antigravity/antigravity-host-acp.ts', reason: ANTIGRAVITY },
+  {
+    file: 'src/main/ai-vault/discovery/ai-vault-scan-roots.ts',
+    line: 'antigravityOrigins',
+    reason: ANTIGRAVITY
+  },
+  { file: 'src/main/antigravity/agy-acp-auth-state.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/agy-login-store-snapshot.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/agy-non-google-auth.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/antigravity-brain-paths.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/antigravity-cli-settings.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/hook-command.ts', reason: ANTIGRAVITY },
+  {
+    file: 'src/main/antigravity/remote-hook-install.ts',
+    line: '${home}/.gemini/config',
+    reason: "a remote host's home, read on that host"
+  },
+  {
+    file: 'src/main/avatar-generation/antigravity-avatar-conversation-containment.ts',
+    reason: ANTIGRAVITY
+  },
+  {
+    file: 'src/main/mcp-servers/agent-configs/agent-mcp-config-locations.ts',
+    line: "'config', 'mcp_config.json'",
+    reason: ANTIGRAVITY
+  },
+  {
+    file: 'src/main/rate-limits/providers/antigravity/antigravity-usage-credential-gate.ts',
+    reason: ANTIGRAVITY
+  },
   { file: 'src/main/antigravity/antigravity-transcript-import.ts', reason: ANTIGRAVITY },
   { file: 'src/main/antigravity/hook-service.ts', reason: ANTIGRAVITY },
   { file: 'src/main/antigravity/native-credential-backend.ts', reason: ANTIGRAVITY },
