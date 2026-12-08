@@ -68,23 +68,27 @@ async function gitExecFileAsyncUnlocked(
         await readEnvironmentReady
       }
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
+      // WSL command resolution forwards GIT_OPTIONAL_LOCKS from options.env into the guest command.
+      let effectiveOptions =
+        options.wslDistro && options.optionalLocksDisabled
+          ? { ...options, env: gitOptionalLocksDisabledEnv(options.env) }
+          : options
       const hostPathBeforeEnvReady =
         process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-      let resolved = resolveGitCommand(args, options, false, true)
+      let resolved = resolveGitCommand(args, effectiveOptions, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
-        options.env,
+        effectiveOptions.env,
         options.signal
       )
-      let effectiveOptions = options
       if (environmentReady) {
         const env = await environmentReady
-        const envChanged = env !== options.env
+        const envChanged = env !== effectiveOptions.env
         const hostPathChanged =
           process.platform === 'win32' &&
           (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
         if (envChanged) {
-          effectiveOptions = { ...options, env }
+          effectiveOptions = { ...effectiveOptions, env }
         }
         if (envChanged || hostPathChanged) {
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
@@ -97,7 +101,11 @@ async function gitExecFileAsyncUnlocked(
         gitEnvRecipe?: GitEnvRecipe
         mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
       } = isNetworkCommand
-        ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
+        ? await buildNetworkSshPolicyEnv(effectiveOptions, args).then((networkPolicy) =>
+            effectiveOptions.optionalLocksDisabled
+              ? { ...networkPolicy, env: gitOptionalLocksDisabledEnv(networkPolicy.env) }
+              : networkPolicy
+          )
         : effectiveOptions.env === undefined
           ? {
               gitEnvRecipe: {

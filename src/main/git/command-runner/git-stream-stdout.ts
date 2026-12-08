@@ -59,9 +59,14 @@ function streamInSpan(
     if (checkoutRoutingReady) {
       await checkoutRoutingReady
     }
+    // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
+    const initialEnv =
+      options.wslDistro && options.optionalLocksDisabled
+        ? gitOptionalLocksDisabledEnv(options.env)
+        : options.env
     const gitOptions: GitExecOptions = {
       cwd: options.cwd,
-      ...(options.env ? { env: options.env } : {}),
+      ...(initialEnv ? { env: initialEnv } : {}),
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),

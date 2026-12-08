@@ -1,6 +1,7 @@
 import { SHARE_ENV, Worker } from 'node:worker_threads'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
+import { applyWorkerGitEnvRecipe } from '../../../worker-thread-child-process/worker-thread-git-env'
 import { createWorkerThreadChildProcessTestEntry } from '../../../worker-thread-child-process/worker-thread-child-process-worker.test-fixtures'
 import {
   applyGitEnvRecipe,
@@ -18,6 +19,7 @@ describe('worker-composed Git env recipe', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     delete process.env.ORCA_SHARE_ENV_TEST_MUTATION
     await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
   })
@@ -26,20 +28,51 @@ describe('worker-composed Git env recipe', () => {
     await entry.dispose()
   })
 
-  it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, and optional locks', () => {
-    const baseEnv: NodeJS.ProcessEnv = { PATH: '/usr/bin', LANG: 'fr_FR.UTF-8' }
-    for (const platform of ['linux', 'darwin', 'win32'] as const) {
-      expect(
-        applyGitEnvRecipe({ nonInteractive: true, optionalLocksDisabled: true }, baseEnv, platform)
-      ).toEqual(gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(baseEnv, platform)))
+  it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, WSLENV, and optional locks', () => {
+    const baseEnvs: NodeJS.ProcessEnv[] = [
+      { PATH: '/usr/bin', LANG: 'fr_FR.UTF-8' },
+      {
+        PATH: '/usr/bin',
+        WSLENV: 'EXISTING/u',
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'safe.directory',
+        GIT_CONFIG_VALUE_0: '*'
+      }
+    ]
+    for (const baseEnv of baseEnvs) {
+      for (const platform of ['linux', 'darwin', 'win32'] as const) {
+        const expectedFull = gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(baseEnv, platform))
+        expect(
+          applyGitEnvRecipe(
+            { nonInteractive: true, optionalLocksDisabled: true },
+            baseEnv,
+            platform
+          )
+        ).toEqual(expectedFull)
+        expect(
+          applyWorkerGitEnvRecipe(
+            { nonInteractive: true, optionalLocksDisabled: true },
+            baseEnv,
+            platform
+          )
+        ).toEqual(expectedFull)
 
-      expect(applyGitEnvRecipe({ nonInteractive: true }, baseEnv, platform)).toEqual(
-        nonInteractiveGitEnv(baseEnv, platform)
-      )
+        const expectedNonInteractive = nonInteractiveGitEnv(baseEnv, platform)
+        expect(applyGitEnvRecipe({ nonInteractive: true }, baseEnv, platform)).toEqual(
+          expectedNonInteractive
+        )
+        expect(applyWorkerGitEnvRecipe({ nonInteractive: true }, baseEnv, platform)).toEqual(
+          expectedNonInteractive
+        )
 
-      expect(applyGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
-        untranslatedGitOutputEnv(baseEnv)
-      )
+        const expectedUntranslated = untranslatedGitOutputEnv(baseEnv)
+        expect(applyGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
+          expectedUntranslated
+        )
+        expect(applyWorkerGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
+          expectedUntranslated
+        )
+      }
     }
 
     // Preserves caller askpass and SSH overrides on the security boundary.
@@ -48,7 +81,7 @@ describe('worker-composed Git env recipe', () => {
       GIT_SSH_COMMAND: 'ssh -i /custom/key',
       GIT_ASKPASS: '/custom/askpass'
     }
-    const composed = applyGitEnvRecipe({ nonInteractive: true }, withOverrides, 'linux')
+    const composed = applyWorkerGitEnvRecipe({ nonInteractive: true }, withOverrides, 'linux')
     expect(composed.GIT_SSH_COMMAND).toBe('ssh -i /custom/key')
     expect(composed.GIT_ASKPASS).toBe('/custom/askpass')
     expect(composed.GIT_TERMINAL_PROMPT).toBe('0')
@@ -56,6 +89,56 @@ describe('worker-composed Git env recipe', () => {
     expect(composed.LANGUAGE).toBe('en')
     expect(composed.LC_ALL).toBe('en_US.UTF-8')
     expect(composed.LANG).toBe('en_US.UTF-8')
+  })
+
+  it('preserves optionalLocksDisabled on network Git commands and WSL command resolution', async () => {
+    const execCapture = await import('../process-capture/exec-file-capture')
+    const captureSpy = vi
+      .spyOn(execCapture, 'execFileCapture')
+      .mockResolvedValue({ stdout: '', stderr: '' })
+    const { gitExecFileAsync } = await import('../git-exec-file')
+
+    await gitExecFileAsync(['ls-remote', 'origin'], {
+      cwd: process.cwd(),
+      optionalLocksDisabled: true
+    })
+    const lsRemoteCall = captureSpy.mock.calls.find((call) => call[1].includes('ls-remote'))
+    expect(lsRemoteCall?.[2]?.env?.GIT_OPTIONAL_LOCKS).toBe('0')
+
+    const resolution = await import('../host-routing/git-command-resolution')
+    const resolveSpy = vi.spyOn(resolution, 'resolveGitCommand').mockReturnValue({
+      binary: 'wsl.exe',
+      args: ['-d', 'Ubuntu', '--', 'git', 'status'],
+      cwd: process.cwd(),
+      wsl: { distro: 'Ubuntu', linuxPath: '/repo' },
+      wslMode: 'login-shell'
+    })
+    const streamSpawn = await import('../git-stream-child-spawn')
+    const { EventEmitter } = await import('node:events')
+    const fakeChild = Object.assign(new EventEmitter(), {
+      pid: 123,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: () => true
+    })
+    vi.spyOn(streamSpawn, 'spawnGitStreamChild').mockImplementation(() => {
+      queueMicrotask(() => fakeChild.emit('close', 0, null))
+      return {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- minimal stand-in for close event
+        child: fakeChild as never,
+        ownedGroupChild: null,
+        ownedWorkerGroupChild: null
+      }
+    })
+    const { gitStreamStdout } = await import('../git-stream-stdout')
+    await gitStreamStdout(['status'], {
+      cwd: process.cwd(),
+      wslDistro: 'Ubuntu',
+      optionalLocksDisabled: true,
+      onStdout: () => {}
+    })
+    expect(resolveSpy).toHaveBeenCalled()
+    expect(resolveSpy.mock.calls[0]?.[1]?.env?.GIT_OPTIONAL_LOCKS).toBe('0')
   })
 
   it('composes Git env on the SHARE_ENV worker and observes post-start main process.env writes', async () => {

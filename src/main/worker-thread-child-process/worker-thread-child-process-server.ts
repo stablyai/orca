@@ -9,7 +9,7 @@ import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
-import { applyGitEnvRecipe } from '../git/command-runner/git-environment/git-process-env'
+import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
@@ -64,7 +64,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         spec.env !== undefined
           ? spec.env
           : spec.gitEnvRecipe
-            ? applyGitEnvRecipe(spec.gitEnvRecipe)
+            ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
             : undefined
       child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
