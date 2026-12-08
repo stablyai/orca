@@ -104,7 +104,6 @@ export function buildManagedGuestChildPopupResponse(
   return {
     action: 'allow',
     overrideBrowserWindowOptions: input.baseOptions ?? SAFE_POPUP_WINDOW_OPTIONS,
-    createWindow: (o: PopupChildWindowOptions) =>
-      openAsTab(o) ?? input.createChildWindow(childOpts(o))
+    createWindow: (o: Opts) => openAsTab(o) ?? input.createChildWindow(childOpts(o))
   }
 }

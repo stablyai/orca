@@ -18,29 +18,20 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
     const a = document.body.appendChild(document.createElement('a'))
     const url = 'https://auth.example.com/login'
     Object.assign(a, { href: url, target: '_blank' })
-    const click = () =>
-      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    const clk = () => a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     const win = () => window.addEventListener('click', (e) => e.preventDefault(), { once: true })
     const doc = () => document.addEventListener('click', win, { once: true })
     const root = () => document.documentElement.addEventListener('click', doc, { once: true })
     let seen = -1
     const stopCancel = (e: Event) => (e.stopPropagation(), e.preventDefault(), (seen = out.length))
     for (const fn of [win, doc, root, stopCancel]) {
-      a.addEventListener('click', fn, { once: true })
-      click()
+      void (a.addEventListener('click', fn, { once: true }), clk())
     }
     expect([seen, out.length]).toEqual([0, 0])
-    a.addEventListener('click', (e) => e.stopPropagation(), { once: true })
-    click()
-    const lnk = (target: string, sr: boolean) => ({
-      kind: 'link',
-      url,
-      target,
-      suppressReferrer: sr
-    })
+    void (a.addEventListener('click', (e) => e.stopPropagation(), { once: true }), clk())
+    const lnk = (t: string, sr: boolean) => ({ kind: 'link', url, target: t, suppressReferrer: sr })
     expect(take()).toEqual([lnk('_blank', false)])
-    Object.assign(a, { target: 'help', rel: 'noopener noreferrer' })
-    click()
+    void (Object.assign(a, { target: 'help', rel: 'noopener noreferrer' }), clk())
     expect(take()).toEqual([lnk('help', true)])
     const sub = (m: string, attrs = '', trusted = true) => {
       document.body.innerHTML = `<form action="https://example.com/s" target="_blank" method="${m}"><button ${attrs}></button></form>`
@@ -50,22 +41,15 @@ describe('installBrowserGuestNoOpenerNavigationReport', () => {
       void (trusted && Object.defineProperty(ev, 'isTrusted', { value: true }))
       f.dispatchEvent(ev)
     }
-    sub('get', '', false)
-    sub('POST')
-    sub('dialog')
-    sub('get', 'formmethod="POST"')
-    sub('get', 'formtarget=""')
+    void (sub('get', '', false), sub('POST'), sub('dialog'))
+    void (sub('get', 'formmethod="POST"'), sub('get', 'formtarget=""'))
     expect(out).toEqual([])
     sub('post', 'formmethod="" formaction=""')
     const frm = { kind: 'form', url: document.URL, target: '_blank', suppressReferrer: false }
     expect(take()).toEqual([frm])
     const f = document.body.appendChild(document.createElement('iframe'))
     const sb = async (v: string) => (f.setAttribute('sandbox', v), await Promise.resolve(), take())
-    const s = (restricted: boolean, safeOpaque: number) => ({
-      kind: 'sandbox',
-      restricted,
-      safeOpaque
-    })
+    const s = (r: boolean, o: number) => ({ kind: 'sandbox', restricted: r, safeOpaque: o })
     expect(await sb('allow-scripts')).toEqual([s(false, 1)])
     expect(await sb('allow-scripts allow-popups')).toEqual([s(true, 0)])
     expect(await sb('allow-scripts')).toEqual([])

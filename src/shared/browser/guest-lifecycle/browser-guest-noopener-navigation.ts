@@ -1,8 +1,7 @@
 /** Guest frame → main: an anchor, area, form, or sandboxed iframe host report. */
 export const BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL = 'browser:guestNoOpenerNavigation'
 
-type Nav = { kind: 'link' | 'form'; url: string; target: string } & {
-  suppressReferrer: boolean
+type Nav = { kind: 'link' | 'form'; url: string; target: string; suppressReferrer: boolean } & {
   sandboxed?: boolean
 }
 export type BrowserGuestNoOpenerNavigation =
@@ -20,9 +19,8 @@ const parse = (p: unknown): BrowserGuestNoOpenerNavigation | null => {
   const kind = own(p, 'kind')
   if (kind === 'sandbox') {
     const [r, s] = [own(p, 'restricted'), own(p, 'safeOpaque')]
-    return typeof r === 'boolean' && typeof s === 'number' && Number.isInteger(s) && s >= -1
-      ? { kind, restricted: r, safeOpaque: s }
-      : null
+    const ok = typeof r === 'boolean' && typeof s === 'number' && Number.isInteger(s) && s >= -1
+    return ok ? { kind, restricted: r, safeOpaque: s } : null
   }
   const [url, t, sr, sb] = ['url', 'target', 'suppressReferrer', 'sandboxed'].map((k) => own(p, k))
   const ok =

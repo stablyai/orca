@@ -204,18 +204,17 @@ describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
     const url = 'https://auth.example.com/authorize'
     const send = (p: unknown, senderFrame?: unknown) =>
       emitter.emit('ipc-message', { senderFrame }, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, p)
-    const resOf = (
-      req: { frameName?: string; features?: string; postBody?: Electron.PostBody | null } = {}
-    ) => resolveGuestNoOpenerPopup({ source: guest, gesture, url, ...req })
-    const open = (req?: Parameters<typeof resOf>[0]) => {
+    type Req = { frameName?: string; features?: string; postBody?: Electron.PostBody | null }
+    const resOf = (req: Req = {}) =>
+      resolveGuestNoOpenerPopup({ source: guest, gesture, url, ...req })
+    const open = (req?: Req) => {
       const r = resOf(req)
       return [r.isGuestNoOpener, r.preserveSandbox, r.suppressReferrer]
     }
     const blank = { kind: 'link', url, target: '_blank', suppressReferrer: true }
     const no = [false, false, false]
     const yes = [true, false, true]
-    send(blank)
-    expect(open({ frameName: 'oauth' })).toEqual(no)
+    void (send(blank), expect(open({ frameName: 'oauth' })).toEqual(no))
     expect(open({ frameName: '', features: 'width=500' })).toEqual(no)
     expect(open({ frameName: '' })).toEqual(yes)
     expect(open({ frameName: '' })).toEqual(no)
@@ -223,18 +222,14 @@ describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
     expect(open({ frameName: 'help' })).toEqual([true, false, false])
     send({ ...blank, kind: 'form' })
     expect(open({ postBody: { contentType: 'text/plain', data: [] } })).toEqual(no)
-    emitter.emit('did-navigate')
-    expect(open({ frameName: '' })).toEqual(no)
+    void (emitter.emit('did-navigate'), expect(open({ frameName: '' })).toEqual(no))
     const frames: unknown[] = []
     const main = { frameTreeNodeId: 1, origin: 'https://app.example', parent: null, frames }
     const child = { frameTreeNodeId: 2, origin: 'null', parent: main, frames: [] }
-    frames.push(child)
-    Object.assign(guest, { mainFrame: main })
-    send(blank, main)
-    send(null, child)
+    void (frames.push(child), Object.assign(guest, { mainFrame: main }))
+    void (send(blank, main), send(null, child))
     expect(open({ frameName: '' })).toEqual(yes)
-    send(blank, main)
-    send(null, main)
+    void (send(blank, main), send(null, main))
     expect(open({ frameName: '' })).toEqual(no)
     expect(open({ features: 'noopener,width=400' })).toEqual([false, true, false])
     send({ kind: 'sandbox', restricted: false, safeOpaque: 1 }, main)
@@ -256,10 +251,8 @@ describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
     void (pop.action === 'allow' && pop.createWindow?.({}))
     const got = [sb.isGuestNoOpener, sb.preserveSandbox, pop.action, tab]
     expect(got).toEqual([false, true, 'allow', false])
-    send(blank, main)
-    expect(open({ frameName: '' })).toEqual(yes)
-    send(blank, child)
-    expect(open({ frameName: '' })).toEqual([false, true, true])
+    void (send(blank, main), expect(open({ frameName: '' })).toEqual(yes))
+    void (send(blank, child), expect(open({ frameName: '' })).toEqual([false, true, true]))
     gesture.dispose()
   })
 })

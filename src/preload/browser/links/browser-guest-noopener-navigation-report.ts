@@ -35,9 +35,9 @@ export function installBrowserGuestNoOpenerNavigationReport(
   const isLink = (n: EventTarget): n is HTMLAnchorElement | HTMLAreaElement =>
     n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement
   // Step along composedPath so our listener runs last on each target and still fires if propagation stops.
-  type EvMap = WindowEventMap
+  type W = WindowEventMap
   type Stop = [EventTarget, boolean]
-  const defer = <K extends 'click' | 'submit'>(t: K, fn: (e: EvMap[K], p: EventTarget[]) => void) =>
+  const defer = <K extends 'click' | 'submit'>(t: K, fn: (e: W[K], p: EventTarget[]) => void) =>
     window.addEventListener(
       t,
       (cap) => {
@@ -54,8 +54,7 @@ export function installBrowserGuestNoOpenerNavigationReport(
             const [tgt, c] = stops[i]
             const on = (e: Event): void => {
               if (e === cap) {
-                clearTimeout(tm)
-                tgt.removeEventListener(t, on, c)
+                void (clearTimeout(tm), tgt.removeEventListener(t, on, c))
                 void (cap.cancelBubble || i + 1 >= stops.length ? fn(cap, path) : arm(i + 1))
               }
             }
@@ -116,6 +115,8 @@ export function installBrowserGuestNoOpenerNavigationReport(
   scan()
   const reset = { kind: 'sandbox' as const, restricted: false, safeOpaque: -1 }
   window.addEventListener('pagehide', () => void ((lastR || lastSafe > 0) && send(reset)))
-  const onShow = (e: PageTransitionEvent) => void (e.persisted && (hostR || lastSafe) && scan(true))
-  window.addEventListener('pageshow', onShow)
+  window.addEventListener(
+    'pageshow',
+    (e) => void (e.persisted && (hostR || lastSafe) && scan(true))
+  )
 }

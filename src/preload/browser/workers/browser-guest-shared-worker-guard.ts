@@ -5,12 +5,15 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
   type Obj = Record<PropertyKey, unknown>
   type Target = GuardWin | Node | Range | SharedWorker | CustomElementRegistry | Obj
   type Fn = (...a: unknown[]) => unknown
+  type Apply = ProxyHandler<Fn>['apply']
   const [MARKER, SEL] = [Symbol.for('orca.browserGuestSharedWorkerGuard'), 'iframe,frame,object']
   const TAG = /<(?:iframe|frame|object)\b/i
-  const CE = 'connected disconnected adopted connectedMove attributeChanged formAssociated'
-  const [{ defineProperty: nDef, getOwnPropertyDescriptor: nDesc }, nProxy] = [Object, Proxy]
-  const { apply: nApply, construct: nConstruct } = Reflect
-  const [nPush, nEach, wrapped] = [Array.prototype.push, Array.prototype.forEach, new WeakSet<Fn>()]
+  const CE =
+    'connected disconnected adopted connectedMove attributeChanged formAssociated formDisabled formReset formStateRestore'
+  const { defineProperty: nDef, getOwnPropertyDescriptor: nDesc } = Object
+  const { apply: nApply, construct: nConstruct, get: nGet } = Reflect
+  const [nOwn, nProxy, nPush, nEach] = [Object.getOwnPropertyNames, Proxy, [].push, [].forEach]
+  const wrapped = new WeakSet<Fn>()
   const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object'
   const isFn = (v: unknown): v is Fn => typeof v === 'function'
   const isWin = (v: unknown): v is GuardWin => isObj(v) && 'frames' in v
@@ -72,63 +75,89 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
           const doc = (isObj(src) && src.ownerDocument) || src
           void (isObj(doc) && doc.defaultView && doc.defaultView !== c && scan(doc.defaultView))
         })
-      const before = (fn: Fn, cb: (s: unknown, a: unknown[]) => void): Fn =>
-        new nProxy(fn, { apply: (t, s, a) => (cb(s, a), nApply(t, s, a)) })
-      const after = (fn: Fn, cb: (v: unknown) => void, fb?: unknown) =>
-        new nProxy(fn, { apply: (t, s, a) => tap(nApply(t, s ?? fb, a), cb) })
-      const wrap = (p: Target | undefined, k: string, fn: (f: Fn) => Fn, get?: boolean) => {
+      const cbH: ProxyHandler<Fn> = { apply: (t, s, a) => (scanTarget(s), nApply(t, s, a)) }
+      const wrap = (p: Target | undefined, k: string, apply: Apply, get?: 1) => {
         const pd = p ? nDesc(p, k) : undefined
         const f: unknown = pd?.configurable ? (get ? pd.get : (pd.set ?? pd.value)) : null
         const slot = get ? 'get' : pd?.set ? 'set' : 'value'
-        void (p && isFn(f) && def(p, k, { ...pd, [slot]: fn(f) }))
+        void (p && isFn(f) && def(p, k, { ...pd, [slot]: new nProxy(f, { apply }) }))
       }
       const guardEl = (el: unknown) => isObj(el) && guard(el.contentWindow)
-      const run = (fn: Fn, k: string) =>
-        new nProxy(fn, {
-          apply(t, self, a) {
-            const fs: unknown[] = []
-            const dst = safe(() => {
-              if (!k.includes('HTML')) {
-                const one = k === 'insertBefore' || k === 'replaceChild'
-                return (nApply(nEach, one ? [a[0]] : a, [(x: unknown) => add(x, fs)]), 0)
-              }
-              const [adj, raw] = [k === 'insertAdjacentHTML', a[k === 'insertAdjacentHTML' ? 1 : 0]]
-              const up = (k === 'outerHTML' || adj) && isObj(self) && self.parentNode
-              return typeof raw !== 'string' || TAG.test(raw) ? up || self : 0
-            })
-            try {
-              return nApply(t, self, a)
-            } finally {
-              scanTarget(self)
-              safe(() => (dst && add(dst, fs), nApply(nEach, fs, [guardEl])))
+      const run =
+        (k: string): Apply =>
+        (t, self, a) => {
+          const fs: unknown[] = []
+          const dst = safe(() => {
+            if (!k.includes('HTML')) {
+              const one = k === 'insertBefore' || k === 'replaceChild'
+              return (nApply(nEach, one ? [a[0]] : a, [(x: unknown) => add(x, fs)]), 0)
             }
+            const [adj, raw] = [k === 'insertAdjacentHTML', a[k === 'insertAdjacentHTML' ? 1 : 0]]
+            const up = (k === 'outerHTML' || adj) && isObj(self) && self.parentNode
+            return typeof raw !== 'string' || TAG.test(raw) ? up || self : 0
+          })
+          try {
+            return nApply(t, self, a)
+          } finally {
+            scanTarget(self)
+            safe(() => (dst && add(dst, fs), nApply(nEach, fs, [guardEl])))
           }
-        })
+        }
       // Guard same-origin child windows synchronously before SharedWorker is captured.
-      void (
-        wrap(c, 'open', (f) => after(f, guard, c)),
-        wrap(c, 'frames', (f) => after(f, scan), true)
-      )
+      wrap(c, 'open', (t, s, a) => tap(nApply(t, s ?? c, a), guard))
+      wrap(c, 'frames', (t, s, a) => tap(nApply(t, s, a), scan), 1)
       const docWin = (v: unknown) => guard(isObj(v) ? v.defaultView : null)
       for (const el of [c.HTMLIFrameElement, c.HTMLFrameElement, c.HTMLObjectElement]) {
-        wrap(el?.prototype, 'contentWindow', (f) => after(f, guard), true)
-        wrap(el?.prototype, 'contentDocument', (f) => after(f, docWin), true)
+        wrap(el?.prototype, 'contentWindow', (t, s, a) => tap(nApply(t, s, a), guard), 1)
+        wrap(el?.prototype, 'contentDocument', (t, s, a) => tap(nApply(t, s, a), docWin), 1)
       }
-      const HE = c.HTMLElement
-      const hd =
-        isFn(HE) &&
-        descOf(new nProxy(HE, { construct: (t, a, nt) => tap(nConstruct(t, a, nt), scanTarget) }))
-      void (hd && (HE.prototype && def(HE.prototype, 'constructor', hd), def(c, 'HTMLElement', hd)))
-      const onDef = (_s: unknown, a: unknown[]) =>
-        safe(() => {
-          const p = isFn(a[1]) && isObj(a[1].prototype) ? a[1].prototype : null
-          for (const k of p ? CE.split(' ') : []) {
-            const cb = p?.[`${k}Callback`]
-            const w = p && isFn(cb) && !wrapped.has(cb) ? before(cb, scanTarget) : null
-            void (w && p && (wrapped.add(w), def(p, `${k}Callback`, descOf(w))))
-          }
-        })
-      wrap(c.CustomElementRegistry?.prototype, 'define', (f) => before(f, onDef))
+      const [ceMap, ceUnmap] = [new WeakMap<Fn, Fn>(), new WeakMap<Fn, Fn>()]
+      const mapFn = <T>(m: WeakMap<Fn, Fn>, v: T): T | Fn => (isFn(v) ? (m.get(v) ?? v) : v)
+      const elH: ProxyHandler<Fn> = {
+        construct: (t, a, nt) => tap(nConstruct(t, a, mapFn(ceMap, nt)), scanTarget)
+      }
+      for (const k of nOwn(c)) {
+        const C = /^HTML.*Element$/.test(k) ? nDesc(c, k)?.value : null
+        const d = isFn(C) ? descOf(new nProxy(C, elH)) : null
+        void (d && isFn(C) && (C.prototype && def(C.prototype, 'constructor', d), def(c, k, d)))
+      }
+      const [cer, unmap] = [c.CustomElementRegistry?.prototype, (v: unknown) => mapFn(ceUnmap, v)]
+      wrap(cer, 'define', (t, s, a) => {
+        const ctor = a[1]
+        if (!isFn(ctor)) {
+          return nApply(t, s, a)
+        }
+        const prev = ceMap.get(ctor)
+        const wCtor: Fn =
+          prev ??
+          new nProxy(ctor, {
+            get: (tg, p, r) => nGet(tg, p, r === wCtor ? tg : r),
+            construct: (tg, args, nt) => (scan(c), nConstruct(tg, args, mapFn(ceUnmap, nt)))
+          })
+        if (!prev) {
+          safe(() => {
+            const p = isObj(ctor.prototype) ? ctor.prototype : null
+            for (const k of p ? CE.split(' ') : []) {
+              const cb = p?.[`${k}Callback`]
+              const w = p && isFn(cb) && !wrapped.has(cb) ? new nProxy(cb, cbH) : null
+              void (w && p && (wrapped.add(w), def(p, `${k}Callback`, descOf(w))))
+            }
+          })
+          void (ceMap.set(ctor, wCtor), ceUnmap.set(wCtor, ctor))
+        }
+        try {
+          return nApply(t, s, a.length > 2 ? [a[0], wCtor, a[2]] : [a[0], wCtor])
+        } catch (e) {
+          void (!prev && (ceMap.delete(ctor), ceUnmap.delete(wCtor)))
+          throw e
+        }
+      })
+      wrap(cer, 'get', (t, s, a) => unmap(nApply(t, s, a)))
+      wrap(cer, 'getName', (t, s, a) => nApply(t, s, a.length ? [mapFn(ceMap, a[0])] : a))
+      wrap(cer, 'whenDefined', (t, s, a) => {
+        const p: unknown = nApply(t, s, a)
+        return isObj(p) && isFn(p.then) ? nApply(p.then, p, [unmap]) : p
+      })
       const [t, s] = ['append prepend replaceChildren', 'before after replaceWith']
       const elM = `${t} ${s} insertAdjacentElement insertAdjacentHTML setHTMLUnsafe innerHTML outerHTML`
       const muts: [Target | undefined, string][] = [
@@ -140,7 +169,7 @@ export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): 
         [c.CharacterData?.prototype, s],
         [c.Range?.prototype, 'insertNode surroundContents']
       ]
-      muts.forEach(([p, ns]) => ns.split(' ').forEach((k) => wrap(p, k, (f) => run(f, k))))
+      muts.forEach(([p, ns]) => ns.split(' ').forEach((k) => wrap(p, k, run(k))))
       const doc = c.document
       doc?.addEventListener('load', () => scan(c), true)
       if (doc?.readyState === 'loading' && isFn(c.MutationObserver)) {
