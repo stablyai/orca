@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
@@ -212,5 +214,68 @@ describe('PiRpcDialogCallbacks withdrawal cause', () => {
     expect(h.transitions.at(-1)).toMatchObject({
       steps: [{ resolution: { kind: 'request-withdrawn', cause: 'agentEnded' } }]
     })
+  })
+})
+
+describe('PiRpcDialogCallbacks tool approval requests', () => {
+  it('bridges extension_ui_request tool_approval and tool_approval_request to approval prompts', async () => {
+    const h = harness()
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'ext-approve-1',
+      method: 'tool_approval',
+      toolName: 'bash',
+      command: 'rm -rf dist',
+      path: '/tmp/repo'
+    })
+    h.dialogs.receive({
+      type: 'tool_approval_request',
+      id: 'rpc-approve-1',
+      toolName: 'edit',
+      path: 'src/index.ts',
+      diff: '- a\n+ b',
+      allowAlways: false
+    })
+
+    expect(h.transitions).toHaveLength(2)
+    expect(JSON.stringify(h.transitions[0])).toContain('"kind":"approval"')
+    expect(JSON.stringify(h.transitions[0])).toContain('"intent":"allow_always"')
+    expect(JSON.stringify(h.transitions[1])).not.toContain('"intent":"allow_always"')
+
+    const firstItemId = agentJournalItemKey(
+      createLegacyProviderTimelineIdentityScheme({
+        sessionId: 'pi-dialog-test',
+        agent: 'pi'
+      }).request({
+        generation: 'gen-1',
+        key: 'ext-approve-1',
+        incarnation: 1
+      })
+    )
+    await h.dialogs.respond(firstItemId, { kind: 'option', optionId: 'allow_once' }, async () => {})
+    expect(h.sent).toEqual([
+      {
+        type: 'extension_ui_response',
+        id: 'ext-approve-1',
+        decision: 'allow_once',
+        approved: true
+      }
+    ])
+
+    h.dialogs.cancelAll()
+    expect(h.sent).toEqual([
+      {
+        type: 'extension_ui_response',
+        id: 'ext-approve-1',
+        decision: 'allow_once',
+        approved: true
+      },
+      {
+        type: 'tool_approval_response',
+        id: 'rpc-approve-1',
+        cancelled: true
+      }
+    ])
+    expect(h.dialogs.hasPending).toBe(false)
   })
 })

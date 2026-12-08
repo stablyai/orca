@@ -130,20 +130,44 @@ export const piRpcPromptReplySchema = lazyZodSchema(() =>
   })
 )
 
+export const piRpcToolApprovalFields = {
+  id: z.union([z.string(), z.number()]),
+  toolName: z.string().min(1),
+  toolCallId: z.string().optional(),
+  title: z.string().optional(),
+  message: z.string().optional(),
+  description: z.string().optional(),
+  detail: z.string().optional(),
+  command: z.string().optional(),
+  path: z.string().optional(),
+  diff: z.string().optional(),
+  allowAlways: z.boolean().optional(),
+  timeout: z.number().positive().optional()
+}
+
+export const piRpcToolApprovalRequestSchema = lazyZodSchema(() =>
+  z.object({
+    type: z.literal('tool_approval_request'),
+    ...piRpcToolApprovalFields
+  })
+)
+
 export const piRpcDialogSchema = lazyZodSchema(() =>
   z.discriminatedUnion('method', [
     z.object({
       id: z.union([z.string(), z.number()]),
       method: z.literal('confirm'),
       title: z.string(),
-      message: z.string().optional()
+      message: z.string().optional(),
+      timeout: z.number().positive().optional()
     }),
     z.object({
       id: z.union([z.string(), z.number()]),
       method: z.literal('select'),
       title: z.string(),
       message: z.string().optional(),
-      options: z.array(z.string()).min(1).max(64)
+      options: z.array(z.string()).min(1).max(64),
+      timeout: z.number().positive().optional()
     }),
     z.object({
       id: z.union([z.string(), z.number()]),
@@ -151,7 +175,12 @@ export const piRpcDialogSchema = lazyZodSchema(() =>
       title: z.string(),
       message: z.string().optional(),
       placeholder: z.string().optional(),
-      prefill: z.string().optional()
+      prefill: z.string().optional(),
+      timeout: z.number().positive().optional()
+    }),
+    z.object({
+      ...piRpcToolApprovalFields,
+      method: z.literal('tool_approval')
     })
   ])
 )
