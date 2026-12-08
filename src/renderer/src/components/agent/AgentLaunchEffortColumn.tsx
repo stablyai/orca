@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Workflow, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
+import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -47,8 +48,12 @@ export function AgentLaunchEffortColumn({
   const effort = options.find(isEffortLevels)
   const speed = options.filter(isSpeed)
   const rest = options.filter((option) => !isEffortLevels(option) && !isSpeed(option))
+  const scrollReveal = useScrollRevealScrollbar()
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1 scrollbar-sleek">
+    <div
+      {...scrollReveal}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1 scrollbar-sleek"
+    >
       <div className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
         {say('effort')}
       </div>
