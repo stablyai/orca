@@ -14,6 +14,7 @@ import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import { nativeChatReplyQuoteOf } from '../input/quotes/native-chat-reply-quote'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -41,7 +42,13 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
-  const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
+  // The transcript renders an injected reply quote as a chip, outside searchable prose.
+  const prose =
+    message.role === 'user' && !message.from && message.drawnMarkdown === undefined
+      ? (nativeChatReplyQuoteOf(raw)?.rest ?? raw)
+      : raw
+  const text =
+    message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(prose) : prose
   return text.trim() ? text : null
 }
 

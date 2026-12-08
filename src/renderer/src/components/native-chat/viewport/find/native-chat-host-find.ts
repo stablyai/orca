@@ -7,6 +7,10 @@ import type {
   NativeChatFindInput,
   NativeChatFindResult
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
+import {
+  NATIVE_CHAT_FIND_ENTRY_ATTRIBUTE,
+  NATIVE_CHAT_FIND_ENTRY_SELECTOR
+} from './native-chat-find-visibility'
 
 /** A structured chat's whole stored history, searched on its host; absent where Find stays on screen. */
 export type NativeChatHostFind = {
@@ -23,15 +27,13 @@ export type NativeChatHostFind = {
 
 export const NativeChatHostFindContext = createContext<NativeChatHostFind | null>(null)
 
-const ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
-
-/** The stored message whose drawn prose holds this match; null for tool, reasoning and live text. */
+/** The message whose drawn prose holds this match; null for non-prose rows and chrome. */
 export function nativeChatFindEntryOf(match: Range): string | null {
   const start = match.startContainer
   return (
     (start instanceof Element ? start : start.parentElement)
-      ?.closest(`[${ENTRY_ATTRIBUTE}]`)
-      ?.getAttribute(ENTRY_ATTRIBUTE) ?? null
+      ?.closest(NATIVE_CHAT_FIND_ENTRY_SELECTOR)
+      ?.getAttribute(NATIVE_CHAT_FIND_ENTRY_ATTRIBUTE) ?? null
   )
 }
 
@@ -41,8 +43,10 @@ export function nativeChatFindDrawnRange(
   itemOf: ReadonlyMap<string, AgentJournalRenderItem>
 ): { from: number; to: number } | undefined {
   let range: { from: number; to: number } | undefined
-  for (const element of root.querySelectorAll(`[${ENTRY_ATTRIBUTE}]`)) {
-    const sequence = itemOf.get(element.getAttribute(ENTRY_ATTRIBUTE) ?? '')?.sequence
+  for (const element of root.querySelectorAll(NATIVE_CHAT_FIND_ENTRY_SELECTOR)) {
+    const sequence = itemOf.get(
+      element.getAttribute(NATIVE_CHAT_FIND_ENTRY_ATTRIBUTE) ?? ''
+    )?.sequence
     if (sequence !== undefined) {
       range = {
         from: Math.min(range?.from ?? sequence, sequence),
@@ -83,7 +87,7 @@ export function nativeChatFindSettledKey(items: readonly AgentJournalRenderItem[
   return `${count}:${last}`
 }
 
-/** Host matches and drawn-only matches (tool, reasoning, live text) in one order. */
+/** Host matches and drawn-only live prose in one order. */
 export type NativeChatFindMerge = {
   total: number
   /** Each drawn match's place in the whole order; -1 where the host's answer can't place it yet. */
@@ -92,11 +96,9 @@ export type NativeChatFindMerge = {
   extrasAt: number[]
 }
 
-/** `range` is what `result` answered for; stored rows drawn outside it wait for the next answer. */
 export function mergeNativeChatFindMatches(
   matches: readonly Range[],
   result: NativeChatFindResult,
-  range: { from: number; to: number } | undefined,
   itemOf: ReadonlyMap<string, AgentJournalRenderItem>
 ): NativeChatFindMerge {
   const covered = new Map(result.covered.map((entry) => [entry.itemId, entry]))
@@ -125,12 +127,8 @@ export function mergeNativeChatFindMatches(
       hostBefore = entry.startIndex + entry.count
       // Place is fixed below, once every drawn-only match before it is known.
       merge.positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
-    } else if (
-      item !== undefined &&
-      settled &&
-      (!range || item.sequence < range.from || item.sequence > range.to)
-    ) {
-      // A stored row the last answer didn't list: counting it here too would count it twice.
+    } else if (itemId === null || settled) {
+      // Only live prose can add matches the host does not count.
       merge.positions.push(-1)
     } else {
       merge.positions.push(hostBefore + merge.extrasAt.length)

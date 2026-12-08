@@ -64,6 +64,7 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
   botChat: boolean
   unfoldedForFind: boolean
+  foldedItemTurns: ReadonlyMap<string, string>
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
@@ -280,7 +281,7 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedItemTurns } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -293,6 +294,7 @@ export function useNativeChatTranscriptSlots({
   })
   return {
     slots,
+    foldedItemTurns,
     forkPoint,
     liveLine,
     botChat,

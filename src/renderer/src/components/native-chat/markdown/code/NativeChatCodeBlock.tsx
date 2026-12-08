@@ -68,6 +68,7 @@ export function NativeChatCodeBlock({
     >
       {language ? (
         <div
+          data-native-chat-find-host-skip
           className={cn(
             'flex items-center justify-between px-3',
             htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
@@ -117,7 +118,10 @@ export function NativeChatCodeBlock({
         )}
       </pre>
       {code && !language ? (
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-100 transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/code:pointer-events-auto group-hover/code:opacity-100 [[class~='group/code']:has(:focus-visible)_&]:pointer-events-auto [[class~='group/code']:has(:focus-visible)_&]:opacity-100">
+        <div
+          data-native-chat-find-host-skip
+          className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-100 transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/code:pointer-events-auto group-hover/code:opacity-100 [[class~='group/code']:has(:focus-visible)_&]:pointer-events-auto [[class~='group/code']:has(:focus-visible)_&]:opacity-100"
+        >
           {actions}
         </div>
       ) : null}

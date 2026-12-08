@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 import { runInNewContext } from 'node:vm'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { useRef } from 'react'
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react'
+import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   targetBotLinkItem,
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import {
+  buildNativeChatTranscript,
+  type NativeChatMessageSlot
+} from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatVisualFrame } from '../../media/visuals/NativeChatVisualFrame'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
@@ -53,6 +56,76 @@ const railItem = (id: string, slotIndex: number | null): NativeChatRailItem => (
   text: id,
   hasImages: false,
   timestamp: null
+})
+
+it('waits for a closed turn to place its Find hit without loading an older page', async () => {
+  const messages: NativeChatMessage[] = [
+    { ...first, blocks: [{ type: 'text', text: 'Please check.' }] },
+    { ...first, id: 'progress', role: 'assistant', blocks: [{ type: 'text', text: 'Found it.' }] },
+    {
+      ...first,
+      id: 'read',
+      role: 'assistant',
+      blocks: [{ type: 'tool-call', name: 'Read', input: { file_path: 'notes.md' } }]
+    },
+    { ...first, id: 'answer', role: 'assistant', blocks: [{ type: 'text', text: 'Fixed it.' }] }
+  ]
+  const noop = () => {}
+  const chat = renderHook(() => {
+    const [expanded, setExpanded] = useState(new Set<string>())
+    const { slots, foldedItemTurns } = buildNativeChatTranscript({
+      messages,
+      turnKeys: messages.map(() => first.id),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: {
+        active: null,
+        completedByTurn: { [first.id]: { startedAt: 0, thinking: false, workedSeconds: 5 } }
+      },
+      turnDiffs: new Map(),
+      expandedTurnKeys: expanded,
+      isWorking: false,
+      lifecycleWorking: false
+    })
+    const request = useNativeChatNavigationRequest(slots, 'find-fold', true)
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const { revealItem } = useNativeChatNavigation({
+      request,
+      rail: { items: [], onActivate: noop },
+      slots,
+      waitingSlots: [],
+      conversation: messages,
+      subagentRows: new Map(),
+      roster: undefined,
+      journalItems: undefined,
+      subagentId: null,
+      transcriptKey: 'find-fold',
+      session: { sessionId: 'find-fold', readPhase: 'ready' },
+      isVisible: true,
+      loadEarlier: async () => {
+        throw new Error('A loaded Find hit must not page')
+      },
+      holdHistory: noop,
+      releaseHistory: noop,
+      scrollRef,
+      scrollMessageToTop: noop,
+      readerLeavesEnd: noop,
+      readerAtEnd: () => true,
+      scrollToBottom: noop,
+      expandFoldedItem: (id) => {
+        const turn = foldedItemTurns.get(id)
+        if (turn === undefined) {
+          return false
+        }
+        setExpanded(new Set([turn]))
+        return true
+      }
+    })
+    return { revealItem, request }
+  })
+  expect(chat.result.current.request.revealIndex).toBe(-1)
+  await act(async () => chat.result.current.revealItem('progress'))
+  expect(chat.result.current.request.revealIndex).toBe(1)
 })
 
 afterEach(() => {

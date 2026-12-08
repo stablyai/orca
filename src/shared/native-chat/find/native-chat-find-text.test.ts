@@ -31,3 +31,11 @@ describe('nativeChatFindSource with carded text attachments', () => {
     )
   })
 })
+
+it('indexes a local reply by its own prose, not the excerpt in its quote chip', () => {
+  const reply = message(
+    'user',
+    '> Replying to the earlier message from Orca:\n> One earlier match.\n> Another hidden match.\n\nA new match.'
+  )
+  expect(nativeChatFindSource(reply)).toBe('A new match.')
+})
