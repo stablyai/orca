@@ -198,3 +198,18 @@ describe('rich markdown round trip', () => {
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
   })
 })
+
+describe('rich markdown heading closing sequence', () => {
+  it.each([
+    ['Issue #', '# Issue \\#'],
+    ['Issue ##', '# Issue \\##'],
+    ['#', '# \\#'],
+    ['C#', '# C#'],
+    ['Title\t#', '# Title\t#'],
+    ['Issue #1', '# Issue #1']
+  ])('saves heading text %j so it reopens unchanged', (typed, expected) => {
+    const saved = markdownAfterTextReplace('# Title', 'Title', typed)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+})

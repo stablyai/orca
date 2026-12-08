@@ -27509,6 +27509,18 @@
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar."
+    },
+    "bridgePrompt": {
+      "label": "Projeleri {{distro}} ana bilgisayarına taşı",
+      "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
+      "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
+      "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
+      "waits": "Bu projelerde hâlâ çalışan bir şey varsa taşıma onu bekler. Orca bunu sizin yerinize durdurmaz.",
+      "move": "Taşı…",
+      "notNow": "Şimdi değil",
+      "dontAskAgain": "Bir daha sorma",
+      "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
     }
   },
   "automations": {
@@ -30729,6 +30741,9 @@
         "cancelRunning": "Oluşturmayı iptal et",
         "edit": "Açıklamayı düzenle",
         "signedOut": "{{agent}} oturumu açık değil. Oturum açıp yeniden deneyin.",
+        "signIn": "Oturum aç",
+        "signInAgent": "{{agent}} oturumu aç",
+        "signInToGenerate": "Oluşturmak için oturum açın…",
         "usageLimit": "{{agent}} kullanım sınırına ulaştı. Daha sonra yeniden deneyin.",
         "noImage": "{{agent}} bir görsel oluşturmadı. Açıklamanızı farklı sözcüklerle yazmayı deneyin.",
         "timedOut": "{{agent}} zamanında yanıt vermedi. Yeniden deneyin.",
@@ -31418,8 +31433,6 @@
     "installAgent": "{{agent}} yükle",
     "chatTag": "(Sohbet)",
     "agents": "Ajanlar",
-    "noChat": "{{agent}} için sohbet yok",
-    "noTerminal": "{{agent}} için terminal yok",
     "openAsChat": "Sohbet olarak aç",
     "openAsTerminal": "Terminal olarak aç"
   },

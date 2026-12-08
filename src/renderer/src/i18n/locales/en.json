@@ -816,6 +816,9 @@
         "blockedFromOrigin": "{{origin}} tried to open a popup Orca does not support here.",
         "blockedFromSite": "A site tried to open a popup Orca does not support here."
       }
+    },
+    "import": {
+      "unavailableInWeb": "Browser data import is unavailable in the web client."
     }
   },
   "editor": {
@@ -28072,6 +28075,18 @@
         "attemptsExhausted": "it didn't complete after several tries"
       },
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again."
+    },
+    "bridgePrompt": {
+      "label": "Move projects to the {{distro}} host",
+      "titleOne": "Move 1 project to the {{distro}} host",
+      "titleMany": "Move {{n}} projects to the {{distro}} host",
+      "why": "Git and terminals get faster and more reliable.",
+      "waits": "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you.",
+      "move": "Move…",
+      "notNow": "Not now",
+      "dontAskAgain": "Don't ask again",
+      "choiceFailed": "Couldn't save your choice. Try again.",
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
     }
   },
   "onboarding": {
@@ -28820,10 +28835,11 @@
     "installAgent": "Install {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agents",
-    "noChat": "No chat for {{agent}}",
-    "noTerminal": "No terminal for {{agent}}",
     "openAsChat": "Open as chat",
-    "openAsTerminal": "Open as terminal"
+    "openAsTerminal": "Open as terminal",
+    "openIn": "Open in",
+    "surfaceChat": "Chat",
+    "surfaceTerminal": "Terminal"
   },
   "automations": {
     "runFailures": {
@@ -29896,6 +29912,9 @@
         "cancelRunning": "Cancel generating",
         "edit": "Edit description",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
+        "signIn": "Sign in",
+        "signInAgent": "Sign in to {{agent}}",
+        "signInToGenerate": "Sign in to generate…",
         "usageLimit": "{{agent}} hit its usage limit. Try again later.",
         "noImage": "{{agent}} didn't make an image. Try rewording your description.",
         "timedOut": "{{agent}} took too long. Try again.",
@@ -31897,7 +31916,8 @@
       "runningNamed": "Running {{name}}",
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
-      "disconnected": "Disconnected"
+      "disconnected": "Disconnected",
+      "projectSection": "Project"
     },
     "needs": {
       "access": "{{person}} asked for access",
