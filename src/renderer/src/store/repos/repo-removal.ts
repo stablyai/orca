@@ -4,8 +4,8 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
-  getWorktreeIdFromVisitKey,
-  getWorktreeVisitKey
+  getWorktreeVisitKey,
+  pruneRepoVisitTimestamps
 } from '@/lib/workspace/activation/worktree-visit-recency'
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity, worktreeBelongsToHost } from './repo-host-identity'
@@ -35,7 +35,6 @@ import {
 } from './pending-runtime-repo-removals'
 import { toastProjectRemovalFailure } from './repo-removal-failure-toast'
 import { replayPendingRuntimeRepoRemovalsIfReady } from './pending-runtime-repo-removal-replay'
-import { recordDraft } from '../record-transitions/keyed-record-transitions'
 import { isRuntimeEnvironmentRegistered } from './runtime-environment-registration'
 
 type HostScopedWorktreeRef = { id: string; hostId?: string }
@@ -262,18 +261,13 @@ export function createRepoRemovalActions(
           )
           // Without sibling ownership, remove all timestamps including unhydrated SSH entries; otherwise keep cleanup host-scoped.
           const repoIdFullyRemoved = !nextRepos.some((r) => r.id === projectId)
-          const lastVisitedDraft = recordDraft(s.lastVisitedAtByWorktreeId)
-          for (const id of Object.keys(s.lastVisitedAtByWorktreeId)) {
-            const rawId = getWorktreeIdFromVisitKey(id)
-            if (
-              (ownerHostId && removedVisitKeys.has(id)) ||
+          const nextLastVisitedAtByWorktreeId = pruneRepoVisitTimestamps(
+            s.lastVisitedAtByWorktreeId,
+            (id, rawId) =>
+              Boolean(ownerHostId && removedVisitKeys.has(id)) ||
               (!ownerHostId && worktreeIdSet.has(rawId)) ||
               (repoIdFullyRemoved && getRepoIdFromWorktreeId(rawId) === projectId)
-            ) {
-              lastVisitedDraft.delete(id)
-            }
-          }
-          const nextLastVisitedAtByWorktreeId = lastVisitedDraft.finish()
+          )
           const survivingRepoIds = new Set(nextRepos.map((r) => r.id))
           const removedRepoIds = s.repos.filter((r) => !survivingRepoIds.has(r.id)).map((r) => r.id)
           return {

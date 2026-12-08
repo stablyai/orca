@@ -29,6 +29,7 @@ import {
   type TerminalSessionPartition
 } from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-invariants'
 import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   unkeptViewRecordEntries,
@@ -41,6 +42,12 @@ import {
   removeRepoFromWorkspaceSession
 } from '../../../orca-profiles/project-transfer/profile-project-session-state'
 import { WorkspaceSessionSaveBaseline } from '../../../persistence/loading-store/profile-writing/workspace-session-save-baseline'
+import {
+  bumpPtyBindingGeneration,
+  ptyBindingGenerationOf,
+  ptyBindingGenerationsForHost,
+  ptyBindingGenerationVersion
+} from '../../../persistence/loading-store/terminal-bindings/pty-binding-generations'
 import {
   deleteOwnerKeyedSessionFields,
   type RemovedOwnerFileIds
@@ -64,6 +71,7 @@ import {
 } from '../stop/commit-workspace-session-edit'
 import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-owned-session-rows'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import { runtimeLayoutLoadContext } from './projected-layout-partition'
 import { forgetSavedPartitionLayout } from './saved-partition-layout-cache'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { projectWholePartitionSurfaces } from './terminal-surface-whole-projection'
@@ -141,13 +149,43 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         localSession
       )
 
-      // Baseline diff stays proportional to the 55 removed worktrees rather than the full 3,925-worktree partition.
+      // Baseline diff reuses unchanged containers (even under Vitest) and catches in-place edits loudly.
       const baseline = new WorkspaceSessionSaveBaseline()
       const seed = baseline.capture('workspaceSession', localSession, 'whole')
       baseline.acknowledge([seed.candidate])
       const diff = baseline.capture('workspaceSession', actual, 'patch')
       expect(diff.patch?.operations.length ?? 0).toBeGreaterThan(0)
       expect(diff.patch?.operations.length ?? 0).toBeLessThan(1_000)
+
+      // Container reuse oracle: in-place root property edit, nested map key edit, and leaf edit all throw.
+      const mutableClone = structuredClone(localSession)
+      const reuseBaseline = new WorkspaceSessionSaveBaseline()
+      const reuseSeed = reuseBaseline.capture('workspaceSession', mutableClone, 'whole')
+      reuseBaseline.acknowledge([reuseSeed.candidate])
+      expect(
+        reuseBaseline.capture('workspaceSession', mutableClone, 'patch').patch?.operations
+      ).toEqual([])
+      mutableClone.activeWorktreeId = 'mutated-in-place'
+      expect(() => reuseBaseline.capture('workspaceSession', mutableClone, 'patch')).toThrow(
+        /edited in place/
+      )
+      mutableClone.activeWorktreeId = localSession.activeWorktreeId
+      delete mutableClone.tabsByWorktree[survivingWt]
+      expect(() => reuseBaseline.capture('workspaceSession', mutableClone, 'patch')).toThrow(
+        /edited in place/
+      )
+      mutableClone.tabsByWorktree[survivingWt] = structuredClone(
+        localSession.tabsByWorktree[survivingWt]!
+      )
+      const freshAfterFix = structuredClone(localSession)
+      const leafBaseline = new WorkspaceSessionSaveBaseline()
+      leafBaseline.acknowledge([
+        leafBaseline.capture('workspaceSession', freshAfterFix, 'whole').candidate
+      ])
+      freshAfterFix.tabsByWorktree[survivingWt]![0]!.title = 'mutated-leaf-in-place'
+      expect(() => leafBaseline.capture('workspaceSession', freshAfterFix, 'patch')).toThrow(
+        /edited in place/
+      )
 
       // Multi-host repo removal leaves untouched remote host partitions identical by reference.
       const hostSessions: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {}
@@ -208,7 +246,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(recordedWrittenHosts).toEqual([[], []])
     })
 
-    it('keeps bulk 55-worktree delete, 249-worktree repo removal, and unmaterialized overlay bursts at 0 fallbacks with oracle parity', () => {
+    it('keeps bulk 55-worktree delete, 249-worktree repo removal, overlay bursts, and host reconnects at 0 fallbacks with independent oracles', () => {
       const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>(
         profile.sessionsByHost
       )
@@ -227,27 +265,10 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       >()
       const repos = [...profile.repos]
       const cachedWorktrees = Object.values(profile.worktreesByRepo).flat()
-      const hostIds: ExecutionHostId[] = [...profile.hostIds]
+      let hostIds: ExecutionHostId[] = [...profile.hostIds]
       const emptySession = getDefaultWorkspaceSession()
-
-      // Per-host generation map: remote hosts return undefined (untouched), while local has a bumped generation.
-      const hostGenerations = new Map<WorkspaceSessionPartitionId, Map<string, number>>()
-      const hostGenerationVersions = new Map<WorkspaceSessionPartitionId, number>()
-      let globalGenerationVersion = 0
-
-      const bumpLocalGeneration = (leafId: string) => {
-        let map = hostGenerations.get(LOCAL_EXECUTION_HOST_ID)
-        if (!map) {
-          map = new Map()
-          hostGenerations.set(LOCAL_EXECUTION_HOST_ID, map)
-        }
-        map.set(leafId, (map.get(leafId) ?? 0) + 1)
-        globalGenerationVersion += 1
-        hostGenerationVersions.set(
-          LOCAL_EXECUTION_HOST_ID,
-          (hostGenerationVersions.get(LOCAL_EXECUTION_HOST_ID) ?? 0) + 1
-        )
-      }
+      // Real per-host generation runtime (exercises generationVersionsByHost directly).
+      const genRuntime = { ptyBindingGenerations: new Map<string, number>() }
 
       const store = {
         getWorkspaceSession: (hostId: WorkspaceSessionPartitionId) =>
@@ -257,13 +278,11 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         getRepos: () => repos,
         getSettings: () => ({ ...getDefaultSettings('/tmp'), tabAutoGenerateTitle: false }),
         getPtyBindingGeneration: (hostId: WorkspaceSessionPartitionId, leafId: string) =>
-          hostGenerations.get(hostId)?.get(leafId),
+          ptyBindingGenerationOf(genRuntime, hostId, leafId),
         getPtyBindingGenerations: (hostId: WorkspaceSessionPartitionId) =>
-          hostGenerations.get(hostId),
+          ptyBindingGenerationsForHost(genRuntime, hostId),
         getPtyBindingGenerationVersion: (hostId?: WorkspaceSessionPartitionId) =>
-          hostId === undefined
-            ? globalGenerationVersion
-            : (hostGenerationVersions.get(hostId) ?? 0),
+          ptyBindingGenerationVersion(genRuntime, hostId),
         getHeldLayouts: () => undefined,
         onWorkspaceSessionWritten: (
           listener: (
@@ -292,6 +311,34 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       const homeHostId = (key: string): ExecutionHostId | null =>
         profile.hostByWorktree.get(key) ?? null
       const routeListingToken = () => twinRepoRouteListingToken(store, cachedWorktrees)
+      const makeRowsHost = (
+        targetStream: WorkspaceLayoutStream,
+        targetHeldRows: MobileSessionSnapshotsByWorktree,
+        targetExternal?: ReturnType<typeof createMainRowExternalChangeReader>
+      ): MainTerminalSurfacesHost => ({
+        store: () => store,
+        reads: () => targetStream,
+        homeHostId,
+        routeListingToken,
+        registered: () => null,
+        exited: () => false,
+        paneStartFact: () => null,
+        readyGraphPublisher: () => 1,
+        publish: () => {},
+        heldRows: () => targetHeldRows,
+        replaceHeldRows: (worktreeId, next) => {
+          targetHeldRows.set(worktreeId, next)
+          return true
+        },
+        fenceRows: (rows) => rows,
+        viewOf: (worktreeId) => viewReports.viewOf(worktreeId, true),
+        publicationEpoch: () => 'epoch-1',
+        worktreeInstanceId: () => undefined,
+        runtimePageIds: () => new Set(),
+        livePage: () => ({ title: '', url: '', isLoading: false, certificateFailure: null }),
+        keepsRuntimePage: () => false,
+        externalRowChanges: targetExternal
+      })
       const stream = new WorkspaceLayoutStream({
         store: () => store,
         homeHostId,
@@ -321,43 +368,123 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         onChanged: () => {}
       })
       surfaceIndex.start()
-      const host: MainTerminalSurfacesHost = {
-        store: () => store,
-        reads: () => stream,
-        homeHostId,
-        routeListingToken,
-        registered: () => null,
-        exited: () => false,
-        paneStartFact: () => null,
-        readyGraphPublisher: () => 1,
-        publish: () => {},
-        heldRows: () => heldRows,
-        replaceHeldRows: (worktreeId, next) => {
-          heldRows.set(worktreeId, next)
-          return true
-        },
-        fenceRows: (rows) => rows,
-        viewOf: (worktreeId) => viewReports.viewOf(worktreeId, true),
-        publicationEpoch: () => 'epoch-1',
-        worktreeInstanceId: () => undefined,
-        runtimePageIds: () => new Set(),
-        livePage: () => ({ title: '', url: '', isLoading: false, certificateFailure: null }),
-        keepsRuntimePage: () => false,
-        externalRowChanges
+      const sessionRows = new MainOwnedSessionRows(
+        surfaceIndex,
+        makeRowsHost(stream, heldRows, externalRowChanges)
+      )
+
+      const assertZeroFallbacks = (label: string) => {
+        expect(readLayoutFallbackCounter('runtime_overlay.unindexed_scan'), label).toBe(0)
+        expect(readLayoutFallbackCounter('saved_partition.whole_load'), label).toBe(0)
+        expect(readLayoutFallbackCounter('projection.partition_whole_refresh'), label).toBe(0)
+        expect(readLayoutFallbackCounter('projection.full_route'), label).toBe(0)
+        expect(readLayoutFallbackCounter('shown_layouts.full_scan'), label).toBe(0)
+        expect(readLayoutFallbackCounter('surface_index.routes_rebuild'), label).toBe(0)
+        expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild'), label).toBe(0)
+        expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback'), label).toBe(0)
+        expect(readLayoutFallbackCounter('session_rows.full_refresh'), label).toBe(0)
+        expect(readLayoutFallbackCounter('session_refs_cache.full_scan'), label).toBe(0)
       }
-      const sessionRows = new MainOwnedSessionRows(surfaceIndex, host)
+
+      const verifyIndependentOracles = (label: string, deletedWorktrees: Iterable<string>) => {
+        const actualSurfaces = surfaceIndex.surfaces()
+        // 1. Independent PartitionLoad + runtime overlay check via loadWorkspaceLayoutWithoutReport.
+        const freshLoaded = hostIds.map((hostId) => {
+          const session = sessions.get(hostId)
+          return session
+            ? loadWorkspaceLayoutWithoutReport(
+                hostId,
+                session,
+                runtimeLayoutLoadContext(store, hostId)
+              )
+            : null
+        })
+        const freshRoutes = buildPartitionRoutes(freshLoaded, (key) =>
+          resolveHomeHost(homeHostId, key)
+        )
+        const oracleSurfaces = projectWholePartitionSurfaces(
+          hostIds,
+          freshLoaded,
+          freshRoutes,
+          false
+        )
+        expect([...actualSurfaces.worktreeIds], `${label}: worktreeIds`).toEqual([
+          ...oracleSurfaces.worktreeIds
+        ])
+        expect(actualSurfaces.tabs, `${label}: tabs`).toEqual(oracleSurfaces.tabs)
+        expect(actualSurfaces.leaves, `${label}: leaves`).toEqual(oracleSurfaces.leaves)
+        expect([...actualSurfaces.paneFacts], `${label}: paneFacts`).toEqual([
+          ...oracleSurfaces.paneFacts
+        ])
+
+        // 2. Independent MainOwnedSessionRows full-recompute oracle + 0 ghost rows for deleted worktrees.
+        for (const gone of deletedWorktrees) {
+          expect(heldRows.get(gone)?.tabs ?? [], `${label}: ghost rows for ${gone}`).toEqual([])
+        }
+        const oracleCacheOwner = {}
+        const oracleStore = {
+          ...store,
+          onWorkspaceSessionWritten: () => () => {},
+          onWorkspaceSessionOperationEnded: () => () => {},
+          onStateWritten: () => () => {}
+        }
+        const oracleStream = new WorkspaceLayoutStream({
+          store: () => oracleStore,
+          homeHostId,
+          liveTitle: () => 'Terminal',
+          routeListingToken,
+          paneStartFact: () => null
+        })
+        const oracleHeldRows = new MobileSessionSnapshotsByWorktree()
+        const oracleSurfaceIndex = new TerminalSurfaceIndex({
+          reads: () => oracleStream,
+          hostIds: () => hostIds,
+          homeHostId,
+          savedSession: (hostId) => sessions.get(hostId) ?? null,
+          cacheOwner: () => oracleCacheOwner,
+          routeListingToken,
+          generatedTitlesEnabled: () => false,
+          onChanged: () => {}
+        })
+        const oracleRows = new MainOwnedSessionRows(
+          oracleSurfaceIndex,
+          makeRowsHost(oracleStream, oracleHeldRows)
+        )
+        try {
+          oracleRows.refresh(undefined, false)
+          for (const wt of oracleSurfaces.worktreeIds) {
+            const actualRow = heldRows.get(wt)
+            const expectedRow = oracleHeldRows.get(wt)
+            expect(actualRow?.tabs, `${label}: rows tabs for ${wt}`).toEqual(expectedRow?.tabs)
+            expect(actualRow?.activeTabId, `${label}: activeTabId for ${wt}`).toBe(
+              expectedRow?.activeTabId
+            )
+            expect(actualRow?.tabGroups, `${label}: tabGroups for ${wt}`).toEqual(
+              expectedRow?.tabGroups
+            )
+          }
+        } finally {
+          forgetSavedPartitionLayout(oracleCacheOwner)
+          // Reset counters incremented by the fresh oracle recompute so subsequent waves measure only the live path.
+          resetLayoutFallbackCounters()
+        }
+      }
 
       try {
         // Warm up all 8 partitions, session-refs cache, and trigger a local binding generation (remote hosts remain undefined).
         surfaceIndex.surfaces()
         sessionRows.refresh(undefined, false)
         const localWts = profile.worktreesByHost.get(LOCAL_EXECUTION_HOST_ID)!
+        const remoteHostId: ExecutionHostId = JINJING_HOST_IDS[1]!
+        const otherRemoteHostId: ExecutionHostId = JINJING_HOST_IDS[2]!
+        const remoteWts = profile.worktreesByHost.get(remoteHostId)!
         const localSession0 = sessions.get(LOCAL_EXECUTION_HOST_ID)!
         cachedSessionRefsForSession(localSession0, LOCAL_EXECUTION_HOST_ID)
+        cachedSessionRefsForSession(sessions.get(remoteHostId)!, remoteHostId)
         const firstLeafId =
           localSession0.terminalLayoutsByTabId[localSession0.tabsByWorktree[localWts[0]!]![0]!.id]!
             .activeLeafId!
-        bumpLocalGeneration(firstLeafId)
+        bumpPtyBindingGeneration(genRuntime, LOCAL_EXECUTION_HOST_ID, firstLeafId)
         for (const listener of sessionListeners) {
           listener(LOCAL_EXECUTION_HOST_ID, new Set([localWts[0]!]))
         }
@@ -369,7 +496,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
 
         resetLayoutFallbackCounters()
 
-        // 1. Bulk 55-worktree deletion with interleaved targetOnly refreshes and metadata prune events.
+        // Wave 1: Bulk 55-worktree deletion with interleaved targetOnly refreshes and metadata prune events.
         const bulkDeleted = localWts.slice(10, 65)
         for (const wt of bulkDeleted) {
           const before = sessions.get(LOCAL_EXECUTION_HOST_ID)!
@@ -391,13 +518,14 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           for (const listener of stateListeners) {
             listener(WORKTREE_METADATA_PRUNE_DOMAINS, { removedWorktreeMetaIds: ownerKeys })
           }
-          // Interleave a targetOnly refresh (as terminalChanged([wt]) does during teardown).
           sessionRows.refresh([wt])
           surfaceIndex.surfaces()
           sessionRows.refresh(undefined, true)
         }
+        assertZeroFallbacks('wave1-bulk-delete')
+        verifyIndependentOracles('wave1-bulk-delete', bulkDeleted)
 
-        // 2. Repo removal deleting 249 worktrees in one batch (> MAX_RELOADED_WORKSPACES = 64).
+        // Wave 2: Repo removal deleting 249 worktrees in one batch (> MAX_RELOADED_WORKSPACES = 64).
         const repoBatch = new Set(localWts.slice(100, 349))
         {
           const before = sessions.get(LOCAL_EXECUTION_HOST_ID)!
@@ -431,9 +559,13 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           surfaceIndex.surfaces()
           sessionRows.refresh(undefined, true)
         }
+        const allDeleted = [...bulkDeleted, ...repoBatch]
+        assertZeroFallbacks('wave2-repo-removal')
+        verifyIndependentOracles('wave2-repo-removal', allDeleted)
 
-        // 3. Burst of 20 unmaterialized overlay updates (binding generation bumps before surfaces() reads .loaded).
+        // Wave 3: Burst of 20 unmaterialized local overlay updates + remote SSH host generation bump.
         const burstWts = localWts.slice(400, 420)
+        const bumpedLocalLeaves: string[] = []
         for (const wt of burstWts) {
           const cur = sessions.get(LOCAL_EXECUTION_HOST_ID)!
           const tab = cur.tabsByWorktree[wt]?.[0]
@@ -441,7 +573,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           if (!leafId) {
             continue
           }
-          bumpLocalGeneration(leafId)
+          bumpedLocalLeaves.push(leafId)
+          bumpPtyBindingGeneration(genRuntime, LOCAL_EXECUTION_HOST_ID, leafId)
           for (const listener of sessionListeners) {
             listener(LOCAL_EXECUTION_HOST_ID, new Set([wt]))
           }
@@ -449,28 +582,67 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
             listener([LOCAL_EXECUTION_HOST_ID])
           }
         }
-        const finalSurfaces = surfaceIndex.surfaces()
+        const remoteWt0 = remoteWts[0]!
+        const remoteSession0 = sessions.get(remoteHostId)!
+        const remoteTab0 = remoteSession0.tabsByWorktree[remoteWt0]![0]!
+        const remoteLeaf0 = remoteSession0.terminalLayoutsByTabId[remoteTab0.id]!.activeLeafId!
+        expect(ptyBindingGenerationVersion(genRuntime, remoteHostId)).toBe(0)
+        bumpPtyBindingGeneration(genRuntime, remoteHostId, remoteLeaf0)
+        expect(ptyBindingGenerationVersion(genRuntime, remoteHostId)).toBe(1)
+        expect(ptyBindingGenerationVersion(genRuntime, otherRemoteHostId)).toBe(0)
+        for (const listener of sessionListeners) {
+          listener(remoteHostId, new Set([remoteWt0]))
+        }
+        for (const listener of opEndListeners) {
+          listener([remoteHostId])
+        }
+        const wave3Surfaces = surfaceIndex.surfaces()
         sessionRows.refresh(undefined, true)
 
-        expect(readLayoutFallbackCounter('runtime_overlay.unindexed_scan')).toBe(0)
-        expect(readLayoutFallbackCounter('saved_partition.whole_load')).toBe(0)
-        expect(readLayoutFallbackCounter('projection.partition_whole_refresh')).toBe(0)
-        expect(readLayoutFallbackCounter('projection.full_route')).toBe(0)
-        expect(readLayoutFallbackCounter('shown_layouts.full_scan')).toBe(0)
-        expect(readLayoutFallbackCounter('surface_index.routes_rebuild')).toBe(0)
-        expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
-        expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
-        expect(readLayoutFallbackCounter('session_rows.full_refresh')).toBe(0)
-        expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+        // Verify 0 fallbacks on wave 3 (before intentional full-rebuild wave 4 reconnect).
+        assertZeroFallbacks('wave3-local-and-remote-bumps')
 
-        // Full-recompute oracle check on TerminalSurfaceIndex after all 3 waves.
-        const loaded = hostIds.map((hostId) => stream.readPartition(hostId))
-        const freshRoutes = buildPartitionRoutes(loaded, (key) => resolveHomeHost(homeHostId, key))
-        const oracle = projectWholePartitionSurfaces(hostIds, loaded, freshRoutes, false)
-        expect([...finalSurfaces.worktreeIds]).toEqual([...oracle.worktreeIds])
-        expect(finalSurfaces.tabs).toEqual(oracle.tabs)
-        expect(finalSurfaces.leaves).toEqual(oracle.leaves)
-        expect([...finalSurfaces.paneFacts]).toEqual([...oracle.paneFacts])
+        // Verify bumped ptyGeneration reached both local burst leaves and remote SSH leaf (via partition read and paneFacts).
+        const localBurstLeaf0 = bumpedLocalLeaves[0]!
+        const localBurstWt0 = burstWts[0]!
+        const localBurstTab0 =
+          sessions.get(LOCAL_EXECUTION_HOST_ID)!.tabsByWorktree[localBurstWt0]![0]!
+        expect(
+          stream.readPartition(LOCAL_EXECUTION_HOST_ID)?.layout.workspaces[localBurstWt0]?.leaves?.[
+            localBurstLeaf0
+          ]?.ptyGeneration
+        ).toBe(1)
+        expect(
+          wave3Surfaces.paneFacts.get(`${localBurstTab0.id}::${localBurstLeaf0}`)?.binding
+        ).toMatch(/#1$/)
+        expect(
+          stream.readPartition(remoteHostId)?.layout.workspaces[remoteWt0]?.leaves?.[remoteLeaf0]
+            ?.ptyGeneration
+        ).toBe(1)
+        expect(wave3Surfaces.paneFacts.get(`${remoteTab0.id}::${remoteLeaf0}`)?.binding).toMatch(
+          /#1$/
+        )
+        verifyIndependentOracles('wave3-local-and-remote-bumps', allDeleted)
+
+        // Wave 4: Remote partition drop and reconnect (return) must stay in exact parity with fresh oracle.
+        const savedRemoteSession = sessions.get(remoteHostId)!
+        hostIds = hostIds.filter((id) => id !== remoteHostId)
+        sessions.delete(remoteHostId)
+        for (const listener of stateListeners) {
+          listener(['sshTargets'])
+        }
+        surfaceIndex.surfaces()
+        sessionRows.refresh(undefined, true)
+        verifyIndependentOracles('wave4-remote-drop', [...allDeleted, ...remoteWts])
+
+        hostIds = [...hostIds, remoteHostId]
+        sessions.set(remoteHostId, savedRemoteSession)
+        for (const listener of stateListeners) {
+          listener(['sshTargets'])
+        }
+        surfaceIndex.surfaces()
+        sessionRows.refresh(undefined, true)
+        verifyIndependentOracles('wave4-remote-reconnect', allDeleted)
       } finally {
         surfaceIndex.stop()
         sub.unsubscribe()

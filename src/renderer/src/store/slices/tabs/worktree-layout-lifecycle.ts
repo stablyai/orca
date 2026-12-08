@@ -11,6 +11,7 @@ import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { advanceFrameOutsideIndexesIfWarm } from '../../workspace-layout/frames/frame-records-shown-outside'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
+import { buildRemovedWorktreeSelectionRecords } from './worktree-layout-selection-removal'
 import { collapseEmptiedKeptGroups, type GroupLayoutDrafts } from './collapse-emptied-kept-groups'
 import {
   createKeptWorktreeSurfacePruners,
@@ -107,7 +108,10 @@ export function removeWorktreeLayout(
         hasPendingEntityTab(null, file.id) ||
         file.mode === 'edit')
   )
-  const remainingFiles = filteredFiles.length === s.openFiles.length ? s.openFiles : filteredFiles
+  const remainingFiles =
+    ORCA_LAYOUT_OWNER_IS_MAIN && filteredFiles.length === s.openFiles.length
+      ? s.openFiles
+      : filteredFiles
   // Removed workspaces' entries are source-only here, so the kept groups stand in for the pruned record.
   const keptGroups = removed.kept
     ? Object.fromEntries(
@@ -196,64 +200,24 @@ export function removeWorktreeLayout(
       ]
     })
   )
-  const activeFilesDraft = recordDraft(
-    kept?.activeFileIds
+  const selection = buildRemovedWorktreeSelectionRecords({
+    worktreeIds,
+    survivingIds,
+    removedContentIds,
+    removedPlacementIds,
+    movedTabs: transferred.movedTabs,
+    affectedWorkspaces,
+    drafts,
+    currentActiveFiles: s.activeFileIdByWorktree,
+    keptActiveFileIds: kept?.activeFileIds
       ? keep(omitByWorktree(s.activeFileIdByWorktree), kept.activeFileIds)
-      : (s.activeFileIdByWorktree ?? {})
-  )
-  if (!kept?.activeFileIds) {
-    for (const worktreeId of worktreeIds) {
-      activeFilesDraft.delete(worktreeId)
-    }
-  }
-  for (const [id, selected] of Object.entries(activeFilesDraft.view())) {
-    if (selected && !survivingIds.has(selected)) {
-      activeFilesDraft.set(id, null)
-    }
-  }
-  const ownerOrdersDraft = recordDraft(
-    kept?.tabBarOrder
+      : undefined,
+    currentTabBarOrders: s.tabBarOrderByWorktree,
+    keptTabBarOrder: kept?.tabBarOrder
       ? keep(omitByWorktree(s.tabBarOrderByWorktree), kept.tabBarOrder)
-      : (s.tabBarOrderByWorktree ?? {})
-  )
-  if (!kept?.tabBarOrder) {
-    for (const worktreeId of worktreeIds) {
-      ownerOrdersDraft.delete(worktreeId)
-    }
-  }
-  const ownerActiveTypesDraft = recordDraft(s.activeTabTypeByWorktree ?? {})
-  for (const worktreeId of worktreeIds) {
-    ownerActiveTypesDraft.delete(worktreeId)
-  }
-  for (const tab of transferred.movedTabs) {
-    affectedWorkspaces.add(tab.worktreeId)
-    if (drafts.layout.get(tab.worktreeId) == null) {
-      drafts.layout.set(tab.worktreeId, { type: 'leaf', groupId: tab.groupId })
-    }
-    if (drafts.activeGroups.get(tab.worktreeId) == null) {
-      drafts.activeGroups.set(tab.worktreeId, tab.groupId)
-    }
-    ownerOrdersDraft.set(tab.worktreeId, [
-      ...(ownerOrdersDraft.get(tab.worktreeId) ?? []),
-      tab.entityId
-    ])
-    if (activeFilesDraft.get(tab.worktreeId) == null) {
-      activeFilesDraft.set(tab.worktreeId, tab.entityId)
-    }
-    if (ownerActiveTypesDraft.get(tab.worktreeId) == null) {
-      ownerActiveTypesDraft.set(tab.worktreeId, 'editor')
-    }
-  }
-  if (removedContentIds.size > 0 || removedPlacementIds.size > 0) {
-    for (const [id, order] of Object.entries(ownerOrdersDraft.view())) {
-      const filtered = order.filter(
-        (item) => !removedContentIds.has(item) && !removedPlacementIds.has(item)
-      )
-      if (filtered.length !== order.length) {
-        ownerOrdersDraft.set(id, filtered)
-      }
-    }
-  }
+      : undefined,
+    currentActiveTypes: s.activeTabTypeByWorktree
+  })
   for (const worktreeId of worktreeIds) {
     drafts.layout.delete(worktreeId)
     drafts.activeGroups.delete(worktreeId)
@@ -267,18 +231,18 @@ export function removeWorktreeLayout(
     groupsByWorktree: drafts.groups.finish(),
     layoutByWorktree: drafts.layout.finish(),
     activeGroupIdByWorktree: drafts.activeGroups.finish(),
-    tabBarOrderByWorktree: ownerOrdersDraft.finish(),
+    tabBarOrderByWorktree: selection.tabBarOrders,
     browserTabsByWorktree: keep(omitByWorktree(s.browserTabsByWorktree), kept?.browserTabs),
     // Why guarded: a removed worktree usually has no open file, and an unconditional
     // filter would hand openFiles a new identity anyway.
     openFiles: keep(remainingFiles, kept?.files),
     activeTabIdByWorktree: keep(omitByWorktree(s.activeTabIdByWorktree), kept?.activeTabIds),
-    activeFileIdByWorktree: activeFilesDraft.finish(),
+    activeFileIdByWorktree: selection.activeFileIds,
     activeBrowserTabIdByWorktree: keep(
       omitByWorktree(s.activeBrowserTabIdByWorktree),
       kept?.activeBrowserTabIds
     ),
-    activeTabTypeByWorktree: ownerActiveTypesDraft.finish(),
+    activeTabTypeByWorktree: selection.activeTypes,
     recentlyClosedEditorTabsByWorktree: recentEditors,
     recentlyClosedTabKindsByWorktree: recentKinds,
     activeTabId: s.activeTabId && tabIds.has(s.activeTabId) ? null : s.activeTabId,

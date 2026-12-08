@@ -1,5 +1,6 @@
 import { types } from 'node:util'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { isMainLayoutCacheOracleEnabled } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import type {
   ProfileStateDomainPatch,
@@ -8,8 +9,9 @@ import type {
 import { isContentPatchedSaveDomain } from '../../profile-save-domains'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
 
-/** One saved value; container keys are re-read on every save. Published sessions are replaced, never
- *  edited. A content-compared domain keeps only each entry's JSON (`content`), never the values. */
+/** One saved value; published sessions replace every container on the edited path so unchanged
+ *  subtrees can be reused by identity under main-owned layout. A content-compared domain keeps only
+ *  each entry's JSON (`content`), never the values. */
 type SavedNode = {
   value?: unknown
   keys?: string[]
@@ -36,11 +38,62 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
+function serializableKeys(value: Record<string, unknown>): string[] {
+  const keys: string[] = []
+  for (const key of Object.keys(value)) {
+    const child = value[key]
+    // JSON.stringify drops these members.
+    if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
+      keys.push(key)
+    }
+  }
+  return keys
+}
+
+function verifyReusedContainerUnchanged(
+  value: Record<string, unknown>,
+  previous: SavedNode,
+  path: string[]
+): void {
+  const prevKeys = previous.keys!
+  const prevChildren = previous.children!
+  const currentKeys = serializableKeys(value)
+  if (!sameKeys(currentKeys, prevKeys)) {
+    throw new Error(
+      `Saved session container ${JSON.stringify(path)} was edited in place; replace every container on the path or clear the save baseline`
+    )
+  }
+  for (let index = 0; index < prevKeys.length; index++) {
+    const key = prevKeys[index]!
+    const childValue = value[key]
+    const prevChild = prevChildren[index]!
+    if (!Object.is(childValue, prevChild.value)) {
+      throw new Error(
+        `Saved session entry ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
+      )
+    }
+    if (prevChild.keys && prevChild.children) {
+      if (!isPlainContainer(childValue)) {
+        throw new Error(
+          `Saved session container ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
+        )
+      }
+      verifyReusedContainerUnchanged(childValue, prevChild, [...path, key])
+    } else if (prevChild.json !== undefined && JSON.stringify(childValue) !== prevChild.json) {
+      throw new Error(
+        `Saved session entry ${JSON.stringify([...path, key])} was edited in place; replace every container on the path or clear the save baseline`
+      )
+    }
+  }
+}
+
 function snapshot(
   value: unknown,
   depth: number,
   previous?: SavedNode,
-  reuseUnchanged = false
+  reuseUnchanged = false,
+  verifyReused = false,
+  path: string[] = []
 ): SavedNode {
   if (depth === 0 || !isPlainContainer(value)) {
     return { value }
@@ -52,19 +105,24 @@ function snapshot(
     previous.keys &&
     previous.children
   ) {
+    if (verifyReused) {
+      verifyReusedContainerUnchanged(value, previous, path)
+    }
     return previous
   }
   const prevByKey =
     reuseUnchanged && previous?.keys && previous.children && depth > 1
       ? new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
       : null
-  const keys: string[] = []
+  const keys = serializableKeys(value)
   const children: SavedNode[] = []
-  for (const key of Object.keys(value)) {
+  for (const key of keys) {
     const child = value[key]
-    // JSON.stringify drops these members.
-    if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
-      keys.push(key)
+    if (verifyReused) {
+      path.push(key)
+      children.push(snapshot(child, depth - 1, prevByKey?.get(key), reuseUnchanged, true, path))
+      path.pop()
+    } else {
       children.push(snapshot(child, depth - 1, prevByKey?.get(key), reuseUnchanged))
     }
   }
@@ -100,7 +158,7 @@ function contentSnapshot(
 function recordEntryJson(node: SavedNode): void {
   if (node.children) {
     node.children.forEach(recordEntryJson)
-  } else {
+  } else if (node.json === undefined) {
     node.json = JSON.stringify(node.value)
   }
 }
@@ -219,12 +277,16 @@ export class WorkspaceSessionSaveBaseline {
     const shouldRecordEntryJson = Boolean(
       import.meta.env.MODE === 'test' && !content && process.env.VITEST
     )
-    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN && !shouldRecordEntryJson
+    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN
+    const verifyReused =
+      reuseUnchanged &&
+      (import.meta.env.MODE === 'test' ||
+        (import.meta.env.MODE === 'e2e' && isMainLayoutCacheOracleEnabled()))
     const node = !isPlainContainer(value)
       ? undefined
       : content
         ? (contentSnapshot(value, serializeEntry) ?? undefined)
-        : snapshot(value, depth, previous, reuseUnchanged)
+        : snapshot(value, depth, previous, reuseUnchanged, verifyReused)
     if (shouldRecordEntryJson && node) {
       recordEntryJson(node)
     }
