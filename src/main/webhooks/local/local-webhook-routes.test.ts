@@ -409,6 +409,18 @@ describe('local webhook routes', () => {
     })
   })
 
+  it("keeps the host's outcome for a call whose handoff failed to save", async () => {
+    const hook = await mint()
+    const local = await store.hook(hook.hookId)
+    const call = local && (await store.admit(local, { receivedAt: now, state: 'queued' }, null))
+    if (!call || call === 'queue_full') {
+      throw new Error('not taken')
+    }
+    await routes.settled(call.callId, { state: 'refused' })
+    expect(await store.call(call.callId)).toMatchObject({ state: 'refused' })
+    expect(await store.queued()).toEqual([])
+  })
+
   it('keeps how a started call ended, and its run', async () => {
     const hook = await mint()
     const local = await store.hook(hook.hookId)
