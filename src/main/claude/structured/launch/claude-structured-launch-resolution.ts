@@ -1,5 +1,6 @@
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
@@ -146,8 +147,9 @@ export function claudeStructuredLaunchPart(
     // WSL has no local router. Its desktop sends this overlay for both managed and default accounts.
     const followDesktopSelection =
       !keptAccountHome &&
-      isWslHostOrcadProcess() &&
-      Boolean(sources.overlay?.[CLAUDE_PROFILE_POINTER_ENV])
+      Boolean(sources.overlay?.[CLAUDE_PROFILE_POINTER_ENV]) &&
+      process.env[ORCAD_WSL_HOST_ENV] === '1' &&
+      (await isWslGuestProcessAsync())
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
