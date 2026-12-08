@@ -41,3 +41,9 @@ export function parseRelayedWslHostEnvironmentId(
 export function relayedWslExecutionHost(target: RelayedWslHostTarget): `runtime:${string}` {
   return `runtime:${encodeURIComponent(target.hostEnvironmentId)}`
 }
+
+/** A relayed WSL host's OS: Linux by construction, since only WSL rows mint its id. Its paired
+ *  machine never relays the host's status to this client, so no status entry ever names it. */
+export function relayedWslHostPlatform(environmentId: string): 'linux' | null {
+  return parseRelayedWslHostEnvironmentId(environmentId) ? 'linux' : null
+}

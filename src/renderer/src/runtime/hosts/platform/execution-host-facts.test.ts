@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { setLocalRuntimeCapabilitiesForTests } from '../capabilities/local-runtime-capabilities'
-import { resolveExecutionHostAgentStartupShell } from './execution-host-facts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+import {
+  resolveExecutionHostAgentStartupShell,
+  resolveRepoExecutionHostPlatform
+} from './execution-host-facts'
 
 afterEach(() => {
   setLocalRuntimeCapabilitiesForTests(null)
@@ -58,5 +64,38 @@ describe('resolveExecutionHostAgentStartupShell with missing Git Bash', () => {
         'powershell.exe'
       )
     ).toBe('posix')
+  })
+})
+
+describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL host', () => {
+  const state = { sshConnectionStates: new Map(), sshStateByEnvironment: new Map() }
+  const relayedEnvironmentId = toRelayedWslHostEnvironmentId({
+    pairedEnvironmentId: 'windows-pc',
+    hostEnvironmentId: 'wsl-ubuntu'
+  })
+
+  it('knows the host runs Linux although its paired machine relays no status for it', () => {
+    const fact = resolveRepoExecutionHostPlatform(
+      state,
+      new Map(),
+      {
+        executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId),
+        path: '/home/me/project'
+      },
+      () => undefined
+    )
+    expect(fact).toEqual({ kind: 'known', platform: 'linux', hostKind: 'runtime' })
+    expect(runtimeHostPlatform(new Map(), relayedEnvironmentId)).toBe('linux')
+  })
+
+  it('still withholds the OS of a paired server that has not reported one', () => {
+    const fact = resolveRepoExecutionHostPlatform(
+      state,
+      new Map(),
+      { executionHostId: toRuntimeExecutionHostId('windows-pc'), path: 'C:\\project' },
+      () => undefined
+    )
+    expect(fact).toMatchObject({ kind: 'withheld', recovery: 'reconnectServer' })
+    expect(runtimeHostPlatform(new Map(), 'windows-pc')).toBeNull()
   })
 })

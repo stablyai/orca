@@ -1,5 +1,6 @@
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { relayedWslHostPlatform } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { AppState } from '@/store/types'
 import {
   runtimeHostStatusEntry,
@@ -21,14 +22,15 @@ export function sshTargetRemotePlatform(
   return connectionState?.remotePlatform ?? null
 }
 
-/** Last-verified OS of a paired server; outages keep it (ssh-execution-boundary.md). */
+/** Last-verified OS of a paired server; outages keep it (ssh-execution-boundary.md). A relayed WSL
+ *  host has no status entry, so its OS comes from its id. */
 export function runtimeHostPlatform(
   statuses: RuntimeStatuses,
   runtimeEnvironmentId: string
 ): NodeJS.Platform | null {
   return (
     lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, runtimeEnvironmentId))
-      ?.hostPlatform ?? null
+      ?.hostPlatform ?? relayedWslHostPlatform(runtimeEnvironmentId)
   )
 }
 

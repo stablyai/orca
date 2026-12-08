@@ -1,12 +1,11 @@
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type {
-  ParsedExecutionHost,
-  ExecutionHostId
+  parseExecutionHostId,
+  type ParsedExecutionHost,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { relayedWslHostPlatform } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -165,7 +164,7 @@ function resolveRemoteHostPlatform(
     return { kind: 'withheld', reason: hostUnresolvedWithheld(), recovery: 'refreshProjects' }
   }
   const status = lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
-  const hostPlatform = status?.hostPlatform
+  const hostPlatform = status?.hostPlatform ?? relayedWslHostPlatform(host.environmentId)
   if (!hostPlatform) {
     const reason = status ? runtimePlatformUpdate() : runtimePlatformWithheld()
     return {
