@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotRef } from '@/lib/bot-hosts'
 import {
   hasPendingBotItemOpenRequest,
   openBotItem,
@@ -31,7 +32,7 @@ vi.mock('./BotSettingsSubpage', () => ({
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view reads only these fields with its hooks mocked.
 const bot = { id: 'bot-a', hostId: 'local', name: 'Ada' } as Bot
-const otherBot = { hostId: 'local', id: 'bot-b' }
+const otherBot: BotRef = { hostId: 'local', id: 'bot-b' }
 
 // The Activity tabs that would take each ask, so none carries over to the next test.
 function TakeAsks(): null {
