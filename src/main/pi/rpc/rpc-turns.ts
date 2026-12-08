@@ -241,7 +241,10 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopped = true
+  stop(): void {
+    this.stopped = true
     this.deps.onInterrupt?.()
+  }
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
