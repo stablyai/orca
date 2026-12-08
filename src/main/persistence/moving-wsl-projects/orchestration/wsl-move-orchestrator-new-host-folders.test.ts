@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { loadWslMoveFence, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
-import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
-import { fakePorts, stateOf } from './wsl-move-orchestrator.test-support'
-import { applyWslMoveNewHostAccepted } from './wsl-move-orchestrator-external-transitions'
-import { mayStartWslMove } from './wsl-move-orchestrator-transitions'
+import { stateOf } from './wsl-move-orchestrator.test-support'
 import {
   movedUnderOldGuid,
   NEW_GUID,
@@ -35,37 +30,31 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     expect(orchestrator.list()[0]).toMatchObject({
       state: { kind: 'done', migrationId: 'm0' },
       acceptedDistro: { migrationId: 'm0', distroGuid: NEW_GUID },
-      notFoundInNewDistro: { projects: [{ kind: 'repo', id: 'repo-1', name: 'repo-1' }] }
+      newDistroProjects: {
+        projects: [
+          {
+            kind: 'repo',
+            id: 'repo-1',
+            name: 'repo-1',
+            path: '/home/dev/repo-1',
+            folder: 'missing'
+          }
+        ]
+      }
     })
     await orchestrator.trigger('Ubuntu', 'connect')
     await orchestrator.recheckMovedDistros()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('done')
     await orchestrator.userAction('Ubuntu', 'remove-not-found')
-    expect(orchestrator.list()[0]?.notFoundInNewDistro?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true }
-    ])
-  })
-
-  it('keeps a project the user removed removed when a later Move names it again', () => {
-    const before: WslMoveOrchestratorRecord = {
-      distro: 'Ubuntu',
-      state: { kind: 'distro-replaced' },
-      attempts: 0,
-      appVersion: '1.0.0',
-      updatedAt: 0,
-      answer: null,
-      notFoundInNewDistro: {
-        projects: [{ kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true }]
+    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
+      {
+        kind: 'repo',
+        id: 'repo-1',
+        name: 'repo-1',
+        path: '/home/dev/repo-1',
+        folder: 'missing',
+        removed: true
       }
-    }
-    const lacked = [
-      { kind: 'repo' as const, id: 'repo-1', name: 'repo-1' },
-      { kind: 'repo' as const, id: 'repo-2', name: 'repo-2' }
-    ]
-    const after = applyWslMoveNewHostAccepted(before, { migrationId: 'm1' }, NEW_GUID, lacked, 1)
-    expect(after.notFoundInNewDistro?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', removed: true },
-      { kind: 'repo', id: 'repo-2', name: 'repo-2' }
     ])
   })
 
@@ -79,7 +68,7 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     expect(chain()).toEqual([])
     expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
     expect(ports.start).toHaveBeenCalledTimes(1)
-    expect(orchestrator.list()[0]?.notFoundInNewDistro).toBeUndefined()
+    expect(orchestrator.list()[0]?.newDistroProjects).toBeUndefined()
     // Asked of the new distro, through its host, before anything was dropped.
     expect(foldersAsked).toEqual([['/home/dev/repo-1']])
   })
@@ -115,64 +104,73 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-2'] } })
     expect(orchestrator.list()[0]).toMatchObject({
       acceptedDistro: { migrationId: 'm0', distroGuid: NEW_GUID },
-      notFoundInNewDistro: { projects: [{ kind: 'repo', id: 'repo-1', name: 'repo-1' }] }
+      newDistroProjects: {
+        projects: [
+          {
+            kind: 'repo',
+            id: 'repo-1',
+            name: 'repo-1',
+            path: '/home/dev/repo-1',
+            folder: 'missing'
+          }
+        ]
+      }
     })
     // The older move stands for the new GUID, so the offer is not made again.
     await orchestrator.whenIdle()
     await orchestrator.recheckMovedDistros()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).not.toBe('distro-replaced')
   })
-})
 
-describe('a move from a project’s menu', () => {
-  it('leaves its distro done, so R38 checks it even after the user chose Not now', async () => {
-    const ports = fakePorts({
-      movedDistros: () => ['Ubuntu'],
-      finishedMove: () => ({ migrationId: 'm9', distroGuid: 'old' })
+  // An all-or-nothing release can't take part of a move: what it leaves with a folder is named too.
+  it('names a present project its move could not release beside the missing one', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2']))
+    const { ports, orchestrator } = start({
+      host: nothingHeld,
+      rows: [rowOf('repo-1'), rowOf('repo-2')],
+      folders: ['/home/dev/repo-1']
     })
-    const orchestrator = new WslMoveOrchestrator(ports)
-    await orchestrator.userAction('Ubuntu', 'not-now')
-    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('parked')
-    orchestrator.userMoveCommitted('Ubuntu', 'm9')
-    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm9' })
-    ports.checkMovedDistro = async () => 'replaced'
-    await orchestrator.recheckMovedDistros()
-    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('distro-replaced')
-    await orchestrator.whenIdle()
-    orchestrator.dispose()
+    await moveToHost(orchestrator)
+    expect(chain()).toEqual(['m0'])
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
+      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
+      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
+    ])
   })
 
-  it('keeps a release-here decline: nothing auto-moves, and a replacement is still offered', async () => {
-    const declined: WslMoveOrchestratorRecord = {
-      distro: 'Ubuntu',
-      state: { kind: 'parked', reason: 'declined', cause: 'released-here' },
-      attempts: 0,
-      appVersion: '1.0.0',
-      updatedAt: 0,
-      answer: null
-    }
-    const ports = fakePorts({
-      load: () => ({
-        kind: 'readable',
-        records: new Map([[wslMoveJournalKey('Ubuntu'), declined]]),
-        unknownKeys: new Set()
-      }),
-      movedDistros: () => ['Ubuntu'],
-      finishedMove: () => ({ migrationId: 'm9', distroGuid: 'old' })
+  it('names an older present move held behind a newest missing one', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    seedWslMoveCutover(
+      rig.userDataPath,
+      movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
+    )
+    const { orchestrator } = start({
+      host: nothingHeld,
+      rows: [rowOf('repo-1'), rowOf('repo-2')],
+      folders: ['/home/dev/repo-1']
     })
-    const orchestrator = new WslMoveOrchestrator(ports)
-    orchestrator.userMoveCommitted('Ubuntu', 'm9')
-    const record = orchestrator.list()[0]!
-    expect(record).toMatchObject({
-      state: { kind: 'done', migrationId: 'm9' },
-      answer: { choice: 'not-asked' }
+    await moveToHost(orchestrator)
+    expect(chain()).toEqual(['m0', 'm1'])
+    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
+      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
+      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
+    ])
+  })
+
+  it('never names a held project, and names rowless and stranded present ones', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2', 'repo-3']))
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const { orchestrator } = start({
+      host: held,
+      rows: [rowOf('repo-1'), rowOf('repo-3')],
+      folders: ['/home/dev/repo-2', '/home/dev/repo-3']
     })
-    expect(mayStartWslMove(record, 'connect', ports.now(), ports.appVersion)).toBe(false)
-    ports.checkMovedDistro = async () => 'replaced'
-    await orchestrator.recheckMovedDistros()
-    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('distro-replaced')
-    expect(orchestrator.list()[0]?.answer).toEqual({ choice: 'not-asked' })
-    await orchestrator.whenIdle()
-    orchestrator.dispose()
+    await moveToHost(orchestrator)
+    expect(chain()).toEqual(['m0'])
+    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
+      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'present' },
+      { kind: 'repo', id: 'repo-3', name: 'repo-3', path: '/home/dev/repo-3', folder: 'present' }
+    ])
   })
 })

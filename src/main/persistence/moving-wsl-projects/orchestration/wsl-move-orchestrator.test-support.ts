@@ -72,7 +72,7 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
       kind: 'released' as const,
       distroGuid: 'new-guid',
       remaining: null,
-      notFound: []
+      left: []
     })),
     load: () => ({ kind: 'missing' }),
     listKnownDistros: async () => [],

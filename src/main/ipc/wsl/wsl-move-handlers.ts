@@ -154,7 +154,7 @@ function registerWslMoveDriverHandlers(
       )
       // A move from a project's menu bypasses the orchestrator; R38 must still check its distro.
       if (result.outcome === 'moved') {
-        currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro, result.migrationId)
+        currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
       }
       return result
     }

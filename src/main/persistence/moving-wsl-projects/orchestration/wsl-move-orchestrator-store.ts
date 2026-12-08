@@ -4,6 +4,7 @@
  * hold a distro's decline; the move journal stays the source of truth for any move itself.
  */
 import { readFileSync, renameSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
@@ -82,7 +83,11 @@ const stateSchema = lazyZodSchema(() =>
     z.object({
       kind: z.literal('distro-replaced'),
       unreachable: z.literal(true).optional().catch(undefined),
-      error: z.string().max(2_000).optional().catch(undefined)
+      error: z.string().max(2_000).optional().catch(undefined),
+      failed: z
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .optional()
+        .catch(undefined)
     }),
     // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
@@ -113,7 +118,7 @@ const recordSchema = lazyZodSchema(() =>
       .object({ migrationId: z.string(), distroGuid: z.string() })
       .optional()
       .catch(undefined),
-    notFoundInNewDistro: z
+    newDistroProjects: z
       .object({
         projects: z
           .array(
@@ -121,7 +126,10 @@ const recordSchema = lazyZodSchema(() =>
               kind: z.enum(['repo', 'folder']),
               id: z.string(),
               name: z.string().max(500),
-              removed: z.literal(true).optional()
+              path: z.string().max(4_096),
+              folder: z.enum(['missing', 'present']),
+              removed: z.literal(true).optional(),
+              added: z.literal(true).optional()
             })
           )
           .max(500)
@@ -257,6 +265,20 @@ export function createWslMoveOrchestratorStore(
     write({ ...kept, ...Object.fromEntries(records) }, holdDistrosOnceListed)
   }
   return { load, save }
+}
+
+/** The saved records, read without blocking, for a reader that may run before the orchestrator. */
+export async function readWslMoveOrchestratorRecords(
+  userDataPath: string
+): Promise<WslMoveOrchestratorRecord[]> {
+  const text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8').catch(() => null)
+  const read = text === null ? null : parseSidecar(text)
+  return read?.kind === 'readable'
+    ? Object.values(read.distros).flatMap((value) => {
+        const record = recordSchema.safeParse(value)
+        return record.success ? [record.data] : []
+      })
+    : []
 }
 
 function parseSidecar(text: string): SidecarRead {

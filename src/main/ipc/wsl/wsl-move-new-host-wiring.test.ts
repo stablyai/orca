@@ -1,6 +1,6 @@
 // R38 QA: Move to host only read a host that was already connected, so a running distro (restored
 // or fresh) read as "Couldn't reach" until the user pressed Connect by hand.
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,7 +29,14 @@ import {
   replacedDistroConnectRig,
   seedOldDistroHost
 } from '../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support'
-import { releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
+import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
+import { wslMoveOrchestratorStorePath } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  filterRemovedWslMovedProjects,
+  releaseWslMovesForNewHostNow,
+  withoutRemovedWslMovedProjects
+} from './wsl-move-new-host-wiring'
 
 const wiring = vi.hoisted((): { service: unknown; foldersAsked: unknown[][] } => ({
   service: null,
@@ -70,6 +77,11 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', a
       ops.listEnvironments(...args)
   }
 })
+// A fresh read says the distro is stopped, so the Move never waits for a host that won't come.
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (actual) => ({
+  ...(await actual<object>()),
+  readWslDistroRunningState: async () => 'stopped'
+}))
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
   getWslHostService: () => wiring.service
 }))
@@ -141,7 +153,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   it('connects a restored backup on its own pairing and accepts what it holds', async () => {
     const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
     const { rig, result } = moveToHost('restored', holding)
-    await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID, notFound: [] })
+    await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID, left: [] })
     expect(rig.deploys).toHaveLength(1)
     expect(chain()).toEqual(['m0'])
     expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
@@ -157,7 +169,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       kind: 'released',
       distroGuid: NEW_GUID,
       remaining: null,
-      notFound: []
+      left: []
     })
     // Asked of the running distro through its host, by the Linux path the move journaled.
     expect(wiring.foldersAsked).toEqual([[ENVIRONMENT_ID, 'Ubuntu', ['/home/dev/repo-1']]])
@@ -193,5 +205,50 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
     ).resolves.toEqual({ kind: 'unreachable' })
     expect(rig.deploys).toEqual([])
     expect(chain()).toEqual(['m0'])
+  })
+})
+
+describe('the moved list without the projects the user removed', () => {
+  const moved = (id: string, distro: string): WslMovedProject => ({
+    kind: 'repo',
+    id,
+    displayName: id,
+    path: `\\\\wsl.localhost\\${distro}\\home\\dev\\${id}`,
+    distro
+  })
+  const removedIn = (distro: string, id: string): WslMoveOrchestratorRecord => ({
+    distro,
+    state: { kind: 'done', migrationId: 'm0' },
+    attempts: 0,
+    appVersion: '1.0.0',
+    updatedAt: 0,
+    newDistroProjects: {
+      projects: [
+        { kind: 'repo', id, name: id, path: `/home/dev/${id}`, folder: 'missing', removed: true }
+      ]
+    }
+  })
+
+  it('drops only a removed project of the same distro, matching the name case-insensitively', () => {
+    const list = [moved('repo-1', 'Ubuntu'), moved('repo-2', 'Ubuntu'), moved('repo-1', 'Debian')]
+    expect(filterRemovedWslMovedProjects(list, [removedIn('ubuntu', 'repo-1')])).toEqual([
+      moved('repo-2', 'Ubuntu'),
+      moved('repo-1', 'Debian')
+    ])
+  })
+
+  it('reads the saved records at startup, before the orchestrator exists', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-moved-filter-'))
+    try {
+      writeFileSync(
+        wslMoveOrchestratorStorePath(userDataPath),
+        JSON.stringify({ version: 1, distros: { ubuntu: removedIn('Ubuntu', 'repo-1') } })
+      )
+      await expect(
+        withoutRemovedWslMovedProjects([moved('repo-1', 'Ubuntu')], userDataPath)
+      ).resolves.toEqual([])
+    } finally {
+      await removeTempDirs([userDataPath])
+    }
   })
 })

@@ -3,12 +3,17 @@
  * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
  */
 import type {
-  WslMoveNotFoundProject,
+  WslMoveNewDistroProject,
+  WslMoveNewHostFailure,
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  applyWslMoveNewDistroProjectsAction,
+  withWslMoveNewDistroProjects
+} from './wsl-move-orchestrator-new-distro-projects'
 import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
@@ -81,37 +86,23 @@ function isDeclined(record: WslMoveOrchestratorRecord): boolean {
   )
 }
 
-const notFoundKey = (project: WslMoveNotFoundProject): string => `${project.kind}:${project.id}`
-
-/** The moved projects a replaced distro lacked, in place of those named before; a removal stays. */
-function withNotFound(
-  record: WslMoveOrchestratorRecord,
-  notFound: readonly WslMoveNotFoundProject[]
-): WslMoveOrchestratorRecord {
-  const { notFoundInNewDistro: previous, ...rest } = record
-  const removed = new Set(
-    previous?.projects.filter((project) => project.removed).map(notFoundKey) ?? []
-  )
-  const projects = notFound.map((project) =>
-    removed.has(notFoundKey(project)) ? { ...project, removed: true as const } : project
-  )
-  return projects.length > 0 ? { ...rest, notFoundInNewDistro: { projects } } : rest
-}
-
 /**
  * The user's Move found nothing to re-take: the replaced distro's GUID stands for the finished
- * move, so the offer is not made again, and what it has neither on its host nor as a folder is named.
+ * move, so the offer is not made again, and the projects its host lacks are named.
  */
 export function applyWslMoveNewHostAccepted(
   record: WslMoveOrchestratorRecord,
   finished: { migrationId: string },
   distroGuid: string,
-  notFound: readonly WslMoveNotFoundProject[],
+  left: readonly WslMoveNewDistroProject[],
   now: number
 ): WslMoveOrchestratorRecord {
   const { migrationId } = finished
   return {
-    ...withNotFound(keepingAnswer(record, { kind: 'done', migrationId }, now), notFound),
+    ...withWslMoveNewDistroProjects(
+      keepingAnswer(record, { kind: 'done', migrationId }, now),
+      left
+    ),
     acceptedDistro: { migrationId, distroGuid }
   }
 }
@@ -119,10 +110,10 @@ export function applyWslMoveNewHostAccepted(
 /** The user's Move dropped the newest moves to re-take them; the GUID stands for what is left. */
 export function applyWslMoveNewHostReleased(
   record: WslMoveOrchestratorRecord,
-  release: { distroGuid: string; remaining: string | null; notFound: WslMoveNotFoundProject[] },
+  release: { distroGuid: string; remaining: string | null; left: WslMoveNewDistroProject[] },
   now: number
 ): WslMoveOrchestratorRecord {
-  const { acceptedDistro: _previous, ...rest } = withNotFound(record, release.notFound)
+  const { acceptedDistro: _previous, ...rest } = withWslMoveNewDistroProjects(record, release.left)
   const { distroGuid, remaining } = release
   return {
     ...rest,
@@ -132,34 +123,32 @@ export function applyWslMoveNewHostReleased(
 }
 
 /**
- * A move the user started from a project's menu finished: R38 checks its distro from now on. A
- * decline with no answer of its own (a release here, a host Remove) is kept as Don't ask again,
- * so Stage 2 still never moves the distro's other projects. A pending host Remove is left alone.
+ * A move the user started from a project's menu finished. A parked choice (Not now, a decline)
+ * would keep R38 from checking the distro, so it becomes pending with the choice as its answer:
+ * the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never moves the
+ * distro. A decline with no answer of its own (a release here, a host Remove) or a lost choice is
+ * kept as Don't ask again. Every other state, and a pending host Remove, is left as it is.
  */
-export function applyWslMoveUserMoveCommitted(
+export function applyWslMoveMenuMove(
   record: WslMoveOrchestratorRecord,
-  migrationId: string,
   now: number
 ): WslMoveOrchestratorRecord {
   const { state } = record
-  if (state.kind === 'moving' || (state.kind === 'parked' && state.reason === 'removal-pending')) {
+  const choice =
+    state.kind === 'parked' &&
+    state.reason !== 'removal-pending' &&
+    (state.reason === 'not-now' || state.reason === 'declined' || state.stateLost === true)
+  if (!choice) {
     return record
   }
-  const answer =
-    wslMoveOrchestratorAnswerOf(record) ??
-    (isDeclined(record) ? { choice: 'not-asked' as const } : undefined)
-  return withWslMoveOrchestratorState(
-    record,
-    { kind: 'done', migrationId },
-    now,
-    answer ? { answer } : {}
-  )
+  const answer = wslMoveOrchestratorAnswerOf(record) ?? { choice: 'not-asked' as const }
+  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { answer })
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
 export function applyWslMoveNewHostRefused(
   record: WslMoveOrchestratorRecord,
-  why: { unreachable: true } | { error: string } | null,
+  why: { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } | null,
   now: number
 ): WslMoveOrchestratorRecord {
   return keepingAnswer(record, { kind: 'distro-replaced', ...why }, now)
@@ -170,19 +159,12 @@ export function applyWslMoveUserAction(
   record: WslMoveOrchestratorRecord,
   action: WslMoveOrchestratorUserAction,
   now: number,
-  appVersion: string
+  appVersion: string,
+  /** For `added-on-host`: the projects' kind:id keys. */
+  keys: readonly string[] = []
 ): WslMoveOrchestratorRecord {
-  if (action === 'remove-not-found') {
-    const projects = record.notFoundInNewDistro?.projects ?? []
-    return projects.some((project) => !project.removed)
-      ? {
-          ...record,
-          notFoundInNewDistro: {
-            projects: projects.map((project) => ({ ...project, removed: true as const }))
-          },
-          updatedAt: now
-        }
-      : record
+  if (action === 'remove-not-found' || action === 'added-on-host') {
+    return applyWslMoveNewDistroProjectsAction(record, action, keys, now)
   }
   if (record.state.kind === 'moving') {
     return record

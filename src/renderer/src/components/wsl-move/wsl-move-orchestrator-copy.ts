@@ -1,7 +1,10 @@
 /** The words of a distro's move status line (D3a-2); null where the line shows nothing. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveNewHostFailure,
+  WslMoveOrchestratorRecord
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
@@ -49,6 +52,9 @@ export function wslMoveOrchestratorLine(
         { distro: record.distro, error: state.error }
       )
     }
+  }
+  if (state.kind === 'distro-replaced' && state.failed) {
+    return { kind: 'distro-replaced', text: newHostFailureText(state.failed, record.distro, t) }
   }
   if (state.kind === 'distro-replaced' && state.unreachable) {
     return {
@@ -169,4 +175,28 @@ function pausedReason(
 export function wslMoveOrchestratorParkedToast(record: WslMoveOrchestratorRecord): string | null {
   const line = wslMoveOrchestratorLine(record)
   return line && line.kind !== 'deferred' ? line.text : null
+}
+
+/** Why the user's Move to a replaced distro's host stopped before changing anything. */
+function newHostFailureText(failed: WslMoveNewHostFailure, distro: string, t: Translate): string {
+  switch (failed) {
+    case 'folders-unreadable':
+      return t(
+        'wslMove.orchestrator.distroReplacedFoldersUnreadable',
+        "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
+        { distro }
+      )
+    case 'registry-unreadable':
+      return t(
+        'wslMove.orchestrator.distroReplacedRegistryUnreadable',
+        "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
+        { distro }
+      )
+    case 'move-running':
+      return t(
+        'wslMove.orchestrator.distroReplacedMoveRunning',
+        'A move to the {{distro}} host is already running. Try Move to host again when it finishes.',
+        { distro }
+      )
+  }
 }

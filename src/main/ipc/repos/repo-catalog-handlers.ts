@@ -52,14 +52,14 @@ export function registerRepoCatalogHandlers(
 
   // The local rows `repos:list` hides once their WSL host owns them; read-only, for their chats.
   // Startup hydration calls this first, so it also records them for when those rows are gone.
-  ipcMain.handle('repos:listWslMoved', async () =>
-    withoutRemovedWslMovedProjects(
-      await listAndRecordWslMovedProjects(getAppEnvironment().getPath('userData'), () => ({
-        repos: store.getRepos(),
-        folderWorkspaces: store.getFolderWorkspaces()
-      }))
-    )
-  )
+  ipcMain.handle('repos:listWslMoved', async () => {
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const moved = await listAndRecordWslMovedProjects(userDataPath, () => ({
+      repos: store.getRepos(),
+      folderWorkspaces: store.getFolderWorkspaces()
+    }))
+    return withoutRemovedWslMovedProjects(moved, userDataPath)
+  })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipcMain.handle('repos:listHostCatalogSnapshots', async () =>

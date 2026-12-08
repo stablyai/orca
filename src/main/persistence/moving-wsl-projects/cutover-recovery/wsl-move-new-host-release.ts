@@ -4,7 +4,8 @@
  * dropped newest-first while the newest one only carries projects the new host lacks, that still
  * have a row here, and whose folder the new distro has: those plan as new again. A project the
  * host holds stays fenced (no duplicate row), one with no row stays journaled (its moved chats
- * keep their record), and one whose folder is gone stays journaled and is named to the user.
+ * keep their record). Every project left journaled that the host lacks is named to the user: one
+ * whose folder is gone, and one whose folder is there but whose move could not be released.
  * Nothing is stopped or reopened here: there is no bridge bring-back.
  */
 import {
@@ -12,7 +13,7 @@ import {
   wslMoveJournalKey,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveNotFoundProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
@@ -27,10 +28,10 @@ import {
 
 export type WslMoveNewHostRelease =
   /**
-   * Nothing to re-take: the moves stand, accepted under the distro's new GUID. `notFound`: moved
-   * projects the new distro has neither on its host nor as a folder.
+   * Nothing to re-take: the moves stand, accepted under the distro's new GUID. `left`: moved
+   * projects still journaled that the new distro's host lacks.
    */
-  | { kind: 'held'; distroGuid: string; notFound: WslMoveNotFoundProject[] }
+  | { kind: 'held'; distroGuid: string; left: WslMoveNewDistroProject[] }
   /**
    * The newest moves are dropped and the window reloaded: their projects can move again.
    * `remaining`: the newest move still journaled, which the new GUID now stands for.
@@ -39,7 +40,7 @@ export type WslMoveNewHostRelease =
       kind: 'released'
       distroGuid: string
       remaining: string | null
-      notFound: WslMoveNotFoundProject[]
+      left: WslMoveNewDistroProject[]
     }
   /** The distro is not running; nothing here starts it. */
   | { kind: 'unreachable' }
@@ -159,18 +160,23 @@ export async function releaseWslMovesForNewHost(
       return !held.has(key) && rows.has(key) && project !== undefined && present.has(project.path)
     })
   const newest = (): WslMoveCutover | undefined => committed().at(-1)
-  // Named from the moves still journaled, so a released move's projects never show as missing.
-  const notFound = (): WslMoveNotFoundProject[] => {
+  // Named from the moves still journaled, so a released move's projects are never named.
+  const left = (): WslMoveNewDistroProject[] => {
     const journaled = new Set(
       committed().flatMap((move) => wslMoveScopeRefs(move).map(wslMoveRowKey))
     )
     return [...lacked.entries()]
-      .filter(([key, project]) => journaled.has(key) && !present.has(project.path))
-      .map(([, { ref, name }]) => ({ ...ref, name }))
+      .filter(([key]) => journaled.has(key))
+      .map(([, { ref, path, name }]) => ({
+        ...ref,
+        name,
+        path,
+        folder: present.has(path) ? ('present' as const) : ('missing' as const)
+      }))
   }
   const first = newest()
   if (!first || !retakable(first)) {
-    return { kind: 'held', distroGuid, notFound: notFound() }
+    return { kind: 'held', distroGuid, left: left() }
   }
   let released = 0
   let failure: string | null = null
@@ -207,6 +213,6 @@ export async function releaseWslMovesForNewHost(
     kind: 'released',
     distroGuid,
     remaining: newest()?.migrationId ?? null,
-    notFound: notFound()
+    left: left()
   }
 }

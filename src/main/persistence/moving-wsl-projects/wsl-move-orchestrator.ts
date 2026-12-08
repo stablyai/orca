@@ -27,7 +27,7 @@ import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
   applyWslMoveUserAction,
-  applyWslMoveUserMoveCommitted,
+  applyWslMoveMenuMove,
   settleWslMoveOrchestratorRecord
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
@@ -233,7 +233,8 @@ export class WslMoveOrchestrator {
 
   async userAction(
     distro: string,
-    action: WslMoveOrchestratorUserAction
+    action: WslMoveOrchestratorUserAction,
+    keys: readonly string[] = []
   ): Promise<{ record: WslMoveOrchestratorRecord }> {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
@@ -246,7 +247,7 @@ export class WslMoveOrchestrator {
       this.newHostMoves.add(key)
     }
     const act = (record: WslMoveOrchestratorRecord) =>
-      applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion)
+      applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
     this.commit(key, 'user', act(current), undefined, act)
     if (action === 'retry') {
       // The reply carries the new state; the move itself reports through status events.
@@ -310,13 +311,12 @@ export class WslMoveOrchestrator {
     )
   }
 
-  /** The user's own move from a project's menu finished: its distro's record says done, for R38. */
-  userMoveCommitted(distro: string, migrationId: string): void {
+  /** The user's own move from a project's menu finished: a parked choice no longer hides R38. */
+  userMoveCommitted(distro: string): void {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
-    const done = (record: WslMoveOrchestratorRecord) =>
-      applyWslMoveUserMoveCommitted(record, migrationId, this.ports.now())
-    this.commit(key, 'user', done(this.recordFor(key, distro)), undefined, done)
+    const unpark = (r: WslMoveOrchestratorRecord) => applyWslMoveMenuMove(r, this.ports.now())
+    this.commit(key, 'user', unpark(this.recordFor(key, distro)), undefined, unpark)
   }
 
   /** Stores, reports and schedules a record; `replay` re-applies it to a sidecar read later. */

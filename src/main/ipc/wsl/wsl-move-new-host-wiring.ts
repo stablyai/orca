@@ -9,6 +9,7 @@ import {
   type WslMovedProject
 } from '../../../shared/wsl-move/wsl-moved-project'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
+import { readWslMoveOrchestratorRecords } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   releaseWslMovesForNewHost,
@@ -21,6 +22,8 @@ import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiesce
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import { readWslFoldersPresent } from './wsl-move-new-host-folders'
+import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
+import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
@@ -32,14 +35,26 @@ import {
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
-/** The moved list without the projects the user removed after a replaced distro lacked them. */
-export function withoutRemovedWslMovedProjects(
+/**
+ * The moved list without the projects the user removed after a replaced distro lacked them. At
+ * startup the list is read before the orchestrator exists, so the saved records answer then.
+ */
+export async function withoutRemovedWslMovedProjects(
   projects: WslMovedProject[],
-  records: readonly WslMoveOrchestratorRecord[] = currentWslMoveOrchestrator()?.list() ?? []
+  userDataPath: string
+): Promise<WslMovedProject[]> {
+  const records =
+    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+  return filterRemovedWslMovedProjects(projects, records)
+}
+
+export function filterRemovedWslMovedProjects(
+  projects: WslMovedProject[],
+  records: readonly WslMoveOrchestratorRecord[]
 ): WslMovedProject[] {
   const removed = new Set(
     records.flatMap((record) =>
-      (record.notFoundInNewDistro?.projects ?? [])
+      (record.newDistroProjects?.projects ?? [])
         .filter((project) => project.removed)
         .map((project) =>
           wslMovedProjectKey({ ...project, distro: wslMoveJournalKey(record.distro) })
@@ -116,21 +131,29 @@ export function releaseWslMovesForNewHostNow(
   return releaseWslMovesForNewHost(userDataPath, distro, {
     // The user's Connect, without booting: on a replaced distro it deploys and pairs the new
     // server. Then the orchestrator's driver reads the host, which never boots a distro either.
-    readHost: async () => {
-      try {
-        await getWslHostService()?.connect(defaultWslOrcadEnvironmentId(distro), {
-          noBoot: true,
-          acceptReplacedDistro: true
-        })
-      } catch (error) {
-        if (isNoBootRefusal(error)) {
-          return 'stopped'
-        }
-        throw error
-      }
-      const host = await driverDeps().connectHost(distro)
-      return host ? { environmentId: host.environmentId, holding: await host.readHolding() } : null
-    },
+    readHost: () =>
+      readWslMoveNewHostWhenReady({
+        readOnce: async () => {
+          try {
+            await getWslHostService()?.connect(defaultWslOrcadEnvironmentId(distro), {
+              noBoot: true,
+              acceptReplacedDistro: true
+            })
+          } catch (error) {
+            if (isNoBootRefusal(error)) {
+              return 'stopped'
+            }
+            throw error
+          }
+          const host = await driverDeps().connectHost(distro)
+          return host
+            ? { environmentId: host.environmentId, holding: await host.readHolding() }
+            : null
+        },
+        runningState: () => readWslDistroRunningState(distro, { startedAfter: Date.now() }),
+        now: Date.now,
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
     adoptDistroGuid: (environmentId, distroGuid) =>

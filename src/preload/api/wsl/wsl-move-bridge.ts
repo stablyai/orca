@@ -50,6 +50,8 @@ export type WslMoveApi = {
   orchestratorUserAction: (request: {
     distro: string
     action: WslMoveOrchestratorUserAction
+    /** For `added-on-host`: the projects' kind:id keys. */
+    projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
   /** T2: the window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>

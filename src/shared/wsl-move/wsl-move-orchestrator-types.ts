@@ -77,7 +77,15 @@ export type WslMoveOrchestratorState =
    * reach the host (the distro is stopped); Orca never starts it, so the user does. `error`: the
    * running distro's host would not connect, and why.
    */
-  | { kind: 'distro-replaced'; unreachable?: true; error?: string }
+  | {
+      kind: 'distro-replaced'
+      unreachable?: true
+      error?: string
+      /** The user's Move stopped before changing anything; the line says why. */
+      failed?: WslMoveNewHostFailure
+    }
+
+export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
@@ -105,18 +113,25 @@ export type WslMoveOrchestratorRecord = {
    */
   acceptedDistro?: { migrationId: string; distroGuid: string }
   /**
-   * R38: moved projects the user's Move found neither on the replaced distro's host nor as a
-   * folder in it. They stay journaled.
+   * R38: moved projects the user's Move to a replaced distro's host could not re-take. They stay
+   * journaled until the user removes them (no folder) or adds their folder on the host.
    */
-  notFoundInNewDistro?: { projects: WslMoveNotFoundProject[] }
+  newDistroProjects?: { projects: WslMoveNewDistroProject[] }
 }
 
-/** `removed`: the user removed it from Orca's lists; a later Move to host keeps that. */
-export type WslMoveNotFoundProject = {
+/** One moved project a replaced distro's host could not re-take. */
+export type WslMoveNewDistroProject = {
   kind: 'repo' | 'folder'
   id: string
   name: string
+  /** The Linux path the move journaled. */
+  path: string
+  /** 'missing': no folder in the new distro. 'present': there, but its move could not be released. */
+  folder: 'missing' | 'present'
+  /** The user removed it from Orca's lists; a later Move to host keeps that. */
   removed?: true
+  /** The user added its folder on the host; a later Move to host keeps that. */
+  added?: true
 }
 
 export type WslMoveOrchestratorAnswer =
@@ -130,6 +145,8 @@ export type WslMoveOrchestratorUserAction =
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */
   | 'remove-not-found'
+  /** The renderer added these present projects' folders on the host (`projects`: kind:id keys). */
+  | 'added-on-host'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */

@@ -9,6 +9,7 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
+  WslMoveNewHostFailure,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -155,13 +156,7 @@ export async function runWslMoveOrchestratorStep(
     if (release.kind !== 'released') {
       commit(
         release.kind === 'held'
-          ? applyWslMoveNewHostAccepted(
-              record,
-              finished,
-              release.distroGuid,
-              release.notFound,
-              now()
-            )
+          ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, release.left, now())
           : applyWslMoveNewHostRefused(record, newHostRefusal(release), now())
       )
       return
@@ -216,13 +211,21 @@ export async function runWslMoveOrchestratorStep(
   }
 }
 
-/** What the offer says after the user's Move could not use the new host. */
+const FAILURES: Record<string, WslMoveNewHostFailure> = {
+  folders_unreadable: 'folders-unreadable',
+  registry_unreadable: 'registry-unreadable',
+  move_running: 'move-running'
+}
+
+/** What the offer says after the user's Move could not use the new host; never nothing. */
 function newHostRefusal(
-  release: WslMoveNewHostRelease
-): { unreachable: true } | { error: string } | null {
+  release: Exclude<WslMoveNewHostRelease, { kind: 'held' | 'released' }>
+): { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } {
   if (release.kind === 'unreachable') {
     return { unreachable: true }
   }
   // Truncated: a connect error can carry a long remote detail.
-  return release.kind === 'connect-failed' ? { error: release.message.slice(0, 2_000) } : null
+  const detail = release.kind === 'connect-failed' ? release.message : release.detail
+  const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
+  return failed ? { failed } : { error: detail.slice(0, 2_000) }
 }

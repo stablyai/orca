@@ -73,7 +73,8 @@ const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'retry',
   'not-now',
   'decline',
-  'remove-not-found'
+  'remove-not-found',
+  'added-on-host'
 ]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
@@ -245,7 +246,11 @@ export function registerWslMoveOrchestrator(
       if (!action || (action === 'retry' && !wslHostsOptedIn(store.getSettings()))) {
         return null
       }
-      return orchestrator.userAction(request.distro, action)
+      const projects = 'projects' in request ? request.projects : undefined
+      const keys = Array.isArray(projects)
+        ? projects.filter((key): key is string => typeof key === 'string').slice(0, 500)
+        : []
+      return orchestrator.userAction(request.distro, action, keys)
     }
   )
   ipcMain.handle(

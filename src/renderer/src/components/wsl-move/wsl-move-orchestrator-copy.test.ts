@@ -18,4 +18,15 @@ describe('R38 status line', () => {
     })
     expect(wslMoveOrchestratorLine(replaced())?.text).toContain('was replaced or restored')
   })
+
+  it('says why a Move to host stopped before changing anything', () => {
+    const failed = (reason: 'folders-unreadable' | 'registry-unreadable' | 'move-running') =>
+      wslMoveOrchestratorLine({ ...replaced(), state: { kind: 'distro-replaced', failed: reason } })
+        ?.text
+    expect(failed('folders-unreadable')).toBe(
+      "Couldn't check which project folders are in Ubuntu, so nothing was moved. Try Move to host again."
+    )
+    expect(failed('registry-unreadable')).toContain("Couldn't read Windows' list of WSL distros")
+    expect(failed('move-running')).toContain('already running')
+  })
 })

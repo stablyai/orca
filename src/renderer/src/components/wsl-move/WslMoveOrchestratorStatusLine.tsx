@@ -75,9 +75,12 @@ function retryLabel(
 /** One line per distro on its host row: why its move waits, and what the user can do. */
 export function WslMoveOrchestratorStatusLine({
   distro,
+  environmentId,
   onRemoveHost
 }: {
   distro: string
+  /** The host row's environment: Add on host adds moved projects' folders there. */
+  environmentId: string
   /** The host row's own Remove; R38 offers it in place of the retired Restore. */
   onRemoveHost: () => void
 }): React.JSX.Element | null {
@@ -86,11 +89,10 @@ export function WslMoveOrchestratorStatusLine({
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
   const line = wslMoveOrchestratorLine(record, t)
-  const notFound = record?.notFoundInNewDistro?.projects.filter((project) => !project.removed)
-  const notFoundLine =
-    notFound && notFound.length > 0 ? (
-      <WslMoveNotFoundLine distro={distro} projects={notFound} />
-    ) : null
+  const left = record?.newDistroProjects?.projects
+  const notFoundLine = left ? (
+    <WslMoveNotFoundLine distro={distro} environmentId={environmentId} projects={left} />
+  ) : null
   if (!line || !record) {
     return notFoundLine
   }
