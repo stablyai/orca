@@ -21,13 +21,16 @@ import {
 import type { MobileBrowserTab } from '../../session/tabs/mobile-session-tabs'
 import {
   handleBrowserScreencastEvent,
+  readScreencastReady,
   type BrowserDialogState,
   type ScreencastEvent
 } from './mobile-browser-stream-events'
 import { createBrowserFramePacer } from './browser-frame-pacer'
+import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
 
 type MobileBrowserStreamArgs = {
+  addressFocusedRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
@@ -46,6 +49,11 @@ type MobileBrowserStreamArgs = {
   setAddressValue: Dispatch<SetStateAction<string>>
   setBusy: Dispatch<SetStateAction<boolean>>
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
+  /** The host streams page prompts and relays their answers (browser.page-prompts.v1). */
+  pagePromptsSupported: boolean
+  /** Takes the stream's prompt and download events; true when it handled one. */
+  handlePageEvent: (payload: unknown) => boolean
+  clearPagePrompt: () => void
   setError: Dispatch<SetStateAction<string | null>>
   setFrameMetadata: Dispatch<SetStateAction<BrowserScreencastFrameMetadata | null>>
   setZoom: Dispatch<SetStateAction<BrowserZoomState>>
@@ -57,6 +65,7 @@ type MobileBrowserStreamArgs = {
 
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
+    addressFocusedRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
@@ -74,6 +83,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     setAddressValue,
     setBusy,
     setDialog,
+    pagePromptsSupported,
+    handlePageEvent,
+    clearPagePrompt,
     setError,
     setFrameMetadata,
     setZoom,
@@ -93,6 +105,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   })
 
   const [frameUri, setFrameUri] = useState(initialFrameUri)
+  // A stopped stream sends nothing more, so the last frame stays until the person reconnects.
+  const [streamStopped, setStreamStopped] = useState<string | null>(null)
+  const [reconnectRequest, setReconnectRequest] = useState(0)
   const [framePacer] = useState(() =>
     createBrowserFramePacer({
       initialUri: initialFrameUri,
@@ -155,7 +170,10 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       setFrameMetadata(cachedFrame?.metadata ?? null)
     }
     setDialog(null)
+    // The host replays prompts it still holds to the new stream.
+    clearPagePrompt()
     setError(null)
+    setStreamStopped(null)
     if (
       !client ||
       !binaryScreencastGranted ||
@@ -172,11 +190,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
           translate('browser.stream.updateApp', 'Update the Orca app to stream browser tabs here.')
         )
       } else if (screencastSupported === false) {
+        // Every host new enough to pair streams when it has a browser window, so a refusal means it has none.
         setError(
-          translate(
-            'browser.stream.updateDesktop',
-            'Update desktop Orca to stream browser tabs on mobile.'
-          )
+          translate('browser.stream.hostCannotStream', "This host can't stream browser tabs here.")
         )
       } else if (screencastSupported === null) {
         setError(
@@ -189,13 +205,16 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     }
     busyRef.current = true
     setBusy(true)
+    // The subscription stays open after the timeout, so a late first frame clears the notice.
+    let timedOut = false
     let startupTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       if (streamGenerationRef.current !== generation) {
         return
       }
+      timedOut = true
       busyRef.current = false
       setBusy(false)
-      setError(translate('browser.stream.timedOut', 'Browser stream timed out.'))
+      setStreamStopped(translate('browser.stream.timedOut', 'Browser stream timed out.'))
     }, 15_000)
     const clearStartupTimer = (): void => {
       if (startupTimer) {
@@ -204,15 +223,20 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       }
     }
     const worktree = `id:${worktreeId}`
-    // Set once `ready` echoes frameAck; hosts that strip the opt-in never get an ack.
-    let ackSubscriptionId: string | null = null
+    const ackScheduler = createBrowserScreencastAckScheduler({
+      client,
+      worktree,
+      isCurrent: () => streamGenerationRef.current === generation
+    })
     const unsubscribe = client.subscribe(
       'browser.screencast',
       {
         worktree,
         page: tab.browserPageId,
         ...streamRequest,
-        frameAck: 1
+        frameAck: 1,
+        ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
+        downloads: 1
       },
       (payload) => {
         if (streamGenerationRef.current !== generation) {
@@ -220,9 +244,13 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         }
         const ready = readScreencastReady(payload)
         if (ready) {
-          ackSubscriptionId = ready.frameAck === true ? ready.subscriptionId : null
+          ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
+        }
+        if (handlePageEvent(payload)) {
+          return
         }
         handleBrowserScreencastEvent({
+          addressFocusedRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,
@@ -231,7 +259,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
           setAddressValue,
           setBusy,
           setDialog,
-          setError
+          setStreamStopped
         })
       },
       {
@@ -240,16 +268,11 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             return
           }
           clearStartupTimer()
-          if (ackSubscriptionId) {
-            // Cumulative, so a frame the shell dropped is covered by the next one's ack.
-            void client
-              .sendRequest('browser.screencast.ack', {
-                worktree,
-                subscriptionId: ackSubscriptionId,
-                seq: frame.seq
-              })
-              .catch(() => {})
+          if (timedOut) {
+            timedOut = false
+            setStreamStopped(null)
           }
+          ackScheduler.ack(frame.seq)
           if (cacheKey) {
             framePacer.push(frame, cacheKey)
           }
@@ -258,14 +281,19 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     )
     return () => {
       clearStartupTimer()
+      ackScheduler.dispose()
       framePacer.reset()
       unsubscribe()
     }
   }, [
     binaryScreencastGranted,
+    clearPagePrompt,
     client,
     foregroundVisit,
+    handlePageEvent,
+    pagePromptsSupported,
     framePacer,
+    reconnectRequest,
     resetBrowserZoomState,
     screencastSupported,
     streamRequest,
@@ -274,33 +302,16 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     worktreeId
   ])
 
-  // Why: only mounts the layers; the pacer re-points them natively, which a re-render must not undo.
-  const renderedFrameSource = frameUri ? { uri: frameUri } : null
+  // Why: only mounts the layers; memoized so parent re-renders never hand Image a fresh source object pointing at frame #0.
+  const renderedFrameSource = useMemo(() => (frameUri ? { uri: frameUri } : null), [frameUri])
 
   return {
     frameGeometry,
     frameLayers: framePacer.layers,
     pageParams,
+    reconnectStream: () => setReconnectRequest((current) => current + 1),
     renderedFrameSource,
-    sendBrowserRequest
-  }
-}
-
-function readScreencastReady(
-  payload: unknown
-): { subscriptionId: string; frameAck: unknown } | null {
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    !('type' in payload) ||
-    payload.type !== 'ready' ||
-    !('subscriptionId' in payload) ||
-    typeof payload.subscriptionId !== 'string'
-  ) {
-    return null
-  }
-  return {
-    subscriptionId: payload.subscriptionId,
-    frameAck: 'frameAck' in payload ? payload.frameAck : undefined
+    sendBrowserRequest,
+    streamStopped
   }
 }

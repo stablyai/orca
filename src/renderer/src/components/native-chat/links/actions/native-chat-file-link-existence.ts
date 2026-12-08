@@ -10,10 +10,11 @@ import {
 } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
-} from '../../../../../../shared/native-chat/native-chat-file-link-existence'
+} from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
   null
@@ -35,7 +36,7 @@ export function createNativeChatFileLinkExistence(
     !target.fileContext.sourceHostResolved ||
     (hostUnresolved && !target.fileContext.connectionId && !target.isRemoteRuntimePath)
 
-  return createNativeChatFileLinkChecker<FileLinkTarget>({
+  const checker = createNativeChatFileLinkChecker<FileLinkTarget>({
     lookup: (link) => {
       const target = resolveFileLinkTarget(link, host)
       if (target?.isKnownWorktreeRoot) {
@@ -65,4 +66,8 @@ export function createNativeChatFileLinkExistence(
       return pathExists(target.fileContext, target.absolutePath, target.isRemoteRuntimePath)
     }
   })
+  return {
+    ...checker,
+    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath)
+  }
 }

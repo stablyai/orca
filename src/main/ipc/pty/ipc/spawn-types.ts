@@ -1,4 +1,4 @@
-import type { PtySpawnOutcome } from '../spawn-outcome'
+import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -20,9 +20,8 @@ import type {
   PrepareCodexSessionResume
 } from '../host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../spawn-host-env'
+import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
 
 export type PtySpawnIpcArgs = {
   cols: number
@@ -93,8 +92,8 @@ export type AdoptStablePaneArgs = {
   renderer?: boolean
   signal?: AbortSignal
   spawnFresh?: (operation: PaneSpawnOperation) => Promise<PtySpawnResult>
-  /** See StablePaneSpawnContext; adoption holds the pane's reservation through its fresh launch. */
-  keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
+  /** See StablePaneSpawnContext; the kept binding rides on the fresh operation, and adoption retires it if no spawn takes it. */
+  keepAbsentBinding?: boolean
   attachOnlyView?: true
 }
 
@@ -135,5 +134,5 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string) => Promise<void>
+  stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
 }

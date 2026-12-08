@@ -1,104 +1,192 @@
+import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { expect, it, vi } from 'vitest'
-import { readAgentMessageSource } from '../../../../../shared/agent-session/agent-session-message-source'
-import { agentMessageHeading } from '../../../../../shared/agent-session/agent-message-presentation'
-import { structuredMailSource, type MailSourceMessage } from './structured-mail-source'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { structuredMailBatchSource, structuredMailSource } from './structured-mail-source'
+import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
+import type { DispatchStatus } from '../../db/orchestration-records'
 
-it('snapshots immediate relations across completion/reload and keeps unknown evidence non-gating', () => {
-  const db = new OrchestrationDb(':memory:')
-  try {
+describe('structured mail conversation routing', () => {
+  let db: OrchestrationDb
+  afterEach(() => db?.close())
+
+  function deliveredAfter(status: DispatchStatus, turnSource?: 'connector') {
+    db = new OrchestrationDb(':memory:')
     const run = db.createRun({
-      objective: 'cards',
-      coordinatorHandle: 'term_coord',
+      objective: 'thread work',
+      coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
-    const assign = (handle: string, creator: string) =>
-      db.createDispatchContext({
-        taskId: db.createTask({ runId: run.id, spec: handle }).id,
-        assigneeHandle: handle,
-        creator: { kind: 'terminal', handle: creator },
-        maxDepth: 8
-      })
-    const worker = assign('term_worker', 'term_coord')
-    assign('term_peer', 'term_coord')
-    const child = assign('term_child', 'term_worker')
-    const mail = (
-      recipient: string,
-      addresses: string[],
-      dispatchId: string | null = null,
-      report?: string
-    ) =>
-      structuredMailSource({
-        db,
-        mailboxHandle: recipient,
-        dispatchId,
-        senderSnapshot: () => ({ name: 'Sender', agent: null }),
-        batch: addresses.map<MailSourceMessage>((address, i) => ({
-          id: `m${i}`,
-          from_handle: address,
-          run_id: run.id,
-          type: report ? 'worker_done' : 'status',
-          payload: report ? JSON.stringify({ dispatchId: report }) : null
-        }))
-      })
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBe('worker')
-    expect(agentMessageHeading(mail('term_coord', ['term_worker']), { blocks: [] })).toBe('worker')
-    expect(mail('term_worker', ['term_coord'], worker.id).senders[0].relation).toBe('coordinator')
-    expect(
-      agentMessageHeading(mail('term_worker', ['term_coord'], worker.id), { blocks: [] })
-    ).toBe('coordinator')
-    expect(mail('term_coord', ['term_child']).senders[0].relation).toBe('none')
-    const delivered = mail('term_worker', ['term_child', 'term_peer'], worker.id)
-    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(child.id)
-    const reload = readAgentMessageSource(JSON.parse(JSON.stringify(delivered)))!
-    expect(reload.senders.map((sender) => sender.relation)).toEqual(['worker', 'none'])
-    expect(agentMessageHeading(reload, { blocks: [] })).toBe('generic')
-    expect(mail('term_worker', ['term_child'], worker.id).senders[0].relation).toBeUndefined()
-    expect(mail('term_worker', ['term_child'], worker.id, child.id).senders[0].relation).toBe(
-      'worker'
-    )
-    expect(mail('term_coord', ['unknown']).senders[0].relation).toBeUndefined()
-    db.db
-      .prepare('UPDATE dispatch_contexts SET creator_handle = NULL, depth = 1 WHERE id = ?')
-      .run(worker.id)
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBeUndefined()
-    db.db
-      .prepare('UPDATE dispatch_contexts SET creator_handle = ? WHERE id = ?')
-      .run('term_coord', worker.id)
-    const good: MailSourceMessage = {
-      id: 'good',
-      from_handle: 'term_worker',
-      run_id: run.id,
-      type: 'worker_done',
-      payload: JSON.stringify({ dispatchId: worker.id })
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: {
+        kind: 'terminal',
+        handle: 'term_coordinator',
+        ...(turnSource ? { turnSource } : {})
+      },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const message = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Usage limit',
+      type: 'escalation',
+      senderDispatchId: dispatch.id
+    })
+    // Delivery can be held past settlement, so the Dispatch's state at delivery is arbitrary.
+    db.db.prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?').run(status, dispatch.id)
+    const from = structuredMailSource({
+      db,
+      mailboxHandle: `run:${run.id}`,
+      dispatchId: null,
+      batch: [message],
+      senderSnapshot: () => ({ name: 'worker', agent: null })
+    })
+    return isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+  }
+
+  const statuses: DispatchStatus[] = [
+    'pending',
+    'dispatched',
+    'completed',
+    'failed',
+    'circuit_broken'
+  ]
+
+  it.each(statuses)(
+    'routes mail from a connector-started Dispatch to its thread when %s',
+    (status) => {
+      expect(deliveredAfter(status, 'connector')).toBe(true)
     }
-    for (const bad of [
-      { ...good, id: 'foreign', run_id: 'missing' },
-      { ...good, id: 'wrong-report', payload: JSON.stringify({ dispatchId: child.id }) },
-      { ...good, id: 'invalid', payload: '{' }
-    ]) {
+  )
+
+  it('keeps mail from an Orca-started Dispatch in Orca', () => {
+    expect(deliveredAfter('failed')).toBe(false)
+  })
+})
+
+it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {
+  const db = new OrchestrationDb(':memory:')
+  const asker = 'orca_session_id:11111111-1111-4111-8111-111111111111'
+  const other = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+  try {
+    const answersThere = (
+      from: string,
+      askedInConversation: string | undefined,
+      sessionId = asker
+    ) => {
+      const message = db.insertMessage({
+        from,
+        ...(from === 'orca:items' ? { orcaAuthored: 'item-mail' as const } : {}),
+        to: sessionId,
+        subject: 'Item #4 answered',
+        type: 'status',
+        payload: JSON.stringify({
+          botItems: [],
+          ...(askedInConversation ? { askedInConversation } : {})
+        })
+      })
       const source = structuredMailSource({
         db,
-        mailboxHandle: 'term_coord',
+        mailboxHandle: sessionId,
         dispatchId: null,
-        batch: [good, bad],
-        senderSnapshot: () => ({ name: 'Sender', agent: null })
+        batch: [message],
+        senderSnapshot: () => ({ name: 'Items', agent: null }),
+        sessionId
       })
-      expect(source.senders[0].relation).toBeUndefined()
-      expect(source.orchestration).toMatchObject({
-        messages: [{ messageId: 'good' }, { messageId: bad.id }]
-      })
+      return isConversationReport({ kind: 'message', role: 'user', blocks: [], from: source })
     }
-    db.db
-      .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
-      .run(JSON.stringify({ kind: 'ssh', targetId: 'elsewhere' }), worker.id)
-    expect(mail('term_coord', ['term_worker']).senders[0].relation).toBeUndefined()
+
+    expect(answersThere('orca:items', asker)).toBe(true)
+    // Another chat reading it, item mail no thread asked, and anyone else's payload stay in Orca.
+    expect(answersThere('orca:items', asker, other)).toBe(false)
+    expect(answersThere('orca:items', undefined)).toBe(false)
+    expect(answersThere(other, asker)).toBe(false)
   } finally {
-    vi.restoreAllMocks()
     db.close()
   }
 })
+
+it.each([
+  ['answer first', true],
+  ['other first', false]
+])(
+  'everyMemberSource preserves message-specific historicalAnswerSender identity (%s)',
+  (_label, answerFirst) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
+      const run = db.createRun({
+        objective: 'historical answer',
+        coordinatorHandle: `orca_session_id:${coordSession}`,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: coordSession
+      })
+      const task = db.createTask({ runId: run.id, spec: 'work' })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_worker',
+        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      const { question } = db.createQuestion({
+        runId: run.id,
+        dispatchId: dispatch.id,
+        askerHandle: 'term_worker',
+        question: 'which?'
+      })
+      const threadId = question.message_id
+      const { message: answerMsg } = db.answerQuestion({
+        messageId: threadId,
+        runId: run.id,
+        body: 'option A',
+        consumerGeneration: run.consumer_generation
+      })
+      const mailbox = `dispatch:${dispatch.id}`
+      const otherMsg = db.insertMessage({
+        runId: run.id,
+        from: `run:${run.id}`,
+        to: mailbox,
+        subject: 'note',
+        type: 'status',
+        threadId
+      })
+      // Both messages predate run.updated_at and share identical timestamps and thread_id.
+      const earlier = '2020-01-01 00:00:00'
+      const later = '2099-01-01 00:00:00'
+      db.db
+        .prepare('UPDATE messages SET created_at = ? WHERE id IN (?, ?)')
+        .run(earlier, answerMsg.id, otherMsg.id)
+      db.db.prepare('UPDATE runs SET updated_at = ? WHERE id = ?').run(later, run.id)
+
+      const a = db.getMessageById(answerMsg.id)!
+      const b = db.getMessageById(otherMsg.id)!
+      const ordered = answerFirst ? [a, b] : [b, a]
+      const baseInput = {
+        db,
+        mailboxHandle: mailbox,
+        dispatchId: dispatch.id,
+        senderSnapshot: () => ({ name: 'coord', agent: null })
+      }
+      const memberSources: ReturnType<typeof structuredMailSource>[] = []
+      structuredMailBatchSource({ ...baseInput, batch: ordered }).everyMemberSource((source) => {
+        memberSources.push(source)
+        return true
+      })
+      const singletons = ordered.map((message) =>
+        structuredMailSource({ ...baseInput, batch: [message] })
+      )
+      expect(singletons[0]!.senders[0]!.party.orcaSessionId).not.toBe(
+        singletons[1]!.senders[0]!.party.orcaSessionId
+      )
+      expect(memberSources).toEqual(singletons)
+    } finally {
+      db.close()
+    }
+  }
+)

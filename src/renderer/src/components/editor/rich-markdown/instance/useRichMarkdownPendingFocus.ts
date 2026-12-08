@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { useAppStore } from '@/store/index'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
-import { matchesPendingEditorFocusRequest } from '../../pending-editor-focus-request'
+import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
 
 type PendingFocusOptions = {
   editor: Editor | null
@@ -54,12 +54,10 @@ export function useRichMarkdownPendingFocus({
     }
     editor.on('focus', consumeIfFocused)
     cancelAutoFocusRef.current?.()
-    cancelAutoFocusRef.current = autoFocusRichEditor(
-      editor,
-      rootRef.current,
-      true,
-      () => pendingEditorFocusRequest.expiresAt > Date.now()
-    )
+    cancelAutoFocusRef.current = autoFocusRichEditor(editor, rootRef.current, {
+      force: true,
+      shouldFocus: () => pendingEditorFocusRequest.expiresAt > Date.now()
+    })
     const expiryTimer = window.setTimeout(() => {
       cancelAutoFocusRef.current?.()
       cancelAutoFocusRef.current = null

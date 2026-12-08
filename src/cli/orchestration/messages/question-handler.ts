@@ -2,9 +2,9 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { printResult } from '../../output/command-result-output'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
-import { RuntimeClientError } from '../../runtime/types'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import {
@@ -24,6 +24,7 @@ import {
   resolvePackagedWindowsCompatibilityCommand
 } from '../recovery/runtime-compatibility'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 async function runtimeLacksAskAtOnce(client: RuntimeClient): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
@@ -60,6 +61,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       resume !== undefined ||
       flags.has('wait') ||
       (await runtimeLacksAskAtOnce(client).catch(() => true))
+    const toFlag = getOptionalStringFlag(flags, 'to')
+    const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
     const result = await callOrchestrationMutation<{
       answer: string | null
       messageId: string | null
@@ -77,7 +80,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       flags,
       'orchestration.ask',
       {
-        to: getOptionalStringFlag(flags, 'to'),
+        to,
         run: getOptionalStringFlag(flags, 'run'),
         question,
         resume,

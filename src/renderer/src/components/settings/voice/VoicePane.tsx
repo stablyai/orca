@@ -1,9 +1,9 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import type { SecretAtRestProtection } from '../../../../../shared/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import { getDefaultVoiceSettings } from '../../../../../shared/constants'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
@@ -27,8 +27,11 @@ import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { speechModelRatingLanguage } from '../../../../../shared/speech-model-quality'
-import { suggestSpeechModel } from '../../../../../shared/speech-model-suggestion'
+import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../../../shared/speech/models/speech-model-suggestion'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -238,16 +241,15 @@ export function VoicePane({
 
   const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
   const ratingLanguage =
-    speechModelRatingLanguage(voiceSettings.dictationLanguage, systemLanguageTag ?? undefined) ??
-    'en'
+    speechModelRatingLanguage(
+      voiceSettings.dictationLanguage,
+      systemLanguageTag ?? undefined,
+      settings.uiLanguage
+    ) ?? 'en'
   const platform = window.api.platform?.get()
   const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
     selectedModelId: voiceSettings.sttModel,
-    // Metal runs the large models fast; other machines get the small, quick ones.
-    favorAccuracy:
-      platform?.platform === 'darwin' &&
-      platform.arch === 'arm64' &&
-      voiceSettings.speechGpu !== 'off'
+    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
   })
 
   const setUpDictation = (): void => {

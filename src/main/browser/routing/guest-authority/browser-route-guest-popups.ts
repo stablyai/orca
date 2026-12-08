@@ -1,9 +1,10 @@
 import type { Session, WebContents } from 'electron'
-import '../../../../shared/constants'
+import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
   normalizeBrowserPopupUrl,
+  waitsForPopupOpener,
   type NewBrowserTabPopupRequest
 } from '../../guest-lifecycle/popups/browser-popup-new-tab-intent'
 import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
@@ -18,13 +19,17 @@ import {
 } from './browser-route-guest-popup-ownership'
 import { ROUTE_POPUP_WINDOW_OPTIONS } from './browser-route-guest-popup-window-options'
 import type { BrowserRouteGuestPopupWindow } from './browser-route-guest-popup-window-options'
-import { openPopupWithOriginBar } from '../../guest-lifecycle/popups/presentation/popup-origin-bar-window'
-import type { PopupChildWindowOptions } from '../../guest-lifecycle/popups/presentation/browser-popup-window-contract'
 import {
-  allowNativeBrowserPopup,
-  isNativeBrowserPopupRequest
-} from '../../guest-lifecycle/popups/presentation/browser-popup-native-window'
+  discardPopupChildWindow,
+  openPopupWithOriginBar
+} from '../../guest-lifecycle/popups/presentation/popup-origin-bar-window'
+import type { PopupChildWindowOptions } from '../../guest-lifecycle/popups/presentation/browser-popup-window-contract'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { trackBrowserPopupUserAgentDemand } from '../../guest-lifecycle/manager/navigation/browser-guest-frame-user-agent-demand'
+import {
+  buildManagedGuestChildPopupResponse,
+  resolveGuestNoOpenerPopup
+} from '../../guest-lifecycle/popups/browser-guest-noopener-popup'
 
 export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
 
@@ -32,12 +37,19 @@ export type BrowserRouteGuestPopupDependencies = {
   getPartitionForSession: (session: Session) => string | null
   /** Route guests replace the manager's popup handler, so a denial is otherwise entirely silent. */
   reportBlockedPopup?: (input: { openerWebContentsId: number; url: string }) => void
+  popupReleased?: (opener: WebContents) => void
   /** The manager's new-tab policy; true when it answered the request. */
   openNewTabPopup?: (
     source: WebContents,
     request: NewBrowserTabPopupRequest,
-    observed: ObservedBrowserGuestGesture | null
+    observed: ObservedBrowserGuestGesture | null,
+    childOpener?: Electron.WebFrameMain | null
   ) => boolean
+  /** A person's own input in a popup takes its opener's page back from the agent. */
+  releaseAgentLead?: (openerWebContentsId: number) => void
+  isAgentCommandShownHere?: (webContentsId: number) => boolean
+  /** Injected input reaching this popup now is a paired viewer's, not an agent's. */
+  isPersonCommandRunning?: (webContentsId: number) => boolean
   openPopupWindow?: (
     options: PopupChildWindowOptions,
     targetUrl: string,
@@ -69,15 +81,21 @@ export function createBrowserRouteGuestPopupController(input: {
 }): BrowserRouteGuestPopupController {
   const openPopupWindow = input.dependencies.openPopupWindow ?? openPopupWithOriginBar
   const popups = new Set<BrowserRouteGuestPopupWindow>()
+  let pendingDirect = 0
   const gestures = new Set<BrowserGuestInputGesture>()
   const popupWebContentsIds = new Set<number>()
-  const openerGesture = trackBrowserGuestInputGesture(input.opener)
+  const { isAgentCommandShownHere } = input.dependencies
+  const openerGesture = trackBrowserGuestInputGesture(input.opener, { isAgentCommandShownHere })
   gestures.add(openerGesture)
   // Only disposal is permanent; navigation authority may return after reconnect.
   let disposed = false
 
   const navigationAllowed = (url: string): boolean =>
     input.isNavigationAllowed(isBlankBrowserPopupUrl(url) ? ORCA_BROWSER_BLANK_URL : url)
+
+  // Authority can be revoked while Chromium creates a child, so createWindow asks again.
+  const routePermits = (url: string | null): url is string =>
+    !disposed && url !== null && navigationAllowed(url)
 
   const onPopupNavigate = (event: Electron.Event, url: string): void => {
     if (disposed || !normalizeBrowserPopupUrl(url) || !navigationAllowed(url)) {
@@ -105,7 +123,19 @@ export function createBrowserRouteGuestPopupController(input: {
     if (!enforceBrowserRouteWebRtcPolicy(contents, () => {})) {
       return false
     }
-    const gesture = trackBrowserGuestInputGesture(contents)
+    const gesture = trackBrowserGuestInputGesture(contents, {
+      isAgentCommandShownHere,
+      onActivatingInput: (byAgent) => {
+        if (byAgent && !input.dependencies.isPersonCommandRunning?.(contents.id)) {
+          return
+        }
+        try {
+          input.dependencies.releaseAgentLead?.(input.opener.id)
+        } catch {
+          // A destroyed opener has no lead left to release.
+        }
+      }
+    })
     gestures.add(gesture)
     try {
       contents.setWindowOpenHandler(buildWindowOpenHandler(contents, gesture))
@@ -113,6 +143,7 @@ export function createBrowserRouteGuestPopupController(input: {
       contents.on('will-redirect', onPopupNavigate)
       // Popups skip attachGuestPolicies, so install its unload rule here.
       contents.on('will-prevent-unload', allowPageUnload)
+      trackBrowserPopupUserAgentDemand(contents)
       // Register before first navigation so downloads can resolve the root page.
       registerPopupOwnership(popupWebContentsId)
       if (disposed || !navigationAllowed(ORCA_BROWSER_BLANK_URL)) {
@@ -158,8 +189,11 @@ export function createBrowserRouteGuestPopupController(input: {
   }
 
   const releasePopupOwnership = (popupWebContentsId: number): void => {
-    popupWebContentsIds.delete(popupWebContentsId)
+    const owned = popupWebContentsIds.delete(popupWebContentsId)
     releaseBrowserRouteGuestPopup(popupWebContentsId)
+    if (owned) {
+      input.dependencies.popupReleased?.(input.opener)
+    }
   }
 
   const openPopup = (options: PopupChildWindowOptions, targetUrl: string): WebContents => {
@@ -182,23 +216,30 @@ export function createBrowserRouteGuestPopupController(input: {
     return (details) => {
       const observed = gesture.consume()
       const normalized = normalizeBrowserPopupUrl(details?.url)
-      const permitted = !disposed && normalized !== null && navigationAllowed(normalized)
-      if (
-        permitted &&
-        input.dependencies.openNewTabPopup?.(
-          source,
-          {
-            url: details?.url ?? normalized,
-            frameName: details?.frameName ?? '',
-            disposition: details?.disposition ?? '',
-            postBody: details?.postBody
-          },
-          observed
-        )
-      ) {
+      const permitted = routePermits(normalized)
+      const request: NewBrowserTabPopupRequest = {
+        url: details?.url ?? normalized ?? '',
+        frameName: details?.frameName ?? '',
+        disposition: details?.disposition ?? '',
+        postBody: details?.postBody
+      }
+      const noOpener = resolveGuestNoOpenerPopup({
+        source,
+        gesture,
+        ...request,
+        features: details?.features
+      })
+      const allowTab = !noOpener.preserveSandbox
+      const openTab = (opener?: Electron.WebFrameMain | null) =>
+        Boolean(input.dependencies.openNewTabPopup?.(source, request, observed, opener))
+      if (permitted && allowTab && openTab(noOpener.isGuestNoOpener ? null : undefined)) {
         return { action: 'deny' }
       }
-      if (!permitted || popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS || !observed) {
+      // At the cap, a request waiting on its child's opener may still become a tab, so createWindow applies the cap.
+      const capped =
+        popups.size + pendingDirect >= MAX_BROWSER_ROUTE_GUEST_POPUPS &&
+        (!waitsForPopupOpener(request, observed) || noOpener.isGuestNoOpener || !allowTab)
+      if (!permitted || capped || !observed) {
         if (!disposed) {
           reportBlockedPopup(details?.url)
         }
@@ -206,38 +247,44 @@ export function createBrowserRouteGuestPopupController(input: {
       }
       const options = {
         ...ROUTE_POPUP_WINDOW_OPTIONS,
-        webPreferences: {
-          ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences,
-          // Inherit the opener's cookies and SOCKS route even without a Chromium opener relationship.
-          partition: input.partition
-        }
+        // Inherit the opener's cookies and SOCKS route even without a Chromium opener relationship.
+        webPreferences: { ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences, partition: input.partition }
       }
-      if (isNativeBrowserPopupRequest(details ?? {})) {
-        return allowNativeBrowserPopup({
-          // Electron reports a script-opened child to the contents whose handler answered.
-          opener: source,
-          options,
-          background: details?.disposition === 'background-tab',
-          showWhenAppActive: observed.byAgent,
-          canPresent: () => !disposed && navigationAllowed(ORCA_BROWSER_BLANK_URL),
-          onCreated: (nativeOptions) => openPopup(nativeOptions, details?.url ?? normalized)
-        })
-      }
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: options,
-        createWindow: (options: PopupChildWindowOptions) =>
-          openPopup(
-            {
-              ...options,
-              showWhenAppActive: observed.byAgent,
-              // Reopening a POST by URL would discard its body.
-              loadInitialUrl:
-                !options.webContents && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
-            },
-            details?.url ?? normalized
+      const targetUrl = details?.url ?? normalized
+      return buildManagedGuestChildPopupResponse({
+        guest: source,
+        ...details,
+        url: targetUrl,
+        noOpener,
+        baseOptions: options,
+        showWhenAppActive: observed.byAgent,
+        hasOwner: () => !disposed && navigationAllowed(ORCA_BROWSER_BLANK_URL),
+        onDirectStart: () => void (pendingDirect += 1),
+        onDirectSettled: () => void (pendingDirect = Math.max(0, pendingDirect - 1)),
+        openDirect: (o) =>
+          void (
+            !disposed &&
+            routePermits(normalized) &&
+            (popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS
+              ? reportBlockedPopup(targetUrl)
+              : openPopup(o, targetUrl))
+          ),
+        nativeOpensAsTab: false,
+        tryOpenAsTabWithoutOpener: (childOpener) =>
+          routePermits(normalized) && openTab(childOpener),
+        createChildWindow: (o) => {
+          if (!o.nativeWindow && popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
+            reportBlockedPopup(request.url)
+            return discardPopupChildWindow(o, request.url)
+          }
+          const loadInitialUrl =
+            !o.webContents && allowTab && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
+          return openPopup(
+            o.nativeWindow ? o : { ...o, showWhenAppActive: observed.byAgent, loadInitialUrl },
+            targetUrl
           )
-      }
+        }
+      })
     }
   }
 

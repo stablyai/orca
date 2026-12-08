@@ -1,4 +1,7 @@
-import { persistGithubCache } from '../github-cache/github-cache-persistence'
+import {
+  persistGithubCache,
+  suspendGithubCachePersistence
+} from '../github-cache/github-cache-persistence'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
@@ -18,6 +21,7 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
+  | 'githubCacheRows'
   | 'lastDurableWriteGeneration'
   | 'pendingProfileFlushes'
   | 'pendingProfileMaintenance'
@@ -47,6 +51,15 @@ export class WriteFlushBarrierOperations {
   }
 
   flush(): void {
+    this.flushImmediate(false)
+  }
+
+  /** Immediate flush for callers that already marked every dirty domain through store writers. */
+  flushTracked(): void {
+    this.flushImmediate(true)
+  }
+
+  private flushImmediate(trackedOnly: boolean): void {
     const { runtime, writes } = this[writeFlushBarrierOperationsContext]
     runtime.automationListProjectionCache = null
     if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
@@ -54,8 +67,8 @@ export class WriteFlushBarrierOperations {
     }
     if (runtime.profileStateAuthority?.asynchronous) {
       runtime.writeGeneration++
-      void flushCurrentStateAsync(this, { drainToStableGeneration: false }).catch((error) =>
-        console.error('[persistence] Failed to flush state:', error)
+      void flushCurrentStateAsync(this, { drainToStableGeneration: false, trackedOnly }).catch(
+        (error) => console.error('[persistence] Failed to flush state:', error)
       )
       return
     }
@@ -105,6 +118,8 @@ export class WriteFlushBarrierOperations {
         await flushCurrentStateAsync(this, { final: true })
       })
       .finally(async () => {
+        // A rejected drain skips the final save, which would otherwise close the cache handle.
+        suspendGithubCachePersistence(runtime)
         if (runtime.profileStateAuthority?.asynchronous) {
           runtime.writesFrozen = true
           await runtime.profileStateAuthority.close()
@@ -131,6 +146,7 @@ export class WriteFlushBarrierOperations {
       signal: options.signal,
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
+      trackedOnly: options.trackedOnly,
       requireInitialGenerationDurable: true
     })
   }
@@ -143,13 +159,15 @@ export async function flushCurrentStateAsync(
     signal,
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
-    fullCheckpoint = final
+    fullCheckpoint = final,
+    trackedOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
     drainToStableGeneration?: boolean
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
+    trackedOnly?: boolean
   }
 ): Promise<void> {
   const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
@@ -170,6 +188,7 @@ export async function flushCurrentStateAsync(
       try {
         await enqueueWrite(writes, {
           fullCheckpoint,
+          skipIfClean: trackedOnly && !fullCheckpoint,
           signal
         })
       } finally {

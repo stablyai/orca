@@ -1,4 +1,4 @@
-import type { TextGenerationFailureCode } from '../../../../src/shared/text-generation-failure-copy'
+import type { TextGenerationFailureCode } from '../../../../src/shared/text-generation/text-generation-failure-copy'
 import { translate } from '../../i18n/mobile-i18n'
 
 export const DICTATION_CLEANUP_FAILURE_COPY = {
@@ -18,6 +18,12 @@ export const DICTATION_CLEANUP_FAILURE_COPY = {
     translate(
       'sourceControl.textGenerationFailure.agentCannotGenerateDictationCleanup',
       'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
+      values
+    ),
+  claudeCliCannotRunToolFree: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.claudeCliCannotRunToolFree',
+      'Claude Code needs an update.',
       values
     )
 } satisfies Partial<

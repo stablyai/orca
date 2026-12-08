@@ -5,8 +5,8 @@ import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
   BrowserPageTabShortcut
-} from '../../../shared/browser-page-command-target'
-import type { BrowserPageZoomCommand } from '../../../shared/browser-page-zoom'
+} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
@@ -39,11 +39,21 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.send('browser:tabSetProfileReply', reply)
   },
   onRequestTabClose: (
-    callback: (data: { requestId: string; tabId: string | null; worktreeId?: string }) => void
+    callback: (data: {
+      requestId: string
+      tabId: string | null
+      worktreeId?: string
+      allowClientHosted?: boolean
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { requestId: string; tabId: string | null; worktreeId?: string }
+      data: {
+        requestId: string
+        tabId: string | null
+        worktreeId?: string
+        allowClientHosted?: boolean
+      }
     ) => callback(data)
     ipcRenderer.on('browser:requestTabClose', listener)
     return () => ipcRenderer.removeListener('browser:requestTabClose', listener)

@@ -1,15 +1,8 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { DirCache, TreeNode } from '../tree/file-explorer-types'
-import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/cross-platform-path'
-import {
-  purgeDirCacheSubtrees,
-  purgeExpandedDirsSubtrees,
-  clearStalePendingReveal
-} from './file-explorer-watcher-reconcile'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { createBatchStructure } from './file-explorer-watcher-reconcile'
 import {
   canonicalizeFileExplorerWatchPath,
   createCachedDirPathIndex,
@@ -18,17 +11,29 @@ import {
   resolveCachedDirPath
 } from './file-explorer-watch-path'
 
+import {
+  reconcileFileExplorerWatchSubtrees,
+  type FileExplorerBatchPurge
+} from './file-explorer-watch-subtree-purge'
+
 export type ProcessFileExplorerFsPayloadArgs = {
   payload: FsChangedPayload
   currentWorktreePath: string
   worktreeId: string
   cache: Record<string, DirCache>
   expanded: Set<string>
+  displayRootPath?: string | null
   followSymlinks?: boolean
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
+  /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
+  invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
+  /** Drops reads queued for these subtrees before they take a load token. */
+  cancelDirRefreshes?: (roots: ReadonlySet<string>) => void
+  /** Whether a dir has a read outstanding, so a dir whose row has not rendered still counts as listed. */
+  isDirLoadOutstanding?: (dirPath: string) => boolean
 }
 
 const cachedChildPathIndexes = new WeakMap<readonly TreeNode[], ReadonlyMap<string, TreeNode>>()
@@ -66,44 +71,44 @@ function hasCachedDirectoryLink(
   return false
 }
 
-export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadArgs): void {
+/** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
+export function processFileExplorerFsPayload(
+  args: ProcessFileExplorerFsPayloadArgs
+): FileExplorerBatchPurge | null {
   const {
     payload,
     currentWorktreePath,
-    worktreeId,
     cache,
-    setDirCache,
-    setSelectedPath,
+    expanded,
+    displayRootPath,
     refreshDir,
-    refreshTree
+    refreshTree,
+    isDirLoadOutstanding
   } = args
   if (
     normalizeRuntimePathForComparison(payload.worktreePath) !==
     normalizeRuntimePathForComparison(currentWorktreePath)
   ) {
-    return
+    return null
   }
 
   const dirsToRefresh = new Set<string>()
   let hasLinkedCache: boolean | undefined
   let cachedDirKeys: string[] | undefined
   let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
+  const cacheKeys = (): string[] => (cachedDirKeys ??= Object.keys(cache))
   const cachePathIndex = (): ReadonlyMap<string, string> =>
-    (cachedDirPathIndex ??= createCachedDirPathIndex(cache, (cachedDirKeys ??= Object.keys(cache))))
-  const cachedDirsToPurge = new Set<string>()
-  const reconciledRenameSources = new Set<string>()
+    (cachedDirPathIndex ??= createCachedDirPathIndex(cache, cacheKeys()))
+  const batch = createBatchStructure()
+  const rootKey = normalizeRuntimePathForComparison(
+    normalizeExplorerAbsolutePath(currentWorktreePath)
+  )
   let needsFullRefresh = false
-
-  const queueCachedDirPurge = (cachedDir: string | null): void => {
-    if (cachedDir) {
-      cachedDirsToPurge.add(cachedDir)
-    }
-  }
 
   for (const evt of payload.events) {
     if (evt.kind === 'overflow') {
       needsFullRefresh = true
-      break
+      continue
     }
 
     const normalizedPath = canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.absolutePath)
@@ -130,34 +135,12 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     }
 
     if (evt.kind === 'delete') {
-      // Deleted events lack isDirectory; cached keys identify tracked directories (design §4.4).
-      const cachedDir = resolveCachedDirPath(
-        cache,
-        normalizedPath,
-        currentWorktreePath,
-        cachePathIndex
-      )
-      const wasDirectory = cachedDir !== null
-
-      if (wasDirectory && cachedDir) {
-        queueCachedDirPurge(cachedDir)
+      // Files are never dirCache or expandedDirs keys, so purging a deleted file path is a no-op.
+      batch.remove(normalizedPath)
+      if (normalizeRuntimePathForComparison(normalizedPath) === rootKey) {
+        // The root's own read relists it or reports it missing.
+        dirsToRefresh.add(currentWorktreePath)
       }
-
-      clearStalePendingReveal(normalizedPath)
-
-      setSelectedPath((prev) => {
-        if (
-          prev &&
-          normalizeRuntimePathForComparison(prev) ===
-            normalizeRuntimePathForComparison(normalizedPath)
-        ) {
-          return null
-        }
-        if (prev && wasDirectory && isPathInsideOrEqual(normalizedPath, prev)) {
-          return null
-        }
-        return prev
-      })
 
       if (cachedParent) {
         dirsToRefresh.add(cachedParent)
@@ -167,14 +150,14 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
       if (cachedParent) {
         dirsToRefresh.add(cachedParent)
       }
-      if (evt.kind === 'rename') {
+      if (evt.kind === 'create') {
+        batch.create(normalizedPath, evt.isDirectory)
+      } else {
         const oldPath = evt.oldAbsolutePath
           ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
           : null
-        const cachedOldDir = oldPath
-          ? resolveCachedDirPath(cache, oldPath, currentWorktreePath, cachePathIndex)
-          : null
         if (oldPath) {
+          batch.remove(oldPath)
           const oldParent = parentDirForWatchPath(oldPath)
           const cachedOldParent = resolveCachedDirPath(
             cache,
@@ -185,32 +168,16 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
           if (cachedOldParent) {
             dirsToRefresh.add(cachedOldParent)
           }
-
-          const sourceKey = normalizeRuntimePathForComparison(oldPath)
-          if (!reconciledRenameSources.has(sourceKey)) {
-            reconciledRenameSources.add(sourceKey)
-            clearStalePendingReveal(oldPath)
-            setSelectedPath((prev) => {
-              if (!prev) {
-                return prev
-              }
-              const selectedSource = normalizeRuntimePathForComparison(prev)
-              if (selectedSource === sourceKey) {
-                return null
-              }
-              return cachedOldDir && isPathInsideOrEqual(oldPath, prev) ? null : prev
-            })
-          }
         }
 
-        const cachedNewDir = resolveCachedDirPath(
-          cache,
-          normalizedPath,
-          currentWorktreePath,
-          cachePathIndex
-        )
-        queueCachedDirPurge(cachedOldDir)
-        queueCachedDirPurge(cachedNewDir)
+        // A rename onto a listed dir, or one still being read, replaces that tree.
+        if (
+          resolveCachedDirPath(cache, normalizedPath, currentWorktreePath, cachePathIndex) ||
+          isDirLoadOutstanding?.(normalizedPath)
+        ) {
+          batch.remove(normalizedPath)
+        }
+        batch.create(normalizedPath, evt.isDirectory)
       }
     } else if (evt.kind === 'update') {
       const cachedDir = resolveCachedDirPath(
@@ -235,24 +202,29 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     }
   }
 
-  purgeDirCacheSubtrees(
-    setDirCache,
-    cachedDirsToPurge,
-    cachedDirKeys ? { cache, keys: cachedDirKeys } : undefined
-  )
-  purgeExpandedDirsSubtrees(worktreeId, cachedDirsToPurge)
+  const purged = reconcileFileExplorerWatchSubtrees(args, batch, cachePathIndex, cacheKeys)
 
   if (needsFullRefresh) {
     refreshTree()
-    return
+    return purged
   }
 
   const rootPath = normalizeExplorerAbsolutePath(currentWorktreePath)
   for (const dirPath of dirsToRefresh) {
     const isRoot =
       normalizeRuntimePathForComparison(dirPath) === normalizeRuntimePathForComparison(rootPath)
-    if (isRoot || dirPath in cache) {
+    // The root's own read reports it missing; a dir the batch ends without, or a collapsed child
+    // of a replaced folder, is not read.
+    if (
+      isRoot ||
+      (dirPath in cache &&
+        batch.fateOf(dirPath) !== 'removed' &&
+        (expanded.has(dirPath) ||
+          dirPath === displayRootPath ||
+          !batch.isInsideReplacedFolder(dirPath)))
+    ) {
       refreshDir(dirPath)
     }
   }
+  return purged
 }

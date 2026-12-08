@@ -12,28 +12,25 @@ import {
   resolveTabRegistrationWaiters
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
-import { registerBrowserDictationHandlers } from './browser-dictation-ipc'
+import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc'
 import {
-  disposeGrabModeStateForPage,
-  registerBrowserGrabHandlers,
-  resetGrabModeState
-} from './browser-grab-ipc'
-import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
-import type { BrowserCertificateProceedResult } from '../../../shared/browser-workspace-types'
+  syncBrowserMemorySaverPolicy,
+  type BrowserMemorySaverSettingsSource
+} from '../../browser/guest-lifecycle/browser-memory-saver-settings-sync'
 import {
-  cancelBrowserWebAuthnAccountRequests,
-  respondToBrowserWebAuthnAccountRequest
-} from '../../browser/webauthn/browser-webauthn-account-picker'
-import type { BrowserWebAuthnAccountResponse } from '../../../shared/browser-webauthn-account'
-import type {
-  BrowserPagePromptResponse,
-  BrowserPagePromptResult
-} from '../../../shared/browser/prompts/browser-page-prompt'
-import { respondToBrowserPagePrompt } from '../../browser/guest-lifecycle/prompts/browser-page-prompts'
+  disposeLazyGrabModeStateForPage,
+  registerLazyBrowserDictationHandlers,
+  registerLazyBrowserGrabHandlers,
+  resetLazyGrabModeState
+} from './lazy-browser-grab-and-dictation-ipc'
+import { registerLazyBrowserSessionProfileHandlers } from './lazy-browser-session-profile-ipc'
+import type { BrowserCertificateProceedResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
 import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
 import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
-import { registerBrowserExtensionHandlers } from './browser-extensions'
-import { registerBrowserExtensionContextMenuHandlers } from './browser-extension-context-menu'
+import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
+import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
 import {
   registerBrowserPasswordsHandlers,
   type BrowserPasswordsSettingsSource
@@ -53,8 +50,10 @@ export function setAgentBrowserBridgeRef(bridge: AgentBrowserBridge | null): voi
   agentBrowserBridgeRef = bridge
 }
 
-export function registerBrowserHandlers(store: BrowserPasswordsSettingsSource): void {
-  resetGrabModeState()
+export function registerBrowserHandlers(
+  store: BrowserPasswordsSettingsSource & BrowserMemorySaverSettingsSource
+): void {
+  resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
   ipcMain.removeHandler('browser:isGuestRegistered')
   ipcMain.removeHandler('browser:getGuestMetadata')
@@ -62,8 +61,6 @@ export function registerBrowserHandlers(store: BrowserPasswordsSettingsSource): 
   ipcMain.removeHandler('browser:unregisterGuest')
   ipcMain.removeHandler('browser:activeTabChanged')
   ipcMain.removeHandler('browser:proceedCertificate')
-  ipcMain.removeHandler('browser:respondWebAuthnAccount')
-  ipcMain.removeHandler('browser:respondPagePrompt')
 
   const registerGuest = (
     event: Electron.IpcMainInvokeEvent,
@@ -199,44 +196,46 @@ export function registerBrowserHandlers(store: BrowserPasswordsSettingsSource): 
     }
   )
 
-  ipcMain.handle('browser:unregisterGuest', (event, args: { browserPageId: string }) => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return false
-    }
-    // Documents withdraw by grant revocation; dropping their intent here could silently settle an unarmed grab.
-    if (typeof args?.browserPageId !== 'string' || isWorkspaceDocPageId(args.browserPageId)) {
-      return false
-    }
-    // Destroy bridge sessions before unregistering clears the guest mapping.
-    const wcId = browserManager.getGuestWebContentsId(args.browserPageId)
-    if (wcId !== null && agentBrowserBridgeRef) {
-      agentBrowserBridgeRef.onTabClosed(wcId)
-    }
-    cancelBrowserWebAuthnAccountRequests(args.browserPageId)
-    browserManager.unregisterGuest(args.browserPageId)
-    disposeGrabModeStateForPage(args.browserPageId)
-    return true
-  })
-
   ipcMain.handle(
-    'browser:respondWebAuthnAccount',
-    (event, response: BrowserWebAuthnAccountResponse): boolean => {
+    'browser:unregisterGuest',
+    (event, args: { browserPageId: string; webContentsId?: number; replacement?: boolean }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return false
       }
-      return respondToBrowserWebAuthnAccountRequest(event.sender, response)
+      // Documents withdraw by grant revocation; dropping their intent here could silently settle an unarmed grab.
+      if (typeof args?.browserPageId !== 'string' || isWorkspaceDocPageId(args.browserPageId)) {
+        return false
+      }
+      const currentId = browserManager.getGuestWebContentsId(args.browserPageId)
+      if (
+        args.replacement &&
+        args.webContentsId !== undefined &&
+        currentId !== args.webContentsId
+      ) {
+        return false
+      }
+      // Destroy bridge sessions before unregistering clears the guest mapping.
+      const wcId = browserManager.getGuestWebContentsId(args.browserPageId)
+      if (wcId !== null && agentBrowserBridgeRef) {
+        if (args.replacement) {
+          void agentBrowserBridgeRef.onProcessSwap(args.browserPageId, wcId).catch(() => {})
+        } else {
+          agentBrowserBridgeRef.onTabClosed(wcId)
+        }
+      } else if (!args.replacement && agentBrowserBridgeRef) {
+        void agentBrowserBridgeRef.onPageClosed(args.browserPageId).catch(() => {})
+      }
+      cancelBrowserWebAuthnAccountRequests(args.browserPageId)
+      browserManager.unregisterGuest(
+        args.browserPageId,
+        args.replacement ? 'guest-destroyed' : 'page-closed'
+      )
+      disposeLazyGrabModeStateForPage(args.browserPageId)
+      return true
     }
   )
 
-  ipcMain.handle(
-    'browser:respondPagePrompt',
-    (event, response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return Promise.resolve('rejected')
-      }
-      return respondToBrowserPagePrompt(event.sender, response)
-    }
-  )
+  registerBrowserPromptHandlers()
 
   ipcMain.handle(
     'browser:proceedCertificate',
@@ -266,7 +265,8 @@ export function registerBrowserHandlers(store: BrowserPasswordsSettingsSource): 
       return false
     }
     const wcId = browserManager.getGuestWebContentsId(args.browserPageId)
-    if (wcId !== null) {
+    // Why skip client-hosted pages: they belong to a paired server, never this desktop's local bridge.
+    if (wcId !== null && !isBrowserClientPageGuest(args.browserPageId, wcId)) {
       // Update worktree-scoped active state as well as the global guest.
       agentBrowserBridgeRef.onTabChanged(
         wcId,
@@ -277,13 +277,14 @@ export function registerBrowserHandlers(store: BrowserPasswordsSettingsSource): 
   })
 
   registerBrowserGuestViewHandlers()
-  registerBrowserDictationHandlers()
+  registerBrowserGuestDiscardHandlers()
+  syncBrowserMemorySaverPolicy(store)
+  registerLazyBrowserDictationHandlers()
 
-  registerBrowserGrabHandlers()
+  registerLazyBrowserGrabHandlers()
 
-  registerBrowserSessionProfileHandlers()
+  registerLazyBrowserSessionProfileHandlers()
 
-  registerBrowserExtensionHandlers()
-  registerBrowserExtensionContextMenuHandlers()
+  registerLazyBrowserExtensionIpcHandlers()
   registerBrowserPasswordsHandlers(store)
 }

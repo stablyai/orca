@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorkspaceCleanupFilterState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-filter-model'
 
@@ -29,7 +29,7 @@ export type WorkspaceCleanupFacetGroupProps = {
 export const WORKSPACE_CLEANUP_MEGABYTE = 1024 * 1024
 
 export function toMegabytes(bytes: number | null): number | null {
-  return bytes === null ? null : Math.round(bytes / WORKSPACE_CLEANUP_MEGABYTE)
+  return bytes === null ? null : Math.round((bytes / WORKSPACE_CLEANUP_MEGABYTE) * 1000) / 1000
 }
 
 export function fromMegabytes(megabytes: number | null): number | null {

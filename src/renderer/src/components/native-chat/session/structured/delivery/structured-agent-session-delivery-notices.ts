@@ -10,8 +10,13 @@ import type { AgentJournalSubmission } from '../../../../../../../shared/agent-s
 import { structuredAgentSessionRejectionParts } from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
 import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
+import {
+  dismissStructuredAgentSessionPendingSend,
+  retryStructuredAgentSessionPendingSend
+} from './structured-agent-session-message-sender'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
@@ -32,14 +37,31 @@ export function structuredAgentSessionDeliveryNotices(args: {
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
     if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
-      notices.set(
-        agentJournalSubmissionKey(entry.clientMessageId),
-        STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
-      )
+      const id = agentJournalSubmissionKey(entry.clientMessageId)
+      if (entry.uploadState === 'uploading') {
+        notices.set(id, {
+          sending: true,
+          waiting: true,
+          text: translate(
+            'components.native-chat.composer.waitingForUpload',
+            'Waiting for upload to finish…'
+          )
+        })
+      } else if (entry.uploadState === 'failed') {
+        notices.set(id, {
+          sending: true,
+          text: translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
+          onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
+          onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
+        })
+      } else {
+        notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
+      }
     }
   }
   const shown = submissions.some((submission) => submission.dispatchState === 'rejected')
     ? structuredAgentSessionRejectedShownInPlace(submissions, args.commandItemIds ?? NO_COMMANDS)
+        .shown
     : new Set<string>()
   for (const submission of submissions) {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
@@ -57,6 +79,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
           : undefined
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,
+        ...(fact?.kind === 'notSignedIn' && !statedByRow
+          ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
+          : {}),
         text: agentSessionWriteNoticeText(
           statedByRow
             ? agentSessionWriteNotDoneParts('send')

@@ -5,11 +5,14 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
-import type { CodexAccountSelectionTarget } from '../../../../shared/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { dropUnverifiedCodexResumeArgv } from '../../../codex/history/resume/codex-unverified-resume-launch'
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
 import type { PrepareCodexSessionResume } from './types'
+
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
+export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 export type CodexResumeLaunch = {
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
@@ -31,6 +34,7 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
 export function prepareCodexResumeHome(
@@ -50,6 +54,7 @@ export function prepareCodexResumeHome(
       providerSession,
       target: args.target,
       launchEnv: args.launchEnv,
+      accountRestart: args.accountRestart,
       ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
     })
   }

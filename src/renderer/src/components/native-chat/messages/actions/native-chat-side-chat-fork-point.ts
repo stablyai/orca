@@ -1,4 +1,4 @@
-import { nativeChatRowOffersFork } from '../../../../../../shared/native-chat/native-chat-fork-offer'
+import { nativeChatRowOffersFork } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
 import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
 /** Where a side chat forks: the newest response "Fork from this response" offers, or why none is. */
@@ -15,7 +15,7 @@ export type NativeChatSideChatForkOffer = {
 
 /** The rule each response row's Fork uses. */
 export function nativeChatSlotOffersFork(
-  slot: NativeChatMessageSlot,
+  slot: Pick<NativeChatMessageSlot, 'message' | 'turnKey' | 'activeTurnIsWorking'>,
   offer: NativeChatSideChatForkOffer
 ): boolean {
   return nativeChatRowOffersFork(
@@ -30,7 +30,7 @@ export function nativeChatSlotOffersFork(
 }
 
 export function nativeChatSideChatForkPoint(
-  newestOffered: NativeChatMessageSlot | undefined,
+  newestOffered: Pick<NativeChatMessageSlot, 'message'> | undefined,
   working: boolean
 ): NativeChatSideChatForkPoint {
   if (newestOffered) {

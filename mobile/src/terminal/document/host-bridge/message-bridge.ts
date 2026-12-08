@@ -49,8 +49,22 @@ export function startMessageBridge(scope: TerminalDocumentScope) {
       reportEngineError(scope, 'terminal engine missing', 'xterm failed to load', true)
     }
   }
-  // The WebGL atlas retains missing glyphs if it paints before the bundled fonts finish loading.
+  // Load the 1.1 MB Nerd Font symbols asynchronously so web-ready (and terminal.subscribe) starts immediately;
+  // when symbols finish decoding, evict fallback glyphs from the WebGL atlas and repaint.
   if (document.fonts && !document.fonts.check(...TERMINAL_FONT_PROBE)) {
+    const symbolCompletion: TerminalFontCompletion = { loaded: null, failed: null }
+    symbolFontCompletions.set(scope, symbolCompletion)
+    symbolCompletion.loaded = () => {
+      symbolFontCompletions.delete(scope)
+      try {
+        scope.webglAddon?.clearTextureAtlas?.()
+      } catch {}
+      refreshTerminalSurface(scope)
+    }
+    observeFontCompletion(document.fonts.load(...TERMINAL_FONT_PROBE), symbolCompletion)
+  }
+  // Only the picked monospace face determines cell metrics for first fit.
+  if (scope.terminalFontLoad) {
     return waitForTerminalFont(scope, reportReady)
   }
   reportReady()
@@ -81,40 +95,32 @@ function waitForTerminalFont(scope: TerminalDocumentScope, reportReady: () => vo
       }
     }
     const timer = setTimeout(finish, FONT_READY_TIMEOUT_MS)
-    const completion: TerminalFontCompletion = { loaded: null, failed: null }
+    const faceLoad = scope.terminalFontLoad
     scope.cancelFontReadiness = () => {
       canceled = true
       clearTimeout(timer)
-      completion.loaded = null
-      completion.failed = null
       resolve()
     }
-    completion.loaded = () => {
-      if (canceled) {
-        return
+    void Promise.resolve(faceLoad).then(
+      () => {
+        if (!canceled) {
+          scope.cancelFontReadiness = null
+          finish()
+        }
+      },
+      () => {
+        if (!canceled) {
+          scope.cancelFontReadiness = null
+          finish()
+        }
       }
-      scope.cancelFontReadiness = null
-      if (ready) {
-        // A late font must evict fallback glyphs already cached after the startup deadline.
-        try {
-          scope.webglAddon?.clearTextureAtlas?.()
-        } catch {}
-        refreshTerminalSurface(scope)
-      } else {
-        finish()
-      }
-    }
-    completion.failed = () => {
-      if (!canceled) {
-        scope.cancelFontReadiness = null
-        finish()
-      }
-    }
-    observeFontCompletion(document.fonts.load(...TERMINAL_FONT_PROBE), completion)
+    )
   })
 }
 
 type TerminalFontCompletion = { loaded: (() => void) | null; failed: (() => void) | null }
+
+const symbolFontCompletions = new WeakMap<TerminalDocumentScope, TerminalFontCompletion>()
 
 // Detach document callbacks on disposal even if the browser's font promise stays pending.
 function observeFontCompletion(loaded: Promise<FontFace[]>, completion: TerminalFontCompletion) {
@@ -125,6 +131,12 @@ function observeFontCompletion(loaded: Promise<FontFace[]>, completion: Terminal
 }
 
 export function stopMessageBridge(scope: TerminalDocumentScope) {
+  const symbolCompletion = symbolFontCompletions.get(scope)
+  if (symbolCompletion) {
+    symbolCompletion.loaded = null
+    symbolCompletion.failed = null
+    symbolFontCompletions.delete(scope)
+  }
   scope.cancelFontReadiness?.()
   scope.cancelFontReadiness = null
   if (scope.uninstallHostTransport) {

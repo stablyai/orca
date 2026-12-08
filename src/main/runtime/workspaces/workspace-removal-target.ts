@@ -1,9 +1,13 @@
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
+import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from './catalog/runtime-worktree-selection'
-import { resolveRuntimeWorktreeRemovalTarget } from './removal/runtime-worktree-removal-target'
+import {
+  resolveRuntimeWorktreeRemovalTarget,
+  type ResolveWorktreeRemovalTargetOptions
+} from './removal/runtime-worktree-removal-target'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -24,7 +28,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
+} from '../../../shared/execution-host/execution-host'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './removal/worktree-removal-agent-trust-cleanup'
 import {
@@ -43,6 +47,13 @@ import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
+  protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
+  protected abstract matchWorktreeSelector(
+    selector: string,
+    worktrees: ResolvedWorktree[],
+    explicitWorktreeId?: string | null,
+    requiredHostId?: ExecutionHostId
+  ): ResolvedWorktree
   protected abstract resolveExplicitWorktreeIdScoped(
     worktreeId: string,
     requiredHostId?: ExecutionHostId
@@ -52,17 +63,23 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  protected async resolveWorktreeRemovalTarget(
+  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
+
+  async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId),
-      ...(requiredHostId ? { requiredHostId } : {})
+      rowDeps: () => this.repoWorktreeRowDeps(),
+      validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
+      matchWorktree: (value, rows, hostId) =>
+        this.matchWorktreeSelector(value, rows, undefined, hostId),
+      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
+      requiredHostId,
+      skipCheckoutGuard: options?.skipCheckoutGuard
     })
   }
 
@@ -74,6 +91,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     resumeInterruptedWorktreeRemovals((record) =>
       interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
     )
+    // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
+    void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {
+      console.warn("[team-share] could not end a removed teammate's workspaces", error)
+    })
   }
 
   protected joinPendingWorktreeRemoval(
@@ -114,9 +135,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
                   allowUnverifiedStop: allowUnverifiedPtyStop
                 })
             }),
-          options.force === true,
+          options.force,
           options.deleteBranch
-        )
+        ),
+      options.force
     )
   }
 
@@ -182,11 +204,12 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     // Purge history/caches before path-derived ids can name a recreated workspace.
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
     const repoId = splitWorktreeId(worktreeId)?.repoId
-    const preservesSameIdOwner = Boolean(
-      hostId &&
-      ((persistedHostId && persistedHostId !== hostId) ||
-        (repoId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId)))
+    const worktreeOwnedByOtherHost = Boolean(
+      hostId && persistedHostId && persistedHostId !== hostId
     )
+    const preservesSameIdOwner =
+      worktreeOwnedByOtherHost ||
+      Boolean(hostId && repoId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId))
     const acceptedRendererSnapshot = this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
     const storedSnapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!options.keepArchivedMeta) {
@@ -194,11 +217,13 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     // Retire only this host's panes even when a same-id owner survives.
     this.dropAgentStatusForRemovedWorktreeFn?.(worktreeId, hostId ?? persistedHostId)
-    if (!preservesSameIdOwner) {
-      // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
-      const pretrustDrop = options.dropAgentTrust
+    // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
+    // Trust is keyed by this path in local files, so another host's repo copy doesn't keep it.
+    const pretrustDrop =
+      options.dropAgentTrust && !worktreeOwnedByOtherHost
         ? dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId)
         : undefined
+    if (!preservesSameIdOwner) {
       // Do not rescue surviving paired PTYs into a recreated occupant of the same path-derived id.
       for (const ptyId of this.pairedRendererSessionOwnedPtyIds) {
         const ptyWorktreeId = this.ptysById.get(ptyId)?.worktreeId
@@ -222,9 +247,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       this.notifyMobileSessionTabsRemoved(worktreeId)
       dropRemovedWorktreeProcessState(worktreeId)
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'worktree-removal')
-      // Awaited last so the in-memory invalidations above stay synchronous.
-      await pretrustDrop
     }
+    // Awaited last so the in-memory invalidations above stay synchronous.
+    await pretrustDrop
     const snapshotDirectory = store.getProfileStorageDirectory?.()
     if (snapshotDirectory) {
       pruneRemovedWorktreeSnapshots(snapshotDirectory, worktreeId, hostId)

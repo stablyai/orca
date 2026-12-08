@@ -77,6 +77,8 @@ export type AgentHookRelayEnvelope = {
   providerPromptId?: string
   /** The row belongs to an observed Grok prompt boundary whose opaque id may be absent. */
   grokPromptBoundary?: true
+  /** A new Claude prompt_id opened a turn on this event, ahead of the turn's prompt event. */
+  opensTurn?: true
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */
@@ -93,6 +95,8 @@ export type AgentHookRelayEnvelope = {
   providerSession?: AgentProviderSessionMetadata
   /** True when this envelope updates resume identity without changing turn status. */
   providerSessionOnly?: boolean
+  /** The relay had no row for this Pi change, so the payload's turn fields are placeholders. */
+  restatesClientRow?: true
   /** True when the relay is replaying its cache after Orca reconnects. */
   isReplay?: boolean
   /** The relay's turn-end stamp (see AgentHookEventPayload.turnEndedAt); older relays omit it. */

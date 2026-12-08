@@ -1,6 +1,8 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
 // Ids become path segments here; a separator or dot segment would escape the bucket.
 function isSafeClaudeSessionId(sessionId: string): boolean {
@@ -13,15 +15,12 @@ function isSafeClaudeSessionId(sessionId: string): boolean {
   )
 }
 
-function isMissingPathError(error: unknown): boolean {
-  const code =
-    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
+// A bucket this user can't read can't hold a transcript their Claude can resume (e.g. one left by `sudo claude`).
+function isAbsentForUserError(error: unknown): boolean {
+  return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'EACCES'
 }
 
-type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean }
+type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
 // lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
 async function isEntry(
@@ -30,13 +29,15 @@ async function isEntry(
   options: ProbeOptions
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
+  options.assertCurrent?.()
   try {
     const info = await lstat(path)
     options.signal?.throwIfAborted()
+    options.assertCurrent?.()
     return kind === 'file' ? info.isFile() : info.isDirectory()
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isMissingPathError(error)) {
+    if (options.strictErrors && !isAbsentForUserError(error)) {
       throw error
     }
     return false
@@ -58,7 +59,7 @@ export async function findClaudeSessionFile(
   const fileName = `${sessionId}.jsonl`
   // Encode the cwd as given, like Claude does; a hint that can't name a bucket (too long) only falls back.
   const preferred = options.cwd?.trim() ? encodeClaudeProjectPaths(options.cwd) : []
-  const hintOptions = { signal: options.signal }
+  const hintOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
@@ -70,17 +71,19 @@ export async function findClaudeSessionFile(
   }
 
   options.signal?.throwIfAborted()
+  options.assertCurrent?.()
   let buckets
   try {
     buckets = await readdir(projectsDir, { withFileTypes: true })
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isMissingPathError(error)) {
+    if (options.strictErrors && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return null
   }
   for (const bucket of buckets) {
+    options.assertCurrent?.()
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
     if (!bucket.isDirectory()) {
       continue

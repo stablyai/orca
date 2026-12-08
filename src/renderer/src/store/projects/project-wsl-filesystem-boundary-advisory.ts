@@ -1,9 +1,12 @@
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { Project } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { getWslFilesystemBoundaryDistro } from '../../../../shared/wsl-paths'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { Project } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { getWslFilesystemBoundaryDistro } from '../../../../shared/file-access/wsl-paths'
 import { resolveProjectExecutionRuntime } from '../../../../shared/execution-host/project-execution-runtime'
 import { translate } from '@/i18n/i18n'
 
@@ -24,21 +27,26 @@ function getProjectWslRuntimeDistro(
     globalWindowsRuntimeDefault: settings.localWindowsRuntimeDefault
   })
   // Unusable runtimes already need repair; avoid stacking a performance advisory on that prompt.
-  return resolution.status === 'resolved' && resolution.runtime.kind === 'wsl'
+  // A project pinned to Git for Windows keeps only its terminals and agents in WSL.
+  return resolution.status === 'resolved' &&
+    resolution.runtime.kind === 'wsl' &&
+    resolution.runtime.git !== 'windows-host'
     ? resolution.runtime.distro
     : null
 }
 
 /** Warn when project tree stays on Windows drive while git runs in WSL, paying 9p/drvfs per command. Worktree placement fixes new workspaces, not the original tree. */
-export function warnIfProjectCrossesWslFilesystemBoundary(
+export async function warnIfProjectCrossesWslFilesystemBoundary(
   repo: Repo,
-  projects: readonly Project[],
+  readProjects: () => Promise<readonly Project[]>,
   settings: BoundaryAdvisorySettings | null
-): void {
+): Promise<void> {
   try {
     if (!settings || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
       return
     }
+    // Main's catalog, not the renderer's copy: adding the repo may have just pinned its Git.
+    const projects = await readProjects()
     const distro = getWslFilesystemBoundaryDistro({
       projectPath: repo.path,
       wslRuntimeDistro: getProjectWslRuntimeDistro(repo, projects, settings)

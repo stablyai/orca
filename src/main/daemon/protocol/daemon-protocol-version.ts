@@ -1,4 +1,21 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
+// v72 cancels evicted Pi extension_ui dialogs while detached and parses JSON-string roster statusText.
+// v71 adds Pi extension_ui_request/extension_ui_response dialog hold/release (`providerRelayTypedDialogs`).
+// v70 adds per-session relay kept state and sessionId on outstanding requests for pooled ACP servers.
+// v69 adds detached Rust PTY host handover (`exportHandoverState`/`importHandoverState`/`rebindEndpoint`).
+// v68 adds byte-credit flow control and attachment IDs for kept provider relays.
+// v67 combines PTY idle-termination verification and color-query suppression at the PTY owner.
+// v66 adds color-query suppression at the PTY owner.
+// v65 adds the tool relay front, so a bot chat's tools outlive the app.
+// v64 guarantees the relay keep and batched-ack capabilities, which some v63 bundles lacked.
+// v63 adds the provider relay (`relaySpawn` and friends) so a chat agent can outlive the app.
+// v62 asks a reattached Windows ConPTY program to redraw too, so new terminals start on that daemon.
+// v61 enables image previews in the Codex shell function for new terminals.
+// v60 accepts `requestRepaint`, which asks a reattached program to redraw without sending it input.
+// v59 lets the signed macOS host start native provider owners whose pipes stay with the app;
+// it skips v58, which ad hoc builds of an earlier host route used.
+// v57 starts a session's output sequence at its first attach, so a Windows restore snapshot no longer lands 20 chars past the stream.
 // v56 accepts `reportFocusLost`; v55 daemons from 1.4.251 predate it and reject the request.
 // v55 observes the foreground group at the physical PTY owner.
 // v54 reads the macOS process table in process instead of forking setuid ps on every poll (#31783).
@@ -14,7 +31,10 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 56
+export const PROTOCOL_VERSION = 73
+export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 69
+export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
+export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56
 export const PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION = 55
 export const FENCED_TERMINATION_PROTOCOL_VERSION = 51
@@ -52,7 +72,7 @@ export const MODE_2031_UNSUBSCRIBE_FACT_PROTOCOL_VERSION = 29
 export const PREVIOUS_DAEMON_PROTOCOL_VERSIONS = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
   28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
-  52, 53, 54, 55
+  52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72
 ] as const
 
 export function supportsColorQueryReplyColors(protocolVersion: number): boolean {

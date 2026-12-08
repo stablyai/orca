@@ -10,11 +10,11 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/native-chat-subagent-summary'
+import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryRunsOn,
   subagentRoleLabel
-} from '../../../../../shared/native-chat/transcript/native-chat-subagent-entry-detail'
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
@@ -47,7 +47,8 @@ export function NativeChatSubagentViewBar({
     () => nativeChatSubagentSwitcherItems(entries, subagentRows, unnamed),
     [entries, subagentRows, unnamed]
   )
-  const labelOf = (id: string): string => items.find((item) => item.id === id)?.label ?? unnamed
+  const labels = useMemo(() => new Map(items.map((item) => [item.id, item.label])), [items])
+  const labelOf = (id: string): string => labels.get(id) ?? unnamed
   const agentId = chain.at(-1)!
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null

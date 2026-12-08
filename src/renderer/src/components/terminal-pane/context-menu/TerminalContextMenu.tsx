@@ -27,17 +27,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { shouldIgnoreTerminalMenuPointerDownOutside } from './terminal-context-menu-dismiss'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   formatOptionalPrimaryShortcutLabel,
   formatPrimaryShortcutLabel
-} from '@/hooks/useShortcutLabel'
+} from '@/lib/keyboard/useShortcutLabel'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentSessionContinuationMenuItem } from '../../agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '../clipboard/AgentSessionContextCopyMenuItem'
 import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
-import type { TerminalQuickCommandMenuHost } from '@/hooks/use-terminal-quick-command-hosts'
+import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
@@ -73,6 +73,9 @@ type TerminalContextMenuProps = {
   canToggleNativeChat: boolean
   isNativeChatView: boolean
   onToggleNativeChat: () => void
+  /** Agents that cannot toggle in place may still continue their conversation in a new chat. */
+  canResumeInNewNativeChat: boolean
+  onResumeInNewNativeChat: () => void
   onCopyAgentSessionContext: () => void
   quickCommandHosts: TerminalQuickCommandMenuHost[]
   quickCommandHostLoadFailed: boolean
@@ -175,6 +178,8 @@ function TerminalContextMenuItems({
   canToggleNativeChat,
   isNativeChatView,
   onToggleNativeChat,
+  canResumeInNewNativeChat,
+  onResumeInNewNativeChat,
   onCopyAgentSessionContext,
   quickCommandHosts,
   quickCommandHostLoadFailed,
@@ -205,6 +210,7 @@ function TerminalContextMenuItems({
       expand: formatPrimaryShortcutLabel('terminal.expandPane', keybindings),
       setTitle: formatPrimaryShortcutLabel('terminal.setTitle', keybindings),
       clearPaneTitle: formatPrimaryShortcutLabel('terminal.clearPaneTitle', keybindings),
+      copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
       nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
     }),
@@ -261,15 +267,17 @@ function TerminalContextMenuItems({
           {isNativeChatView
             ? t(
                 'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                'Continue with Terminal Agent'
+                'Continue in terminal'
               )
-            : t(
-                'components.tab.bar.SortableTabContextMenu.switchToChatView',
-                'Continue in Chat UI'
-              )}
+            : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
           {shortcuts.nativeChat ? (
             <DropdownMenuShortcut>{shortcuts.nativeChat}</DropdownMenuShortcut>
           ) : null}
+        </DropdownMenuItem>
+      ) : canResumeInNewNativeChat ? (
+        <DropdownMenuItem onSelect={onResumeInNewNativeChat}>
+          <MessageSquare />
+          {t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
@@ -325,6 +333,9 @@ function TerminalContextMenuItems({
         <DropdownMenuItem onSelect={onCopyAgentSessionId}>
           <Copy />
           {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
+          {shortcuts.copySessionId ? (
+            <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
+          ) : null}
         </DropdownMenuItem>
       ) : null}
       {agentIdCopy ? (

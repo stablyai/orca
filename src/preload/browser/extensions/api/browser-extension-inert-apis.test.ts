@@ -1,66 +1,45 @@
-import { runInNewContext } from 'node:vm'
-import { describe, expect, it, vi } from 'vitest'
-import {
-  installBrowserExtensionInertApis,
-  type BrowserExtensionInertApiContext
-} from './browser-extension-inert-apis'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installBrowserExtensionInertApis } from './browser-extension-inert-apis'
 
-type Api = Record<string, unknown>
+type ManagedArea = { get: (...args: unknown[]) => Promise<Record<string, unknown>> | undefined }
 
-function isRecord(value: unknown): value is Api {
-  return value !== null && typeof value === 'object'
-}
-
-function member(root: unknown, path: string): unknown {
-  return path
-    .split('.')
-    .reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), root)
-}
-
-function call(root: unknown, path: string, ...args: unknown[]): unknown {
-  const fn = member(root, path)
-  if (typeof fn !== 'function') {
-    throw new Error(`${path} is not a function`)
+function installManagedStorage(): ManagedArea {
+  const managed: ManagedArea = {
+    get: () => Promise.reject(new Error('"managed" is not available in this instance of Chrome'))
   }
-  return fn.call(member(root, path.split('.').slice(0, -1).join('.')), ...args)
-}
-
-/** Runs the installer from its source text, as contextBridge.executeInMainWorld does. */
-function install(
-  context: BrowserExtensionInertApiContext,
-  manifest: Record<string, unknown> = {},
-  chrome: Api = {}
-): { chrome: Api; browser: Api } {
-  const nativeManagedGet = vi.fn()
-  const realm = {
-    chrome: {
-      runtime: { getManifest: () => manifest },
-      storage: { managed: { get: nativeManagedGet, onChanged: { native: true } } },
-      ...chrome
-    },
-    browser: {}
-  }
-  runInNewContext(`(${installBrowserExtensionInertApis.toString()})(context)`, {
-    globalThis: realm,
-    Promise,
-    context
+  vi.stubGlobal('chrome', {
+    runtime: { getManifest: () => ({ permissions: ['storage'] }) },
+    storage: { managed }
   })
-  return realm
+  installBrowserExtensionInertApis('page')
+  return managed
 }
 
-describe('installBrowserExtensionInertApis', () => {
-  it('answers storage.managed like Chrome without a policy, by promise and callback', async () => {
-    for (const context of ['page', 'worker', 'content-script'] as const) {
-      const { chrome } = install(context)
-      await expect(
-        call(chrome, 'storage.managed.get', 'GrammarlyEnrollmentToken')
-      ).resolves.toEqual({})
-      await expect(call(chrome, 'storage.managed.getBytesInUse', null)).resolves.toBe(0)
-      const viaCallback = await new Promise((resolve) =>
-        call(chrome, 'storage.managed.get', null, resolve)
-      )
-      expect(viaCallback).toEqual({})
-      expect(member(chrome, 'storage.managed.onChanged')).toEqual({ native: true })
-    }
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('installBrowserExtensionInertApis storage.managed', () => {
+  it('answers get with the defaults an extension passes, as Chrome does without a policy', async () => {
+    const managed = installManagedStorage()
+    const defaults = { blockAds: true, allow: ['example.com'] }
+    const callback = vi.fn()
+    managed.get(defaults, callback)
+    const policy = managed.get(defaults)
+    defaults.blockAds = false
+    defaults.allow.push('example.org')
+    const asked = { blockAds: true, allow: ['example.com'] }
+    await expect(policy).resolves.toEqual(asked)
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(asked))
+  })
+
+  it('answers get with nothing for key names or no keys', async () => {
+    const managed = installManagedStorage()
+    await expect(managed.get('blockAds')).resolves.toEqual({})
+    await expect(managed.get(['blockAds', 'mode'])).resolves.toEqual({})
+    await expect(managed.get()).resolves.toEqual({})
+    const callback = vi.fn()
+    managed.get(callback)
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
   })
 })

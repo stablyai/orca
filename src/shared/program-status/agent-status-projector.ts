@@ -27,8 +27,11 @@ import { ProgramStatusRecordSet, type ProgramStatusRecord } from './records'
 /** OSC 7501 `app` ids whose Orca agent id differs. Other apps pass through verbatim. */
 const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
+  'dsh-tui': 'dsh',
   'grok-build': 'grok',
-  'kiro-cli': 'kiro'
+  'kimi-code': 'kimi',
+  'kiro-cli': 'kiro',
+  mcode: 'minimax-code'
 }
 
 function agentTypeForProgramStatusApp(app: string | undefined): string | undefined {

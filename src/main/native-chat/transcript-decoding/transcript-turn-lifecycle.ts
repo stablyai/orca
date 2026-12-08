@@ -1,13 +1,14 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
-import { isNoiseMessage } from '../../../shared/native-chat/native-chat-noise'
-import { claudeBashInputAsTypedCommand } from '../../../shared/claude-bash-input'
+import { isNoiseMessage } from '../../../shared/native-chat/transcript/messages/native-chat-noise'
+import { claudeBashInputAsTypedCommand } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/trimmed-string'
+import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
   claudeInterruptedMessageId,
   CODEX_EVENT_TURN_ABORTED,
@@ -76,7 +77,6 @@ export function decodeClaudeTurnLifecycle(
   if (!record) {
     return null
   }
-  const message = asRecord(record.message)
   const timestamp = lifecycleTimestamp(record.timestamp)
   const interruptedMessageId = claudeInterruptedMessageId(record)
   if (interruptedMessageId) {
@@ -84,17 +84,22 @@ export function decodeClaudeTurnLifecycle(
     return { state: 'interrupted', turnId: interruptedMessageId, timestamp }
   }
   if (record.type === 'assistant') {
-    const stopReason = message?.stop_reason
+    const stripped = claudeMessageWithoutSyntheticText(record)
+    if (!stripped) {
+      return null
+    }
+    const strippedMessage = asRecord(stripped.message)
+    const stopReason = strippedMessage?.stop_reason
     // Legacy rows may omit stop_reason; only complete prose without tool_use can supply that fallback.
     const isTerminal =
       isClaudeTerminalStopReason(stopReason) ||
       (stopReason == null &&
-        assistantHasRenderableContent(message) &&
-        !assistantHasToolUse(message))
+        assistantHasRenderableContent(strippedMessage) &&
+        !assistantHasToolUse(strippedMessage))
     if (isTerminal) {
       return {
         state: 'completed',
-        turnId: extractString(record.uuid) ?? extractString(message?.id) ?? fallbackId,
+        turnId: extractString(stripped.uuid) ?? extractString(strippedMessage?.id) ?? fallbackId,
         timestamp
       }
     }

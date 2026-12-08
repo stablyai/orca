@@ -2,30 +2,53 @@ import './native-chat-appearance.css'
 import { useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { resolveNativeChatAppearanceSettings } from '../../../../../shared/native-chat/native-chat-appearance-settings'
+import {
+  DEFAULT_NATIVE_CHAT_FONT_SIZE,
+  DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  resolveNativeChatAppearanceSettings,
+  resolveNativeChatFontSizes
+} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
-import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugin-theme-settings'
-import { buildFontFamily } from '../../../../../shared/monospace-font-family'
+import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import {
+  CHAT_FAINT_MIX,
+  CHAT_HINT_MIX_TOKEN,
+  TERMINAL_CHAT_MUTED_MIX,
+  terminalChatHintMix
+} from '@/app-shell/appearance/chat-hint-mix'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
-// One fixed bottom gap: the last row never hangs its controls; rail padding covers its 34px macOS overlay.
-export function nativeChatTranscriptOuterClass(railVisible: boolean): string {
-  return railVisible ? 'px-9 pt-10 pb-5' : 'px-3 pt-10 pb-5 sm:px-4'
+// One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
+/** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
+export function nativeChatTranscriptOuterClass(railVisible: boolean, inSheet = false): string {
+  if (inSheet) {
+    return 'overflow-x-clip px-4 py-3'
+  }
+  // The end keeps room for the worker chip floating over it (0 without one).
+  return `native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))] ${railVisible ? 'px-9' : 'px-3 sm:px-4'}`
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
-  'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-5 px-[5px]'
+  'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-[5px]'
+/** A group chat's column clips sideways with no gutter around it, so reply actions keep their first
+ *  button inside it rather than pulling its glyph onto the reply's edge, where the clip cuts its ring. */
+export const BOT_GROUP_TRANSCRIPT_COLUMN_CLASS =
+  'space-y-6 overflow-x-clip py-6 [&_[data-native-chat-reply-actions]]:ml-0'
 
 export type NativeChatAppearanceStyle = CSSProperties &
   Record<`--${string}`, string | number> & {
     '--chat-font-size': string
     '--chat-ui-font-size': string
+    '--chat-line-height': string
+    '--chat-prose-line-height': string
     '--chat-code-font-size': string
     '--chat-content-max-width': string
     '--chat-inline-code-ratio': string
@@ -39,6 +62,22 @@ export function nativeChatColumnWidthBucket(width: number | null | undefined): n
   return typeof width === 'number' && Number.isFinite(width) && width > 0
     ? Math.max(1, Math.floor(width / 32) * 32)
     : null
+}
+
+/** The chat's own default face; a chosen chat or IDE font replaces it. */
+const NATIVE_CHAT_SYSTEM_FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+
+/** Labels, icons and spacing keep their 14px size at the 13px default; elsewhere they stay in 12–20. */
+function nativeChatUiFontSize(fontSize: number): number {
+  return fontSize === DEFAULT_NATIVE_CHAT_FONT_SIZE ? 14 : Math.max(12, Math.min(20, fontSize))
+}
+
+export function usesNativeChatSystemFont(
+  settings: Partial<GlobalSettings> | null | undefined
+): boolean {
+  const appFont = settings?.appFontFamily?.trim() ?? ''
+  return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
 }
 
 export function selectNativeChatAppearanceSettings(
@@ -57,6 +96,7 @@ export function selectNativeChatAppearanceSettings(
     terminalColorOverridesLight: settings?.terminalColorOverridesLight,
     pluginAppThemeDark: settings?.pluginAppThemeDark,
     pluginAppThemeLight: settings?.pluginAppThemeLight,
+    appFontFamily: settings?.appFontFamily,
     editorFontFamily: settings?.nativeChatAppearance?.matchTerminalInterface
       ? undefined
       : settings?.editorFontFamily,
@@ -68,11 +108,11 @@ export function selectNativeChatAppearanceSettings(
   }
 }
 
+/** Body text mix: 88% at 100; 50 and 150 keep their earlier ends. */
 export function nativeChatContrastMix(contrast: number, light: boolean): number {
   const value = Number.isFinite(contrast) ? Math.min(150, Math.max(50, contrast)) : 100
-  return light
-    ? Math.min(100, Math.max(55, 82 + (value - 100) * 0.36))
-    : Math.min(100, Math.max(50, 78 + (value - 100) * 0.44))
+  const lowest = light ? 64 : 56
+  return value < 100 ? 88 - ((100 - value) * (88 - lowest)) / 50 : 88 + ((value - 100) * 12) / 50
 }
 
 /** Chat surfaces in the terminal's colors; the app theme already paints them under Match Terminal. */
@@ -116,24 +156,25 @@ function applyTerminalChatColors(
       '--chat-muted-foreground': 'initial',
       '--chat-inline-code': 'initial',
       '--chat-inline-code-foreground': 'initial',
+      '--chat-inline-code-border': 'initial',
       '--chat-code-block': 'initial',
       '--chat-selection': 'initial',
       '--chat-selection-foreground': 'initial',
       '--text-link': 'initial',
       '--chat-source-background': background,
       '--chat-source-foreground': foreground,
-      '--chat-source-muted-foreground':
-        'color-mix(in srgb, var(--chat-source-foreground) 62%, var(--chat-canvas))',
+      '--chat-source-muted-foreground': `color-mix(in srgb, var(--chat-source-foreground) ${TERMINAL_CHAT_MUTED_MIX}%, var(--chat-canvas))`,
       // Why only here: under the Match Terminal app theme the root already carries a checked mix.
       '--chat-selection-mix': `${terminalChatSelectionMix(
         { foreground, background },
         light ? 'light' : 'dark'
-      )}%`
+      )}%`,
+      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix({ foreground, background }, light ? 'light' : 'dark')}%`
     })
   }
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
-    '--chat-faint-mix': light ? '100%' : '83%',
+    '--chat-faint-mix': `${CHAT_FAINT_MIX[light ? 'light' : 'dark']}%`,
     '--chat-user-mix': light ? '4%' : '7%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',
@@ -156,27 +197,33 @@ export function nativeChatAppearanceStyle(
 ): NativeChatAppearanceStyle {
   const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
   const { width } = appearance
-  const matching = appearance.matchTerminalInterface
-  const terminalFontSize = settings?.terminalFontSize ?? 14
-  const fontSize = matching ? terminalFontSize : appearance.fontSize
-  const codeFontSize = matching ? terminalFontSize : appearance.codeFontSize
-  // Message text follows the terminal (10-24); labels, controls and spacing stay in the chat's 12-20.
-  const uiFontSize = Math.max(12, Math.min(20, fontSize))
+  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(settings)
+  // Message text can scale up to 28px; labels, controls and spacing stay in the chat's 12–20 range.
+  const uiFontSize = matching
+    ? Math.max(12, Math.min(20, fontSize))
+    : nativeChatUiFontSize(fontSize)
   const maxWidthPx = width === 'wide' ? 960 : width === 'full' ? Number.POSITIVE_INFINITY : 736
   const measuredWidth = nativeChatColumnWidthBucket(measuredColumnWidthPx)
   const columnWidthPx = Math.min(
     measuredWidth ? measuredWidth : width === 'wide' ? 960 : 736,
     maxWidthPx
   )
+  const proseLineHeightPx =
+    appearance.lineHeight === DEFAULT_NATIVE_CHAT_LINE_HEIGHT
+      ? lineHeightPx
+      : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
   const codeFont = matching ? font : resolveEditorFontStack(settings)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
+    '--chat-line-height': `${lineHeightPx}px`,
+    '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
     '--chat-content-max-width': width === 'full' ? 'none' : width === 'wide' ? '60rem' : '46rem',
     '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
-    '--chat-estimated-line-height': (22 * fontSize) / 14,
+    '--chat-estimated-line-height':
+      ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(
       1,
       Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
@@ -185,7 +232,9 @@ export function nativeChatAppearanceStyle(
     '--chat-code-font-family': codeFont,
     ...(appearance.fontFamily
       ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
-      : {})
+      : usesNativeChatSystemFont(settings)
+        ? { '--chat-font-family': NATIVE_CHAT_SYSTEM_FONT_FAMILY }
+        : {})
   }
   let light = settings?.theme === 'light' || (settings?.theme === 'system' && !systemPrefersDark)
   const appMatchesTerminal =
@@ -223,7 +272,8 @@ export function nativeChatAppearanceStyle(
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)
   style['--chat-foreground-mix'] = `${bodyMix}%`
-  style['--chat-strong-mix'] = `${Math.min(100, bodyMix + (light ? 10 : 12))}%`
+  // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
+  style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
   return style
 }
 

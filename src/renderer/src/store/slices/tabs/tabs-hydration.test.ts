@@ -1,61 +1,58 @@
-import { describe, it, expect, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { buildHydratedTabState } from './tabs-hydration'
+import { describe, expect, it } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { makeTabGroup, makeUnifiedTab } from './tab-group.test-fixture'
+import { createTestStore } from '../../testing/app-store-test-fixture'
+import { makeTab } from '../../terminals/testing/terminal-tab.test-fixture'
 
-vi.stubGlobal('crypto', { randomUUID: () => `uuid-${Math.random().toString(36).slice(2, 8)}` })
+const WORKTREE = FLOATING_TERMINAL_WORKTREE_ID
+const GROUP = 'g1'
 
-function makeBaseSession(): WorkspaceSessionState {
-  return {
-    activeRepoId: null,
-    activeWorktreeId: null,
-    activeTabId: null,
-    tabsByWorktree: {},
-    terminalLayoutsByTabId: {}
-  }
+function tab(id: string, contentType: Tab['contentType'], sortOrder: number): Tab {
+  return makeUnifiedTab({
+    id,
+    worktreeId: WORKTREE,
+    groupId: GROUP,
+    contentType,
+    sortOrder,
+    createdAt: sortOrder
+  })
 }
 
-describe('buildHydratedTabState – unified format', () => {
-  it('collapses tab records that a corrupt session persisted under one id', () => {
-    // Editor migration could re-stamp a sibling’s tab ID; duplicate React keys strand ghost rows.
-    const duplicateId = 'editor:wt%3A%3Alungfish:env-a:FINAL-REPORT.md'
-    const editorTab = (id: string, entityId: string, sortOrder: number) => ({
-      id,
-      entityId,
-      groupId: 'g1',
-      worktreeId: 'w1',
-      contentType: 'editor' as const,
-      label: 'FINAL-REPORT.md',
-      customLabel: null,
-      color: null,
-      sortOrder,
-      createdAt: 1
-    })
-    const session: WorkspaceSessionState = {
-      ...makeBaseSession(),
-      unifiedTabs: {
-        w1: [
-          editorTab('t-unique', 'editor:wt%3A%3Alungfish:env-c:FINAL-REPORT.md', 0),
-          editorTab(duplicateId, 'editor:wt%3A%3Alungfish:env-b:FINAL-REPORT.md', 1),
-          editorTab(duplicateId, 'editor:wt%3A%3Alungfish:env-b:FINAL-REPORT.md', 2)
+describe('startup restore of a pane whose active tab was a diff', () => {
+  it('shows the terminal used last and not the first one after hydration and reconcile', () => {
+    const store = createTestStore()
+    const session = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [WORKTREE]: [
+          makeTab({ id: 't1', worktreeId: WORKTREE, sortOrder: 1, createdAt: 1 }),
+          makeTab({ id: 't2', worktreeId: WORKTREE, sortOrder: 2, createdAt: 2 })
         ]
       },
+      unifiedTabs: {
+        [WORKTREE]: [tab('t1', 'terminal', 1), tab('t2', 'terminal', 2), tab('d1', 'diff', 3)]
+      },
       tabGroups: {
-        w1: [
-          {
-            id: 'g1',
-            worktreeId: 'w1',
-            activeTabId: 't-unique',
-            tabOrder: ['t-unique', duplicateId, duplicateId]
-          }
+        [WORKTREE]: [
+          makeTabGroup({
+            id: GROUP,
+            worktreeId: WORKTREE,
+            tabOrder: ['t1', 't2', 'd1'],
+            activeTabId: 'd1',
+            recentTabIds: ['t2', 'd1']
+          })
         ]
-      }
+      },
+      activeGroupIdByWorktree: { [WORKTREE]: GROUP }
     }
-
-    const result = buildHydratedTabState(session, new Set(['w1']))
-    const hydratedIds = result.unifiedTabsByWorktree.w1.map((tab) => tab.id)
-    expect(hydratedIds).toEqual(['t-unique', duplicateId])
-    // Assert sortOrder too: IDs alone cannot distinguish keeping first versus last duplicate.
-    expect(result.unifiedTabsByWorktree.w1.map((tab) => tab.sortOrder)).toEqual([0, 1])
-    expect(result.groupsByWorktree.w1[0].tabOrder).toEqual(['t-unique', duplicateId])
+    const state = store.getState()
+    state.hydrateWorkspaceSession(session)
+    state.hydrateTabsSession(session)
+    state.reconcileWorktreeTabModels([WORKTREE])
+    const group = store.getState().groupsByWorktree[WORKTREE]?.[0]
+    expect(group?.tabOrder).toEqual(['t1', 't2'])
+    expect(group?.activeTabId).toBe('t2')
   })
 })

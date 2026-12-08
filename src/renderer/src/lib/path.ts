@@ -1,7 +1,9 @@
 import {
+  getRuntimePathBasename,
+  isPosixAbsolutePath,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../shared/cross-platform-path'
+} from '../../../shared/file-access/cross-platform-path'
 
 function stripTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
@@ -27,17 +29,12 @@ export function getRelativePathInsideRoot(
 }
 
 export function basename(path: string): string {
-  const normalizedPath = stripTrailingSeparators(path)
-  const lastSeparatorIndex = Math.max(
-    normalizedPath.lastIndexOf('/'),
-    normalizedPath.lastIndexOf('\\')
-  )
-
-  return lastSeparatorIndex === -1 ? normalizedPath : normalizedPath.slice(lastSeparatorIndex + 1)
+  return getRuntimePathBasename(path)
 }
 
 export function dirname(path: string): string {
-  const normalizedPath = stripTrailingSeparators(path)
+  const posixAbsolute = isPosixAbsolutePath(path)
+  const normalizedPath = posixAbsolute ? path.replace(/\/+$/, '') : stripTrailingSeparators(path)
 
   if (!normalizedPath) {
     return getSeparator(path)
@@ -47,10 +44,10 @@ export function dirname(path: string): string {
     return normalizedPath
   }
 
-  const lastSeparatorIndex = Math.max(
-    normalizedPath.lastIndexOf('/'),
-    normalizedPath.lastIndexOf('\\')
-  )
+  const slashIndex = normalizedPath.lastIndexOf('/')
+  const lastSeparatorIndex = posixAbsolute
+    ? slashIndex
+    : Math.max(slashIndex, normalizedPath.lastIndexOf('\\'))
 
   if (lastSeparatorIndex === -1) {
     return '.'

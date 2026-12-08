@@ -4,14 +4,18 @@ import type {
   NotificationDispatchRequest,
   NotificationDispatchResult,
   NotificationSettings
-} from '../../shared/notification-settings-types'
+} from '../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { buildNotificationOptions } from '../ipc/notification-options'
+import {
+  buildNotificationOptions,
+  notificationNeedsSlackReplyCheck
+} from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
-import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
+import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
-import { isNotificationSourceEnabled } from '../../shared/notification-source-gate'
-import { notificationDeliveryId } from '../../shared/notification-delivery-id'
+import { isNotificationSourceEnabled } from '../../shared/notifications/notification-source-gate'
+import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
+import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
 
 type NativeNotificationReservation = {
   isCurrent: () => boolean
@@ -42,6 +46,8 @@ export type NotificationDeliveryDependencies = {
   wasRead?: (request: NotificationDispatchRequest) => boolean
   /** Called for each actual desktop banner or mobile alert. */
   recordAnnounced?: (request: NotificationDispatchRequest) => void
+  /** Whether the chat behind a structured notification answers a Slack thread. */
+  repliesInSlack?: (sessionId: string) => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -111,7 +117,21 @@ export function createNotificationDeliveryService(
         request.agentState
       )
 
-      const notificationOptions = buildNotificationOptions(request, translateMain)
+      let notificationOptions: ReturnType<typeof buildNotificationOptions> | undefined
+      const readNotificationOptions = (): ReturnType<typeof buildNotificationOptions> => {
+        if (!notificationOptions) {
+          const sessionId = request.structuredOrigin?.sessionId
+          notificationOptions = buildNotificationOptions(
+            sessionId &&
+              notificationNeedsSlackReplyCheck(request) &&
+              deps.repliesInSlack?.(sessionId)
+              ? { ...request, agentRepliesInSlack: true }
+              : request,
+            translateMain
+          )
+        }
+        return notificationOptions
+      }
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       if (
@@ -131,14 +151,29 @@ export function createNotificationDeliveryService(
             deps.now()
           )
         ) {
+          const options = readNotificationOptions()
+          const mobileWorktreeId = request.worktreeId
+            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+            : request.worktreeId
+          const mobileStructuredOrigin = request.structuredOrigin
+            ? {
+                ...request.structuredOrigin,
+                scope: {
+                  ...request.structuredOrigin.scope,
+                  workspaceId: unscopeSharedFolderWorkspaceKey(
+                    request.structuredOrigin.scope.workspaceId
+                  )
+                }
+              }
+            : undefined
           deps.dispatchMobileNotification({
             type: 'notification',
             emittedAt: deps.now(),
             source: request.source,
             ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-            title: notificationOptions.title,
-            body: notificationOptions.body,
-            worktreeId: request.worktreeId,
+            title: options.title,
+            body: options.body,
+            worktreeId: mobileWorktreeId,
             ...(request.workspaceExecutionHostId !== undefined
               ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
               : {}),
@@ -149,7 +184,7 @@ export function createNotificationDeliveryService(
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
-            ...(request.structuredOrigin ? { structuredOrigin: request.structuredOrigin } : {})
+            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
           deps.recordAnnounced?.(request)
         }
@@ -192,7 +227,7 @@ export function createNotificationDeliveryService(
 
       const reservation = deps.reserveNative?.(request)
       const deliverNative = () =>
-        deliverNativeAndRecord(request, notificationOptions, settings, reservation)
+        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
       try {
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =

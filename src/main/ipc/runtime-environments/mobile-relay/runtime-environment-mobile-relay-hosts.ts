@@ -1,11 +1,13 @@
+import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
-} from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+} from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { prepareRuntimeEnvironmentBrowserPlacement } from '../browser-hosting/runtime-environment-browser-placement'
 import {
   getPreferredPairingOffer,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
@@ -13,10 +15,7 @@ import {
   runtimeEnvironmentStatusFromSnapshot,
   type RuntimeEnvironmentStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type {
-  MobileDesktopRelayHosts,
-  MobileDesktopRelayHostWatch
-} from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import {
   prepareManagedRuntimeRequest,
   type ManagedRuntimeCallPreparation
@@ -25,30 +24,28 @@ import { wslHostsGateOpen } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
 import {
   getWslHostPhoneGate,
+  getWslHostService,
   onWslHostStatusesChanged
 } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
-import type { SshConnectionState } from '../../../../shared/ssh-types'
+import type { SshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
 } from '../../../ssh/targets/ssh-target-registry'
 import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
-import {
-  callRuntimeEnvironment,
-  subscribeRuntimeEnvironment
-} from '../requests/runtime-environment-transport-routing'
-import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { isRuntimeSubscriptionReplayResponse } from '../../../../shared/runtime-subscription-replay'
-import {
-  isRuntimeEnvironmentManuallyDisconnected,
-  runtimeEnvironmentManualDisconnectCount
-} from '../connectivity/runtime-environment-manual-disconnect'
+import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import { runtimeEnvironmentManualDisconnectCount } from '../connectivity/runtime-environment-manual-disconnect'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
 import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-preference'
-import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
+import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+
+let rewriteStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
+let rewriteUpdaterStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -66,13 +63,13 @@ const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
 }
 
 /** Servers a phone may reach, each with its WSL host reach (null for any other server). */
-function listRelayableEnvironments(
+async function listRelayableEnvironments(
   userDataPath: string
-): { environment: KnownRuntimeEnvironment; reach: WslHostPhoneReach | null }[] {
+): Promise<{ environment: KnownRuntimeEnvironment; reach: WslHostPhoneReach | null }[]> {
   // One records read per list: the phone polls it every few seconds.
-  const wslReaches = wslHostsGateOpen() ? getWslHostPhoneGate()?.reachAll() : undefined
+  const wslReaches = wslHostsGateOpen() ? await getWslHostPhoneGate()?.reachAll() : undefined
   const relayable: { environment: KnownRuntimeEnvironment; reach: WslHostPhoneReach | null }[] = []
-  for (const environment of listEnvironments(userDataPath)) {
+  for (const environment of await listEnvironments(userDataPath)) {
     const reach =
       classifyRuntimeEnvironmentHost(environment).kind === 'wsl'
         ? (wslReaches?.get(environment.id) ?? 'hidden')
@@ -96,16 +93,21 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 }
 
 /** Relay requests use exact saved environment IDs. */
-export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHosts {
+export function createRuntimeEnvironmentMobileRelayHosts(
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined
+): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
-    list: () => {
-      const relayable = listRelayableEnvironments(userDataPath)
+    list: async () => {
+      const relayable = await listRelayableEnvironments(userDataPath)
       const environments = relayable.map(({ environment }) => environment)
+      const environmentById = new Map(
+        environments.map((environment) => [environment.id, environment])
+      )
       const reachById = new Map(relayable.map(({ environment, reach }) => [environment.id, reach]))
       const statusByEnvironmentId = new Map<string, RuntimeEnvironmentStatus>()
       for (const snapshot of getRuntimeEnvironmentStatusSnapshots()) {
-        const environment = environments.find((entry) => entry.id === snapshot.environmentId)
+        const environment = environmentById.get(snapshot.environmentId)
         // Earlier pairings cannot establish the current server status.
         if (
           environment &&
@@ -132,6 +134,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
           name: environment.name,
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
+          ...(isWslHostRuntimeEnvironment(environment)
+            ? { wslDistro: environment.orcadDeployment.distro }
+            : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
@@ -140,9 +145,16 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
         statusByEnvironmentId
       }
     },
+    // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
+    isOwnWslHost: async (environmentId) =>
+      (await listRelayableEnvironments(userDataPath)).some(
+        ({ environment, reach }) => environment.id === environmentId && reach !== null
+      ),
+    configuredIds: async () =>
+      (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal) => {
       if (
-        !listRelayableEnvironments(userDataPath).some(
+        !(await listRelayableEnvironments(userDataPath)).some(
           ({ environment }) => environment.id === environmentId
         )
       ) {
@@ -183,7 +195,37 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
             : {})
         }
       ),
-    serverStateForOpening: (environmentId) => recipeVmServerState(userDataPath, environmentId),
+    enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
+      const { dispatchRemoteServerUpdaterPolicy } =
+        await import('../connectivity/remote-server-updater-policy-gate')
+      return dispatchRemoteServerUpdaterPolicy({
+        userDataPath,
+        environmentId: host.environmentId,
+        runtimeId: null,
+        expectedPairingRevision: host.pairingRevision,
+        method,
+        params,
+        settingsReader: getSettingsReader?.(),
+        signal
+      })
+    },
+    prepareRelayedStatus: async () => {
+      if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
+        const mod = await import('../../../updater/releases/remote-server-release-policy')
+        rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
+        rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
+      }
+    },
+    rewriteRelayedStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
+        ? rewriteStatusResultFn(result)
+        : false,
+    rewriteRelayedUpdaterStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteUpdaterStatusResultFn !== null
+        ? rewriteUpdaterStatusResultFn(result)
+        : false,
+    serverStateForOpening: async (environmentId) =>
+      await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
     browserHostClientId: pairedRuntimeBrowserClientHostId,
@@ -201,8 +243,26 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
     },
     // A WSL host's reach (hidden, stopped, ready) is part of its listing too.
     onStatusChanged: (listener) => {
-      const stopStatus = onRuntimeEnvironmentStatusPublished(listener)
-      const stopWsl = onWslHostStatusesChanged(listener)
+      const stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {
+        const health = describePairedServerHosts({
+          environments: [{ id: snapshot.environmentId }],
+          statusByEnvironmentId: new Map([
+            [snapshot.environmentId, runtimeEnvironmentStatusFromSnapshot(snapshot)]
+          ]),
+          sshTargetLabels: new Map(),
+          sshConnectionStates: new Map(),
+          hostLabelOverrides: new Map()
+        })[0]?.health
+        listener({ environmentId: snapshot.environmentId, inContact: health === 'available' })
+      })
+      const stopWsl = onWslHostStatusesChanged(() => {
+        for (const status of getWslHostService()?.getStatuses() ?? []) {
+          if (status.state !== 'ready') {
+            listener({ environmentId: status.environmentId, inContact: false })
+          }
+        }
+        listener()
+      })
       return () => {
         stopStatus()
         stopWsl()
@@ -211,85 +271,23 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list'),
-    watchChanges: (host, expected, callbacks) =>
-      watchRuntimeEnvironmentChanges(userDataPath, host.environmentId, expected, callbacks)
+    watchChanges: async (host, expected, callbacks) =>
+      await watchRuntimeEnvironmentChanges({
+        userDataPath,
+        environmentId: host.environmentId,
+        expected,
+        preparation: PHONE_CALL_PREPARATION,
+        findEnvironment: async () => {
+          const environment = (await listRelayableEnvironments(userDataPath)).find(
+            (entry) => entry.environment.id === host.environmentId
+          )?.environment
+          return environment
+            ? { pairingRevision: pairingRevision(environment), runtimeId: environment.runtimeId }
+            : undefined
+        },
+        callbacks
+      })
   }
-}
-
-/** Main's own client-event stream to one server, bound to the transport and pairing it opened on. */
-function watchRuntimeEnvironmentChanges(
-  userDataPath: string,
-  environmentId: string,
-  expected: { pairingRevision: number; runtimeId: string | null },
-  callbacks: Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
-): MobileDesktopRelayHostWatch {
-  const controller = new AbortController()
-  let subscription: RemoteRuntimeTransportSubscription | null = null
-  const generation = getRuntimeEnvironmentTransportGeneration(environmentId)
-  const current = (): boolean =>
-    !controller.signal.aborted &&
-    getRuntimeEnvironmentTransportGeneration(environmentId) === generation
-  const close = (): void => {
-    controller.abort()
-    subscription?.close()
-  }
-  const end = (): void => {
-    if (!controller.signal.aborted) {
-      close()
-      callbacks.onClose()
-    }
-  }
-  const environment = listRelayableEnvironments(userDataPath).find(
-    (entry) => entry.environment.id === environmentId
-  )?.environment
-  if (
-    !environment ||
-    isRuntimeEnvironmentManuallyDisconnected(environmentId) ||
-    pairingRevision(environment) !== expected.pairingRevision ||
-    environment.runtimeId !== expected.runtimeId
-  ) {
-    queueMicrotask(end)
-    return { close, current }
-  }
-  subscribeRuntimeEnvironment(
-    userDataPath,
-    environmentId,
-    'runtime.clientEvents.subscribe',
-    undefined,
-    15_000,
-    {
-      onEvent: (payload) => {
-        if (payload.type === 'response' && payload.response.ok && current()) {
-          const { response } = payload
-          // A replay may stand for missed events of any kind.
-          const change = isRuntimeSubscriptionReplayResponse(response)
-            ? 'reposChanged'
-            : workspaceChangeOf(response.result)
-          if (change) {
-            callbacks.onChange({ catalog: change !== 'worktreesChanged' })
-          }
-        }
-      },
-      onClose: end
-    },
-    current,
-    controller.signal,
-    PHONE_CALL_PREPARATION
-  ).then((opened) => {
-    subscription = opened
-    if (controller.signal.aborted) {
-      opened.close()
-    }
-  }, end)
-  return { close, current }
-}
-
-function workspaceChangeOf(message: unknown): 'ready' | 'worktreesChanged' | 'reposChanged' | null {
-  if (typeof message !== 'object' || message === null || !('type' in message)) {
-    return null
-  }
-  const { type } = message
-  return type === 'ready' || type === 'worktreesChanged' || type === 'reposChanged' ? type : null
 }
 
 function pairingRevision(environment: KnownRuntimeEnvironment): number {

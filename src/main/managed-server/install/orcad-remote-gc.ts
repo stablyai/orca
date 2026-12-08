@@ -8,6 +8,7 @@ import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { gcOldRemoteInstallVersions } from './remote-install-gc'
 import {
   orcadGcPinnedDirNames,
+  orcadInstallDirNames,
   type OrcadActivationRecord
 } from '../activation/orcad-activation-record'
 import {
@@ -25,7 +26,7 @@ import {
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { orcadWindowsHomeOpCommand } from './orcad-remote-windows-node'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { ORCAD_INSTALL_COMPLETE_FILENAME } from '../../../shared/orcad-artifacts'
+import { ORCAD_INSTALL_COMPLETE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_WINDOWS_LIVENESS_MANY_MARKER } from '../host-state/orcad-windows-host-script'
 
 type OrcadGcOptions = {
@@ -36,6 +37,10 @@ type OrcadGcOptions = {
   record: OrcadActivationRecord
   /** A live daemon can still execute an outgoing bundle no longer active or previous; keep its bytes. */
   liveDaemonVersion?: string | null
+  /** Further versions something still executes from, such as older daemon generations. */
+  extraPinnedVersions?: readonly string[]
+  /** Also collect unpinned, idle partial slots whose install lock is open. */
+  removeIncomplete?: boolean
   /** Current executable hashes both pin runtimes and authorize runtime-store GC. */
   nodeRuntimePins?: readonly string[]
   /** Keep complete builds staged this recently; another desktop's deferred update may still want its own. */
@@ -65,6 +70,7 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
     {
       pinnedDirNames: [
         ...orcadGcPinnedDirNames(options.record, options.liveDaemonVersion),
+        ...orcadInstallDirNames(options.extraPinnedVersions ?? []),
         ...transaction.dirNames
       ],
       // Screen Windows candidates together, then recheck dead candidates individually under the GC claim.
@@ -79,7 +85,9 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
               }
             }
           : {}),
-      isDirLive: (dir) => isOrcadInstallDirLive(options, dir)
+      isDirLive: (dir) => isOrcadInstallDirLive(options, dir),
+      ...(options.removeIncomplete ? { removeIncomplete: true } : {}),
+      signal: options.signal
     }
   )
   // Remove slots before runtimes so their references are released first.

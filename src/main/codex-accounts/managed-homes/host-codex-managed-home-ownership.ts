@@ -1,6 +1,7 @@
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 type HostCodexManagedHomeOwnershipOptions = {
   candidatePath: string
@@ -10,6 +11,34 @@ type HostCodexManagedHomeOwnershipOptions = {
 }
 
 export const MISSING_MANAGED_HOME_MESSAGE = 'Managed Codex home directory does not exist on disk.'
+
+export const MANAGED_HOME_MARKER = '.orca-managed-home'
+/**
+ * Replaces the marker before a Windows home gets junctions: older builds refuse to use or delete
+ * a home without the first one, and their recursive delete would follow a junction into ~/.codex.
+ */
+export const LINKED_MANAGED_HOME_MARKER = '.orca-managed-home-linked'
+
+// The linked marker is read second: a share pass renames the first into it, never back, so a
+// rename landing between the two reads still finds one of them.
+type HomeRead = { kind: 'realpath' | 'lstat' | 'contents'; path: string }
+type HomeProbe<T> = Generator<HomeRead, T, string | undefined>
+
+function* readMarker(home: string): HomeProbe<string | undefined> {
+  for (const name of [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER]) {
+    const path = join(home, name)
+    try {
+      return (yield { kind: 'lstat', path }) === 'file'
+        ? yield { kind: 'contents', path }
+        : undefined
+    } catch (error) {
+      if (name === LINKED_MANAGED_HOME_MARKER || !isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
+  }
+  throw new Error('unreachable')
+}
 
 /** Only `untrusted` may clear selection; `indeterminate` must refuse use without erasing state. */
 export type HostCodexManagedHomeVerdict =
@@ -47,10 +76,10 @@ function pathIsInsideOrEqual(rootPath: string, candidatePath: string): boolean {
 }
 
 // Missing optional homes can use resolved paths; other read failures must remain indeterminate.
-function canonicalizeIfPresent(candidatePath: string): string {
+function* canonicalizeIfPresent(candidatePath: string): HomeProbe<string> {
   const resolvedPath = resolve(candidatePath)
   try {
-    return realpathSync(resolvedPath)
+    return (yield { kind: 'realpath', path: resolvedPath })!
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return resolvedPath
@@ -59,20 +88,19 @@ function canonicalizeIfPresent(candidatePath: string): string {
   }
 }
 
-function evaluate({
+function* evaluate({
   candidatePath,
   managedAccountsRoot,
   systemCodexHomePath,
   expectedAccountId
-}: HostCodexManagedHomeOwnershipOptions): HostCodexManagedHomeVerdict {
+}: HostCodexManagedHomeOwnershipOptions): HomeProbe<HostCodexManagedHomeVerdict> {
   const resolvedCandidate = resolve(candidatePath)
   const resolvedRoot = resolve(managedAccountsRoot)
 
   // Avoid existsSync: it conflates a missing home with transient permission failures.
   let canonicalCandidate: string
   try {
-    statSync(resolvedCandidate)
-    canonicalCandidate = realpathSync(resolvedCandidate)
+    canonicalCandidate = (yield { kind: 'realpath', path: resolvedCandidate })!
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return { kind: 'untrusted', reason: MISSING_MANAGED_HOME_MESSAGE }
@@ -83,8 +111,8 @@ function evaluate({
   let canonicalRoot: string
   let canonicalSystemHome: string
   try {
-    canonicalRoot = realpathSync(resolvedRoot)
-    canonicalSystemHome = canonicalizeIfPresent(systemCodexHomePath)
+    canonicalRoot = (yield { kind: 'realpath', path: resolvedRoot })!
+    canonicalSystemHome = yield* canonicalizeIfPresent(systemCodexHomePath)
   } catch (error) {
     return { kind: 'indeterminate', error }
   }
@@ -95,7 +123,9 @@ function evaluate({
       pathIsInsideOrEqual(canonicalRoot, resolvedCandidate)
     let canonicalExpectedHome: string
     try {
-      canonicalExpectedHome = canonicalizeIfPresent(join(canonicalRoot, expectedAccountId, 'home'))
+      canonicalExpectedHome = yield* canonicalizeIfPresent(
+        join(canonicalRoot, expectedAccountId, 'home')
+      )
     } catch (error) {
       return { kind: 'indeterminate', error }
     }
@@ -127,12 +157,9 @@ function evaluate({
     }
   }
 
-  const markerPath = join(canonicalCandidate, '.orca-managed-home')
-  let markerIsRegularFile: boolean
-  let markerContents: string
+  let markerContents: string | undefined
   try {
-    markerIsRegularFile = lstatSync(markerPath).isFile()
-    markerContents = markerIsRegularFile ? readFileSync(markerPath, 'utf-8') : ''
+    markerContents = yield* readMarker(canonicalCandidate)
   } catch (error) {
     // A missing ownership marker disproves trust; an unreadable one leaves it unknown.
     if (isDefinitiveAbsence(error)) {
@@ -140,7 +167,7 @@ function evaluate({
     }
     return { kind: 'indeterminate', error }
   }
-  if (!markerIsRegularFile) {
+  if (markerContents === undefined) {
     return {
       kind: 'untrusted',
       reason: 'Managed Codex home ownership marker is not a regular file.'
@@ -159,14 +186,50 @@ function evaluate({
 export function resolveHostCodexManagedHomeVerdict(
   options: HostCodexManagedHomeOwnershipOptions
 ): HostCodexManagedHomeVerdict {
-  return evaluate(options)
+  const probe = evaluate(options)
+  let step = probe.next()
+  while (!step.done) {
+    const { kind, path } = step.value
+    try {
+      const value = {
+        realpath: () => realpathSync(path),
+        lstat: () => (lstatSync(path).isFile() ? 'file' : undefined),
+        contents: () => readFileSync(path, 'utf8')
+      }[kind]()
+      step = probe.next(value)
+    } catch (error) {
+      step = probe.throw(error)
+    }
+  }
+  return step.value
+}
+
+export async function readOwnedHostCodexManagedHome(
+  options: HostCodexManagedHomeOwnershipOptions
+): Promise<string | null> {
+  const probe = evaluate(options)
+  let step = probe.next()
+  while (!step.done) {
+    const { kind, path } = step.value
+    try {
+      const value = await {
+        realpath: () => realpath(path),
+        lstat: () => lstat(path).then((entry) => (entry.isFile() ? 'file' : undefined)),
+        contents: () => readFile(path, 'utf8')
+      }[kind]()
+      step = probe.next(value)
+    } catch (error) {
+      step = probe.throw(error)
+    }
+  }
+  return step.value.kind === 'owned' ? step.value.homePath : null
 }
 
 /** Distinct errors prevent transient read failures from triggering home recreation during reauth. */
 export function assertOwnedHostCodexManagedHomePath(
   options: HostCodexManagedHomeOwnershipOptions
 ): string {
-  const verdict = evaluate(options)
+  const verdict = resolveHostCodexManagedHomeVerdict(options)
   if (verdict.kind === 'owned') {
     return verdict.homePath
   }
@@ -175,3 +238,6 @@ export function assertOwnedHostCodexManagedHomePath(
   }
   throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: verdict.error })
 }
+
+/** An account folder whose home may be Orca's, before ownership is checked. */
+export type CodexAccountHomeCandidate = { accountsRoot: string; accountId: string }

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
-import type { CodexSystemDefaultIdentity } from '../../../shared/managed-account-types'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
 import {
   readCodexAuthIdentity,
   type CodexAuthIdentity as ResolvedCodexIdentity
@@ -45,6 +45,10 @@ function hasChatGptTokenIdentity(mode: string | null): boolean {
   return mode === 'chatgpt' || mode === 'chatgptAuthTokens'
 }
 
+export function isCodexSubscriptionAuth(auth: unknown): boolean {
+  return hasChatGptTokenIdentity(resolveStoredAuthMode(auth))
+}
+
 export class CodexAccountIdentity {
   constructor(
     private readonly assertManagedHomePath: (
@@ -63,7 +67,10 @@ export class CodexAccountIdentity {
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */
-  readFromTrustedHome(trustedHomePath: string): ResolvedCodexIdentity {
+  readFromTrustedHome(
+    trustedHomePath: string,
+    validate?: (auth: string) => boolean
+  ): ResolvedCodexIdentity {
     const authFilePath = join(trustedHomePath, 'auth.json')
     let contents: string
     try {
@@ -74,6 +81,9 @@ export class CodexAccountIdentity {
         throw error
       }
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
+    }
+    if (validate && !validate(contents)) {
+      throw new Error('The selected Codex account no longer has a subscription sign-in.')
     }
     let parsed: unknown
     try {

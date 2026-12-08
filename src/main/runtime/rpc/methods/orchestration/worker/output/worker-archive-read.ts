@@ -15,7 +15,7 @@ import {
   type WorkerTranscriptSnapshotArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { readReleasedWorkerOriginal } from './worker-original-read'
-import { clampWorkerTranscriptLimit } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   createWorkerOutputSourceIdentity,
   decodeWorkerOutputCursor,
@@ -101,34 +101,41 @@ function readFrozenTranscript(
     snapshot.processIncarnation,
     archive.created_at
   ])
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > snapshot.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw sourceChanged()
   }
-  const start = Math.min(cursor?.position ?? 0, snapshot.messages.length)
-  const end = Math.min(start + clampWorkerTranscriptLimit(args.limit), snapshot.messages.length)
+  const page = pageWorkerTranscriptMessages({
+    messages: snapshot.messages,
+    start: cursor?.position,
+    limit: args.limit,
+    alreadyBounded: true
+  })
+  const end = page.end
   const nextCursor = encodeWorkerOutputCursor(args.dispatchId, 'transcript', sourceIdentity, end)
   const status = archivedStatus(args)
   const snapshotClipping = snapshot.clipping ?? (snapshot.limited ? ['archive_message_limit'] : [])
-  const clipping = [
-    ...(end < snapshot.messages.length ? ['message_limit'] : []),
-    ...snapshotClipping
-  ]
+  const clipping = [...(page.limited ? ['message_limit'] : []), ...snapshotClipping]
   return {
     dispatchId: args.dispatchId,
     source: 'transcript',
     sourceIdentity,
     provider: snapshot.agent,
     transcript: {
-      messages: snapshot.messages.slice(start, end),
+      messages: page.messages,
       nextCursor,
-      limited: snapshot.limited || end < snapshot.messages.length,
-      returnedMessageCount: end - start
+      limited: snapshot.limited || page.limited,
+      returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,
     status,
     fallbackReason: null,
     sourceExact: true,
-    contentComplete: !snapshot.limited && end >= snapshot.messages.length,
+    contentComplete: !(snapshot.limited || page.limited),
     ...(clipping.length > 0 ? { clipping: [...new Set(clipping)] } : {}),
     warnings: [
       ...snapshot.warnings,

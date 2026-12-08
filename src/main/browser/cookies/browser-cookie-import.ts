@@ -1,4 +1,4 @@
-import type { BrowserCookieImportResult } from '../../../shared/browser-workspace-types'
+import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
 import { importChromiumCookies } from './chromium/import-cookies'
@@ -10,6 +10,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   if (browser.family === 'firefox') {
     return importCookiesFromFirefox(browser, targetPartition, options)
   }

@@ -1,113 +1,78 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, readLocalGitConfigSignatureMock } = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn(),
-  readLocalGitConfigSignatureMock: vi.fn<() => Promise<string | undefined>>(async () => 'sig-1')
+/** A Git read: `start` runs it once admitted, `finish` returns its output. */
+type GitRead = { start: () => void; finish: (stdout: string) => void }
+
+const gitReads = vi.hoisted(() => {
+  const pending: GitRead[] = []
+  return { pending }
+})
+
+vi.mock('../command-runner/git-exec-file', () => ({
+  gitExecFileAsync: (_args: string[], options: { observeGitRuntime?: (runsIn: string) => void }) =>
+    new Promise<{ stdout: string; stderr: string }>((resolve) => {
+      gitReads.pending.push({
+        start: () => options.observeGitRuntime?.('host'),
+        finish: (stdout) => resolve({ stdout, stderr: '' })
+      })
+    })
 }))
 
-vi.mock('../command-runner/git-exec-file', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  gitExecFileAsync: gitExecFileAsyncMock
-}))
-vi.mock('../../github/repositories/local-git-config-signature', () => ({
-  readLocalGitConfigSignature: readLocalGitConfigSignatureMock
+// Unsigned (as on WSL, or when the config cannot be stamped): listings live on the 30 s TTL alone.
+vi.mock('./effective-git-config-signature', () => ({
+  readEffectiveLocalGitConfigSignature: async () => undefined
 }))
 
-import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-url-probe'
-import { _resetRemoteNameListingCache, shouldProbeGitRemote } from './remote-name-listing'
+import { _resetRemoteNameListingCache, listCachedRemoteNames } from './remote-name-listing'
 
-function remoteListCalls(): unknown[][] {
-  return gitExecFileAsyncMock.mock.calls.filter(
-    ([args]) => Array.isArray(args) && args[0] === 'remote' && args[1] !== 'get-url'
-  )
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 10; turn++) {
+    await Promise.resolve()
+  }
 }
 
-describe('cached git remote name listing', () => {
-  beforeEach(() => {
-    _resetRemoteNameListingCache()
-    gitExecFileAsyncMock.mockReset()
-    readLocalGitConfigSignatureMock.mockReset()
-    readLocalGitConfigSignatureMock.mockImplementation(async () => 'sig-1')
-  })
+/** The listing a fresh caller gets; a cache miss reads Git, which answers `uncached`. */
+async function cachedListing(): Promise<string[] | null> {
+  const listing = listCachedRemoteNames('/repo', null)
+  await settle()
+  const read = gitReads.pending.at(-1)
+  read?.start()
+  read?.finish('uncached\n')
+  return listing
+}
 
-  it('re-lists as soon as the git config signature changes', async () => {
-    gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: 'origin\n' })
-      .mockResolvedValueOnce({ stdout: 'origin\nupstream\n' })
+/** A background read and a later interactive read of the same repo, both waiting for admission. */
+async function overlappingReads() {
+  const older = listCachedRemoteNames('/repo', null, { admissionTier: 'background' })
+  await settle()
+  const newer = listCachedRemoteNames('/repo', null, { admissionTier: 'interactive' })
+  await settle()
+  const [olderGit, newerGit] = gitReads.pending
+  return { older, newer, olderGit: olderGit!, newerGit: newerGit! }
+}
 
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-    readLocalGitConfigSignatureMock.mockImplementation(async () => 'sig-2')
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(true)
-    expect(remoteListCalls()).toHaveLength(2)
-  })
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1_000_000)
+  gitReads.pending.length = 0
+  _resetRemoteNameListingCache()
+})
 
-  it('uses the short TTL when config changes during remote listing', async () => {
-    vi.useFakeTimers()
-    try {
-      readLocalGitConfigSignatureMock
-        .mockResolvedValueOnce('sig-1')
-        .mockResolvedValueOnce('sig-2')
-        .mockResolvedValue('sig-2')
-      gitExecFileAsyncMock
-        .mockResolvedValueOnce({ stdout: 'origin\n' })
-        .mockResolvedValueOnce({ stdout: 'origin\nupstream\n' })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
-      await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-      await vi.advanceTimersByTimeAsync(30_001)
-      await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(true)
-      expect(remoteListCalls()).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+describe('listCachedRemoteNames', () => {
+  it('keeps the newer listing when a read that ran Git earlier finishes last', async () => {
+    const { older, newer, olderGit, newerGit } = await overlappingReads()
+    olderGit.start()
+    newerGit.start()
 
-  it('expires an unsigned listing after the short TTL', async () => {
-    vi.useFakeTimers()
-    try {
-      readLocalGitConfigSignatureMock.mockImplementation(async () => undefined)
-      gitExecFileAsyncMock
-        .mockResolvedValueOnce({ stdout: 'origin\n' })
-        .mockResolvedValueOnce({ stdout: 'origin\nupstream\n' })
+    newerGit.finish('origin\nfork\n')
+    await expect(newer).resolves.toEqual(['origin', 'fork'])
+    olderGit.finish('origin\n')
+    await expect(older).resolves.toEqual(['origin'])
 
-      await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-      await vi.advanceTimersByTimeAsync(30_001)
-      await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(true)
-      expect(remoteListCalls()).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('fails open and does not cache when listing throws', async () => {
-    gitExecFileAsyncMock
-      .mockRejectedValueOnce(new Error('git timed out.'))
-      .mockResolvedValueOnce({ stdout: 'origin\n' })
-
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(true)
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-    expect(remoteListCalls()).toHaveLength(2)
-  })
-
-  it('keeps host and WSL listings separate', async () => {
-    gitExecFileAsyncMock.mockImplementation(
-      async (_args: string[], options: { wslDistro?: string } = {}) => ({
-        stdout: options.wslDistro ? 'origin\nupstream\n' : 'origin\n'
-      })
-    )
-
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-    await expect(
-      shouldProbeGitRemote('/repo', 'upstream', null, { wslDistro: 'Ubuntu' })
-    ).resolves.toBe(true)
-    expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(2, ['remote'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('fails open for an SSH repo instead of listing locally', async () => {
-    await expect(shouldProbeGitRemote('/remote/repo', 'upstream', 'ssh-1')).resolves.toBe(true)
-    expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
+    await expect(cachedListing()).resolves.toEqual(['origin', 'fork'])
   })
 })

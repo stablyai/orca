@@ -6,9 +6,9 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
-import { NODE_RUNTIME_ASSETS } from '../../../../src/shared/node-runtime-pin.ts'
+import { NODE_RUNTIME_ASSETS } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { sha256Of } from '../../orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs'
-import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../../../../src/shared/orcad-artifacts.ts'
+import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.meta.url)(
   './windows-pe-machine.cjs'
@@ -33,8 +33,9 @@ export function probeWindowsSecurityAddon(
     args: [
       '-e',
       `if (process.platform !== 'win32' || process.arch !== ${JSON.stringify(arch)} || process.versions.electron) process.exit(1);` +
-        `const sid = require(${JSON.stringify(candidate)}).currentUserSid();` +
-        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid)) process.exit(2);` +
+        `const addon = require(${JSON.stringify(candidate)});` +
+        `const sid = addon.currentUserSid();` +
+        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid) || typeof addon.compareAndWriteGenericCredential !== 'function') process.exit(2);` +
         `process.stdout.write('windows-security-ready');`
     ],
     cwd,

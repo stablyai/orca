@@ -1,37 +1,24 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { usableJournalHistoryOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import { remapForkChildBoundary } from './agent-session-fork-boundary-remap'
-import {
-  inheritForkName,
-  persistRewindRecord,
-  settleUnsupportedClaudeRewind
-} from './structured-rewind-record'
+import { persistRewindRecord, settleUnranRewind } from './structured-rewind-record'
 
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/agent-session-usage-limit-continue'
-import { renderJournalStatus } from '../../agent-session-journal/projection/journal-public-read'
-import { journalInputOrder } from '../../agent-session-journal/input-order/journal-input-order'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
-import { latestUsageLimitContinueIdentity } from '../../../../shared/native-chat/native-chat-usage-limit-cut'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle'
-import {
-  agentSessionJournalProviderHandle,
-  claudeProviderHandle
-} from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
 import { isDeepStrictEqual } from 'node:util'
 import { legacyRewindTurns, rewindJournalCut } from './structured-rewind-cut'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import {
+  onJournalReceiptCommitted,
+  type JournalOperationReceipt
+} from '../../agent-session-journal/writing/journal-row-writer'
 
 export type RewindRecoveryDeps = {
   store: AgentSessionRecordStore
@@ -57,13 +44,7 @@ export async function recoverStructuredRewind(
   journal: AgentSessionJournal,
   fence: number,
   adapter?: StructuredAgentSessionAdapter,
-  receipt?: (
-    rewind: AgentSessionRewindRecord,
-    fence: number,
-    cursor: AgentJournalCursor,
-    cancel?: UsageLimitContinueIdentity,
-    childBoundary?: NonNullable<AgentSessionRecord['forkedFrom']>['childBoundary']
-  ) => JournalOperationReceipt,
+  receipt?: (rewind: AgentSessionRewindRecord, fence: number) => JournalOperationReceipt,
   signal?: AbortSignal
 ): Promise<void> {
   const evidence = await readStructuredRewindRecovery(
@@ -93,8 +74,12 @@ export async function readStructuredRewindRecovery(
   if (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared') {
     return null
   }
+  // A portable rewind needs no provider evidence.
+  if (rewind.portable) {
+    return { rewind }
+  }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  const { cut } = rewindJournalCut(record, journal, rewind)
+  const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
     target?.provider === 'claude' ||
     rewind.phase !== 'prepared' ||
@@ -126,13 +111,7 @@ export async function applyStructuredRewindRecovery(
   journal: AgentSessionJournal,
   fence: number,
   evidence: StructuredRewindRecoveryEvidence,
-  receipt?: (
-    rewind: AgentSessionRewindRecord,
-    fence: number,
-    cursor: AgentJournalCursor,
-    cancel?: UsageLimitContinueIdentity,
-    childBoundary?: NonNullable<AgentSessionRecord['forkedFrom']>['childBoundary']
-  ) => JournalOperationReceipt
+  receipt?: (rewind: AgentSessionRewindRecord, fence: number) => JournalOperationReceipt
 ): Promise<void> {
   const { store } = deps
   let rewind = store.getRecord(sessionId)?.rewind
@@ -143,11 +122,20 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork) {
-    await settleUnsupportedClaudeRewind(deps, sessionId, fence, rewind)
+  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
     return
   }
-  const { alreadyReplaced, cut } = rewindJournalCut(store.getRecord(sessionId), journal, rewind)
+  // A kept old agent may still run the discarded turns, so only a proven stop lets it complete.
+  if (rewind.phase === 'prepared' && rewind.portable) {
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused')
+    return
+  }
+  const { alreadyReplaced, cut } = await rewindJournalCut(
+    store.getRecord(sessionId),
+    journal,
+    rewind
+  )
   if (!alreadyReplaced && !cut) {
     throw new Error('agent_session_rewind:invalid-target')
   }
@@ -186,102 +174,25 @@ export async function applyStructuredRewindRecovery(
   if (rewind.phase !== 'provider-succeeded') {
     return
   }
-  const oldBoundary = store.getRecord(sessionId)?.forkedFrom?.childBoundary
-  const childBoundary =
-    oldBoundary && !alreadyReplaced && cut
-      ? remapForkChildBoundary(
-          oldBoundary,
-          journal.currentRead().items,
-          cut.kept,
-          journal.context.floor()?.sequence
-        )
-      : oldBoundary
+  // Never restore disk during deferred recovery: intervening user edits may exist since the interrupted rewind.
+  if (rewind.restoreFiles === true && rewind.filesRestored === undefined) {
+    rewind = { ...rewind, filesRestored: false }
+    await persistRewindRecord(store, sessionId, fence, rewind)
+  }
   const completed = rewind
-  const record = store.getRecord(sessionId)!
-  const providerHandle = completed.providerFork
-    ? claudeProviderHandle(
-        completed.providerFork.sessionId,
-        completed.providerFork.resumeCursor ?? null
-      )
-    : (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle ?? null)
-  const journalHandle = agentSessionJournalProviderHandle({
-    agent: record.provider,
-    providerHandle
-  })
-  const historyOrigin =
-    completed.providerFork?.coverage !== undefined &&
-    usableJournalHistoryOrigin(journal.historyOrigin())?.kind === 'native_copy'
-      ? {
-          version: 1,
-          kind: 'native_copy',
-          agent: 'claude',
-          unit: 'claude-entry',
-          providerHandle: journalHandle,
-          ids: completed.providerFork.coverage
-        }
-      : undefined
-  if (rewind.contextClearOperationId && rewind.contextClearSequence) {
-    if (
-      record.providerContextBoundary?.operationId !== rewind.contextClearOperationId ||
-      journal.cursor().epoch !== rewind.expectedEpoch ||
-      journal.context.floor()?.sequence !== rewind.contextClearSequence
-    ) {
-      throw new Error('agent_session_rewind:stale-context')
-    }
-    await journal.context.rewind(
-      { epoch: completed.expectedEpoch, sequence: completed.contextClearSequence! },
-      fence,
-      cut!.kept,
-      (cursor) => inheritForkName(deps, sessionId, completion(completed, cursor)),
-      historyOrigin
-        ? { reason: 'handle_forked', providerHandle: journalHandle, historyOrigin }
-        : undefined
-    )
-    return
-  }
-  if (!alreadyReplaced) {
-    await journal.replaceEpochItems(
-      'handle_forked',
-      fence,
-      cut!.kept,
-      (cursor) => inheritForkName(deps, sessionId, completion(completed, cursor)),
-      journalHandle,
-      historyOrigin
-    )
-    return
-  }
-  const cursor = journal.cursor()
-  await store.commitOperationReceipt(completion(rewind, cursor))
-
-  function completion(
-    completed: AgentSessionRewindRecord,
-    cursor: AgentJournalCursor
-  ): JournalOperationReceipt {
-    let staged: JournalOperationReceipt
-    let cancel = latestUsageLimitContinueIdentity(journal.statusRead())
-    return {
-      fold: (draft) => {
-        cancel = latestUsageLimitContinueIdentity(
-          renderJournalStatus(draft, journalInputOrder(draft))
-        )
-      },
-      write: (db, row) => {
-        // The prepared fold is the result written before this completion receipt.
-        staged =
-          receipt?.(completed, fence, cursor, cancel, childBoundary) ??
-          store.conversationReceipts.rewind(
-            sessionId,
-            fence,
-            completed,
-            cursor,
-            cancel,
-            childBoundary
-          )
-        staged.write(db, row)
-      },
-      committed: () => staged.committed()
-    }
-  }
+  const completion =
+    receipt?.(completed, fence) ?? store.conversationReceipts.rewind(sessionId, fence, completed)
+  await journal.completeRewind(
+    completed,
+    fence,
+    cut,
+    onJournalReceiptCommitted(completion, () => {
+      const record = store.getRecord(sessionId)
+      if (record?.rewind?.providerFork?.materialized) {
+        deps.nameProviderConversation?.(record)
+      }
+    })
+  )
 }
 
 /** Settle prepared rewinds orphaned across processes; provider-only proof waits for the next proven start. */

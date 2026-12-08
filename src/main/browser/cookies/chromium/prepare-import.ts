@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
-import { browserCookieImportFailure } from '../../../../shared/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../../shared/browser-workspace-types'
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain
@@ -82,7 +82,9 @@ export async function prepareChromiumCookieImport(
       )
     })
     const sourceKey = needsSourceKey
-      ? await getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser)
+      ? await (options.getEncryptionKey
+          ? options.getEncryptionKey()
+          : getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser))
       : null
     if (needsSourceKey && !sourceKey) {
       return {

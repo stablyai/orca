@@ -11,7 +11,7 @@ import {
   idleClaudeTeammateByName,
   stopClaudeSubagent,
   upsertWorkingClaudeSubagent
-} from '../../../../claude-subagent-roster'
+} from './claude-subagent-roster'
 import type { HookListenerState } from '../../../listener-state'
 import { claudeRowHasUnlistedLiveWork, resolveClaudePaneStatus } from './claude-pane-hold-evidence'
 import { readString } from '../../../tool-input-preview'
@@ -76,11 +76,12 @@ export function normalizeClaudeSubagentLifecycleEvent(
         )
       }
       roster = getOrCreateClaudeSubagentRoster(state, paneKey)
+      const now = Date.now()
       upsertWorkingClaudeSubagent(
         roster,
         agentId,
-        { agentType: readString(hookPayload, 'agent_type') },
-        Date.now()
+        { agentType: readString(hookPayload, 'agent_type'), runStartedAt: now },
+        now
       )
     } else {
       if (roster) {

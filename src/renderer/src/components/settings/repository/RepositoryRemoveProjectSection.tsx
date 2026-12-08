@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
-import type { ProjectHostSetup } from '../../../../../shared/project-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsProjectRemovalScope } from '../navigation/settings-project-list'
+import { getSettingsCheckoutFolderName } from '../navigation/settings-checkout-list'
 import { Button } from '../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import {
@@ -39,12 +43,6 @@ function getRemoveProjectDescription(
       'Remove this checkout from Orca. Other checkouts of this project stay.'
     )
   }
-  if (scope === 'split-project') {
-    return t(
-      'auto.components.settings.RepositoryPane.removeProjectKeepCheckouts',
-      'Remove this project from Orca. Checkouts that have their own settings stay.'
-    )
-  }
   return t(
     'auto.components.settings.RepositoryPane.removeProjectAllHosts',
     'Remove this project from Orca on all configured hosts.'
@@ -53,7 +51,8 @@ function getRemoveProjectDescription(
 
 function selectSetupHostLabel(state: AppState, setup: ProjectHostSetup, t: Translate): string {
   const label = selectExecutionHostDisplayLabel(state, setup.hostId, {
-    sshEnvironmentId: setup.runtimeOwnerEnvironmentId ?? null
+    sshEnvironmentId: setup.runtimeOwnerEnvironmentId ?? null,
+    t
   })
   const parsed = parseExecutionHostId(setup.hostId)
   const rawId =
@@ -119,19 +118,27 @@ export function RepositoryRemoveProjectSection({
   removalScope,
   searchEntry,
   forceVisible,
-  removeProject
+  removeProject,
+  onClose
 }: {
   repo: Repo
   setups: readonly ProjectHostSetup[]
   removalScope: SettingsProjectRemovalScope
-  searchEntry: SettingsSearchEntry
+  searchEntry?: SettingsSearchEntry
   forceVisible: boolean
   removeProject: () => void
+  onClose?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(!searchEntry)
+  const closeDialog = () => {
+    setDialogOpen(false)
+    onClose?.()
+  }
   // Read once on open: a live subscription would walk every tab on each store write.
-  const [openTerminalCount, setOpenTerminalCount] = useState(0)
+  const [openTerminalCount, setOpenTerminalCount] = useState(() =>
+    searchEntry ? 0 : countSetupTerminalTabs(useAppStore.getState(), setups)
+  )
   const hostLabels = useAppStore(
     useShallow((state) => setups.map((setup) => selectSetupHostLabel(state, setup, t)))
   )
@@ -188,14 +195,12 @@ export function RepositoryRemoveProjectSection({
       setOpenTerminalCount(currentTerminalCount)
       return
     }
-    setDialogOpen(false)
+    closeDialog()
     removeProject()
   }
 
-  return (
-    <SettingsGroup
-      title={t('auto.components.settings.RepositoryPane.04eebebbea', 'Remove project')}
-    >
+  const card = searchEntry ? (
+    <SettingsGroup title={t('settings.project.dangerZone', 'Danger Zone')}>
       <SearchableSetting
         title={searchEntry.title}
         description={searchEntry.description}
@@ -224,8 +229,8 @@ export function RepositoryRemoveProjectSection({
           <Collapsible>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs" className="-ml-2">
-                <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
                 {summary}
+                <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -236,14 +241,23 @@ export function RepositoryRemoveProjectSection({
           </Collapsible>
         ) : null}
       </SearchableSetting>
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+    </SettingsGroup>
+  ) : null
+
+  return (
+    <>
+      {card}
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}
+      >
         <DialogContent surface="security" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>
               {t(
                 'auto.components.settings.RepositoryRemoveProjectSection.dialogTitle',
                 'Remove {{name}}?',
-                { name: repo.displayName }
+                { name: searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0]) }
               )}
             </DialogTitle>
             <DialogDescription>
@@ -268,7 +282,7 @@ export function RepositoryRemoveProjectSection({
             </p>
           ) : null}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+            <Button variant="ghost" onClick={closeDialog}>
               {t('auto.components.settings.RepositoryRemoveProjectSection.cancel', 'Cancel')}
             </Button>
             <Button variant="destructive" onClick={confirmRemove}>
@@ -277,6 +291,6 @@ export function RepositoryRemoveProjectSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </SettingsGroup>
+    </>
   )
 }

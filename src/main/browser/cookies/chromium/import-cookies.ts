@@ -1,7 +1,7 @@
 import { session } from 'electron'
-import { browserCookieImportFailure } from '../../../../shared/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { existsSync } from 'node:fs'
-import type { BrowserCookieImportResult } from '../../../../shared/browser-workspace-types'
+import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   diag,
   getDiagLogPath,
@@ -38,9 +38,15 @@ export async function importChromiumCookies(
           return preparation.result
         }
         context = preparation.context
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
+        }
         const scanResult = scanChromiumCookieRows(context)
         if (scanResult) {
           return scanResult
+        }
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
         }
         return await finalizeChromiumCookieImport(context, targetPartition)
       } catch (err) {

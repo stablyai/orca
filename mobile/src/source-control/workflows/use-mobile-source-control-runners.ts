@@ -2,13 +2,13 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { translate } from '../../i18n/mobile-i18n'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
-import type { RuntimeGitLocalBranches } from '../../../../src/shared/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import type {
@@ -92,6 +92,7 @@ export function useMobileSourceControlRunners(params: Params) {
       setBusyAction(actionId)
       setActionError(null)
       recordCommitFailure(null)
+      triggerSelection()
       try {
         await runner()
         // The commit landed, so its message must not come back, even when the screen has left.
@@ -102,7 +103,6 @@ export function useMobileSourceControlRunners(params: Params) {
         if (!mountedRef.current) {
           return false
         }
-        triggerSuccess()
         await loadStatus({ force: true })
         return true
       } catch (err) {

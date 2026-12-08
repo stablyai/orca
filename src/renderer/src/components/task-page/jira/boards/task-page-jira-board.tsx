@@ -22,6 +22,7 @@ import {
   buildJiraBoardSections,
   type TaskPageJiraBoardSection
 } from './task-page-jira-board-sections'
+import { useJiraBoardColumnOrder } from './use-jira-board-column-order'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function jiraBoardIssueRefKey(issue: Pick<JiraIssue, 'key' | 'siteId'>): string {
@@ -36,6 +37,8 @@ function matchesDragRef(issue: JiraIssue, ref: JiraBoardIssueDragRef): boolean {
 }
 
 type TaskPageJiraBoardProps = {
+  /** Identifies the board whose saved lane order applies. */
+  columnOrderScopeKey: string
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone?: (categoryKey: string) => string
   issues: JiraIssue[]
@@ -57,6 +60,7 @@ function isSelectedIssue(issue: JiraIssue, selectedIssue: JiraIssue | null): boo
 }
 
 export function TaskPageJiraBoard({
+  columnOrderScopeKey,
   formatUpdatedAt,
   issues,
   onMoveIssue,
@@ -67,14 +71,25 @@ export function TaskPageJiraBoard({
   statusDirection = 'asc',
   statusOrder,
   updatingIssueKeys
-}: TaskPageJiraBoardProps): React.JSX.Element {
+}: TaskPageJiraBoardProps): React.JSX.Element | null {
   const t = useTranslate()
   const [draggingIssueRefKey, setDraggingIssueRefKey] = useState<string | null>(null)
   const [dragOverSectionKey, setDragOverSectionKey] = useState<string | null>(null)
-  const sections = useMemo(
+  const boardSections = useMemo(
     () => buildJiraBoardSections(issues, statusOrder, statusDirection),
     [issues, statusDirection, statusOrder]
   )
+  const {
+    sections,
+    draggingColumnKey,
+    dragOverColumnKey,
+    onColumnDragStart,
+    onColumnDragEnd,
+    onColumnDragOver,
+    onColumnDrop,
+    moveColumnBy,
+    registerColumnHeader
+  } = useJiraBoardColumnOrder(boardSections, columnOrderScopeKey)
 
   const handleCardDragStart = (issue: JiraIssue, event: React.DragEvent<HTMLDivElement>): void => {
     if (updatingIssueKeys.has(jiraBoardIssueRefKey(issue))) {
@@ -94,7 +109,7 @@ export function TaskPageJiraBoard({
     section: TaskPageJiraBoardSection,
     event: React.DragEvent<HTMLElement>
   ): void => {
-    if (!draggingIssueRefKey) {
+    if (onColumnDragOver(section.key, event) || !draggingIssueRefKey) {
       return
     }
     event.preventDefault()
@@ -106,6 +121,9 @@ export function TaskPageJiraBoard({
     section: TaskPageJiraBoardSection,
     event: React.DragEvent<HTMLElement>
   ): void => {
+    if (onColumnDrop(section.key, event)) {
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     setDragOverSectionKey(null)
@@ -131,8 +149,13 @@ export function TaskPageJiraBoard({
     void onMoveIssue(issue, section)
   }
 
+  // With no lanes the min height would only add a blank block under the empty state.
+  if (sections.length === 0) {
+    return null
+  }
+
   return (
-    <div className="flex min-w-0 items-start gap-3 overflow-x-auto p-3 scrollbar-sleek">
+    <div className="flex min-h-40 min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3 scrollbar-sleek scrollbar-sleek-persistent">
       {sections.map((section) => {
         return (
           <section
@@ -140,17 +163,43 @@ export function TaskPageJiraBoard({
             onDragOver={(event) => handleSectionDragOver(section, event)}
             onDrop={(event) => handleSectionDrop(section, event)}
             className={cn(
-              'w-72 shrink-0 rounded-md border border-border/50 bg-muted/20 transition-[border-color,box-shadow]',
-              dragOverSectionKey === section.key && 'border-ring/70 ring-1 ring-ring/70'
+              'flex w-72 shrink-0 flex-col rounded-md border border-border/50 bg-muted/20 transition-[border-color,box-shadow]',
+              (dragOverSectionKey === section.key || dragOverColumnKey === section.key) &&
+                'border-ring/70 ring-1 ring-ring/70',
+              draggingColumnKey === section.key && 'opacity-50'
             )}
           >
-            <div className="flex h-9 items-center justify-between border-b border-border/50 px-3">
+            <div
+              ref={(node) => registerColumnHeader(section.key, node)}
+              role="button"
+              tabIndex={0}
+              draggable
+              aria-label={t('jira.board.reorderColumn', 'Reorder {{column}}', {
+                column: section.label
+              })}
+              // aria-label hides the header text, so restate the count and the keyboard move.
+              aria-description={t(
+                'jira.board.reorderColumnHint',
+                'Issues in this lane: {{count}}. Use the Left and Right arrow keys to move it.',
+                { count: section.issues.length }
+              )}
+              onDragStart={(event) => onColumnDragStart(section.key, event)}
+              onDragEnd={onColumnDragEnd}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+                  return
+                }
+                event.preventDefault()
+                moveColumnBy(section.key, event.key === 'ArrowLeft' ? -1 : 1)
+              }}
+              className="flex h-9 flex-none cursor-grab items-center justify-between border-b border-border/50 px-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing"
+            >
               <Badge variant="secondary">
                 <span className="truncate">{section.label || '—'}</span>
               </Badge>
               <span className="text-2xs text-muted-foreground">{section.issues.length}</span>
             </div>
-            <div className="min-h-16 space-y-2 p-2">
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 scrollbar-sleek">
               {section.issues.length === 0 ? (
                 <div className="flex h-12 items-center justify-center rounded-md border border-dashed border-border/50 text-2xs text-muted-foreground">
                   {t('auto.components.TaskPage.jiraBoardEmptyColumn', 'No issues')}

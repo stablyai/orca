@@ -14,7 +14,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
+import {
+  pinnedNodeRuntimeAsset,
+  type NodeRuntimeTarget
+} from '../../../shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
@@ -24,13 +27,13 @@ import {
   orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
-} from '../../../shared/orcad-artifacts'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment,
   type AppEnvironment
-} from '../../../shared/app-environment'
+} from '../../../shared/app-lifecycle/app-environment'
 import {
   assembleOrcadArtifact,
   getOrcadTemplateCandidates,
@@ -369,8 +372,11 @@ describe('packaged template lookup', () => {
     }
   })
 
-  function installPackagedApp(): { resourcesDir: string; userData: string } {
-    const fixture = createTemplate()
+  function installPackagedApp(target: NodeRuntimeTarget = TARGET): {
+    resourcesDir: string
+    userData: string
+  } {
+    const fixture = createTemplate(target)
     const root = dirname(fixture.templateDir)
     const resourcesDir = join(root, 'Resources')
     mkdirSync(resourcesDir)
@@ -402,5 +408,59 @@ describe('packaged template lookup', () => {
     const artifact = await materializeOrcadArtifact(TARGET)
     expect(dirname(dirname(artifact))).toBe(join(userData, 'orcad-artifacts'))
     expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+  })
+
+  it('materializes schemaVersion 5 deduplicated common files and darwin ripgrep from Resources/', async () => {
+    const darwinTarget: NodeRuntimeTarget = 'darwin-arm64'
+    const { resourcesDir } = installPackagedApp(darwinTarget)
+    const templateDir = join(resourcesDir, 'orcad-template')
+    const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+
+    const sharedMobileManifest = join(
+      resourcesDir,
+      'app.asar.unpacked',
+      ...ORCAD_MOBILE_WEB_MANIFEST.split('/')
+    )
+    mkdirSync(dirname(sharedMobileManifest), { recursive: true })
+    renameSync(join(templateDir, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), sharedMobileManifest)
+
+    const darwinRipgrepRel = 'ripgrep/darwin-arm64/rg'
+    const sharedRipgrep = join(resourcesDir, ...darwinRipgrepRel.split('/'))
+    mkdirSync(dirname(sharedRipgrep), { recursive: true })
+    renameSync(
+      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, darwinTarget, ...darwinRipgrepRel.split('/')),
+      sharedRipgrep
+    )
+
+    manifest.schemaVersion = 5
+    manifest.packagedCommonPaths = {
+      [ORCAD_MOBILE_WEB_MANIFEST]: `app.asar.unpacked/${ORCAD_MOBILE_WEB_MANIFEST}`
+    }
+    manifest.targets[darwinTarget].packagedRipgrep = true
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+
+    const artifact = await materializeOrcadArtifact(darwinTarget)
+    expect(readFileSync(join(artifact, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), 'utf8')).toBe(
+      readFileSync(sharedMobileManifest, 'utf8')
+    )
+    expect(readFileSync(join(artifact, ...darwinRipgrepRel.split('/')), 'utf8')).toBe(
+      readFileSync(sharedRipgrep, 'utf8')
+    )
+  })
+
+  it('rejects packagedCommonPaths entries outside allowed Resources/ prefixes', async () => {
+    const { resourcesDir } = installPackagedApp()
+    const manifestPath = join(resourcesDir, 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME)
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.schemaVersion = 5
+    manifest.packagedCommonPaths = {
+      [ORCAD_MOBILE_WEB_MANIFEST]: 'app.asar.unpacked/out/mobile-web/../../secret'
+    }
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+
+    await expect(materializeOrcadArtifact(TARGET)).rejects.toThrow(
+      /invalid packagedCommonPaths entry/
+    )
   })
 })

@@ -32,7 +32,7 @@ import {
   injectWslFishHistoryEnv,
   logHistoryInjection
 } from '../../../pty/history/terminal-history'
-import { addWslEnvKeys } from '../../../../shared/wsl-env'
+import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
@@ -222,7 +222,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
-      : this.historyReader?.probeRestorableHistory(sessionId)
+      : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
     if (historyProbe && historyProbe.status !== 'none') {
       if ((await this.getAppliedSize(sessionId)) !== null) {
         restoreSkippedForLiveSession = true

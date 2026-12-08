@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, copyFile, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
-import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   ORCAD_MOBILE_WEB_DIR,
   ORCAD_MOBILE_WEB_MANIFEST,
@@ -13,13 +13,12 @@ import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
   compareCodeUnits,
-  isOrcadMobileWebAssetPath,
-  orcadArtifactFilenames,
-  orcadTemplateCommonFilenames,
-  orcadTemplatePackagedRipgrep,
-  orcadTemplateTargetFilenames
-} from '../../../shared/orcad-artifacts'
-import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
+  isOrcadMobileWebAssetPath
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  pinnedNodeRuntimeAsset,
+  type NodeRuntimeTarget
+} from '../../../shared/node-runtime/node-runtime-pin'
 import { findOrcadCachePath } from '../../node-runtime/orcad-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../../node-runtime/pinned-runtime-materializer'
 import { readOrcadArtifactVerificationRecord } from './orcad-artifact-verification-record'
@@ -30,15 +29,19 @@ import {
   sameHashes,
   signSlot,
   slotMatchesRecord,
-  verifiedArtifactIdentity,
-  type ArtifactSource,
-  type ExpectedSha256
+  verifiedArtifactIdentity
 } from './orcad-artifact-source-verification'
-import { OrcadTemplateManifestSchema, type OrcadTemplateManifest } from './orcad-template-manifest'
 import {
-  OrcadArtifactsUnavailableError,
-  OrcadHostUnsupportedError
-} from '../diagnostics/orcad-host-unavailable'
+  resolveExpectedTemplateSha256,
+  resolveTemplateArtifactSources
+} from './orcad-template-sources'
+import {
+  isStandaloneBunTemplateManifest,
+  OrcadTemplateManifestSchema,
+  resolveManifestTarget,
+  type OrcadTemplateManifest
+} from './orcad-template-manifest'
+import { OrcadArtifactsUnavailableError } from '../diagnostics/orcad-host-unavailable'
 
 type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
   templateDir?: string
@@ -94,13 +97,18 @@ export async function assembleOrcadArtifact(args: {
   const trust = args.trustVerificationRecord === true
   const manifest = args.manifest ?? (await readTemplateManifest(args.templateDir))
   const mobileWebAssets = templateMobileWebAssets(manifest)
-  const sources = artifactSources(args.templateDir, args.target, manifest, mobileWebAssets)
-  const expected = expectedTemplateSha256(args.target, manifest, mobileWebAssets)
+  const sources = resolveTemplateArtifactSources(
+    args.templateDir,
+    args.target,
+    manifest,
+    mobileWebAssets
+  )
+  const expected = resolveExpectedTemplateSha256(args.target, manifest, mobileWebAssets)
   const targetRoot = join(args.cacheRoot, args.target)
   const nowMs = (args.now ?? Date.now)()
   const record = trust ? await readOrcadArtifactVerificationRecord(targetRoot) : null
   const identity = await verifiedArtifactIdentity(sources, expected, record, nowMs, trust)
-  await verifyTemplateMarkers(args.templateDir, args.target)
+  await verifyTemplateMarkers(args.templateDir, args.target, manifest)
   const { fullVersion, sourceHashes } = identity
   const recordedSlot =
     record && record.contentDigest === identity.contentDigest && sameHashes(record, sourceHashes)
@@ -159,92 +167,6 @@ export async function assembleOrcadArtifact(args: {
   }
 }
 
-function isExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper)$/.test(filename)
-}
-
-function artifactSources(
-  templateDir: string,
-  target: NodeRuntimeTarget,
-  manifest: OrcadTemplateManifest,
-  mobileWebAssets: readonly string[]
-): ArtifactSource[] {
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
-  const targetManifest = manifest.targets[target]
-  if (!targetManifest) {
-    throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
-  }
-  const packagedRipgrep = orcadTemplatePackagedRipgrep(
-    manifest.schemaVersion,
-    target,
-    targetManifest.packagedRipgrep
-  )
-  const targetFiles = new Set(orcadTemplateTargetFilenames(target))
-  const required = orcadArtifactFilenames(target, mobileWebAssets).map((filename) => ({
-    filename,
-    path: join(
-      filename === packagedRipgrep
-        ? dirname(templateDir)
-        : targetFiles.has(filename)
-          ? targetDir
-          : templateDir,
-      ...filename.split('/')
-    ),
-    executable: isExecutableArtifact(filename)
-  }))
-  if (!targetManifest.browserName) {
-    return required
-  }
-  return [
-    ...required,
-    {
-      filename: targetManifest.browserName,
-      path: join(
-        targetManifest.packagedBrowser ? dirname(templateDir) : targetDir,
-        targetManifest.browserName
-      ),
-      executable: true
-    }
-  ]
-}
-
-function expectedTemplateSha256(
-  target: NodeRuntimeTarget,
-  manifest: OrcadTemplateManifest,
-  mobileWebAssets: readonly string[]
-): Map<string, ExpectedSha256> {
-  const targetManifest = manifest.targets[target]
-  if (!targetManifest) {
-    throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
-  }
-  const expected = new Map<string, ExpectedSha256>()
-  for (const filename of orcadTemplateCommonFilenames(mobileWebAssets)) {
-    const sha256 = manifest.commonSha256[filename]
-    if (!sha256) {
-      throw new Error(`Packaged orcad template manifest omits ${filename}`)
-    }
-    expected.set(filename, { sha256, label: `orcad template ${filename}` })
-  }
-  for (const filename of orcadTemplateTargetFilenames(target)) {
-    const sha256 = targetManifest.files[filename]
-    if (!sha256) {
-      throw new Error(`Packaged orcad template manifest omits ${target} ${filename}`)
-    }
-    expected.set(filename, { sha256, label: `${target} ${filename}` })
-  }
-  if (targetManifest.browserName && targetManifest.browserSha256) {
-    // Browser names must not override required-file digests.
-    if (expected.has(targetManifest.browserName)) {
-      throw new Error(`Packaged orcad template ${target} browser name collides with a slot file`)
-    }
-    expected.set(targetManifest.browserName, {
-      sha256: targetManifest.browserSha256,
-      label: `${target} browser`
-    })
-  }
-  return expected
-}
-
 /** Read asset names from the verified template manifest without extra WSL-wake file reads. */
 function templateMobileWebAssets(manifest: OrcadTemplateManifest): string[] {
   const prefix = `${ORCAD_MOBILE_WEB_DIR}/`
@@ -269,11 +191,19 @@ async function readTemplateManifest(templateDir: string): Promise<OrcadTemplateM
 
 async function verifyTemplateMarkers(
   templateDir: string,
-  target: NodeRuntimeTarget
+  target: NodeRuntimeTarget,
+  manifest: OrcadTemplateManifest
 ): Promise<void> {
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
-  if ((await readFile(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim() !== target) {
-    throw new Error(`Packaged orcad template target identity does not match ${target}`)
+  const resolvedTarget = resolveManifestTarget(manifest, target)
+  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, resolvedTarget)
+  if (
+    (await readFile(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim() !==
+    resolvedTarget
+  ) {
+    throw new Error(`Packaged orcad template target identity does not match ${resolvedTarget}`)
+  }
+  if (isStandaloneBunTemplateManifest(manifest)) {
+    return
   }
   // Match this client’s runtime pin: it is the runtime the client will upload.
   const runtimeReference = await readFile(

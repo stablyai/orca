@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { Duplex } from 'node:stream'
 import type { Socket as NetSocket } from 'node:net'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { isOpenSshConfigBackedTarget } from './system-ssh-args'
@@ -95,10 +95,12 @@ export function spawnProxyCommand(
         })
       : (() => {
           const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
-          const expanded = proxy.command
-            .replace(/%h/g, escape(host))
-            .replace(/%p/g, escape(String(port)))
-            .replace(/%r/g, escape(user))
+          const values: Record<string, string> = { h: host, p: String(port), r: user }
+          // One pass, escaping only tokens present: an unused unsafe user must not refuse the
+          // command, and a function keeps `$&`/`$'` in values from acting as replacement patterns.
+          const expanded = proxy.command.replace(/%([hpr])/g, (_token, key: string) =>
+            escape(values[key])
+          )
           const shell = getShellSpawnConfig(expanded)
           // User-authored ProxyCommand needs verbatim shell semantics; hide its Windows console to avoid focus theft (#10488).
           return spawn(shell.file, shell.args, {

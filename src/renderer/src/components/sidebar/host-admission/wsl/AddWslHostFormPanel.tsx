@@ -9,53 +9,23 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { RefreshCw } from 'lucide-react'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WslHostDistro } from '../../../../../../shared/wsl-host-types'
-import { getWslHostServerFilesMissingLabel } from '../../wsl-host-row-status'
-import { wslSetVersion2Command } from '../../../../../../shared/wsl-host-failure-copy'
-
-export function wslDistroStateLabel(distro: WslHostDistro, t: Translate = translate): string {
-  if (distro.version === 1) {
-    return t('auto.components.sidebar.AddWslHostFormPanel.wsl1', 'WSL 1 · not supported')
-  }
-  if (distro.environmentId) {
-    return t('auto.components.sidebar.AddWslHostFormPanel.added', 'Already a host')
-  }
-  if (distro.state === 'unverifiable') {
-    return t('auto.components.sidebar.AddWslHostFormPanel.unverifiable', 'Unknown')
-  }
-  return distro.state === 'running'
-    ? t('auto.components.sidebar.AddWslHostFormPanel.running', 'Running')
-    : t('auto.components.sidebar.AddWslHostFormPanel.stopped', 'Stopped')
-}
-
-/** Why a WSL 1 row is disabled, with the command that converts it. */
-export function wsl1DistroReason(name: string, t: Translate = translate): string {
-  return t(
-    'auto.components.sidebar.AddWslHostFormPanel.wsl1Reason',
-    'WSL 1 can’t run an Orca host; convert with {{command}}',
-    { command: wslSetVersion2Command(name) }
-  )
-}
-
-/** A version the registry did not report may be WSL 2, so only a known WSL 1 is excluded. */
-export function hasWsl2Distro(distros: readonly WslHostDistro[]): boolean {
-  return distros.some((distro) => distro.version !== 1)
-}
-
-/** The dialog's Add is the user's explicit start for a stopped distro, or one WSL couldn't vouch for. */
-export function wslHostAddRequest(distro: WslHostDistro): {
-  distro: string
-  startIfStopped: boolean
-} {
-  return { distro: distro.name, startIfStopped: distro.state !== 'running' }
-}
-
-export function canAddWslDistro(distro: WslHostDistro | undefined): boolean {
-  return distro !== undefined && distro.version !== 1 && distro.environmentId === null
-}
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useTranslate } from '@/i18n/use-translate'
+import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
+import { useAppStore } from '@/store'
+import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorRecordFor
+} from '../../../wsl-move/wsl-move-orchestrator-status'
+import { wslAddHostSaysAutoMove } from './wsl-host-auto-move-copy'
+import {
+  canAddWslDistro,
+  hasWsl2Distro,
+  wsl1DistroReason,
+  wslDistroStateLabel
+} from './wsl-host-distro-model'
 
 export function AddWslHostFormPanel({
   distros,
@@ -64,6 +34,7 @@ export function AddWslHostFormPanel({
   selectedDistro,
   error,
   adding,
+  addingDetail = null,
   serverFilesMissing,
   onSelectDistro,
   onRefresh,
@@ -76,6 +47,8 @@ export function AddWslHostFormPanel({
   selectedDistro: string
   error: string | null
   adding: boolean
+  /** What the Add waits for, in place of the generic setup hint. */
+  addingDetail?: string | null
   /** This build cannot run WSL hosts; nothing here may be chosen or submitted. */
   serverFilesMissing: boolean
   onSelectDistro: (name: string) => void
@@ -85,12 +58,25 @@ export function AddWslHostFormPanel({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const autoMovesBridgeProjects = useAppStore((s) => s.wslMoveAutoMovesBridgeProjects)
+  const optedIn = useWslHostsAcceptNewWork()
+  const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
+  const moveChoicesLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   const selected = distros.find((distro) => distro.name === selectedDistro)
   // The closed select hides each row's reason, so the first WSL 1 distro's is repeated below it.
   const wsl1Distro = distros.find((distro) => distro.version === 1)
   const noWsl2Distros = !loading && !serverFilesMissing && !error && !hasWsl2Distro(distros)
   const stopped = selected?.state === 'stopped' && canAddWslDistro(selected)
   const unverifiable = selected?.state === 'unverifiable' && canAddWslDistro(selected)
+  // Only a chosen distro that never answered no may be promised an automatic move.
+  const saysAutoMove =
+    selectedDistro !== '' &&
+    wslAddHostSaysAutoMove({
+      autoMovesBridgeProjects,
+      optedIn,
+      choicesLoaded: moveChoicesLoaded,
+      record: wslMoveOrchestratorRecordFor(moveRecords, selectedDistro)
+    })
   return (
     <>
       <DialogHeader>
@@ -98,10 +84,15 @@ export function AddWslHostFormPanel({
           {t('auto.components.sidebar.AddWslHostFormPanel.title', 'Add WSL distro')}
         </DialogTitle>
         <DialogDescription>
-          {t(
-            'auto.components.sidebar.AddWslHostFormPanel.description',
-            'Orca runs its server inside the distro, so git, files and terminals run natively in Linux. Projects in this distro that you opened through \\\\wsl.localhost move to this host automatically once their terminals are idle; projects on a Windows drive (/mnt/…) stay on this computer. You can bring a moved project back from the sidebar.'
-          )}
+          {saysAutoMove
+            ? t(
+                'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
+                'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'
+              )
+            : t(
+                'auto.components.sidebar.AddWslHostFormPanel.descriptionMoveFromSidebar',
+                'Git, files and terminals run natively in Linux. Existing WSL projects stay on Windows until you choose Move to … host in their project menu.'
+              )}
         </DialogDescription>
       </DialogHeader>
 
@@ -204,10 +195,11 @@ export function AddWslHostFormPanel({
         ) : null}
         {adding ? (
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {t(
-              'auto.components.sidebar.AddWslHostFormPanel.addingHint',
-              'Installing and starting the Orca server in the distro. The first time can take a minute.'
-            )}
+            {addingDetail ??
+              t(
+                'auto.components.sidebar.AddWslHostFormPanel.addingHint',
+                'Installing and starting the Orca server in the distro. The first time can take a minute.'
+              )}
           </p>
         ) : null}
         {error ? (

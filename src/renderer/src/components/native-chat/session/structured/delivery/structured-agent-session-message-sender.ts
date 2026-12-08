@@ -2,14 +2,14 @@ import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-sessi
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionFirstMessage } from '../../../../../../../shared/agent-session/structured-agent-session-create'
+import type { StructuredAgentSessionFirstMessage } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { AgentSessionWriteFailure } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import {
   structuredAgentSessionReadCoversSend,
   structuredAgentSessionSettledSends
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
-import type { RuntimeClientTarget } from '../../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { dispatchStructuredAgentSessionSend } from './structured-agent-session-send-dispatch'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../read/structured-agent-session-read-owner-registry'
 import {
@@ -25,10 +25,15 @@ import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
+  structuredAgentSessionHasUploadWaitingSend,
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
+import {
+  clearStructuredAgentSessionUploadChain,
+  enqueueUploadWaitingSend
+} from './structured-agent-session-upload-queue'
 import {
   beginSend,
   finish,
@@ -43,27 +48,28 @@ import {
 } from './structured-agent-session-send-runtime'
 // Bound live sends independently of ordinary in-memory input; only exact host facts reconcile it.
 
-const reservations = new Map<string, { stop: () => void; drop: () => void }>()
+const reservations = new Map<string, { stop: () => void; drop: () => void; retry?: () => void }>()
+
+export const retryStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
+  reservations.get(clientMessageId)?.retry?.()
+export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
+  reservations.get(clientMessageId)?.drop()
 
 /** Reserve one chat send; resolve as recorded, returned, unconfirmed or dropped, and return null while another is outstanding. */
 export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
-  if (input.prepareAttachments) {
-    const reservation = reserveStructuredAgentSessionSend(input)
+  if (input.prepareAttachments || structuredAgentSessionHasUploadWaitingSend(input.sessionId)) {
+    const reservation = reserveStructuredAgentSessionSend({ ...input, uploadState: 'uploading' })
     if (!reservation) {
       return null
     }
-    input.onCreated?.(reservation.clientMessageId)
-    reservation.legacy()
-    void input.prepareAttachments(input, reservation.active).then(
-      (prepared) => {
-        if (reservation.prepare({ ...prepared, skills: input.skills })) {
-          reservation.send(input.target)
-        }
-      },
-      (error) => reservation.fail(error instanceof Error ? error.message : String(error))
-    )
+    enqueueUploadWaitingSend(input, reservation, (retry) => {
+      const handle = reservations.get(reservation.clientMessageId)
+      if (handle) {
+        handle.retry = retry
+      }
+    })
     return reservation
   }
   const entry = takeStructuredAgentSessionSendSlot(input)
@@ -292,6 +298,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
       runtime.resolve('dropped')
     }
   }
+  clearStructuredAgentSessionUploadChain(sessionId)
   forgetStructuredAgentSessionFence(sessionId)
   clearStructuredAgentSessionPendingSends(sessionId)
 }

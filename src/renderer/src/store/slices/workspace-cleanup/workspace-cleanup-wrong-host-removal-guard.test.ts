@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const NOW = 1_700_000_000_000
 const HOST_A_HOST_ID: ExecutionHostId = 'local'
@@ -73,7 +73,7 @@ function makeHostCandidate(
       browserTabCount: 0,
       diffCommentCount: 0,
       newestDiffCommentAt: null,
-      retainedDoneAgentCount: 0
+      finishedAgentCount: 0
     },
     git: { clean: !force, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW },
     fingerprint: `fingerprint-${executionHostId ?? 'unqualified'}${force ? '-force' : ''}`
@@ -221,91 +221,112 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(removal.removedIds).toEqual([FIRST_WORKTREE_ID, WORKTREE_ID])
     expect(removal.failures).toEqual([])
   })
-})
 
-import * as launchDrafts from '@/components/native-chat/drafts/native-chat-draft-reset'
-import * as launchDraftsOwner1 from '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import * as launchDraftsOwner2 from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import * as launchDraftsOwner4 from '@/components/native-chat/drafts/native-chat-composer-draft-load'
-import * as launchDraftsOwner5 from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
-import * as pendingChips from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+  it('keeps a replacement checkout visible and reports it as not removed', async () => {
+    const candidate = makeHostCandidate(HOST_A_HOST_ID, null)
+    seedScan([candidate])
+    const store = createTestStore()
+    const worktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: HOST_A_HOST_ID
+    })
+    const initialCleanupState = {
+      worktreesByRepo: { repo1: [worktree] },
+      workspaceCleanupScan: { scannedAt: NOW, candidates: [candidate], errors: [] },
+      workspaceCleanupDismissals: {
+        [candidate.fingerprint]: {
+          worktreeId: WORKTREE_ID,
+          fingerprint: candidate.fingerprint,
+          dismissedAt: NOW,
+          classifierVersion: 2
+        }
+      },
+      workspaceCleanupViewedCandidates: {
+        [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+      }
+    } satisfies Partial<AppState>
+    seedStore(store, initialCleanupState)
+    store.setState({
+      removeWorktree: vi.fn().mockResolvedValue({ ok: true, replacementCheckoutAtPath: true })
+    })
 
-import {
-  createMemoryNativeChatComposerDraftStorage,
-  setNativeChatComposerDraftStorageForTests
-} from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
-it('actual normal removal clears current setup while held residue stays inert and later manual input retains authority', async () => {
-  launchDrafts.clearNativeChatComposerDraftsForTests()
-  pendingChips.clearNativeChatPendingAttachmentsForTests()
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const originalKey = `agent-setup:${JSON.stringify(['ssh:old', WORKTREE_ID, 'codex'])}`
-  storage.drafts.set(originalKey, {
-    text: 'old saved task',
-    images: [{ id: 'old', path: '/old.png' }],
-    savedAt: 1,
-    owner: { workspaceId: WORKTREE_ID, executionHostId: 'ssh:old' }
+    const removal = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate] })
+
+    expect(removal.removedIds).toEqual([])
+    expect(removal.removedIdentities).toEqual([])
+    expect(removal.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'A new checkout now uses this folder, so it was kept'
+      })
+    ])
+    expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
+    expect(store.getState().workspaceCleanupDismissals).toHaveProperty(candidate.fingerprint)
+    expect(store.getState().workspaceCleanupViewedCandidates).toEqual({
+      [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+    })
+    expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
   })
-  const snapshot = new Map(storage.drafts)
-  const gate = Promise.withResolvers<ReadonlyMap<string, unknown>>()
-  setNativeChatComposerDraftStorageForTests({ ...storage, loadAll: () => gate.promise })
-  const loading = launchDraftsOwner4.hydrateNativeChatComposerDrafts()
-  const source = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    WORKTREE_ID,
-    'codex',
-    'ssh:old'
-  )
-  const current = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    WORKTREE_ID,
-    'codex',
-    HOST_B_HOST_ID
-  )
-  const live = launchDraftsOwner1.nativeChatLaunchPromptDraftScopeKey(
-    'repo1::/live',
-    'codex',
-    'local'
-  )
-  launchDraftsOwner2.updateNativeChatComposerDraft(current, { text: 'current target' }, 'immediate')
-  launchDraftsOwner2.updateNativeChatComposerDraft(live, { text: 'live control' }, 'immediate')
-  pendingChips.addNativeChatPendingAttachment(source, {
-    id: 'old-pending',
-    path: '',
-    pending: true
-  })
-  const store = createTestStore()
-  seedStore(store, {
-    worktreesByRepo: {
-      repo1: [makeWorktree({ id: WORKTREE_ID, repoId: 'repo1', hostId: HOST_B_HOST_ID })]
+
+  it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
+    const missingCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: {
+        clean: true,
+        upstreamAhead: null,
+        upstreamBehind: null,
+        checkedAt: NOW,
+        dirtyFileCount: 0,
+        missingCheckout: true
+      }
     }
+    const reappearedCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+    }
+    const scanOf = (candidate: WorkspaceCleanupCandidate): WorkspaceCleanupScanResult => ({
+      scannedAt: NOW,
+      candidates: [candidate],
+      errors: []
+    })
+    const store = createTestStore()
+    const removeWorktreeSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      preservedBranch: { branchName: 'old-branch', head: 'abc123' }
+    })
+    seedStore(store, { workspaceCleanupScan: scanOf(missingCandidate) })
+    store.setState({ removeWorktree: removeWorktreeSpy })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(missingCandidate))
+    const okRemoval = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(okRemoval).toMatchObject({ failures: [], removedIds: [WORKTREE_ID] })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(reappearedCandidate))
+    const escalated = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(escalated.removedIds).toEqual([])
+    expect(escalated.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+      })
+    ])
   })
-  store
-    .getState()
-    .recordSshRepoReadoptions([{ oldTargetId: 'old', newTargetId: 'ssh-1', repoIds: ['repo1'] }])
-  mockApi.worktrees.remove.mockRejectedValueOnce(new Error('refused'))
-  expect(
-    (await store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: HOST_B_HOST_ID })).ok
-  ).toBe(false)
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(current).text).toBe('current target')
-  expect(storage.drafts.has(originalKey)).toBe(true)
-  mockApi.worktrees.remove.mockResolvedValueOnce({})
-  expect(
-    (await store.getState().removeWorktree({ id: WORKTREE_ID, executionHostId: HOST_B_HOST_ID })).ok
-  ).toBe(true)
-  expect(pendingChips.nativeChatPendingAttachmentSnapshot(source)).toHaveLength(0)
-  launchDraftsOwner2.updateNativeChatComposerDraft(
-    current,
-    { text: 'new explicit input' },
-    'immediate'
-  )
-  gate.resolve(snapshot)
-  await loading
-  await launchDraftsOwner5.nativeChatComposerDraftWritesSettled()
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(source).text).toBe('new explicit input')
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(source).images).toHaveLength(0)
-  expect(storage.drafts.has(originalKey)).toBe(true)
-  expect(launchDraftsOwner2.readNativeChatComposerDraft(live).text).toBe('live control')
-  expect(pendingChips.settleNativeChatPendingAttachment(source, 'old-pending', '/late.png')).toBe(
-    false
-  )
-  launchDrafts.clearNativeChatComposerDraftsForTests()
-  pendingChips.clearNativeChatPendingAttachmentsForTests()
 })
+
+import '@/components/native-chat/drafts/native-chat-draft-reset'
+import '@/components/native-chat/drafts/native-chat-launch-draft-source'
+import '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import '@/components/native-chat/drafts/native-chat-composer-draft-load'
+import '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
+import '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+
+import '@/components/native-chat/drafts/native-chat-composer-draft-storage'

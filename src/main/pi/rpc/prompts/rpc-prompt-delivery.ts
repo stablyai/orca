@@ -23,7 +23,7 @@ type DeliveryDeps = {
   send: (frame: JsonlRpcRecord) => Promise<void>
   accepted: (id: string, at: number) => void
   commandOnly: () => void
-  rejectedAfterAcceptance: (error: string) => void
+  rejectedAfterAcceptance: (fact: SubmissionRejectionFact) => void
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   failed: (error: Error) => void
   beforeWrite?: () => void
@@ -59,7 +59,10 @@ function piHttpErrorStatus(error: string): number | undefined {
   return status === undefined ? undefined : Number(status)
 }
 
-export function piRpcFailureFact(error: string) {
+export function piRpcFailureFact<K extends 'providerRejected' | 'providerResponseFailed'>(
+  error: string,
+  fallback: K
+) {
   const signInRequired =
     error.startsWith(MISSING_KEY_PREFIX) ||
     (error.startsWith('Authentication failed for ') && error.includes("Run '/login ")) ||
@@ -68,7 +71,7 @@ export function piRpcFailureFact(error: string) {
         hasExpiredRefreshToken(error) ||
         (/\b401\b/.test(error) && !TEMPORARY_OAUTH_FAILURE.test(error))
       : piHttpErrorStatus(error) === 401)
-  return agentSessionFailureFact(signInRequired ? 'notSignedIn' : 'providerRejected', {
+  return agentSessionFailureFact(signInRequired ? 'notSignedIn' : fallback, {
     detail: providerDiagnostic(error, signInRequired ? 'log' : 'person')
   })
 }
@@ -90,6 +93,9 @@ export class PiRpcPromptDelivery {
   constructor(private readonly deps: DeliveryDeps) {}
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
+  }
+  get hasPendingAcknowledgement(): boolean {
+    return this.acknowledgements.length > 0
   }
 
   async submit(
@@ -151,7 +157,7 @@ export class PiRpcPromptDelivery {
     }
     if (!reply.success) {
       const error = reply.error ?? 'Pi rejected the prompt'
-      const fact = piRpcFailureFact(error)
+      const fact = piRpcFailureFact(error, 'providerRejected')
       if (
         !submission.accepted &&
         error.startsWith(MISSING_KEY_PREFIX) &&
@@ -190,7 +196,7 @@ export class PiRpcPromptDelivery {
           : fact
       this.deps.settled(submission.id, piRejection(settledFact))
       if (submission.accepted) {
-        this.deps.rejectedAfterAcceptance(error)
+        this.deps.rejectedAfterAcceptance(fact)
       } else {
         this.deps.refused?.()
       }
@@ -215,7 +221,10 @@ export class PiRpcPromptDelivery {
       if (submission.signInRefusal !== undefined) {
         this.deps.settled(
           submission.id,
-          piRejection({ ...piRpcFailureFact(submission.signInRefusal), neverReachedAgent: true })
+          piRejection({
+            ...piRpcFailureFact(submission.signInRefusal, 'providerRejected'),
+            neverReachedAgent: true
+          })
         )
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {

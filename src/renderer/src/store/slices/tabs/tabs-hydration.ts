@@ -1,6 +1,10 @@
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../../shared/tab-types'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { isValidTerminalTabId } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { resolveTabGroupOwners } from '../../../../../shared/workspace-layout/tab-groups/tab-group-owners'
@@ -71,7 +75,9 @@ export function buildHydratedTabState(
   validWorktreeIds: Set<string>,
   /** A diff, conflict or check tab a frame build keeps: its frame carries the tab's view. */
   keepsTransientTab: (worktreeId: string, entityId: string) => boolean = () => false,
-  chatOnlyWorktreeIds: ReadonlySet<string> = new Set()
+  chatOnlyWorktreeIds: ReadonlySet<string> = new Set(),
+  /** A frame build draws main's empty split groups; a saved session never holds one. */
+  keepsEmptyGroups = false
 ): HydratedTabState {
   const tabsByWorktree: Record<string, Tab[]> = {}
   const groupsByWorktree: Record<string, TabGroup[]> = {}
@@ -168,15 +174,17 @@ export function buildHydratedTabState(
           .filter((tid) => tabOwners.get(tid) === g.id || slots.has(tid))
       )
       const canonicalActiveTabId = g.activeTabId ? canonicalTabId(g.activeTabId) : null
-      const activeTabId =
-        canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) === g.id
-          ? canonicalActiveTabId
-          : null
+      const ownedTabOrder = tabOrder.filter((id) => tabOwners.get(id) === g.id)
       // Sanitize stale MRU IDs and put active tab last so first close restores prior selection rather than a neighbor.
       const sanitizedRecent = sanitizeRecentTabIds(
         g.recentTabIds?.map(canonicalTabId),
-        tabOrder.filter((id) => tabOwners.get(id) === g.id)
+        ownedTabOrder
       )
+      // Why: a saved active tab that did not restore hands the pane to the last used tab, as closing it does.
+      const activeTabId =
+        canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) !== g.id
+          ? (sanitizedRecent.at(-1) ?? ownedTabOrder[0] ?? null)
+          : canonicalActiveTabId
       const recentTabIds =
         activeTabId && sanitizedRecent.at(-1) !== activeTabId
           ? [...sanitizedRecent.filter((id) => id !== activeTabId), activeTabId]
@@ -191,6 +199,9 @@ export function buildHydratedTabState(
     const hydratedGroups = validatedGroups.filter((group, index) => {
       const hadTabsBeforeHydration = groups[index]?.tabOrder.length > 0
       if (group.tabOrder.length > 0) {
+        return true
+      }
+      if (keepsEmptyGroups && !hadTabsBeforeHydration) {
         return true
       }
       if (hadTabsBeforeHydration) {
@@ -208,7 +219,8 @@ export function buildHydratedTabState(
     groupsByWorktree[worktreeId] = hydratedGroups
     const activeGroupId = selectHydratedActiveGroupId(
       hydratedGroups,
-      session.activeGroupIdByWorktree?.[worktreeId]
+      session.activeGroupIdByWorktree?.[worktreeId],
+      keepsEmptyGroups
     )
     if (activeGroupId) {
       activeGroupIdByWorktree[worktreeId] = activeGroupId

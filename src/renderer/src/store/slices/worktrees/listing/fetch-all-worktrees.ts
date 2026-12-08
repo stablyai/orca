@@ -4,19 +4,21 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
-import {
-  getKnownWorktreeIdsForPurge,
-  getProjectHostSetupForRepoHost
-} from './worktree-host-ownership'
+import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
-import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 
@@ -43,6 +45,8 @@ export function createFetchAllWorktrees(
         try {
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
+          const requestStartedDetectedWorktrees =
+            selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
           const setup = getProjectHostSetupForRepoHost(requestStartedState, repo.id, hostId)
           const parsedHost = parseExecutionHostId(hostId)
           const directSshAuthority =
@@ -53,14 +57,22 @@ export function createFetchAllWorktrees(
             await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
             return failed
           }
+          const repoKind = getRepoKind(repo)
           const refresh = await listDetectedWorktreesForRepoCoalesced(repo.id, {
             executionHostId: hostId,
+            repoKind,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
-              isStaleWorktreeCatalogPublication(get(), repo.id, hostId, result.catalogVersion)
+              isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                result.catalogVersion,
+                result.repoKind ?? repoKind
+              )
           })
           if (refresh.status !== 'admitted') {
             return failed
@@ -71,6 +83,7 @@ export function createFetchAllWorktrees(
             hostId,
             ownerWasMissingAtStart: false,
             requestStartedWorktrees,
+            requestStartedDetectedWorktrees,
             setup,
             refresh: metadata.refresh,
             purgeRemovedWorktrees

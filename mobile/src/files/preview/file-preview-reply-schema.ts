@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/zod-salvage'
+import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
 
 // Require unguarded members, salvage typed guards to their existing fallbacks, and retain unknown for truthiness-only reads.
 
@@ -36,5 +36,5 @@ export const terminalPathResolutionSchema = z.looseObject({
   )
 })
 
-// Save callers read acceptance only; require no reply members.
-export const terminalArtifactWriteSchema = z.unknown()
+// Save callers read acceptance, or parse the reply themselves; require no members.
+export const fileWriteReplySchema = z.unknown()

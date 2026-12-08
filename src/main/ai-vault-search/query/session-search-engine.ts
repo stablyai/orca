@@ -1,7 +1,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
 import '../../ai-vault/parsing/session-scanner-text-normalization'
-import { sliceAtCodeUnitLimit } from '../../../shared/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   hasAiVaultSearchQueryOperators,
   splitAiVaultSearchQuery,
@@ -219,7 +219,7 @@ export class SessionSearchEngine {
     }
   }
 
-  /** Operator-only queries use newest order and the same fork folding as text queries. */
+  /** Operator-only queries use newest order and the same duplicate folding as text queries. */
   private operatorOnly(split: AiVaultSearchQuerySplit, scope: RetrievalScope): RankedPage {
     if (!hasAiVaultSearchQueryOperators(split)) {
       return { ranked: [], retrieved: null, incomplete: false }

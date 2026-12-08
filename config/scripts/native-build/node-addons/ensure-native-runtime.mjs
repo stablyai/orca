@@ -2,7 +2,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
@@ -14,7 +14,9 @@ import {
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
+import { ensureUnpackagedProviderExec } from '../posix/unpackaged-provider-exec.mjs'
 import {
+  nativeRuntimeModules,
   isSharedNativePackage,
   isSourceBuildDir,
   nodePtyBuildArtifactPaths,
@@ -32,18 +34,14 @@ const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-
 const {
   assertWindowsProcessTreeCreationTime
 } = require('../windows/windows-process-tree-creation-time.cjs')
+const { probeWindowsRegistryModule } = require('../windows/windows-registry-contract.cjs')
 const scriptPath = import.meta.filename
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const runtime = readRuntimeArg()
 // Why: `pnpm rebuild:node` must rebuild even a loadable node-pty; a shared slot still reuses its usable entry.
 const forceRebuild = process.argv.includes('--force')
 
-const NATIVE_MODULES = [
-  'node-pty',
-  ...(process.platform === 'win32'
-    ? ['@orca/windows-registry', '@orca/windows-security', '@vscode/windows-process-tree']
-    : [])
-]
+const NATIVE_MODULES = nativeRuntimeModules()
 const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
 const CHILD_CHECK_FLAG = '--check-only'
 
@@ -58,15 +56,49 @@ if (process.argv.includes(CHILD_CHECK_FLAG)) {
   process.exit(0)
 }
 
+if ((runtime === 'node' || runtime === 'electron') && process.platform !== 'win32') {
+  ensureUnpackagedProviderExec()
+}
+
 if (runtime === 'node') {
   ensureNodeRuntime()
 } else if (runtime === 'electron') {
   ensureElectronRuntime()
+  if (process.platform === 'darwin') {
+    ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
+    ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
+  }
 } else {
   console.error(
     'Usage: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node|electron'
   )
   process.exit(2)
+}
+
+// Why: `pnpm dev` runs this on every launch; skip the multi-second node-gyp rebuild while the
+// addon is current, and keep dev usable without it because the app only warns when it is missing.
+function ensureMacNativeAddon(nativeDir, source, addonName) {
+  const sourceDir = resolve(projectDir, 'native', nativeDir)
+  const addon = resolve(projectDir, 'out/native', addonName)
+  const expectedArch = process.arch === 'x64' ? 'x86_64' : process.arch
+  const sourcesChangedAt = Math.max(
+    ...['binding.gyp', source].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
+  )
+  const current =
+    existsSync(addon) &&
+    statSync(addon).mtimeMs >= sourcesChangedAt &&
+    spawnSync('/usr/bin/lipo', [addon, '-verify_arch', expectedArch]).status === 0
+  if (current) {
+    return
+  }
+  try {
+    const {
+      buildMacNativeAddon
+    } = require('../../desktop-distribution/macos/build-macos-native-addon.cjs')
+    buildMacNativeAddon(dirname(addon), process.arch, nativeDir, basename(addon))
+  } catch (error) {
+    console.warn(`[native-runtime] Could not build ${addonName}:`, error)
+  }
 }
 
 function readRuntimeArg() {
@@ -283,7 +315,16 @@ function collectNativeModuleFailures() {
 function loadNativeModule(moduleName) {
   if (moduleName === '@vscode/windows-process-tree') {
     // Loadable node-addon-api prebuild can still read foreign command lines/ignore CreationTime; verify patched binary on both counts.
-    assertWindowsProcessTreeCreationTime({ module: require(moduleName) })
+    const windowsProcessTree = require(moduleName)
+    assertWindowsProcessTreeCreationTime({ module: windowsProcessTree })
+    // A stale build that still loads lacks the job exports shared Codex servers use.
+    if (
+      typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
+      typeof windowsProcessTree.releaseJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+    ) {
+      throw new Error('stale build without the kill-on-close job exports; rebuild it')
+    }
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
       throw new Error(
         'the loaded addon still calls ReadProcessMemory, so it was not built from the patched ' +
@@ -292,16 +333,22 @@ function loadNativeModule(moduleName) {
     }
     return
   }
+  if (moduleName === '@orca/windows-notifications') {
+    require(moduleName).getFocusAssistState()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
-    const registry = require(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    probeWindowsRegistryModule(require, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = require(moduleName)
     // currentUserSid loads the addon; a stale build that still loads lacks the newest export.
-    if (!security.currentUserSid() || !security.hasNativeExport('isolatedSpawnBreaksAwayFromJob')) {
+    if (
+      !security.currentUserSid() ||
+      !security.hasNativeExport('tcpClientOwnerAsync') ||
+      !security.hasNativeExport('compareAndWriteGenericCredential')
+    ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
     return

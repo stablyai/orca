@@ -1,14 +1,28 @@
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationBotResultsTo
+} from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationRun,
   AutomationRunOutputSnapshot,
   AutomationRunSetupSkippedReason
 } from '../../../shared/automations/history/automation-run'
-import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
+import type { AutomationBotRunTarget } from '../bot-run-target'
+import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
+import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
+
+/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
+export function missedItsThread(
+  automation: Pick<Automation, 'bot'>,
+  run: Pick<AutomationRun, 'trigger'>,
+  resultsTo: AutomationBotResultsTo
+): boolean {
+  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
+}
 
 export type AutomationLaunch = {
   sessionKind?: 'terminal' | 'chat'
@@ -31,11 +45,23 @@ export type AutomationLaunch = {
   >
 }
 
-export type AutomationLauncher = (request: {
+/** Launches a run in main. */
+export type AutomationMainLauncher<Target> = ((request: {
   automation: Automation
   run: AutomationRun
-  target: Extract<AutomationRunTargetResult, { ok: true }>
-}) => Promise<AutomationLaunch>
+  target: Target
+  /** Ask it right before starting an agent, sending its prompt or delivering results: a run that
+   *  already failed (a launch step timed out) must not act late. */
+  gate: AutomationLaunchGate
+}) => Promise<AutomationLaunch>) & {
+  /** Preload lazy launch modules before the final synchronous admission check. */
+  prepare?: () => Promise<void>
+}
+
+export type AutomationLauncher = AutomationMainLauncher<AutomationRepoRunTarget>
+
+/** Bot runs always launch in main: the bot's session needs no window. */
+export type AutomationBotLauncher = AutomationMainLauncher<AutomationBotRunTarget>
 
 /** Main's terminal launcher; `available` is false while no window graph can hold run terminals. */
 export type AutomationTerminalLauncher = {

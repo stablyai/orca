@@ -1,4 +1,4 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
@@ -190,7 +190,7 @@ export function setTabProps(
   if (!tab) {
     return refuse('tab_not_found')
   }
-  if (command.clearLaunchAgent && tab.kind !== 'terminal') {
+  if ((command.clearLaunchAgent || command.viewMode !== undefined) && tab.kind !== 'terminal') {
     return refuse('invalid_params')
   }
   const props = {

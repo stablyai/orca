@@ -28,6 +28,10 @@ const GATED_FAMILIES = [
   },
   { modules: ['@orca/process-host'], advice: { runProcessSync: PROCESS_ADVICE } },
   {
+    modules: ['@orca/process-host/native-process-spawn'],
+    advice: { execNativeFileSync: PROCESS_ADVICE, spawnNativeProcessSync: PROCESS_ADVICE }
+  },
+  {
     modules: ['src/shared/secure-storage/secure-path-windows-acl'],
     advice: { restrictWindowsPathSync: SECURE_ADVICE }
   },
@@ -54,10 +58,6 @@ const GATED_FAMILIES = [
   {
     modules: ['src/main/wsl/discovery/wsl-availability'],
     advice: { isWslAvailable: 'use isWslAvailableAsync' }
-  },
-  {
-    modules: ['src/main/pty/shell-startup/pwsh'],
-    advice: { isPwshAvailable: 'use isPwshAvailableAsync' }
   },
   {
     modules: ['src/main/windows/windows-directory-acl'],

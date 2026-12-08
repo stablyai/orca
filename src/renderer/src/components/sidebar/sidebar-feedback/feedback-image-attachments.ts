@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { createNonSecureContextUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   INVALID_RASTER_IMAGE_PREVIEW_ERROR,
   RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR,
@@ -9,7 +9,7 @@ import {
   MAX_FEEDBACK_IMAGE_BYTES,
   MAX_FEEDBACK_IMAGE_COUNT,
   MAX_FEEDBACK_IMAGE_TOTAL_BYTES
-} from '../../../../../shared/feedback-image-limits'
+} from '../../../../../shared/feedback/feedback-image-limits'
 import { shrinkFeedbackImage } from './feedback-image-shrink'
 
 export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
@@ -128,9 +128,8 @@ export function releaseFeedbackImageDraft(draft: FeedbackImageDraft): void {
 }
 
 export function formatFeedbackImageSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const kilobytes = Math.max(1, Math.round(bytes / 1024))
+  return kilobytes >= 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${kilobytes} KB`
 }
 
 function feedbackImageDisplayName(file: File): string {
@@ -298,7 +297,10 @@ export async function readFeedbackImageFiles(
       translate(
         'auto.lib.feedback.image.attachments.additionalErrors',
         '{{count}} additional images could not be attached.',
-        { count: omittedErrorCount }
+        {
+          count: omittedErrorCount,
+          defaultValue_one: '{{count}} additional image could not be attached.'
+        }
       )
     )
   }

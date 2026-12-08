@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { WslHostStatus } from '../../../../../shared/wsl-host-types'
-import { persistedUIValuesEqual } from '../../../../../shared/persisted-ui-equality'
+import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 
 /** Each WSL host's connection status as main's liveness owner publishes it, by environment id. */
 export type WslHostsSlice = {
@@ -15,6 +15,9 @@ export type WslHostsSlice = {
   /** True only once main answered serve-only; drives the "paused" notice, never a flash in open. */
   wslHostsNewWorkPaused: boolean
   setWslHostsAcceptNewWork: (accepts: boolean) => void
+  /** Stage 2, as main's remote policy reads it: bridge projects move on their own. Off until main answers. */
+  wslMoveAutoMovesBridgeProjects: boolean
+  setWslMoveAutoMovesBridgeProjects: (on: boolean) => void
 }
 
 export const createWslHostsSlice: StateCreator<AppState, [], [], WslHostsSlice> = (set) => ({
@@ -25,6 +28,8 @@ export const createWslHostsSlice: StateCreator<AppState, [], [], WslHostsSlice> 
   wslHostsNewWorkPaused: false,
   setWslHostsAcceptNewWork: (accepts) =>
     set({ wslHostsAcceptNewWork: accepts, wslHostsNewWorkPaused: !accepts }),
+  wslMoveAutoMovesBridgeProjects: false,
+  setWslMoveAutoMovesBridgeProjects: (on) => set({ wslMoveAutoMovesBridgeProjects: on }),
   applyWslHostStatus: (status) =>
     set((state) => {
       const current = state.wslHostStatuses[status.environmentId]

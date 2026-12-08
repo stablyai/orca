@@ -1,7 +1,6 @@
+import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
-import { antigravityHookService } from '../antigravity/hook-service'
-import { getRelocatedDaemonHost } from '../daemon/executable-host/windows/daemon-host-relocation'
-import { app, ipcMain, powerMonitor, session } from 'electron'
+import { app, net } from 'electron'
 import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
@@ -21,29 +20,20 @@ import {
 } from './configure-process'
 import { installServeSupervisorDisconnectQuit } from '../updater/serve-update-handoff'
 import {
-  installUncaughtPipeErrorGuard,
+  installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
 } from './process-failure/main-process-error-guards'
-import { hydrateShellPath, mergePathSegments } from './shell-environment/hydrate-shell-path'
 import { configureRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
-import {
-  getRemoteServerUpdaterSnapshot,
-  checkForRemoteServerUpdate,
-  downloadRemoteServerUpdate,
-  installRemoteServerUpdate,
-  isQuittingForUpdate
-} from '../updater/updater-service'
+import { isQuittingForUpdate, loadUpdaterService } from '../updater/updater-service-slot'
 import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
-import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
 } from './diagnostics/startup-diagnostics'
-import { startEventLoopStallProbe } from './diagnostics/event-loop-stall-probe'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
 import {
   isMainThreadDiagnosticsEnabled,
@@ -51,6 +41,8 @@ import {
   startMainThreadChurnProbe
 } from '../diagnostics/main-thread-churn-probe'
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
+import { setDefaultProcessLauncher } from '@orca/process-host'
+import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { settledDiffCache } from '../git/source-control/git-read-cache-invalidation'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
@@ -61,24 +53,13 @@ import {
   logSingleInstanceLockBypass,
   logSingleInstanceLockFailure
 } from './profile-startup/single-instance-lock'
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/single-instance-exit-code'
-import { setAppEnvironment } from '../../shared/app-environment'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
 import { installMainProcessTreeKillGate } from '../pty/process-retirement/own-chromium-tree-kill-guard'
-import { setSecretStore } from '../../shared/secret-store'
+import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
-import { setPtyHostBindings } from '../ipc/pty/pty-host-bindings'
-import { electronRuntimeDesktopSurface } from '../host/electron-runtime-desktop-surface'
-import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
-import { installElectronBrowserCommands } from '../host/electron-browser-commands'
-import { electronHttpClient } from '../host/electron-http-client'
-import { setMainHttpClient } from '../network/http-client'
-import { electronSpeechServiceFactories } from '../host/electron-speech-services'
-import { setSpeechServiceFactories } from '../speech/speech-runtime-service'
-import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
-import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
-import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-persistence'
@@ -114,9 +95,10 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
-  focusExistingWindow: () => void
+  focusExistingWindow: (request: { background?: boolean }) => void
   requestDesktopActivation: (argv?: readonly string[]) => void
 }
 
@@ -166,38 +148,50 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   state.desktopActivationGate = createServeDesktopActivationGate({
     // Hold activation until the startup window exists; early second-instance activation otherwise opens a duplicate and aborts launch.
     initialState: 'initializing',
-    activateWindow: () => {
+    activateWindow: (request) => {
       // Updater replacement must not resurrect the old bundle.
       if (!isQuittingForUpdate()) {
-        options.focusExistingWindow()
+        options.focusExistingWindow(request)
       }
     },
     onBlocked: (reason) => console.error(`[serve] Desktop activation blocked: ${reason}`)
   })
-  installUncaughtPipeErrorGuard()
+  installUncaughtExceptionQuitGuard()
   // #9441: log background rejections so restore failure cannot silently kill main.
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
-  configureRemoteServerUpdater({
-    getSnapshot: getRemoteServerUpdaterSnapshot,
-    check: checkForRemoteServerUpdate,
-    download: downloadRemoteServerUpdate,
-    install: installRemoteServerUpdate
-  })
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: async (runtimeId) =>
+        (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
+      check: async (runtimeId, options) =>
+        (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
+      download: async (runtimeId) =>
+        (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
+      install: async (runtimeId, options) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
+    },
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive',
+    true,
+    (input, init) => net.fetch(input, init)
+  )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
-    void hydrateShellPath().then((result) => {
-      if (result.ok) {
-        mergePathSegments(result.segments)
-      } else {
-        // Failed hydration keeps seeded fallbacks, which may differ from shell choice; log the reason for missing-CLI diagnosis.
-        console.warn(
-          `[shell-path] login-shell probe failed (${result.failureReason}); using seeded PATH`
-        )
+    void import('./shell-environment/hydrate-shell-path').then(
+      async ({ hydrateShellPath, mergePathSegments }) => {
+        const result = await hydrateShellPath()
+        if (result.ok) {
+          mergePathSegments(result.segments)
+        } else {
+          // Failed hydration keeps seeded fallbacks, which may differ from shell choice; log the reason for missing-CLI diagnosis.
+          console.warn(
+            `[shell-path] login-shell probe failed (${result.failureReason}); using seeded PATH`
+          )
+        }
       }
-    })
+    )
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
   installMainProcessTreeKillGate()
@@ -207,10 +201,18 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
+  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
   startEventLoopDelayProbe('main', getCanonicalUserDataPath())
-  antigravityHookService.setWindowsRuntimePathProvider(
-    () => getRelocatedDaemonHost()?.execPath ?? process.execPath
-  )
+  if (process.platform === 'win32') {
+    void Promise.all([
+      import('../antigravity/hook-service'),
+      import('../daemon/executable-host/windows/daemon-host-relocation')
+    ]).then(([{ antigravityHookService }, { getRelocatedDaemonHost }]) => {
+      antigravityHookService.setWindowsRuntimePathProvider(
+        async () => (await getRelocatedDaemonHost())?.execPath ?? process.execPath
+      )
+    })
+  }
 
   // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
   if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
@@ -226,12 +228,18 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       userData: app.getPath('userData'),
       e2eUserData: Boolean(process.env.ORCA_E2E_USER_DATA_DIR)
     })
-    startEventLoopStallProbe()
+    void import('./diagnostics/event-loop-stall-probe').then(({ startEventLoopStallProbe }) =>
+      startEventLoopStallProbe()
+    )
   }
   // Session-long main-thread diagnostics (#7576) distinguish cold cache from unstable filesystem stamps via hit/miss/unprovable counts.
   if (isMainThreadDiagnosticsEnabled()) {
     // Include process-host spawns too; Git-only probe sites miss rg/ps/PTY helpers.
     setSpawnObserver(recordSubprocessSpawn)
+  }
+  // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
+  if (process.platform !== 'win32' && process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
+    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
   }
   startMainThreadChurnProbe({ extraStats: () => ({ diffCache: settledDiffCache.stats() }) })
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
@@ -271,19 +279,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Select Linux os_crypt before credential reads/config initialization; install lazy secret access before Store without triggering pre-ready Keychain resolution.
   selectLinuxKeyringBackend()
   setSecretStore(new ElectronSecretStore())
-  // Bind PTY IPC/power at process scope: headless serve has no window yet and must not register no-op handlers.
-  setPtyHostBindings({ ipc: ipcMain, power: powerMonitor })
-  // Node hosts omit desktop surfaces and route notifications to paired clients instead.
-  setRuntimeDesktopSurface(electronRuntimeDesktopSurface)
-  // Install Chromium browser commands only in Electron; Node hosts advertise no browser capability and reject those RPCs.
-  installElectronBrowserCommands()
-  // Electron consults default-session proxy config; Node hosts use environment only.
-  setDefaultProxySessionResolver(() => session.defaultSession)
-  // Desktop integrations use Chromium networking; Node differs in proxy environment and user agent.
-  setMainHttpClient(electronHttpClient)
-  // Only Electron supplies streaming speech services; other hosts reject speech calls.
-  setSpeechServiceFactories(electronSpeechServiceFactories)
-  setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
+  installElectronNativeServices()
   // Couple only dev desktop lifetime; serve must outlive its CLI shim/background-shell parent.
   const shouldCoupleToDevParent = isDev && !state.isServeMode
   installDevParentDisconnectQuit(shouldCoupleToDevParent)
@@ -323,7 +319,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Keep unconditional because GPU-fallback launches skip feature setup.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
-  enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

@@ -240,11 +240,22 @@ async function createWorkspaceFromSeededRepo(page, timeoutMs) {
   }
 }
 
-const OVERLAY_DISMISS_LABELS = ['Got it', 'Dismiss setup scripts', 'Dismiss tip', 'Dismiss update']
+const OVERLAY_DISMISS_LABELS = [
+  'Got it',
+  'Dismiss setup scripts',
+  'Dismiss tip',
+  'Dismiss update',
+  'Stay in terminal',
+  'Not now'
+]
 const FEATURE_TIP_DIALOG_TITLES = [
   'Chat UI is here',
   'Let agents drive Orca with the Orca CLI',
-  'Search every agent session'
+  'Search every agent session',
+  // The Orca Bots tip auto-advances, and its shown page's title names the dialog.
+  'Your AI teammate',
+  'Its work, in one list',
+  'Bots work together'
 ]
 
 async function dismissKnownOverlays(page) {
@@ -301,10 +312,11 @@ async function tryClickWithKnownOverlayRetry(page, locator, timeoutMs) {
 export async function dismissOverlays(page, rounds = 3) {
   for (let i = 0; i < rounds; i++) {
     const acted = await dismissKnownOverlays(page)
-    await page.keyboard.press('Escape').catch(() => {})
     if (!acted) {
       return
     }
+    // Never press Escape here: clicking a non-modal toast returns focus to the PowerShell terminal,
+    // where Escape prefixes the next keystroke as Alt+<key> (swallowing 'p' in powershell.exe).
     await page.waitForTimeout(400)
   }
 }
@@ -317,7 +329,18 @@ export async function createTerminalTab(page) {
     .getByRole(NEW_TAB_BUTTON.role, { name: NEW_TAB_BUTTON.name })
     .first()
     .click({ force: true })
-  await page.getByRole('menuitem', { name: NEW_TERMINAL_ITEM }).first().click({ force: true })
+  // Newer builds show the create actions as an icon row with no labelled menu item; fall back to
+  // the New terminal tab shortcut there.
+  const clicked = await page
+    .getByRole('menuitem', { name: NEW_TERMINAL_ITEM })
+    .first()
+    .click({ force: true, timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!clicked) {
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+T')
+  }
   await page.waitForFunction(
     ({ selector, prev }) => document.querySelectorAll(selector).length > prev,
     { selector: SORTABLE_TAB, prev: before },

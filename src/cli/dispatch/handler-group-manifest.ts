@@ -1,4 +1,7 @@
 import type { CommandHandler } from './dispatch'
+import { AGENT_HANDLER_GROUPS } from '../agents/agent-handler-groups'
+import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
+import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from '../jira/jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from '../linear/linear-handler-group'
@@ -22,7 +25,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],
-    load: async () => (await import('../runtime/cli-lifecycle-handlers.js')).CORE_HANDLERS
+    load: async () => (await import('../runtime/commands/cli-lifecycle-handlers.js')).CORE_HANDLERS
   },
   ...SERVE_PAIRING_HANDLER_GROUPS,
   {
@@ -41,6 +44,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['account add', 'account list', 'account select', 'account rm'],
     load: async () => (await import('../accounts/account.js')).ACCOUNT_HANDLERS
   },
+  AUTH_HANDLER_GROUP,
   {
     name: 'artifacts',
     keys: [
@@ -58,10 +62,13 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'automations list',
       'automations show',
       'automations create',
+      'automations watch-pr',
       'automations edit',
       'automations remove',
       'automations run',
-      'automations runs'
+      'automations runs',
+      'automations cancel-run',
+      'automations trigger-options'
     ],
     load: async () => (await import('../automations/automations.js')).AUTOMATION_HANDLERS
   },
@@ -146,6 +153,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'orchestration dispatch',
       'orchestration ask',
       'orchestration dispatch-show',
+      'orchestration brief',
       'orchestration coordinator-start',
       'orchestration coordinator-stop',
       'orchestration request-show',
@@ -185,6 +193,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'computer capabilities',
       'computer list-apps',
       'computer permissions',
+      'computer launch-app',
       'computer list-windows',
       'computer get-app-state',
       'computer wait',
@@ -201,33 +210,22 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../computer/computer.js')).COMPUTER_HANDLERS
   },
   {
-    name: 'agent-hooks',
-    keys: ['agent hooks prepare-codex', 'agent hooks status', 'agent hooks off', 'agent hooks on'],
-    load: async () => (await import('../agents/agent-hooks.js')).AGENT_HOOK_HANDLERS
+    name: 'mcp-list',
+    keys: ['mcp list'],
+    load: async () => (await import('../mcp/mcp-list.js')).MCP_LIST_HANDLERS
   },
   {
-    name: 'agent-launch',
-    keys: ['agent launch'],
-    load: async () => (await import('../agents/agent-launch.js')).AGENT_LAUNCH_HANDLERS
+    name: 'mcp',
+    keys: ['mcp connect'],
+    load: async () => (await import('../mcp/mcp-connect.js')).MCP_HANDLERS
   },
   {
-    name: 'chat',
-    keys: ['chat rename'],
-    load: async () => (await import('../agents/chat.js')).CHAT_HANDLERS
+    name: 'mcp-exec',
+    keys: ['mcp exec', 'mcp env'],
+    load: async () => (await import('../mcp/mcp-exec.js')).MCP_EXEC_HANDLERS
   },
-  {
-    name: 'connector',
-    keys: [
-      'connector start',
-      'connector send',
-      'connector prompt',
-      'connector answer',
-      'connector cancel',
-      'connector watch',
-      'connector reply'
-    ],
-    load: async () => (await import('../connectors/connector.js')).CONNECTOR_HANDLERS
-  },
+  ...AGENT_HANDLER_GROUPS,
+  ...BOT_HANDLER_GROUPS,
   {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],

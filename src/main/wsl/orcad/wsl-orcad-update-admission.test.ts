@@ -1,113 +1,73 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as RecoverySlotModule from '../../managed-server/activation/orcad-recovery-slot'
 
-import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
-import { recordOrcadUpdateFailedThisLaunch } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
-import type { ServeReadiness } from '../../server/serve-readiness'
-
-import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
-import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { admitWslOrcadUpdate } from './wsl-orcad-update-admission'
-
-const { adoptRunningOrcadVersion, readOrcadActivationRecord } = vi.hoisted(() => ({
-  adoptRunningOrcadVersion: vi.fn(),
-  readOrcadActivationRecord: vi.fn()
+const host = vi.hoisted((): { stopped: boolean; wakeError: Error | null } => ({
+  stopped: true,
+  wakeError: null
 }))
-
 vi.mock('../../managed-server/activation/orcad-running-version-adoption', () => ({
-  adoptRunningOrcadVersion
+  adoptRunningOrcadVersion: async () => {
+    throw host.wakeError
+  }
+}))
+vi.mock('../../managed-server/activation/orcad-recovery-slot', async (importOriginal) => ({
+  ...(await importOriginal<typeof RecoverySlotModule>()),
+  slotProvenStopped: async () => host.stopped
 }))
 vi.mock('../../managed-server/activation/orcad-activation-record-store', () => ({
-  readOrcadActivationRecord
+  readOrcadActivationRecord: async () => record
 }))
 
-// Mixed versions between this desktop and a WSL distro's orcad: they update independently.
-const OLDER = '1.5.0+aaaaaaaaaaaa'
-const NEWER = '1.6.0+bbbbbbbbbbbb'
-const slot: OrcadSlotOptions = {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every host call is mocked at its module.
-  conn: {} as OrcadSlotOptions['conn'],
-  host: getRemoteHostPlatform('linux-x64'),
-  remoteHome: '/home/u',
-  nodePath: '',
-  userDataDir: '/home/u/.orca',
-  bindHost: '127.0.0.1',
-  port: 6768
-}
-const readiness: ServeReadiness = {
-  runtimeId: 'wsl-runtime',
-  boundEndpoint: '127.0.0.1:6768',
-  advertisedEndpoint: null,
-  managedWslCliReconciliation: 'settled',
-  pairing: { available: false, reason: 'disabled_by_operator', guidance: '' }
-}
-let hostSeq = 0
+import { admitWslOrcadUpdate } from './wsl-orcad-update-admission'
+import { OrcadLaunchReadinessError } from '../../managed-server/activation/orcad-active-readiness'
+import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
+import {
+  clearOrcadUpdateFailedThisLaunch,
+  recordOrcadUpdateFailedThisLaunch
+} from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
-function running(version: string, appVersion: string): OrcadActivationRecord {
-  return {
-    schemaVersion: 1,
-    active: version,
-    previous: null,
-    activatedAt: '2026-10-01T00:00:00.000Z',
-    snapshot: null,
-    activeAppVersion: appVersion
-  }
+const record = {
+  ...emptyOrcadActivationRecord(),
+  active: '0.1.0+old',
+  activatedAt: '2026-11-01T00:00:00.000Z'
 }
+const failureHost = { kind: 'wsl', id: 'wsl:ubuntu' } as const
 
-function admit(
-  record: OrcadActivationRecord,
-  desktop: { candidateVersion: string; appVersion: string },
-  options: { intent?: 'connect' | 'update' | 'force'; host?: { kind: 'wsl'; id: string } } = {}
-) {
+function admit() {
   return admitWslOrcadUpdate({
-    slot,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked wake and stop proof never use the transport.
+    slot: { host: getRemoteHostPlatform('linux-x64'), remoteHome: '/home/u' } as never,
     record,
-    ...desktop,
-    host: options.host ?? { kind: 'wsl', id: `Ubuntu-${(hostSeq += 1)}` },
-    intent: options.intent ?? 'connect'
+    candidateVersion: '0.1.0+new',
+    appVersion: '1.0.0',
+    host: failureHost,
+    intent: 'connect'
   })
 }
 
-beforeEach(() => {
-  adoptRunningOrcadVersion.mockReset()
-  readOrcadActivationRecord.mockReset()
+afterEach(() => {
+  clearOrcadUpdateFailedThisLaunch(failureHost)
 })
 
-describe('WSL orcad admission across desktop and host versions', () => {
-  describe('an older desktop meets the orcad a newer desktop deployed', () => {
-    const olderDesktop = { candidateVersion: OLDER, appVersion: '1.5.0' }
+// A failed update this launch skips the update and wakes the incumbent to keep serving; it may be unstartable (#52171).
+describe('admitting a skipped update whose incumbent cannot start', () => {
+  const readinessFailure = new OrcadLaunchReadinessError(
+    'exited',
+    'orcad 0.1.0+old failed its readiness check: The Orca server does not match its launcher'
+  )
 
-    it('keeps the newer orcad serving its terminals, with no Update hint', async () => {
-      adoptRunningOrcadVersion.mockResolvedValue({ version: NEWER, readiness, reprobe: vi.fn() })
-      for (const intent of ['connect', 'update'] as const) {
-        expect(await admit(running(NEWER, '1.6.0'), olderDesktop, { intent })).toEqual({
-          action: 'serve',
-          version: NEWER,
-          readiness,
-          deferredUpdate: null
-        })
-      }
-      expect(adoptRunningOrcadVersion).toHaveBeenCalledWith(slot, running(NEWER, '1.6.0'), OLDER)
-    })
+  it('deploys when the incumbent is proven stopped, so the update re-plans', async () => {
+    recordOrcadUpdateFailedThisLaunch(failureHost, { code: 'x', reason: 'earlier failure' })
+    host.wakeError = readinessFailure
+    host.stopped = true
+    await expect(admit()).resolves.toMatchObject({ action: 'deploy', record })
   })
 
-  describe('a newer desktop meets the orcad an older desktop deployed', () => {
-    const newerDesktop = { candidateVersion: NEWER, appVersion: '1.6.0' }
-
-    it('keeps the older orcad serving after a failed update, and offers Force', async () => {
-      const host = { kind: 'wsl' as const, id: 'Ubuntu-failed' }
-      recordOrcadUpdateFailedThisLaunch(host, { code: 'orcad_activation_failed', reason: 'boom' })
-      adoptRunningOrcadVersion.mockResolvedValue({ version: OLDER, readiness, reprobe: vi.fn() })
-      expect(await admit(running(OLDER, '1.5.0'), newerDesktop, { host })).toEqual({
-        action: 'serve',
-        version: OLDER,
-        readiness,
-        deferredUpdate: {
-          candidateVersion: NEWER,
-          code: 'orcad_activation_failed',
-          reason: 'boom',
-          forceable: true
-        }
-      })
-    })
+  it('still fails when the incumbent may be running', async () => {
+    recordOrcadUpdateFailedThisLaunch(failureHost, { code: 'x', reason: 'earlier failure' })
+    host.wakeError = readinessFailure
+    host.stopped = false
+    await expect(admit()).rejects.toBe(readinessFailure)
   })
 })
