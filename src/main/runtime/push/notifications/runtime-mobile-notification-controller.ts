@@ -9,6 +9,7 @@ import {
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import { botItemNotificationTarget } from '../../../../shared/bots/bot-notification-pane-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -79,7 +80,7 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a phone opens on tap. */
+  /** The workspace and surface a notification can open. */
   worktreeId?: string
   paneKey?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
@@ -324,7 +325,8 @@ export class RuntimeMobileNotificationController {
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        const botItem = botItemNotificationTarget(worktreeId, paneKey)
+        getRuntimeDesktopSurface().showNotification({ title, body, sound, botItem })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

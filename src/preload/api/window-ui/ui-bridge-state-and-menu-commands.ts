@@ -1,5 +1,6 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
+import type { BotItemNotificationTarget } from '../../../shared/bots/bot-notification-pane-keys'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
@@ -52,6 +53,12 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (): void => callback()
     ipcRenderer.on('ui:botLinkPending', listener)
     return () => ipcRenderer.removeListener('ui:botLinkPending', listener)
+  },
+  onOpenBotItem: (callback: (target: BotItemNotificationTarget) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: BotItemNotificationTarget) =>
+      callback(target)
+    ipcRenderer.on('ui:openBotItem', listener)
+    return () => ipcRenderer.removeListener('ui:openBotItem', listener)
   },
   consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
     ipcRenderer.invoke('ui:consumePendingBotLink'),
