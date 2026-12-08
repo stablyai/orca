@@ -18,6 +18,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
+import { withoutWslHostServedHomes } from './wsl-host-served-homes'
 
 export {
   configureAiVaultSessionSources,
@@ -70,6 +71,8 @@ export async function resolveLocalAiVaultScanRoots(options?: {
     }).catch(() => configuredAdditionalCodexHomePaths().filter((home) => !isWslUncPath(home))),
     scanWslHomeDirs()
   ])
+  // A connected WSL host lists its own distro natively; skip its 9P copy here.
+  const wslHomes = withoutWslHostServedHomes(wsl.homes)
   const devinAccountCliDirs = managedDevinCliDirectories()
   const antigravityOrigins =
     options?.includeAntigravitySummaryReaders === true
@@ -77,7 +80,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
         ? ANTIGRAVITY_HISTORY_ROOTS
         : (['antigravity-cli'] as const)
       : ([] as const)
-  const wslAntigravitySummaryDbs = wsl.homes.flatMap((home) =>
+  const wslAntigravitySummaryDbs = wslHomes.flatMap((home) =>
     antigravityOrigins.map((origin) => join(home, '.gemini', origin, 'conversation_summaries.db'))
   )
   return {
@@ -86,7 +89,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       additionalCodexSessionsDirs: additionalCodexHomes.map((homePath) =>
         join(homePath, 'sessions')
       ),
-      wslHomeDirs: wsl.homes,
+      wslHomeDirs: wslHomes,
       // Scanner workers have no account router; supply profile roots from this process.
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
@@ -97,7 +100,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
         : {}),
-      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
+      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wslHomes, [
         ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
           join(dir, 'sessions.db')
         ),
