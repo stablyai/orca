@@ -17,7 +17,7 @@ import { groupSettingsCheckoutsByHost } from '../../navigation/settings-checkout
 import { useSettingsProjectSuffixes } from '../../navigation/SettingsProjectGroupNav'
 import type { SettingsProjectNavSection } from '../../navigation/SettingsProjectNavRow'
 import {
-  getSettingsCheckoutHostCounts,
+  hasMultipleSettingsCheckouts,
   SettingsCheckoutHostCounts
 } from '../../navigation/SettingsCheckoutHostCounts'
 import type {
@@ -157,8 +157,8 @@ function ProjectOverviewRow({
     project && representativeRepo
       ? formatProjectHeaderSummary(project, representativeRepo, t)
       : undefined
-  const hostCounts = getSettingsCheckoutHostCounts(settingsProject, t)
-  const title = suffix && !hostCounts ? `${section.title} (${suffix})` : section.title
+  const multipleCheckouts = hasMultipleSettingsCheckouts(settingsProject)
+  const title = suffix && !multipleCheckouts ? `${section.title} (${suffix})` : section.title
 
   return (
     <SettingsNavigationRow
@@ -172,9 +172,7 @@ function ProjectOverviewRow({
       }
       title={title}
       titleAccessory={
-        hostCounts ? (
-          <SettingsCheckoutHostCounts summary={hostCounts} title={hostCounts.label} />
-        ) : undefined
+        multipleCheckouts ? <SettingsCheckoutHostCounts setups={setups} /> : undefined
       }
       description={description}
       value={value}

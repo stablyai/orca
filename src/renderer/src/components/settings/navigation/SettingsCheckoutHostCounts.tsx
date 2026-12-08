@@ -1,17 +1,34 @@
+import { useMemo } from 'react'
 import { Laptop, Server, Terminal, type LucideIcon } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { cn } from '@/lib/class-names'
-import type { Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import type { SettingsProject } from './settings-project-list'
-import { getSettingsCheckoutHostId } from './settings-checkout-list'
+import {
+  countSettingsCheckoutMachines,
+  formatSettingsCheckoutMachineList,
+  getSettingsCheckoutHostId,
+  getSettingsCheckoutMachineKind,
+  groupSettingsCheckoutsByHost,
+  type SettingsCheckoutMachineKind
+} from './settings-checkout-list'
 
 type CheckoutHostKind = 'local' | 'ssh' | 'runtime'
 export const CHECKOUT_HOST_KIND_ICONS: Record<CheckoutHostKind, LucideIcon> = {
   local: Laptop,
   ssh: Terminal,
   runtime: Server
+}
+const MACHINE_KIND_ICONS: Record<SettingsCheckoutMachineKind, LucideIcon> = {
+  local: Laptop,
+  remote: Server
 }
 
 export function getCheckoutHostKind(setup: ProjectHostSetup): CheckoutHostKind {
@@ -22,62 +39,75 @@ export function hasMultipleSettingsCheckouts(project: SettingsProject | undefine
   return !!project && !isFolderRepo(project.project) && project.setups.length > 1
 }
 
-export type SettingsCheckoutHostCountsSummary = {
-  counts: { kind: CheckoutHostKind; count: number }[]
-  label: string
-}
-
-/** Counts replace the host suffix, which names only one of a multi-checkout project's hosts. */
-export function getSettingsCheckoutHostCounts(
-  project: SettingsProject | undefined,
+export function selectSettingsCheckoutHostLabel(
+  state: AppState,
+  setup: ProjectHostSetup,
   t: Translate
-): SettingsCheckoutHostCountsSummary | null {
-  if (!project || !hasMultipleSettingsCheckouts(project)) {
-    return null
-  }
-  const kinds = project.setups.map(getCheckoutHostKind)
-  const labels: Record<CheckoutHostKind, (count: number) => string> = {
-    local: (count) =>
-      t('settings.projects.checkoutsOnThisComputer', '{{count}} on this computer', { count }),
-    ssh: (count) => t('settings.projects.checkoutsOverSsh', '{{count}} over SSH', { count }),
-    runtime: (count) =>
-      t('settings.projects.checkoutsOnServers', '{{count}} on servers', {
-        count,
-        defaultValue_one: '{{count}} on a server'
+): string {
+  const hostId = getSettingsCheckoutHostId(setup)
+  const label = selectExecutionHostDisplayLabel(state, hostId, {
+    sshEnvironmentId: setup.runtimeOwnerEnvironmentId,
+    t
+  })
+  return parseExecutionHostId(hostId)?.kind === 'ssh' && hostId !== setup.hostId
+    ? t('auto.components.settings.RepositoryPane.nestedHostLabel', '{{value0}} via {{value1}}', {
+        value0: label,
+        value1: selectExecutionHostDisplayLabel(state, setup.hostId, { t })
       })
-  }
-  const counts = (['local', 'ssh', 'runtime'] as const)
-    .map((kind) => ({ kind, count: kinds.filter((k) => k === kind).length }))
-    .filter(({ count }) => count > 0)
-  return { counts, label: counts.map(({ kind, count }) => labels[kind](count)).join(', ') }
+    : label
 }
 
+/** Replaces the host suffix, which names only one of a multi-checkout project's machines. */
 export function SettingsCheckoutHostCounts({
-  summary,
-  className,
-  title
+  setups,
+  className
 }: {
-  summary: SettingsCheckoutHostCountsSummary
+  setups: readonly ProjectHostSetup[]
   className?: string
-  title?: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const hostGroups = useMemo(() => groupSettingsCheckoutsByHost(setups), [setups])
+  const labels = useAppStore(
+    useShallow((state) =>
+      hostGroups.map((group) =>
+        getSettingsCheckoutMachineKind(group[0]) === 'local'
+          ? t('settings.projects.thisComputer', 'This computer')
+          : selectSettingsCheckoutHostLabel(state, group[0], t)
+      )
+    )
+  )
+  const counts = useMemo(
+    () => countSettingsCheckoutMachines(hostGroups, labels),
+    [hostGroups, labels]
+  )
   return (
     <span
-      role="img"
-      aria-label={summary.label}
-      title={title}
       className={cn(
         'inline-flex shrink-0 items-center gap-2 text-3xs text-muted-foreground tabular-nums',
         className
       )}
     >
-      {summary.counts.map(({ kind, count }) => {
-        const Icon = CHECKOUT_HOST_KIND_ICONS[kind]
+      {counts.map(({ kind, count, machines }) => {
+        const Icon = MACHINE_KIND_ICONS[kind]
+        const label = formatSettingsCheckoutMachineList(machines, t)
         return (
-          <span key={kind} className="inline-flex items-center gap-0.5">
-            <Icon className="size-3" aria-hidden />
-            {count}
-          </span>
+          <Tooltip key={kind}>
+            <TooltipTrigger asChild>
+              {/* Empty title keeps the row's native title from stacking on this tooltip. */}
+              <span
+                role="img"
+                aria-label={label}
+                title=""
+                className="inline-flex items-center gap-0.5"
+              >
+                <Icon className="size-3" aria-hidden />
+                {count}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {label}
+            </TooltipContent>
+          </Tooltip>
         )
       })}
     </span>

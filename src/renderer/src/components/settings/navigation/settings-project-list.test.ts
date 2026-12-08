@@ -7,6 +7,8 @@ import {
   getSettingsProjectHostRepo
 } from './settings-project-list'
 import {
+  countSettingsCheckoutMachines,
+  formatSettingsCheckoutMachineList,
   getSettingsCheckoutHostGroupKey,
   getSettingsProjectNameSuffixes,
   groupSettingsCheckoutsByHost
@@ -114,6 +116,42 @@ describe('Settings project grouping', () => {
     )
     expect(getSettingsCheckoutHostGroupKey(localSetup)).not.toBe(
       getSettingsCheckoutHostGroupKey(sshSetup)
+    )
+  })
+})
+
+describe('settings checkout machine counts', () => {
+  it('folds SSH and servers into one remote count and lists each machine', () => {
+    const remotes = ['vm-c', 'vm-a', 'vm-b', 'vm-d', 'vm-e', 'vm-f'].map((name, index) => ({
+      ...server,
+      id: `server-${index}`,
+      path: `/srv/orca-${index}`,
+      executionHostId: `runtime:${name}` as const
+    }))
+    const repos = [
+      local,
+      clone,
+      ssh,
+      server,
+      { ...server, id: 'server-2', path: '/srv/orca-2' },
+      ...remotes
+    ]
+    const groups = groupSettingsCheckoutsByHost(projectHostSetupProjectionFromRepos(repos).setups)
+    const labels = groups.map((group) =>
+      group[0].hostId === 'local' ? 'This computer' : group[0].hostId.split(':')[1]
+    )
+    const t = ((_key: string, fallback: string, values: Record<string, unknown> = {}) =>
+      fallback.replace(/{{(\w+)}}/g, (_match, name: string) => String(values[name]))) as never
+
+    const counts = countSettingsCheckoutMachines(groups, labels)
+
+    expect(counts.map(({ kind, count }) => [kind, count])).toEqual([
+      ['local', 2],
+      ['remote', 9]
+    ])
+    expect(formatSettingsCheckoutMachineList(counts[0].machines, t)).toBe('This computer (2)')
+    expect(formatSettingsCheckoutMachineList(counts[1].machines, t)).toBe(
+      'devbox, server (2), vm-a, vm-b, vm-c, +3 more'
     )
   })
 })
