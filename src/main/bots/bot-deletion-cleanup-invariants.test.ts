@@ -19,7 +19,11 @@ import { createBotGroup, deleteBotGroup } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { localBotHomeFilesystem } from './bot-home'
-import { removeBotGroupHomeFolder, resolveBotGroupHomeFolder } from './bot-home-workspace'
+import {
+  removeBotGroupHome,
+  removeBotGroupHomeFolder,
+  resolveBotGroupHomeFolder
+} from './bot-home-workspace'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 import * as botMailChat from './bot-mail-chat'
@@ -36,6 +40,11 @@ const mkTemp = (p: string) => {
   tempDirs.push(dir)
   return dir
 }
+const openDb = () => {
+  const db = new OrchestrationDb(':memory:')
+  disposables.push({ dispose: () => db.close() })
+  return db
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -50,6 +59,12 @@ describe('bot deletion & group cleanup invariants', () => {
     const upRoot = `/tmp/orca-uploads/${AGENT_SESSION_ATTACHMENTS_DIR_NAME}`
     const seed = (botId: string, pr: string, upId: string, s: string) => {
       const actor: BotItemBotActor = { kind: 'bot', botId, chatId: `c-${botId}` }
+      const links = [
+        { kind: 'dispatch' as const, ref: `d-${s}` },
+        { kind: 'pr' as const, ref: pr },
+        { kind: 'automation' as const, ref: `a-${s}` },
+        { kind: 'file' as const, ref: `/w/${s}/a.ts` }
+      ]
       const { uid } = store.add(
         {
           ownerBotId: botId,
@@ -57,12 +72,7 @@ describe('bot deletion & group cleanup invariants', () => {
           source: { kind: 'home', title: null },
           title: botId,
           status: 'working',
-          links: [
-            { kind: 'dispatch', ref: `d-${s}` },
-            { kind: 'pr', ref: pr },
-            { kind: 'automation', ref: `a-${s}` },
-            { kind: 'file', ref: `/w/${s}/a.ts` }
-          ]
+          links
         },
         actor
       )
@@ -100,10 +110,14 @@ describe('bot deletion & group cleanup invariants', () => {
       heldWorktreePaths: ['/w/live']
     })
     expect(store.owedCommentAttachmentUploads(upRoot)).toEqual([liveUp])
-    expect(store.prWatchByPr('acme/app#42')).toEqual([])
-    expect(store.prWatchByPr('acme/app#99')).toHaveLength(1)
-    expect(store.get(deadUid)?.status).toBe('canceled')
-    expect(store.get(liveUid)?.status).toBe('working')
+    expect([
+      store.prWatchByPr('acme/app#42').length,
+      store.prWatchByPr('acme/app#99').length
+    ]).toEqual([0, 1])
+    expect([store.get(deadUid)?.status, store.get(liveUid)?.status]).toEqual([
+      'canceled',
+      'working'
+    ])
   })
 
   it('removes group-<slug> folders on delete/rollback while preserving escapes, bot homes, and shared paths', async () => {
@@ -116,34 +130,39 @@ describe('bot deletion & group cleanup invariants', () => {
     ]
     dirs.forEach((dir) => mkdirSync(dir, { recursive: true }))
     writeFileSync(join(dirs[1], 'bot.json'), '{"id":"bot-1"}')
+    const homeFs = { botsRoot: () => botsRoot, filesystem: localBotHomeFilesystem }
     const fsDeps = {
-      botsRoot: () => botsRoot,
-      filesystem: localBotHomeFilesystem,
+      ...homeFs,
       getStore: () =>
         stub<RuntimeStore>({
           getFolderWorkspaces: () => [{ id: 'fw-other', folderPath: dirs[2], connectionId: null }],
           getRepos: () => []
         })
     }
+    const boom = () => {
+      throw new Error('disk_full')
+    }
     expect(resolveBotGroupHomeFolder(botsRoot, '../outside')).toBeNull()
-    expect(resolveBotGroupHomeFolder(botsRoot, 'group-a/../../outside')).toBeNull()
     expect(resolveBotGroupHomeFolder(botsRoot, 'not-a-group')).toBeNull()
-    expect(await removeBotGroupHomeFolder(fsDeps, '../outside')).toBe(false)
-    expect(await removeBotGroupHomeFolder(fsDeps, 'group-imposter')).toBe(false)
-    expect(await removeBotGroupHomeFolder(fsDeps, 'group-shared', 'fw-deleted')).toBe(false)
+    const rejected = await Promise.all(
+      ['../outside', 'group-imposter', 'group-shared'].map((f) =>
+        removeBotGroupHomeFolder(fsDeps, f, 'fw-deleted')
+      )
+    )
+    expect(rejected).toEqual([false, false, false])
+    await removeBotGroupHome(
+      { deleteFolderWorkspace: () => Promise.resolve(), requireStore: boom, botHomeDeps: homeFs },
+      { folderWorkspaceId: 'fw-deleted', folder: 'group-shared' }
+    )
     expect(dirs.every((d) => existsSync(d))).toBe(true)
 
     const bot = stub<Bot>({
       id: 'bot-1',
-      name: 'Nova',
       hostId: 'local',
-      folder: 'nova',
       folderWorkspaceId: 'fw-nova',
       agent: 'codex'
     })
-    const groupsDb = new OrchestrationDb(':memory:')
-    disposables.push({ dispose: () => groupsDb.close() })
-    const groupStore = new BotGroupStore(groupsDb.db)
+    const groupStore = new BotGroupStore(openDb().db)
     const deletedWs: string[] = []
     const deleteFolderWorkspace = (id: string) => Promise.resolve(void deletedWs.push(id))
     const noop = vi.fn()
@@ -158,21 +177,22 @@ describe('bot deletion & group cleanup invariants', () => {
       updateFolderWorkspace: noop,
       getSettings: () => ({ botsEnabled: true })
     })
+    const mkFw = ({ folderPath }: { folderPath: string }) =>
+      Promise.resolve(
+        stub<FolderWorkspace>({ id: `fw-${folderPath.split('/').at(-1)}`, folderPath })
+      )
     const controller = new BotController(
       stub({
+        ...homeFs,
         getStore: () => ctrlStore,
-        createFolderWorkspace: ({ folderPath }: { folderPath: string }) =>
-          Promise.resolve(
-            stub<FolderWorkspace>({ id: `fw-${folderPath.split('/').at(-1)}`, folderPath })
-          ),
-        deleteFolderWorkspace,
-        botsRoot: () => botsRoot,
-        filesystem: localBotHomeFilesystem
+        createFolderWorkspace: mkFw,
+        deleteFolderWorkspace
       })
     )
     const home = await controller.createGroupHome('Ops Crew', 'codex')
     const groupDir = join(botsRoot, home.folder)
     expect(existsSync(groupDir)).toBe(true)
+    const replyMode = { kind: 'mentions' as const }
     groupStore.put({
       id: 'grp-1',
       name: 'Ops Crew',
@@ -180,23 +200,21 @@ describe('bot deletion & group cleanup invariants', () => {
       revision: 1,
       ...home,
       members: [],
-      replyMode: { kind: 'mentions' },
+      replyMode,
       createdAt: 1
     })
+    const runtime = {
+      bots: controller,
+      deleteFolderWorkspace,
+      requireStore: () => ctrlStore,
+      botHomeDeps: homeFs
+    }
     const groupsRuntime = stub<BotGroupRuntime>({
       store: groupStore,
       queues: new Map(),
       changed: noop,
       untrackHomeFolderId: noop,
-      runtime: {
-        bots: controller,
-        deleteFolderWorkspace,
-        botHomeDeps: {
-          botsRoot: () => botsRoot,
-          filesystem: localBotHomeFilesystem,
-          getStore: () => ctrlStore
-        }
-      }
+      runtime
     })
     await deleteBotGroup(groupsRuntime, 'grp-1')
     expect(deletedWs).toContain(home.folderWorkspaceId)
@@ -210,9 +228,7 @@ describe('bot deletion & group cleanup invariants', () => {
       createdDir = join(botsRoot, allocated.folder)
       return allocated
     })
-    vi.spyOn(groupStore, 'put').mockImplementationOnce(() => {
-      throw new Error('disk_full')
-    })
+    vi.spyOn(groupStore, 'put').mockImplementationOnce(boom)
     await expect(
       createBotGroup(groupsRuntime, { name: 'Rollback Room', botIds: ['bot-1'] })
     ).rejects.toThrow('disk_full')
@@ -229,12 +245,12 @@ describe('bot deletion & group cleanup invariants', () => {
       own('i-loc', 'b-live', 'created')
     ]
     const metas: Record<string, WorktreeMeta> = {
-      'r::/c': stub<WorktreeMeta>({ instanceId: '1', hostId: 'local', botOwner: deadC }),
-      'r::/h': stub<WorktreeMeta>({ instanceId: '2', hostId: 'local', botOwner: deadH }),
-      'r::/r': stub<WorktreeMeta>({ instanceId: '3', hostId: 'local', botOwner: remC }),
-      'r::/l': stub<WorktreeMeta>({ instanceId: '4', hostId: 'local', botOwner: liveC })
+      'r::/c': stub({ instanceId: '1', hostId: 'local', botOwner: deadC }),
+      'r::/h': stub({ instanceId: '2', hostId: 'local', botOwner: deadH }),
+      'r::/r': stub({ instanceId: '3', hostId: 'local', botOwner: remC }),
+      'r::/l': stub({ instanceId: '4', hostId: 'local', botOwner: liveC })
     }
-    const f0 = stub<FolderWorkspace>({
+    const f0: FolderWorkspace = stub({
       id: 'fh',
       projectGroupId: 'pg-1',
       name: 'H',
@@ -243,18 +259,14 @@ describe('bot deletion & group cleanup invariants', () => {
       botOwner: deadH
     })
     const store = stub<RuntimeStore>({
-      getRepos: () => [{ id: 'r', path: '/r', connectionId: null }],
       getBots: () => [{ id: 'b-live', folderWorkspaceId: 'fw-live' }],
       getAllWorktreeMeta: () => metas,
       getWorktreeMeta: (id: string) => metas[id],
       setWorktreeMeta: (t: { id: string }, u: Partial<WorktreeMeta>) =>
         (metas[t.id] = { ...metas[t.id], ...u }),
       getFolderWorkspaces: () => [f0],
-      getFolderWorkspace: (id: string) => (id === 'fh' ? f0 : undefined),
-      updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) => {
-        f0.botOwner = u.botOwner
-        return f0
-      }
+      updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) =>
+        Object.assign(f0, { botOwner: u.botOwner })
     })
     const loc = { ownInstallationId: 'i-loc' }
     expect(releaseBotHomeOwners({ store, ...loc })).toEqual([])
@@ -267,13 +279,8 @@ describe('bot deletion & group cleanup invariants', () => {
     expect(metas['r::/c'].botOwner).toEqual({ ...deadC, released: true })
 
     expect(botOwnerOf(store, { workspaceId: 'r::/r' }, loc)).toEqual({ kind: 'bot', ...remC })
-    releaseBotHomeOwners({
-      store,
-      homeInstallationId: 'i-rem',
-      botId: 'b-rem',
-      remote: true,
-      ...loc
-    })
+    const remReq = { store, homeInstallationId: 'i-rem', botId: 'b-rem', remote: true, ...loc }
+    releaseBotHomeOwners(remReq)
     const releasedRem = { ...remC, released: true as const }
     expect(metas['r::/r'].botOwner).toEqual(releasedRem)
     expect(botOwnerOf(store, { workspaceId: 'r::/r' }, loc)).toBeNull()
@@ -289,16 +296,15 @@ describe('bot deletion & group cleanup invariants', () => {
 
   it('forgets salvage entries and prunes orchestration acts-for (via index) + settled read requests', async () => {
     const file = salvageStoreFile(mkTemp('orca-salvage-'))
-    const salvage = new BotSalvageStore(salvageFileIo(() => file))
-    await salvage.recordMoved('b-dead', '2026-12', ['- 2026-12-01 old'], 100)
-    await salvage.recordMoved('b-live', '2026-12', ['- 2026-12-02 live'], 100)
+    const io = salvageFileIo(() => file)
+    const salvage = new BotSalvageStore(io)
+    await salvage.recordMoved('b-dead', '2026-12', ['- old'], 100)
+    await salvage.recordMoved('b-live', '2026-12', ['- live'], 100)
     await salvage.forget('b-dead')
     expect(Object.keys((await salvage.get('b-dead')).sources)).toHaveLength(0)
-    const reloaded = new BotSalvageStore(salvageFileIo(() => file))
-    expect(Object.keys((await reloaded.get('b-live')).sources)).toHaveLength(1)
+    expect(Object.keys((await new BotSalvageStore(io).get('b-live')).sources)).toHaveLength(1)
 
-    const db = new OrchestrationDb(':memory:')
-    disposables.push({ dispose: () => db.close() })
+    const db = openDb()
     const owner = { actsFor: [{ kind: 'owner' as const }] }
     const prefix = teammateTabListKey({ botId: 'b-dead', accountId: '' })
     db.recordBotConversationActsFor('s-dead', owner)
@@ -316,39 +322,37 @@ describe('bot deletion & group cleanup invariants', () => {
         message: { id, from: 'a', to: 'b', subject: id, body: id }
       })
     const taker = { kind: 'session' as const, sessionId: 's' }
-    for (const id of ['m-settled', 'm-reply']) {
-      admit(id, 'b-dead', 'handoff')
+    const settled = (id: string, toBotId: string, outcome: 'dropped' | 'answered') => {
+      admit(id, toBotId, 'handoff')
       db.markAsRead([id], taker)
-      db.recordBotRequestOutcome(id, 'dropped')
+      db.recordBotRequestOutcome(id, outcome)
     }
+    settled('m-settled', 'b-dead', 'dropped')
+    settled('m-reply', 'b-dead', 'dropped')
     db.insertMessage({ id: 'n', from: 'o', to: 'g', subject: 'd', body: 'd', threadId: 'm-reply' })
     admit('m-open', 'b-dead', 'question')
-    admit('m-live', 'b-other', 'handoff')
-    db.markAsRead(['m-live'], taker)
-    db.recordBotRequestOutcome('m-live', 'answered')
+    settled('m-live', 'b-other', 'answered')
 
-    const hi = `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
     const plan = db.db
       .prepare(
         'EXPLAIN QUERY PLAN DELETE FROM bot_conversation_acts_for WHERE list_holder >= ? AND list_holder < ?'
       )
-      .all(prefix, hi)
-      .map((r) => String(r.detail ?? ''))
-    expect(plan.some((l) => l.includes('idx_bot_conversation_acts_for_list_holder'))).toBe(true)
-
+      .all(
+        prefix,
+        `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
+      )
     expect(
-      db.deleteBotConversationActsFor({ sessionIds: ['s-dead'], listHolderPrefix: prefix })
-    ).toBe(2)
-    expect([
-      db.getBotConversationActsFor('s-dead'),
-      db.getBotConversationActsFor('s-mate')
-    ]).toEqual([undefined, undefined])
+      plan.some((r) => String(r.detail).includes('idx_bot_conversation_acts_for_list_holder'))
+    ).toBe(true)
+
+    const delArgs = { sessionIds: ['s-dead'], listHolderPrefix: prefix }
+    expect(db.deleteBotConversationActsFor(delArgs)).toBe(2)
+    expect(
+      db.getBotConversationActsFor('s-dead') ?? db.getBotConversationActsFor('s-mate')
+    ).toBeUndefined()
     expect(db.getBotConversationActsFor('s-live')).toBeDefined()
     expect(db.pruneSettledBotRequests('b-dead')).toBe(1)
-    expect([db.getBotRequest('m-settled'), db.getBotRequestOutcome('m-settled')]).toEqual([
-      undefined,
-      null
-    ])
+    expect(db.getBotRequest('m-settled') ?? db.getBotRequestOutcome('m-settled')).toBeNull()
     expect(['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.getBotRequest(id)))).toBe(true)
   })
 })

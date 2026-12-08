@@ -126,21 +126,21 @@ export async function removeBotGroupHomeFolder(
   excludeWorkspaceId?: string
 ): Promise<boolean> {
   const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
-  if (!target || (await deps.filesystem.readText(join(target, 'bot.json'))) !== null) {
+  const store = target ? (deps.getStore?.() ?? null) : null
+  if (
+    !target ||
+    !store?.getFolderWorkspaces ||
+    !store.getRepos ||
+    (await deps.filesystem.readText(join(target, 'bot.json'))) !== null
+  ) {
     return false
   }
-  const store = deps.getStore?.()
+  const isUsed = (p?: string) => (p ? isPathInsideOrEqual(target, p) : false)
   const referenced =
-    (store?.getFolderWorkspaces?.() ?? []).some(
-      (f) =>
-        f.id !== excludeWorkspaceId &&
-        !f.connectionId &&
-        Boolean(f.folderPath) &&
-        isPathInsideOrEqual(target, f.folderPath)
-    ) ||
-    (store?.getRepos?.() ?? []).some(
-      (r) => !r.connectionId && Boolean(r.path) && isPathInsideOrEqual(target, r.path)
-    )
+    store
+      .getFolderWorkspaces()
+      .some((f) => f.id !== excludeWorkspaceId && !f.connectionId && isUsed(f.folderPath)) ||
+    store.getRepos().some((r) => !r.connectionId && isUsed(r.path))
   if (referenced) {
     return false
   }
@@ -156,24 +156,36 @@ export async function removeBotGroupHomeFolder(
 export async function removeBotGroupHome(
   runtime: {
     deleteFolderWorkspace: (id: string, options?: { allowBotHome?: boolean }) => Promise<unknown>
+    requireStore?: () => RuntimeStore
     getStore?: () => RuntimeStore | null
-    botHomeDeps?: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'getStore'>
+    botHomeDeps?: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem'> & {
+      getStore?: () => RuntimeStore | null
+    }
   },
   home: { folderWorkspaceId: string; folder?: string }
 ): Promise<void> {
   await runtime.deleteFolderWorkspace(home.folderWorkspaceId, { allowBotHome: true })
-  if (home.folder) {
-    const deps = runtime.botHomeDeps ?? {
-      botsRoot: botsRootFolder,
-      filesystem: localBotHomeFilesystem,
-      getStore: () => runtime.getStore?.() ?? null
-    }
-    await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch(
-      (error: unknown) => {
-        console.warn('[bot-groups] could not remove group home folder', error)
-      }
-    )
+  if (!home.folder) {
+    return
   }
+  const d = runtime.botHomeDeps
+  const getStore =
+    d?.getStore ??
+    (() => {
+      try {
+        return runtime.getStore ? runtime.getStore() : (runtime.requireStore?.() ?? null)
+      } catch {
+        return null
+      }
+    })
+  const deps = {
+    botsRoot: d?.botsRoot ?? botsRootFolder,
+    filesystem: d?.filesystem ?? localBotHomeFilesystem,
+    getStore
+  }
+  await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch((err: unknown) =>
+    console.warn('[bot-groups] could not remove group home folder', err)
+  )
 }
 
 /** A folder already on disk may be a kept or another profile's bot, so it is never reused. */

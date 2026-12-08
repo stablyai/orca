@@ -31,14 +31,13 @@ function resolveMemoizedRoot(
   const path: string[] = []
   const seen = new Set<string>()
   let cur = sessionId
-  while (!seen.has(cur) && !memo.has(cur)) {
+  for (let prior: string | undefined; !seen.has(cur) && !memo.has(cur); cur = prior) {
     seen.add(cur)
     path.push(cur)
-    const prior = predecessor(cur)
+    prior = predecessor(cur)
     if (!prior) {
       break
     }
-    cur = prior
   }
   const resolved = memo.get(cur) ?? (isOrcaSessionId(cur) ? cur : sessionId)
   path.forEach((node) => memo.set(node, resolved))
@@ -53,13 +52,9 @@ export function collectBotSessionIds(
   const hostStore = getStructuredAgentSessionHost()?.deps.store
   const reader = hostStore ? null : readAgentSessionRecordStore()
   const source = hostStore ?? reader
-  const latest = source?.latestClearedFrom?.bind(source)
-  const listCleared = source?.listClearedFrom?.bind(source)
-  const predecessor = latest
-    ? (id: string) => latest(id) ?? undefined
-    : listCleared
-      ? (id: string) => listCleared(id).at(-1)
-      : null
+  const predecessor = source
+    ? (id: string) => source.latestClearedFrom?.(id) ?? source.listClearedFrom?.(id).at(-1)
+    : null
   const memo = new Map<string, string>()
   const add = (sessionId: string | null | undefined): void => {
     if (!sessionId) {
@@ -77,10 +72,8 @@ export function collectBotSessionIds(
     }
   }
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (hostStore && typeof hostStore.conversationsKeyedBy === 'function') {
-    for (const record of hostStore.conversationsKeyedBy(workspaceConversationKeys, homeKey)) {
-      add(record.sessionId)
-    }
+  if (hostStore && typeof hostStore.conversationIdsKeyedBy === 'function') {
+    hostStore.conversationIdsKeyedBy(workspaceConversationKeys, homeKey).forEach(add)
   } else if (reader) {
     for (const record of reader.listRecords()) {
       if (record.location.workspaceId === homeKey) {
@@ -97,33 +90,23 @@ export async function cleanupDeletedBotOrchestration(
   botId: string,
   sessionIds: readonly string[]
 ): Promise<void> {
-  let db: ReturnType<OrcaRuntimeService['getOrchestrationDb']> | null = null
+  const localIds: string[] = []
+  const federatedIds: string[] = []
   try {
-    db = runtime.getExistingOrchestrationDb
+    const db = runtime.getExistingOrchestrationDb
       ? runtime.getExistingOrchestrationDb()
       : runtime.getOrchestrationDb()
-  } catch (error) {
-    console.warn('[bots] could not access orchestration db for deleted bot cleanup', error)
-    return
-  }
-  if (!db) {
-    return
-  }
-  try {
+    if (!db) {
+      return
+    }
     db.deleteBotConversationActsFor({
       sessionIds,
       listHolderPrefix: teammateTabListKey({ botId, accountId: '' })
     })
     db.pruneSettledBotRequests(botId)
-  } catch (error) {
-    console.warn('[bots] could not prune orchestration rows for deleted bot', error)
-  }
-  if (sessionIds.length === 0) {
-    return
-  }
-  const localIds: string[] = []
-  const federatedIds: string[] = []
-  try {
+    if (sessionIds.length === 0) {
+      return
+    }
     for (const { id } of db.listDispatchesCreatedByAny(
       { orcaSessionIds: sessionIds, paneKeys: [] },
       0
@@ -131,7 +114,7 @@ export async function cleanupDeletedBotOrchestration(
       ;(db.getFederatedDispatch(id) ? federatedIds : localIds).push(id)
     }
   } catch (error) {
-    console.warn('[bots] could not list active worker dispatches for deleted bot', error)
+    console.warn('[bots] could not run deleted bot orchestration cleanup', error)
     return
   }
   if (federatedIds.length > 0) {
