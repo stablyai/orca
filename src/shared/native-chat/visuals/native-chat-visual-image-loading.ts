@@ -19,6 +19,7 @@ type ImageLoaded = Extract<NativeChatVisualImageRead, { ok: true }>
 /** One host call: the RPC result, `unreachable` for no answer, `unsupported` for a host without the method. */
 export type NativeChatVisualImageCall = (params: {
   src: string
+  literalAmpersands?: true
   knownRevision?: string
   offset?: number
   maxBytes?: number
@@ -85,10 +86,14 @@ async function readImage(
   maxBytes: number,
   wanted: () => boolean
 ): Promise<ImageOutcome> {
+  const source: Parameters<NativeChatVisualImageCall>[0] = { src }
+  if (src.includes('&amp;')) {
+    source.literalAmpersands = true
+  }
   let spent = 0
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const known = attempt === 0 ? cached?.revision : undefined
-    const first = await call({ src, maxBytes, ...(known ? { knownRevision: known } : {}) })
+    const first = await call({ ...source, maxBytes, ...(known ? { knownRevision: known } : {}) })
     if (first === 'unsupported' || first === 'unreachable') {
       return { read: UNAVAILABLE, spent, stop: first === 'unsupported' ? 'unsupported' : 'lost' }
     }
@@ -117,7 +122,7 @@ async function readImage(
       if (!wanted()) {
         return { read: UNAVAILABLE, spent, stop: 'abandoned' }
       }
-      const next = await call({ src, offset, maxBytes })
+      const next = await call({ ...source, offset, maxBytes })
       if (next === 'unreachable') {
         return { read: UNAVAILABLE, spent, stop: 'lost' }
       }

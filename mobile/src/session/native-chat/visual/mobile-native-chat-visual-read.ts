@@ -153,6 +153,14 @@ function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageC
     } catch {
       return 'unreachable'
     }
+    // Older strict hosts cannot promise literal ampersands; only this image is unavailable.
+    if (
+      !response.ok &&
+      params.literalAmpersands === true &&
+      response.error.code === 'invalid_argument'
+    ) {
+      return { ok: false, error: 'unsupported_source' }
+    }
     if (
       !response.ok &&
       isMobileMethodUnavailableError(response.error.code, response.error.message)

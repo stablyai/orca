@@ -452,5 +452,13 @@
   {
     "filePath": "src/shared/bots/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/renderer/src/components/native-chat/media/visuals/native-chat-visual-read-client.ts",
+    "kind": "object-property:error",
+    "text": "unsupported_source",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Internal visual-image read outcome for an older host that rejects literalAmpersands. The shared loader maps it to unavailable and the UI renders its existing localized image placeholder; this code is never displayed."
   }
 ]

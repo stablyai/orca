@@ -68,3 +68,31 @@ it('decodes complete HTML attribute references once while keeping literal contex
     { src: 'file:///a&amp;b.png', encoded: 'file:///a&amp;b.png' }
   ])
 })
+
+it('decodes style attribute URLs only when the whole decoded CSS token remains valid', () => {
+  const html = [
+    '<div style="background:url(a&amp;b.png)"></div>',
+    '<div style="background:url(&quot;a&amp;b.png&quot;)"></div>',
+    '<div style="background:url(a&#41;.png)"></div>',
+    '<div style="background:url(&quot;a&#34;.png&quot;)"></div>',
+    '<div style="background:url(&quot;a&#10;.png&quot;)"></div>',
+    '<div style="background:url(&quot;a&#13;.png&quot;)"></div>',
+    '<div style="background:url(&quot;a&#12;.png&quot;)"></div>',
+    '<div style="background:url(&quot;a&#32;b.png&quot;)"></div>',
+    '<div style="background:url(&quot;a&#9;b.png&quot;)"></div>',
+    '<style>.raw { background:url(a&amp;b.png) }</style>'
+  ].join('')
+
+  expect(
+    findNativeChatVisualImageRefs(html).map(({ src, start, end }) => ({
+      src,
+      encoded: html.slice(start, end)
+    }))
+  ).toEqual([
+    { src: 'a&b.png', encoded: 'a&amp;b.png' },
+    { src: 'a&b.png', encoded: '&quot;a&amp;b.png&quot;' },
+    { src: 'a b.png', encoded: '&quot;a&#32;b.png&quot;' },
+    { src: 'a\tb.png', encoded: '&quot;a&#9;b.png&quot;' },
+    { src: 'a&amp;b.png', encoded: 'a&amp;b.png' }
+  ])
+})

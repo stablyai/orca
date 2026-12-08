@@ -52,9 +52,9 @@ function pathFor(folder: string, src: string): string | null {
   return join(folder, src)
 }
 
-/** Paths the page's text may mean, most literal first: as an attribute it may escape `&`, as a URL percent-encode. */
-function candidatePaths(folder: string, src: string): string[] {
-  const spellings = [src, src.replaceAll('&amp;', '&')]
+/** Literal paths first, then legacy HTML and URL spellings; normalized callers keep literal ampersands. */
+function candidatePaths(folder: string, src: string, literalAmpersands = false): string[] {
+  const spellings = literalAmpersands ? [src] : [src, src.replaceAll('&amp;', '&')]
   try {
     spellings.push(decodeURIComponent(src))
   } catch {
@@ -106,6 +106,8 @@ async function readWindow(handle: FileHandle, offset: number, length: number): P
 type ImageReadArgs = {
   folder: string
   src: string
+  /** The collector already interpreted HTML references; omitted keeps legacy callers working. */
+  literalAmpersands?: true
   store: RuntimeStore
   knownRevision?: string
   offset?: number
@@ -197,7 +199,7 @@ export async function readNativeChatVisualImageFile(
   args: ImageReadArgs
 ): Promise<AgentSessionReadVisualImageResult> {
   try {
-    for (const path of candidatePaths(args.folder, args.src)) {
+    for (const path of candidatePaths(args.folder, args.src, args.literalAmpersands)) {
       const read = await readCandidate(path, args)
       if (read) {
         return read

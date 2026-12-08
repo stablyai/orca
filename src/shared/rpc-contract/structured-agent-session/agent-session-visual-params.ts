@@ -53,8 +53,10 @@ export const ReadVisualImageParams = lazyZodSchema(() =>
       scratchFolder: z.string().startsWith('path:').max(4096).optional(),
       // For a copy being published: only files in the chat's own folder, whoever asks.
       sharedCopy: z.literal(true).optional(),
-      // As the page wrote it: an absolute or file: path, or one relative to the chat's folder.
+      // Absolute/file: or relative to the chat's folder; newer clients resolve HTML references first.
       src: z.string().refine(isNativeChatVisualImageSrc, 'Invalid visual image source'),
+      // Literal "&amp;" belongs to the filename; omitted keeps the legacy HTML fallback.
+      literalAmpersands: z.literal(true).optional(),
       knownRevision: Revision.optional(),
       // Later pages of an image too large for one reply; bytes, a multiple of 3.
       offset: z.number().int().min(0).max(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES).optional(),
