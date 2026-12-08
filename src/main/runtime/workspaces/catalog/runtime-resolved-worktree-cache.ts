@@ -67,7 +67,11 @@ export class RuntimeResolvedWorktreeCache {
     this.resolvedInFlight = { generation, inventoryRevision, promise }
     try {
       const result = await promise
-      if (generation === this.resolvedGeneration) {
+      // Revisions overlap within a generation; a scan finishing late must not replace a newer one.
+      if (
+        generation === this.resolvedGeneration &&
+        (this.resolved?.inventoryRevision ?? inventoryRevision) <= inventoryRevision
+      ) {
         // Start TTL on completion or slow computation publishes already-expired entries.
         this.resolved = {
           ...result,

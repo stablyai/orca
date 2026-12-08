@@ -148,21 +148,18 @@ export function RepositoryWorkspaceCleanupSection({
     }
     void flow.applyChange({
       returnFocusEl: policySelectRef.current,
-      buildNext: ({ currentPolicy, globalRules }) =>
+      buildNext: ({ currentPolicy: p, globalRules: g }) =>
         next === 'off'
           ? { mode: 'off' }
           : next === 'custom'
-            ? {
-                mode: 'custom',
-                rules: currentPolicy?.mode === 'off' ? withEveryRuleOff(globalRules) : globalRules
-              }
+            ? { mode: 'custom', rules: p?.mode === 'off' ? withEveryRuleOff(g) : g }
             : null,
-      request: ({ currentPolicy, globalRules }) =>
+      request: ({ currentPolicy: p, globalRules: g }) =>
         next !== 'global'
           ? null
-          : currentPolicy?.mode === 'custom' &&
-              currentPolicy.rules.keepWhen === 'any-local-files' &&
-              globalRules.keepWhen === 'uncommitted'
+          : p?.mode === 'custom' &&
+              p.rules.keepWhen === 'any-local-files' &&
+              g.keepWhen === 'uncommitted'
             ? ignoreReq
             : {
                 kind: 'change',
@@ -182,14 +179,10 @@ export function RepositoryWorkspaceCleanupSection({
     initialPhase?: 'checking' | 'saving'
   ) =>
     flow.applyChange({
-      buildNext: ({ currentPolicy }) =>
-        currentPolicy?.mode === 'custom'
-          ? { mode: 'custom', rules: mutate(currentPolicy.rules) }
-          : undefined,
-      request: ({ currentPolicy }, next) =>
-        currentPolicy?.mode === 'custom' && next?.mode === 'custom'
-          ? request(currentPolicy.rules, next.rules)
-          : null,
+      buildNext: ({ currentPolicy: p }) =>
+        p?.mode === 'custom' ? { mode: 'custom', rules: mutate(p.rules) } : undefined,
+      request: ({ currentPolicy: p }, next) =>
+        p?.mode === 'custom' && next?.mode === 'custom' ? request(p.rules, next.rules) : null,
       pendingKey,
       initialPhase
     })
@@ -255,18 +248,18 @@ export function RepositoryWorkspaceCleanupSection({
               onToggle={(key) => {
                 const enabled = !policy.rules[key].enabled
                 void applyCustomChange(
-                  (rules) => setWorkspaceCleanupRuleEnabled(rules, key, enabled),
+                  (r) => setWorkspaceCleanupRuleEnabled(r, key, enabled),
                   () => (enabled ? { kind: 'enable', ruleTitle: search[key].title } : null),
                   key,
                   enabled ? 'checking' : 'saving'
-                ).then((outcome) => flow.settleFocus(key, outcome))
+                ).then((o) => flow.settleFocus(key, o))
               }}
               onChange={(change) =>
                 void applyCustomChange(
                   change,
-                  (prev, next) =>
-                    next.inactive.afterDays < prev.inactive.afterDays ||
-                    (next.inactive.action === 'delete' && prev.inactive.action !== 'delete')
+                  (p, n) =>
+                    n.inactive.afterDays < p.inactive.afterDays ||
+                    (n.inactive.action === 'delete' && p.inactive.action !== 'delete')
                       ? { kind: 'change', ruleTitle: search.inactive.title }
                       : null,
                   'inactive'
@@ -281,13 +274,10 @@ export function RepositoryWorkspaceCleanupSection({
                   checked={policy.rules.keepWhen === 'any-local-files'}
                   disabled={flow.busy}
                   onChange={() => {
-                    const keepIgnored = policy.rules.keepWhen !== 'any-local-files'
+                    const keep = policy.rules.keepWhen !== 'any-local-files'
                     void applyCustomChange(
-                      (rules) => ({
-                        ...rules,
-                        keepWhen: keepIgnored ? 'any-local-files' : 'uncommitted'
-                      }),
-                      () => (keepIgnored ? null : ignoreReq)
+                      (r) => ({ ...r, keepWhen: keep ? 'any-local-files' : 'uncommitted' }),
+                      () => (keep ? null : ignoreReq)
                     )
                   }}
                 />

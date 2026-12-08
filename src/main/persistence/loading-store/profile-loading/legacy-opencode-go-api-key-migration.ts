@@ -6,7 +6,8 @@ export const LEGACY_OPENCODE_GO_API_KEY_SLOT = 'settings.opencodeGoApiKey'
 type LegacyOpenCodeGoApiKeySecrets = Pick<
   ProtectedSecretPersistence,
   'decryptWithStatus' | 'removeRetainedBlob' | 'retainSealed' | 'sealedBlob'
->
+> &
+  Partial<Pick<ProtectedSecretPersistence, 'unsealAhead'>>
 
 export type OpenCodeGoApiKeyTarget = {
   has: () => boolean | Promise<boolean>
@@ -19,7 +20,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Legacy storage accepted plaintext key-shaped values after decryption failure.
-function isLegacyPlaintextOpenCodeGoApiKey(value: string): boolean {
+export function isLegacyPlaintextOpenCodeGoApiKey(value: string): boolean {
   return /^(?:oc_)?sk[-_][A-Za-z0-9._-]+$/.test(value.trim())
 }
 
@@ -62,6 +63,7 @@ export async function migrateLegacyOpenCodeGoApiKey(
     // Another app identity may own this key; read failure must retain the legacy copy.
     const existing = (await target.has()) ? await target.read() : null
     if (existing === null) {
+      await secrets.unsealAhead?.([{ slot: LEGACY_OPENCODE_GO_API_KEY_SLOT, ciphertext: sealed }])
       const decrypted = secrets.decryptWithStatus(
         LEGACY_OPENCODE_GO_API_KEY_SLOT,
         sealed,

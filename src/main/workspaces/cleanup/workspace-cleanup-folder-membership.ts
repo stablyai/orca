@@ -1,5 +1,7 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorkspaceCleanupRepoOverride } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { isWorktreeRetiredByRemoval } from '../../../shared/worktree/removal/removal-visibility'
 import {
@@ -232,4 +234,17 @@ export function repoWithFolderSiblings(
     }
   }
   return owned.filter((s) => s.repoId === repoId || siblingIds.has(summaryIdentity(s)))
+}
+
+export function applyWorkspaceCleanupRepoOverride(
+  ownedRepos: Map<string, Repo>,
+  override?: WorkspaceCleanupRepoOverride
+): Map<string, Repo> | null {
+  if (!override) {
+    return ownedRepos
+  }
+  const t = ownedRepos.get(override.repoId)
+  return t
+    ? new Map(ownedRepos).set(t.id, { ...t, workspaceCleanupPolicy: override.policy ?? undefined })
+    : null
 }

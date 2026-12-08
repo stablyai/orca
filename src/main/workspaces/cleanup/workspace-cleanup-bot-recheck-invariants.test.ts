@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +14,8 @@ import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getDefaultWorkspaceCleanupRules,
-  mergeWorkspaceCleanupRulesInput
+  mergeWorkspaceCleanupRulesInput,
+  withEveryRuleOff
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
@@ -590,6 +592,127 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       }
     } finally {
       runner.stop()
+    }
+  })
+
+  it('scopes preview repoOverride to one repo, folder siblings, and bot PR backfill without mutating saved policy', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-override-')))
+    const g = (cwd: string, ...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...a], { cwd })
+    const defaults = getDefaultWorkspaceCleanupRules()
+    const merged = { ...withEveryRuleOff(defaults), merged: { enabled: true } }
+    const mk = (id: string, branch: string, p: Repo['workspaceCleanupPolicy']) => {
+      const [path, wt] = [join(root, id, 'r'), join(root, id, 'w')]
+      execFileSync('git', ['init', '-b', 'main', path])
+      writeFileSync(join(path, '.gitignore'), '.env\n')
+      g(path, 'add', '.')
+      g(path, 'commit', '-m', 'i')
+      g(path, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      g(path, 'worktree', 'add', '-b', branch, wt, 'main')
+      const repo: Repo = {
+        id,
+        path,
+        displayName: id,
+        badgeColor: '',
+        addedAt: 0,
+        workspaceCleanupPolicy: p
+      }
+      return { repo, wt, summary: makeSummary(`${id}::${wt}`, id, wt, branch) }
+    }
+    const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    try {
+      const a = mk('a', 'feat-a', { mode: 'off' })
+      const b = mk('b', 'feat-b', { mode: 'custom', rules: merged })
+      writeFileSync(join(a.wt, '.env'), 'S=1\n')
+      const botWt = join(root, 'a', 'bot')
+      g(a.repo.path, 'worktree', 'add', '-b', 'bot/closed-pr', botWt, 'main')
+      writeFileSync(join(botWt, 'f'), 'bot\n')
+      g(botWt, 'add', '.')
+      g(botWt, 'commit', '-m', 'bot')
+      g(botWt, 'update-ref', 'refs/remotes/origin/bot/closed-pr', 'HEAD')
+      const botWtId = `a::${botWt}`
+      const db = new OrchestrationDb(':memory:')
+      openDbs.push(db)
+      db.db.exec(
+        `INSERT INTO runs(id,objective) VALUES('r1','b'); INSERT INTO dispatch_contexts(id,run_id,task_id,assignee_handle,status,origin_ref) VALUES('d1','r1','t1','w:1','completed','bot-item:1'); INSERT INTO worker_dispatches(dispatch_id,state,worktree_id,agent_terminal_handle,effects) VALUES('d1','succeeded','${botWtId}','w:1','${JSON.stringify([{ kind: 'worktree', id: botWtId, action: 'created_child' }])}'); INSERT INTO worker_terminal_resources(id,origin_dispatch_id,owner_dispatch_id,worktree_id,terminal_handle,ownership_state,release_state,created_at) VALUES('res1','d1','d1','${botWtId}','w:1','released','released','${new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)}');`
+      )
+      const repos = [a.repo, b.repo]
+      let worktrees = [a.summary, b.summary]
+      let globalPolicy: typeof defaults = { ...merged, keepWhen: 'uncommitted' }
+      const pr = (number: number, state: 'merged' | 'closed', fetchedAt = NOW) => ({
+        data: makePR({ number, state }),
+        fetchedAt
+      })
+      const prCache = {
+        [`${a.repo.path}::feat-a`]: pr(1, 'merged'),
+        [`${b.repo.path}::feat-b`]: pr(2, 'merged'),
+        'a::bot/closed-pr': pr(77, 'closed', NOW - 3_600_000)
+      }
+      let verifiedBot = false
+      const runner = new WorkspaceCleanupRunner({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview stub.
+        runtime: {
+          getWorktreePs: () => Promise.resolve({ worktrees, truncated: false }),
+          getLocalProvider: () => ({ listProcesses: () => Promise.resolve([]) }),
+          listTerminals: () => Promise.resolve({ terminals: [], truncated: false }),
+          getExistingOrchestrationDb: () => db,
+          listOrchestrationWorkerServers: () => Promise.resolve([]),
+          hostPRCache: {
+            record: () => {},
+            backfill: (o?: { worktreeIds?: readonly string[] }) => {
+              verifiedBot ||= Boolean(o?.worktreeIds?.includes(botWtId))
+              return Promise.resolve()
+            },
+            verifiedAt: (_r: unknown, br: string, n: number) =>
+              verifiedBot && br === 'refs/heads/bot/closed-pr' && n === 77 ? NOW : undefined
+          }
+        } as unknown as OrcaRuntimeService,
+        store: partialRuntimeStore({
+          getSettings: () => ({ workspaceCleanupPolicy: globalPolicy }),
+          getRepos: () => repos,
+          getRepo: (id) => repos.find((r) => r.id === id),
+          getGitHubCache: () => ({ pr: prCache, issue: {} })
+        }),
+        historyDirectory: root
+      })
+      const run = (policy: unknown) => runner.preview(undefined, { repoId: 'a', policy })
+      const previews = await Promise.all([
+        run({ mode: 'custom', rules: { ...merged, keepWhen: 'any-local-files' } }),
+        run({ mode: 'custom', rules: { ...merged, keepWhen: 'uncommitted' } }),
+        run({ mode: 'off' }),
+        run(null)
+      ])
+      expect(previews.map((p) => p.rows.map((r) => [r.repoId, r.evaluation]))).toEqual([
+        [['a', { action: 'keep', cause: 'ignored-files', reason: 'merged' }]],
+        [['a', { action: 'delete', reason: 'merged' }]],
+        [['a', { action: 'keep', cause: 'project-off' }]],
+        [['a', { action: 'delete', reason: 'merged' }]]
+      ])
+      expect(a.repo.workspaceCleanupPolicy).toEqual({ mode: 'off' })
+      worktrees = worktrees.map((s) => ({
+        ...s,
+        workspaceLineage: { parentWorkspaceKey: 'folder:f1' }
+      }))
+      const [fOff, fGlobal] = await Promise.all([run({ mode: 'off' }), run(null)])
+      expect(fOff.rows.map((r) => r.evaluation.action)).toEqual(['keep', 'keep'])
+      expect(fGlobal.rows.map((r) => [r.repoId, r.folderKey, r.evaluation])).toEqual([
+        ['a', 'folder:f1', { action: 'delete', reason: 'merged' }],
+        ['b', 'folder:f1', { action: 'delete', reason: 'merged' }]
+      ])
+      globalPolicy = defaults
+      worktrees = [
+        {
+          ...makeSummary(botWtId, 'a', botWt, 'refs/heads/bot/closed-pr'),
+          createdAt: OLD_ACTIVITY - 60_000
+        },
+        b.summary
+      ]
+      expect((await run(null)).rows.map((r) => [r.repoId, r.evaluation])).toEqual([
+        ['a', { action: 'delete', reason: 'bot-workspace' }]
+      ])
+    } finally {
+      dateSpy.mockRestore()
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

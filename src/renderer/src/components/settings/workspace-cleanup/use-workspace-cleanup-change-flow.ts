@@ -88,17 +88,17 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     if (!args.shouldPreview(baseline, next)) {
       return { kind: 'checked', rows: [] }
     }
-    const failTitle = t(
+    const fail = t(
       'components.settings.workspaceCleanup.previewFailed',
       "Couldn't check which workspaces this change matches."
     )
     try {
       const pair = await args.previewPair(baseline, next)
-      if (!pair) {
-        toast.error(failTitle)
-        return { kind: 'failed', retryable: false }
+      if (pair) {
+        return { kind: 'checked', rows: newRemovals(pair[0], pair[1]), nextPreview: pair[0] }
       }
-      return { kind: 'checked', rows: newRemovals(pair[0], pair[1]), nextPreview: pair[0] }
+      toast.error(fail)
+      return { kind: 'failed', retryable: false }
     } catch (error) {
       const unsupported = Boolean(
         args.onPreviewUnsupported && isRepoOverrideUnsupportedError(error)
@@ -107,7 +107,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
         args.onPreviewUnsupported?.()
       }
       if (unsupported || toastFail) {
-        toast.error(failTitle, { description: errorMessage(error) })
+        toast.error(fail, { description: errorMessage(error) })
       }
       return { kind: 'failed', retryable: !unsupported }
     }
@@ -230,12 +230,12 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       onCancel: () => finish(false),
       onConfirm: confirmChange,
       onCloseAutoFocus: (event: Event) => {
-        const fallback = returnFocusElRef.current
+        const el = returnFocusElRef.current
         if (returnTargetKey !== null && focusRule(returnTargetKey)) {
           event.preventDefault()
-        } else if (fallback && fallback !== document.body && fallback.isConnected) {
+        } else if (el && el !== document.body && el.isConnected) {
           event.preventDefault()
-          fallback.focus()
+          el.focus()
         }
         if (pendingChange === null) {
           setReturnTargetKey(null)

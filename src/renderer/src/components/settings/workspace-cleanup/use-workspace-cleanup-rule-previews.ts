@@ -10,13 +10,12 @@ import {
 } from './workspace-cleanup-rule-keys'
 import type { WorkspaceCleanupRuleMatches } from './workspace-cleanup-rule-rows'
 
-export type WorkspaceCleanupRulePreviewEntry =
-  | { state: 'loading' }
-  | { state: 'error' }
+type RulePreviewEntry =
+  | { state: 'loading' | 'error' }
   | { state: 'ready'; matches: WorkspaceCleanupRuleMatches; version: number }
 
 export type WorkspaceCleanupRulePreviewController = {
-  entries: Partial<Record<RuleKey, WorkspaceCleanupRulePreviewEntry>>
+  entries: Partial<Record<RuleKey, RulePreviewEntry>>
   onPreview: (key: RuleKey) => void
 }
 
@@ -35,10 +34,11 @@ export function useWorkspaceCleanupRulePreviews(args: {
 }): WorkspaceCleanupRulePreviewController {
   const { scopeKey, rules, busy, runPreview, onUnsupported } = args
   const contextKey = rules ? `${scopeKey}:${JSON.stringify(rules)}` : ''
-  const [state, setState] = useState<{
-    contextKey: string
-    entries: WorkspaceCleanupRulePreviewController['entries']
-  }>({ contextKey, entries: {} })
+  type Entries = WorkspaceCleanupRulePreviewController['entries']
+  const [state, setState] = useState<{ contextKey: string; entries: Entries }>({
+    contextKey,
+    entries: {}
+  })
   if (state.contextKey !== contextKey) {
     setState({ contextKey, entries: {} })
   }
@@ -56,8 +56,9 @@ export function useWorkspaceCleanupRulePreviews(args: {
     }
     const seq = ++seqRef.current
     activeRef.current[key] = seq
-    const patch = (entry?: WorkspaceCleanupRulePreviewEntry): void => {
-      if (mountedRef.current && activeRef.current[key] === seq) {
+    const live = () => mountedRef.current && activeRef.current[key] === seq
+    const patch = (entry?: RulePreviewEntry): void => {
+      if (live()) {
         setState((prev) =>
           prev.contextKey === contextKey
             ? { contextKey, entries: { ...prev.entries, [key]: entry } }
@@ -80,7 +81,7 @@ export function useWorkspaceCleanupRulePreviews(args: {
       },
       (error: unknown) => {
         const unsupported = Boolean(onUnsupported && isRepoOverrideUnsupportedError(error))
-        if (unsupported && mountedRef.current && activeRef.current[key] === seq) {
+        if (unsupported && live()) {
           onUnsupported?.()
         }
         patch(unsupported ? undefined : { state: 'error' })

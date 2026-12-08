@@ -136,7 +136,7 @@ export function readAgySwitchBackups(
       if (sourceGrant && grant && sourceGrant === grant) {
         continue
       }
-      if (isAgyCredentialSignedIn(parsed, now)) {
+      if (account.updatedAt > (account.signedOutAt ?? -1) && isAgyCredentialSignedIn(parsed, now)) {
         backups.push({ account, parsed })
       } else {
         flags.notSignedIn = true

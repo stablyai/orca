@@ -198,27 +198,22 @@ export function hasNewCleanupEntry(
   return false
 }
 
-/** Normalizes preview inputs for global rules and optional single-project overrides. */
 export function resolveWorkspaceCleanupPreviewInput(
   store: RuntimeStore,
   rules?: unknown,
-  repoOverride?: { repoId: string; policy: unknown }
+  override?: { repoId: string; policy: unknown }
 ): { rules: WorkspaceCleanupRules; repoOverride?: WorkspaceCleanupRepoOverride } {
-  const globalRules =
-    store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
-  const effective =
-    rules !== undefined ? mergeWorkspaceCleanupRulesInput(globalRules, rules) : globalRules
-  if (repoOverride === undefined) {
+  const base = store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
+  const effective = rules !== undefined ? mergeWorkspaceCleanupRulesInput(base, rules) : base
+  if (!override) {
     return { rules: effective }
   }
-  const existing = listWorkspaceCleanupOwnedRepos(store).get(repoOverride.repoId)
+  const existing = listWorkspaceCleanupOwnedRepos(store).get(
+    override.repoId
+  )?.workspaceCleanupPolicy
   const policy =
-    repoOverride.policy === null
+    override.policy === null
       ? null
-      : (normalizeRepoWorkspaceCleanupPolicy(
-          repoOverride.policy,
-          existing?.workspaceCleanupPolicy,
-          effective
-        ) ?? null)
-  return { rules: effective, repoOverride: { repoId: repoOverride.repoId, policy } }
+      : (normalizeRepoWorkspaceCleanupPolicy(override.policy, existing, effective) ?? null)
+  return { rules: effective, repoOverride: { repoId: override.repoId, policy } }
 }

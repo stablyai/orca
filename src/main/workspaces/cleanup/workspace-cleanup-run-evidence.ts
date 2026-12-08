@@ -2,6 +2,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
+  applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
   folderGroupByKey,
   folderGroupOf,
@@ -139,18 +140,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
   try {
-    const ownedRepos = listWorkspaceCleanupOwnedRepos(store)
-    let repos = ownedRepos
-    if (repoOverride) {
-      const targetRepo = ownedRepos.get(repoOverride.repoId)
-      if (!targetRepo) {
-        return []
-      }
-      // Keep every owned repo so cross-repo folder siblings evaluate beside the overridden project.
-      repos = new Map(ownedRepos).set(targetRepo.id, {
-        ...targetRepo,
-        workspaceCleanupPolicy: repoOverride.policy ?? undefined
-      })
+    const repos = applyWorkspaceCleanupRepoOverride(
+      listWorkspaceCleanupOwnedRepos(store),
+      repoOverride
+    )
+    if (!repos) {
+      return []
     }
     // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
     const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
@@ -189,18 +184,13 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
-    const scopedBackfillIds = repoOverride
+    const scopedIds = repoOverride
       ? summaries
           .filter((s) => hasEnabledGeneralWorkspaceCleanupRule(policies.get(s.repoId)!.rules))
           .map((s) => s.worktreeId)
       : []
-    if (scopedBackfillIds.length > 0) {
-      await backfillWorkspaceCleanupPRCache({
-        store,
-        runtime,
-        worktreeIds: scopedBackfillIds,
-        signal
-      })
+    if (scopedIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
     }
     let preGit = await collectBotCleanupPreGitContext({
@@ -217,12 +207,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       anyRuleEnabled &&
       preGit.potentialBotIds.size > 0
     ) {
-      const alreadyBackfilled = new Set(scopedBackfillIds)
+      const done = new Set(scopedIds)
       const backfillIds = findBotBackfillTargetIds({
         summaries,
         policies,
         potentialBotIds: preGit.potentialBotIds
-      }).filter((id) => !alreadyBackfilled.has(id))
+      }).filter((id) => !done.has(id))
       if (backfillIds.length > 0) {
         await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
         ;({ membership, summaries } = await loadSummaries())
@@ -255,11 +245,20 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       readAutomationIndex,
       args.gitEvidenceReuse
     )
+    // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
+    const freshSummaries = summaries.map((summary) => {
+      const candidate = candidates.get(summary.worktreeId)
+      if (!candidate) {
+        return summary
+      }
+      const liveBranch = candidate.branch === 'HEAD' ? '' : `refs/heads/${candidate.branch}`
+      return liveBranch !== summary.branch ? { ...summary, branch: liveBranch } : summary
+    })
     const botCtx = await collectBotCleanupPostGitContext({
       store,
       runtime,
       repos,
-      summaries,
+      summaries: freshSummaries,
       anyGeneralRuleEnabled,
       preGit
     })
@@ -267,9 +266,10 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
-    return summaries.map((summary) => {
+    return summaries.map((summary, index) => {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
+      const freshSummary = freshSummaries[index]!
       const agentLive = summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))
       const paneAgentStates = new Map(summary.agents.map((agent) => [agent.paneKey, agent.state]))
       // A target Git no longer lists carries no evidence, so it can only be kept.
@@ -287,7 +287,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
       const input = applyBotWorkspaceEvidence({
-        summary,
+        summary: freshSummary,
         repo,
         store,
         runtime,
@@ -303,7 +303,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           repoId: repo.id,
           repoName: repo.displayName,
           displayName: summary.displayName,
-          branch: shortWorkspaceCleanupBranchName(summary.branch),
+          branch: shortWorkspaceCleanupBranchName(freshSummary.branch),
           path: summary.path
         },
         repo,

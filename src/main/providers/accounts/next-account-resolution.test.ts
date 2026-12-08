@@ -9,6 +9,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
@@ -310,6 +311,91 @@ it('skips paused destinations, still switches away from a paused active account,
       })
     ).resolves.toBeUndefined()
   })
+})
+
+it('never picks a signed-out account, however old the sign-in verdict, until it signs in again', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const signedOutC: ProviderRateLimits = {
+        provider: 'claude',
+        updatedAt: NOW - 10 * HOUR,
+        status: 'error',
+        error: 'Sign in again to use this account.',
+        session: null,
+        weekly: null,
+        usageMetadata: {
+          failureKind: 'missing-credentials',
+          attemptedAccount: { accountId: 'c', runtime: 'host', wslDistro: null }
+        }
+      }
+      const signedInAt = (at: number) =>
+        settings.claudeManagedAccounts.map((account) =>
+          account.id === 'c' ? { ...account, lastAuthenticatedAt: at } : account
+        )
+      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutC) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings: { ...settings, claudeManagedAccounts: accounts },
+          observations: indexAccountUsageObservations(null, [
+            { accountId: 'c', rateLimits: observed }
+          ]),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-signed-out',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+              }),
+              transcriptPath
+            }
+          ],
+          now: NOW
+        })
+
+      await expect(pick()).resolves.toMatchObject({ id: 'a' })
+      // Signing c in again after that verdict makes it eligible.
+      await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      // A later network error keeps the sign-out until c signs in again.
+      const networkError: ProviderRateLimits = {
+        ...signedOutC,
+        updatedAt: NOW - HOUR,
+        error: 'Claude usage is unavailable.',
+        usageMetadata: {
+          failureKind: 'network',
+          attemptedAccount: signedOutC.usageMetadata?.attemptedAccount
+        }
+      }
+      const kept = withSignOutVerdict(networkError, networkError, signedOutC)
+      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
+
+      // A login whose access and refresh tokens are both past their stored expiry can't renew.
+      await writeFile(
+        join(homeOf('a'), '.credentials.json'),
+        JSON.stringify({
+          claudeAiOauth: {
+            accessToken: 'fixture-only',
+            expiresAt: 1,
+            refreshToken: 'fixture-only',
+            refreshTokenExpiresAt: 1
+          }
+        })
+      )
+      await expect(pick()).resolves.toBeUndefined()
+      await writeFile(
+        join(homeOf('a'), '.credentials.json'),
+        JSON.stringify({
+          claudeAiOauth: { refreshToken: 'fixture-only', refreshTokenExpiresAt: 1 }
+        })
+      )
+      await expect(pick()).resolves.toBeUndefined()
+    }
+  )
 })
 
 const skipCases: {
