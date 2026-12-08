@@ -44,7 +44,9 @@ export function splitHtmlDocumentFences(text: string): { text: string; documents
         documents.push(code)
         kept.push(SEAM)
       } else {
-        kept.push(...lines.slice(open.start, index + 1))
+        for (let keptIndex = open.start; keptIndex <= index; keptIndex += 1) {
+          kept.push(lines[keptIndex])
+        }
       }
       open = null
       continue
@@ -57,7 +59,9 @@ export function splitHtmlDocumentFences(text: string): { text: string; documents
   }
   // An unclosed fence is left as written.
   if (open) {
-    kept.push(...lines.slice(open.start))
+    for (let keptIndex = open.start; keptIndex < lines.length; keptIndex += 1) {
+      kept.push(lines[keptIndex])
+    }
   }
   if (documents.length === 0) {
     return { text, documents }

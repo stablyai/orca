@@ -62,4 +62,16 @@ describe('splitHtmlDocumentFences', () => {
     expect(split.documents).toEqual(['<html></html>\r'])
     expect(split.text).toBe('Page:\r\n\nDone.')
   })
+
+  it('retains large non-page fences without exceeding the JavaScript argument limit', () => {
+    const body = 'x\n'.repeat(180_000)
+    for (const closed of [true, false]) {
+      const retained = `\`\`\`text\n${body}${closed ? '\`\`\`' : ''}`
+      const source = `\`\`\`html\n<html></html>\n\`\`\`\n${retained}`
+      expect(splitHtmlDocumentFences(source)).toEqual({
+        text: retained,
+        documents: ['<html></html>']
+      })
+    }
+  })
 })
