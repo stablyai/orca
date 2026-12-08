@@ -97,6 +97,7 @@ export function BotDiscordSetupFlow({
     away: aside.away,
     onLinked: () => {
       fetchedGuildsRef.current = false
+      patch({ joinable: [] })
       void refreshBotDiscord(bot.hostId)
     }
   })
@@ -310,7 +311,8 @@ export function BotDiscordSetupFlow({
                       stopAwaitingDiscord(bot.hostId, waitRef.current)
                       waitRef.current = null
                     }
-                    patch({ waiting: false, error: null })
+                    fetchedGuildsRef.current = false
+                    patch({ waiting: false, error: null, joinable: [], joiningGuildId: null })
                     await signIn.anotherAccount(
                       () => botDiscordCalls(bot.hostId).unlink({ userId: step.account.userId }),
                       bot
