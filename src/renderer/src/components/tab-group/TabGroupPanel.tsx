@@ -115,6 +115,7 @@ export default function TabGroupPanel({
   isTopEdge = true,
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -129,6 +130,7 @@ export default function TabGroupPanel({
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
+  reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
@@ -231,6 +233,7 @@ export default function TabGroupPanel({
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
           isTopEdge={isTopEdge}
+          reservedRightWidth={reservedRightWidth}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}
