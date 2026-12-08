@@ -70,7 +70,7 @@ const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
-export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+export function itemsByKindHeadersSql(running: boolean, byAgent = false, liveWork = false): string {
   if (byAgent) {
     // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
     // read-only open may lack it).
@@ -80,15 +80,22 @@ export function itemsByKindHeadersSql(running: boolean, byAgent = false): string
         ${running ? "AND lifecycle_state='running'" : ''}
       ORDER BY ordinal LIMIT ?`
   }
-  return running
-    ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
+  if (running || liveWork) {
+    const predicate =
+      running && liveWork
+        ? "(lifecycle_state='running' OR live_work=1)"
+        : liveWork
+          ? 'live_work=1'
+          : "lifecycle_state='running'"
+    return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
       WHERE session_id=? AND epoch=? AND hidden=0
         AND (lifecycle_state IN ('running','pending') OR live_work=1)
-        AND lifecycle_state='running' AND kind=? AND ordinal>?
+        AND ${predicate} AND kind=? AND ordinal>?
       ORDER BY ordinal LIMIT ?`
-    : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-      ORDER BY ordinal LIMIT ?`
+  }
+  return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
+    WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
+    ORDER BY ordinal LIMIT ?`
 }
 
 /** The headers query's bindings, in `itemsByKindHeadersSql`'s order. */
@@ -183,12 +190,17 @@ export function readItemsByKind(
   prefix: readonly [sessionId: string, epoch: string],
   page: JournalItemKindsSelection & {
     running?: boolean
+    liveWork?: boolean
     agentId?: string
     afterOrdinal: number
     limit: number
   }
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
-  const sql = itemsByKindHeadersSql(page.running === true, page.agentId !== undefined)
+  const sql = itemsByKindHeadersSql(
+    page.running === true,
+    page.agentId !== undefined,
+    page.liveWork === true
+  )
   const kinds: readonly AgentJournalItemBody['kind'][] = page.kinds
   const headers = [...new Set(kinds)]
     .flatMap((kind) => db.prepare(sql).all(...itemsByKindHeaderArgs(prefix, kind, page)))

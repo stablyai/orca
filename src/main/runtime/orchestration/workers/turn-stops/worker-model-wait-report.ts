@@ -24,19 +24,17 @@ import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
 
 export { WORKER_COMMAND_WAIT_MS, WORKER_MODEL_WAIT_MS }
-export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
 
 /** A worker's turn is still open, or ended while a command runs. These notices leave it running. */
 export type WorkerModelWaitNotice = {
   from: string
-  /** `retrying`: first provider retry. `waiting`: 10m model silence. `tool-quiet`: legacy quiet tool. `command-wait`: 2nd command deadline. */
-  kind: 'retrying' | 'waiting' | 'tool-quiet' | 'command-wait'
+  /** `retrying`: first provider retry. `waiting`: 10m model silence. `command-wait`: 2nd command deadline. */
+  kind: 'retrying' | 'waiting' | 'command-wait'
   /** The turn or wait stretch the notice is about: a second notice of the same one is a no-op. */
   stretchKey: string
   /** A chat worker's retry words, from its journal. A terminal worker sends none. */
   lastSeen?: string
   waitedMs?: number
-  toolName?: string
   /** For `command-wait`: open vs ended turn, running command labels, deadline, wait start, and last words. */
   turn?: 'open' | 'ended'
   commands?: readonly string[]
@@ -74,11 +72,10 @@ export function reportWorkerModelWait(
 ): boolean | 'stopping' {
   const dispatchId = workerTurnStopDispatchId(target)
   const commandWait = notice.kind === 'command-wait'
-  const quietTool = notice.kind === 'tool-quiet'
-  if ((commandWait || quietTool) && db.isWorkerStopRequested(dispatchId)) {
+  if (commandWait && db.isWorkerStopRequested(dispatchId)) {
     return 'stopping'
   }
-  if ((commandWait || quietTool) && commandWaitPaused) {
+  if (commandWait && commandWaitPaused) {
     return false
   }
   const presence = readWorkerPresence(db, dispatchId)?.presence
@@ -88,12 +85,11 @@ export function reportWorkerModelWait(
     (commandWait && notice.turn === 'ended' && presence === 'resting')
   if (
     !presenceAllowed ||
-    (!commandWait && !quietTool && db.isWorkerStopRequested(dispatchId)) ||
+    (!commandWait && db.isWorkerStopRequested(dispatchId)) ||
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
   }
-  const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since =
     notice.toolReturnedAt ??
     notice.waitStartedAt ??
@@ -112,11 +108,9 @@ export function reportWorkerModelWait(
     : stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject = commandWait
     ? WORKER_COMMAND_SECOND_DEADLINE_SUBJECT
-    : quietTool
-      ? 'Worker tool has gone quiet'
-      : notice.kind === 'retrying'
-        ? 'Worker is retrying the model API'
-        : 'Worker has made no progress'
+    : notice.kind === 'retrying'
+      ? 'Worker is retrying the model API'
+      : 'Worker has made no progress'
   const lastReportAt = commandWait ? readLastReportAt(db, target, Date.now()) : undefined
   const payload = {
     dispatchId,
@@ -143,7 +137,7 @@ export function reportWorkerModelWait(
           lastOutput: notice.lastOutput,
           reportMissingOutput: notice.reportMissingOutput
         })
-      : describeModelWait(notice, task, toolName)
+      : describeModelWait(notice, task)
   const notify = deps.notify
   try {
     if (target.kind === 'remote') {
@@ -187,7 +181,7 @@ export function reportWorkerModelWait(
   }
 }
 
-function describeModelWait(notice: WorkerModelWaitNotice, task: string, toolName?: string): string {
+function describeModelWait(notice: WorkerModelWaitNotice, task: string): string {
   const seen = notice.lastSeen
     ? ` Last seen: ${sentence(modelWaitLastSeenLine(notice.lastSeen))}`
     : ''
@@ -195,10 +189,6 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string, toolName
     return `Worker ${notice.from} is retrying a model API error on task ${task}.${seen} It is still working; nothing was stopped.`
   }
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
-  if (notice.kind === 'tool-quiet') {
-    const tool = toolName ? ` from ${toolName}` : ''
-    return `Worker ${notice.from} has shown no tool output${tool} on task ${task} for ${minutes} min. It is still running; nothing was stopped.`
-  }
   if (notice.toolReturnedAt !== undefined) {
     const at = new Date(notice.toolReturnedAt).toISOString()
     return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. Its transcript records no model request since the tool returned at ${at}, so it looks stuck after a tool call.${seen} It is still running; nothing was stopped.`

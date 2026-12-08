@@ -29,7 +29,7 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  createRootDispatch(
+  const dispatch = createRootDispatch(
     db,
     db.createTask({ spec: 'work', runId: run.id }).id,
     formatOrcaSessionAddress(SESSION)
@@ -62,7 +62,12 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
     publish()
   }
   expect(ownershipReads).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(
+    db.db.prepare('SELECT id FROM messages WHERE to_handle = ?').all(`dispatch:${dispatch.id}`)
+  ).toHaveLength(1)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   ownershipReads.mockClear()
   await vi.advanceTimersByTimeAsync(120 * MINUTE)
@@ -125,7 +130,7 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
   publish('tool-1', tool)
   const ownershipReads = vi.spyOn(db, 'getActiveDispatchForTerminal')
   const stopReads = vi.spyOn(db, 'isWorkerStopRequested')
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
   expect(ownershipReads).toHaveBeenCalledTimes(1)
   expect(stopReads).toHaveBeenCalledTimes(1)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
@@ -138,7 +143,7 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
 
   publish('next-turn', { kind: 'turn', turnId: 'next-turn', state: 'running' })
   publish('tool-2', tool)
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
   expect(ownershipReads).toHaveBeenCalledTimes(2)
   expect(stopReads).toHaveBeenCalledTimes(2)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
@@ -146,8 +151,12 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
   db.transitionLifecycle({ entity: 'worker', id: dispatch.id, from: state, to: 'ready' })
   waitingForMail = false
   publish('tool-2', tool)
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(
+    db.db.prepare('SELECT id FROM messages WHERE to_handle = ?').all(`dispatch:${dispatch.id}`)
+  ).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation']).map(({ subject }) => subject)).toEqual(
-    ['Worker tool has gone quiet']
+    ['Worker command wait reached its deadline a second time']
   )
 })

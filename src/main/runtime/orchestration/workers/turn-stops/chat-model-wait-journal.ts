@@ -1,3 +1,4 @@
+import { isBackgroundTaskBlock } from '../../../../../shared/native-chat/native-chat-types'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { isRunningAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -42,27 +43,39 @@ export const hostJournal: ChatModelWaitJournal = {
           if (!turnChanged) {
             onItems([running.item])
           }
-          // A shortened wait drops the helpers it names, so it is read whole after the scan.
-          const shortenedWaits: string[] = []
+          // Shortened wait_agent rows and live background-task rows (preview strips label/startedAt/isDaemon/timeoutMs)
+          // are read whole after the scan.
+          const wholeIds: string[] = []
           await journal.reads.visitItems(
-            { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
+            {
+              kinds: ['tool-call', 'message'],
+              running: true,
+              liveWork: true,
+              outputs: 'preview',
+              signal
+            },
             (id, _sequence, body, _attribution, item) => {
-              if (
-                !signal.aborted &&
-                !current.changed.has(id) &&
-                isRootAgentJournalItem(item) &&
-                item.turnScope?.kind === 'turn' &&
-                item.turnScope.turnItemId === running.item.itemId
-              ) {
-                if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
-                  shortenedWaits.push(id)
+              if (signal.aborted || current.changed.has(id) || !isRootAgentJournalItem(item)) {
+                return
+              }
+              const sameTurn =
+                item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === running.item.itemId
+              if (body.kind === 'tool-call' && sameTurn) {
+                if (item.shortened && body.name === 'wait_agent') {
+                  wholeIds.push(id)
                 } else {
                   onItems([item])
                 }
+              } else if (
+                body.kind === 'message' &&
+                (sameTurn || item.turnScope?.kind !== 'turn') &&
+                body.blocks.some(isBackgroundTaskBlock)
+              ) {
+                wholeIds.push(id)
               }
             }
           )
-          for (const id of shortenedWaits) {
+          for (const id of wholeIds) {
             if (signal.aborted) {
               return
             }
@@ -123,7 +136,8 @@ export const hostJournal: ChatModelWaitJournal = {
                 isRootAgentJournalItem(item) &&
                 (item.body.kind === 'tool-call' ||
                   item.body.kind === 'turn' ||
-                  item.body.kind === 'status')
+                  item.body.kind === 'status' ||
+                  item.body.kind === 'message')
               ) {
                 seed.changed.add(item.itemId)
               }

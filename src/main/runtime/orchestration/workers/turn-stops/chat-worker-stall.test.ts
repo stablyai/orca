@@ -14,6 +14,7 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
 import { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
@@ -103,7 +104,14 @@ function chatWorker(useHostJournal = false) {
     },
     watch,
     observing: () => feed.onItems !== undefined,
-    mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation']),
+    workerMail: () =>
+      db.db
+        .prepare(
+          'SELECT subject, body FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY rowid'
+        )
+        .all(`dispatch:${dispatchId}`, BACKGROUND_WAKE_SENDER)
+        .map((m) => ({ subject: String(m.subject), body: String(m.body) }))
   }
 }
 
@@ -157,10 +165,16 @@ it('keeps a Codex wait quiet while the helper it names is producing output', asy
       agentId: 'unrelated-helper'
     }
   )
-  await vi.advanceTimersByTimeAsync(5 * MINUTE - 1)
+  await vi.advanceTimersByTimeAsync(45 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
+  expect(worker.workerMail()[0]?.body).toContain('wait_agent')
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(2)
+  expect(worker.mail()[0]?.subject).toBe('Worker command wait reached its deadline a second time')
+  expect(worker.mail()[0]?.body).toContain('wait_agent')
 })
 
 it('resumes monitoring when a commit settles both the approval and its turn', async () => {
@@ -216,9 +230,10 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
     questionId,
     readQuestion: () => db.getQuestion(questionId),
     closedMessage: 'Question closed',
-    timeoutMs: 30 * MINUTE
+    timeoutMs: 90 * MINUTE
   })
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(0)
   expect(worker.mail()).toHaveLength(0)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   expect(vi.getTimerCount()).toBe(2)
@@ -231,13 +246,14 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
   })
   deliverQuestionAnswer(runtime, result.question)
   await expect(answer).resolves.toMatchObject({ answer: 'Continue.' })
-  await vi.advanceTimersByTimeAsync(10 * MINUTE - 1)
-  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(5 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   expect(vi.getTimerCount()).toBe(1)
   await vi.advanceTimersByTimeAsync(1)
   expect(db.getQuestion(passive.message_id)?.status).toBe('pending')
-  expect(worker.mail()).toHaveLength(1)
-  expect(worker.mail()[0]?.subject).toBe('Worker tool has gone quiet')
+  expect(worker.workerMail()).toHaveLength(1)
+  expect(worker.workerMail()[0]?.body).toContain('reached 55 min')
+  expect(worker.mail()).toHaveLength(0)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
 })
 
@@ -269,7 +285,7 @@ it('shows the stall in worker status only while the silence lasts', async () => 
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
 })
 
-it('reports a quiet root tool once until streamed output starts a fresh stretch', async () => {
+it('wakes the worker at 55 min without resetting on streamed output, then alerts the lead at the second deadline', async () => {
   const worker = chatWorker()
   worker.write('tool', toolCall('running'))
   await vi.advanceTimersByTimeAsync(14 * MINUTE)
@@ -277,26 +293,28 @@ it('reports a quiet root tool once until streamed output starts a fresh stretch'
     ...toolCall('running'),
     output
   })
-  await vi.advanceTimersByTimeAsync(MINUTE)
-  expect(worker.mail()).toHaveLength(0)
-  await vi.advanceTimersByTimeAsync(14 * MINUTE - 1)
+  await vi.advanceTimersByTimeAsync(41 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()).toHaveLength(1)
-  expect(worker.mail()[0]?.body).toContain('has shown no tool output from Bash')
-  expect(worker.mail()[0]?.body).toContain('for 15 min. It is still running; nothing was stopped.')
+  expect(worker.workerMail()).toHaveLength(1)
+  expect(worker.workerMail()[0]?.body).toContain('your wait on `make` reached 55 min.')
+  expect(worker.workerMail()[0]?.body).toContain('Nothing was stopped.')
+  expect(worker.mail()).toHaveLength(0)
   expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
 
-  await vi.advanceTimersByTimeAsync(20 * MINUTE)
-  expect(worker.mail()).toHaveLength(1)
-
-  worker.write('other-tool', toolCall('running'))
-  await vi.advanceTimersByTimeAsync(14 * MINUTE)
-  worker.write('other-tool', { ...toolCall('running'), output })
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
-  expect(worker.mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(1)
+  expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()).toHaveLength(2)
+  expect(worker.workerMail()).toHaveLength(2)
+  expect(worker.mail()).toHaveLength(1)
+  expect(worker.mail()[0]?.subject).toBe('Worker command wait reached its deadline a second time')
+  expect(worker.mail()[0]?.body).toContain('`make`')
+
+  await vi.advanceTimersByTimeAsync(120 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(2)
+  expect(worker.mail()).toHaveLength(1)
 })
 
 it('counts linked subagent output as activity for the running parent tool', async () => {
@@ -319,10 +337,11 @@ it('counts linked subagent output as activity for the running parent tool', asyn
     { ...reply, blocks: [{ type: 'text', text: 'Still working' }] },
     linkage
   )
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
-  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()[0]?.body).toContain('no tool output from Agent')
+  expect(worker.workerMail()[0]?.body).toContain('your wait on `make` reached 55 min.')
+  expect(worker.mail()).toHaveLength(0)
 })
 
 it('rearms for the remaining quiet time when a person answers', async () => {
@@ -332,13 +351,13 @@ it('rearms for the remaining quiet time when a person answers', async () => {
   worker.write('approval', approval)
   await vi.advanceTimersByTimeAsync(6 * MINUTE)
   worker.remove('approval')
-  await vi.advanceTimersByTimeAsync(MINUTE - 1)
-  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(41 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()[0]?.body).toContain('for 15 min.')
+  expect(worker.workerMail()[0]?.body).toContain('reached 55 min.')
 })
 
-it('contains a SQLite dispatch read fault at the quiet deadline and retries', async () => {
+it('contains a SQLite dispatch read fault at the command deadline and retries', async () => {
   const worker = chatWorker()
   worker.write('tool', toolCall('running'))
   worker.write('approval', approval)
@@ -349,46 +368,51 @@ it('contains a SQLite dispatch read fault at the quiet deadline and retries', as
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   worker.write('tool', { ...toolCall('running'), output })
   worker.remove('approval')
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
   expect(warning).not.toHaveBeenCalled()
 
   await vi.advanceTimersByTimeAsync(1)
   expect(warning).toHaveBeenCalledWith(
-    '[orchestration] chat model-wait report failed',
-    SESSION,
+    '[orchestration] chat command deadline failed',
     expect.objectContaining({ message: 'no such table: dispatch_contexts' })
   )
+  expect(worker.workerMail()).toHaveLength(0)
   expect(worker.mail()).toHaveLength(0)
 
   worker.db.db.exec('ALTER TABLE unavailable_dispatch_contexts RENAME TO dispatch_contexts')
-  await vi.advanceTimersByTimeAsync(10 * MINUTE)
-  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
+  await vi.advanceTimersByTimeAsync(5 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(1)
+  expect(worker.workerMail()[0]?.body).toContain('reached 55 min.')
   expect(worker.db.getDispatchContextById(worker.dispatchId)?.status).toBe('dispatched')
 })
 
 it('stops watching a reported tool when the session settles', async () => {
   const worker = chatWorker()
   worker.write('tool', toolCall('running'))
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
-  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(worker.mail().map(({ subject }) => subject)).toEqual([
+    'Worker command wait reached its deadline a second time'
+  ])
   worker.watch.observe(SESSION, 'idle')
   expect(worker.observing()).toBe(false)
 })
 
 it('starts a fresh watchdog after a reported tool’s journal is replaced', async () => {
   const worker = chatWorker()
-  worker.write('old', { ...toolCall('running'), name: 'Old tool' })
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
-  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
+  worker.write('old', { ...toolCall('running'), name: 'Old tool', input: undefined })
+  await vi.advanceTimersByTimeAsync(55 * MINUTE)
+  expect(worker.workerMail()).toHaveLength(1)
 
   worker.resetJournal()
-  worker.write('new', { ...toolCall('running'), name: 'Current tool' })
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
-  expect(worker.mail()).toHaveLength(1)
+  worker.write('new', { ...toolCall('running'), name: 'Current tool', input: undefined })
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(1)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail().map(({ body }) => body)).toEqual([
-    expect.stringContaining('no tool output from Old tool'),
-    expect.stringContaining('no tool output from Current tool')
+  expect(worker.workerMail().map(({ body }) => body)).toEqual([
+    expect.stringContaining('Old tool'),
+    expect.stringContaining('Current tool')
   ])
 })
 
@@ -420,7 +444,12 @@ it.each([false, true])(
       turnId: 'turn-1',
       ordinal: 1
     } as const
-    const tool = { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-1' }
+    const tool = {
+      ...toolCall('running'),
+      name: 'mcp__index__search',
+      input: undefined,
+      callId: 'call-1'
+    }
     const toolContext = {
       fence,
       ownerFence: fence,
@@ -470,14 +499,15 @@ it.each([false, true])(
       )
       await session.journal.appendItem(
         { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-2', ordinal: 1 },
-        { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-2' },
+        { ...toolCall('running'), name: 'mcp__index__search', input: undefined, callId: 'call-2' },
         { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: nextTurn.itemId } }
       )
     }
-    await vi.advanceTimersByTimeAsync((seedFault ? 15 : 5) * MINUTE - 1)
-    expect(worker.mail()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync((seedFault ? 55 : 45) * MINUTE - 1)
+    expect(worker.workerMail()).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1)
-    expect(worker.mail()[0]?.body).toContain('no tool output from mcp__index__search')
+    expect(worker.workerMail()[0]?.body).toContain('mcp__index__search')
+    expect(worker.mail()).toHaveLength(0)
     expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
   }
 )
@@ -520,7 +550,7 @@ it('ignores replayed tools from a completed turn and stops watching on task rese
   const { db, runtime, ctx, activeRunId } = harness.setup()
   onTestFinished(() => harness.cleanup())
   const runId = activeRunId!
-  openDispatch(db, runId)
+  const dispatchId = openDispatch(db, runId)
   setStructuredAgentSessionHost(rig.host)
   const turning = vi.spyOn(journal.reads, 'runningTurn')
   const visits = vi.spyOn(journal.reads, 'visitItems')
@@ -529,13 +559,15 @@ it('ignores replayed tools from a completed turn and stops watching on task rese
   await visits.mock.results[0]?.value
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
   await append('live', 1, toolCall('running'), { kind: 'turn', turnItemId: live.itemId })
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
-  const mail = () => db.getUnreadRunMailbox(runId, 100, ['escalation'])
-  expect(mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
+  const workerMail = () =>
+    db.db
+      .prepare('SELECT body FROM messages WHERE to_handle = ? ORDER BY rowid')
+      .all(`dispatch:${dispatchId}`)
+      .map((m) => String(m.body))
+  expect(workerMail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(mail().map(({ body }) => body)).toEqual([
-    expect.stringContaining('no tool output from Bash')
-  ])
+  await vi.waitFor(() => expect(workerMail()).toEqual([expect.stringContaining('`make`')]))
 
   await harness.call('orchestration.reset', { tasks: true }, ctx)
   const lookup = vi.spyOn(db, 'getActiveDispatchForTerminal')
@@ -590,8 +622,9 @@ it.each([
     { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'progress' }] },
     { ...context, agentId: 'helper' }
   )
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
-  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1)
+  expect(worker.workerMail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
-  expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
+  expect(worker.workerMail()[0]?.body).toContain('wait_agent')
+  expect(worker.mail()).toHaveLength(0)
 })
