@@ -48,6 +48,18 @@ describe('structuredAgentSessionUserPrompts', () => {
     expect(auto.includes(tailMarker)).toBe(false)
     expect(manual).toEqual([longText])
   })
+
+  it('preserves both head and tail when a single manual turn exceeds 12000 characters', () => {
+    const headMarker = 'START-OF-LONG-TURN-'
+    const tailMarker = '-FINAL-1000-REQUEST'
+    const oversized = `${headMarker}${'x'.repeat(13_000 - headMarker.length - tailMarker.length)}${tailMarker}`
+    const [manual] = structuredAgentSessionUserPrompts([userMessage('oversized', oversized)])
+    expect(manual).toBeDefined()
+    expect(manual!.startsWith(headMarker)).toBe(true)
+    expect(manual!.endsWith(tailMarker)).toBe(true)
+    expect(manual!.includes('\n…\n')).toBe(true)
+    expect(manual!.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+  })
 })
 
 describe('joinStructuredChatNamingPrompts', () => {
@@ -111,5 +123,25 @@ describe('createStructuredChatNamingPromptWindow', () => {
     }
     expect(window.prompts()).toEqual(turns)
     expect(joinStructuredChatNamingPrompts(window.prompts()).length).toBe(11_995)
+  })
+
+  it('retains a suffix of the evicted tail turn with an omission marker when a long middle turn overflows', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const first = `HEAD-${'a'.repeat(95)}`
+    const middleTail = 'RECENT-MIDDLE-CONTEXT'
+    const middle = `${'m'.repeat(11_900 - middleTail.length)}${middleTail}`
+    const last = 'FINAL-SHORT-TURN-20!'
+    window.add(first)
+    window.add(middle)
+    window.add(last)
+    const prompts = window.prompts()
+    const joined = joinStructuredChatNamingPrompts(prompts)
+    expect(prompts).toHaveLength(3)
+    expect(prompts[0]).toBe(first)
+    expect(prompts[1]?.startsWith('…')).toBe(true)
+    expect(prompts[1]?.endsWith(middleTail)).toBe(true)
+    expect(prompts[2]).toBe(last)
+    expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+    expect(joined.length).toBeGreaterThan(10_000)
   })
 })
