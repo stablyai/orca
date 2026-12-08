@@ -91,7 +91,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "Its Home Chat, its other chats and its automation runs then always run and bill on that account; `none` makes them follow this computer's selection again.",
       'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
-      "Only its owner can change it: a bot's own chat is refused."
+      'Anyone who runs orca on this computer can change it, as with `orca account select`; a teammate the bot is shared with cannot.'
     ],
     examples: ['orca bot set --bot ranger --claude-account Work']
   },
