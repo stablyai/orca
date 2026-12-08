@@ -166,7 +166,10 @@ async function readMergeEvidence(
           number: review.number,
           provider: 'github' as const,
           containsHead: reviewContainsHead,
-          ...(reviewContainsHead && (await isBranchAtHead()) ? { headOid } : {})
+          // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
+          ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
+            ? { headOid }
+            : {})
         }
       : undefined
   const closedReview =

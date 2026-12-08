@@ -1,4 +1,3 @@
-import { readDefaultBaseRefViaExec } from '../../../../shared/git/refs/git-default-base-ref'
 import { iterateProcessOutputLines } from '../../../../shared/process-observation/process-output-field-scanner'
 import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
 import {
@@ -29,7 +28,7 @@ export function verifiedMergedBranchMatches(
   )
 }
 
-/** Fail-closed guard protecting `main`, `master`, the repo default branch, and any remote HEAD branch. */
+/** Fail-closed guard protecting `main`, `master`, `init.defaultBranch`, and any remote HEAD branch. */
 export async function isProtectedDefaultBranch(
   repoPath: string,
   branchName: string,
@@ -43,17 +42,14 @@ export async function isProtectedDefaultBranch(
   if (ALWAYS_PROTECTED_BRANCH_NAMES.has(lower)) {
     return true
   }
-  const exec = (argv: string[]) => runGit(argv, repoPath)
   try {
-    const [defaultBaseRef, remoteHeads] = await Promise.all([
-      readDefaultBaseRefViaExec(exec),
-      exec(['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/*/HEAD'])
+    const [remoteHeads, initDefault] = await Promise.all([
+      runGit(['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/**/HEAD'], repoPath),
+      runGit(['config', '--get', '--default', '', 'init.defaultBranch'], repoPath)
     ])
-    if (defaultBaseRef) {
-      const defaultBranch = defaultBaseRef.replace(/^(?:origin\/|refs\/heads\/)/, '')
-      if (defaultBranch.toLowerCase() === lower) {
-        return true
-      }
+    const configured = initDefault.stdout.trim()
+    if (configured && configured.toLowerCase() === lower) {
+      return true
     }
     for (const line of iterateProcessOutputLines(remoteHeads.stdout)) {
       const sep = line.indexOf('\0')
@@ -68,13 +64,6 @@ export async function isProtectedDefaultBranch(
         if (remoteDefault.toLowerCase() === lower) {
           return true
         }
-      }
-    }
-    if (!defaultBaseRef) {
-      const initDefault = await exec(['config', '--get', 'init.defaultBranch']).catch(() => null)
-      const configured = initDefault?.stdout.trim()
-      if (configured && configured.toLowerCase() === lower) {
-        return true
       }
     }
     return false

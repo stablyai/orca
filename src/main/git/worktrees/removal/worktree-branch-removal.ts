@@ -100,16 +100,7 @@ export async function deleteBranchAfterWorktreeRemoval(
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
     // Verified merged review proves this exact commit landed (squash/rebase included); compare-and-delete re-verifies atomically.
-    const canDeleteBranch =
-      verifiedMergedBranchMatches(branchName, liveHead, options.verifiedMergedBranch) ||
-      (await localBranchHasNoUnmergedChanges({
-        cwd: repoPath,
-        branchName,
-        branchOid: liveHead,
-        refreshRemoteTargets: true,
-        options
-      }))
-    if (canDeleteBranch) {
+    if (verifiedMergedBranchMatches(branchName, liveHead, options.verifiedMergedBranch)) {
       if (await isProtectedDefaultBranch(repoPath, branchName, runGit)) {
         return await preserveLocalBranch(
           repoPath,
@@ -120,6 +111,18 @@ export async function deleteBranchAfterWorktreeRemoval(
           'protected default branch'
         )
       }
+      await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
+      return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
+    }
+    // Prove merge against base/target refs before deleting: `git branch -d` accepts `@{upstream}` containment.
+    const hasNoUnmergedChanges = await localBranchHasNoUnmergedChanges({
+      cwd: repoPath,
+      branchName,
+      branchOid: liveHead,
+      refreshRemoteTargets: true,
+      options
+    })
+    if (hasNoUnmergedChanges) {
       await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }

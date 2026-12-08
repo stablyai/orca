@@ -123,9 +123,18 @@ function makePR(overrides: Partial<PRInfo>): PRInfo {
 async function runCleanupScenario(args: {
   branch: string
   pr: PRInfo
+  worktreeBaseRef?: string
   beforeRemove?: (worktreePath: string) => void
 }) {
-  const { repo, worktreeId, worktreePath, prHead } = createRepoWithSquashedFeature(args.branch)
+  const {
+    repo: baseRepo,
+    worktreeId,
+    worktreePath,
+    prHead
+  } = createRepoWithSquashedFeature(args.branch)
+  const repo: Repo = args.worktreeBaseRef
+    ? { ...baseRepo, worktreeBaseRef: args.worktreeBaseRef }
+    : baseRepo
   const db = new OrchestrationDb(':memory:')
   openDbs.push({ close: () => db.close() })
   seedSettledBotWorker(db, `disp-${args.branch}`, worktreeId)
@@ -245,5 +254,22 @@ describe('workspace cleanup squash-merged branch deletion', () => {
     })
     expect(existsSync(worktreePath)).toBe(false)
     expect(git(repo.path, ['rev-parse', '--verify', 'refs/heads/bot/closed-pr'])).toBe(prHead)
+  })
+
+  it('refuses verifiedMergedBranch when the branch matches repo.worktreeBaseRef', async () => {
+    const { repo, worktreePath, prHead, capturedOptions, outcome } = await runCleanupScenario({
+      branch: 'develop',
+      worktreeBaseRef: 'develop',
+      pr: makePR({ state: 'merged' })
+    })
+
+    expect(capturedOptions?.verifiedMergedBranch).toBeUndefined()
+    expect(outcome).toEqual({
+      outcome: 'removed',
+      reason: 'bot-workspace',
+      branchKept: 'develop'
+    })
+    expect(existsSync(worktreePath)).toBe(false)
+    expect(git(repo.path, ['rev-parse', '--verify', 'refs/heads/develop'])).toBe(prHead)
   })
 })

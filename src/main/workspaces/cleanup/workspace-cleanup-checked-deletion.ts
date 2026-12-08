@@ -25,6 +25,7 @@ import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
+import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -41,6 +42,23 @@ class WorkspaceCleanupHold extends Error {
   }
 }
 
+function matchesConfiguredBaseBranch(baseRef: string | undefined, branchName: string): boolean {
+  const trimmed = baseRef?.trim()
+  if (!trimmed) {
+    return false
+  }
+  const lowerBranch = branchName.toLowerCase()
+  const family = worktreeBaseRefFamily(trimmed)
+  if (family !== null) {
+    return family.toLowerCase() === lowerBranch
+  }
+  if (trimmed.startsWith('refs/')) {
+    return false
+  }
+  const lowerRef = trimmed.toLowerCase()
+  return lowerRef === lowerBranch || lowerRef.endsWith(`/${lowerBranch}`)
+}
+
 function readVerifiedMergedBranchHead(
   workspace: WorkspaceCleanupWorkspace
 ): VerifiedMergedBranchHead | undefined {
@@ -50,7 +68,12 @@ function readVerifiedMergedBranchHead(
   }
   const branchName = workspace.ref.branch.replace(/^refs\/heads\//, '').trim()
   const headOid = mergedReview.headOid.trim()
-  if (!branchName || branchName === 'HEAD' || !isFullGitObjectId(headOid)) {
+  if (
+    !branchName ||
+    branchName === 'HEAD' ||
+    !isFullGitObjectId(headOid) ||
+    matchesConfiguredBaseBranch(workspace.repo.worktreeBaseRef, branchName)
+  ) {
     return undefined
   }
   return { branchName, headOid }
@@ -146,7 +169,10 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
-    const verifiedMergedBranch = readVerifiedMergedBranchHead(workspace)
+    // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
+    const verifiedMergedBranch = workspace.input.git.missingCheckout
+      ? undefined
+      : readVerifiedMergedBranchHead(workspace)
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,

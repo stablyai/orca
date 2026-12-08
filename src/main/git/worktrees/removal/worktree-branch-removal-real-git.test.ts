@@ -302,35 +302,31 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     // Detach the main worktree so the default branch is not checked out anywhere.
     await git(['checkout', '-q', '--detach', 'HEAD'], repoPath)
     const defaultHead = (await git(['rev-parse', `refs/heads/${defaultBranch}`], repoPath)).trim()
+    const assertProtected = async (branchName: string): Promise<void> => {
+      const result = await deleteBranchAfterWorktreeRemoval(repoPath, branchName, defaultHead, {
+        verifiedMergedBranch: { branchName, headOid: defaultHead }
+      })
+      expect(result).toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
+        preservedBranch: { branchName, head: defaultHead }
+      })
+      expect((await git(['rev-parse', `refs/heads/${branchName}`], repoPath)).trim()).toBe(
+        defaultHead
+      )
+    }
 
-    const defaultResult = await deleteBranchAfterWorktreeRemoval(
-      repoPath,
-      defaultBranch,
-      defaultHead,
-      { verifiedMergedBranch: { branchName: defaultBranch, headOid: defaultHead } }
-    )
-    expect(defaultResult).toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'preserved',
-      preservedBranch: { branchName: defaultBranch, head: defaultHead }
-    })
-    expect((await git(['rev-parse', `refs/heads/${defaultBranch}`], repoPath)).trim()).toBe(
-      defaultHead
-    )
+    await assertProtected(defaultBranch)
 
-    // Custom remote HEAD default branch (`trunk`) must also be protected.
+    // init.defaultBranch must be protected even when main/master also exists.
+    await git(['branch', 'develop', defaultHead], repoPath)
+    await git(['config', 'init.defaultBranch', 'develop'], repoPath)
+    await assertProtected('develop')
+
+    // Slash-named remote HEAD (`my/fork/HEAD -> my/fork/trunk`) must also protect `trunk`.
     await git(['branch', 'trunk', defaultHead], repoPath)
-    await git(['push', '-q', 'origin', 'trunk'], repoPath)
-    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'], repoPath)
-
-    const trunkResult = await deleteBranchAfterWorktreeRemoval(repoPath, 'trunk', defaultHead, {
-      verifiedMergedBranch: { branchName: 'trunk', headOid: defaultHead }
-    })
-    expect(trunkResult).toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'preserved',
-      preservedBranch: { branchName: 'trunk', head: defaultHead }
-    })
-    expect((await git(['rev-parse', 'refs/heads/trunk'], repoPath)).trim()).toBe(defaultHead)
+    await git(['update-ref', 'refs/remotes/my/fork/trunk', defaultHead], repoPath)
+    await git(['symbolic-ref', 'refs/remotes/my/fork/HEAD', 'refs/remotes/my/fork/trunk'], repoPath)
+    await assertProtected('trunk')
   })
 })
