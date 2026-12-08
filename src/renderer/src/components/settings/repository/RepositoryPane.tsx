@@ -244,6 +244,7 @@ export function RepositoryPane({
       repo={repo}
       project={project}
       yamlHooks={yamlHooks}
+      selectedHostId={selectedHostId}
       updateProject={updateProject}
       forceVisible={forceFullPaneForRepoMatch}
     />,

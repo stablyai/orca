@@ -145,6 +145,7 @@ export function ProjectSettingsSubpageView(
             key={`secrets:${project?.id ?? 'none'}`}
             project={project}
             yamlHooks={yamlHooks}
+            selectedHostId={selectedHostId}
             updateProject={updateProject}
             onRequestProviderSetup={(provider) => setOpenProviderDialog(provider)}
             forceVisible

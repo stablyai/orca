@@ -1,8 +1,4 @@
-/**
- * Shell command segmenter & tokenizer for Hybrid Agent File Protection PreToolUse guards.
- * Handles separators (`&&`, `||`, `|`, `;`, `&`, newlines, subshells/groups `()`, `{}`),
- * command substitutions (`$(...)`, backticks), leading compound keywords, and wrappers (`env -S`).
- */
+/** Shell command segmenter & tokenizer for Hybrid Agent File Protection PreToolUse guards. */
 
 export const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
 export const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
@@ -25,10 +21,7 @@ export const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>
   time: new Set(['-f', '--format', '-o', '--output'])
 }
 
-export type ParsedShellSegments = {
-  segments: string[]
-  unreliable: boolean
-}
+export type ParsedShellSegments = { segments: string[]; unreliable: boolean }
 
 function readBalancedParen(
   str: string,
@@ -142,6 +135,12 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
       current += ch + commandStr[++i]!
       continue
     }
+    if (ch === '#' && (current.length === 0 || /\s/.test(current.at(-1)!))) {
+      while (i + 1 < commandStr.length && commandStr[i + 1] !== '\n') {
+        i += 1
+      }
+      continue
+    }
     if (ch === '$' && next === '(') {
       const sub = readBalancedParen(commandStr, i + 2)
       if (!sub) {
@@ -231,6 +230,7 @@ export function tokenizeShellSegment(segment: string): string[] {
   const tokens: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
+  let inWord = false
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i]!
     if (quote) {
@@ -245,6 +245,7 @@ export function tokenizeShellSegment(segment: string): string[] {
     }
     if (ch === '"' || ch === "'") {
       quote = ch
+      inWord = true
       continue
     }
     if (/\s/.test(ch)) {
@@ -252,8 +253,13 @@ export function tokenizeShellSegment(segment: string): string[] {
         tokens.push(current)
         current = ''
       }
+      inWord = false
       continue
     }
+    if (ch === '#' && !inWord) {
+      break
+    }
+    inWord = true
     if (ch === '\\' && i + 1 < segment.length) {
       current += segment[++i]!
       continue

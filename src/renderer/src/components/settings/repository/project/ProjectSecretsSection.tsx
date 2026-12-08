@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ExternalLink, KeyRound, Plus, RefreshCw, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
@@ -11,6 +12,7 @@ import { scopedSecretBindingKey } from '../../../../../../shared/project/secrets
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { readProjectConfigOnHost } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -36,6 +38,7 @@ const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
 type ProjectSecretsSectionProps = {
   project: Project | null
   yamlHooks: OrcaHooks | null
+  selectedHostId?: ExecutionHostId
   updateProject?: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -52,6 +55,7 @@ type SecretDialogState =
 export function ProjectSecretsSection({
   project,
   yamlHooks,
+  selectedHostId,
   updateProject,
   onRequestProviderSetup,
   forceVisible = false
@@ -62,16 +66,12 @@ export function ProjectSecretsSection({
   const sessionSeqRef = useRef(0)
 
   const state = useProjectSecretsState(project, yamlHooks)
-  const folderSuggestions = useMemo(
-    () => [
-      ...new Set(
-        (project?.members ?? [])
-          .map((m) => (m.relativePath || m.displayName || '').trim())
-          .filter(Boolean)
-      )
-    ],
-    [project?.members]
-  )
+  const folderSuggestions = useMemo(() => {
+    const paths = (project?.members ?? [])
+      .map((m) => (m.relativePath || m.displayName || '').trim())
+      .filter(Boolean)
+    return [...new Set(paths)]
+  }, [project?.members])
   const existingNames = useMemo(
     () => new Set(state.declarations.map((decl) => decl.name)),
     [state.declarations]
@@ -91,7 +91,6 @@ export function ProjectSecretsSection({
     .map((decl) => state.readinessByName[scopedSecretBindingKey(decl.name, decl.pathScope)])
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
   const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
-  const hasChecked = checkedEntries.length > 0
 
   const getLatestConfig = (): ProjectConfig | undefined =>
     useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
@@ -140,6 +139,7 @@ export function ProjectSecretsSection({
         project,
         latestConfig: getLatestConfig(),
         getLatestConfig,
+        readConfig: () => readProjectConfigOnHost(project.id, selectedHostId),
         updateProject,
         saveBinding: state.saveBinding,
         hostId: state.activeHostId,
@@ -206,13 +206,11 @@ export function ProjectSecretsSection({
     }
   }
 
-  const handleDialogSave = async ({
-    name,
-    binding
-  }: {
+  const handleDialogSave = async (input: {
     name: string
     binding: SecretBindingSaveInput | null
   }): Promise<void> => {
+    const { name, binding } = input
     const currentDialog = dialogState
     await runProjectMutation(async () => {
       let syncedConfig: ProjectConfig | undefined
@@ -265,7 +263,7 @@ export function ProjectSecretsSection({
         description={
           <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span>{baseDescription}</span>
-            {hasChecked ? (
+            {checkedEntries.length > 0 ? (
               <span className="text-foreground">
                 {t('settings.project.secrets.readySummary', '{{ready}} of {{total}} ready', {
                   ready: readyCount,
@@ -343,7 +341,7 @@ export function ProjectSecretsSection({
                     name={decl.name}
                     summary={bindingByName.get(bindingKey)}
                     readiness={state.readinessByName[bindingKey]}
-                    hasChecked={hasChecked}
+                    hasChecked={checkedEntries.length > 0}
                     isYamlDeclared={!decl.pathScope && state.yamlSecretNames.has(decl.name)}
                     agentExposure={decl.agentExposure ?? 'direct'}
                     pathScope={decl.pathScope}

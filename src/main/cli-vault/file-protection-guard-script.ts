@@ -127,8 +127,12 @@ function inspectDir(rawTarget, cwd, active, verb, allowMissing) {
   const abs = path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(cwd, rawTarget)
   let st
   try { st = fs.statSync(abs) } catch (err) { return allowMissing && err && err.code === 'ENOENT' ? null : \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not be inspected.\` }
-  if (!st.isDirectory()) return null
-  const res = findDescendant(abs, active, computePrefix(abs, cwd, rawTarget))
+  const pref = computePrefix(abs, cwd, rawTarget)
+  if (!st.isDirectory()) {
+    const fm = evalPath(pref || rawTarget, active)
+    return fm && fm.mode !== 'allow' ? \`Blocked by Orca File Protection (\${fm.mode}, rule "\${fm.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${pref || rawTarget}".\` : null
+  }
+  const res = findDescendant(abs, active, pref)
   if (res.status === 'hit') return \`Blocked by Orca File Protection (\${res.mode}, rule "\${res.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${res.target}".\`
   if (res.status === 'incomplete') return \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not verify all descendants (\${res.reason}).\`
   return null
@@ -207,7 +211,7 @@ function evaluate(toolName, input, rules, envelopeCwd) {
       const hasRedirect = seg.includes('<') || seg.includes('>')
       if (nestedBodyIdx !== -1 && !hasRedirect) continue
       if (!SHELL_PROTECTED_CMDS.has(base) && !hasRedirect) continue
-      const isRec = REC_ALWAYS.has(base) || (REC_FLAG.has(base) && toks.slice(idx + 1).some((t) => t === '--recursive' || t === '--archive' || (t.startsWith('-') && !t.startsWith('--') && /[rRa]/.test(t.slice(1)))))
+      const isRec = hasRecFlag(base, toks, idx)
       for (let i = idx + 1; i < toks.length; i += 1) {
         if (i === nestedBodyIdx) continue
         const arg = toks[i]

@@ -15,7 +15,10 @@ import {
   SHIELD_SETTINGS_FILE,
   shieldFilePath
 } from './agent-secret-shield-paths'
-import { syncFileProtectionHooks } from './file-protection-hook-installer'
+import {
+  syncFileProtectionHooks,
+  type SyncFileProtectionHooksResult
+} from './file-protection-hook-installer'
 
 const MAX_SCRUB_FILE_BYTES = 256 * 1024
 const SCRUB_PRIME_TTL_MS = 30_000
@@ -37,7 +40,7 @@ let refreshGeneration = 0
 let configUpdateQueue: Promise<unknown> = Promise.resolve()
 let hookSyncQueue: Promise<unknown> = Promise.resolve()
 
-const enqueueHookSync = (settingsFile: string): Promise<void> => {
+const enqueueHookSync = (settingsFile: string): Promise<SyncFileProtectionHooksResult> => {
   const run = hookSyncQueue.then(() =>
     syncFileProtectionHooks(settingsFile, snapshot.config.softScrubEnabled)
   )
@@ -198,7 +201,9 @@ export function updateAgentSecretShieldConfig(
     if (!settingsFile) {
       throw new Error('Unable to resolve Orca userData directory for Secret Shield settings.')
     }
-    const nextConfig = fileRules.normalizeAgentSecretShieldConfig({ ...snapshot.config, ...patch })
+    const prevConfig = snapshot.config
+    const hadPriorFile = snapshot.settingsMtimeMs !== null
+    const nextConfig = fileRules.normalizeAgentSecretShieldConfig({ ...prevConfig, ...patch })
     await writePrivateSecretStoreFile(
       settingsFile,
       JSON.stringify({ version: 2, ...nextConfig }, null, 2)
@@ -206,7 +211,20 @@ export function updateAgentSecretShieldConfig(
     snapshot.config = nextConfig
     snapshot.settingsMtimeMs = readMtimeSync(settingsFile)
     lastScrubPrimeByCwd.clear()
-    await enqueueHookSync(settingsFile)
+    const hookResult = await enqueueHookSync(settingsFile)
+    if (!hookResult.ok) {
+      await (
+        hadPriorFile
+          ? writePrivateSecretStoreFile(
+              settingsFile,
+              JSON.stringify({ version: 2, ...prevConfig }, null, 2)
+            )
+          : fs.rm(settingsFile, { force: true })
+      ).catch(() => {})
+      snapshot.config = prevConfig
+      snapshot.settingsMtimeMs = readMtimeSync(settingsFile)
+      throw new Error(`Could not register File Protection hook: ${hookResult.error}`)
+    }
     return refreshAgentSecretShieldRuntime(orcaVaultDirs, { skipHookSync: true })
   })
   configUpdateQueue = run.catch(() => undefined)

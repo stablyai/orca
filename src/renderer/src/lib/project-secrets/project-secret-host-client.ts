@@ -25,6 +25,21 @@ function resolveTarget(hostId?: ExecutionHostId) {
   return hostId ? getProjectSetupRuntimeTarget(hostId) : ({ kind: 'local' } as const)
 }
 
+export async function readProjectConfigOnHost(
+  projectId: string,
+  hostId?: ExecutionHostId
+): Promise<ProjectConfig | undefined> {
+  const target = resolveTarget(hostId)
+  if (target.kind === 'local') {
+    const listed = await window.api?.projects?.list?.()
+    return Array.isArray(listed) ? listed.find((p) => p.id === projectId)?.config : undefined
+  }
+  const res = await callRuntimeRpc<{ projects: Project[] }>(target, 'project.list', undefined, {
+    timeoutMs: 15_000
+  })
+  return res.projects.find((p) => p.id === projectId)?.config
+}
+
 export async function listProjectSecretBindings(
   projectId: string,
   hostId?: ExecutionHostId

@@ -227,6 +227,58 @@ describe('file-protection-rules', () => {
       evaluateAgentToolFileAccess('Bash', { command: "find clean -name '*.txt'" }, rules, root)
         .allowed
     ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'cat README.md # see .env' }, rules, root)
+        .allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'cat README.md # safe\ncat .env' },
+        rules,
+        root
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: "printf '%s\\n' example | grep -- -rare" },
+        rules,
+        root
+      ).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'grep -r -E TOKEN clean' }, rules, root)
+        .allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'grep -r -e TOKEN clean' }, rules, root)
+        .allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'cp -r --preserve config clean' }, rules, root)
+        .allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'tar -czf out.tar.gz -C config .' },
+        rules,
+        root
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'tar -xf backup.tar -C config' }, rules, root)
+        .allowed
+    ).toBe(false)
+    if (process.platform !== 'win32') {
+      await fs.mkdir(path.join(root, 'logs:archive'), { recursive: true })
+      await fs.writeFile(path.join(root, 'logs:archive', '.env'), 'SECRET=1')
+      expect(
+        evaluateAgentToolFileAccess('Bash', { command: 'cp -r logs:archive clean' }, rules, root)
+          .allowed
+      ).toBe(false)
+    }
   })
 
   it('extracts secret-like values from .env while ignoring booleans, ports, and localhost URLs', () => {

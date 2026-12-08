@@ -11,7 +11,8 @@ import {
 } from '../../../../../../shared/project/secrets/secret-scope-matching'
 import {
   deleteProjectSecretBinding,
-  listProjectSecretBindings
+  listProjectSecretBindings,
+  readProjectConfigOnHost
 } from '@/lib/project-secrets/project-secret-host-client'
 import type { DotenvImportBatch } from './ImportDotenvSecretsDialog'
 import { applyGlobalDotenvImportBatch } from './import-dotenv-global-action'
@@ -37,6 +38,7 @@ export async function applyDotenvImportBatch(args: {
   project: Project
   latestConfig: ProjectConfig | undefined
   getLatestConfig?: () => ProjectConfig | undefined
+  readConfig?: () => Promise<ProjectConfig | undefined>
   updateProject: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -50,6 +52,7 @@ export async function applyDotenvImportBatch(args: {
     project,
     latestConfig,
     getLatestConfig,
+    readConfig,
     updateProject,
     saveBinding,
     hostId,
@@ -98,15 +101,14 @@ export async function applyDotenvImportBatch(args: {
 
   const readFreshConfig = async (): Promise<ProjectConfig | undefined> => {
     try {
-      const listed = await window.api?.projects?.list?.()
-      if (Array.isArray(listed)) {
-        const fresh = listed.find((p) => p.id === project.id)
-        if (fresh) {
-          return fresh.config
-        }
+      const fresh = readConfig
+        ? await readConfig()
+        : await readProjectConfigOnHost(project.id, hostId)
+      if (fresh !== undefined) {
+        return fresh
       }
     } catch {
-      // Fall back to renderer store state if IPC listing is unavailable.
+      // Fall back to renderer store state if host listing is unavailable.
     }
     return getLatestConfig?.() ?? latestConfig
   }
@@ -133,31 +135,37 @@ export async function applyDotenvImportBatch(args: {
       d
     ])
   )
+  const priorScopeVars = pathScope
+    ? { ...preBaseConfig?.scopedEnvVars?.[pathScope] }
+    : { ...preBaseConfig?.envVars }
 
-  // Phase 1: save protective (`sealed`) declarations before writing values; keep existing sealed declarations sealed until replacement writes succeed.
+  // Phase 1: validate and commit all declarations + env patch before writing any binding; keep sealed secrets sealed until writes succeed.
   const preDecls = [...(preBaseConfig?.secretDeclarations ?? [])]
-  let needsPreSave = false
+  let needsDirectTransition = false
   for (const s of batch.secrets) {
-    if (s.agentExposure === 'sealed') {
-      const prior = priorDeclByKey.get(scopedSecretBindingKey(s.name, pathScope))
-      upsertDecl(
-        preDecls,
-        {
-          ...(prior ?? { name: s.name, required: false }),
-          ...(pathScope ? { pathScope } : {}),
-          agentExposure: 'sealed'
-        },
-        pathScope
-      )
-      needsPreSave = true
+    const prior = priorDeclByKey.get(scopedSecretBindingKey(s.name, pathScope))
+    const keepSealed = s.agentExposure === 'sealed' || prior?.agentExposure === 'sealed'
+    if (s.agentExposure === 'direct' && prior?.agentExposure === 'sealed') {
+      needsDirectTransition = true
     }
+    upsertDecl(
+      preDecls,
+      {
+        ...(prior ?? { name: s.name, required: false }),
+        ...(pathScope ? { pathScope } : {}),
+        agentExposure: keepSealed ? 'sealed' : 'direct'
+      },
+      pathScope
+    )
   }
-  const preConfig: ProjectConfig = { ...preBaseConfig, secretDeclarations: preDecls }
-  if (needsPreSave) {
-    const preUpdated = await updateProject(project.id, { config: preConfig })
-    if (preUpdated === false) {
-      throw new Error('Could not save imported items.')
-    }
+  const preConfig: ProjectConfig = {
+    ...preBaseConfig,
+    secretDeclarations: preDecls,
+    ...buildEnvPatch(preBaseConfig)
+  }
+  const preUpdated = await updateProject(project.id, { config: preConfig })
+  if (preUpdated === false) {
+    throw new Error('Could not save imported items.')
   }
 
   const createdBindings: string[] = []
@@ -172,39 +180,39 @@ export async function applyDotenvImportBatch(args: {
           kind: 'host-vault',
           literalValue: s.value
         },
-        needsPreSave ? preConfig : preBaseConfig
+        preConfig
       )
       writtenBindingKeys.add(bindingKey)
       if (!knownExistingKeys.has(bindingKey)) {
         createdBindings.push(bindingKey)
       }
     }
-    // Phase 3: merge final declarations (including `direct` transitions) and env patch onto the latest config.
-    const latestAfterWrite = await readFreshConfig()
-    const finalDecls = [...(latestAfterWrite?.secretDeclarations ?? [])]
-    for (const s of batch.secrets) {
-      const existing = finalDecls.find(
-        (d) => d.name === s.name && (d.pathScope ?? '') === (pathScope ?? '')
-      )
-      upsertDecl(
-        finalDecls,
-        {
-          ...(existing ?? { name: s.name, required: false }),
-          ...(pathScope ? { pathScope } : {}),
-          agentExposure: s.agentExposure
-        },
-        pathScope
-      )
-    }
-    const finalUpdated = await updateProject(project.id, {
-      config: {
-        ...latestAfterWrite,
-        secretDeclarations: finalDecls,
-        ...buildEnvPatch(latestAfterWrite)
+    if (needsDirectTransition) {
+      const latestAfterWrite = await readFreshConfig()
+      const finalDecls = [...(latestAfterWrite?.secretDeclarations ?? [])]
+      for (const s of batch.secrets) {
+        if (s.agentExposure !== 'direct') {
+          continue
+        }
+        const existing = finalDecls.find(
+          (d) => d.name === s.name && (d.pathScope ?? '') === (pathScope ?? '')
+        )
+        upsertDecl(
+          finalDecls,
+          {
+            ...(existing ?? { name: s.name, required: false }),
+            ...(pathScope ? { pathScope } : {}),
+            agentExposure: 'direct'
+          },
+          pathScope
+        )
       }
-    })
-    if (finalUpdated === false) {
-      throw new Error('Could not save imported items.')
+      const finalUpdated = await updateProject(project.id, {
+        config: { ...latestAfterWrite, secretDeclarations: finalDecls }
+      })
+      if (finalUpdated === false) {
+        throw new Error('Could not save imported items.')
+      }
     }
   } catch (error) {
     const deletedBindingKeys = new Set<string>()
@@ -219,7 +227,6 @@ export async function applyDotenvImportBatch(args: {
         deletedBindingKeys.add(bindingKey)
       }
     }
-    // Conflict-aware rollback: re-read latest config so concurrent updates to unrelated keys are preserved.
     const currentConfig = await readFreshConfig()
     const rollbackDecls = [...(currentConfig?.secretDeclarations ?? [])]
     for (const s of batch.secrets) {
@@ -257,9 +264,33 @@ export async function applyDotenvImportBatch(args: {
         }
       }
     }
+    const touchedEnvKeys = new Set([...Object.keys(batch.envVars), ...sealedNames])
+    const currentScopeVars = pathScope
+      ? { ...currentConfig?.scopedEnvVars?.[pathScope] }
+      : { ...currentConfig?.envVars }
+    for (const key of touchedEnvKeys) {
+      if (Object.hasOwn(priorScopeVars, key)) {
+        currentScopeVars[key] = priorScopeVars[key]!
+      } else {
+        delete currentScopeVars[key]
+      }
+    }
+    const envRollback: Partial<ProjectConfig> = pathScope
+      ? {
+          scopedEnvVars: (() => {
+            const nextScoped = { ...currentConfig?.scopedEnvVars }
+            if (Object.keys(currentScopeVars).length === 0) {
+              delete nextScoped[pathScope]
+            } else {
+              nextScoped[pathScope] = currentScopeVars
+            }
+            return nextScoped
+          })()
+        }
+      : { envVars: currentScopeVars }
     await Promise.resolve(
       updateProject(project.id, {
-        config: { ...currentConfig, secretDeclarations: rollbackDecls }
+        config: { ...currentConfig, secretDeclarations: rollbackDecls, ...envRollback }
       })
     ).catch(() => {})
     throw error

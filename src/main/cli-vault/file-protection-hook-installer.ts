@@ -2,6 +2,7 @@
  * Installs and refreshes the standalone Orca File Protection `PreToolUse` guard hook so Mode 1
  * (`Soft + Scrub`) blocks direct AI reads/greps/cat of protected files across ALL sessions.
  */
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,6 +20,46 @@ export { buildFileProtectionGuardScript }
 const GUARD_SCRIPT_NAME = 'orca-file-protection-guard.mjs'
 const PROFILES_REGISTRY_NAME = 'orca-file-protection-profiles.json'
 const ANTIGRAVITY_HOOK_BUNDLE_KEY = 'orca-file-protection'
+const LOCK_ATTEMPTS = 3
+const LOCK_TIMEOUT_MS = 5_000
+const LOCK_RETRY_BACKOFF_MS = 200
+
+export type SyncFileProtectionHooksResult = { ok: true } | { ok: false; error: string }
+
+async function writeExecutableScriptAtomically(scriptPath: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 })
+  const tmpPath = `${scriptPath}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
+  try {
+    const handle = await fs.open(tmpPath, 'wx', 0o700)
+    try {
+      await handle.writeFile(content, 'utf8')
+      if (process.platform !== 'win32') {
+        await handle.chmod(0o700)
+      }
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    await fs.rename(tmpPath, scriptPath)
+  } finally {
+    await fs.rm(tmpPath, { force: true }).catch(() => {})
+  }
+}
+
+async function acquireRegistryLockWithRetry(lockPath: string): Promise<() => Promise<void>> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= LOCK_ATTEMPTS; attempt += 1) {
+    try {
+      return await acquireSkillInstallLock({ path: lockPath, timeoutMs: LOCK_TIMEOUT_MS })
+    } catch (error) {
+      lastError = error
+      if (attempt < LOCK_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_BACKOFF_MS * attempt))
+      }
+    }
+  }
+  throw lastError
+}
 
 export function getFileProtectionGuardScriptPath(): string {
   return getSharedManagedScriptPath(GUARD_SCRIPT_NAME)
@@ -75,18 +116,14 @@ async function updateProfilesRegistryLocked(
 export async function syncFileProtectionHooks(
   settingsPath: string,
   softScrubEnabled: boolean
-): Promise<void> {
+): Promise<SyncFileProtectionHooksResult> {
   try {
     const scriptPath = getFileProtectionGuardScriptPath()
     const registryPath = getFileProtectionProfilesRegistryPath()
-    await fs.mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 })
-    await fs.writeFile(scriptPath, buildFileProtectionGuardScript(), { mode: 0o700 })
 
-    await inCredentialFileOrder(registryPath, async () => {
-      const release = await acquireSkillInstallLock({
-        path: `${registryPath}.lock`,
-        timeoutMs: 5_000
-      })
+    return await inCredentialFileOrder(registryPath, async () => {
+      await writeExecutableScriptAtomically(scriptPath, buildFileProtectionGuardScript())
+      const release = await acquireRegistryLockWithRetry(`${registryPath}.lock`)
       try {
         const anyProfileEnabled = await updateProfilesRegistryLocked(
           registryPath,
@@ -97,13 +134,13 @@ export async function syncFileProtectionHooks(
         const hooksJsonPath = getAntigravityHookConfigPath()
         const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
         if (!existingConfig) {
-          return
+          return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
         }
         if (expectedRaw === null) {
           try {
             await fs.stat(path.join(os.homedir(), '.gemini'))
           } catch {
-            return
+            return { ok: true }
           }
         }
         const existing: Record<string, unknown> = { ...existingConfig }
@@ -128,11 +165,12 @@ export async function syncFileProtectionHooks(
         }
 
         await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
+        return { ok: true }
       } finally {
         await release()
       }
     })
-  } catch {
-    // Non-fatal: never break shield refresh if hooks.json is unwritable.
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }

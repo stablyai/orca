@@ -151,10 +151,19 @@ export function inspectDirectoryOperandSync(args: {
       reason: `Blocked by Orca File Protection: ${verb} "${rawTarget}" could not be inspected.`
     }
   }
+  const relPrefix = computeDescendantRelPrefix(resolved, cwd, rawTarget)
   if (!st.isDirectory()) {
+    const fileMatch = evaluateFileProtectionPath(relPrefix || rawTarget, activeRules)
+    if (fileMatch && fileMatch.mode !== 'allow') {
+      return {
+        mode: fileMatch.mode,
+        rule: fileMatch.rule,
+        target: relPrefix || rawTarget,
+        reason: `Blocked by Orca File Protection (${fileMatch.mode}, rule "${fileMatch.rule.pattern}"): ${verb} "${rawTarget}" would touch protected file "${relPrefix || rawTarget}".`
+      }
+    }
     return null
   }
-  const relPrefix = computeDescendantRelPrefix(resolved, cwd, rawTarget)
   const scan = findProtectedDescendantSync(resolved, activeRules, relPrefix)
   if (scan.status === 'hit') {
     return {

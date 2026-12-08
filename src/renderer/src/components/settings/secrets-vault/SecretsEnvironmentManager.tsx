@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe, Search, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { readProjectConfigOnHost } from '@/lib/project-secrets/project-secret-host-client'
 import { useAppStore } from '@/store/index'
 import type { GlobalSecretsSnapshot } from '../../../../../preload/api/cli-vault/cli-vault-api'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -37,12 +38,17 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => new Set())
   const [filterQuery, setFilterQuery] = useState('')
   const [importOpen, setImportOpen] = useState(false)
+  const reloadRequestId = useRef(0)
 
   const reload = useCallback(async () => {
+    const requestId = ++reloadRequestId.current
     const [globalData, listedProjects] = await Promise.all([
       window.api?.cliVault?.getGlobalSecrets ? window.api.cliVault.getGlobalSecrets() : null,
       window.api?.projects?.list ? window.api.projects.list() : []
     ])
+    if (requestId !== reloadRequestId.current) {
+      return
+    }
     setGlobalSnapshot(globalData)
     const projects = Array.isArray(listedProjects) ? listedProjects : []
     const withBindings = await Promise.all(
@@ -57,6 +63,9 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         }
       })
     )
+    if (requestId !== reloadRequestId.current) {
+      return
+    }
     setProjectEntries(withBindings)
   }, [])
 
@@ -97,12 +106,7 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
   }, [globalSnapshot])
 
   const handleImport = async (batch: DotenvImportBatch): Promise<void> => {
-    const targetProject =
-      batch.scope === 'global'
-        ? null
-        : (projects.find((p) => p.id === batch.projectId) ?? projects[0] ?? null)
-
-    if (batch.scope === 'global' || !targetProject) {
+    if (batch.scope === 'global') {
       await runSerializedScope('global', () => applyGlobalDotenvImportBatch(batch))
       toast.success(
         t(
@@ -115,6 +119,25 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       return
     }
 
+    const currentTarget = batch.projectId
+      ? (projects.find((p) => p.id === batch.projectId) ?? null)
+      : null
+    let targetProject = currentTarget
+    if (targetProject && window.api?.projects?.list) {
+      const listed = await window.api.projects.list()
+      targetProject = Array.isArray(listed)
+        ? (listed.find((p) => p.id === batch.projectId) ?? null)
+        : targetProject
+    }
+    if (!targetProject) {
+      throw new Error(
+        t(
+          'settings.secretsVault.projectUnavailable',
+          'The selected project is no longer available. Refresh and try again.'
+        )
+      )
+    }
+
     await runSerializedScope(`project:${targetProject.id}`, () =>
       applyDotenvImportBatch({
         batch,
@@ -123,6 +146,7 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         getLatestConfig: () =>
           useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
           targetProject.config,
+        readConfig: () => readProjectConfigOnHost(targetProject.id, LOCAL_EXECUTION_HOST_ID),
         updateProject: (projectId, updates) =>
           useAppStore.getState().updateProject(projectId, updates, LOCAL_EXECUTION_HOST_ID),
         saveBinding: async (binding) => {
