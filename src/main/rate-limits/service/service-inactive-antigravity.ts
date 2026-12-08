@@ -21,6 +21,8 @@ import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravi
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
 
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
+const INACTIVE_FLUSH_BATCH_SIZE = 5
+const INACTIVE_FLUSH_INTERVAL_MS = 10_000
 
 export type InactiveAntigravityQueueHost = {
   state: {
@@ -86,9 +88,6 @@ export function startInactiveAntigravityFetch(
   host.state.inFlight = run
   return run
 }
-
-const INACTIVE_FLUSH_BATCH_SIZE = 5
-const INACTIVE_FLUSH_INTERVAL_MS = 10_000
 
 async function runInactiveAntigravityPass(
   host: InactiveAntigravityQueueHost,
