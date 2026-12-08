@@ -30,6 +30,9 @@ const FIRST_LINE_THEMATIC_BREAK = /^( {0,3})((?:-[ \t]*){3,})$/
 const CONTINUATION_UNDERLINE_OR_BREAK =
   /^( {0,3})((?:-[ \t]*){3,}|=+[ \t]*|(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?)$/
 
+// A line of only no-break spaces is spacing the author wrote, not the empty paragraph Tiptap reads it as.
+const ONLY_NO_BREAK_SPACES = /^\u00a0+$/
+
 function escapeBlockStartLine(line: string, first: boolean): string {
   // Trailing spaces are kept inside capture groups so hard-break markers survive escaping.
   return line
@@ -115,6 +118,13 @@ function escapeParagraphBlockStarts(
 export const RichMarkdownParagraph = Paragraph.extend({
   parseMarkdown: (token, helpers) => {
     const tokens = token.tokens ?? []
+    if (
+      tokens.length === 1 &&
+      tokens[0].type === 'text' &&
+      ONLY_NO_BREAK_SPACES.test(tokens[0].text ?? '')
+    ) {
+      return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens))
+    }
     // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes baseParseMarkdown.
     if (!baseParseMarkdown || (tokens.length === 1 && tokens[0]?.type === 'image')) {
       return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens))
@@ -122,6 +132,10 @@ export const RichMarkdownParagraph = Paragraph.extend({
     return baseParseMarkdown(token, helpers)
   },
   renderMarkdown: (node, helpers, ctx) => {
+    const text = node.content?.length === 1 ? node.content[0].text : undefined
+    if (text && ONLY_NO_BREAK_SPACES.test(text) && !node.content![0].marks?.length) {
+      return '&nbsp;'.repeat(text.length)
+    }
     const rendered = baseRenderMarkdown
       ? baseRenderMarkdown(node, helpers, ctx)
       : helpers.renderChildren(node.content ?? [])

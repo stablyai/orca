@@ -17,6 +17,7 @@ import {
   type TokensList,
   marked
 } from 'marked'
+import { decodeEntityReferences } from '../schema/rich-markdown-prose-entities'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
@@ -75,6 +76,14 @@ class RichMarkdownTokenizer extends Tokenizer {
       }
     }
     return undefined
+  }
+
+  inlineText(source: string): Tokens.Text | undefined {
+    const token = super.inlineText(source)
+    if (token?.text.includes('&')) {
+      token.text = decodeEntityReferences(token.text)
+    }
+    return token
   }
 
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
