@@ -9,15 +9,20 @@ const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '
 // Every LF of a run separated only by spaces or tabs would read back as a blank line, which ends the paragraph.
 const BLANK_LINE_LF = /\n(?=[ \t]*\n)|(?<=\n[ \t]*)\n/g
 
-// Marked reads a literal CR as a line ending and drops a literal LF at the start or end of a paragraph.
+// Marked reads a literal CR as a line ending and drops a literal LF at the start or end of a paragraph. A hard break
+// renders as `  \n`, so an LF touching one, or ending the text node before it, also reads back as a blank line.
 function encodeLineBreaks(text: string, node: JSONContent, parentNode?: JSONContent): string {
   const siblings = parentNode?.content
-  const first = siblings?.[0] === node
-  const last = siblings?.at(-1) === node
+  const index = siblings?.indexOf(node) ?? -1
+  const previous = siblings?.[index - 1]
+  const next = siblings?.[index + 1]
+  const startsLine =
+    index === 0 || previous?.type === 'hardBreak' || Boolean(previous?.text?.endsWith('\n'))
+  const endsLine = (index >= 0 && !next) || next?.type === 'hardBreak'
   return text
     .replace(BLANK_LINE_LF, '&#10;')
-    .replace(/^\n/, first ? '&#10;' : '\n')
-    .replace(/\n$/, last ? '&#10;' : '\n')
+    .replace(/^\n/, startsLine ? '&#10;' : '\n')
+    .replace(/\n$/, endsLine ? '&#10;' : '\n')
     .replace(/\r/g, '&#13;')
 }
 

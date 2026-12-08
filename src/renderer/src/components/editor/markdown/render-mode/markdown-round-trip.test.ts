@@ -249,7 +249,8 @@ describe('rich markdown HTML entities', () => {
     ['&copycat; stays', '&amp;copycat; stays'],
     ['`&copy;` stays in code', '`&copy;` stays in code'],
     ['```\n&copy; &nbsp;\n```', '```\n&copy; &nbsp;\n```'],
-    ['a\n**b**\nc', 'a\n**b**\nc']
+    ['a\n**b**\nc', 'a\n**b**\nc'],
+    ['a  \nb', 'a  \nb']
   ])('saves %j without changing its meaning', (source, saved) => {
     expect(roundTripMarkdown(source)).toBe(saved)
     expect(roundTripMarkdown(saved)).toBe(saved)
@@ -296,6 +297,10 @@ describe('rich markdown HTML entities', () => {
     ['a\nb', 'a\nb'],
     ['a&#13;&#13;b', 'a\r\rb'],
     ['a&#13;b', 'a\rb'],
+    ['a  \n&#10;b', 'a\nb'],
+    ['a&#10;  \nb', 'a\nb'],
+    ['a  \n&#10;  \nb', 'a\nb'],
+    ['a  \n&#10;&#10;b', 'a\n\nb'],
     ['a&#10;', 'a\n'],
     ['&#10;a', '\na'],
     ['a&#13;', 'a\r']
