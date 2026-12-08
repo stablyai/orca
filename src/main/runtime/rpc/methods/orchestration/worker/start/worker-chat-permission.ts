@@ -1,6 +1,7 @@
 import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   agentChatPermissionModes,
+  chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -25,9 +26,10 @@ const ASK: CoordinatorChatPermission = { mode: 'ask' }
 
 /**
  * What a chat worker started on this host inherits from its coordinator chat. Enforced here: a
- * fresh structured start from a coordinator chat (an unreadable chat or a missing session reads as
- * Ask; an agent with no permission mode, such as pi, keeps the worker's configured default on the
- * owner's turn and reads as Ask otherwise); a paired Orca's start is decided by
+ * fresh structured start from a coordinator chat (an unreadable chat, a session caller whose host or
+ * record is unavailable, or an unrecognized agent reads as Ask; an agent whose chat asks no
+ * approvals, such as pi, keeps the worker's configured default on the owner's turn and reads as Ask
+ * otherwise); a paired Orca's start is decided by
  * `receivingSidePermission` once its lineage is resolved. A terminal coordinator keeps the
  * new-chat default. Not enforced: a follow-up into a retained or reopened worker chat keeps that
  * chat's own saved mode, and a paired server too old to read this applies its own default.
@@ -49,8 +51,12 @@ export async function snapshotCoordinatorChatPermission(
   }
   const support = agentChatPermissionModes(record.provider)
   if (!support) {
-    // No mode to inherit: the owner's turn keeps the child's configured default.
-    return (await acceptedInputActsForOwner(runtime, host, sessionId)) ? undefined : ASK
+    // A chat that asks no approvals has no mode to inherit: the owner's turn keeps the child's
+    // configured default. An unrecognized agent still reads as Ask.
+    return chatAsksNoApprovals(record.provider) &&
+      (await acceptedInputActsForOwner(runtime, host, sessionId))
+      ? undefined
+      : ASK
   }
   const saved = savedChatPermissionMode(support, record.permissionMode)
   const { adapter } = host.deps
