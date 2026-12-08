@@ -330,4 +330,61 @@ describe('native-chat staged remote uploads', () => {
     retry.reject(new Error('aborted'))
     await Promise.resolve()
   })
+
+  it('handles progress in O(1) per event regardless of batch size and ignores late sibling completions after rejection', async () => {
+    const measureReadsForBatch = async (count: number): Promise<number> => {
+      const batchScope = `structured:batch-${count}`
+      const paths = Array.from({ length: count }, (_, i) => `/tmp/batch-${count}-${i}.bin`)
+      const inflight: ReturnType<typeof deferred<AgentSessionAttachmentPathUploadResult>>[] = []
+      uploadMocks.upload.mockImplementation(() => {
+        const d = deferred<AgentSessionAttachmentPathUploadResult>()
+        inflight.push(d)
+        return d.promise
+      })
+      paths.forEach((p) => stageNativeChatDraftFile(batchScope, p))
+      const text = paths.map((p) => `@${p}`).join(' ')
+      const captured = captureNativeChatStagedInput(batchScope, { text, attachments: [] })
+      const onProgress = vi.fn()
+      const pending = captured.prepare(
+        { text, attachments: [] },
+        { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+        { onProgress }
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const firstRequestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+      const mapGetSpy = vi.spyOn(Map.prototype, 'get')
+      progressListener?.({
+        requestId: firstRequestId,
+        sourcePath: paths[0]!,
+        sentBytes: 50,
+        totalBytes: 100
+      })
+      const reads = mapGetSpy.mock.calls.length
+      mapGetSpy.mockRestore()
+      expect(onProgress).toHaveBeenCalledTimes(1)
+
+      // Reject file 0, then complete sibling file 1 later: must not fire onProgress after rejection.
+      onProgress.mockClear()
+      inflight[0]!.reject(new Error('file 0 failed'))
+      await expect(pending).rejects.toThrow('file 0 failed')
+      inflight[1]!.resolve({
+        uploaded: [{ sourcePath: paths[1]!, path: `/host/agent-session-attachments/u/${count}-1` }],
+        skipped: [],
+        failed: []
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(onProgress).not.toHaveBeenCalled()
+
+      captured.release()
+      releaseNativeChatStagedFiles(batchScope)
+      inflight.slice(2).forEach((d) => d.reject(new Error('cleanup')))
+      await Promise.resolve()
+      uploadMocks.upload.mockReset()
+      return reads
+    }
+
+    const readsFor5 = await measureReadsForBatch(5)
+    const readsFor40 = await measureReadsForBatch(40)
+    expect(readsFor40).toBe(readsFor5)
+  })
 })

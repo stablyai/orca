@@ -719,4 +719,44 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     calls[0]!.resolve(okSubmission(after.clientMessageId, 'accepted'))
     expect(await after.outcome).toBe('recorded')
   })
+
+  it('does not re-arm the stall timer or overwrite failure reason when late progress arrives after rejection', async () => {
+    let failAttempt!: () => void
+    let capturedControls: StructuredAgentSessionAttachmentPreparationControls | undefined
+    const prepareAttachments = <T extends { text: string }>(
+      _input: T,
+      _isCurrent: () => boolean,
+      controls?: StructuredAgentSessionAttachmentPreparationControls
+    ) =>
+      new Promise<T>((_resolve, reject) => {
+        capturedControls = controls
+        failAttempt = () => reject(new Error('file 1 failed'))
+      })
+
+    const failed = send('multi-file', { prepareAttachments })
+    await flush()
+    failAttempt()
+    await flush()
+    expect(vi.getTimerCount()).toBe(0)
+    const before = getStructuredAgentSessionPendingSends(SESSION).find(
+      (entry) => entry.clientMessageId === failed.clientMessageId
+    )
+    expect(before?.uploadState).toBe('failed')
+    expect(before?.uploadFailureReason).toBeUndefined()
+
+    const publications = vi.fn()
+    const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, publications)
+    // Simulate a sibling file finishing after file 1 already rejected the attempt.
+    capturedControls?.onProgress?.()
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(UPLOAD_STALL_TIMEOUT_MS * 2)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(publications).not.toHaveBeenCalled()
+    const after = getStructuredAgentSessionPendingSends(SESSION).find(
+      (entry) => entry.clientMessageId === failed.clientMessageId
+    )
+    expect(after?.uploadState).toBe('failed')
+    expect(after?.uploadFailureReason).toBeUndefined()
+    unsubscribe()
+  })
 })

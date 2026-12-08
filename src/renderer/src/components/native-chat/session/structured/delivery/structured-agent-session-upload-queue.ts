@@ -109,15 +109,15 @@ export function enqueueChainedSend(
     const currentAttempt = ++attemptId
     const attemptAbort = new AbortController()
     activeAbort = attemptAbort
-    let stalled = false
+    let ended = false
 
     const resetStallTimer = (): void => {
       clearTimer()
       stallTimer = setTimeout(() => {
-        if (currentAttempt !== attemptId || !reservation.active()) {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
           return
         }
-        stalled = true
+        ended = true
         stallTimer = null
         if (activeAbort === attemptAbort) {
           activeAbort = null
@@ -134,16 +134,17 @@ export function enqueueChainedSend(
 
     void prepareAttachments(input, reservation.active, {
       onProgress: () => {
-        if (currentAttempt === attemptId && !stalled && reservation.active()) {
+        if (currentAttempt === attemptId && !ended && reservation.active()) {
           resetStallTimer()
         }
       },
       signal: attemptAbort.signal
     }).then(
       async (prepared) => {
-        if (currentAttempt !== attemptId || stalled || !reservation.active()) {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
           return
         }
+        ended = true
         clearTimer()
         if (activeAbort === attemptAbort) {
           activeAbort = null
@@ -166,9 +167,11 @@ export function enqueueChainedSend(
         reservation.send(input.target)
       },
       () => {
-        if (currentAttempt !== attemptId || stalled || !reservation.active()) {
+        if (currentAttempt !== attemptId || ended || !reservation.active()) {
           return
         }
+        ended = true
+        attemptId += 1
         clearTimer()
         if (activeAbort === attemptAbort) {
           activeAbort = null

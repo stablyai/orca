@@ -21,7 +21,7 @@ export type StagedUploadStore = {
 }
 
 const uploadStates = new Map<string, NativeChatStagedUploadState>()
-const listenersByPath = new Map<string, Set<() => void>>()
+const listenersByPath = new Map<string, Set<(path: string) => void>>()
 let progressSubscribed = false
 let retryHandler: ((s: string, o: Owner, p: string) => void) | null = null
 
@@ -36,7 +36,7 @@ export const retryNativeChatStagedUpload = (p: string): void => {
 }
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
   void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
-  listenersByPath.get(p)?.forEach((l) => l())
+  listenersByPath.get(p)?.forEach((l) => l(p))
 }
 
 const updateIfCurrent = (p: string, id: string, next?: NativeChatStagedUploadState): void => {
@@ -66,9 +66,12 @@ function ensureProgressSubscription(): void {
   })
 }
 
-function subscribeStagedUploadPaths(paths: readonly string[], listener: () => void): () => void {
+function subscribeStagedUploadPaths(
+  paths: readonly string[],
+  listener: (path: string) => void
+): () => void {
   for (const path of paths) {
-    const set = listenersByPath.get(path) ?? new Set<() => void>()
+    const set = listenersByPath.get(path) ?? new Set<(path: string) => void>()
     listenersByPath.set(path, set)
     set.add(listener)
   }
@@ -251,14 +254,16 @@ export async function prepareStagedInputUploads<
       return [p, st?.status === 'uploading' ? st.sentBytes : 0] as const
     })
   )
+  let ended = false
   const unsubscribe = controls?.onProgress
-    ? subscribeStagedUploadPaths(paths, () => {
-        for (const p of paths) {
-          const st = uploadStates.get(p)
-          if (st?.status === 'uploading' && st.sentBytes > (lastBytes.get(p) ?? 0)) {
-            lastBytes.set(p, st.sentBytes)
-            controls.onProgress?.()
-          }
+    ? subscribeStagedUploadPaths(paths, (changedPath) => {
+        if (ended || signal?.aborted) {
+          return
+        }
+        const st = uploadStates.get(changedPath)
+        if (st?.status === 'uploading' && st.sentBytes > (lastBytes.get(changedPath) ?? 0)) {
+          lastBytes.set(changedPath, st.sentBytes)
+          controls.onProgress?.()
         }
       })
     : () => {}
@@ -268,7 +273,9 @@ export async function prepareStagedInputUploads<
       paths.map(async (p) => {
         const remote = await started.uploads.get(p)!
         settled.add(p)
-        controls?.onProgress?.()
+        if (!ended && !signal?.aborted) {
+          controls?.onProgress?.()
+        }
         return [p, remote] as const
       })
     )
@@ -296,6 +303,7 @@ export async function prepareStagedInputUploads<
       }))
     }
   } finally {
+    ended = true
     unsubscribe()
     void (onAbort && signal?.removeEventListener('abort', onAbort))
   }
