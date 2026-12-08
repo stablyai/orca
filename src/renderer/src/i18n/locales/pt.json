@@ -1738,7 +1738,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
         "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo.",
-        "copilotToggleDescription": "Mostra os créditos de IA restantes na sua conta do GitHub Copilot CLI."
+        "copilotToggleDescription": "Mostra os créditos de IA restantes na sua conta do GitHub Copilot CLI.",
+        "deepseekToggleDescription": "Mostra o saldo pré-pago da API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -4994,7 +4995,8 @@
             "windowWeeks": "{{value0}}sem",
             "museUsageMenu": "Uso do Muse",
             "antigravityUsageMenu": "Uso do Antigravity",
-            "copilotUsageMenu": "Uso do Copilot"
+            "copilotUsageMenu": "Uso do Copilot",
+            "deepseekUsageMenu": "Saldo do DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -5448,6 +5450,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Saldo",
+            "currencyBalance": "Saldo ({{currency}})",
+            "granted": "Concedido: {{amount}}",
+            "insufficientBalance": "Saldo insuficiente para chamadas de API",
+            "insufficientShort": "Saldo insuficiente",
+            "noBalanceEntries": "Saldo não informado",
+            "splitShort": "(Recarregado: {{toppedUp}} · Concedido: {{granted}})",
+            "toppedUp": "Recarregado: {{amount}}"
           }
         }
       },

@@ -600,7 +600,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
         "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
-        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI."
+        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI.",
+        "deepseekToggleDescription": "Afficher le solde prépayé de l’API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -5966,7 +5967,8 @@
             "resetMinuteSuffix": "min",
             "resetHourSuffix": "h",
             "resetDaySuffix": "j",
-            "copilotUsageMenu": "Utilisation de Copilot"
+            "copilotUsageMenu": "Utilisation de Copilot",
+            "deepseekUsageMenu": "Solde DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -6412,6 +6414,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Afficher l’utilisation restante",
             "showUsed": "Afficher l’utilisation consommée"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Solde",
+            "currencyBalance": "Solde ({{currency}})",
+            "granted": "Crédit accordé : {{amount}}",
+            "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+            "insufficientShort": "Solde insuffisant",
+            "noBalanceEntries": "Solde non communiqué",
+            "splitShort": "(Recharge : {{toppedUp}} · Crédit accordé : {{granted}})",
+            "toppedUp": "Recharge : {{amount}}"
           }
         }
       },
