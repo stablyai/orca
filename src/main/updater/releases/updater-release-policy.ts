@@ -23,6 +23,7 @@ export type TeamUpdatePolicy = Pick<
 > & {
   orgIds: readonly string[]
   emergency?: true
+  machineDelayFloorDays?: number
 }
 
 export type TeamUpdateApproval = {
@@ -65,7 +66,8 @@ export function sameTeamUpdatePolicy(
     left?.forceUpdateDelayDays === right?.forceUpdateDelayDays &&
     left?.forceUsesMemberDelay === right?.forceUsesMemberDelay &&
     left?.restartDeadlineHours === right?.restartDeadlineHours &&
-    left?.emergency === right?.emergency
+    left?.emergency === right?.emergency &&
+    left?.machineDelayFloorDays === right?.machineDelayFloorDays
   )
 }
 
@@ -140,11 +142,10 @@ export function mergeMachineUpdatePolicy(
     delete merged.emergency
   }
   if (merged.forceUpdates && machine.updateDelayDays !== undefined && machine.updateDelayDays > 0) {
-    merged.forceUpdateDelayDays = Math.max(
-      merged.forceUpdateDelayDays ?? 0,
+    merged.machineDelayFloorDays = Math.max(
+      merged.machineDelayFloorDays ?? 0,
       machine.updateDelayDays
     )
-    delete merged.forceUsesMemberDelay
   }
   return merged
 }
@@ -238,6 +239,9 @@ export function releaseSelectionPolicy({
     delayDays = usesMemberDelay
       ? Math.min(memberDelay, forceDelay ?? memberDelay)
       : (forceDelay ?? 0)
+    if (team.machineDelayFloorDays !== undefined) {
+      delayDays = Math.max(delayDays, normalizeUpdateDelayDays(team.machineDelayFloorDays))
+    }
   } else if (team?.updateDelayDays !== undefined) {
     delayDays = normalizeUpdateDelayDays(team.updateDelayDays)
   }

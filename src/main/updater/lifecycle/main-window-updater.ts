@@ -106,14 +106,16 @@ function buildUpdaterSetupOptions(
           : state.status === 'active'
             ? state.policy.updates
             : undefined
-      return policy.mergeMachineUpdatePolicy(
-        policy.applyEmergencyUpdateFloor(
-          getActiveTeamCapabilities()?.teamPolicy,
-          policy.getEmergencyUpdateFloor(),
-          app.getVersion()
-        ),
-        machine
-      )
+      const teamPolicy = getActiveTeamCapabilities()?.teamPolicy
+      const team =
+        machine?.disableUpdates === true
+          ? teamPolicy
+          : policy.applyEmergencyUpdateFloor(
+              teamPolicy,
+              policy.getEmergencyUpdateFloor(),
+              app.getVersion()
+            )
+      return policy.mergeMachineUpdatePolicy(team, machine)
     },
     onTeamUpdatePolicyChanged: (listener) => {
       const syncEmergencyFloor = policy.watchEmergencyUpdateFloor(listener)

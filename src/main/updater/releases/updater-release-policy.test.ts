@@ -189,7 +189,9 @@ it('merges machine update policy with team policy using strictest-wins per key',
     minimumVersion: '2.2.0',
     updateDelayDays: 14,
     forceUpdates: true,
-    forceUpdateDelayDays: 14
+    forceUpdateDelayDays: 2,
+    forceUsesMemberDelay: true,
+    machineDelayFloorDays: 14
   })
   expect(
     releaseSelectionPolicy({
@@ -283,8 +285,32 @@ it('merges machine update policy with team policy using strictest-wins per key',
     minimumVersion: '2.0.0'
   })
 
-  // Machine updateDelayDays: 0 does not clobber member delay under team forceUpdates,
-  // and delays above 30 days (up to 90) are preserved in releaseSelectionPolicy.
+  // Machine updateDelayDays acts as a floor under team forceUpdates + forceUsesMemberDelay:
+  // a larger member delay is preserved, a smaller member delay rises to the machine floor, and 0 is a no-op.
+  const forceWithMachineDelay = mergeMachineUpdatePolicy(
+    { orgIds: ['org_a'], forceUpdates: true, forceUsesMemberDelay: true },
+    { updateDelayDays: 7 }
+  )
+  expect(
+    releaseSelectionPolicy({
+      team: forceWithMachineDelay,
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: false,
+      getUpdateDelayDays: () => 14
+    }).delayDays
+  ).toBe(14)
+  expect(
+    releaseSelectionPolicy({
+      team: forceWithMachineDelay,
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: false,
+      getUpdateDelayDays: () => 2
+    }).delayDays
+  ).toBe(7)
   const forceWithZeroMachineDelay = mergeMachineUpdatePolicy(
     { orgIds: ['org_a'], forceUpdates: true, forceUsesMemberDelay: true },
     { updateDelayDays: 0 }
