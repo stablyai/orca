@@ -83,8 +83,8 @@ export const WorktreeSet = lazyZodSchema(() =>
     crossStoreParent: CrossStoreParentRefSchema.optional(),
     /** The cross-store parent is a bot's home, so cleanup on the child's host never groups it; older hosts strip it. */
     crossStoreParentIsBotHome: z.literal(true).optional(),
-    /** Paired Hand to bot owner stamp; accepted only from a paired device with how='handed-over'. */
-    botOwner: WorkspaceBotOwnerSchema.optional(),
+    /** Paired Hand to bot owner stamp (how='handed-over', paired devices only); null clears the owner. */
+    botOwner: WorkspaceBotOwnerSchema.nullable().optional(),
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */

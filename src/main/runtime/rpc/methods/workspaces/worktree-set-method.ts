@@ -26,6 +26,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
         (await runtime.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
+    // Only the owner's side clears a stamp; a bot must not shed its own workspace.
+    const clearBotOwner = params.botOwner === null && callerScope?.kind !== 'bot-share'
     const worktree = await runtime
       .updateManagedWorktreeMeta(
         params.worktree,
@@ -80,6 +82,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
             : {}),
           mobileDiffReview: params.mobileDiffReview,
           ...(handedOverBotOwner ? { handedOverBotOwner } : {}),
+          ...(clearBotOwner ? { clearBotOwner: true } : {}),
           lineage:
             params.parentWorktree || params.crossStoreParent || params.noParent === true
               ? {

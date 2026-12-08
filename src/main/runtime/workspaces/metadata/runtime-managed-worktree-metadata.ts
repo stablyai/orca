@@ -32,6 +32,8 @@ import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity
 type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   pushTarget?: GitPushTarget | null
   handedOverBotOwner?: WorkspaceBotOwner
+  /** Drops the bot owner stamp so the workspace stops listing under its bot. */
+  clearBotOwner?: true
   lineage?: {
     parentWorktree?: string
     /** path: and name: in parentWorktree may name a folder workspace. */
@@ -66,7 +68,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   ports: Ports
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
+  const { lineage, handedOverBotOwner, clearBotOwner, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
@@ -177,6 +179,9 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
+  if (clearBotOwner) {
+    metadataUpdates.botOwner = undefined
+  }
   if (handedOverBotOwner) {
     const { installationId, botId } = handedOverBotOwner
     metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
