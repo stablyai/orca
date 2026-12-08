@@ -142,7 +142,8 @@ export function useNativeChatStructuredComposerTransport(args: {
     sessionId: props.sessionId,
     target: props.target,
     enabled: props.agent === 'claude' && transportEnabled,
-    isWorking: controller.isWorking
+    isWorking: controller.isWorking,
+    epoch: controller.epoch
   })
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
   const showsPromptSuggestions = useAppStore((state) =>

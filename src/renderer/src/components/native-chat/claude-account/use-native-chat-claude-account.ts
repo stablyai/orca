@@ -42,8 +42,10 @@ export function useNativeChatClaudeAccount(args: {
   /** A Claude chat the host has published. */
   enabled: boolean
   isWorking: boolean
+  /** The chat's journal epoch: a rewind or clear commits a new one, moving where its history is. */
+  epoch: string | null
 }): AgentSessionClaudeAccount | null {
-  const { sessionId, target, enabled, isWorking } = args
+  const { sessionId, target, enabled, isWorking, epoch } = args
   const local = target.kind === 'local'
   // The local runtime is this build; a paired host must say it answers agentSession.claudeAccount.
   const remoteAnswers =
@@ -107,6 +109,6 @@ export function useNativeChatClaudeAccount(args: {
     return () => {
       live = false
     }
-  }, [readable, isWorking, sessionId, target, key, selectionKey, botRevision])
+  }, [readable, isWorking, sessionId, target, key, selectionKey, botRevision, epoch])
   return readable && !unreachable && shown?.key === key ? shown.result : null
 }

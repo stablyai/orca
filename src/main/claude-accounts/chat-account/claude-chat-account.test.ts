@@ -292,3 +292,55 @@ it("names the account holding a materialized rewind fork, not its source's", asy
     })
   ).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
 })
+
+it('follows a completed rewind whose fork became the head, as the launch does', async () => {
+  installClaudeAccountPins({ bot: () => null, launch: () => null })
+  // Completion made the fork (copied into work) the chat's head, with its own resume cursor.
+  await writeTranscript('work', 'fork-5')
+  settings.activeClaudeManagedAccountId = 'spare'
+  const completed = {
+    location: PLAIN,
+    sessionId: 'orca-5',
+    createdOn: 'work',
+    head: { sessionId: 'fork-5', leaf: 'cursor-5' },
+    rewind: {
+      operationId: 'op-5',
+      callerKey: 'caller-5',
+      itemId: 'item-5',
+      expectedEpoch: 'epoch-5',
+      phase: 'completed',
+      providerFork: {
+        sessionId: 'fork-5',
+        sourceSessionId: 'chat-5',
+        throughEntryId: 'entry-5',
+        materialized: true,
+        resumeCursor: 'cursor-5',
+        replacesSessionId: 'chat-5'
+      }
+    }
+  } as const
+  const onSpare = await chipFor(completed)
+  expect(onSpare.chip).toMatchObject({ history: { accountId: 'work' }, mismatch: true })
+  await expect(
+    claudeLaunchResumesTranscript({
+      router,
+      leafUuid: 'cursor-5',
+      providerSessionId: 'fork-5',
+      claudeConfigDir: onSpare.launchHome,
+      recordHome: onSpare.recordHome
+    })
+  ).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+  // Back on work, the fork resumes there and nothing warns.
+  settings.activeClaudeManagedAccountId = 'work'
+  const onWork = await chipFor(completed)
+  expect(onWork.chip).toMatchObject({ history: { accountId: 'work' }, mismatch: false })
+  await expect(
+    claudeLaunchResumesTranscript({
+      router,
+      leafUuid: 'cursor-5',
+      providerSessionId: 'fork-5',
+      claudeConfigDir: onWork.launchHome,
+      recordHome: onWork.recordHome
+    })
+  ).resolves.toBe(true)
+})
