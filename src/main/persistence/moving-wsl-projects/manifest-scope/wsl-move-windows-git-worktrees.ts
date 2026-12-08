@@ -8,7 +8,7 @@
 import type { Stats } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   toWslDistroUncPath,
@@ -193,7 +193,11 @@ async function verdictWithin(
   return Promise.race([verdict, timeout]).finally(() => clearTimeout(timer))
 }
 
-/** The local mapped-drive repos the host's Git can't take, each with why; read via the share. */
+/**
+ * The local repos of the distro the host's Git can't take, each with why: those on a mapped drive
+ * and those saved by their share path (`\\wsl.localhost\…`), whose worktrees Git for Windows
+ * may well have made too. Read via the share, so the caller must know the distro is running.
+ */
 export async function findWindowsGitRefusals(
   repos: readonly Repo[],
   distro: string,
@@ -205,11 +209,14 @@ export async function findWindowsGitRefusals(
   ) => Promise<WslMoveWindowsGitVerdict>,
   timeoutMs = GIT_RECORDS_TIMEOUT_MS
 ): Promise<Map<string, WslMoveScopeRefusal>> {
-  const onMappedDrive = repos.filter(
-    (repo) => isLocalWslMoveRow(repo) && wslMappedDriveOf(repo.path, mappedDrives) !== null
+  const inDistro = repos.filter(
+    (repo) =>
+      isLocalWslMoveRow(repo) &&
+      (wslMappedDriveOf(repo.path, mappedDrives) !== null ||
+        wslUncPathToLinux(repo.path, distro) !== null)
   )
   const verdicts = await Promise.all(
-    onMappedDrive.map(async (repo) => {
+    inDistro.map(async (repo) => {
       const sharePath = toWslDistroUncPath(repo.path, mappedDrives)
       return [
         repo.id,
