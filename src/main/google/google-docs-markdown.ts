@@ -243,15 +243,17 @@ export function markdownToDocText(markdown: string): MarkdownText {
       const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
-      const paragraph = paragraphs.at(-1)!
-      paragraph.end = length
+      paragraphs.at(-1)!.end = length
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
-    const backslashes = /\\+$/.exec(line)?.[0].length ?? 0
-    hardBreak = / {2,}$/.test(line) ? 'spaces' : backslashes % 2 === 1 ? 'backslash' : undefined
+    let backslashes = 0
+    for (let i = line.length - 1; line[i] === '\\'; i -= 1) {
+      backslashes += 1
+    }
+    hardBreak = line.endsWith('  ') ? 'spaces' : backslashes % 2 === 1 ? 'backslash' : undefined
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
@@ -280,16 +282,14 @@ export function appendRequests(markdown: string, index: number, newParagraph: bo
       updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
     }
   ]
-  for (const paragraph of converted.paragraphs) {
-    if (paragraph.heading) {
-      requests.push({
-        updateParagraphStyle: {
-          range: range(paragraph),
-          paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
-          fields: 'namedStyleType'
-        }
-      })
-    }
+  for (const paragraph of converted.paragraphs.filter((entry) => entry.heading)) {
+    requests.push({
+      updateParagraphStyle: {
+        range: range(paragraph),
+        paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
+        fields: 'namedStyleType'
+      }
+    })
   }
   for (const span of converted.spans.filter((entry) => entry.end > entry.start)) {
     const style = span.bold
