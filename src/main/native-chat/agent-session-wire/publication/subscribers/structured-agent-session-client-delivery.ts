@@ -167,14 +167,16 @@ export class StructuredAgentSessionClientDelivery {
 
   publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
 
+  private readonly observeTurnCompletion: NonNullable<
+    Parameters<StructuredAgentSessionStatusFeed['publish']>[3]
+  > = (projection, sessionId) => this.turnCompletionFeed.observeProjection(sessionId, projection)
+
   publishChildWork = (
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(sessionId, evidence, producer, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publishChildWork(sessionId, evidence, producer, this.observeTurnCompletion)
     this.sessions.get(sessionId)?.workChanged?.()
   }
 
@@ -314,9 +316,7 @@ export class StructuredAgentSessionClientDelivery {
     activity = true,
     inputChanged = true
   ): void {
-    this.statusFeed.publish(sessionId, journal, undefined, (projection) =>
-      this.turnCompletionFeed.observeProjection(sessionId, projection)
-    )
+    this.statusFeed.publish(sessionId, journal, undefined, this.observeTurnCompletion)
     this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
     this.queue.onJournalActivity(sessionId, activity, inputChanged)
     this.journalObservers.publish(sessionId, journal)
