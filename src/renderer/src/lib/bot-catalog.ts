@@ -206,14 +206,18 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-const profileUpdates = new Map<string, Promise<void>>()
+const launchUpdates = new Map<string, Promise<void>>()
 
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const endUpdate = beginBotHostUpdate(target.hostId)
   try {
-    // An agent switch can clear the pin, so it shares the profile's write order.
-    return await (updates.hermesProfile !== undefined || updates.agent !== undefined
-      ? runKeyedSerializedOperation(profileUpdates, botRefKey(target), () =>
+    // Profile and agent changes can clear launch picks; save them in the same order as model edits.
+    const changesLaunch =
+      updates.hermesProfile !== undefined ||
+      updates.agent !== undefined ||
+      updates.launch !== undefined
+    return await (changesLaunch
+      ? runKeyedSerializedOperation(launchUpdates, botRefKey(target), () =>
           saveBotUpdate(target, updates)
         )
       : saveBotUpdate(target, updates))
@@ -239,10 +243,11 @@ async function saveBotUpdate(target: BotRef, updates: BotUpdateParams['updates']
     updates
   })
   if (waitForProfile) {
-    // Only publish the saved profile and agent here; other optimistic edits may still be pending.
+    // Only publish the saved launch configuration here; other optimistic edits may still be pending.
     publishUpdate({
       hermesProfile: bot.hermesProfile ?? null,
-      ...(updates.agent !== undefined ? { agent: bot.agent } : {})
+      ...(updates.agent !== undefined ? { agent: bot.agent } : {}),
+      ...(updates.launch !== undefined ? { launch: bot.launch ?? null } : {})
     })
   }
   return stampBotHost(hostId, bot)

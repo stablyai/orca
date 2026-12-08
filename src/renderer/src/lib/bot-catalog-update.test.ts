@@ -9,18 +9,18 @@ const { rpc } = vi.hoisted(() => ({
     (
       _target: unknown,
       method: string,
-      params?: { updates: { name?: string; agent?: string } }
+      params?: { updates: { name?: string; agent?: string; launch?: Bot['launch'] | null } }
     ) => Promise<unknown>
   >()
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 
 it('shows the saved profile before overlapping bot edits finish', async () => {
-  const bot = makeTestBot({ agent: 'hermes', name: 'Bot' })
+  const bot = makeTestBot({ agent: 'hermes', name: 'Bot', launch: { model: 'old-model' } })
   const readBot = () => readHostBots('local').find((entry) => entry.id === bot.id)
   const rename = Promise.withResolvers<{ bot: Bot }>()
   const profile = Promise.withResolvers<{ bot: Bot }>()
-  const saved = { ...bot, hermesProfile: 'builder' }
+  const saved = { ...bot, hermesProfile: 'builder', launch: undefined }
   rpc.mockImplementation(async (_target, method, params) => {
     if (method === 'bots.list') {
       return { bots: [{ ...saved, name: 'Renamed' }] }
@@ -41,6 +41,7 @@ it('shows the saved profile before overlapping bot edits finish', async () => {
   expect(beforeSave).toMatchObject({ name: 'Renamed' })
   expect(beforeSave?.hermesProfile).toBeUndefined()
   expect(afterSave).toMatchObject({ name: 'Renamed', hermesProfile: 'builder' })
+  expect(afterSave?.launch).toBeUndefined()
   expect(readBot()).toMatchObject({ name: 'Renamed', hermesProfile: 'builder' })
 })
 
@@ -75,4 +76,39 @@ it('orders profile edits with an agent switch that clears the profile', async ()
   expect(agentBeforeSave).toBe('hermes')
   expect(readHostBots('local')[0]?.agent).toBe('opencode2')
   expect(readHostBots('local')[0]?.hermesProfile).toBeUndefined()
+})
+
+it('keeps a model picked after a profile save began while that model is still saving', async () => {
+  const bot = makeTestBot({ agent: 'hermes', launch: { model: 'old-model' } })
+  const profile = Promise.withResolvers<{ bot: Bot }>()
+  const model = Promise.withResolvers<{ bot: Bot }>()
+  const profileAtModelSave = Promise.withResolvers<string | undefined>()
+  const savedProfile = { ...bot, hermesProfile: 'builder', launch: undefined }
+  const savedModel = { ...savedProfile, launch: { model: 'new-model' } }
+  rpc.mockImplementation(async (_target, method, params) => {
+    if (method === 'bots.list') {
+      return { bots: [savedModel] }
+    }
+    if (params?.updates.launch) {
+      profileAtModelSave.resolve(readHostBots('local')[0]?.hermesProfile)
+      return model.promise
+    }
+    return profile.promise
+  })
+  publishBots([bot], undefined, 'local')
+  const savingProfile = updateBot(bot, { hermesProfile: 'builder' })
+  const savingModel = updateBot(bot, { launch: { model: 'new-model' } })
+
+  profile.resolve({ bot: savedProfile })
+  await savingProfile
+  const profileWhenModelSent = await profileAtModelSave.promise
+  const whileModelSaves = readHostBots('local')[0]
+
+  model.resolve({ bot: savedModel })
+  await savingModel
+  expect(whileModelSaves).toMatchObject({
+    hermesProfile: 'builder',
+    launch: { model: 'new-model' }
+  })
+  expect(profileWhenModelSent).toBe('builder')
 })
