@@ -5,7 +5,9 @@ const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
 const END = String.raw`(?=[\\/]|$|[^\p{L}\p{N}_.-]|\.(?![\p{L}\p{N}_-]))`
 const HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${SEGMENT})`
 const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
-const ROOT = String.raw`(?:${FILE_SCHEME}\/\/(?:\/(?=[A-Za-z]:))?)?(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
+const FILE_PREFIX = String.raw`(?:${FILE_SCHEME}\/\/(?:[lL][oO][cC][aA][lL][hH][oO][sS][tT])?(?:\/(?=[A-Za-z]:))?)?`
+const REMOTE = String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`
+const ROOT = String.raw`${FILE_PREFIX}(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
 const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
 // CommonMark-style: one level of balanced brackets in a label, parentheses in a destination.
 const LABEL = String.raw`(?:[^[\]\n]|\[[^[\]\n]{0,1000}\]){0,1000}`
@@ -17,9 +19,13 @@ const REFERENCE = new RegExp(
     String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})(?<!\\)\)`,
     String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
     String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
-    String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`,
+    REMOTE,
     String.raw`(?<bare>(?<![\w./:~$%-])${ROOT}${PATH_CHARS})`
   ].join('|'),
+  'gu'
+)
+const HOME_IN_TEXT = new RegExp(
+  `${REMOTE}[^\\s<>"'\x60]*|(?<![\\w./:~$%-])${FILE_PREFIX}${HOME}${END}`,
   'gu'
 )
 const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`, 'u')
@@ -40,7 +46,7 @@ function targetOf(raw: string): string {
 
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
-  const local = path.replace(/^file:\/\/(?:\/(?=[A-Za-z]:))?/i, '')
+  const local = path.replace(/^file:\/\/(?:localhost)?(?:\/(?=[A-Za-z]:))?/i, '')
   const home = HOME_PREFIX.exec(local)?.[0]
   if (home !== undefined && /^[\\/]*$/.test(local.slice(home.length))) {
     return '~'
@@ -301,4 +307,17 @@ export function redactLocalPaths(text: string): string {
     }
   }
   return copied === 0 ? text : parts.join('') + text.slice(copied)
+}
+
+/** Replaces recognized home-folder prefixes with `~`, keeping the rest of each path intact. */
+export function shortenHomePaths(text: string): string {
+  return text.replace(HOME_IN_TEXT, (whole, remote: string | undefined, offset: number) => {
+    if (remote !== undefined || whole === '~' || whole === '$HOME') {
+      return whole
+    }
+    const trailing = /[\\/]/.test(text[offset + whole.length] ?? '')
+      ? ''
+      : (TRAILING_PUNCTUATION.exec(whole)?.[0] ?? '')
+    return /[\\/]$/.test(whole.slice(0, whole.length - trailing.length)) ? whole : `~${trailing}`
+  })
 }

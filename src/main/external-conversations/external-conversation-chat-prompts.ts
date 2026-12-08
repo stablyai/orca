@@ -1,6 +1,10 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import type {
+  PendingPrompt,
+  PendingPromptOption
+} from '../../shared/agent-status/contracts/agent-pending-prompt'
+import { shortenHomePaths } from '../../shared/connectors/slack-local-paths'
 import type {
   AgentJournalQuestion,
   AgentJournalRenderItem
@@ -83,8 +87,39 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-/** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
-export function pendingChatPrompt(
+function shortenOptions(options: PendingPromptOption[]): PendingPromptOption[] {
+  return options.map(({ id, label, description }) => ({
+    id,
+    label: shortenHomePaths(label),
+    ...(description ? { description: shortenHomePaths(description) } : {})
+  }))
+}
+
+function shortenPrompt(prompt: PendingPrompt): PendingPrompt {
+  switch (prompt.kind) {
+    case 'approval':
+      return {
+        ...prompt,
+        tool: shortenHomePaths(prompt.tool),
+        ...(prompt.summary ? { summary: shortenHomePaths(prompt.summary) } : {}),
+        options: shortenOptions(prompt.options)
+      }
+    case 'question':
+      return {
+        ...prompt,
+        question: shortenHomePaths(prompt.question),
+        ...(prompt.header ? { header: shortenHomePaths(prompt.header) } : {}),
+        options: shortenOptions(prompt.options)
+      }
+    case 'unsupported':
+      return {
+        ...prompt,
+        ...(prompt.text ? { text: shortenHomePaths(prompt.text) } : {})
+      }
+  }
+}
+
+function rawPendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
@@ -130,6 +165,15 @@ export function pendingChatPrompt(
       ...(description ? { description } : {})
     }))
   }
+}
+
+/** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
+export function pendingChatPrompt(
+  chat: ConversationChat | null,
+  link: ExternalConversationLink
+): PendingPrompt | null {
+  const prompt = rawPendingChatPrompt(chat, link)
+  return prompt ? shortenPrompt(prompt) : null
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */

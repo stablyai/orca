@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactLocalPaths } from './slack-local-paths'
+import { redactLocalPaths, shortenHomePaths } from './slack-local-paths'
 
 describe('redactLocalPaths', () => {
   it('turns a local image embed into its words', () => {
@@ -465,5 +465,51 @@ describe('redactLocalPaths', () => {
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
+  })
+})
+
+describe('shortenHomePaths', () => {
+  it.each([
+    ['Edit /Users/ada/projects/app/src/config.ts', 'Edit ~/projects/app/src/config.ts'],
+    ['rm -rf /Users/ada/projects/app/build', 'rm -rf ~/projects/app/build'],
+    [
+      'Use /Users/ada/projects/app/.env or create a new one?',
+      'Use ~/projects/app/.env or create a new one?'
+    ],
+    ['/home/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['/root/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['C:\\Users\\ada\\projects\\app\\src\\config.ts', '~\\projects\\app\\src\\config.ts'],
+    ['C:/Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['/mnt/c/Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file:///Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file:///home/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file:///root/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file:///mnt/c/Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file:///C:/Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['FILE:///Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['file://localhost/Users/ada/projects/app/src/config.ts', '~/projects/app/src/config.ts'],
+    ['in /Users/ada, /home/ada., /root!, and C:\\Users\\ada?', 'in ~, ~., ~!, and ~?']
+  ])('replaces only the home folder with ~ (%#)', (input, expected) => {
+    expect(shortenHomePaths(input)).toBe(expected)
+    expect(shortenHomePaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    'cat /tmp/build/out.log',
+    'file:///tmp/build/out.log',
+    'Edit projects/app/src/config.ts and ./Users/ada/config.ts and src/main/Users/ada/a.ts',
+    'Open https://example.com/Users/ada/config.ts and https://example.com/?p=/Users/ada/a.ts',
+    'See https://docs.example.com/view/(draft)/Users/ada/report.html',
+    'Run /usr/bin/env and inspect /root.d/config and /Users/.',
+    'echo "$HOME/projects/app" and ~/projects/app',
+    '근무는 월~금/주말 제외입니다'
+  ])('leaves /tmp, workspace-relative paths, and URLs unchanged (%#)', (text) => {
+    expect(shortenHomePaths(text)).toBe(text)
+  })
+
+  it('shortens a local home path beside a remote URL without altering the URL', () => {
+    expect(
+      shortenHomePaths('curl https://example.com/?p=/Users/ada/a -o /Users/ada/projects/app/a.json')
+    ).toBe('curl https://example.com/?p=/Users/ada/a -o ~/projects/app/a.json')
   })
 })

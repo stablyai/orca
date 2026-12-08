@@ -1,6 +1,7 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
+import { shortenHomePaths } from '../../shared/connectors/slack-local-paths'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 type ShownPrompt = Extract<ConversationEvent, { kind: 'prompt' }>
@@ -34,7 +35,7 @@ function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
           .map((option) => option.label) ?? []
     )
   }
-  return sliceAtCodeUnitLimit(labels.join(', '), 80) || undefined
+  return sliceAtCodeUnitLimit(shortenHomePaths(labels.join(', ')), 80) || undefined
 }
 
 /** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca. */
