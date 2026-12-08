@@ -1,4 +1,5 @@
 import { createHash, type Hash } from 'node:crypto'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoredPartRow } from './profile-state-document-parts-storage'
 import {
   isPartsNode,
@@ -6,6 +7,7 @@ import {
   type PartsNode,
   type PartsTreeLeafDelta
 } from './profile-state-parts-tree'
+import { emitFlatLeafNodeTail } from './profile-state-parts-tree-node'
 
 const HASH_CHUNK_CHARS = 16_384
 const MIN_CHECKPOINT_STRIDE = 64
@@ -160,6 +162,38 @@ export function hashPartsTreeIncremental(
     sinceCheckpoint = 0
   }
 
+  const tryEmitFlatLeafTail = (
+    node: PartsNode,
+    keys: readonly string[],
+    startIndex: number,
+    path: string[],
+    indices: number[]
+  ): boolean =>
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    emitFlatLeafNodeTail({
+      node,
+      keys,
+      startIndex,
+      path,
+      stride,
+      append,
+      emitBuffer: (buf) => {
+        flush()
+        hash.update(buf)
+      },
+      onLeaves: (count, lastKey, lastIndex) => {
+        hashedLeaves += count
+        sinceCheckpoint += count
+        if (sinceCheckpoint >= stride) {
+          path.push(lastKey)
+          indices.push(lastIndex)
+          recordCheckpoint(path, indices)
+          indices.pop()
+          path.pop()
+        }
+      }
+    })
+
   const emitSubtree = (node: PartsNode, path: string[], indices: number[]): void => {
     const keys = partsNodeKeys(node)
     if (keys.length === 0) {
@@ -168,6 +202,10 @@ export function hashPartsTreeIncremental(
       return
     }
     append('{')
+    if (tryEmitFlatLeafTail(node, keys, 0, path, indices)) {
+      append('}')
+      return
+    }
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!
       if (i > 0) {
@@ -211,6 +249,10 @@ export function hashPartsTreeIncremental(
       resumeSubtree(child, stopIndices, level + 1, path, indices)
       indices.pop()
       path.pop()
+    }
+    if (tryEmitFlatLeafTail(node, keys, stopIndex + 1, path, indices)) {
+      append('}')
+      return
     }
     for (let i = stopIndex + 1; i < keys.length; i++) {
       const key = keys[i]!

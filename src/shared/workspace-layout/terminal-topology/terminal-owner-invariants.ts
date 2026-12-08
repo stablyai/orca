@@ -8,6 +8,7 @@ import { isTerminalLeafId } from '../stable-pane-id'
 import type { TerminalTab } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from './terminal-pane-tree'
+import { findPartitionBindingConflictIndexed } from './terminal-owner-index'
 
 // Require one leaf per terminal and one tab per leaf ID; binding writes report breaches without removing them.
 
@@ -96,6 +97,13 @@ export function findTerminalBindingConflict(
   }
   for (const partition of partitions) {
     if (!isTerminalOwnerPartition(partition.hostId)) {
+      continue
+    }
+    const indexed = findPartitionBindingConflictIndexed(partition, binding, hostId, isSameTerminal)
+    if (indexed !== 'fallback') {
+      if (indexed !== null) {
+        return indexed
+      }
       continue
     }
     for (const owner of collectTerminalLeafOwners(partition)) {

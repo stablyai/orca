@@ -6,6 +6,7 @@ import {
   type PartsTreeNestedAppend
 } from './profile-state-parts-tree-nested-append'
 import {
+  invalidatePartsNodeHashCache,
   isPartsNode,
   partsNodeKeys,
   type PartsLeaf,
@@ -129,6 +130,7 @@ function nodeAt(
     } else if (next.payload === EMPTY_OBJECT) {
       const emptied: PartsNode = { children: {} }
       defineOwn(node.children, key, emptied)
+      invalidatePartsNodeHashCache(node, undefined, undefined, true)
       node = emptied
       expandedEmpty = true
     } else {
@@ -184,6 +186,7 @@ export function applyPatchToPartsTree(
       }
       node.children = ordered
       node.keys = [...operation.keys]
+      invalidatePartsNodeHashCache(node)
       continue
     }
     const parentPath = operation.path.slice(0, -1)
@@ -200,6 +203,7 @@ export function applyPatchToPartsTree(
       const previous = parent.children[key]!
       delete parent.children[key]
       parent.keys = undefined
+      invalidatePartsNodeHashCache(parent)
       changed = true
       if (isPartsNode(previous) || !hasAnyOwnKey(parent.children)) {
         simple = false
@@ -241,9 +245,19 @@ export function applyPatchToPartsTree(
     if (previous === undefined) {
       if (!isArrayIndexKey(key)) {
         parent.keys?.push(key)
+        if (!isPartsNode(next) && parent.keys) {
+          invalidatePartsNodeHashCache(parent, key, parent.keys.length - 1)
+        } else {
+          invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
+        }
       } else {
         parent.keys = undefined
+        invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
       }
+    } else if (!isPartsNode(next) && !isPartsNode(previous)) {
+      invalidatePartsNodeHashCache(parent, key)
+    } else {
+      invalidatePartsNodeHashCache(parent, undefined, undefined, true)
     }
     if (isPartsNode(next) || (previous !== undefined && isPartsNode(previous))) {
       simple = false

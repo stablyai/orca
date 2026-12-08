@@ -1,4 +1,5 @@
 import { types } from 'node:util'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import type {
   ProfileStateDomainPatch,
@@ -35,9 +36,30 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
-function snapshot(value: unknown, depth: number): SavedNode {
+function snapshot(
+  value: unknown,
+  depth: number,
+  previous?: SavedNode,
+  reuseUnchanged = false
+): SavedNode {
   if (depth === 0 || !isPlainContainer(value)) {
     return { value }
+  }
+  if (
+    reuseUnchanged &&
+    previous &&
+    previous.value === value &&
+    previous.keys &&
+    previous.children
+  ) {
+    return previous
+  }
+  let previousChildrenByKey: Map<string, SavedNode> | undefined
+  if (reuseUnchanged && depth > 1 && previous?.keys && previous.children) {
+    previousChildrenByKey = new Map<string, SavedNode>()
+    for (let i = 0; i < previous.keys.length; i++) {
+      previousChildrenByKey.set(previous.keys[i]!, previous.children[i]!)
+    }
   }
   const keys: string[] = []
   const children: SavedNode[] = []
@@ -46,7 +68,7 @@ function snapshot(value: unknown, depth: number): SavedNode {
     // JSON.stringify drops these members.
     if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
       keys.push(key)
-      children.push(snapshot(child, depth - 1))
+      children.push(snapshot(child, depth - 1, previousChildrenByKey?.get(key), reuseUnchanged))
     }
   }
   return { value, keys, children }
@@ -96,6 +118,9 @@ function diff(
   path: string[],
   operations: ProfileStateDomainPatchOperation[]
 ): void {
+  if (current === previous) {
+    return
+  }
   if (!current.keys || !current.children || !previous.keys || !previous.children) {
     if (current.content !== undefined) {
       // Content-compared entry: its JSON is the change, and the payload.
@@ -172,6 +197,14 @@ export class WorkspaceSessionSaveBaseline {
   private readonly acknowledged = new Map<string, SavedNode>()
   /** Per-row WorktreeMeta JSON memo tied to this baseline lifetime; cleared on clear(). */
   worktreeMetaJsonCache = new WeakMap<object, CachedWorktreeMetaEntry>()
+  private readonly reuseUnchangedSubtrees: boolean
+
+  constructor(options?: { reuseUnchangedSubtrees?: boolean }) {
+    this.reuseUnchangedSubtrees =
+      options?.reuseUnchangedSubtrees ??
+      (ORCA_LAYOUT_OWNER_IS_MAIN &&
+        !(import.meta.env.MODE === 'test' && Boolean(process.env.VITEST)))
+  }
 
   hasAcknowledged(domain: string): boolean {
     return Boolean(this.acknowledged.get(domain)?.keys)
@@ -193,16 +226,22 @@ export class WorkspaceSessionSaveBaseline {
     if (content && depth !== 1) {
       throw new Error(`Content-compared save domain must split one level deep: ${domain}`)
     }
+    const previous = this.acknowledged.get(domain)
     const node = !isPlainContainer(value)
       ? undefined
       : content
         ? (contentSnapshot(value, serializeEntry) ?? undefined)
-        : snapshot(value, depth)
-    if (import.meta.env.MODE === 'test' && node && !content && process.env.VITEST) {
+        : snapshot(value, depth, previous, this.reuseUnchangedSubtrees)
+    if (
+      import.meta.env.MODE === 'test' &&
+      node &&
+      !content &&
+      process.env.VITEST &&
+      !this.reuseUnchangedSubtrees
+    ) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }
-    const previous = this.acknowledged.get(domain)
     if (mode === 'whole' || !node || !previous?.keys) {
       return { candidate }
     }
