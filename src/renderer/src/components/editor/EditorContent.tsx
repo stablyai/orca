@@ -21,6 +21,7 @@ import {
 } from './loading/editor-panel-content-types'
 import { buildFileViewPreferenceKey as buildPdfScalePreferenceKey } from './view-mode/file-view-preference-storage'
 import { useTranslate } from '@/i18n/use-translate'
+import { sourceEditorViewStateKey } from './monaco/monaco-view-state-persistence'
 import { useEditorConflictNavigation } from './conflict-review/useEditorConflictNavigation'
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import type { MarkdownRenderState } from './markdown/render-mode/markdown-render-mode'
@@ -111,10 +112,7 @@ export function EditorContent({
   reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const editorViewStateKey =
-    viewStateScopeId === activeFile.id
-      ? activeFile.id
-      : `${activeFile.filePath}::${viewStateScopeId}`
+  const editorViewStateKey = sourceEditorViewStateKey(activeFile, viewStateScopeId)
   const diffViewStateKey =
     viewStateScopeId === activeFile.id ? activeFile.id : `${activeFile.id}::${viewStateScopeId}`
   const markdownPreviewViewStateKey =

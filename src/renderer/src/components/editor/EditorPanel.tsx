@@ -9,7 +9,11 @@ import { openEditorHtmlPreview } from './panel/open-editor-html-preview'
 import { getEditorHeaderCopyState } from './panel/header/editor-header'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markdown'
-import type { EditorToggleValue } from './view-mode/EditorViewToggle'
+import { isCustomEditorToggleValue, type EditorToggleValue } from './view-mode/EditorViewToggle'
+import {
+  readMountedSourceCaret,
+  sourceEditorViewStateKey
+} from './monaco/monaco-view-state-persistence'
 import { EditorPanelShell } from './panel/EditorPanelShell'
 import { DiffNavigationProvider } from './diff/review/diff-navigation-context'
 import { EditorCommandOwnerContext } from './commands/editor-command-owner-context'
@@ -273,8 +277,24 @@ function EditorPanelInner({
       setEditorViewMode(fileId, 'changes')
       return
     }
+    const viewStateId = activeViewStateId ?? fileId
+    const caret =
+      isCustomEditorToggleValue(next) && !model.activeCustomEditor
+        ? readMountedSourceCaret(sourceEditorViewStateKey(activeFile, viewStateId))
+        : null
     setEditorViewMode(fileId, 'edit')
     const markdownMode = applyCustomEditorToggle(fileId, next, model.customEditors.length > 0)
+    const state = useAppStore.getState()
+    if (caret && state.pendingEditorReveal === null) {
+      state.setPendingEditorReveal({
+        fileId,
+        filePath: activeFile.filePath,
+        viewStateId,
+        line: caret.lineNumber,
+        column: caret.column,
+        matchLength: 0
+      })
+    }
     if (markdownMode) {
       setMarkdownViewMode(fileId, markdownMode)
     }
