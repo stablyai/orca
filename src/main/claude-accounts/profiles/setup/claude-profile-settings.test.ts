@@ -3,6 +3,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -135,7 +136,7 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(statSync(backup).mode & 0o777).toBe(0o600)
   })
 
-  it('updates a stale backup on retry when a prior migration did not finish linking', () => {
+  it('preserves an existing backup alongside a recreated copy on retry', () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -145,13 +146,19 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     mkdirSync(join(profileRoot, 'home'), { recursive: true })
 
     writeFileSync(source, JSON.stringify({ model: 'opus' }))
-    writeFileSync(backup, JSON.stringify({ model: 'stale-partial' }))
+    const originalBackup = JSON.stringify({ model: 'first-account-edit' })
+    writeFileSync(backup, originalBackup)
     const newerAccountEdit = JSON.stringify({ model: 'haiku', newEdit: true })
     writeFileSync(target, newerAccountEdit)
 
     expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
-    expect(readFileSync(backup, 'utf8')).toBe(newerAccountEdit)
+    expect(readFileSync(backup, 'utf8')).toBe(originalBackup)
+    const secondary = readdirSync(profileRoot).find(
+      (name) => name.startsWith('settings-before-link-') && name.endsWith('.json')
+    )
+    expect(secondary).toBeDefined()
+    expect(readFileSync(join(profileRoot, secondary!), 'utf8')).toBe(newerAccountEdit)
   })
 
   it('returns absent without creating a dangling link when personal settings are missing, and preserves user-owned symlinks', () => {

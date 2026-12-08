@@ -46,12 +46,19 @@ function createSettingsSymlink(source: string, target: string): void {
   }
 }
 
+function nextPreLinkBackupPath(record: string): string {
+  const dir = dirname(record)
+  const primary = join(dir, PRE_LINK_BACKUP_FILENAME)
+  return lstatIfPresent(primary)
+    ? join(dir, `settings-before-link-${randomUUID().slice(0, 8)}.json`)
+    : primary
+}
+
 function migrateSettingsCopyToLink(
   source: string,
   target: string,
   record: string
 ): ClaudeProfileSurfaceOutcome {
-  const backupPath = join(dirname(record), PRE_LINK_BACKUP_FILENAME)
   try {
     readFileSync(target)
   } catch (error) {
@@ -62,6 +69,7 @@ function migrateSettingsCopyToLink(
     rmSync(record, { force: true })
     return 'linked'
   }
+  const backupPath = nextPreLinkBackupPath(record)
   mkdirSync(dirname(backupPath), { recursive: true })
   // Move target itself to backupPath so it keeps the original inode (captures open-fd writes, zero ENOSPC).
   renameSync(target, backupPath)
