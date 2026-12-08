@@ -92,6 +92,11 @@ function orderCompactAgents(
   })
 }
 
+type PendingHostThresholds = {
+  thresholds: NativeChatAutoCompactThresholds
+  inFlight: number
+}
+
 type NativeChatAutoCompactSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
@@ -167,19 +172,13 @@ export function NativeChatAutoCompactSetting({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
 
-  const [pending, setPending] = useState<{
-    hostId: string
-    thresholds: NativeChatAutoCompactThresholds
-    inFlight: number
-  } | null>(null)
-  const pendingRef = useRef<{
-    hostId: string
-    thresholds: NativeChatAutoCompactThresholds
-    inFlight: number
-  } | null>(null)
+  const [pendingByHost, setPendingByHost] = useState<Map<string, PendingHostThresholds>>(
+    () => new Map()
+  )
+  const pendingByHostRef = useRef<Map<string, PendingHostThresholds>>(new Map())
 
   const confirmedThresholds = setting.state === 'ready' ? setting.value : null
-  const thresholds = pending?.hostId === executionHostId ? pending.thresholds : confirmedThresholds
+  const thresholds = pendingByHost.get(executionHostId)?.thresholds ?? confirmedThresholds
   const disabled = confirmedThresholds === null || readOnly || !hostScope.available
   const catalog = getAgentCatalog()
   const catalogLabels = new Map<string, string>(catalog.map((agent) => [agent.id, agent.label]))
@@ -239,26 +238,30 @@ export function NativeChatAutoCompactSetting({
                     return
                   }
                   const targetHostId = executionHostId
-                  const currentPending =
-                    pendingRef.current?.hostId === targetHostId ? pendingRef.current : null
+                  const currentPending = pendingByHostRef.current.get(targetHostId)
                   const base = currentPending?.thresholds ?? confirmedThresholds
                   const next = updateNativeChatAutoCompactThreshold(base, agentId, Number(value))
-                  const nextPending = {
-                    hostId: targetHostId,
+                  const nextMap = new Map(pendingByHostRef.current)
+                  nextMap.set(targetHostId, {
                     thresholds: next,
                     inFlight: (currentPending?.inFlight ?? 0) + 1
-                  }
-                  pendingRef.current = nextPending
-                  setPending(nextPending)
+                  })
+                  pendingByHostRef.current = nextMap
+                  setPendingByHost(nextMap)
                   void update(next).finally(() => {
-                    const active = pendingRef.current
-                    if (!active || active.hostId !== targetHostId) {
+                    const active = pendingByHostRef.current.get(targetHostId)
+                    if (!active) {
                       return
                     }
+                    const nextSettled = new Map(pendingByHostRef.current)
                     const remaining = active.inFlight - 1
-                    const settled = remaining > 0 ? { ...active, inFlight: remaining } : null
-                    pendingRef.current = settled
-                    setPending(settled)
+                    if (remaining > 0) {
+                      nextSettled.set(targetHostId, { ...active, inFlight: remaining })
+                    } else {
+                      nextSettled.delete(targetHostId)
+                    }
+                    pendingByHostRef.current = nextSettled
+                    setPendingByHost(nextSettled)
                   })
                 }}
               >
