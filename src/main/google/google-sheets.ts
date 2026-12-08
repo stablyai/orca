@@ -181,14 +181,15 @@ export async function readAllTabs(
   }
 }
 
-/** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
-export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
+const NUMERIC_CELL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/** Formula-like text stays escaped without opt-in; numeric string keys keep their literal spelling. */
+export function cellsForInput(values: Cell[][], formulas: boolean, keyIndex?: number): Cell[][] {
   return values.map((row) =>
-    row.map((cell) =>
-      !formulas &&
+    row.map((cell, index) =>
       typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cell)
+      ((index === keyIndex && NUMERIC_CELL.test(cell.trim())) ||
+        (!formulas && /^[=+\-@]/.test(cell) && !NUMERIC_CELL.test(cell)))
         ? `'${cell}`
         : cell
     )
@@ -270,7 +271,7 @@ export async function upsertSheet(
     }
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row], formulas)
+      values: cellsForInput([row], formulas, keyIndex)
     })
   }
   const ranges: string[] = []
@@ -287,7 +288,7 @@ export async function upsertSheet(
     ranges.push(...updates.map((update) => update.range))
   }
   if (additions.length > 0) {
-    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
+    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas, keyIndex)))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
