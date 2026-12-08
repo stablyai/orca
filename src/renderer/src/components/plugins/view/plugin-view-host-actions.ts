@@ -101,7 +101,10 @@ export function openWorkspaceDiff(
   const state = useAppStore.getState()
   // Why the repository travels with the open: a nested repository's diff reads that repository,
   // and the commit tab's identity must not collide with the root repository's same file.
-  const options = { repoPath: repo || undefined }
+  const options = {
+    repoPath: repo || undefined,
+    ...(source.kind === 'worktree' && source.oldPath ? { oldPath: source.oldPath } : {})
+  }
   if (source.kind === 'worktree') {
     state.openDiff(
       workspace.id,

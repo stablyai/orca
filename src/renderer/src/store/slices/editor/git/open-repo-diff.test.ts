@@ -35,7 +35,7 @@ describe('openCommitDiff repository path', () => {
       branchOldPath: 'src/old.ts'
     })
     expect(file.id).toBe(
-      `wt-1::diff::commit::${commit.parentOid}:${commit.commitOid}::pkg/sub/src/a.ts`
+      `wt-1::diff::commit::${commit.parentOid}:${commit.commitOid}::pkg/sub::pkg/sub/src/a.ts`
     )
   })
 
@@ -55,6 +55,19 @@ describe('openCommitDiff repository path', () => {
     expect(file).toMatchObject({ filePath: '/repo/src/a.ts', relativePath: 'src/a.ts' })
     expect(file.repoPath).toBeUndefined()
     expect(file.id).toBe(`wt-1::diff::commit::${commit.parentOid}:${commit.commitOid}::src/a.ts`)
+  })
+
+  it('TC-009-1 does not collide when the same workspace path is read through a repo and from the root', () => {
+    const store = createEditorTabsStore()
+    const open = store.getState().openCommitDiff
+    open('wt-1', '/repo', { path: 'a.ts', status: 'modified' }, commit, 'typescript', {
+      repoPath: 'pkg'
+    })
+    open('wt-1', '/repo', { path: 'pkg/a.ts', status: 'modified' }, commit, 'typescript')
+
+    expect(store.getState().openFiles).toHaveLength(2)
+    expect(store.getState().openFiles[0].repoPath).toBe('pkg')
+    expect(store.getState().openFiles[1].repoPath).toBeUndefined()
   })
 
   it('TC-009-1 does not collide with the same repository-relative path of another repository', () => {
@@ -90,6 +103,17 @@ describe('openDiff repository path', () => {
       repoPath: 'pkg/sub',
       diffSource: 'unstaged'
     })
+  })
+
+  it('TC-009-1 does not collide when the same workspace path is read through a repo and from the root', () => {
+    const store = createEditorTabsStore()
+    const open = store.getState().openDiff
+    open('wt-1', '/repo/pkg/a.ts', 'a.ts', 'typescript', false, { repoPath: 'pkg' })
+    open('wt-1', '/repo/pkg/a.ts', 'pkg/a.ts', 'typescript', false)
+
+    expect(store.getState().openFiles).toHaveLength(2)
+    expect(store.getState().openFiles[0].repoPath).toBe('pkg')
+    expect(store.getState().openFiles[1].repoPath).toBeUndefined()
   })
 
   it('TC-009-2 leaves the repository unset for a root-repository diff', () => {
