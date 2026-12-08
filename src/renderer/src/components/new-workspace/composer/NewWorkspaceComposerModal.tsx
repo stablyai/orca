@@ -372,7 +372,7 @@ function QuickTabBody({
           !composerAgentSetupAvailable({
             executionHostId: composerExecutionHostId,
             hostCapabilities: observation.hostCapabilities,
-            folderTarget: isFolderWorkspaceTarget
+            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder'
           })
         }
         onQuickAgentChange={handleQuickAgentChange}

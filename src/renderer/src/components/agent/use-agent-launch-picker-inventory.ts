@@ -19,7 +19,7 @@ import {
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
@@ -105,7 +105,9 @@ export function useAgentLaunchPickerInventorySource(
       )
   )
   const repoId = context?.workspace.repoId
-  const repo = repoId ? findRepoForHost(state.repos, repoId, { hostId: executionHostId }) : null
+  const repo = repoId
+    ? (state.repos.find((r) => repoMatchesHostIdentity(r, repoId, executionHostId)) ?? null)
+    : null
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
   const hostId = parseExecutionHostId(executionHostId)?.id
@@ -295,10 +297,7 @@ export function useAgentLaunchPickerInventorySource(
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
         support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
       },
-      {
-        selected: () => selectedRef.current,
-        publish: source.publish
-      }
+      { selected: () => selectedRef.current, publish: source.publish }
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])
