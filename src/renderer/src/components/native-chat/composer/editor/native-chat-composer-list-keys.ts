@@ -1,4 +1,3 @@
-import type { KeyboardEvent } from 'react'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import {
   continueListAtEnter,
@@ -8,8 +7,18 @@ import {
 } from './native-chat-markdown-list-lines'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 
+/** Fields the list handler reads. A React keyboard event has them. */
+type ComposerListKeyEvent = {
+  key: string
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  preventDefault(): void
+}
+
 function changeFor(
-  event: KeyboardEvent<HTMLElement>,
+  event: ComposerListKeyEvent,
   text: string,
   from: number,
   to: number
@@ -32,7 +41,7 @@ function changeFor(
 
 /** List Enter/Tab and bold/italic chords as plain-text edits; false leaves the key to send or default. */
 export function handleNativeChatListKey(
-  event: KeyboardEvent<HTMLElement>,
+  event: ComposerListKeyEvent,
   input: NativeChatComposerInput | null
 ): boolean {
   const { selectionStart: from, selectionEnd: to } = input ?? {}

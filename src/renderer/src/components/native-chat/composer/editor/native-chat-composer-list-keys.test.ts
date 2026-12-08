@@ -1,4 +1,3 @@
-import type { KeyboardEvent } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -22,7 +21,7 @@ describe('composer list keys', () => {
       preventDefault(): void {
         prevented = true
       }
-    } as KeyboardEvent<HTMLElement>
+    }
     const input: NativeChatComposerInput = {
       get value() {
         return text
