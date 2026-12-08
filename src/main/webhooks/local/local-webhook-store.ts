@@ -23,7 +23,8 @@ import {
   writeOwnerOnlyFile,
   type LocalCall,
   type LocalCounterKind,
-  type LocalHook
+  type LocalHook,
+  type LocalSettledOutcome
 } from './local-webhook-records'
 
 export type { LocalCall, LocalHook } from './local-webhook-records'
@@ -307,8 +308,8 @@ export class LocalWebhookStore {
   }
 
   /** The host settled a handed-over call without a start (folded, refused): it waits no longer. */
-  settle(callId: string, state: LocalCall['state'], runId?: string): Promise<void> {
-    return this.inTurn((data) => settleUnstarted(data, callId, state, runId))
+  settle(callId: string, outcome: LocalSettledOutcome): Promise<void> {
+    return this.inTurn((data) => settleUnstarted(data, callId, outcome))
   }
 
   /** The run start a call gets: once, for one run. */
