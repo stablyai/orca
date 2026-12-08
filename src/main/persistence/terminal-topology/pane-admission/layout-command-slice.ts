@@ -3,6 +3,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type {
   LoadedWorkspaceLayout,
@@ -35,6 +36,26 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'closePane':
     case 'setChatPane':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId ?? undefined] }
+    case 'releasePaneTerminal':
+      return { workspace, tabIds: [command.tabId], leafIds: [command.leafId] }
+    case 'startPane':
+    case 'restartPane': {
+      const parsed = parsePaneKey(command.paneKey)
+      return {
+        workspace,
+        tabIds: [parsed?.tabId],
+        leafIds: [parsed?.leafId]
+      }
+    }
+    case 'sleep':
+    case 'wake': {
+      const parsed = (command.paneKeys ?? []).map((paneKey) => parsePaneKey(paneKey))
+      return {
+        workspace,
+        tabIds: parsed.map((entry) => entry?.tabId),
+        leafIds: parsed.map((entry) => entry?.leafId)
+      }
+    }
     case 'movePane':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId, command.targetLeafId] }
     case 'splitPane':
@@ -97,15 +118,10 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'openBrowserTab':
     case 'openRoomTab':
     case 'openSimulatorTab':
-    case 'releasePaneTerminal':
     case 'renameEditorFiles':
     case 'replaceTabContent':
-    case 'restartPane':
     case 'setBrowserTabProfile':
     case 'setDefaultTabsApplied':
-    case 'sleep':
-    case 'startPane':
-    case 'wake':
       return null
   }
 }

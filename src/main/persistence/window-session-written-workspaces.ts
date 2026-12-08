@@ -13,13 +13,15 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
+import type { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../shared/workspace-session/workspace-session-host-field-ownership'
 import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 
 /**
- * What a field's keys name for the projection. `none`: no loaded workspace reads it (selections every reload
- * refreshes partition-wide, or records partition readers never see). `whole`: only a whole reload places it.
+ * What a field's keys name for the projection. `workspace-claim`: partition-ownership key presence
+ * (only key additions/removals change `partitionHoldsWorktree`, so in-place value updates stay no-ops).
+ * `none`: no loaded workspace or route claim reads it. `whole`: only a whole reload places it.
  */
-type KeyedBy = 'workspace' | 'row' | 'pane' | 'closed-tab' | 'none' | 'whole'
+type KeyedBy = 'workspace' | 'workspace-claim' | 'row' | 'pane' | 'closed-tab' | 'none' | 'whole'
 
 const KEYED_BY = {
   activeRepoId: 'none',
@@ -33,17 +35,17 @@ const KEYED_BY = {
   localOnlyScrollbackByTabId: 'none',
   activeWorktreeIdsOnShutdown: 'none',
   openFilesByWorktree: 'workspace',
-  activeFileIdByWorktree: 'none',
+  activeFileIdByWorktree: 'workspace-claim',
   browserTabsByWorktree: 'workspace',
   browserPagesByWorkspace: 'none',
-  activeBrowserTabIdByWorktree: 'none',
-  clientHostedBrowserPagesByWorktree: 'none',
+  activeBrowserTabIdByWorktree: 'workspace-claim',
+  clientHostedBrowserPagesByWorktree: 'workspace-claim',
   clientHostedBrowserCloseIntentsByEnvironment: 'none',
   pairedTerminalTabCloseIntentsByEnvironment: 'none',
-  activeTabTypeByWorktree: 'none',
+  activeTabTypeByWorktree: 'workspace-claim',
   browserUrlHistory: 'none',
   workspaceDocHistory: 'none',
-  activeTabIdByWorktree: 'none',
+  activeTabIdByWorktree: 'workspace-claim',
   unifiedTabs: 'workspace',
   tabGroups: 'workspace',
   tabGroupLayouts: 'workspace',
@@ -54,9 +56,9 @@ const KEYED_BY = {
   remoteSessionIdsByTabId: 'whole',
   desktopRelayOwnerByTabId: 'none',
   desktopRelayAdoptionVersion: 'none',
-  lastVisitedAtByWorktreeId: 'none',
-  tabListChangedAtByWorktree: 'none',
-  defaultTerminalTabsAppliedByWorktreeId: 'none',
+  lastVisitedAtByWorktreeId: 'workspace-claim',
+  tabListChangedAtByWorktree: 'workspace-claim',
+  defaultTerminalTabsAppliedByWorktreeId: 'workspace-claim',
   sleepingAgentSessionsByPaneKey: 'pane',
   terminalPtyIncarnationsByPaneKey: 'pane',
   terminalTopologyRevisionByRepoId: 'none',
@@ -64,6 +66,21 @@ const KEYED_BY = {
   closedTerminalTabTombstonesByTabId: 'closed-tab',
   closedTerminalPanesByPaneKey: 'none'
 } as const satisfies Record<keyof WorkspaceSessionState, KeyedBy>
+
+// Every field `partitionHoldsWorktree` inspects must report workspace additions/removals so scoped
+// listeners cannot miss twin-repo route-claim changes.
+type UnscopedWorktreeKeyedField = {
+  [
+    K in keyof WorkspaceSessionState
+  ]-?: (typeof WORKSPACE_SESSION_FIELD_OWNERSHIP)[K] extends 'worktreeKeyed'
+    ? (typeof KEYED_BY)[K] extends 'workspace' | 'workspace-claim'
+      ? never
+      : K
+    : never
+}[keyof WorkspaceSessionState]
+const allWorktreeKeyedFieldsScoped: [UnscopedWorktreeKeyedField] extends [never] ? true : never =
+  true
+void allWorktreeKeyedFieldsScoped
 
 const KEYED_BY_FIELD: Readonly<Record<string, KeyedBy>> = KEYED_BY
 
@@ -73,6 +90,10 @@ function keyedBy(field: string): KeyedBy {
 
 function recordOf(value: unknown, key: string): unknown {
   return isWorkspaceSessionRecord(value) ? value[key] : undefined
+}
+
+function hasOwnRecordKey(value: unknown, key: string): boolean {
+  return isWorkspaceSessionRecord(value) && Object.hasOwn(value, key)
 }
 
 /** The keys a window reported changing in a field it sent as entries; null when it sent the field whole. */
@@ -96,7 +117,7 @@ function reportedKeys(
 /** False when the key can only be placed by a whole reload. */
 function addKey(
   written: { workspaces: Set<string>; refs: Set<string> },
-  kind: KeyedBy,
+  kind: Exclude<KeyedBy, 'workspace-claim'>,
   key: string,
   values: readonly unknown[]
 ): boolean {
@@ -147,6 +168,9 @@ export function windowWrittenWorkspaces(
     if (kind === 'none') {
       continue
     }
+    if (kind === 'workspace-claim' && savedFields[field] === storedFields[field]) {
+      continue
+    }
     // A layout field is main's merge; any other is the window's own value, which only its reported keys bound.
     const keys = isLayoutField(field)
       ? touched.has(field)
@@ -157,6 +181,14 @@ export function windowWrittenWorkspaces(
       return undefined
     }
     for (const key of keys) {
+      if (kind === 'workspace-claim') {
+        if (
+          hasOwnRecordKey(storedFields[field], key) !== hasOwnRecordKey(savedFields[field], key)
+        ) {
+          written.workspaces.add(key)
+        }
+        continue
+      }
       const values = [recordOf(savedFields[field], key), recordOf(storedFields[field], key)]
       if (!addKey(written, kind, key, values)) {
         return undefined
@@ -184,11 +216,22 @@ export function windowPatchScope(
     if (kind === 'none') {
       continue
     }
+    if (kind === 'workspace-claim' && patchFields[field] === storedFields[field]) {
+      continue
+    }
     const keys = reportedKeys(entries, field)
     if (keys === null) {
       return undefined
     }
     for (const key of keys) {
+      if (kind === 'workspace-claim') {
+        if (
+          hasOwnRecordKey(storedFields[field], key) !== hasOwnRecordKey(patchFields[field], key)
+        ) {
+          written.workspaces.add(key)
+        }
+        continue
+      }
       const values = [recordOf(patchFields[field], key), recordOf(storedFields[field], key)]
       if (!addKey(written, kind, key, values)) {
         return undefined
