@@ -17,11 +17,15 @@ let hook: LocalHook
 let automations: Automation[]
 let received: { callId: string; subject?: string }[]
 
-async function listen(limits?: { perHookPerMinute?: number; perMinute?: number }) {
+async function listen(
+  limits?: { perHookPerMinute?: number; perMinute?: number },
+  now?: () => number
+) {
   server?.close()
   server = createServer(
     createLocalWebhookHandler({
       store,
+      ...(now ? { now } : {}),
       automations: () => automations,
       bots: () => [{ id: hook.botId }],
       receive: (delivery, event) => {
@@ -130,7 +134,9 @@ describe('local webhook listener', () => {
   })
 
   it('answers 429 past the per-hook and the overall rate', async () => {
-    await listen({ perHookPerMinute: 2 })
+    // One fixed minute, so the counts never reset between requests.
+    const minute = () => 1_800_000_000_000
+    await listen({ perHookPerMinute: 2 }, minute)
     const path = `/hooks/${hook.hookId}/${hook.key}`
     const statuses = [await post(path, {}), await post(path, {}), await post(path, {})].map(
       (answer) => answer.status
@@ -139,7 +145,7 @@ describe('local webhook listener', () => {
     expect(await store.history(hook.hookId)).toContainEqual(
       expect.objectContaining({ kind: 'over_budget', count: 1 })
     )
-    await listen({ perMinute: 1 })
+    await listen({ perMinute: 1 }, minute)
     expect((await post(path, {})).status).toBe(200)
     expect((await post('/hooks/wh_AAAAAAAAAAAAAAAA/nokey', {})).status).toBe(429)
   })
@@ -396,12 +402,13 @@ describe('local webhook listener, keys and replays', () => {
   })
 
   it('hands nothing over for a call that came in before a pause and resume', async () => {
+    // A pause and a resume both ran while the call was being stored: it carries the older epoch.
+    await store.setState(hook.hookId, 'paused')
+    await store.setState(hook.hookId, 'live')
     const call = await store.admit(hook, { receivedAt: 1, state: 'queued' }, null)
     if (!call || call === 'queue_full') {
       throw new Error('not taken')
     }
-    // As if a pause and a resume both ran while the call was being stored.
-    hook.epoch++
     const deps = {
       store,
       automations: () => automations,

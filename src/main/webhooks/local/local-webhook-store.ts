@@ -66,12 +66,12 @@ export class LocalWebhookStore {
 
   /**
    * Every write runs here, one at a time: it finds what it changes by id in the current state, changes
-   * it with no await, and is saved before the next one starts. A failed save drops memory, so the
-   * next change starts from the file and nothing a caller was refused is kept or acknowledged.
+   * a copy with no await, and is saved before the next one starts. Readers see the copy only once it
+   * is saved; a failed save drops memory, so the next change starts from the file.
    */
   private inTurn<T>(change: (data: StoredLocalWebhooks) => T): Promise<T> {
     const next = this.turns.then(async () => {
-      const data = await this.data()
+      const data = structuredClone(await this.data())
       const result = change(data)
       try {
         await writeOwnerOnlyFile(join(this.dir, FILE), JSON.stringify(data))
@@ -79,6 +79,7 @@ export class LocalWebhookStore {
         this.loaded = null
         throw error
       }
+      this.loaded = Promise.resolve(data)
       return result
     })
     this.turns = next.catch(() => {})
@@ -332,8 +333,12 @@ export class LocalWebhookStore {
     if (!call?.hasEnvelope) {
       return null
     }
+    // Gone means cancelled; any other read failure is passing, so the caller tries again.
+    const text = await readFile(this.envelopePath(callId), 'utf8').catch((error: unknown) =>
+      (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : Promise.reject(error)
+    )
     try {
-      return WebhookEnvelope.parse(JSON.parse(await readFile(this.envelopePath(callId), 'utf8')))
+      return text === null ? null : WebhookEnvelope.parse(JSON.parse(text))
     } catch {
       return null
     }
@@ -354,7 +359,8 @@ export class LocalWebhookStore {
   }
 
   /** The sample call a Send sample made; a repeat with the same operationId gets the same call. */
-  async sampleCall(operationId: string): Promise<LocalCall | undefined> {
-    return (await this.data()).calls.find((call) => call.sampleOperationId === operationId)
+  async sampleCall(hookId: string, operationId: string): Promise<LocalCall | undefined> {
+    const calls = (await this.data()).calls
+    return calls.find((call) => call.hookId === hookId && call.sampleOperationId === operationId)
   }
 }
