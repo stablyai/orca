@@ -170,7 +170,10 @@ export function settledState(
 ): WebhookCallState | null {
   const unstarted = SETTLED_UNSTARTED.find((entry) => entry === outcome.state)
   if (unstarted) {
-    return call?.state === 'delivered' && !call.runId ? unstarted : null
+    // Queued too: a handoff whose save failed leaves the call queued, and the host's outcome stands.
+    return (call?.state === 'delivered' || call?.state === 'queued') && !call.runId
+      ? unstarted
+      : null
   }
   const ended = outcome.state === 'completed' || outcome.state === 'failed' ? outcome.state : null
   return ended && call?.state === 'started' && call.runId === outcome.runId ? ended : null
