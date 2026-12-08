@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -74,6 +75,9 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
 }
 
 /** Submenu trigger + popover mounted at the bottom of UsageRosterPanel. */
+export const USAGE_ROSTER_FOOTER_ROW_CLASS =
+  'w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground'
+
 export function UsageDetailsSubmenu({
   providers,
   ownerUsage,
@@ -102,19 +106,18 @@ export function UsageDetailsSubmenu({
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const codexSyncKey = useMemo(
     () =>
-      settings
-        ? `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((a) => `${a.id}:${a.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`
-        : 'no-settings',
+      !settings
+        ? 'no-settings'
+        : `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((a) => `${a.id}:${a.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`,
     [settings]
   )
   const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
 
   const owner = ownerUsage.owner
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
-  const wslHostDistro = owner?.wslHostDistro ?? null
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
-  const readingsHostId = envId ?? LOCAL_USAGE_READINGS_HOST_ID
-  const chartState = useUsageDetailsChartState(open, readingsHostId)
+  const wslHostDistro = owner?.wslHostDistro ?? null
+  const chartState = useUsageDetailsChartState(open, envId ?? LOCAL_USAGE_READINGS_HOST_ID)
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
@@ -228,10 +231,7 @@ export function UsageDetailsSubmenu({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, oldestUpdatedAt } = useMemo((): {
-    sections: UsageDetailsAgentSection[]
-    oldestUpdatedAt: number | null
-  } => {
+  const { sections, oldestUpdatedAt } = useMemo(() => {
     if (!open) {
       return { sections: [], oldestUpdatedAt: null }
     }
@@ -339,11 +339,9 @@ export function UsageDetailsSubmenu({
         )
       )
     }
-
     const sorted = sortUsageDetailsSections(built)
-    const updatedTimes = sorted.map((s) => s.oldestUpdatedAt).filter((v): v is number => v !== null)
-    const oldest = updatedTimes.length > 0 ? Math.min(...updatedTimes) : null
-    return { sections: sorted, oldestUpdatedAt: oldest }
+    const times = sorted.map((s) => s.oldestUpdatedAt).filter((v): v is number => v !== null)
+    return { sections: sorted, oldestUpdatedAt: times.length > 0 ? Math.min(...times) : null }
   }, [
     claudeInfo,
     codexInfo,
@@ -366,9 +364,11 @@ export function UsageDetailsSubmenu({
       <DropdownMenuSubTrigger
         ref={triggerRef}
         disabled={disabled}
-        className="w-full cursor-pointer items-center justify-between"
+        hideChevron
+        className={USAGE_ROSTER_FOOTER_ROW_CLASS}
       >
         {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
+        <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -389,7 +389,7 @@ export function UsageDetailsSubmenu({
           view={chartState.view}
           onViewChange={chartState.setView}
           readings={chartState.readings}
-          readingsHostId={readingsHostId}
+          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
           now={now}
           oldestUpdatedAt={oldestUpdatedAt}
           canSignIn={canSignIn}
