@@ -1,11 +1,16 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getTerminalQuickCommandScope } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { ProjectHostSetup } from '../../project/project-types'
+import { getTerminalQuickCommandScope } from './terminal-quick-commands'
+import type { TerminalQuickCommand } from './terminal-quick-command-types'
+
+export type TerminalQuickCommandProjectSetup = Pick<
+  ProjectHostSetup,
+  'hostId' | 'projectId' | 'repoId'
+>
 
 type TerminalQuickCommandProjectContext = {
   commandHostId: ExecutionHostId
-  projectHostSetups: readonly Pick<ProjectHostSetup, 'hostId' | 'projectId' | 'repoId'>[]
+  projectHostSetups: readonly TerminalQuickCommandProjectSetup[]
   targetHostId: ExecutionHostId
   targetRepoId: string | null
 }
