@@ -63,6 +63,10 @@ describe('markdown line edits', () => {
     expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
+    // Four columns into a paragraph, tildes with text are paragraph text, not a fence.
+    expect(enter('Traceback (most recent call last):\n    ~~~~^^\nsend me|')).toBeNull()
+    // A fence four columns into a nested list item lines up with its content and stays open.
+    expect(enter('- a\n  - b\n    ```\n    x|')).toBe('- a\n  - b\n    ```\n    x\n    |')
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {

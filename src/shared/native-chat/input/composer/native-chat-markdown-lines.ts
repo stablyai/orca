@@ -149,8 +149,10 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
     if (item) {
       items.push(item)
     }
+    const container = items.at(-1)?.contentColumn ?? 0
     const fence = openingFence(line.text)
-    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    // Four columns past its container, a fence line is code, not a fence.
+    block = fence && fence.column <= container + 3 ? { fence, open: line, container } : null
     paragraph =
       !blank &&
       !item &&
