@@ -1,0 +1,321 @@
+import React, { useMemo, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { useAppStore } from '@/store/index'
+import {
+  isOwnedSshTargetId,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import {
+  clearHostSettingOverride,
+  getHostDisplayLabelOverrides,
+  getHostSettingOverride,
+  setHostSettingOverride
+} from '../../../../../shared/execution-host/host-setting-overrides'
+import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type {
+  PredictiveEchoMode,
+  PredictiveEchoStyle
+} from '../../../../../shared/terminal/predictive-echo/contracts'
+import {
+  normalizePredictiveEchoMode,
+  normalizePredictiveEchoStyle,
+  resolveEffectivePredictiveEchoMode
+} from '../../../../../shared/terminal/predictive-echo/settings'
+import { Button } from '../../ui/button'
+import { HostCombobox } from '../../host-picker/HostCombobox'
+import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import {
+  CLIENT_DEFAULT_SCOPE,
+  isHostScope,
+  type HostSettingScope
+} from '../workspaces/directory/host-scoped-setting-scope'
+import { useTranslate } from '@/i18n/use-translate'
+
+type TerminalPredictiveEchoSettingProps = {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+}
+
+type RemoteHostChoice = {
+  id: HostSettingScope
+  label: string
+  aliasHostIds: readonly ExecutionHostId[]
+}
+
+export function TerminalPredictiveEchoSetting({
+  settings,
+  updateSettings
+}: TerminalPredictiveEchoSettingProps): React.JSX.Element {
+  const t = useTranslate()
+  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
+  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
+
+  const defaultScopeLabel = t(
+    'components.settings.TerminalPredictiveEcho.allRemoteHosts',
+    'All remote hosts'
+  )
+  const hostOverrides = settings.hostSettingOverrides
+  const choices = useMemo<RemoteHostChoice[]>(() => {
+    const labelOverrides = getHostDisplayLabelOverrides({ hostSettingOverrides: hostOverrides })
+    const next: RemoteHostChoice[] = [
+      { id: CLIENT_DEFAULT_SCOPE, label: defaultScopeLabel, aliasHostIds: [] }
+    ]
+    const managedBySshTarget = new Map<string, { id: string; name: string }>()
+    for (const env of runtimeEnvironments) {
+      if (isWslHostRuntimeEnvironment(env)) {
+        continue
+      }
+      const managedSshTargetId = getManagedOrcadSshTargetId(env)
+      if (managedSshTargetId) {
+        managedBySshTarget.set(managedSshTargetId, { id: env.id, name: env.name })
+      }
+    }
+    const emittedRuntimeIds = new Set<string>()
+    for (const [targetId, fallbackLabel] of sshTargetLabels) {
+      if (isOwnedSshTargetId(targetId)) {
+        continue
+      }
+      const sshHostId = toSshExecutionHostId(targetId)
+      const managed = managedBySshTarget.get(targetId)
+      if (managed) {
+        emittedRuntimeIds.add(managed.id)
+        const runtimeHostId = toRuntimeExecutionHostId(managed.id)
+        next.push({
+          id: runtimeHostId,
+          aliasHostIds: [sshHostId],
+          label:
+            labelOverrides.get(runtimeHostId) ??
+            labelOverrides.get(sshHostId) ??
+            (fallbackLabel || managed.name || targetId)
+        })
+      } else {
+        next.push({
+          id: sshHostId,
+          aliasHostIds: [],
+          label: labelOverrides.get(sshHostId) ?? (fallbackLabel || targetId)
+        })
+      }
+    }
+    for (const env of runtimeEnvironments) {
+      if (isWslHostRuntimeEnvironment(env) || emittedRuntimeIds.has(env.id)) {
+        continue
+      }
+      const runtimeHostId = toRuntimeExecutionHostId(env.id)
+      const managedSshTargetId = getManagedOrcadSshTargetId(env)
+      const aliasSshHostId = managedSshTargetId ? toSshExecutionHostId(managedSshTargetId) : null
+      next.push({
+        id: runtimeHostId,
+        aliasHostIds: aliasSshHostId ? [aliasSshHostId] : [],
+        label:
+          labelOverrides.get(runtimeHostId) ??
+          (aliasSshHostId ? labelOverrides.get(aliasSshHostId) : undefined) ??
+          (env.name || env.id)
+      })
+    }
+    return next
+  }, [defaultScopeLabel, hostOverrides, runtimeEnvironments, sshTargetLabels])
+
+  const activeChoice = choices.find((candidate) => candidate.id === scope) ?? choices[0]
+  const activeScope = activeChoice.id
+  const editingHost = isHostScope(activeScope)
+  const showScopePicker = choices.length > 1
+  const activeHostIds: readonly ExecutionHostId[] = editingHost
+    ? [activeScope, ...activeChoice.aliasHostIds]
+    : []
+
+  const hostOverride = editingHost
+    ? activeHostIds.reduce<PredictiveEchoMode | undefined>(
+        (found, hostId) =>
+          found ?? getHostSettingOverride(settings, hostId, 'terminalRemotePredictiveEcho'),
+        undefined
+      )
+    : undefined
+  const hasOverride = editingHost && hostOverride !== undefined
+  const effectiveMode: PredictiveEchoMode = editingHost
+    ? resolveEffectivePredictiveEchoMode(settings, activeScope, activeChoice.aliasHostIds)
+    : normalizePredictiveEchoMode(settings.terminalRemotePredictiveEcho)
+  const style: PredictiveEchoStyle = normalizePredictiveEchoStyle(
+    settings.terminalRemotePredictiveEchoStyle
+  )
+
+  const handleModeChange = (nextMode: PredictiveEchoMode): void => {
+    if (!editingHost) {
+      updateSettings({ terminalRemotePredictiveEcho: nextMode })
+      return
+    }
+    let nextOverrides = settings.hostSettingOverrides
+    for (const hostId of activeHostIds) {
+      nextOverrides = setHostSettingOverride(
+        { hostSettingOverrides: nextOverrides },
+        hostId,
+        'terminalRemotePredictiveEcho',
+        nextMode
+      )
+    }
+    updateSettings({ hostSettingOverrides: nextOverrides })
+  }
+
+  const handleResetOverride = (): void => {
+    if (!editingHost) {
+      return
+    }
+    let nextOverrides = settings.hostSettingOverrides
+    for (const hostId of activeHostIds) {
+      nextOverrides = clearHostSettingOverride(
+        { hostSettingOverrides: nextOverrides },
+        hostId,
+        'terminalRemotePredictiveEcho'
+      )
+    }
+    updateSettings({ hostSettingOverrides: nextOverrides })
+  }
+
+  const modeDescription =
+    effectiveMode === 'off'
+      ? t(
+          'components.settings.TerminalPredictiveEcho.modeOffDescription',
+          'Disabled. Every keystroke waits for the remote host to echo back.'
+        )
+      : effectiveMode === 'always'
+        ? t(
+            'components.settings.TerminalPredictiveEcho.modeAlwaysDescription',
+            'Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
+          )
+        : t(
+            'components.settings.TerminalPredictiveEcho.modeAutoDescription',
+            'Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.'
+          )
+
+  return (
+    <>
+      <SearchableSetting
+        title={t(
+          'components.settings.TerminalPredictiveEcho.title',
+          'Remote predictive local echo'
+        )}
+        description={t(
+          'components.settings.TerminalPredictiveEcho.searchDescription',
+          'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+        )}
+        keywords={[
+          'predictive',
+          'local echo',
+          'remote',
+          'ssh',
+          'latency',
+          'lag',
+          'typing',
+          'terminal'
+        ]}
+      >
+        <div data-settings-row="">
+          {showScopePicker && (
+            <div className="flex items-center justify-end gap-1.5 pt-2">
+              <span className="text-xs text-muted-foreground">
+                {t('components.settings.TerminalPredictiveEcho.applyTo', 'Apply to')}
+              </span>
+              <HostCombobox
+                value={activeScope}
+                onChange={(next) => {
+                  const choice = choices.find((candidate) => candidate.id === next)
+                  if (choice) {
+                    setScope(choice.id)
+                  }
+                }}
+                options={choices}
+                size="xs"
+                className="w-44"
+              />
+              {hasOverride && (
+                <Button type="button" variant="ghost-muted" size="xs" onClick={handleResetOverride}>
+                  <RotateCcw className="size-3" />
+                  {t('components.settings.TerminalPredictiveEcho.reset', 'Reset')}
+                </Button>
+              )}
+            </div>
+          )}
+          <SettingsRow
+            label={t(
+              'components.settings.TerminalPredictiveEcho.title',
+              'Remote predictive local echo'
+            )}
+            description={modeDescription}
+            control={
+              <SettingsSegmentedControl
+                ariaLabel={t(
+                  'components.settings.TerminalPredictiveEcho.title',
+                  'Remote predictive local echo'
+                )}
+                value={effectiveMode}
+                onChange={handleModeChange}
+                options={[
+                  {
+                    value: 'off',
+                    label: t('components.settings.TerminalPredictiveEcho.modeOff', 'Off')
+                  },
+                  {
+                    value: 'auto',
+                    label: t('components.settings.TerminalPredictiveEcho.modeAuto', 'Auto')
+                  },
+                  {
+                    value: 'always',
+                    label: t('components.settings.TerminalPredictiveEcho.modeAlways', 'Always')
+                  }
+                ]}
+              />
+            }
+          />
+        </div>
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
+        description={t(
+          'components.settings.TerminalPredictiveEcho.styleDescription',
+          'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+        )}
+        keywords={['predictive', 'echo', 'underline', 'dim', 'style', 'remote', 'terminal']}
+      >
+        <SettingsRow
+          label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
+          description={t(
+            'components.settings.TerminalPredictiveEcho.styleDescription',
+            'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+          )}
+          control={
+            <SettingsSegmentedControl
+              ariaLabel={t(
+                'components.settings.TerminalPredictiveEcho.styleTitle',
+                'Predicted text style'
+              )}
+              value={style}
+              onChange={(nextStyle) =>
+                updateSettings({ terminalRemotePredictiveEchoStyle: nextStyle })
+              }
+              options={[
+                {
+                  value: 'underline',
+                  label: t('components.settings.TerminalPredictiveEcho.styleUnderline', 'Underline')
+                },
+                {
+                  value: 'dim',
+                  label: t('components.settings.TerminalPredictiveEcho.styleDim', 'Dim')
+                },
+                {
+                  value: 'none',
+                  label: t('components.settings.TerminalPredictiveEcho.styleNone', 'None')
+                }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
+    </>
+  )
+}
