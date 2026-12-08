@@ -10,6 +10,7 @@ import {
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { turnActsForOwner } from '../../../../../../bots/bot-request-asker'
+import { personSendsOf, typedInOrcaByOwner } from '../../../../../../bots/bot-typed-in-orca'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readAcceptedBotTurn } from '../../messaging/bot-accepted-turn'
 
@@ -25,7 +26,7 @@ const ASK: CoordinatorChatPermission = { mode: 'ask' }
 
 /**
  * What a chat worker started on this host inherits from its coordinator chat. Enforced here: a
- * fresh structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask);
+ * fresh structured start from a coordinator chat (an unreadable chat reads as Ask);
  * a paired Orca's start is decided by `receivingSidePermission` once its lineage is resolved. A
  * terminal coordinator keeps the new-chat default. Not enforced: a follow-up into a retained or
  * reopened worker chat keeps that chat's own saved mode, and a paired server too old to read this
@@ -43,9 +44,23 @@ export async function snapshotCoordinatorChatPermission(
   const host = getStructuredAgentSessionHost()
   const { sessionId } = session
   const record = host?.deps.store.getRecord(sessionId)
-  const support = record && agentChatPermissionModes(record.provider)
-  if (!host || !record || !support) {
+  if (!host || !record) {
     return ASK
+  }
+  const support = agentChatPermissionModes(record.provider)
+  if (!support) {
+    const worker = start.agent
+    if (record.provider !== 'pi' || (worker !== 'codex' && worker !== 'antigravity')) {
+      return ASK
+    }
+    // Pi has no mode to inherit. Never widen to the global default.
+    const optedIntoAuto = () =>
+      runtime.requireStore().getSettings().agentPermissionOverrides?.[worker] === 'auto'
+    return optedIntoAuto() &&
+      (await acceptedInputActsForOwner(runtime, host, sessionId, true)) &&
+      optedIntoAuto()
+      ? { agent: record.provider, mode: 'auto' }
+      : ASK
   }
   const saved = savedChatPermissionMode(support, record.permissionMode)
   const { adapter } = host.deps
@@ -86,7 +101,8 @@ export function receivingSidePermission(
 async function acceptedInputActsForOwner(
   runtime: OrcaRuntimeService,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  sessionId: OrcaSessionId
+  sessionId: OrcaSessionId,
+  directOnly = false
 ): Promise<boolean> {
   try {
     const work = await host.reads.currentWorkAtRest(sessionId)
@@ -106,6 +122,12 @@ async function acceptedInputActsForOwner(
       return false
     }
     const sends = await Promise.all(messages.map((item) => reads.acceptedSendOfRow(item.itemId)))
+    if (directOnly) {
+      const personSends = personSendsOf(sends.filter((send) => send !== null))
+      if (!messages.every((message) => typedInOrcaByOwner(message, personSends))) {
+        return false
+      }
+    }
     const turn = readAcceptedBotTurn(runtime, runtime.getOrchestrationDb(), sessionId, {
       messages,
       submissions: sends.filter((send) => send !== null)

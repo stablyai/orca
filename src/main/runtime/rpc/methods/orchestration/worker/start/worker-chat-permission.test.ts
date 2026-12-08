@@ -46,7 +46,8 @@ type Case = {
   global: 'ask' | 'full-access'
   expected: AgentChatPermissionChoice | undefined
   coordinator?: 'claude' | 'unsupported'
-  worker?: 'claude' | 'codex' | 'pi'
+  worker?: 'antigravity' | 'claude' | 'codex' | 'pi'
+  workerOverride?: 'auto' | 'full-access'
   /** A paired Orca's start: fresh, claiming a chat lineage, or a retry or follow-up of a lineage
    *  worker that does not repeat the claim. */
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
@@ -412,6 +413,51 @@ it.each<Case>([
     input: OWNER_TYPED,
     expected: 'ask'
   },
+  {
+    name: 'Pi on a direct owner turn with an explicit Codex Auto override',
+    coordinator: 'unsupported',
+    worker: 'codex',
+    workerOverride: 'auto',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    expected: 'auto'
+  },
+  {
+    name: 'Pi on a direct owner turn with an explicit Antigravity Auto override',
+    coordinator: 'unsupported',
+    worker: 'antigravity',
+    workerOverride: 'auto',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    expected: 'auto'
+  },
+  {
+    name: 'Pi on a direct owner turn does not inherit Full access even when set per agent',
+    coordinator: 'unsupported',
+    worker: 'codex',
+    workerOverride: 'full-access',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    expected: 'ask'
+  },
+  {
+    name: 'Pi on an owner automation does not inherit a Codex Auto override',
+    coordinator: 'unsupported',
+    worker: 'codex',
+    workerOverride: 'auto',
+    global: 'full-access',
+    input: { accepted: ['owner-run'] },
+    expected: 'ask'
+  },
+  {
+    name: 'Pi on a mixed owner and teammate turn does not inherit an Antigravity Auto override',
+    coordinator: 'unsupported',
+    worker: 'antigravity',
+    workerOverride: 'auto',
+    global: 'full-access',
+    input: { accepted: ['owner-typed', 'teammate-typed'] },
+    expected: 'ask'
+  },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },
   {
     name: 'a worker with no permission modes',
@@ -464,7 +510,10 @@ it.each<Case>([
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
-      nativeChatProviders: { [agent]: true }
+      nativeChatProviders: { [agent]: true },
+      ...(scenario.workerOverride
+        ? { agentPermissionOverrides: { [agent]: scenario.workerOverride } }
+        : {})
     })
   } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
@@ -577,10 +626,18 @@ it.each<Case>([
     const seeded = create.mock.lastCall?.[1].options?.permissionMode
     expect(seeded).toBe(scenario.expected)
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
-      // The policy the Codex thread opens with: Full access only for the owner's exact turn.
-      expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
-        scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
-      )
+      const policy = codexStructuredPermissionPolicy(scenario.expected)
+      if (scenario.expected === 'auto') {
+        expect(policy).toEqual({
+          sandbox: 'workspace-write',
+          approvalPolicy: 'on-request',
+          approvalsReviewer: 'auto_review'
+        })
+      } else {
+        expect(policy.sandbox).toBe(
+          scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
+        )
+      }
     }
     if (
       scenario.input &&
