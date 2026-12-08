@@ -257,4 +257,56 @@ it('merges machine update policy with team policy using strictest-wins per key',
     minimumVersion: '2.1.0',
     emergency: true
   })
+
+  // Machine disableUpdates + machine minimumVersion never weakens a higher team minimumVersion,
+  // while still blocking an Orca emergency floor above the machine minimum.
+  expect(
+    mergeMachineUpdatePolicy(
+      { orgIds: ['org_a'], minimumVersion: '3.0.0' },
+      { disableUpdates: true, minimumVersion: '2.0.0' }
+    )
+  ).toEqual({
+    orgIds: ['org_a'],
+    disableUpdates: true,
+    minimumVersion: '3.0.0'
+  })
+  expect(
+    mergeMachineUpdatePolicy(applyEmergencyUpdateFloor({ orgIds: ['org_a'] }, '3.0.0', '1.0.0'), {
+      disableUpdates: true,
+      minimumVersion: '2.0.0'
+    })
+  ).toEqual({
+    orgIds: ['org_a'],
+    updateChannel: 'stable',
+    updateDelayDays: 0,
+    disableUpdates: true,
+    minimumVersion: '2.0.0'
+  })
+
+  // Machine updateDelayDays: 0 does not clobber member delay under team forceUpdates,
+  // and delays above 30 days (up to 90) are preserved in releaseSelectionPolicy.
+  const forceWithZeroMachineDelay = mergeMachineUpdatePolicy(
+    { orgIds: ['org_a'], forceUpdates: true, forceUsesMemberDelay: true },
+    { updateDelayDays: 0 }
+  )
+  expect(
+    releaseSelectionPolicy({
+      team: forceWithZeroMachineDelay,
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: false,
+      getUpdateDelayDays: () => 14
+    }).delayDays
+  ).toBe(14)
+  expect(
+    releaseSelectionPolicy({
+      team: mergeMachineUpdatePolicy(undefined, { updateDelayDays: 90 }),
+      variant: 'default',
+      version: '2.0.0',
+      includePrerelease: false,
+      ignoreDelay: true,
+      getUpdateDelayDays: () => 0
+    }).delayDays
+  ).toBe(90)
 })

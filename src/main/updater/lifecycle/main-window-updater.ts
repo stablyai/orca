@@ -131,15 +131,22 @@ function buildUpdaterSetupOptions(
     teamRestart: {
       scope: () => {
         const scope = getActiveTeamProfileScope()
-        return (
-          scope && {
+        if (scope) {
+          return {
             file: join(
               getOrcaProfileDirectory(scope.profileId, scope.root),
               'required-orca-update.json'
             ),
             accountId: scope.userId
           }
-        )
+        }
+        const state = getManagedPolicyState()
+        return state.status === 'active' && state.policy.updates?.minimumVersion
+          ? {
+              file: join(app.getPath('userData'), 'required-orca-update.json'),
+              accountId: 'machine-policy'
+            }
+          : undefined
       },
       hasWorkingAgents: options?.hasWorkingAgents ?? (() => false)
     },
