@@ -125,21 +125,19 @@ export function findBotCleanupPRBackfillIds(args: {
     args.preGit.orchestrationSnapshot.status === 'ok'
       ? args.preGit.orchestrationSnapshot.byWorktreeId
       : null
+  const { store, runtime } = args
   const readPrVerifiedAt = (
     targetRepo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
     branch: string,
     prNumber: number
-  ) =>
-    readWorkspaceCleanupPRVerifiedAt({
-      store: args.store,
-      runtime: args.runtime,
-      repo: targetRepo,
-      branch,
-      prNumber
-    })
+  ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
   for (const summary of args.summaries) {
     const repo = args.repos.get(summary.repoId)
+    const policy = args.policies.get(summary.repoId)
     if (summary.isMainWorktree || summary.isPinned || !repo || ids.has(summary.worktreeId)) {
+      continue
+    }
+    if (!policy || !hasEnabledWorkspaceCleanupRule(policy.rules)) {
       continue
     }
     const meta = readLocalWorktreeMeta(args.store, summary.worktreeId)

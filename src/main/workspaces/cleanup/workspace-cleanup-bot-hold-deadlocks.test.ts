@@ -2,27 +2,22 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import {
+  getDefaultWorkspaceCleanupRules,
+  withEveryRuleOff
+} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   createHostPRCache,
-  HOST_PR_BACKFILL_TTL_MS,
-  type HostPRBackfillWorktree
+  HOST_PR_BACKFILL_TTL_MS
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { sweepStoppedWorkerTerminals } from '../../runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release'
-import type { WorkerTerminalReleaseRuntime } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import { observeTerminalWorkerExit } from '../../runtime/orchestration/workers/lifecycle/worker-exit-observation'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
@@ -38,55 +33,49 @@ import {
 const NOW = 1_800_000_000_000
 const OLD = NOW - 10 * 24 * 60 * 60 * 1000
 const repo: Repo = { id: 'r1', path: '/tmp/r1', displayName: 'app', badgeColor: '#000', addedAt: 0 }
-const openDbs: OrchestrationDb[] = []
-const tempDirs: string[] = []
-const mkPR = (state: PRInfo['state'], url = 'https://github.com/o/a/pull/14', n = 14): PRInfo => ({
-  number: n,
-  title: 'PR',
-  state,
-  url,
-  checksStatus: 'success',
-  updatedAt: '',
-  mergeable: 'UNKNOWN'
-})
-const mkSummary = (worktreeId: string, branch: string) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies all summary fields read by evaluators.
+const dbs: OrchestrationDb[] = []
+const dirs: string[] = []
+const pr = (state: PRInfo['state'], url = 'https://github.com/o/a/pull/14', number = 14) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies PR fields read by cache/holds.
+  ({ number, state, url, title: 'PR', checksStatus: 'success', updatedAt: '' }) as PRInfo
+const sum = (worktreeId: string, branch: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies summary fields read by evaluators.
   ({
     workspaceKind: 'git',
     worktreeId,
-    repoId: repo.id,
-    path: worktreeId.split('::')[1] ?? '/tmp/wt',
+    repoId: 'r1',
+    path: worktreeId.slice(4),
     branch,
     isMainWorktree: false,
     isPinned: false,
     createdAt: OLD,
     lastActivityAt: OLD
-  }) as unknown as RuntimeWorktreePsSummary
-const botMeta = (extra: Partial<WorktreeMeta> = {}) =>
+  }) as never
+const botMeta = (extra = {}) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies botOwner and linkedPR.
   ({
     linkedPR: null,
     botOwner: { botId: 'b1', how: 'created', installationId: 'i1' },
     ...extra
-  }) as unknown as WorktreeMeta
+  }) as never
 
 afterEach(() => {
-  openDbs.splice(0).forEach((db) => db.close())
-  tempDirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
+  dbs.splice(0).forEach((db) => db.close())
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 
 describe('bot workspace cleanup hold deadlocks', () => {
-  it('refreshes stale unlinked closed PRs and separates ENOENT from FS errors on usage-limit DB probe', async () => {
+  it('refreshes stale unlinked closed PRs for enabled repos only and separates ENOENT vs FS errors', async () => {
     const wtId = 'r1::/tmp/wt-closed'
-    const prCache: PersistedState['githubCache']['pr'] = {
-      'r1::bot/closed': { data: mkPR('closed'), fetchedAt: 0 },
-      'r1::bot/unpinned': { data: mkPR('closed', ''), fetchedAt: 0 },
-      'r1::bot/merged': { data: mkPR('merged', 'https://github.com/o/a/pull/15', 15), fetchedAt: 0 }
+    const prCache: Record<string, { data: PRInfo | null; fetchedAt: number }> = {
+      'r1::bot/closed': { data: pr('closed'), fetchedAt: 0 },
+      'r1::bot/unpinned': { data: pr('closed', ''), fetchedAt: 0 },
+      'r1::bot/merged': { data: pr('merged', 'https://github.com/o/a/pull/15', 15), fetchedAt: 0 }
     }
     expect([...repoIdsWithCachedOpenPR([repo], prCache)]).toEqual([])
     expect([...repoIdsWithCachedOpenPR([repo], prCache, { includeClosed: true })]).toEqual(['r1'])
 
-    let cache: PersistedState['githubCache'] = { pr: { ...prCache }, issue: {} }
+    let cache = { pr: { ...prCache }, issue: {} }
     let remote: PRInfo['state'] = 'closed'
     let now = NOW
     const meta = botMeta()
@@ -96,29 +85,23 @@ describe('bot workspace cleanup hold deadlocks', () => {
       setGitHubCache: (next) => (cache = next),
       getWorktreeMeta: (id) => (id === wtId ? meta : undefined)
     })
-    const mkWt = (id: string, branch: string): HostPRBackfillWorktree => ({
-      id,
-      repoId: 'r1',
-      branch,
-      head: 'a'.repeat(40),
-      linkedPR: null,
-      isMainWorktree: false
-    })
-    const readPR = vi.fn(async (target: Repo, branch: string, n: number) =>
-      hostCache.record(
-        target,
-        branch,
-        { kind: 'found', pr: mkPR(remote, undefined, n), fetchedAt: now },
-        { linkedPRNumber: n }
-      )
+    const readPR = vi.fn(async (t: Repo, b: string, n: number) =>
+      hc.record(t, b, { kind: 'found', pr: pr(remote, undefined, n), fetchedAt: now })
     )
-    const hostCache = createHostPRCache({
+    const hc = createHostPRCache({
       store: { getGitHubCache: () => cache, setGitHubCache: (next) => (cache = next) },
       listWorktrees: async () => ({
         worktrees: [
-          mkWt(wtId, 'refs/heads/bot/closed'),
-          mkWt('r1::/tmp/u', 'refs/heads/bot/unpinned')
-        ],
+          ['refs/heads/bot/closed', wtId],
+          ['refs/heads/bot/unpinned', 'r1::/tmp/u']
+        ].map(([branch, id]) => ({
+          id,
+          repoId: 'r1',
+          branch,
+          head: 'a'.repeat(40),
+          linkedPR: null,
+          isMainWorktree: false
+        })),
         repos: [repo]
       }),
       readPR,
@@ -130,65 +113,66 @@ describe('bot workspace cleanup hold deadlocks', () => {
         repo,
         prCache: cache.pr,
         now: at,
-        readPrVerifiedAt: (r, b, n) => hostCache.verifiedAt?.(r, b, n)
+        readPrVerifiedAt: (r, b, n) => hc.verifiedAt?.(r, b, n)
       })
     expect(held(NOW)).toBe(true)
 
-    const policy = {
-      source: 'global' as const,
-      rules: getDefaultWorkspaceCleanupRules(),
-      inactiveActionSupported: false
-    }
-    const targetIds = findBotCleanupPRBackfillIds({
-      summaries: [mkSummary(wtId, 'refs/heads/bot/closed')],
-      repos: new Map([['r1', repo]]),
-      policies: new Map([['r1', policy]]),
-      store,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies hostPRCache only.
-      runtime: { hostPRCache: hostCache } as unknown as OrcaRuntimeService,
-      preGit: {
-        botHomeKeys: new Set(),
-        automationIndex: buildBotAutomationIndex(store),
-        orchestrationSnapshot: { status: 'absent' },
-        potentialBotIds: new Set([wtId])
-      },
-      anyRuleEnabled: true,
-      anyGeneralRuleEnabled: true,
-      hasRepoOverride: false,
-      alreadyBackfilledIds: [],
-      now: NOW
-    })
-    expect(targetIds).toEqual([wtId])
+    const rules = getDefaultWorkspaceCleanupRules()
+    const pick = (r: typeof rules) =>
+      findBotCleanupPRBackfillIds({
+        summaries: [sum(wtId, 'refs/heads/bot/closed')],
+        repos: new Map([['r1', repo]]),
+        policies: new Map([
+          ['r1', { source: 'global' as const, rules: r, inactiveActionSupported: false }]
+        ]),
+        store,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies hostPRCache only.
+        runtime: { hostPRCache: hc } as never,
+        preGit: {
+          botHomeKeys: new Set(),
+          automationIndex: buildBotAutomationIndex(store),
+          orchestrationSnapshot: { status: 'absent' },
+          potentialBotIds: new Set([wtId])
+        },
+        anyRuleEnabled: true,
+        anyGeneralRuleEnabled: true,
+        hasRepoOverride: false,
+        alreadyBackfilledIds: [],
+        now: NOW
+      })
+    expect([pick(withEveryRuleOff(rules)), pick(rules)]).toEqual([[], [wtId]])
 
-    await hostCache.backfill({ wait: true })
+    await hc.backfill({ wait: true })
     expect(readPR).not.toHaveBeenCalled()
-    await hostCache.backfill({ wait: true, worktreeIds: targetIds, includeClosedUnlinked: true })
-    expect(readPR).toHaveBeenCalledTimes(1)
-    expect(held(NOW)).toBe(false)
+    await hc.backfill({ wait: true, worktreeIds: [wtId], includeClosedUnlinked: true })
+    expect([readPR.mock.calls.length, held(NOW)]).toEqual([1, false])
 
     remote = 'open'
     now = NOW + HOST_PR_BACKFILL_TTL_MS + 1
-    await hostCache.backfill({ wait: true, worktreeIds: targetIds, includeClosedUnlinked: true })
+    await hc.backfill({ wait: true, worktreeIds: [wtId], includeClosedUnlinked: true })
     expect(held(now)).toBe(true)
 
-    const emptyDir = mkdtempSync(join(tmpdir(), 'orca-ul-empty-'))
-    const dbDir = mkdtempSync(join(tmpdir(), 'orca-ul-db-'))
-    tempDirs.push(emptyDir, dbDir)
+    const [emptyDir, dbDir] = ['e-', 'd-'].map((p) => mkdtempSync(join(tmpdir(), `orca-ul-${p}`)))
+    dirs.push(emptyDir, dbDir)
     writeFileSync(join(dbDir, 'agent-session-domain.db'), '')
-    const checkDb = (dir: string) =>
+    const probe = (dir: string) =>
       createBotUsageLimitHoldChecker({
         store,
         getHost: () => null,
         getHostRefusal: () => null,
         hasPersistedChatDb: () => checkPersistedChatDatabaseExists(dir)
       }).checkWorkspace({ worktreeId: 'r1::/tmp/w', path: '/tmp/w', repo })
-    expect(await checkDb(emptyDir)).toBe('none')
-    expect(await checkDb(dbDir)).toBe('unverified')
-    expect(await checkDb(join(dbDir, 'agent-session-domain.db', '\0bad'))).toBe('unverified')
+    expect(
+      await Promise.all([
+        probe(emptyDir),
+        probe(dbDir),
+        probe(join(dbDir, 'agent-session-domain.db', '\0bad'))
+      ])
+    ).toEqual(['none', 'unverified', 'unverified'])
   })
 
-  it('preserves active/terminal runs on prune, unblocks pruned/deleted runs on ok storage, and fails closed on corrupt storage', () => {
-    const mkRun = (id: string, status: AutomationRun['status'], t: number, pty?: string) =>
+  it('bounds reused-PTY run pruning, unblocks pruned/deleted runs on ok storage, and fails closed on corrupt storage', () => {
+    const run = (id: string, status: string, t: number, pty?: string) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention/holds read these fields only.
       ({
         id,
@@ -197,18 +181,17 @@ describe('bot workspace cleanup hold deadlocks', () => {
         createdAt: t,
         scheduledFor: t,
         terminalPtyId: pty ?? null
-      }) as AutomationRun
+      }) as never
     const pruned = pruneAutomationRuns(
       [
-        mkRun('active', 'dispatched', 1),
-        mkRun('pty', 'completed', 2, 'p1'),
-        mkRun('old', 'completed', 3),
-        mkRun('n1', 'completed', 4),
-        mkRun('n2', 'completed', 5)
+        run('active', 'dispatched', 1),
+        ...Array.from({ length: 150 }, (_, i) => run(`r-${i}`, 'completed', i + 2, 'p1'))
       ],
-      2
+      100
     )
-    expect(pruned.map((r) => r.id)).toEqual(['active', 'pty', 'n1', 'n2'])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.map((r) => r.id)).toEqual(expect.arrayContaining(['active', 'r-149']))
+    expect(pruned.map((r) => r.id)).not.toContain('r-0')
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read id, bot, workspaceMode, enabled.
     const botAuto = {
@@ -216,14 +199,13 @@ describe('bot workspace cleanup hold deadlocks', () => {
       bot: { botId: 'b1' },
       workspaceMode: 'new_per_run',
       enabled: true
-    } as unknown as Automation
+    } as never
     const meta = botMeta({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read origin/automationId/automationRunId.
       automationProvenance: {
         kind: 'created-by-automation',
         automationId: 'a1',
         automationRunId: 'old'
-      } as never
+      }
     })
     const git = {
       clean: true,
@@ -232,24 +214,23 @@ describe('bot workspace cleanup hold deadlocks', () => {
       checkedAt: NOW,
       merge: { headInDefaultBranch: true, aheadOfDefault: 0 }
     }
-    const evalWith = (autos: Automation[], runs: AutomationRun[] | 'throw' | 'missing') => {
+    const evalWith = (autos: never[], runs: never[] | 'throw' | 'missing') => {
       const store = partialRuntimeStore({
         getRepos: () => [repo],
         getWorktreeMeta: () => meta,
         listAutomations: () => autos,
-        ...(runs === 'missing'
-          ? {}
-          : {
-              listAutomationRuns: () => {
+        listAutomationRuns:
+          runs === 'missing'
+            ? undefined
+            : () => {
                 if (runs === 'throw') {
                   throw new Error('corrupt')
                 }
                 return runs
               }
-            })
       })
       return evaluateBotWorkspaceEvidence({
-        summary: mkSummary('r1::/tmp/wt-auto', 'refs/heads/bot/task'),
+        summary: sum('r1::/tmp/wt-auto', 'refs/heads/bot/task'),
         repo,
         store,
         prCache: {},
@@ -264,23 +245,21 @@ describe('bot workspace cleanup hold deadlocks', () => {
         now: NOW
       })
     }
-
-    expect(evalWith([botAuto], [mkRun('n1', 'completed', 4)])).toEqual({
-      blockers: [],
-      qualifiesForBotWorkspace: true
-    })
-    expect(evalWith([], [])).toEqual({ blockers: [], qualifiesForBotWorkspace: true })
-    expect(evalWith([botAuto], [mkRun('old', 'dispatched', 1)]).blockers).toContain(
-      'bot-work-active'
-    )
-    expect(evalWith([botAuto], 'throw').blockers).toContain('bot-storage-unverified')
-    expect(evalWith([botAuto], 'missing').blockers).toContain('bot-storage-unverified')
+    expect([evalWith([botAuto], [run('n1', 'completed', 4)]), evalWith([], [])]).toEqual([
+      { blockers: [], qualifiesForBotWorkspace: true },
+      { blockers: [], qualifiesForBotWorkspace: true }
+    ])
+    expect([
+      evalWith([botAuto], [run('old', 'dispatched', 1)]).blockers,
+      evalWith([botAuto], 'throw').blockers,
+      evalWith([botAuto], 'missing').blockers
+    ]).toEqual([['bot-work-active'], ['bot-storage-unverified'], ['bot-storage-unverified']])
   })
 
-  it('releases exited stopped/abandoned worker terminals while preserving user_kept, user_owned, live, and retained succeeded rows', async () => {
+  it('releases certified-exited stopped/abandoned worker terminals while preserving uncertified, user_kept, user_owned, live, and retained succeeded rows', async () => {
     const db = new OrchestrationDb(':memory:')
-    openDbs.push(db)
-    db.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-1', 'bot')`).run()
+    dbs.push(db)
+    db.db.exec(`INSERT INTO runs (id, objective) VALUES ('run-1', 'bot')`)
     const seed = (
       id: string,
       wt: string,
@@ -289,30 +268,14 @@ describe('bot workspace cleanup hold deadlocks', () => {
       own = 'owned',
       rsn = 'user_requested'
     ) => {
-      db.db
-        .prepare(
-          `INSERT INTO dispatch_contexts (id, run_id, task_id, status) VALUES (?, 'run-1', ?, ?)`
-        )
-        .run(id, `t_${id}`, st === 'succeeded' ? 'completed' : 'failed')
-      db.db
-        .prepare(
-          `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, agent_terminal_handle, effects) VALUES (?, ?, ?, ?, ?)`
-        )
-        .run(
-          id,
-          st,
-          wt,
-          `term_${id}`,
-          JSON.stringify([{ kind: 'worktree', id: wt, action: 'created_child' }])
-        )
-      db.db
-        .prepare(
-          `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, process_incarnation, host_scope, ownership_state, release_state, retained_reason, updated_at) VALUES (?, ?, ?, ?, ?, ?, '{"kind":"local","hostId":"local"}', ?, 'retained', ?, datetime('now', '-2 minutes'))`
-        )
-        .run(`res_${id}`, id, id, wt, `term_${id}`, i, own, rsn)
+      const fx = JSON.stringify([{ kind: 'worktree', id: wt, action: 'created_child' }])
+      db.db.exec(`
+        INSERT INTO dispatch_contexts (id, run_id, task_id, status) VALUES ('${id}', 'run-1', 't_${id}', '${st === 'succeeded' ? 'completed' : 'failed'}');
+        INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, agent_terminal_handle, effects) VALUES ('${id}', '${st}', '${wt}', 'term_${id}', '${fx}');
+        INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, process_incarnation, host_scope, ownership_state, release_state, retained_reason, updated_at) VALUES ('res_${id}', '${id}', '${id}', '${wt}', 'term_${id}', '${i}', '{"kind":"local","hostId":"local"}', '${own}', 'retained', '${rsn}', datetime('now', '-2 minutes'));
+      `)
       return `res_${id}`
     }
-
     const inc = (p: string, d: string) =>
       `pty-${p}:${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`
     const rows = [
@@ -323,9 +286,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const [resAb, resUk, resUo] = rows.map(([id, wt, i, st, own, rsn]) =>
       seed(id, wt, i, st, own, rsn)
     )
-    for (const [id, , i] of rows) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exit path reads only getDb and notify.
-      const deps = { getDb: () => db, notify: vi.fn() } as never
+    const fire = (id: string, i: string, certified: boolean) =>
       observeTerminalWorkerExit(
         db,
         'e1',
@@ -336,17 +297,25 @@ describe('bot workspace cleanup hold deadlocks', () => {
           error: 'exited',
           options: { workerProcessExited: true },
           processExited: true,
+          processDeathCertified: certified,
           gone: { reason: 'exited', cause: 'exited', lastOutput: undefined }
         },
-        deps
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exit path reads only getDb and notify.
+        { getDb: () => db, notify: vi.fn() } as never
       )
+    fire('d-ab', rows[0][2], false)
+    expect(db.getWorkerTerminalResource(resAb)?.release_state).toBe('retained')
+    for (const [id, , i] of rows) {
+      fire(id, i, true)
     }
-    expect(db.getWorkerTerminalResource(resAb)?.release_state).toBe('released')
-    expect(db.getWorkerTerminalResource(resUk)?.retained_reason).toBe('user_kept')
-    expect(db.getWorkerTerminalResource(resUo)?.ownership_state).toBe('user_owned')
+    expect([
+      db.getWorkerTerminalResource(resAb)?.release_state,
+      db.getWorkerTerminalResource(resUk)?.retained_reason,
+      db.getWorkerTerminalResource(resUo)?.ownership_state
+    ]).toEqual(['released', 'user_kept', 'user_owned'])
 
     const incSl = inc('sl', '5')
-    const [resSa, resSl, resSs] = [
+    const swept = [
       seed('d-sa', 'r1::/tmp/wt-sa', inc('sa', '4'), 'abandoned'),
       seed('d-sl', 'r1::/tmp/wt-sl', incSl, 'abandoned'),
       seed('d-ss', 'r1::/tmp/wt-ss', inc('ss', '6'), 'succeeded')
@@ -358,12 +327,14 @@ describe('bot workspace cleanup hold deadlocks', () => {
         getExactWorkerProviderSession: () => null,
         inspectTerminalProcessIncarnationLiveness: async (i: string) =>
           i === incSl ? 'live' : 'exited'
-      } as unknown as WorkerTerminalReleaseRuntime,
+      } as never,
       () => false
     )
-    expect(
-      [resSa, resSl, resSs].map((r) => db.getWorkerTerminalResource(r)?.release_state)
-    ).toEqual(['released', 'retained', 'retained'])
+    expect(swept.map((r) => db.getWorkerTerminalResource(r)?.release_state)).toEqual([
+      'released',
+      'retained',
+      'retained'
+    ])
 
     const tlWt = 'r1::/tmp/wt-tl'
     const { dispatch: tl } = db.createStartingWorkerDispatch({
@@ -388,13 +359,8 @@ describe('bot workspace cleanup hold deadlocks', () => {
       worktreeIds: wts,
       bots: []
     })
-    expect(snap.status).toBe('ok')
-    if (snap.status === 'ok') {
-      expect(wts.map((id) => snap.byWorktreeId.get(id)?.hasActiveOrRetainedWorker)).toEqual([
-        false,
-        false,
-        false
-      ])
-    }
+    expect(
+      snap.status === 'ok' && wts.map((id) => snap.byWorktreeId.get(id)?.hasActiveOrRetainedWorker)
+    ).toEqual([false, false, false])
   })
 })

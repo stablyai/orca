@@ -35,6 +35,8 @@ export type TerminalWorkerExit = {
   error: string
   options: Parameters<OrchestrationDb['failDispatch']>[2]
   processExited: boolean
+  /** True only when OS/host/provider confirmed process death (never synthetic failed-stop exits). */
+  processDeathCertified?: boolean
   gone: Omit<WorkerGone, 'from'>
 }
 
@@ -49,7 +51,7 @@ export function observeTerminalWorkerExit(
   // Pane identity survives handle reminting.
   const dispatch = db.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
   if (!dispatch) {
-    if (exit.processExited && exit.processIncarnation) {
+    if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
       releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
     }
     return false

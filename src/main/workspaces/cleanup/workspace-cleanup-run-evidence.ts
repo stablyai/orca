@@ -97,7 +97,10 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
+        findAutomationRun: (runId) => {
+          const runRead = readAutomationIndex().readRun(runId)
+          return runRead.status === 'ok' ? runRead.run : undefined
+        },
         gitEvidenceReuse
       }
     )
