@@ -46,6 +46,7 @@ export type AutomaticTerminalRuntime = {
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
   listClaudePanes(): readonly PaneRecord[]
+  listLiveAgyTerminals(): readonly PaneRecord[]
   claudePaneOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
@@ -158,17 +159,21 @@ export function createAntigravityAutomaticTerminalAdapter(
     hostAccount: () => AGY_HOST_SELECTION.current(),
     panes: async () => {
       await rt.agyPanePlans().catch(() => {})
-      const panes: AutomaticSwitchTerminalPane[] = []
       for (const ptyId of rt.agyTerminalNotes.keys()) {
-        const pty = rt.ptysById.get(ptyId)
-        if (!pty?.connected) {
+        if (!rt.ptysById.get(ptyId)?.connected) {
           rt.forgetAgyInvocation(ptyId)
           explicitlyNotedPtyIds.delete(ptyId)
-          continue
         }
-        const terminal = rt.agyTerminalOf(pty)
-        const paneKey = terminal ? rt.paneOfPty(pty).paneKey : null
-        if (!terminal || !paneKey) {
+      }
+      for (const ptyId of explicitlyNotedPtyIds) {
+        if (!rt.ptysById.get(ptyId)?.connected || !rt.agyTerminalNotes.has(ptyId)) {
+          explicitlyNotedPtyIds.delete(ptyId)
+        }
+      }
+      const panes: AutomaticSwitchTerminalPane[] = []
+      for (const terminal of rt.listLiveAgyTerminals()) {
+        const paneKey = rt.paneOfPty(terminal.pty).paneKey
+        if (!paneKey) {
           continue
         }
         // Require a resumable session so automatic switches never launch fresh or break worker Dispatch.
@@ -179,11 +184,6 @@ export function createAntigravityAutomaticTerminalAdapter(
           session: terminal.session,
           ...(!terminal.session ? { cannotFollow: true } : {})
         })
-      }
-      for (const ptyId of explicitlyNotedPtyIds) {
-        if (!rt.ptysById.get(ptyId)?.connected || !rt.agyTerminalNotes.has(ptyId)) {
-          explicitlyNotedPtyIds.delete(ptyId)
-        }
       }
       return panes
     },
