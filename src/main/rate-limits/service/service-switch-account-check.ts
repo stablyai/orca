@@ -139,6 +139,9 @@ export function runSwitchAccountCheck(
   accountId: string,
   lastAuthenticatedAt = 0
 ): Promise<SwitchAccountCheckResult> {
+  if (!host.isEnabled(provider)) {
+    return Promise.resolve({ kind: 'skipped' })
+  }
   const key = `${provider}:${accountId}`
   const existing = host.checks.get(key)
   if (existing && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
@@ -152,7 +155,7 @@ export function runSwitchAccountCheck(
       return Promise.resolve(existing.result)
     }
   }
-  if (!host.isEnabled(provider) || host.isRetryAfterActive(provider, accountId)) {
+  if (host.isRetryAfterActive(provider, accountId)) {
     return Promise.resolve({ kind: 'skipped' })
   }
   const claudeAccount = provider === 'claude' ? host.findClaudeAccount(accountId) : undefined
