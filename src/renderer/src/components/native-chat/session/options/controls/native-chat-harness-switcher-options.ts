@@ -105,7 +105,11 @@ function mergeLiveActiveCatalog(
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
 ): AgentPickerEntry {
-  if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
+  if (
+    entry.catalog.origin !== 'unknown' ||
+    liveModel?.kind.type !== 'select' ||
+    liveModel.kind.choices.length === 0
+  ) {
     return entry
   }
   const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
@@ -139,47 +143,27 @@ function mergeLiveActiveCatalog(
           }))
       : []
   const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
-  const toLiveModel = (
-    choice: (typeof liveModel.kind.choices)[number]
-  ): AgentSessionModelOption => {
-    const isCurrent = choice.value === currentValue
-    return {
-      id: choice.value,
-      label: choice.label,
-      ...(choice.description ? { description: choice.description } : {}),
-      isDefault: isCurrent,
-      ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
-      efforts: isCurrent ? liveEfforts : [],
-      ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
-      ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
-    }
-  }
-  if (entry.catalog.origin === 'unknown') {
-    return {
-      ...entry,
-      catalog: {
-        origin: 'live-session',
-        fetchedAt: 0,
-        models: liveModel.kind.choices.map(toLiveModel)
-      },
-      catalogRead: 'settled'
-    }
-  }
-  const existingIds = new Set(entry.catalog.models.map((item) => item.id))
-  const missing = liveModel.kind.choices
-    .filter((choice) => !existingIds.has(choice.value))
-    .map(toLiveModel)
-  if (missing.length === 0) {
-    return entry
-  }
   return {
     ...entry,
     catalog: {
-      ...entry.catalog,
-      models: [...entry.catalog.models, ...missing]
+      origin: 'live-session',
+      fetchedAt: 0,
+      models: liveModel.kind.choices.map((choice): AgentSessionModelOption => {
+        const isCurrent = choice.value === currentValue
+        return {
+          id: choice.value,
+          label: choice.label,
+          ...(choice.description ? { description: choice.description } : {}),
+          isDefault: isCurrent,
+          ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
+          efforts: isCurrent ? liveEfforts : [],
+          ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
+          ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
+          ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
+        }
+      })
     },
-    ...(entry.catalog.models.length === 0 ? { catalogRead: 'settled' as const } : {})
+    catalogRead: 'settled'
   }
 }
 
