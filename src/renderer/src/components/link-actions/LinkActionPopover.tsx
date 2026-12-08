@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink, Globe, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -51,6 +51,44 @@ function ActionRow({
       ) : null}
     </Button>
   )
+}
+
+function SecondaryActionRow({
+  action,
+  onRun
+}: {
+  action: LinkAction
+  onRun: () => void
+}): React.JSX.Element | null {
+  const [availability, setAvailability] = useState<{
+    action: LinkAction
+    available: boolean
+  } | null>(null)
+  useEffect(() => {
+    if (!action.isAvailable) {
+      return
+    }
+    let cancelled = false
+    void action.isAvailable().then(
+      (available) => {
+        if (!cancelled) {
+          setAvailability({ action, available })
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setAvailability({ action, available: false })
+        }
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [action])
+  if (action.isAvailable && (availability?.action !== action || !availability.available)) {
+    return null
+  }
+  return <ActionRow action={action} shortcut={null} onRun={onRun} />
 }
 
 export function LinkActionPopover<TRequest extends LinkActionRequest>({
@@ -236,10 +274,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
             />
           ) : null}
           {request.secondaryActions?.map((action) => (
-            <ActionRow
+            <SecondaryActionRow
               key={action.label}
               action={action}
-              shortcut={null}
               onRun={() => runAction(action)}
             />
           ))}

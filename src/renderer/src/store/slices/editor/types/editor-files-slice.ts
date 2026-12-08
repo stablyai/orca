@@ -19,6 +19,7 @@ import type {
   ClosedEditorTabSnapshot,
   CommitCompareLike,
   EditorOpenTargetOptions,
+  EditorLinkOpenTargetOptions,
   EditorTabSelection,
   OpenFile
 } from './open-file'
@@ -182,7 +183,7 @@ export type EditorFilesSlice = {
     relativePath: string,
     language: string,
     staged: boolean,
-    options?: EditorOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
+    options?: EditorLinkOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
   ) => void
   openBranchDiff: (
     worktreeId: string,
@@ -190,7 +191,7 @@ export type EditorFilesSlice = {
     entry: GitBranchChangeEntry,
     compare: BranchCompareLike,
     language: string,
-    options?: EditorOpenTargetOptions
+    options?: EditorLinkOpenTargetOptions
   ) => void
   openCommitDiff: (
     worktreeId: string,
@@ -218,7 +219,7 @@ export type EditorFilesSlice = {
     worktreePath: string,
     entry: GitStatusEntry,
     language: string,
-    options?: EditorOpenTargetOptions
+    options?: EditorLinkOpenTargetOptions
   ) => void
   openConflictReviewFile: (
     reviewFileId: string,

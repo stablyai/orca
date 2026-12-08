@@ -11,15 +11,23 @@ import { editorContentIsReferenced } from './workspace-editor-files'
 export function editorPlacementIntent(get: () => AppState, workspaceId: string) {
   let settle: ((outcome: string | null) => void) | undefined
   let entityId = ''
+  let createdGroupId: string | undefined
   const requestId = createBrowserUuid()
   const onSettled = (outcome: string | null) => {
-    if (outcome === null && entityId && !editorContentIsReferenced(get(), entityId)) {
+    if (outcome !== null) {
+      return
+    }
+    if (entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, { captureRecentlyClosed: false })
+    }
+    if (createdGroupId) {
+      get().closeEmptyGroup(workspaceId, createdGroupId)
     }
   }
   return {
-    register(id: string) {
+    register(id: string, splitGroupId?: string) {
       entityId = id
+      createdGroupId ??= splitGroupId
       if (!settle) {
         settle = beginPendingTab(requestId, workspaceId, id, { kind: 'open' })
         afterPendingTab(requestId, onSettled)

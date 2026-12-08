@@ -1,7 +1,8 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import {
   buildEditorActiveResult,
-  resolveEditorOpenTargetGroupId
+  prepareEditorLinkTargetGroup
 } from '../tabs/editor-open-target-group'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
@@ -27,21 +28,25 @@ export function createOpenConflictFile(
       const placementId = options?.placementWorkspaceId ?? worktreeId
       const intent = editorPlacementIntent(get, placementId)
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
-      let editorItemTargetGroupId = options?.targetGroupId
-      let openedConflictFile = true
-      let conflictFileId = absolutePath
+      const contentOwner = editorOpenOwner(get(), worktreeId, options)
+      const id = resolveEditorFileIdForOwner(
+        get(),
+        absolutePath,
+        worktreeId,
+        contentOwner.runtimeEnvironmentId,
+        ['edit']
+      )
+      const conflict = toOpenConflictMetadata(entry)
+      if (!conflict) {
+        return
+      }
+      const placement = prepareEditorLinkTargetGroup(get(), placementId, id, 'edit', options)
+      if (!placement) {
+        return
+      }
+      const { targetGroupId } = placement
       set((s) => {
-        const contentOwner = editorOpenOwner(s, worktreeId, options)
-        const { runtimeEnvironmentId } = contentOwner
-        const id = resolveEditorFileIdForOwner(s, absolutePath, worktreeId, runtimeEnvironmentId, [
-          'edit'
-        ])
-        conflictFileId = id
-        intent.register(id)
-        const conflict = toOpenConflictMetadata(entry)
-        const targetGroupId =
-          resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
-        editorItemTargetGroupId = targetGroupId
+        intent.register(id, placement.createdGroupId)
         const existing = s.openFiles.find((f) => f.id === id)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
@@ -50,11 +55,6 @@ export function createOpenConflictFile(
                 [entry.path]: entry.conflictKind
               }
             : s.trackedConflictPathsByWorktree[worktreeId]
-
-        if (!conflict) {
-          openedConflictFile = false
-          return s
-        }
 
         if (existing) {
           const updatedPreview = isPreview ? existing.isPreview : false
@@ -126,22 +126,28 @@ export function createOpenConflictFile(
               : { ...s.trackedConflictPathsByWorktree, [worktreeId]: nextTracked }
         }
       })
-      // Why: no conflict metadata means no OpenFile was added, so a workspace tab would point at nothing.
-      if (!openedConflictFile) {
+      if (
+        options?.linkIntent &&
+        targetGroupId &&
+        !isLiveLinkOpenGroup(get(), placementId, targetGroupId)
+      ) {
         intent.finish(null)
         return
       }
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
-          conflictFileId,
+          id,
           placementId,
           entry.path,
           'editor',
           isPreview,
-          editorItemTargetGroupId
+          targetGroupId
         )
       )
+      if (options?.linkIntent && targetGroupId) {
+        get().focusGroup?.(placementId, targetGroupId)
+      }
     }
   }
 }
