@@ -1,5 +1,6 @@
 // Diff two immutable WorkspaceSessionState snapshots to locate changed workspace keys for incremental saved-partition reloads.
 
+import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import {
   CARRIED_SESSION_FIELDS,
   FACT_SESSION_FIELDS,
@@ -86,6 +87,16 @@ export function diffChangedWorkspaces(
     const nextValue = nextRecord[field]
     if (prevValue === nextValue || PURE_VIEW_FIELDS.has(field) || READ_IGNORED_FIELDS.has(field)) {
       continue
+    }
+    if (field === 'remoteSessionIdsByTabId') {
+      const prevEmpty =
+        prevValue === undefined || (isPlainRecord(prevValue) && Object.keys(prevValue).length === 0)
+      const nextEmpty =
+        nextValue === undefined || (isPlainRecord(nextValue) && Object.keys(nextValue).length === 0)
+      if ((prevEmpty && nextEmpty) || structuralValuesEqual(prevValue, nextValue)) {
+        continue
+      }
+      return null
     }
     if (field === 'terminalLayoutsByTabId') {
       if (

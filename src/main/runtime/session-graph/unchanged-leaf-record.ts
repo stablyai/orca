@@ -158,6 +158,16 @@ export class LeafRecordReuse {
   /** This sync's records to tie to the leaf each was built or kept from, once its map is final. */
   private pending: [string, RuntimeLeafRecord, RuntimeSyncedLeaf][] = []
 
+  /** True when an unbound leaf matches the exact `RuntimeSyncedLeaf` object `existing` was built from. */
+  isUnchangedUnbound(existing: RuntimeLeafRecord | undefined, leaf: RuntimeSyncedLeaf): boolean {
+    return (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      leaf.ptyId === null &&
+      existing?.ptyId === null &&
+      this.builtFrom.get(existing) === leaf
+    )
+  }
+
   /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
   record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
     const { existing, ptyId, leaf } = input

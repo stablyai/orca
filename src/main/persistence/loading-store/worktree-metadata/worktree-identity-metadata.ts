@@ -9,6 +9,7 @@ import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import {
   findMigratedIdentityMeta,
   migrateLegacyWorktreeMetadata,
+  notifyWorktreeMetaListeners,
   type MetadataRuntime
 } from './worktree-identity-metadata-migration'
 
@@ -80,16 +81,27 @@ export function getWorktreeMetaForHost(
   if (migrated) {
     return migrated
   }
+  const beforeLegacy = state.worktreeMeta[worktreeId]
   const changed = migrateLegacyWorktreeMetadata(state, worktreeId, executionHostId)
   const identityKey = resolveAliasIdentityKey(state, alias)
+  const resolved = identityKey
+    ? state.worktreeMetaByIdentity?.[identityKey]
+    : !state.worktreeMeta[worktreeId]?.hostId ||
+        state.worktreeMeta[worktreeId]?.hostId === executionHostId
+      ? state.worktreeMeta[worktreeId]
+      : undefined
   if (changed) {
     scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, {
       preservesWorktreeMetaKeys: true
     })
+    if (resolved && beforeLegacy?.instanceId !== resolved.instanceId) {
+      notifyWorktreeMetaListeners(runtime, {
+        worktreeId,
+        hostId: executionHostId,
+        previous: beforeLegacy,
+        next: resolved
+      })
+    }
   }
-  if (identityKey) {
-    return state.worktreeMetaByIdentity?.[identityKey]
-  }
-  const legacy = state.worktreeMeta[worktreeId]
-  return !legacy?.hostId || legacy.hostId === executionHostId ? legacy : undefined
+  return resolved
 }

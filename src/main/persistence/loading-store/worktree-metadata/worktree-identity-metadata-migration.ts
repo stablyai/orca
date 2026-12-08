@@ -9,6 +9,25 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 export type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &
   Partial<Pick<StoreRuntimeState, 'worktreeMetaWriteListeners'>>
 
+export function notifyWorktreeMetaListeners(
+  runtime: MetadataRuntime,
+  event: {
+    worktreeId: string
+    hostId: ExecutionHostId
+    previous: WorktreeMeta | undefined
+    next: WorktreeMeta
+  }
+): void {
+  for (const listener of runtime.worktreeMetaWriteListeners ?? []) {
+    try {
+      listener(event)
+    } catch (error) {
+      // The row is already written; an observer's failure must not report the write as failed.
+      console.error('[worktree-meta] write listener failed:', error)
+    }
+  }
+}
+
 export function findMigratedIdentityMeta(
   state: PersistedState,
   worktreeId: string,

@@ -258,18 +258,26 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
 
   /** A layout-owner build's quit capture of the agents of the panes one partition holds. */
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
+    const providerRows = this.getAgentProviderSessionSnapshotFn?.() ?? []
+    const savedRecords = Object.values(session.sleepingAgentSessionsByPaneKey ?? {})
+    if (providerRows.length === 0 && savedRecords.length === 0) {
+      return []
+    }
     // A saved-only pane quits only while its terminal runs; an asleep pane keeps its sleep record
     // and a live checkpoint stays as saved, as main leaves both. One identity read for every pane.
     const context = this.createTerminalIdentityReadContext()
     const paneKeys = new Set([
-      ...(this.getAgentProviderSessionSnapshotFn?.() ?? []).map((row) => row.paneKey),
-      ...Object.values(session.sleepingAgentSessionsByPaneKey ?? {})
+      ...providerRows.map((row) => row.paneKey),
+      ...savedRecords
         .filter(
           (saved) =>
             saved.origin !== 'live' && this.hasLiveTerminalForPaneKey(saved.paneKey, context)
         )
         .map((saved) => saved.paneKey)
     ])
+    if (paneKeys.size === 0) {
+      return []
+    }
     const statuses = [...paneKeys].flatMap((paneKey) => {
       const identity = this.readPaneAgentIdentity(
         paneKey,

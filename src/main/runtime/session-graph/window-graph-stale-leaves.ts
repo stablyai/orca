@@ -255,3 +255,23 @@ export function createWindowGraphSyncReplyReader(args: {
   }
   return () => (skipSenders ? consume() : withPreparedSenders(consume))
 }
+
+/** Resolves effective ptyId and generation for an incoming leaf, preserving reload-remounting live PTYs. */
+export function resolveIncomingLeafPty(
+  leaf: { ptyId: string | null },
+  existing: RuntimeLeafRecord | undefined,
+  preserveLivePtysDuringReload: boolean,
+  isRemountingLive: (ptyId: string) => boolean
+): { ptyId: string | null; ptyGeneration: number } {
+  const ptyId =
+    leaf.ptyId === null &&
+    existing?.ptyId &&
+    (preserveLivePtysDuringReload || isRemountingLive(existing.ptyId))
+      ? existing.ptyId
+      : leaf.ptyId
+  const ptyGeneration =
+    existing && existing.ptyId !== ptyId
+      ? existing.ptyGeneration + 1
+      : (existing?.ptyGeneration ?? 0)
+  return { ptyId, ptyGeneration }
+}

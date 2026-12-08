@@ -22,6 +22,7 @@ import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 import {
   migrateLegacyWorktreeMetadata,
+  notifyWorktreeMetaListeners,
   type MetadataRuntime
 } from './worktree-identity-metadata-migration'
 
@@ -51,12 +52,22 @@ function applyWorktreeMetaUpdateForHost(
 ): AppliedWorktreeMetaUpdate {
   const state = runtime.state
   const executionHostId = worktreeMetaHostFor(worktreeId, requestedHostId)
+  const beforeLegacy = state.worktreeMeta[worktreeId]
   const migrated = migrateLegacyWorktreeMetadata(state, worktreeId, executionHostId)
   const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
   const identityKeys = state.worktreeIdentityAliases?.[alias] ?? []
   if (identityKeys.length > 1 && meta.instanceId === undefined) {
     if (migrated) {
       onAmbiguousMigrated?.()
+      const migratedRow = state.worktreeMeta[worktreeId]
+      if (migratedRow && beforeLegacy?.instanceId !== migratedRow.instanceId) {
+        notifyWorktreeMetaListeners(runtime, {
+          worktreeId,
+          hostId: executionHostId,
+          previous: beforeLegacy,
+          next: migratedRow
+        })
+      }
     }
     throw new Error('Worktree identity is ambiguous for this host and locator.')
   }
@@ -120,10 +131,12 @@ function applyWorktreeMetaUpdateForHost(
           ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {})
         }
       : baseWriteOptions
+  const previousForListeners =
+    migrated && beforeLegacy?.instanceId === undefined ? beforeLegacy : existing
   return {
     worktreeId,
     executionHostId,
-    existing,
+    existing: previousForListeners,
     updated,
     meta,
     preservesWorktreeMetaKeys,
@@ -138,19 +151,12 @@ function notifyWorktreeMetaWrite(
   runtime: MetadataRuntime,
   applied: AppliedWorktreeMetaUpdate
 ): void {
-  for (const listener of runtime.worktreeMetaWriteListeners ?? []) {
-    try {
-      listener({
-        worktreeId: applied.worktreeId,
-        hostId: applied.executionHostId,
-        previous: applied.existing,
-        next: applied.updated
-      })
-    } catch (error) {
-      // The row is already written; an observer's failure must not report the write as failed.
-      console.error('[worktree-meta] write listener failed:', error)
-    }
-  }
+  notifyWorktreeMetaListeners(runtime, {
+    worktreeId: applied.worktreeId,
+    hostId: applied.executionHostId,
+    previous: applied.existing,
+    next: applied.updated
+  })
   if (applied.meta.isArchived === true) {
     notifyWorkspaceOwnershipGone(applied.executionHostId, applied.worktreeId)
   }

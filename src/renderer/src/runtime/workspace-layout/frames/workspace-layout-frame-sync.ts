@@ -15,6 +15,7 @@ import {
   onWorkspaceStartsDrawing
 } from './workspace-layout-frame-drawn-workspaces'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
 import { reconcileMountedPaneTreesAfterFlush } from './mounted-pane-tree-reconcilers'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
@@ -261,6 +262,7 @@ export function openWorkspaceLayoutFrameSync(
     if (!streamOpen) {
       return
     }
+    recordLayoutFallback('renderer_frame.pane_tree_redraw_full_scan')
     rebuildWorkspaces(
       Object.entries(cacheStore.current).flatMap(([key, layout]) =>
         layout.tabs.some((tab) => tab.entityId === tabId) ? [key] : []
