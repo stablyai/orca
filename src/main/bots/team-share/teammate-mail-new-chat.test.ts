@@ -6,15 +6,20 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { structuredMailboxCustody } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-target'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { botItemMailId, sendBotItemMail } from '../../runtime/rpc/methods/bots-items-mail'
 import { deliverPeerMailToBot } from '../../runtime/rpc/methods/orchestration/federation/peer-mail-bot-delivery'
+import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
 import { runtimeBotChats } from '../bot-chat-session'
 import { botHomeOfChat, readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { botItemsStoreFile } from '../bot-items-input'
 import { closeMemberChat } from '../bot-mail-chat'
 import { runtimeBotWaits } from '../bot-waits'
+import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 import { teammateTabListKey } from './teammate-rules'
 import { bot, sessionCreator, stampedDispatch } from './home-worker-start.test-support'
 import {
@@ -198,6 +203,22 @@ describe("closed mixed chat's fallback mail lands in the teammate's Home", () =>
     await closeMemberChat(r.runtime, { botId: agentId, sessionId: chatId })
   }
 
+  function openFixtureItems(r: Rig, worker: BotsDbWorkerClient) {
+    const fixturePath = botItemsStoreFile(root)
+    const openItems = BotsDbWorkerClient.prototype.items
+    // Source tests have no bundled worker entry. Leave the real host's cached store in place.
+    const useWorker = vi
+      .spyOn(BotsDbWorkerClient.prototype, 'items')
+      .mockImplementationOnce(function (this: BotsDbWorkerClient, path, around) {
+        return openItems.call(path === fixturePath ? worker : this, path, around)
+      })
+    try {
+      return r.runtime.botItems.store()
+    } finally {
+      useWorker.mockRestore()
+    }
+  }
+
   async function readWaitEndedIds(r: Rig, sessionId: string): Promise<string[]> {
     const { journal } = await r.host.conversation(sessionId)
     const ids: string[] = []
@@ -283,9 +304,10 @@ describe("closed mixed chat's fallback mail lands in the teammate's Home", () =>
     const { r, chats, expectedHome } = await setupClosedFallbackRig()
     const db = r.runtime.getOrchestrationDb()
     const agentId = bot(r).id
-    const items = r.runtime.botItems.store()
+    const worker = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
 
     try {
+      const items = openFixtureItems(r, worker)
       const results: Record<string, string | undefined> = {}
       for (const kind of FALLBACK_CHATS) {
         const chatId = chats[kind]
@@ -314,6 +336,8 @@ describe("closed mixed chat's fallback mail lands in the teammate's Home", () =>
       expect(results).toEqual(expectedHome)
     } finally {
       r.runtime.botItems.dispose()
+      worker.dispose()
+      closeBotsDbStores()
     }
   })
 
