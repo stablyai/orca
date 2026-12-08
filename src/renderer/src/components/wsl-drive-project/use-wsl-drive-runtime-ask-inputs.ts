@@ -1,6 +1,7 @@
 // The ask's inputs: a clock refreshed on focus, drive answers for WSL projects only, and the account-hold release.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { DriveShares } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import {
@@ -69,7 +70,8 @@ export function useReleaseAccountHold(
   const projects = useAppStore((s) => s.projects)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  const sessionReady = useAppStore((s) => s.workspaceSessionReady)
+  // A degraded startup forces the session ready over a possibly empty catalog; only a full one counts.
+  const sessionReady = useAppStore(shouldPersistWorkspaceSession)
   const saving = useRef(false)
   useEffect(() => {
     // Releasing deletes the hold record, so wait until no WSL project can still be loading.

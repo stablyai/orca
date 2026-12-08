@@ -26696,7 +26696,9 @@
     "global": {
       "title": "Windows を既定のランタイムにする",
       "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
-      "useWindows": "Windows を使う"
+      "useWindows": "Windows を使う",
+      "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
+      "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
     },
     "project": {
       "title": "{{name}} を Windows で実行",
@@ -26709,7 +26711,7 @@
       "confirm": "Windows で実行",
       "lineEndings": "このリポジトリに core.autocrlf=true も保存し、WSL シェルの Git が改行コードについて Git for Windows と一致するようにします。",
       "lineEndingsFailed": "このリポジトリに core.autocrlf を設定できませんでした。",
-      "otherDistro": "{{name}} のワークスペースの 1 つは {{otherDistro}} 内にあります。{{name}} を Windows で実行すると、そのワークスペースも Windows で実行されます。",
+      "otherDistro": "{{name}} のワークスペースの 1 つは {{otherDistro}} 内にあります。どちらを選んでも、そのターミナルは引き続き {{otherDistro}} で起動します。",
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
       "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }

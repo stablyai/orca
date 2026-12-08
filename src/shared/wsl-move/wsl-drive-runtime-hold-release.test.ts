@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { LocalWindowsRuntimePreference } from '../execution-host/project-runtime-preference'
-import { accountHoldReleaseReady, releaseAccountHold } from './wsl-drive-runtime-global-switch'
+import {
+  accountHoldReleaseReady,
+  planGlobalSwitchAfterAsks,
+  releaseAccountHold
+} from './wsl-drive-runtime-global-switch'
 
 function project(id: string, preference?: LocalWindowsRuntimePreference) {
   return {
@@ -55,5 +59,33 @@ describe('accountHoldReleaseReady', () => {
     expect(
       releaseAccountHold({ projects: inferred, repos, settings, worktreePathsByRepo: done })
     ).toEqual({ wslDriveRuntimeAsk: {} })
+  })
+})
+
+describe('planGlobalSwitchAfterAsks', () => {
+  const projects = [project('c')]
+  const repos = [repo('c', 'C:\\src\\c')]
+  const worktreePathsByRepo = { 'c-repo': ['\\\\wsl.localhost\\Debian\\home\\me\\wt'] }
+  const card = { projectId: 'c', displayName: 'c', distro: 'Ubuntu', cloneUrl: null }
+  const askable = [{ ...card, hasWslFolder: false, otherDistro: 'Debian' }]
+  const settings = (answered: string[]) => ({
+    localWindowsRuntimeDefault: { kind: 'wsl' as const, distro: 'Ubuntu' },
+    wslDriveRuntimeAsk: { answeredProjectIds: answered }
+  })
+
+  it('names the workspace an answered conflict moves into the default distro, before Use Windows', () => {
+    const input = { projects, repos, worktreePathsByRepo }
+    expect(
+      planGlobalSwitchAfterAsks({ ...input, settings: settings([]) }, askable)?.conflicts
+    ).toEqual(['c'])
+    const plan = planGlobalSwitchAfterAsks({ ...input, settings: settings(['c']) }, askable)
+    expect(plan?.conflicts).toEqual([])
+    expect(plan?.movedWorkspaces).toEqual([
+      { projectId: 'c', name: 'c', from: 'Debian', to: 'Ubuntu' }
+    ])
+    // A conflict with no card is pinned, and named, the same way.
+    expect(
+      planGlobalSwitchAfterAsks({ ...input, settings: settings([]) }, [])?.movedWorkspaces
+    ).toHaveLength(1)
   })
 })

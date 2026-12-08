@@ -22,7 +22,7 @@ export function WslDriveRuntimeAskNotes({
         <p className="text-muted-foreground">
           {t(
             'wslDriveRuntimeAsk.project.otherDistro',
-            'A workspace of {{name}} is inside {{otherDistro}}. If you run {{name}} on Windows, that workspace runs on Windows too.',
+            'A workspace of {{name}} is inside {{otherDistro}}. Its terminals keep starting in {{otherDistro}} whichever you choose.',
             { name, otherDistro }
           )}
         </p>

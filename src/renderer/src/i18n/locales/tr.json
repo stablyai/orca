@@ -31815,7 +31815,9 @@
     "global": {
       "title": "Windows'u varsayılan çalışma ortamı yap",
       "why": "Yeni projeler varsayılan olarak WSL'de çalışır. Orca, Windows sürücülerindeki projeler için ajanları WSL'de çalıştırma desteğini sonlandırıyor; bu yüzden yeni projeler Windows'da çalışmalı ve ajanlar için yeniden oturum açmanız gerekebilir. Şu anda WSL kullanan projeler, her biri için seçim yapana kadar WSL'yi ve ajan oturumlarını korur.",
-      "useWindows": "Windows kullan"
+      "useWindows": "Windows kullan",
+      "movedWorkspace": "{{name}} projesinin {{from}} içindeki çalışma alanındaki ajanlar {{to}} kurulumuyla başlatılacak; terminalleri {{from}} içinde başlamaya devam eder.",
+      "movedWorkspaceFix": "Bunu istemiyorsanız önce Ayarlar’da projeyi Windows’a veya kendi dağıtımına ayarlayın."
     },
     "project": {
       "title": "{{name}} projesini Windows'da çalıştır",
@@ -31828,7 +31830,7 @@
       "confirm": "Windows'da çalıştır",
       "lineEndings": "Bu depoya core.autocrlf=true da kaydedilsin; böylece WSL kabuğundaki Git satır sonlarında Windows için Git ile uyuşur.",
       "lineEndingsFailed": "Orca bu depoda core.autocrlf ayarlayamadı.",
-      "otherDistro": "{{name}} projesinin bir çalışma alanı {{otherDistro}} içinde. {{name}} projesini Windows üzerinde çalıştırırsanız bu çalışma alanı da Windows üzerinde çalışır.",
+      "otherDistro": "{{name}} projesinin bir çalışma alanı {{otherDistro}} içinde. Hangisini seçerseniz seçin terminalleri {{otherDistro}} içinde başlamaya devam eder.",
       "wslFolder": "{{name}} projesinin bir kısmı {{distro}} içinde, bu yüzden proje bütün olarak Windows'a geçemez. Windows sürücüsündeki deposunu {{distro}} içine klonlayın veya önce WSL klasörünü projeden kaldırın.",
       "repairOneWay": "Onarım geri alınamaz: bu çalışma alanları sonrasında yalnızca Windows için Git ile çalışır."
     }

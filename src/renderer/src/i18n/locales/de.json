@@ -27326,7 +27326,9 @@
     "global": {
       "title": "Windows als Standard-Laufzeit festlegen",
       "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
-      "useWindows": "Windows verwenden"
+      "useWindows": "Windows verwenden",
+      "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
+      "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
     },
     "project": {
       "title": "{{name}} unter Windows ausführen",
@@ -27339,7 +27341,7 @@
       "confirm": "Unter Windows ausführen",
       "lineEndings": "Außerdem core.autocrlf=true in diesem Repository speichern, damit Git in einer WSL-Shell bei Zeilenenden mit Git für Windows übereinstimmt.",
       "lineEndingsFailed": "Orca konnte core.autocrlf in diesem Repository nicht setzen.",
-      "otherDistro": "Ein Arbeitsbereich von {{name}} liegt in {{otherDistro}}. Wenn du {{name}} unter Windows ausführst, läuft auch dieser Arbeitsbereich unter Windows.",
+      "otherDistro": "Ein Arbeitsbereich von {{name}} liegt in {{otherDistro}}. Seine Terminals starten weiter in {{otherDistro}}, egal was du wählst.",
       "wslFolder": "Ein Teil von {{name}} liegt in {{distro}}, daher kann das Projekt nicht als Ganzes zu Windows wechseln. Klone sein Repository vom Windows-Laufwerk nach {{distro}} oder entferne zuerst den WSL-Ordner aus dem Projekt.",
       "repairOneWay": "Reparieren lässt sich nicht rückgängig machen: Diese Arbeitsbereiche funktionieren danach nur noch mit Git für Windows."
     }

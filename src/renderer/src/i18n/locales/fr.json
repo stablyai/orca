@@ -27520,7 +27520,9 @@
     "global": {
       "title": "Faire de Windows l’environnement par défaut",
       "why": "Les nouveaux projets s’exécutent dans WSL par défaut. Orca arrête la prise en charge des agents dans WSL pour les projets sur des lecteurs Windows ; les nouveaux projets devraient donc s’exécuter sous Windows, où les agents devront peut-être se reconnecter. Les projets qui utilisent WSL le gardent, avec les connexions de leurs agents, jusqu’à ce que vous choisissiez pour chacun.",
-      "useWindows": "Utiliser Windows"
+      "useWindows": "Utiliser Windows",
+      "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",
+      "movedWorkspaceFix": "Si ce n’est pas ce que vous voulez, réglez d’abord le projet sur Windows ou sur sa propre distribution dans les paramètres."
     },
     "project": {
       "title": "Exécuter {{name}} sous Windows",
@@ -27533,7 +27535,7 @@
       "confirm": "Exécuter sous Windows",
       "lineEndings": "Enregistrer aussi core.autocrlf=true dans ce dépôt, pour que Git dans un shell WSL soit d’accord avec Git pour Windows sur les fins de ligne.",
       "lineEndingsFailed": "Orca n’a pas pu définir core.autocrlf dans ce dépôt.",
-      "otherDistro": "Un espace de travail de {{name}} se trouve dans {{otherDistro}}. Si vous exécutez {{name}} sous Windows, cet espace de travail s’exécutera aussi sous Windows.",
+      "otherDistro": "Un espace de travail de {{name}} se trouve dans {{otherDistro}}. Ses terminaux continueront de démarrer dans {{otherDistro}}, quel que soit votre choix.",
       "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet.",
       "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows."
     }

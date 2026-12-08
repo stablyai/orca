@@ -5,14 +5,13 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
-import {
-  blockingGlobalConflicts,
-  type AskProject,
-  type AskRepo,
-  type WslDriveRuntimeAskProject
+import type {
+  AskProject,
+  AskRepo,
+  WslDriveRuntimeAskProject
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import {
-  planGlobalSwitchToWindows,
+  planGlobalSwitchAfterAsks,
   accountHoldReleaseReady,
   releaseAccountHold
 } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
@@ -45,11 +44,7 @@ export async function switchGlobalDefaultToWindows(
   deps: AskWriteDeps,
   askable: readonly WslDriveRuntimeAskProject[]
 ): Promise<boolean> {
-  const conflicts = planGlobalSwitchToWindows(deps)?.conflicts ?? []
-  // A conflict whose card was answered, or that has none, keeps its current WSL runtime like any other pin.
-  const blocking = blockingGlobalConflicts(conflicts, askable, deps.settings)
-  const pinConflicts = conflicts.filter((id) => !blocking.includes(id))
-  const plan = planGlobalSwitchToWindows({ ...deps, pinConflicts })
+  const plan = planGlobalSwitchAfterAsks(deps, askable)
   if (!plan || plan.conflicts.length > 0) {
     return false
   }

@@ -27530,7 +27530,9 @@
     "global": {
       "title": "Usar Windows como entorno predeterminado",
       "why": "Los proyectos nuevos se ejecutan en WSL de forma predeterminada. Orca dejará de admitir agentes en WSL para proyectos en unidades de Windows, así que los proyectos nuevos deberían ejecutarse en Windows, donde es posible que los agentes necesiten que vuelvas a iniciar sesión. Los proyectos que ahora usan WSL lo mantienen, junto con los inicios de sesión de sus agentes, hasta que elijas para cada uno.",
-      "useWindows": "Usar Windows"
+      "useWindows": "Usar Windows",
+      "movedWorkspace": "Los agentes del espacio de trabajo de {{name}} en {{from}} se iniciarán con la configuración de {{to}}; sus terminales seguirán iniciándose en {{from}}.",
+      "movedWorkspaceFix": "Si no es lo que quieres, configura antes el proyecto en Windows o en su propia distribución desde Configuración."
     },
     "project": {
       "title": "Ejecutar {{name}} en Windows",
@@ -27543,7 +27545,7 @@
       "confirm": "Ejecutar en Windows",
       "lineEndings": "Guardar también core.autocrlf=true en este repositorio, para que Git en un shell de WSL coincida con Git para Windows en los finales de línea.",
       "lineEndingsFailed": "Orca no pudo establecer core.autocrlf en este repositorio.",
-      "otherDistro": "Un espacio de trabajo de {{name}} está en {{otherDistro}}. Si ejecutas {{name}} en Windows, ese espacio de trabajo también se ejecutará en Windows.",
+      "otherDistro": "Un espacio de trabajo de {{name}} está en {{otherDistro}}. Sus terminales seguirán iniciándose en {{otherDistro}} elijas lo que elijas.",
       "wslFolder": "Parte de {{name}} está dentro de {{distro}}, así que no puede pasar a Windows por completo. Clona su repositorio de la unidad de Windows en {{distro}} o quita primero la carpeta de WSL del proyecto.",
       "repairOneWay": "Reparar no se puede deshacer: después, esos espacios de trabajo solo funcionan con Git para Windows."
     }

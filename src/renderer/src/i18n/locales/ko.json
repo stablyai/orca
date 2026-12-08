@@ -27038,7 +27038,9 @@
     "global": {
       "title": "Windows를 기본 런타임으로 설정",
       "why": "새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca는 Windows 드라이브의 프로젝트에서 WSL로 에이전트를 실행하는 지원을 종료하므로, 새 프로젝트는 Windows에서 실행해야 하며 에이전트는 다시 로그인해야 할 수 있습니다. 지금 WSL을 쓰는 프로젝트는 각각 선택할 때까지 WSL과 에이전트 로그인을 그대로 유지합니다.",
-      "useWindows": "Windows 사용"
+      "useWindows": "Windows 사용",
+      "movedWorkspace": "{{from}}에 있는 {{name}} 작업 공간의 에이전트는 {{to}} 설정으로 시작됩니다. 터미널은 계속 {{from}}에서 시작됩니다.",
+      "movedWorkspaceFix": "원하지 않으면 먼저 설정에서 해당 프로젝트를 Windows 또는 자체 배포판으로 설정하세요."
     },
     "project": {
       "title": "{{name}}을(를) Windows에서 실행",
@@ -27051,7 +27053,7 @@
       "confirm": "Windows에서 실행",
       "lineEndings": "이 저장소에 core.autocrlf=true도 저장하여 WSL 셸의 Git이 줄 끝 처리에서 Git for Windows와 일치하도록 합니다.",
       "lineEndingsFailed": "이 저장소에 core.autocrlf를 설정하지 못했습니다.",
-      "otherDistro": "{{name}}의 작업 공간 하나가 {{otherDistro}} 안에 있습니다. {{name}}을(를) Windows에서 실행하면 그 작업 공간도 Windows에서 실행됩니다.",
+      "otherDistro": "{{name}}의 작업 공간 하나가 {{otherDistro}} 안에 있습니다. 무엇을 선택하든 그 터미널은 계속 {{otherDistro}}에서 시작됩니다.",
       "wslFolder": "{{name}}의 일부가 {{distro}} 안에 있어 프로젝트 전체를 Windows로 전환할 수 없습니다. Windows 드라이브의 저장소를 {{distro}}에 클론하거나, 먼저 프로젝트에서 WSL 폴더를 제거하세요.",
       "repairOneWay": "복구는 되돌릴 수 없습니다. 이후 해당 작업 공간은 Git for Windows에서만 작동합니다."
     }

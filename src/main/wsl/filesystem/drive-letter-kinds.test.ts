@@ -106,6 +106,25 @@ describe('classifyDriveLetters', () => {
     expect(run).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps queued calls one run at a time when several wait on the same run', async () => {
+    const finishes: ((output: string) => void)[] = []
+    const run = vi.fn(
+      (_script: string) => new Promise<string | null>((resolve) => finishes.push(resolve))
+    )
+    const calls = [['D'], ['E'], ['F']].map((letters) =>
+      classifyDriveLetters(letters, { run, now: () => 0 })
+    )
+    finishes[0]?.('D|Fixed|')
+    // E's run starts; F must wait for it rather than start a second run beside it.
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(run).toHaveBeenCalledTimes(2)
+    finishes[1]?.('E|Fixed|')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(3))
+    finishes[2]?.('F|Fixed|')
+    expect((await Promise.all(calls)).flat().map((kind) => kind.letter)).toEqual(['D', 'E', 'F'])
+  })
+
   it('shares one run between concurrent calls', async () => {
     let finish: (output: string) => void = () => undefined
     const run = vi.fn(

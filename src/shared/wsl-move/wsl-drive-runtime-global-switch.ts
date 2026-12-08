@@ -7,7 +7,9 @@ import {
 import { parseWslUncPath } from '../file-access/wsl-paths'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import {
+  blockingGlobalConflicts,
   wslDistroOf,
+  type WslDriveRuntimeAskProject,
   type AskProject,
   type AskRepo,
   type WslDriveRuntimeAskState
@@ -25,6 +27,8 @@ export type GlobalSwitchPlan = {
   pins: GlobalSwitchPin[]
   /** No single runtime keeps these as they are (workspaces in another distro): asked one by one first. */
   conflicts: string[]
+  /** Pinned conflicts whose workspace in another distro then starts in the default's: named on the card first. */
+  movedWorkspaces: { projectId: string; name: string; from: string; to: string }[]
   /** Saved in one write with the flip: an 'auto' account target held where it was, and that we held it. */
   settings: Partial<AccountSettings>
 }
@@ -59,6 +63,7 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
   const pins: GlobalSwitchPin[] = []
   const conflicts: string[] = []
+  const movedWorkspaces: GlobalSwitchPlan['movedWorkspaces'] = []
   let explicitWsl = false
   for (const project of input.projects) {
     const local = localRepos(project, reposById)
@@ -73,11 +78,19 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
     if (kind !== undefined && kind !== 'inherit-global') {
       continue
     }
-    if (kind === undefined && infersOtherDistro(local, input.worktreePathsByRepo, distro)) {
+    const other =
+      kind === undefined ? otherDistroOf(local, input.worktreePathsByRepo, distro) : null
+    if (other) {
       // A pin would override paths that infer another distro; with a C:\ checkout too, it is asked first.
       if (local.some((repo) => !parseWslUncPath(repo.path))) {
         if (input.pinConflicts?.includes(project.id)) {
           pins.push({ projectId: project.id, preference: { kind: 'wsl', distro } })
+          movedWorkspaces.push({
+            projectId: project.id,
+            name: project.displayName,
+            from: other,
+            to: distro
+          })
         } else {
           conflicts.push(project.id)
         }
@@ -91,6 +104,7 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
   return {
     pins,
     conflicts,
+    movedWorkspaces,
     settings: {
       ...(hold
         ? {
@@ -180,16 +194,32 @@ export function releaseAccountHold(
   }
 }
 
-function infersOtherDistro(
+function otherDistroOf(
   repos: readonly AskRepo[],
   worktreePathsByRepo: Readonly<Record<string, readonly string[]>>,
   distro: string
-): boolean {
+): string | null {
   const wanted = distro.toLowerCase()
-  return repos.some((repo) =>
-    [repo.path, ...(worktreePathsByRepo[repo.id] ?? [])].some((path) => {
+  for (const repo of repos) {
+    for (const path of [repo.path, ...(worktreePathsByRepo[repo.id] ?? [])]) {
       const inferred = parseWslUncPath(path)?.distro
-      return inferred !== undefined && inferred.toLowerCase() !== wanted
-    })
-  )
+      if (inferred && inferred.toLowerCase() !== wanted) {
+        return inferred
+      }
+    }
+  }
+  return null
+}
+
+/** The plan once asks are settled: a conflict answered on its card, or with none, is pinned like the rest. */
+export function planGlobalSwitchAfterAsks(
+  input: SwitchInput,
+  askable: readonly WslDriveRuntimeAskProject[]
+): GlobalSwitchPlan | null {
+  const conflicts = planGlobalSwitchToWindows(input)?.conflicts ?? []
+  const blocking = blockingGlobalConflicts(conflicts, askable, input.settings)
+  return planGlobalSwitchToWindows({
+    ...input,
+    pinConflicts: conflicts.filter((id) => !blocking.includes(id))
+  })
 }

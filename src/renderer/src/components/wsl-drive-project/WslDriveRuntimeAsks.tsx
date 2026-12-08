@@ -4,13 +4,15 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
-  blockingGlobalConflicts,
   wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type WslDriveRuntimeAskProject
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { planGlobalSwitchToWindows } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+import {
+  planGlobalSwitchAfterAsks,
+  type GlobalSwitchPlan
+} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
 import {
   useDriveShares,
   useFocusClock,
@@ -28,9 +30,11 @@ import {
 import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
 
 function GlobalDefaultAsk({
-  askable
+  askable,
+  moved
 }: {
   askable: readonly WslDriveRuntimeAskProject[]
+  moved: GlobalSwitchPlan['movedWorkspaces']
 }): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
@@ -61,6 +65,23 @@ function GlobalDefaultAsk({
               'New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows, where agents may need you to sign in again. Projects that use WSL now keep it, and keep their agent sign-ins, until you choose for each one.'
             )}
           </p>
+          {moved.map(({ projectId, name, from, to }) => (
+            <p key={projectId} className="text-xs leading-snug text-muted-foreground">
+              {t(
+                'wslDriveRuntimeAsk.global.movedWorkspace',
+                'Agents in {{name}}’s workspace in {{from}} will start with {{to}}’s setup; its terminals keep starting in {{from}}.',
+                { name, from, to }
+              )}
+            </p>
+          ))}
+          {moved.length > 0 ? (
+            <p className="text-xs leading-snug text-muted-foreground">
+              {t(
+                'wslDriveRuntimeAsk.global.movedWorkspaceFix',
+                'If that’s not what you want, set the project to Windows or to its own distro in Settings first.'
+              )}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
             <Button type="button" size="xs" disabled={busy} onClick={switchToWindows}>
               {t('wslDriveRuntimeAsk.global.useWindows', 'Use Windows')}
@@ -112,14 +133,15 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
         : null,
     [projects, repos, driveShares, settings, now, worktreePathsByRepo]
   )
-  const askGlobal = useMemo(() => {
+  const globalPlan = useMemo(() => {
     // Wait for the drive answers, so a project card that must come first isn't overtaken.
     if (!asks || !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
-      return false
+      return null
     }
-    const plan = planGlobalSwitchToWindows({ projects, repos, settings, worktreePathsByRepo })
-    return plan !== null && blockingGlobalConflicts(plan.conflicts, asks, settings).length === 0
+    const plan = planGlobalSwitchAfterAsks({ projects, repos, settings, worktreePathsByRepo }, asks)
+    return plan && plan.conflicts.length === 0 ? plan : null
   }, [asks, projects, repos, settings, now, worktreePathsByRepo])
+  const askGlobal = globalPlan !== null
   const pinned =
     reviewing && projects.some((project) => project.id === reviewing.projectId) ? reviewing : null
   const project = pinned ?? (askGlobal ? undefined : asks?.[0])
@@ -139,5 +161,7 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
       />
     )
   }
-  return askGlobal && asks ? <GlobalDefaultAsk askable={asks} /> : null
+  return globalPlan && asks ? (
+    <GlobalDefaultAsk askable={asks} moved={globalPlan.movedWorkspaces} />
+  ) : null
 }
