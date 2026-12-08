@@ -1,5 +1,5 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
-import { CopyPlus, X } from 'lucide-react-native'
+import { CopyPlus, X } from '../../components/icons/app-icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../../src/shared/file-write/staged-file-save'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'

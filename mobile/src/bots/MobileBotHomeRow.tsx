@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown, ChevronRight } from '../components/icons/app-icons'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'

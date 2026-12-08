@@ -1,7 +1,14 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { NativeMenu } from '../../components/menu/NativeMenu'
 import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
+import { NATIVE_SCREEN_HEADER, ScreenHeader } from '../../components/nav-bar/ScreenHeader'
+import { isMenuAction, type ScreenHeaderSearch } from '../../components/nav-bar/screen-header-props'
+import type { HomeTabHeaderProps } from './home-tab-header-props'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
@@ -66,23 +73,57 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
     collapsing,
     fold,
     onTitleLayout,
-    scrollProps: {
-      ref,
-      onScroll: collapsing.onScroll,
-      scrollEventThrottle: 16,
-      ...collapsing.touchHandlers
-    }
+    // The native header folds its large title itself, from the list's insets.
+    scrollProps: NATIVE_SCREEN_HEADER
+      ? {
+          ref,
+          contentInsetAdjustmentBehavior: 'automatic' as const,
+          // The header's search keyboard would otherwise cover the list's end.
+          automaticallyAdjustKeyboardInsets: true
+        }
+      : {
+          ref,
+          onScroll: collapsing.onScroll,
+          scrollEventThrottle: 16,
+          ...collapsing.touchHandlers
+        }
   }
 }
 
-/** A Home tab's bar: no back, its buttons trailing, and its title once the page title has scrolled under. */
-export function MobileHomeTabHeader(props: {
-  title: string
+type MobileHomeTabHeaderProps = HomeTabHeaderProps & {
   tabTitle: MobileHomeTabTitleState
-  /** At most two NavBarButtons. */
-  trailing?: ReactNode
   computer?: HomeTabComputer | null
-}) {
+  /** Native only: the drawn path keeps its bottom search bar. */
+  search?: ScreenHeaderSearch
+}
+
+/** A Home tab's bar: the native header's large title on phones, the drawn folding bar on web. */
+export function MobileHomeTabHeader(props: MobileHomeTabHeaderProps) {
+  return NATIVE_SCREEN_HEADER ? (
+    <MobileHomeTabNativeHeader {...props} />
+  ) : (
+    <MobileHomeTabDrawnHeader {...props} />
+  )
+}
+
+function MobileHomeTabNativeHeader({ title, actions, computer, search }: MobileHomeTabHeaderProps) {
+  return (
+    <ScreenHeader
+      title={title}
+      largeTitle
+      subtitle={computer ? { text: computer.label } : undefined}
+      onTitlePress={computer?.choose ?? undefined}
+      search={search}
+      // The bar can't spin a glyph, so a refresh in flight disables its button instead.
+      actions={actions.map((action) =>
+        !isMenuAction(action) && action.spinning ? { ...action, disabled: true } : action
+      )}
+    />
+  )
+}
+
+/** No back, its buttons trailing, and its title once the page title has scrolled under. */
+function MobileHomeTabDrawnHeader(props: MobileHomeTabHeaderProps) {
   const { tabTitle, computer } = props
   // Only a folded bar takes touches on its title: unfolded, the page title's own line is the picker.
   const folded = useSyncExternalStore(tabTitle.fold.subscribe, tabTitle.fold.get)
@@ -108,11 +149,38 @@ export function MobileHomeTabHeader(props: {
           </View>
         ) : undefined
       }
-      trailing={props.trailing}
+      trailing={props.actions.map((action) =>
+        isMenuAction(action) ? (
+          <NativeMenu key={action.id} groups={action.menu} testID={action.testID}>
+            {(openMenu) => (
+              <NavBarButton
+                icon={action.icon}
+                accessibilityLabel={action.label}
+                onPress={openMenu}
+              />
+            )}
+          </NativeMenu>
+        ) : (
+          <NavBarButton
+            key={action.id}
+            icon={action.spinning ? HeaderSpinner : action.icon}
+            accessibilityLabel={action.label}
+            disabled={action.disabled}
+            busy={action.spinning}
+            active={action.active}
+            onPress={action.onPress}
+          />
+        )
+      )}
       titleOpacity={tabTitle.collapsing.barTitleOpacity}
       dividerOpacity={tabTitle.collapsing.barDividerOpacity}
     />
   )
+}
+
+function HeaderSpinner({ size, color }: { size?: number; color?: string }) {
+  const colors = useMobileColors()
+  return <LoadingSpinner size={size ?? 18} color={color ?? colors.textPrimary} />
 }
 
 /** The tab's 24 pt title at the top of its list, or above an empty state; the computer it shows under it. */
@@ -121,6 +189,10 @@ export function MobileHomeTabTitle(props: {
   tabTitle: MobileHomeTabTitleState
   computer?: HomeTabComputer | null
 }) {
+  // The native header's large title already names the tab and its computer.
+  if (NATIVE_SCREEN_HEADER) {
+    return null
+  }
   return (
     <PageTitle
       title={props.title}

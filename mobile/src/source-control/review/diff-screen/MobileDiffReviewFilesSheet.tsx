@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
+import { Check, ChevronDown, MessageSquare, Search } from '../../../components/icons/app-icons'
 import {
   buildSourceControlTree,
   compactSourceControlTree,

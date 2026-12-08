@@ -1,6 +1,6 @@
 // The top of a shared agent's page and the line it shows while its owner's computer is away.
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, CloudOff, Lock } from 'lucide-react-native'
+import { ChevronLeft, CloudOff, Lock } from '../../components/icons/app-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'

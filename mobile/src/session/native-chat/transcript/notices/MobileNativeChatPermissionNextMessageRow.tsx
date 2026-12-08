@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native'
-import { Info } from 'lucide-react-native'
+import { Info } from '../../../../components/icons/app-icons'
 import { agentPermissionSettingsSourceName } from '../../../../../../src/shared/agent-launch/permissions/agent-permission-settings-source'
 import {
   AGENT_PERMISSION_NEXT_MESSAGE_COPY,

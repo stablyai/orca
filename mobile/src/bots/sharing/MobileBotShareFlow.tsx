@@ -1,7 +1,7 @@
 // Share bot as a page of the bot's Settings: the bot as the link shows it, then either its contents and
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useState, type ReactNode } from 'react'
-import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
+import { CloudOff, Link2, ShieldAlert } from '../../components/icons/app-icons'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
 import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'

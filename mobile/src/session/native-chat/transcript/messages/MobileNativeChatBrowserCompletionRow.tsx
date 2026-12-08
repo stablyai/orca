@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-react-native'
+import { Globe } from '../../../../components/icons/app-icons'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 

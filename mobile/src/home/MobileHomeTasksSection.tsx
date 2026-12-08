@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ListTodo, type LucideIcon } from 'lucide-react-native'
+import { ListTodo, type AppIcon } from '../components/icons/app-icons'
 import { View } from 'react-native'
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -38,7 +38,7 @@ export const MobileHomeTasksSection = memo(function MobileHomeTasksSection(
 
 function HomeSection(
   props: HomeHostSectionProps & {
-    icon: LucideIcon
+    icon: AppIcon
     title: string
     pickerTitle: string
   }

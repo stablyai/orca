@@ -4,7 +4,7 @@
 // approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
+import { KeyRound, Shield, UserPlus } from '../../components/icons/app-icons'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'

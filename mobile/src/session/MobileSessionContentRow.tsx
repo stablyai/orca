@@ -1,6 +1,6 @@
 import { memo, useContext, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
-import { AlertTriangle, X } from 'lucide-react-native'
+import { AlertTriangle, X } from '../components/icons/app-icons'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
 import { useSidebarContentSwipe } from './tabs/use-sidebar-content-swipe'

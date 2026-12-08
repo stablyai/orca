@@ -9,7 +9,12 @@ import {
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
+import {
+  AlertCircle,
+  AlertTriangle,
+  CircleCheck,
+  Info
+} from '../../../../components/icons/app-icons'
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
   nativeChatNoticeBlock,

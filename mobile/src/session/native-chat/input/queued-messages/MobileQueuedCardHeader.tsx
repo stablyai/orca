@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Send } from '../../../../components/icons/app-icons'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'

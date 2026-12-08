@@ -1,4 +1,4 @@
-import { CalendarClock } from 'lucide-react-native'
+import { CalendarClock } from '../../components/icons/app-icons'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
@@ -28,6 +28,7 @@ import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
+import type { ScreenHeaderAction } from '../../components/nav-bar/ScreenHeader'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
 import {
   MobileHomeTabHeader,
@@ -47,8 +48,10 @@ export function MobileHomeAutomationsTab(props: {
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
   bottomInset: number
+  /** New automation, when the header carries it. */
+  createAction?: ScreenHeaderAction
   onOpenAutomations: (hostId: string) => void
-  /** Reports the desktop the tab is showing, so the floating + can create on it. */
+  /** Reports the desktop the tab is showing, so New automation can create on it. */
   onHostChange: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
@@ -76,7 +79,12 @@ export function MobileHomeAutomationsTab(props: {
   })
   return (
     <>
-      <MobileHomeTabHeader title={title} tabTitle={tabTitle} computer={host ? computer : null} />
+      <MobileHomeTabHeader
+        title={title}
+        tabTitle={tabTitle}
+        computer={host ? computer : null}
+        actions={props.createAction ? [props.createAction] : []}
+      />
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
         contentContainerStyle={{ paddingBottom: props.bottomInset }}

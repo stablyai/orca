@@ -8,7 +8,7 @@ import {
   TextSelect,
   Trash2,
   X
-} from 'lucide-react-native'
+} from '../../../../components/icons/app-icons'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   ActionSheetContent,

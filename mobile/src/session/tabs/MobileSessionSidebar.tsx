@@ -9,7 +9,7 @@ import {
 } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Plus } from 'lucide-react-native'
+import { Plus } from '../../components/icons/app-icons'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'

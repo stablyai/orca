@@ -2,7 +2,7 @@
 // in Orca's browser on the host, whose own loopback takes the return, and shows here in the sign-in sheet.
 // Where nothing can show it there, it opens in this phone's browser and its address is pasted back, as a tool's is.
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowUpRight } from 'lucide-react-native'
+import { ArrowUpRight } from '../../components/icons/app-icons'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

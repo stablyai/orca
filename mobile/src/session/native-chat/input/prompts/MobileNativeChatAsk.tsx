@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Check, MessageCircleQuestion } from '../../../../components/icons/app-icons'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,

@@ -7,7 +7,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { Lock } from 'lucide-react-native'
+import { Lock } from '../../../components/icons/app-icons'
 import type { TerminalShortcutModifier } from '../../key-input/terminal-accessory-keys'
 import type { StickyModifiers } from '../../key-input/terminal-sticky-modifiers'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

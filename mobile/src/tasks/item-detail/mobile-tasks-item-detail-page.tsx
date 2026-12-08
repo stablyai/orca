@@ -13,7 +13,7 @@ import {
   CircleCheck,
   CircleMinus,
   CircleX
-} from 'lucide-react-native'
+} from '../../components/icons/app-icons'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'

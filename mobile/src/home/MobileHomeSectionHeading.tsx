@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native'
+import type { AppIcon } from '../components/icons/app-icons'
 import { Pressable, Text, View } from 'react-native'
 import { SectionHeader } from '../components/list/ListGroup'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
@@ -14,7 +14,7 @@ export function MobileHomeSectionHeading(props: {
   first: boolean
   count?: number
   aside?: string
-  asideIcon?: LucideIcon
+  asideIcon?: AppIcon
   /** Turns the aside into a link. */
   onAsidePress?: () => void
 }) {

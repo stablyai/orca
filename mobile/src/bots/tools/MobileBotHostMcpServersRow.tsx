@@ -1,7 +1,7 @@
 // Settings › Tools' first row: whether the bot's sessions also take its host's MCP servers, named
 // under it. Shown only by a host that serves MCP servers (its tools read says so).
 import { useEffect, useState } from 'react'
-import { Server } from 'lucide-react-native'
+import { Server } from '../../components/icons/app-icons'
 import {
   isMcpServerOnInWorkspace,
   MCP_SERVERS_RUNTIME_CAPABILITY,

@@ -1,10 +1,17 @@
-import { Children, Fragment, isValidElement, type ReactNode } from 'react'
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  useContext,
+  type ReactNode
+} from 'react'
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from '../icons/app-icons'
 import { DisclosureChevron } from './DisclosureChevron'
+import { listStyleMetrics as metrics } from './list-style-metrics'
 import { MiddleClippedText } from './MiddleClippedText'
 import { LIST_ROW_PADDING } from './ListRow'
-import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { sectionHeaderStylesSheet } from './section-header-styles'
@@ -18,21 +25,31 @@ export {
   ListRow
 } from './ListRow'
 
+const GroupedScreenContext = createContext(false)
+
+/** Marks a screen of grouped lists (on colors.groupedBackground), whose groups take the screen's fill, not a sheet's. */
+export function GroupedListScreen({ children }: { children: ReactNode }) {
+  return <GroupedScreenContext.Provider value>{children}</GroupedScreenContext.Provider>
+}
+
 type ListGroupProps = {
   children: ReactNode
   separatorInset?: number
   style?: StyleProp<ViewStyle>
 }
 
-/** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
+/** Rows on one rounded surface, with hairlines between them where the platform draws them; never the rows. */
 export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
+  const onGroupedScreen = useContext(GroupedScreenContext)
   const rows = Children.toArray(children).filter(isValidElement)
   return (
-    <View style={[styles.group, style]}>
+    <View style={[styles.group, onGroupedScreen && styles.groupOnScreen, style]}>
       {rows.map((row, index) => (
         <Fragment key={String(row.key)}>
-          {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
+          {index > 0 && metrics.separators ? (
+            <View style={[styles.separator, { marginLeft: separatorInset }]} />
+          ) : null}
           {row}
         </Fragment>
       ))}
@@ -42,10 +59,11 @@ export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   group: {
-    borderRadius: radii.surface,
+    borderRadius: metrics.groupRadius,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
+  groupOnScreen: { backgroundColor: colors.groupedSurface },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
@@ -132,10 +150,11 @@ export function SectionHeader({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
         accessibilityState={{ expanded: expanded === true }}
+        android_ripple={metrics.ripple ? { color: colors.translucentFill } : undefined}
         style={({ pressed }) => [
           sectionHeaderStyles.label,
           ...band,
-          pressed && sectionHeaderStyles.pressed
+          pressed && !metrics.ripple && sectionHeaderStyles.pressed
         ]}
       >
         {label}

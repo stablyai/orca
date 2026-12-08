@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
-import { Copy, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
+import { Copy, FileText, Link, MoreHorizontal, Share } from '../../components/icons/app-icons'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'

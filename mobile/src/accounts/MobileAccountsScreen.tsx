@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback } from 'react'
 import { View, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
@@ -38,8 +37,7 @@ import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
-import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
+import { MobileAccountsHeader } from './MobileAccountsHeader'
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
@@ -326,30 +324,14 @@ export function MobileAccountsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* The bar takes the grouped page's grey, so its buttons need the fill that reads on it. */}
-      <NavBarButtonOnSheetContext.Provider value>
-        <NavBar
-          style={styles.bar}
-          leading={
-            <NavBarButton
-              icon={ChevronLeft}
-              onPress={() => router.back()}
-              accessibilityLabel={t('common.back', 'Back')}
-            />
-          }
-          title={t('accounts.screen.title', 'Accounts')}
-          subtitle={hostName || undefined}
-          refreshing={showRefreshLine}
-          trailing={
-            <NavBarButton
-              icon={refreshing ? RefreshingIcon : RefreshCw}
-              onPress={() => void refresh()}
-              disabled={!client || refreshing || connState !== 'connected'}
-              accessibilityLabel={t('accounts.screen.refreshAccounts', 'Refresh accounts')}
-            />
-          }
-        />
-      </NavBarButtonOnSheetContext.Provider>
+      <MobileAccountsHeader
+        hostName={hostName}
+        refreshing={refreshing}
+        showRefreshLine={showRefreshLine}
+        refreshDisabled={!client || refreshing || connState !== 'connected'}
+        onRefresh={() => void refresh()}
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -416,8 +398,4 @@ export function MobileAccountsScreen() {
       />
     </SafeAreaView>
   )
-}
-
-function RefreshingIcon({ color }: { color?: string }) {
-  return <ActivityIndicator size="small" color={color} />
 }

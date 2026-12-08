@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { SquarePen } from 'lucide-react-native'
+import { SquarePen } from '../../components/icons/app-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'

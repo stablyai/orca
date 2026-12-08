@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
-import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Bot, ListFilter, MessageCircle } from '../../../../components/icons/app-icons'
 import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -20,7 +20,7 @@ import { useNow } from '../../../../hooks/use-now'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
+import { NativeMenu } from '../../../../components/menu/NativeMenu'
 import { OptionPager, useOptionPager } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SectionHeader } from '../../../../components/list/ListGroup'
 import {
@@ -53,8 +53,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const [filter, setFilter] = useState<CommentsFilter>(defaultFilter)
   const [hideBots, setHideBots] = useState(false)
-  const [filterMenuOpen, setFilterMenuOpen] = useState(false)
-  const filterRef = useRef<HostInstance>(null)
   const [showResolved, setShowResolved] = useState(false)
   const [resolvedLimit, setResolvedLimit] = useState(COMMENT_PAGE)
   // A thread or comment pushes over the list like every drill-in; it keeps its id while it slides away.
@@ -171,14 +169,42 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       subtitle={details ? subtitle : data ? `#${data.pr.number}` : undefined}
       onBack={onBack}
       trailing={
-        <NavBarButton
-          ref={filterRef}
-          icon={ListFilter}
-          // Lit whenever the list shows less or other than it opened with.
-          active={hideBots || filter !== defaultFilter}
-          onPress={() => setFilterMenuOpen(true)}
-          accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
-        />
+        <NativeMenu
+          groups={[
+            [
+              {
+                label: t('pullRequest.screens.unresolved', 'Unresolved'),
+                status: String(unresolved.length),
+                checked: filter === 'unresolved',
+                onPress: () => pickFilter('unresolved')
+              },
+              {
+                label: t('pullRequest.screens.all', 'All'),
+                status: String(groups.length),
+                checked: filter === 'all',
+                onPress: () => pickFilter('all')
+              }
+            ],
+            [
+              {
+                label: t('pullRequest.screens.hideBots', 'Hide bots'),
+                icon: Bot,
+                checked: hideBots,
+                onPress: () => setHideBots((value) => !value)
+              }
+            ]
+          ]}
+        >
+          {(openMenu) => (
+            <NavBarButton
+              icon={ListFilter}
+              // Lit whenever the list shows less or other than it opened with.
+              active={hideBots || filter !== defaultFilter}
+              onPress={openMenu}
+              accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
+            />
+          )}
+        </NativeMenu>
       }
       footer={
         (canComment && data) || commentActions.error ? (
@@ -309,35 +335,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             />
           ) : null
         }
-      />
-      <PullDownMenu
-        visible={filterMenuOpen}
-        anchorRef={filterRef}
-        onClose={() => setFilterMenuOpen(false)}
-        groups={[
-          [
-            {
-              label: t('pullRequest.screens.unresolved', 'Unresolved'),
-              status: String(unresolved.length),
-              checked: filter === 'unresolved',
-              onPress: () => pickFilter('unresolved')
-            },
-            {
-              label: t('pullRequest.screens.all', 'All'),
-              status: String(groups.length),
-              checked: filter === 'all',
-              onPress: () => pickFilter('all')
-            }
-          ],
-          [
-            {
-              label: t('pullRequest.screens.hideBots', 'Hide bots'),
-              icon: Bot,
-              checked: hideBots,
-              onPress: () => setHideBots((value) => !value)
-            }
-          ]
-        ]}
       />
     </View>
   )

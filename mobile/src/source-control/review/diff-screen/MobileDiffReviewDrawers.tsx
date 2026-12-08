@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, View } from 'react-native'
-import { Copy, Plus, Send } from 'lucide-react-native'
+import { Copy, Plus, Send } from '../../../components/icons/app-icons'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

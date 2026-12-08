@@ -1,4 +1,4 @@
-import { Square } from 'lucide-react-native'
+import { Square } from '../../../components/icons/app-icons'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../../platform/haptics/haptics'

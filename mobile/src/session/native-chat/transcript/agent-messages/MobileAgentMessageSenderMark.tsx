@@ -1,4 +1,4 @@
-import { Bot, SquareTerminal } from 'lucide-react-native'
+import { Bot, SquareTerminal } from '../../../../components/icons/app-icons'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { agentMessageSenderIsSelfNamed } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'

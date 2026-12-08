@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronUp } from '../../../../components/icons/app-icons'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
 import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
 import {

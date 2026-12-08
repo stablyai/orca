@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Archive, Check, MessageSquare, Plus, Users, X } from 'lucide-react-native'
+import { Archive, Check, MessageSquare, Plus, Users, X } from '../components/icons/app-icons'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'

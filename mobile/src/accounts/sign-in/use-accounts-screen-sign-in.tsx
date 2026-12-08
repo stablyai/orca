@@ -1,7 +1,7 @@
 // Accounts' Add account and Sign in: the computer's login, relayed through the sign-in sheet.
 import type { ReactNode } from 'react'
 import { Text } from 'react-native'
-import { Plus } from 'lucide-react-native'
+import { Plus } from '../../components/icons/app-icons'
 import { getCodexAccountAuthWarning } from '../../../../src/shared/agent-accounts/codex/codex-account-auth-warning'
 import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'

@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Copy } from 'lucide-react-native'
+import { Copy } from '../../../components/icons/app-icons'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'

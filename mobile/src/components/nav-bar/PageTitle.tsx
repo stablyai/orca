@@ -60,6 +60,8 @@ export function useCollapsingTitle(
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const touching = useRef(false)
   const [titleHeight, setTitleHeight] = useState(FALLBACK_TITLE_HEIGHT)
+  // For a bar that takes a title, not an opacity: the shell's native header on a page.
+  const [barTitleShown, setBarTitleShown] = useState(false)
 
   useEffect(
     () => () => {
@@ -90,18 +92,15 @@ export function useCollapsingTitle(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
         useNativeDriver: Platform.OS !== 'web',
-        // Omit JS listener when native snap handles settling and no onOffset observer is attached.
-        ...(nativeSnap && !onOffset
-          ? {}
-          : {
-              listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-                offsetRef.current = event.nativeEvent.contentOffset.y
-                onOffset?.(offsetRef.current)
-                scheduleSettle()
-              }
-            })
+        // Always listens: the shell's native header takes barTitleShown as state, not an opacity.
+        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          offsetRef.current = event.nativeEvent.contentOffset.y
+          onOffset?.(offsetRef.current)
+          setBarTitleShown(offsetRef.current > titleHeight / 2)
+          scheduleSettle()
+        }
       }),
-    [nativeSnap, onOffset, scheduleSettle, scrollY]
+    [onOffset, scheduleSettle, scrollY, titleHeight]
   )
 
   // Touch events reach the list on native and in the page's WebView alike; drag callbacks don't on web.
@@ -136,6 +135,7 @@ export function useCollapsingTitle(
   const reset = useCallback(() => {
     offsetRef.current = 0
     scrollY.setValue(0)
+    setBarTitleShown(false)
   }, [scrollY])
 
   const barTitleOpacity = useMemo(
@@ -157,7 +157,15 @@ export function useCollapsingTitle(
     [scrollY, titleHeight]
   )
 
-  return { onScroll, touchHandlers, onTitleLayout, reset, barTitleOpacity, barDividerOpacity }
+  return {
+    onScroll,
+    touchHandlers,
+    onTitleLayout,
+    reset,
+    barTitleOpacity,
+    barDividerOpacity,
+    barTitleShown
+  }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

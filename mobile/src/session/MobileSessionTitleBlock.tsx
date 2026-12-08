@@ -29,7 +29,8 @@ export function MobileSessionTitleBlock({
   onPress,
   showConnectionRetry,
   onRetry,
-  swipe
+  swipe,
+  statusOnly = false
 }: {
   ref?: Ref<HostInstance>
   title: string
@@ -46,6 +47,8 @@ export function MobileSessionTitleBlock({
   showConnectionRetry: boolean
   onRetry: () => void
   swipe?: MobileSessionTabSwipe
+  /** Under the shell's native bar, which already shows the title: only the status line, and Reconnect. */
+  statusOnly?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -64,6 +67,19 @@ export function MobileSessionTitleBlock({
       leading: <MobileSessionTabMark row={row} size={16} />
     }
   const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  const retryRow = showConnectionRetry ? (
+    <Pressable
+      style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+      onPress={onRetry}
+      accessibilityRole="button"
+      accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
+    >
+      {subtitleRow}
+    </Pressable>
+  ) : null
+  if (statusOnly) {
+    return <View style={styles.block}>{retryRow}</View>
+  }
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
     <View ref={ref} style={styles.block}>
@@ -110,16 +126,7 @@ export function MobileSessionTitleBlock({
         </View>
         {showConnectionRetry ? null : <View style={styles.subtitleRow}>{subtitleRow}</View>}
       </Pressable>
-      {showConnectionRetry ? (
-        <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
-          onPress={onRetry}
-          accessibilityRole="button"
-          accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
-        >
-          {subtitleRow}
-        </Pressable>
-      ) : null}
+      {retryRow}
     </View>
   )
 }

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { CircleAlert, ShieldAlert } from 'lucide-react-native'
+import { CircleAlert, ShieldAlert } from '../../components/icons/app-icons'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError

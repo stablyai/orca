@@ -7,7 +7,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ChevronDown, Keyboard as KeyboardIcon, Plus } from 'lucide-react-native'
+import { ChevronDown, Keyboard as KeyboardIcon, Plus } from '../../../components/icons/app-icons'
 import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { mobileNativeChatAttachActions } from '../../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
 import { stylesSheet as sessionStylesSheet } from '../../../session/mobile-session-styles'

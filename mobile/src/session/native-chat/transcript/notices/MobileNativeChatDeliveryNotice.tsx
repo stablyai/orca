@@ -1,7 +1,7 @@
 // A held message's word: a quiet pill while it waits, or Not sent with Send again.
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { CircleAlert, Clock } from 'lucide-react-native'
+import { CircleAlert, Clock } from '../../../../components/icons/app-icons'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../../../theme/mobile-theme'

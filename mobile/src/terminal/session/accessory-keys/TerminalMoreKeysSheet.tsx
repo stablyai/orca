@@ -1,7 +1,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
-import type { LucideIcon } from 'lucide-react-native'
+import {
+  ClipboardPaste,
+  Image,
+  Monitor,
+  Paperclip,
+  Plus,
+  type AppIcon
+} from '../../../components/icons/app-icons'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import {
   LIST_LEADING_INSET,
@@ -156,7 +162,7 @@ export function TerminalMoreKeysSheet({
     keys.unshift(SHIFT_TAB)
   }
 
-  const icon = (Icon: LucideIcon) => <Icon size={16} color={colors.textSecondary} />
+  const icon = (Icon: AppIcon) => <Icon size={16} color={colors.textSecondary} />
   const shortcutSection = shortcuts.length > 0 && (
     <View>
       <SectionHeader title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')} />

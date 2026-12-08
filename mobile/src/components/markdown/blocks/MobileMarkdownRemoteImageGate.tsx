@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check, Copy, ExternalLink, Image as ImageIcon } from 'lucide-react-native'
+import { Check, Copy, ExternalLink, Image as ImageIcon } from '../../icons/app-icons'
 import {
   approveRemoteChatImageUrl,
   isApprovedRemoteChatImageUrl,

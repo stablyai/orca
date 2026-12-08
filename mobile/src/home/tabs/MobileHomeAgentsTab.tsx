@@ -1,6 +1,13 @@
-import { CheckCheck, Ellipsis, SquareTerminal, Trash2, WifiOff } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, RefreshControl, View, type HostInstance } from 'react-native'
+import {
+  CheckCheck,
+  Ellipsis,
+  Plus,
+  SquareTerminal,
+  Trash2,
+  WifiOff
+} from '../../components/icons/app-icons'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Animated as ScrollAnimated, RefreshControl, View } from 'react-native'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -11,9 +18,8 @@ import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-pr
 import { MobileAgentListRows, type AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NATIVE_SCREEN_HEADER } from '../../components/nav-bar/ScreenHeader'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
@@ -26,6 +32,8 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { agentsFilterHeaderAction } from './home-tab-header-actions'
+import type { HomeTabHeaderAction } from './home-tab-header-props'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
@@ -62,10 +70,8 @@ export function MobileHomeAgentsTab(props: {
   const view = stored.value
   const [query, setQuery] = useState('')
   const [pickedHost, setPickedHost] = useState<string | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const moreRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
   const onBarHeight = useCallback(
     (height: number) => {
@@ -215,6 +221,29 @@ export function MobileHomeAgentsTab(props: {
   })
   // One computer has nothing to choose between, and its agents need no name.
   const shownComputer = hosts.length > 1 ? computer : null
+  const moreAction: HomeTabHeaderAction = {
+    id: 'more',
+    icon: Ellipsis,
+    label: t('agents.options.more', 'More'),
+    menu: menuGroups
+  }
+  // Native headers carry the drawn bottom bar's search, filters and New workspace.
+  const headerActions: HomeTabHeaderAction[] = NATIVE_SCREEN_HEADER
+    ? [
+        ...(props.onNewWorkspace
+          ? [
+              {
+                id: 'new-workspace',
+                icon: Plus,
+                label: t('home.bottomBar.newWorkspace', 'New workspace'),
+                onPress: props.onNewWorkspace
+              }
+            ]
+          : []),
+        agentsFilterHeaderAction({ t, hosts, view, onViewChange: setView }),
+        moreAction
+      ]
+    : [moreAction]
 
   return (
     <>
@@ -222,14 +251,14 @@ export function MobileHomeAgentsTab(props: {
         title={title}
         tabTitle={tabTitle}
         computer={shownComputer}
-        trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={Ellipsis}
-            accessibilityLabel={t('agents.options.more', 'More')}
-            active={menuOpen}
-            onPress={() => setMenuOpen(true)}
-          />
+        actions={headerActions}
+        search={
+          NATIVE_SCREEN_HEADER
+            ? {
+                placeholder: t('agents.search.placeholder', 'Search agents'),
+                onChangeText: setQuery
+              }
+            : undefined
         }
       />
       <ScrollAnimated.ScrollView
@@ -252,7 +281,7 @@ export function MobileHomeAgentsTab(props: {
         <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
         <View style={styles.content}>{body}</View>
       </ScrollAnimated.ScrollView>
-      {props.active ? (
+      {props.active && !NATIVE_SCREEN_HEADER ? (
         <MobileHomeAgentsBottomBar
           query={query}
           onQueryChange={setQuery}
@@ -263,12 +292,6 @@ export function MobileHomeAgentsTab(props: {
           onViewChange={setView}
         />
       ) : null}
-      <PullDownMenu
-        visible={menuOpen}
-        anchorRef={moreRef}
-        groups={menuGroups}
-        onClose={() => setMenuOpen(false)}
-      />
       {picker}
     </>
   )

@@ -1,7 +1,7 @@
 // Add project's views, shown as the content of the drawer that opened them (New workspace's, or Tasks' Not in
 // Orca): choose a way, then a folder on the computer, a clone, or a new repo. Never a sheet over that drawer.
 import { View } from 'react-native'
-import { WifiOff } from 'lucide-react-native'
+import { WifiOff } from '../components/icons/app-icons'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'

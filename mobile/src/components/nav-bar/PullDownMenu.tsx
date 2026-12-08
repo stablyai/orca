@@ -17,7 +17,7 @@ import {
   useWindowDimensions,
   type HostInstance
 } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { Check } from '../icons/app-icons'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
@@ -164,10 +164,10 @@ export function PullDownMenu({
   )
   return (
     <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+      {/* Stays enabled while fading out, so no tap reaches a row the menu's trigger sits in. */}
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={onClose}
-        disabled={!visible}
+        onPress={visible ? onClose : undefined}
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
@@ -307,6 +307,7 @@ function PullDownMenuPanel({
           grow.style
         ]}
         accessibilityRole="menu"
+        onStartShouldSetResponder={() => true}
       >
         {children}
       </MotionView>

@@ -2,7 +2,7 @@
 // row copy and their inline chips strictly to the live request object; async questions offer Skip.
 import { useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { CircleHelp, Shield } from 'lucide-react-native'
+import { CircleHelp, Shield } from '../../components/icons/app-icons'
 import { formatBotItemNumber } from '../../../../src/shared/bots/bot-items'
 import { ListRow } from '../../components/list/ListGroup'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'

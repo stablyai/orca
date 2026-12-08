@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { CloudOff } from 'lucide-react-native'
+import { CloudOff } from '../../../../components/icons/app-icons'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../mobile-native-chat-view-styles'

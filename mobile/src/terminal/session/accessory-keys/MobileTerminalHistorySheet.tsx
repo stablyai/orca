@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import { FileClock, Trash2 } from 'lucide-react-native'
+import { FileClock, Trash2 } from '../../../components/icons/app-icons'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'

@@ -24,7 +24,7 @@ import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { Folders } from 'lucide-react-native'
+import { Folders } from '../../../components/icons/app-icons'
 import type { NewWorkspaceGroupOption } from './use-new-workspace-group-target'
 
 type Composer = ReturnType<typeof useMobileComposerSource>

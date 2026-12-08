@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
+import {
+  ChevronLeft,
+  History,
+  MessageSquarePlus,
+  Play,
+  RefreshCw
+} from '../components/icons/app-icons'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'

@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native'
+import type { AppIcon } from '../icons/app-icons'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, Pressable, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -58,7 +58,7 @@ function rubberBand(overshoot: number, rowWidth: number): number {
 export type SwipeRowAction = {
   label: string
   accessibilityLabel: string
-  icon: LucideIcon
+  icon: AppIcon
   background: string
   foreground: string
   onPress: () => void

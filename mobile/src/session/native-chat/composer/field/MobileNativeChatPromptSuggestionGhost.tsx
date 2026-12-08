@@ -1,6 +1,6 @@
 import { Pressable, Text, View, type ViewStyle } from 'react-native'
 import Animated, { type AnimatedStyle } from 'react-native-reanimated'
-import { ChevronsRight } from 'lucide-react-native'
+import { ChevronsRight } from '../../../../components/icons/app-icons'
 import {
   COMPOSER_LINE_HEIGHT,
   COMPOSER_TEXT_SIZE,

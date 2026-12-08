@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Text } from 'react-native'
-import { FolderGit2 } from 'lucide-react-native'
+import { FolderGit2 } from '../../components/icons/app-icons'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert } from 'lucide-react-native'
+import { CircleAlert } from '../../components/icons/app-icons'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'

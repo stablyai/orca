@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
-import { ChevronRight, X } from 'lucide-react-native'
+import { ChevronRight, X } from '../../components/icons/app-icons'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'

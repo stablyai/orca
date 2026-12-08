@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Text, View } from 'react-native'
-import { GitPullRequest, Sparkles } from 'lucide-react-native'
+import { GitPullRequest, Sparkles } from '../../../components/icons/app-icons'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import type { DiffHunkLine } from '../../../../../src/shared/github/comments/pr-comment-diff-hunk'

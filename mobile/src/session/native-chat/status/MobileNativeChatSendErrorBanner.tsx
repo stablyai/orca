@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
+import { X } from '../../../components/icons/app-icons'
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

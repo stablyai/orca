@@ -7,7 +7,7 @@ import {
   CircleMinus,
   CircleX,
   ListChecks
-} from 'lucide-react-native'
+} from '../../../../components/icons/app-icons'
 import {
   diffNativeChatTaskLists,
   nativeChatCompletedTaskCount,

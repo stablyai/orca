@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, Copy, FileText } from 'lucide-react-native'
+import { ChevronLeft, Copy, FileText } from '../../components/icons/app-icons'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'

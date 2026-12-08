@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { Bot } from '../../../../components/icons/app-icons'
 import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'

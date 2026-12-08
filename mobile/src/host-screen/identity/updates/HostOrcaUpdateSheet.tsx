@@ -1,6 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import { CircleAlert, CircleCheck, SquareTerminal, WifiOff } from 'lucide-react-native'
+import {
+  CircleAlert,
+  CircleCheck,
+  SquareTerminal,
+  WifiOff
+} from '../../../components/icons/app-icons'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'

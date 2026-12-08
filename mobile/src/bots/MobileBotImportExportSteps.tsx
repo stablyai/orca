@@ -2,7 +2,14 @@
 // the new bot the folder it made on the bot's computer; its reply goes with the name. The desktop's ImportBotExportFields.
 import { useState } from 'react'
 import { Pressable, Text } from 'react-native'
-import { ChevronDown, Copy, Folder, FolderPlus, MessageSquareText, X } from 'lucide-react-native'
+import {
+  ChevronDown,
+  Copy,
+  Folder,
+  FolderPlus,
+  MessageSquareText,
+  X
+} from '../components/icons/app-icons'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
 import { ListStepMark } from '../components/list/ListStepMark'

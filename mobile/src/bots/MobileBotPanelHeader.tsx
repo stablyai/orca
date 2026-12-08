@@ -1,6 +1,6 @@
 // The Items page's bar: Back (Close, docked), the bot's name and "agent · computer", the Needs you only
 // toggle (on Items) and the gear for settings, then the tabs with Items' Needs you count.
-import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
+import { ChevronLeft, ListFilter, Settings, X } from '../components/icons/app-icons'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'

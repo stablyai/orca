@@ -6,7 +6,7 @@ import {
   MessageSquareWarning,
   OctagonAlert,
   TriangleAlert
-} from 'lucide-react-native'
+} from '../../icons/app-icons'
 import type { GitHubCalloutKind } from '../../../../../src/shared/github/markdown/github-callouts'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

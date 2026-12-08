@@ -19,7 +19,7 @@ import {
   ChevronLeft,
   CircleAlert,
   Clipboard as ClipboardIcon
-} from 'lucide-react-native'
+} from '../src/components/icons/app-icons'
 import { decodePairingUrl, parsePairingCode } from '../src/pairing/pairing'
 import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'
 import { takePastedPairingCode } from '../src/pairing/pasted-pairing-code'

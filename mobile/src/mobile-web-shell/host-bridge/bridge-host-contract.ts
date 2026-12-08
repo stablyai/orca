@@ -11,6 +11,7 @@ import type {
   BridgeTerminalKeyRail
 } from '../bridge/native-capabilities/bridge-terminal-key'
 import type { BridgePageGeometry } from '../bridge/page-geometry/bridge-page-geometry'
+import type { BridgePageHeader } from '../bridge/native-capabilities/bridge-page-header'
 import type {
   TerminalBacklogEnd,
   TerminalBacklogTimers
@@ -144,6 +145,9 @@ export type BridgeHostOptions = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  /** The header the page asks the shell to draw, or null to draw its own; null also arrives each
+   *  time a document starts or ends, and the page claims again on the `init` that follows. */
+  onPageHeader?: (header: BridgePageHeader | null) => void
   /** Connector sources this document is actively waiting on (empty once no trip waits or document ends). */
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /**
@@ -182,6 +186,8 @@ export type BridgeHost = {
    * which is every page older than it, or when no document holds the view.
    */
   sendTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => boolean
+  /** Hands the page one press on the header of `revision`. False while no document holds a header claim. */
+  sendHeaderAction: (actionId: string, revision: number) => boolean
   /**
    * Hands the page one Back press. False when this document never said it takes one, which is
    * every page older than the frame; the caller then leaves the key to the navigator.

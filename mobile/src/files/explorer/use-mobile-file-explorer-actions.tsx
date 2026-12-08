@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { FilePlus2, FolderPlus, Plus, Upload } from 'lucide-react-native'
+import { FilePlus2, FolderPlus, Plus, Upload } from '../../components/icons/app-icons'
 import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '../../../../src/shared/file-access/files-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'

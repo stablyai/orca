@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Text, View, useWindowDimensions } from 'react-native'
-import { CircleMinus } from 'lucide-react-native'
+import { CircleMinus } from '../../../components/icons/app-icons'
 import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'

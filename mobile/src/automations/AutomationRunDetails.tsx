@@ -7,7 +7,7 @@ import {
 } from '../../../src/shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
-import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
+import { Copy, Ellipsis, SquareTerminal } from '../components/icons/app-icons'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'

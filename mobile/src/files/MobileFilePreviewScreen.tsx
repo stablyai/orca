@@ -2,7 +2,7 @@ import { previewError, type MobileFilePreviewResult } from './preview/mobile-fil
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
+import { ChevronLeft, Pencil, Save } from '../components/icons/app-icons'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'

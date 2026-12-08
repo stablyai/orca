@@ -43,6 +43,7 @@ import {
 import { createBridgeInboundFrameReader } from './client-state/bridge-client-inbound-frames'
 import { createBridgeClientNotifications } from './client-state/bridge-client-notifications'
 import { createBridgeClientTerminalKeys } from './client-state/bridge-client-terminal-keys'
+import { createBridgeClientPageHeader } from './client-state/bridge-client-page-header'
 import { createPageBackConsumers } from './page-lifecycle/page-back-consumers'
 import { BridgeClientRequests } from './client-state/bridge-client-requests'
 import { createBridgeReplyInParts } from './client-state/bridge-client-reply-in-parts'
@@ -154,6 +155,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       shellSession.accept(message)
       back.reassert()
       terminalKeys.reassert()
+      pageHeader.reassert()
       connectorReturnClaims.reassert()
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
@@ -164,7 +166,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptAppInactive: appPresence.acceptAppInactive,
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
-    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
+    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
+    acceptHeaderAction: (actionId, revision) => pageHeader.accept(actionId, revision)
   })
 
   function receive(json: string): void {
@@ -274,6 +277,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     hasGrant
   })
   const terminalKeys = createBridgeClientTerminalKeys(notifications.notifyTerminalKeyRailClaim)
+  const pageHeader = createBridgeClientPageHeader(notifications.notifyPageHeader)
   const connectorReturnClaims = createPageConnectorReturnClaims(
     notifications.notifyConnectorReturnClaim
   )
@@ -330,6 +334,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
+    claimPageHeader: pageHeader.claim,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))

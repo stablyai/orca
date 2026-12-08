@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
-import { Paperclip } from 'lucide-react-native'
+import { Paperclip } from '../../../../components/icons/app-icons'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
 import { COMPOSER_CONTROL_HIT_SLOP } from '../../../../components/composer-input/composer-input-styles'
 import { pressedStyle } from '../../../../theme/mobile-theme'

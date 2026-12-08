@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { Check } from '../../../../components/icons/app-icons'
 import { MobileNativeChatOptionThumbnail } from '../session-options/MobileNativeChatOptionThumbnail'
 import { radii, spacing, type, pressedStyle } from '../../../../theme/mobile-theme'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'

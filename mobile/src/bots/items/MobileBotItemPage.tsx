@@ -4,7 +4,7 @@
 // card in the box's place. Back returns to the list; up and down step through it, "4 of 6".
 import { useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
-import { House, MessageSquare } from 'lucide-react-native'
+import { House, MessageSquare } from '../../components/icons/app-icons'
 import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,

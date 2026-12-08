@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
-import { Plus } from 'lucide-react-native'
+import { Plus } from '../components/icons/app-icons'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type { BotsListEndLine, Section } from '../worktree/workspace-list/workspace-list-types'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'

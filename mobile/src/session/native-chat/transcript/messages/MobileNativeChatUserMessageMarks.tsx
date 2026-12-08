@@ -4,7 +4,7 @@
 import { MobileNativeChatMessageDelivery } from '../notices/MobileNativeChatDeliveryNotice'
 import { createContext, useContext, useState } from 'react'
 import { Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native'
-import { ChevronRight, Goal } from 'lucide-react-native'
+import { ChevronRight, Goal } from '../../../../components/icons/app-icons'
 import type { ConnectorMessageAsker } from '../../../../../../src/shared/connector-message-asker'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {

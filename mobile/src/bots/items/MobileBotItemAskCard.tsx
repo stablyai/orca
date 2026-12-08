@@ -4,7 +4,7 @@
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text } from 'react-native'
-import { ChevronUp } from 'lucide-react-native'
+import { ChevronUp } from '../../components/icons/app-icons'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape

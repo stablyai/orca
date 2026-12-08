@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { KeyboardOff, X } from 'lucide-react-native'
+import { KeyboardOff, X } from '../../components/icons/app-icons'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'

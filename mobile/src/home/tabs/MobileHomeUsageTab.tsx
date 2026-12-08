@@ -1,4 +1,4 @@
-import { Gauge, RefreshCw } from 'lucide-react-native'
+import { Gauge, RefreshCw } from '../../components/icons/app-icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
@@ -8,11 +8,9 @@ import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useNow } from '../../hooks/use-now'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -123,16 +121,19 @@ export function MobileHomeUsageTab(props: {
         title={title}
         tabTitle={tabTitle}
         computer={host ? computer : null}
-        trailing={
-          host ? (
-            <NavBarButton
-              icon={showSpinner ? RefreshSpinner : RefreshCw}
-              busy={refreshing}
-              disabled={!connected || !client}
-              accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
-              onPress={() => void refresh()}
-            />
-          ) : undefined
+        actions={
+          host
+            ? [
+                {
+                  id: 'refresh',
+                  icon: RefreshCw,
+                  label: t('home.usage.refresh', 'Refresh usage'),
+                  spinning: showSpinner,
+                  disabled: !connected || !client,
+                  onPress: () => void refresh()
+                }
+              ]
+            : []
         }
       />
       <ScrollAnimated.ScrollView
@@ -164,11 +165,6 @@ export function MobileHomeUsageTab(props: {
       {picker}
     </View>
   )
-}
-
-function RefreshSpinner({ size, color }: { size?: number; color?: string }) {
-  const colors = useMobileColors()
-  return <LoadingSpinner size={size ?? 18} color={color ?? colors.textPrimary} />
 }
 
 /** `active`, once it has stayed true for `delayMs`. */

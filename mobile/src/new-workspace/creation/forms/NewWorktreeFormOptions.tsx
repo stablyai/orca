@@ -4,7 +4,7 @@ import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { AutoHeight } from '../../../components/motion/AutoHeight'
 import { TextField } from '../../../components/composer-input/TextField'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from '../../../components/icons/app-icons'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'

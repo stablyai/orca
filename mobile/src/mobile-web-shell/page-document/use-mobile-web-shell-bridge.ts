@@ -9,6 +9,7 @@ import type {
   BridgeTerminalKeyRail
 } from '../bridge/native-capabilities/bridge-terminal-key'
 import type { BridgePageGeometry } from '../bridge/page-geometry/bridge-page-geometry'
+import type { BridgePageHeader } from '../bridge/native-capabilities/bridge-page-header'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   MobileWebShellBridgeMessagePayload,
@@ -74,6 +75,8 @@ export type MobileWebShellBridgeView = {
   readonly publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) => void
   /** Hands the page one rail press. False with no host, or a page not granted the rail. */
   readonly sendTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => boolean
+  /** Hands the page one press on the header of `revision`. False with no host or no header claim. */
+  readonly sendHeaderAction: (actionId: string, revision: number) => boolean
   /**
    * Hands the mounted host one Back press. False when there is no host, or when the document it
    * serves never said it takes one — the caller then leaves the key to the navigator.
@@ -128,6 +131,8 @@ export type MobileWebShellBridgeArgs = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  /** The header the page asks the shell to draw; null on each new document and when the page draws its own. */
+  onPageHeader: (header: BridgePageHeader | null) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /** The page applied a one-shot route param and asks for it to be erased (ruling 34). */
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
@@ -275,6 +280,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
             current()?.publishTerminalKeyRail(keys),
           sendTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) =>
             current()?.sendTerminalKey(key, inputOwner) ?? false,
+          sendHeaderAction: (actionId: string, revision: number) =>
+            current()?.sendHeaderAction(actionId, revision) ?? false,
           sendConnectorReturn: (link: ConnectorLinkDeepLink) =>
             current()?.sendConnectorReturn(link) ?? false
         }

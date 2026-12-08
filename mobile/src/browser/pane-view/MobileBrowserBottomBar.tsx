@@ -9,7 +9,14 @@ import {
   type HostInstance,
   type TextInputInstance
 } from 'react-native'
-import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
+import {
+  ChevronLeft,
+  Ellipsis,
+  Keyboard,
+  Lock,
+  RotateCw,
+  X
+} from '../../components/icons/app-icons'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

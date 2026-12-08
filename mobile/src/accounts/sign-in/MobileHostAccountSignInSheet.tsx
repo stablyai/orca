@@ -3,7 +3,7 @@
 // The desktop's HostAccountSignInPrompt.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
+import { ArrowUpRight, CircleAlert, Copy } from '../../components/icons/app-icons'
 import {
   isHostAccountSignInPage,
   type HostAccountSignInProvider

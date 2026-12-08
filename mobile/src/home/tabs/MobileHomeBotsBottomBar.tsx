@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react-native'
+import { SlidersHorizontal } from '../../components/icons/app-icons'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react-native'
+import { Plus } from '../components/icons/app-icons'
 import { Fragment, memo, useCallback } from 'react'
 import { View } from 'react-native'
 import { ListRow } from '../components/list/ListGroup'

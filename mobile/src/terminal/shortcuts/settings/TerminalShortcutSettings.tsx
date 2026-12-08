@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppState, Text, View, type AppStateStatus } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import { CircleMinus, Trash2 } from 'lucide-react-native'
+import { CircleMinus, Trash2 } from '../../../components/icons/app-icons'
 import { useDirectionPadAvailable } from '../../../layout/use-shell-side-rail'
 import { CustomKeyModal } from './CustomKeyModal'
 import { ListRow } from '../../../components/list/ListGroup'

@@ -1,4 +1,4 @@
-import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
+import { Clipboard, Laptop, ScanQrCode } from '../components/icons/app-icons'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
@@ -28,7 +28,10 @@ export function MobileHomeEmptyState(props: {
   return (
     <>
       {/* Scrolls because a phone in landscape is shorter than the message and the buttons together. */}
-      <ScrollView contentContainerStyle={[styles.content, wide]}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, wide]}
+      >
         <MobileHomeAppMoveBanner />
         <MobileHomeTabEmpty
           centred

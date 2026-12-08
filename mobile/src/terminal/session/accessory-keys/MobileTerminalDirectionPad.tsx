@@ -10,8 +10,8 @@ import {
   Delete,
   Lock,
   LockOpen,
-  type LucideIcon
-} from 'lucide-react-native'
+  type AppIcon
+} from '../../../components/icons/app-icons'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -30,7 +30,7 @@ import {
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 
-type PadKey = { key: TerminalAccessoryKey; Icon: LucideIcon; arrow: boolean }
+type PadKey = { key: TerminalAccessoryKey; Icon: AppIcon; arrow: boolean }
 
 // Backspace and Interrupt in the top corners: some agent TUIs swallow the keyboard's own ⌫.
 const ROWS: readonly (readonly (PadKey | null)[])[] = [

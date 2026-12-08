@@ -10,7 +10,7 @@ import {
   type ReactNode
 } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
-import { Maximize2 } from 'lucide-react-native'
+import { Maximize2 } from '../icons/app-icons'
 import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

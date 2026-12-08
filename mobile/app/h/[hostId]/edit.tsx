@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, CircleAlert } from 'lucide-react-native'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Check, CircleAlert } from '../../../src/components/icons/app-icons'
 import { spacing } from '../../../src/theme/mobile-theme'
 import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
-import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
+import { NATIVE_SCREEN_HEADER, ScreenHeader } from '../../../src/components/nav-bar/ScreenHeader'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
@@ -22,7 +22,7 @@ import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
-import { ListRow } from '../../../src/components/list/ListGroup'
+import { GroupedListScreen, ListRow } from '../../../src/components/list/ListGroup'
 import { TextField } from '../../../src/components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../../src/components/composer-input/composer-input-styles'
 import type { HostProfile } from '../../../src/host-catalog/host-profile'
@@ -30,7 +30,6 @@ import { hostOs } from '../../../src/platform/host-os'
 import { translate } from '../../../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
 import {
-  SettingsNavBar,
   SettingsNote,
   SettingsSection,
   settingsScreenStylesSheet
@@ -69,6 +68,9 @@ export default function EditHostScreen() {
     routeRevision.current += 1
     router.back()
   }
+  // Native Back pops without leave(), so a save that finishes after a blur must not pop again.
+  const blurs = useRef(0)
+  useFocusEffect(useCallback(() => () => void (blurs.current += 1), []))
 
   const load = useCallback(
     async (revision: number) => {
@@ -166,6 +168,7 @@ export default function EditHostScreen() {
     }
 
     const revision = routeRevision.current
+    const blursAtStart = blurs.current
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -176,14 +179,15 @@ export default function EditHostScreen() {
         ...(nextEndpoint !== undefined ? { endpoint: nextEndpoint } : {})
       })
     } catch (err) {
+      // Always unblock Save: a screen pushed over this one mid-save comes back to it.
+      savingRef.current = false
+      setSaving(false)
       if (revision === routeRevision.current) {
         setSaveError(
           err instanceof Error
             ? err.message
             : t('host.edit.couldNotSave', 'Couldn’t save this computer.')
         )
-        savingRef.current = false
-        setSaving(false)
       }
       return
     }
@@ -196,9 +200,9 @@ export default function EditHostScreen() {
       // best-effort re-prime; persisted data is unaffected
     }
 
-    if (revision === routeRevision.current) {
-      savingRef.current = false
-      setSaving(false)
+    savingRef.current = false
+    setSaving(false)
+    if (revision === routeRevision.current && blursAtStart === blurs.current) {
       leave()
     }
 
@@ -227,18 +231,24 @@ export default function EditHostScreen() {
   }
 
   return (
-    <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
-      <SettingsNavBar
-        onBack={leave}
+    <View
+      style={[
+        settingsScreenStyles.container,
+        { paddingTop: NATIVE_SCREEN_HEADER ? 0 : insets.top }
+      ]}
+    >
+      <ScreenHeader
         title={t('host.edit.editComputer', 'Edit computer')}
-        trailing={
-          <NavBarButton
-            icon={Check}
-            onPress={() => void handleSave()}
-            disabled={!canSave}
-            accessibilityLabel={t('host.edit.save', 'Save')}
-          />
-        }
+        onBack={leave}
+        actions={[
+          {
+            id: 'save',
+            icon: Check,
+            label: t('host.edit.save', 'Save'),
+            onPress: () => void handleSave(),
+            disabled: !canSave
+          }
+        ]}
       />
 
       {loadError ? (
@@ -257,69 +267,72 @@ export default function EditHostScreen() {
           behavior={hostOs() === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={[
               settingsScreenStyles.scrollContent,
               { paddingBottom: insets.bottom + spacing.xl }
             ]}
             keyboardShouldPersistTaps="handled"
           >
-            <SettingsSection first footer={fieldsNote}>
-              <TextField
-                key="name"
-                label={t('host.edit.name', 'Name')}
-                value={name}
-                onChangeText={(value) => {
-                  setName(value)
-                  setSaveError(null)
-                }}
-                // An empty name falls back to the one the host reports, which the placeholder shows.
-                placeholder={host.lastKnownMachineName ?? t('host.edit.name', 'Name')}
-                autoCapitalize="words"
-                autoCorrect={false}
-                returnKeyType="next"
-                style={groupFieldStyles.line}
-              />
-              <TextField
-                key="address"
-                label={t('host.edit.address', 'Address')}
-                value={address}
-                onChangeText={(value) => {
-                  setAddress(value)
-                  setSaveError(null)
-                }}
-                placeholder="192.168.1.10:6768"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                keyboardType="url"
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (canSave) {
-                    void handleSave()
-                  }
-                }}
-                style={groupFieldStyles.line}
-              />
-            </SettingsSection>
+            <GroupedListScreen>
+              <SettingsSection first footer={fieldsNote}>
+                <TextField
+                  key="name"
+                  label={t('host.edit.name', 'Name')}
+                  value={name}
+                  onChangeText={(value) => {
+                    setName(value)
+                    setSaveError(null)
+                  }}
+                  // An empty name falls back to the one the host reports, which the placeholder shows.
+                  placeholder={host.lastKnownMachineName ?? t('host.edit.name', 'Name')}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  style={groupFieldStyles.line}
+                />
+                <TextField
+                  key="address"
+                  label={t('host.edit.address', 'Address')}
+                  value={address}
+                  onChangeText={(value) => {
+                    setAddress(value)
+                    setSaveError(null)
+                  }}
+                  placeholder="192.168.1.10:6768"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  keyboardType="url"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (canSave) {
+                      void handleSave()
+                    }
+                  }}
+                  style={groupFieldStyles.line}
+                />
+              </SettingsSection>
 
-            <HostUpdatesSection
-              hostId={host.id}
-              hostName={hostTitle}
-              client={hostConnection.client}
-              online={hostConnection.state === 'connected'}
-              showToast={showToast}
-              openUpdate={update === 'orca'}
-            />
-
-            <SettingsSection>
-              <ListRow
-                key="remove"
-                title={t('host.edit.removeComputer', 'Remove computer')}
-                destructive
-                disabled={saving}
-                onPress={() => setConfirmRemove(true)}
+              <HostUpdatesSection
+                hostId={host.id}
+                hostName={hostTitle}
+                client={hostConnection.client}
+                online={hostConnection.state === 'connected'}
+                showToast={showToast}
+                openUpdate={update === 'orca'}
               />
-            </SettingsSection>
+
+              <SettingsSection>
+                <ListRow
+                  key="remove"
+                  title={t('host.edit.removeComputer', 'Remove computer')}
+                  destructive
+                  disabled={saving}
+                  onPress={() => setConfirmRemove(true)}
+                />
+              </SettingsSection>
+            </GroupedListScreen>
           </ScrollView>
         </KeyboardAvoidingView>
       )}

@@ -7,10 +7,10 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
-import { ArrowUpDown } from 'lucide-react-native'
+import { ArrowUpDown, Check } from '../src/components/icons/app-icons'
 import { spacing } from '../src/theme/mobile-theme'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
+import { NATIVE_SCREEN_HEADER } from '../src/components/nav-bar/ScreenHeader'
 import { setDragReorderScrollEnabled } from '../src/components/reorder/drag-reorder-scroll-lock'
 import { TerminalShortcutSettings } from '../src/terminal/shortcuts/settings/TerminalShortcutSettings'
 import { SettingsNavBar, settingsScreenStylesSheet } from '../src/settings/settings-screen-frame'
@@ -37,22 +37,23 @@ export default function TerminalKeysScreen() {
 
   return (
     <GestureHandlerRootView style={settingsScreenStyles.container}>
-      <SafeAreaView style={settingsScreenStyles.container} edges={['top']}>
+      <SafeAreaView
+        style={settingsScreenStyles.container}
+        edges={NATIVE_SCREEN_HEADER ? [] : ['top']}
+      >
         <SettingsNavBar
           title={t('app.terminalSettings.keyRow', 'Key row')}
           onBack={() => router.back()}
-          trailing={
-            <NavBarButton
-              icon={ArrowUpDown}
-              active={editing}
-              accessibilityLabel={
-                editing
-                  ? t('app.terminalSettings.doneReordering', 'Done reordering')
-                  : t('app.terminalSettings.reorderKeys', 'Reorder keys')
-              }
-              onPress={() => setEditing((value) => !value)}
-            />
-          }
+          actions={[
+            {
+              id: 'reorder',
+              icon: editing ? Check : ArrowUpDown,
+              label: editing
+                ? t('app.terminalSettings.doneReordering', 'Done reordering')
+                : t('app.terminalSettings.reorderKeys', 'Reorder keys'),
+              onPress: () => setEditing((value) => !value)
+            }
+          ]}
         />
         <Animated.ScrollView
           ref={scrollRef}
@@ -60,6 +61,7 @@ export default function TerminalKeysScreen() {
             settingsScreenStyles.scrollContent,
             { paddingBottom: insets.bottom + spacing.xl }
           ]}
+          contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
           onScroll={scrollHandler}
           scrollEventThrottle={16}

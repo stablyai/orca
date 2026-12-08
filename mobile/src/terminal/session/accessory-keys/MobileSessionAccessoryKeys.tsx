@@ -8,7 +8,7 @@ import {
   type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
-import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
+import { ClipboardPaste, Ellipsis } from '../../../components/icons/app-icons'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
 import {

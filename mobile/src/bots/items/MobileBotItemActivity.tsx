@@ -4,7 +4,7 @@
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
 import { useCallback, useRef, useState } from 'react'
 import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from '../../components/icons/app-icons'
 import {
   botItemActivity,
   botItemLiveAskKey,

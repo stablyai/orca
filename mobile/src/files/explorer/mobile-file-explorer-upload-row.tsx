@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { File, RotateCw, X } from 'lucide-react-native'
+import { File, RotateCw, X } from '../../components/icons/app-icons'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { downloadedMegabytesCaption } from '../../mobile-web-shell/presentation/DownloadProgressBar'

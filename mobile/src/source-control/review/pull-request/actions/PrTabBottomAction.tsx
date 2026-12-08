@@ -1,5 +1,10 @@
 import { Text, View } from 'react-native'
-import { GitMerge, GitPullRequest, Sparkles, type LucideIcon } from 'lucide-react-native'
+import {
+  GitMerge,
+  GitPullRequest,
+  Sparkles,
+  type AppIcon
+} from '../../../../components/icons/app-icons'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -207,7 +212,7 @@ function ActionButton({
   grow = false
 }: {
   tone: Tone
-  icon?: LucideIcon
+  icon?: AppIcon
   label: string
   onPress?: () => void
   disabled?: boolean

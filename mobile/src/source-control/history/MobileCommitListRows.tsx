@@ -1,5 +1,5 @@
 import { StyleSheet, ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { ChevronRight } from '../../components/icons/app-icons'
 import {
   layout,
   paletteForScheme,

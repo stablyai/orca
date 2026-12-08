@@ -1,7 +1,7 @@
 // Where a server is on: every workspace (with ones added later), or only the ones ticked. The same
 // choice Repository settings' switches edit on the desktop.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Folder } from 'lucide-react-native'
+import { Folder } from '../components/icons/app-icons'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

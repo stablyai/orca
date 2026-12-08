@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GitPullRequest, Link2 } from 'lucide-react-native'
+import { GitPullRequest, Link2 } from '../../../../components/icons/app-icons'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'

@@ -1,6 +1,6 @@
 import { Fragment, memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
+import { Bot, ChevronRight, Terminal } from '../../../../components/icons/app-icons'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type {
   AgentMessageSender,

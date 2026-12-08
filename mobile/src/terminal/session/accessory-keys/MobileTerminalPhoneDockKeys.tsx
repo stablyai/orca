@@ -8,7 +8,7 @@ import {
   type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
-import { Image, Paperclip, Plus, type LucideIcon } from 'lucide-react-native'
+import { Image, Paperclip, Plus, type AppIcon } from '../../../components/icons/app-icons'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -200,7 +200,7 @@ export function MobileTerminalPhoneDockKeys({
   )
   const action = (
     id: string,
-    Icon: LucideIcon,
+    Icon: AppIcon,
     text: string,
     onPress: () => void,
     disabled: boolean

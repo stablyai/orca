@@ -3,7 +3,7 @@
 import { translate } from '../i18n/mobile-i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
-import { Zap } from 'lucide-react-native'
+import { Zap } from '../components/icons/app-icons'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import type { AutomationEventSource } from '../../../src/shared/automation-event-triggers'
 import {

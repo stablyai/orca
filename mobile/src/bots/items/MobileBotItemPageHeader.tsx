@@ -1,6 +1,6 @@
 // The item page's header: the item's number as its title (the heading below is the title alone), "4 of 6 ·
 // Needs you" under it, Back to the list, and up and down through it, as the desktop's stepper steps.
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { ChevronDown, ChevronUp } from '../../components/icons/app-icons'
 import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'

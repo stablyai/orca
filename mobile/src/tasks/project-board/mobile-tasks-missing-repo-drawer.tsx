@@ -1,5 +1,5 @@
 import { View, Text } from 'react-native'
-import { Copy, ExternalLink, FolderOpen, GitBranch } from 'lucide-react-native'
+import { Copy, ExternalLink, FolderOpen, GitBranch } from '../../components/icons/app-icons'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'

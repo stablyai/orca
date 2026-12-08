@@ -3,7 +3,7 @@
 // floating bar while rows are checked.
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
+import { Circle, CircleCheck, CircleHelp, X } from '../../components/icons/app-icons'
 import {
   botItemActivityAt,
   formatBotItemNumber,

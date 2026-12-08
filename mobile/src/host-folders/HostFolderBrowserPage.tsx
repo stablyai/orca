@@ -1,7 +1,7 @@
 // A folder picker on a paired computer, pushed inside a sheet: bot import's "Choose a folder", Add project's Open folder.
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
+import { ArrowUp, Folder, FolderGit2, FolderOpen } from '../components/icons/app-icons'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'

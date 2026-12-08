@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
-import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
+import { Folder, GitBranch, ListChecks } from '../../components/icons/app-icons'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'

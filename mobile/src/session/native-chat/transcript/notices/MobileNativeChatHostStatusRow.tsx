@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { AlertTriangle, CircleCheck } from 'lucide-react-native'
+import { AlertTriangle, CircleCheck } from '../../../../components/icons/app-icons'
 import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'

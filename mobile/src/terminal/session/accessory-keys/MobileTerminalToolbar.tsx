@@ -15,8 +15,8 @@ import {
   GamepadDirectional,
   History,
   ListTree,
-  type LucideIcon
-} from 'lucide-react-native'
+  type AppIcon
+} from '../../../components/icons/app-icons'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -57,7 +57,7 @@ import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 
-const ACTION_ICONS: Record<TerminalToolbarActionId, LucideIcon> = {
+const ACTION_ICONS: Record<TerminalToolbarActionId, AppIcon> = {
   dpad: GamepadDirectional,
   shortcuts: ListTree,
   paste: Clipboard,
@@ -164,7 +164,7 @@ export function MobileTerminalToolbar({
       pressed && styles.pressed,
       off && styles.disabled
     ]
-  const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
+  const icon = (Icon: AppIcon) => <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
   const label = (text: string, armed = false) => (
     <Text style={[styles.itemText, armed && styles.itemTextArmed]} numberOfLines={1}>
       {text}

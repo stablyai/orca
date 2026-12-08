@@ -1,4 +1,4 @@
-import { FolderOpen, FolderPlus, GitBranch } from 'lucide-react-native'
+import { FolderOpen, FolderPlus, GitBranch } from '../components/icons/app-icons'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'

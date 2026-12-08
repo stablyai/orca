@@ -8,9 +8,9 @@ import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import {
   MobileNativeChatQueuedMessages,
-  mobileNativeChatChordHeadId,
   type MobileNativeChatQueuedMessagesProps
 } from '../../input/queued-messages/MobileNativeChatQueuedMessages'
+import { mobileNativeChatChordHeadId } from '../../input/queued-messages/mobile-native-chat-chord-head'
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import { useMobileNativeChatQueuedEditFocus } from '../../input/queued-messages/use-mobile-native-chat-queued-edit-focus'
 import { createMobileQueuedHeadLight } from '../../input/queued-messages/mobile-queued-head-light'

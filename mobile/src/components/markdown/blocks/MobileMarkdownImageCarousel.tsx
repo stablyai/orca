@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react-native'
+import { ChevronLeft, ChevronRight } from '../../icons/app-icons'
 import { Pressable, Text, View } from 'react-native'
 import {
   isMarkdownCarouselLanguage,

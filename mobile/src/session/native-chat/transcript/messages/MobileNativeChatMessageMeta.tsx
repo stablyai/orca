@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { Pressable, View } from 'react-native'
-import { Ellipsis } from 'lucide-react-native'
+import { Ellipsis } from '../../../../components/icons/app-icons'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'

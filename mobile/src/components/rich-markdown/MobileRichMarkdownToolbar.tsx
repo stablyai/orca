@@ -18,7 +18,7 @@ import {
   ListTodo,
   Quote,
   Strikethrough
-} from 'lucide-react-native'
+} from '../icons/app-icons'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

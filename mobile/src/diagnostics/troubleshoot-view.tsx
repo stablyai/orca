@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react'
 import { View, ScrollView, ActivityIndicator, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from 'lucide-react-native'
+import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from '../components/icons/app-icons'
 import { spacing } from '../theme/mobile-theme'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { troubleshootCommonIssues } from './troubleshoot-common-issues'
 import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { NATIVE_SCREEN_HEADER } from '../components/nav-bar/ScreenHeader'
 import {
   SettingsNavBar,
   SettingsSection,
   settingsScreenStylesSheet
 } from '../settings/settings-screen-frame'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
+import { GroupedListScreen, LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 export type DiagnosticStatus = 'idle' | 'running' | 'done'
 
 export type CheckResult = {
@@ -75,7 +76,13 @@ export function TroubleshootView({
             })
   const running = diagnosticStatus === 'running'
   return (
-    <View ref={rootRef} style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
+    <View
+      ref={rootRef}
+      style={[
+        settingsScreenStyles.groupedContainer,
+        { paddingTop: NATIVE_SCREEN_HEADER ? 0 : insets.top }
+      ]}
+    >
       <SettingsNavBar
         title={t('diagnostics.troubleshootView.title', 'Troubleshooting')}
         onBack={onBack}
@@ -83,61 +90,66 @@ export function TroubleshootView({
 
       <ScrollView
         style={styles.scroll}
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
           settingsScreenStyles.scrollContent,
           { paddingBottom: insets.bottom + spacing.xl }
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <SettingsSection first title={summary} separatorInset={LIST_LEADING_INSET}>
-          {checks.map((check) => (
+        <GroupedListScreen>
+          <SettingsSection first title={summary} separatorInset={LIST_LEADING_INSET}>
+            {checks.map((check) => (
+              <ListRow
+                key={check.label}
+                title={check.label}
+                subtitle={check.detail}
+                subtitleColor={check.status === 'fail' ? colors.statusRed : undefined}
+                leading={<StatusIcon status={check.status} />}
+              />
+            ))}
             <ListRow
-              key={check.label}
-              title={check.label}
-              subtitle={check.detail}
-              subtitleColor={check.status === 'fail' ? colors.statusRed : undefined}
-              leading={<StatusIcon status={check.status} />}
+              key="run"
+              title={
+                diagnosticStatus === 'idle'
+                  ? t('diagnostics.troubleshootView.runCheck', 'Run check')
+                  : t('diagnostics.troubleshootView.checkAgain', 'Check again')
+              }
+              accent
+              busy={running}
+              testID="diagnostics-run"
+              leading={<RefreshCw size={18} color={colors.accentBlue} strokeWidth={2.2} />}
+              accessory={
+                running ? (
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                ) : undefined
+              }
+              onPress={runDiagnostics}
             />
-          ))}
-          <ListRow
-            key="run"
-            title={
-              diagnosticStatus === 'idle'
-                ? t('diagnostics.troubleshootView.runCheck', 'Run check')
-                : t('diagnostics.troubleshootView.checkAgain', 'Check again')
-            }
-            accent
-            busy={running}
-            testID="diagnostics-run"
-            leading={<RefreshCw size={18} color={colors.accentBlue} strokeWidth={2.2} />}
-            accessory={
-              running ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
-            }
-            onPress={runDiagnostics}
-          />
-        </SettingsSection>
+          </SettingsSection>
 
-        <SettingsSection>
-          <ListRow
-            key="log"
-            title={t('diagnostics.troubleshootView.connectionLog', 'Connection log')}
-            navigates
-            onPress={onConnectionLog}
-          />
-        </SettingsSection>
-
-        {developerRow}
-
-        <SettingsSection title={t('diagnostics.troubleshootView.commonIssues', 'Common issues')}>
-          {troubleshootCommonIssues(t, hostEndpoints).map((issue) => (
+          <SettingsSection>
             <ListRow
-              key={issue.id}
-              title={issue.title}
+              key="log"
+              title={t('diagnostics.troubleshootView.connectionLog', 'Connection log')}
               navigates
-              onPress={() => onIssue(issue.id)}
+              onPress={onConnectionLog}
             />
-          ))}
-        </SettingsSection>
+          </SettingsSection>
+
+          {developerRow}
+
+          <SettingsSection title={t('diagnostics.troubleshootView.commonIssues', 'Common issues')}>
+            {troubleshootCommonIssues(t, hostEndpoints).map((issue) => (
+              <ListRow
+                key={issue.id}
+                title={issue.title}
+                navigates
+                onPress={() => onIssue(issue.id)}
+              />
+            ))}
+          </SettingsSection>
+        </GroupedListScreen>
       </ScrollView>
     </View>
   )

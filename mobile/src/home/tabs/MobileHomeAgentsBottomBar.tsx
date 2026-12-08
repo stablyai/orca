@@ -1,12 +1,7 @@
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, SlidersHorizontal } from '../../components/icons/app-icons'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import {
-  AGENT_LIST_GROUP_BY_CHOICES,
-  DEFAULT_AGENT_LIST_VIEW,
-  type AgentListGroupBy,
-  type AgentListView
-} from '../../agents/agent-list-model'
+import { DEFAULT_AGENT_LIST_VIEW, type AgentListView } from '../../agents/agent-list-model'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -15,21 +10,17 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
+import {
+  agentGroupByChoices,
+  agentGroupByLabels,
+  agentsFilterCount
+} from './home-tab-header-actions'
 
 type FilterProps = {
   /** Group by Computer is offered only with more than one. */
   hosts: readonly HostProfile[]
   view: AgentListView
   onViewChange: (view: AgentListView) => void
-}
-
-/** How many choices differ from the defaults; the filter button shows it. The computer is the title's. */
-function agentsFilterCount(view: AgentListView): number {
-  return [
-    view.groupBy !== DEFAULT_AGENT_LIST_VIEW.groupBy,
-    view.unreadOnly !== DEFAULT_AGENT_LIST_VIEW.unreadOnly,
-    view.showWorkers !== DEFAULT_AGENT_LIST_VIEW.showWorkers
-  ].filter(Boolean).length
 }
 
 /** The Agents tab's bar above the tabs, like the workspace list's: filter, search, and + for new work. */
@@ -91,13 +82,7 @@ function AgentsFilterSheet({
   onViewChange
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const t = useMobileTranslation()
-  const groupByLabels: Record<AgentListGroupBy, string> = {
-    status: t('agents.groupBy.status', 'Status'),
-    workspace: t('agents.groupBy.workspace', 'Workspace'),
-    project: t('agents.groupBy.project', 'Project'),
-    agent: t('agents.groupBy.agent', 'Agent'),
-    desktop: t('agents.groupBy.computer', 'Computer')
-  }
+  const groupByLabels = agentGroupByLabels(t)
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
       <View style={styles.header}>
@@ -113,10 +98,7 @@ function AgentsFilterSheet({
       </View>
       <SectionHeader title={t('agents.options.groupBy', 'Group by')} first />
       <ListGroup>
-        {AGENT_LIST_GROUP_BY_CHOICES.filter(
-          // Grouping one computer's agents by computer is one group; keep it only while picked.
-          (groupBy) => groupBy !== 'desktop' || hosts.length > 1 || view.groupBy === groupBy
-        ).map((groupBy) => (
+        {agentGroupByChoices(hosts, view).map((groupBy) => (
           <ListRow
             key={groupBy}
             title={groupByLabels[groupBy]}

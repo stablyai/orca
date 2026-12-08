@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react-native'
+import { Settings } from '../../components/icons/app-icons'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
   type LayoutAnimationsValues
 } from 'react-native-reanimated'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import type { ScreenHeaderAction } from '../../components/nav-bar/ScreenHeader'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -37,6 +37,8 @@ export function MobileHomeFeedTab(props: {
   data: MobileHomeData
   bottomInset: number
   agentHandlers: AgentListRowHandlers
+  /** New workspace, when the header carries it. */
+  createAction?: ScreenHeaderAction
   onSeeAllAgents: () => void
   onOpenBot: (row: HomeBotRow) => void
   onSeeAllBots: () => void
@@ -63,13 +65,15 @@ export function MobileHomeFeedTab(props: {
     <MobileHomeTabHeader
       title={title}
       tabTitle={tabTitle}
-      trailing={
-        <NavBarButton
-          icon={Settings}
-          accessibilityLabel={t('common.settings', 'Settings')}
-          onPress={props.onOpenSettings}
-        />
-      }
+      actions={[
+        ...(props.createAction ? [props.createAction] : []),
+        {
+          id: 'settings',
+          icon: Settings,
+          label: t('common.settings', 'Settings'),
+          onPress: props.onOpenSettings
+        }
+      ]}
     />
   )
   const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />

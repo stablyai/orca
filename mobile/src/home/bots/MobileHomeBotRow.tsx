@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { Users } from 'lucide-react-native'
+import { Users } from '../../components/icons/app-icons'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitText } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'

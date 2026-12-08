@@ -7,7 +7,7 @@
 // line between + and Send; in use, a card whose field takes its width above them (MobileBotItemCommentBoxRow).
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
-import { WifiOff, X } from 'lucide-react-native'
+import { WifiOff, X } from '../../components/icons/app-icons'
 import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
 import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../src/shared/bots/bot-item-reply-target'

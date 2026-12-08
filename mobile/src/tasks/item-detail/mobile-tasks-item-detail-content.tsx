@@ -5,7 +5,14 @@ import {
   summarizeProviderChecks
 } from '../../../../src/shared/source-control/checks/provider-check-summary'
 import { Text, View } from 'react-native'
-import { CircleCheck, FolderKanban, Gauge, ListChecks, Tag, Users } from 'lucide-react-native'
+import {
+  CircleCheck,
+  FolderKanban,
+  Gauge,
+  ListChecks,
+  Tag,
+  Users
+} from '../../components/icons/app-icons'
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'

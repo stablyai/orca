@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ClockFading, CloudOff } from 'lucide-react-native'
+import { ClockFading, CloudOff } from '../icons/app-icons'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { isHostRouteUnreachableError, type HostMutationPhase } from '../../query/host-mutation'

@@ -3,7 +3,15 @@
 // answers through that computer; accepted, the agent's own row takes its place once the computer pairs it.
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
+import {
+  Eye,
+  Laptop,
+  Mail,
+  Moon,
+  UserRound,
+  Users,
+  type AppIcon
+} from '../../components/icons/app-icons'
 import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/bot-share-phone'
 import type { AgentCardService } from '../../../../src/shared/bots/agent-card-contract'
 import { agentCardAvatar, agentCardServices } from '../../../../src/shared/bots/shared-agent-card'
@@ -52,7 +60,7 @@ export function useSharedAgentRequests(hostIds: readonly string[]): readonly Hos
   }, [byHost, key])
 }
 
-const FACT_ICONS: readonly LucideIcon[] = [Laptop, Eye, Moon]
+const FACT_ICONS: readonly AppIcon[] = [Laptop, Eye, Moon]
 
 /** What accepting means, in the desktop invite dialog's plain lines. */
 function inviteFacts(

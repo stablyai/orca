@@ -9,7 +9,7 @@ import {
   Pencil,
   Play,
   Plus
-} from 'lucide-react-native'
+} from '../../components/icons/app-icons'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { agentTypeToIconAgent } from '../../../../src/shared/agent-status/presentation/agent-type-icon-agent'

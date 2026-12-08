@@ -70,6 +70,10 @@ vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
   PushLevels: ({ children }: { children: unknown }) => children
 }))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
+vi.mock('../../components/nav-bar/ScreenHeader', () => ({
+  NATIVE_SCREEN_HEADER: false,
+  ScreenHeader: () => null
+}))
 
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',

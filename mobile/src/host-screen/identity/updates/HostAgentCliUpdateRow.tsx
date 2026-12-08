@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable } from 'react-native'
-import { Check, Copy, ExternalLink } from 'lucide-react-native'
+import { Check, Copy, ExternalLink } from '../../../components/icons/app-icons'
 import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'

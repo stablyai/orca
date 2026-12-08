@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Users, X } from 'lucide-react-native'
+import { Users, X } from '../../../../components/icons/app-icons'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

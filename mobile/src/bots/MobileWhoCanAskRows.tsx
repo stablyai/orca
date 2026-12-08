@@ -2,7 +2,15 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
+import {
+  Bot,
+  Eye,
+  UserMinus,
+  UserPlus,
+  UserRound,
+  X,
+  type AppIcon
+} from '../components/icons/app-icons'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -37,7 +45,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon
+  mark?: AppIcon
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -91,7 +99,7 @@ export function MobileWhoCanAskOwnerFace() {
 type RowAction = {
   label: string
   accessibilityLabel: string
-  icon: LucideIcon
+  icon: AppIcon
   destructive?: boolean
   onPress: () => void
 }

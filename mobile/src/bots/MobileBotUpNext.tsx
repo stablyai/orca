@@ -1,6 +1,6 @@
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, X } from 'lucide-react-native'
+import { ArrowUpRight, X } from '../components/icons/app-icons'
 import {
   suggestionLinkLabel,
   type BotUpNext,

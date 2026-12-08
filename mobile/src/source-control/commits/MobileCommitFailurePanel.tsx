@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Sparkles } from 'lucide-react-native'
+import { Sparkles } from '../../components/icons/app-icons'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'

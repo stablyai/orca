@@ -23,6 +23,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { BridgePageHeaderActionFrameSchema } from '../native-capabilities/bridge-page-header'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
@@ -254,6 +255,7 @@ const BridgeHostMessageSchema = z.union([
     key: BridgeTerminalKeyIdSchema,
     inputOwner: z.string().min(1).max(128).optional()
   }),
+  BridgePageHeaderActionFrameSchema,
   z.object({
     v: versionSchema,
     type: z.literal('end'),

@@ -7,7 +7,7 @@ import {
   CircleMinus,
   LoaderCircle,
   RotateCw
-} from 'lucide-react-native'
+} from '../../../../components/icons/app-icons'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'

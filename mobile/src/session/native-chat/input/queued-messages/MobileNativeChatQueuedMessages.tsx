@@ -3,7 +3,14 @@ import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { LayoutRectangle } from 'react-native'
-import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
+import {
+  ArrowUpRight,
+  CircleStop,
+  Pencil,
+  Play,
+  Send,
+  Trash2
+} from '../../../../components/icons/app-icons'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -11,12 +18,12 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
+import { headSteerableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   createMobileQueuedCardActionStore,
   useMobileQueuedCardActions,
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
-import { headSteerableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
@@ -48,25 +55,6 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 // Resume and Clear all share one key: a Resume would send the cards a Clear is deleting.
 const QUEUE_KEY = '\u0000queue'
 const MOVE_KEY = '\u0000move'
-
-/** The card an empty Cmd/Ctrl+Enter presses, or null where it presses none. */
-export function mobileNativeChatChordHeadId(
-  {
-    cards,
-    steerHeld,
-    agentWorking,
-    editor
-  }: Pick<MobileNativeChatQueuedMessagesProps, 'steerHeld' | 'agentWorking' | 'editor'> & {
-    cards?: readonly MobileQueuedMessageCard[]
-  },
-  alternateSteers: boolean
-): string | null {
-  // Mid-turn only where the chord's other way is steer, or a second press would steer the card
-  // the first one just queued; with no turn running the card's own Send (a paused queue after Stop).
-  const steers = !steerHeld && (alternateSteers || !agentWorking)
-  const head = cards && steers ? headSteerableQueuedMessageCard(cards) : null
-  return head && editor?.messageId !== head.messageId ? head.messageId : null
-}
 
 export type MobileNativeChatQueuedMessagesProps = {
   /** The chat's card actions, owned above the list; a list mounted alone keeps its own. */

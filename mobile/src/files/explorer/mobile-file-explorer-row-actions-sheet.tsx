@@ -8,7 +8,7 @@ import {
   Share,
   Trash2,
   Upload
-} from 'lucide-react-native'
+} from '../../components/icons/app-icons'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import {
   ActionSheetContent,

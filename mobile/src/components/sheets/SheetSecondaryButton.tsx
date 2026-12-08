@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native'
+import type { AppIcon } from '../icons/app-icons'
 import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -18,7 +18,7 @@ export function SheetSecondaryButton({
   onPress: () => void
   disabled?: boolean
   busy?: boolean
-  icon?: LucideIcon
+  icon?: AppIcon
   accessibilityLabel?: string
 }) {
   const colors = useMobileColors()

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { pressedStyle } from '../../theme/mobile-theme'
-import { X } from 'lucide-react-native'
+import { X } from '../../components/icons/app-icons'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import {

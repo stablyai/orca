@@ -1,6 +1,6 @@
 // A share link's copy action: the copy icon alone, named for screen readers.
 import { Pressable } from 'react-native'
-import { Copy } from 'lucide-react-native'
+import { Copy } from '../../components/icons/app-icons'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'

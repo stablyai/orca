@@ -2,7 +2,7 @@
 // one group of fields, one line for the result.
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import { CircleAlert } from 'lucide-react-native'
+import { CircleAlert } from '../components/icons/app-icons'
 import { TextField } from '../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import { IndeterminateProgressBar } from '../components/feedback/IndeterminateProgressBar'

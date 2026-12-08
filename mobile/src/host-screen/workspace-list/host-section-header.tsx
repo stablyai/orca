@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { Pin } from 'lucide-react-native'
+import { Pin } from '../../components/icons/app-icons'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'

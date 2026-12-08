@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from '../../components/icons/app-icons'
 import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet } from 'react-native'
 import { NavBarSubtitleText } from '../../components/nav-bar/NavBar'

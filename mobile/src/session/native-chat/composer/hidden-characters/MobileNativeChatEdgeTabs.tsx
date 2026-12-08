@@ -1,6 +1,6 @@
 import type { RefObject } from 'react'
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
-import { EyeOff, X } from 'lucide-react-native'
+import { EyeOff, X } from '../../../../components/icons/app-icons'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'

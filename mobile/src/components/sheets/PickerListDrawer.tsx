@@ -1,166 +1,39 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { FlatList, StyleSheet, View } from 'react-native'
-import { Plus } from 'lucide-react-native'
+import { useShellDialog } from '../../platform/page-dialogs/use-shell-dialog'
+import {
+  DrawnPickerListDrawer,
+  type PickerListDrawerProps,
+  type PickerListItem
+} from './DrawnPickerListDrawer'
 
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
-import { SheetHeader } from '../nav-bar/SheetHeader'
+export type { PickerListDrawerProps, PickerListItem } from './DrawnPickerListDrawer'
 
-type PickerListItem = { id: string; label: string; detail?: string }
-
-type Props<T extends PickerListItem> = {
-  visible: boolean
-  title: string
-  items: T[]
-  selectedId: string
-  onSelect: (item: T) => void
-  onClose: () => void
-  renderIcon?: (item: T) => ReactNode
-  /** One accent row in its own group under the list, such as "Add project…"; it stays in view however long the list. */
-  action?: { label: string; onPress: () => void }
-}
-
-export function PickerListDrawer<T extends PickerListItem>({
-  visible,
-  title,
-  items,
-  selectedId,
-  onSelect,
-  onClose,
-  renderIcon,
-  action
-}: Props<T>) {
-  const styles = useThemedStyles(stylesSheet)
-  const colorScheme = useMobileColorScheme()
-  const colors = useMobileColors()
-  const [closing, setClosing] = useState(false)
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const drawerVisible = visible && !closing
-
-  useEffect(() => {
-    if (visible) {
-      setClosing(false)
-    }
-    return () => {
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current)
-        closeTimerRef.current = null
+/** The shell's pick-one sheet when it offers one; rows with icons or an action row stay drawn. */
+export function PickerListDrawer<T extends PickerListItem>(props: PickerListDrawerProps<T>) {
+  const native = useShellDialog({
+    visible: props.visible,
+    request:
+      props.renderIcon || props.action
+        ? null
+        : {
+            action: 'pick',
+            title: props.title,
+            options: props.items.map((item) => ({
+              value: item.id,
+              label: item.label,
+              subtitle: item.detail || undefined,
+              disabled: false
+            })),
+            selected: props.selectedId,
+            searchable: false
+          },
+    // The shell answers once its sheet has gone, the moment the drawn one hands over the item.
+    onAnswer: ({ outcome, value }) => {
+      const item = props.items.find((candidate) => candidate.id === value)
+      props.onClose()
+      if (outcome === 'confirm' && item) {
+        props.onSelect(item)
       }
     }
-  }, [visible])
-
-  const finishClose = useCallback(() => {
-    setClosing(false)
-    onClose()
-  }, [onClose])
-
-  const closeThenSelect = useCallback(
-    (item: T) => {
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current)
-      }
-      setClosing(true)
-      closeTimerRef.current = setTimeout(() => {
-        closeTimerRef.current = null
-        onClose()
-        onSelect(item)
-      }, BOTTOM_DRAWER_HIDE_DURATION_MS)
-    },
-    [onClose, onSelect]
-  )
-
-  const closeThenAct = useCallback((act: () => void) => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current)
-    }
-    setClosing(true)
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null
-      act()
-    }, BOTTOM_DRAWER_HIDE_DURATION_MS)
-  }, [])
-
-  return (
-    <BottomDrawer
-      visible={drawerVisible}
-      onClose={finishClose}
-      dragContentToDismiss={false}
-      contentScrollable={false}
-    >
-      <View style={styles.header}>
-        <SheetHeader title={title} />
-      </View>
-      <FlatList
-        data={items}
-        extraData={colorScheme}
-        keyExtractor={(item) => item.id}
-        style={styles.group}
-        contentContainerStyle={items.length === 0 ? styles.emptyContent : undefined}
-        keyboardShouldPersistTaps="handled"
-        nestedScrollEnabled
-        ItemSeparatorComponent={renderIcon ? PickerIconSeparator : PickerSeparator}
-        renderItem={({ item }) => (
-          <ListRow
-            title={item.label}
-            subtitle={item.detail || undefined}
-            leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
-            selected={item.id === selectedId}
-            onPress={() => closeThenSelect(item)}
-          />
-        )}
-      />
-      {action ? (
-        <ListGroup style={styles.action} separatorInset={LIST_LEADING_INSET}>
-          <ListRow
-            key="action"
-            title={action.label}
-            accent
-            leading={<Plus size={18} color={colors.accentBlue} strokeWidth={2.2} />}
-            onPress={() => closeThenAct(action.onPress)}
-          />
-        </ListGroup>
-      ) : null}
-    </BottomDrawer>
-  )
+  })
+  return native ? null : <DrawnPickerListDrawer {...props} />
 }
-
-function PickerSeparator() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.separator} />
-}
-
-function PickerIconSeparator() {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={[styles.separator, styles.separatorIcon]} />
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  header: {
-    marginTop: -spacing.xs
-  },
-  group: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    maxHeight: 460,
-    flexGrow: 0
-  },
-  action: {
-    marginTop: spacing.md
-  },
-  emptyContent: {
-    minHeight: spacing.xl
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
-  },
-  separatorIcon: {
-    marginLeft: LIST_LEADING_INSET
-  }
-}))

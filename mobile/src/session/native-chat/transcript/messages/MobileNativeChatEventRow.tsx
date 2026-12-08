@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
+import { ChevronRight, MessageCircleQuestion, X } from '../../../../components/icons/app-icons'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
   workerActivityBadgeLabel,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Pressable } from 'react-native'
-import { Copy, Download, Share, type LucideIcon } from 'lucide-react-native'
+import { Copy, Download, Share, type AppIcon } from '../../../components/icons/app-icons'
 import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { TransientToast, useTransientToast } from '../../../components/feedback/TransientToast'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -16,7 +16,7 @@ import type { ImageViewerActionsProps } from '../../../files/media/presentation/
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 type OperationCopy = {
-  icon: LucideIcon
+  icon: AppIcon
   label: string
   done: string | null
   failed: string

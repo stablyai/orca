@@ -179,7 +179,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const back = createBridgeHostBack({
     send,
     deliverable,
-    onClaim: (claimed) => options.onPageBackClaim(claimed),
+    report: options,
     ...(options.sessionBack === undefined ? {} : { established: options.sessionBack })
   })
   const connectorReturn = createBridgeHostConnectorReturn({
@@ -201,7 +201,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     granted,
     initSent: () => initSent,
     route: () => routes.current(),
-    onBackClaim: back.readClaim,
+    back,
     onTerminalKeyRailClaim: terminalKeyRail.readClaim,
     onConnectorReturnClaim: connectorReturn.readClaim
   })
@@ -336,6 +336,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     },
     sendConnectorReturn: connectorReturn.send,
     sendBack: back.send,
+    sendHeaderAction: back.sendHeaderAction,
     readSessionBack: () => ({
       ...back.read(),
       ...pageReaders.retained(),
