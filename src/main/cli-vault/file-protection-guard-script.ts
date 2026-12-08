@@ -1,19 +1,22 @@
 import { DEFAULT_FILE_PROTECTION_RULES } from '../../shared/agent-secrets/file-protection-rules'
 
-export function buildFileProtectionGuardScript(settingsPath: string): string {
+export function buildFileProtectionGuardScript(): string {
   const defaultRulesJson = JSON.stringify(DEFAULT_FILE_PROTECTION_RULES)
-  const settingsPathJson = JSON.stringify(settingsPath)
   return `#!/usr/bin/env node
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const SETTINGS_PATH = ${settingsPathJson}
 const DEFAULT_RULES = ${defaultRulesJson}
 const AGENT = process.argv[2] || 'antigravity'
+const REGISTRY_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'orca-file-protection-profiles.json')
 
 const FILE_TOOLS = new Set('read read_file view_file edit edit_file multiedit write write_file create_file delete_file remove_file move_file rename_file copy_file patch_file apply_patch notebookedit grep grep_search glob find_by_name replace_file_content multi_replace_file_content'.split(' '))
+const SEARCH_TOOLS = new Set(['grep', 'grep_search', 'glob', 'find_by_name'])
+const DIR_MUTATION_TOOLS = new Set(['delete_file', 'remove_file', 'move_file', 'rename_file', 'copy_file'])
 const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'execute_command', 'terminal', 'exec'])
 const FILE_KEYS = 'file_path filePath path Path AbsolutePath absolutePath DirectoryPath SearchPath target_file TargetFile filename notebook_path source src from destination dest to old_path new_path target'.split(' ')
+const CWD_KEYS = ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir', 'workspacePath', 'workspace_path']
 const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
 const WRAPPER_VALUE_OPTS = {
   env: new Set(['-u', '--unset', '-C', '--chdir']),
@@ -29,14 +32,32 @@ const REC_ALWAYS = new Set(['mv', 'tar', 'zip', 'rsync', 'find', 'rg', 'ag', 'ac
 const REC_FLAG = new Set(['rm', 'cp', 'chmod', 'chown', 'scp', 'grep', 'egrep', 'fgrep'])
 const REGEX_META = /[.+^$\{}()|[\\]\\\\]/g
 
-function loadConfig() {
+function readPolicyFile(filePath) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'))
-    return {
-      softScrubEnabled: typeof parsed.softScrubEnabled === 'boolean' ? parsed.softScrubEnabled : true,
-      fileRules: Array.isArray(parsed.fileRules) ? parsed.fileRules : DEFAULT_RULES
+    const p = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+    return { softScrubEnabled: typeof p.softScrubEnabled === 'boolean' ? p.softScrubEnabled : true, fileRules: Array.isArray(p.fileRules) ? p.fileRules : DEFAULT_RULES }
+  } catch { return null }
+}
+function loadPolicies() {
+  const envUserData = process.env.ORCA_USER_DATA_PATH && process.env.ORCA_USER_DATA_PATH.trim()
+  if (envUserData) {
+    const direct = readPolicyFile(path.join(path.resolve(envUserData), 'cli-vault', 'shield-settings.json'))
+    return direct && !direct.softScrubEnabled ? [] : [direct ? direct.fileRules : DEFAULT_RULES]
+  }
+  try {
+    const reg = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8'))
+    const entries = reg && reg.profiles && typeof reg.profiles === 'object' ? Object.entries(reg.profiles) : []
+    if (entries.length > 0) {
+      const policies = []
+      for (const [p, enabled] of entries) {
+        if (enabled === false) continue
+        const cfg = readPolicyFile(p)
+        if (!cfg || cfg.softScrubEnabled) policies.push(cfg ? cfg.fileRules : DEFAULT_RULES)
+      }
+      return policies
     }
-  } catch { return { softScrubEnabled: true, fileRules: DEFAULT_RULES } }
+  } catch {}
+  return [DEFAULT_RULES]
 }
 function globToRegExp(pattern) {
   const norm = String(pattern).replace(/\\\\/g, '/').replace(/\\/+/g, '/').trim().replace(/^!\\s*/, '')
@@ -44,14 +65,10 @@ function globToRegExp(pattern) {
   for (let i = 0; i < norm.length; ) {
     const ch = norm[i]
     if (ch === '*') {
-      if (norm[i + 1] === '*') {
-        if (norm[i + 2] === '/') { out += '(?:.*/)?'; i += 3; continue }
-        out += '.*'; i += 2; continue
-      }
+      if (norm[i + 1] === '*') { out += norm[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += norm[i + 2] === '/' ? 3 : 2; continue }
       out += '[^/]*'; i += 1; continue
     }
-    if (ch === '?') { out += '[^/]'; i += 1; continue }
-    out += ch.replace(REGEX_META, '\\\\$&'); i += 1
+    out += ch === '?' ? '[^/]' : ch.replace(REGEX_META, '\\\\$&'); i += 1
   }
   return new RegExp(out + '$', 'i')
 }
@@ -80,7 +97,7 @@ function readParen(s, start) {
     if (ch === '"' || ch === "'") { q = ch; continue }
     if (ch === '\\\\' && i + 1 < s.length) { i += 1; continue }
     if (ch === '(') d += 1
-    else if (ch === ')') { d -= 1; if (d === 0) return { body: s.slice(start, i), end: i } }
+    else if (ch === ')' && --d === 0) return { body: s.slice(start, i), end: i }
   }
   return null
 }
@@ -110,7 +127,12 @@ function splitSegments(str) {
     if (ch === '\`') { const r = readTick(str, i + 1); if (!r) { unreliable = true; break } extra.push(r.body); i = r.end; continue }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) { out.push(cur); cur = ''; i += 1; continue }
     if (ch === '&') { const prev = i > 0 ? str[i - 1] : ''; if (prev !== '>' && prev !== '<' && next !== '>') { out.push(cur); cur = ''; continue } }
-    if (ch === ';' || ch === '|' || ch === '\\n' || ch === '(' || ch === ')' || ch === '{' || ch === '}') { out.push(cur); cur = ''; continue }
+    if (ch === ';' || ch === '|' || ch === '\\n' || ch === '(' || ch === ')') { out.push(cur); cur = ''; continue }
+    if (ch === '{') {
+      const tr = cur.trim()
+      if ((next === undefined || /\\s/.test(next)) && (tr === '' || tr.split(/\\s+/).every((w) => SHELL_KEYWORDS.has(w.toLowerCase())))) { out.push(cur); cur = ''; continue }
+    }
+    if (ch === '}' && (cur.trim() === '' || /\\s$/.test(cur)) && (next === undefined || /[\\s;&|<>)]/.test(next))) { out.push(cur); cur = ''; continue }
     cur += ch
   }
   if (q !== null) unreliable = true
@@ -118,23 +140,43 @@ function splitSegments(str) {
   for (const b of extra) { const n = splitSegments(b); out.push(...n.segments); if (n.unreliable) unreliable = true }
   return { segments: out, unreliable }
 }
-function findDescendant(dirPath, active) {
+function computePrefix(dirPath, cwd, rawTarget) {
+  if (cwd) {
+    const rel = path.relative(path.resolve(cwd), path.resolve(dirPath)).replace(/\\\\/g, '/')
+    if (rel === '' || rel === '.') return ''
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return rel.replace(/\\/+$/, '')
+  }
+  return String(rawTarget).replace(/\\\\/g, '/').replace(/^\\.\\//, '').replace(/\\/+$/, '')
+}
+function findDescendant(dirPath, active, initialPrefix) {
   let visited = 0
   const walk = (d, pref, depth) => {
-    if (depth > 6 || visited >= 1500) return null
-    let entries; try { entries = fs.readdirSync(d, { withFileTypes: true }) } catch { return null }
+    if (depth > 6) return { status: 'incomplete', reason: 'exceeds directory depth limit' }
+    if (visited >= 1500) return { status: 'incomplete', reason: 'exceeds directory entry limit' }
+    let entries; try { entries = fs.readdirSync(d, { withFileTypes: true }) } catch { return { status: 'incomplete', reason: 'directory could not be read' } }
     for (const e of entries) {
-      if (visited >= 1500) return null
+      if (visited >= 1500) return { status: 'incomplete', reason: 'exceeds directory entry limit' }
       visited += 1
       const rel = pref ? pref + '/' + e.name : e.name
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.git') { const h = walk(path.join(d, e.name), rel, depth + 1); if (h) return h } continue }
+      if (e.isDirectory()) { const sub = walk(path.join(d, e.name), rel, depth + 1); if (sub.status !== 'clean') return sub; continue }
       if (!e.isFile() && !e.isSymbolicLink()) continue
       const m = evalPath(rel, active)
-      if (m && m.mode !== 'allow') return { target: rel, mode: m.mode, rule: m.rule }
+      if (m && m.mode !== 'allow') return { status: 'hit', target: rel, mode: m.mode, rule: m.rule }
     }
-    return null
+    return { status: 'clean' }
   }
-  return walk(dirPath, '', 0)
+  return walk(dirPath, String(initialPrefix || '').replace(/\\\\/g, '/').replace(/^\\/+|\\/+$/g, ''), 0)
+}
+function inspectDir(rawTarget, cwd, active, verb, allowMissing) {
+  if (!path.isAbsolute(rawTarget) && !cwd) return \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" cannot be verified because working directory is unknown.\`
+  const abs = path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(cwd, rawTarget)
+  let st
+  try { st = fs.statSync(abs) } catch (err) { return allowMissing && err && err.code === 'ENOENT' ? null : \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not be inspected.\` }
+  if (!st.isDirectory()) return null
+  const res = findDescendant(abs, active, computePrefix(abs, cwd, rawTarget))
+  if (res.status === 'hit') return \`Blocked by Orca File Protection (\${res.mode}, rule "\${res.rule.pattern}"): \${verb} "\${rawTarget}" would touch protected file "\${res.target}".\`
+  if (res.status === 'incomplete') return \`Blocked by Orca File Protection: \${verb} "\${rawTarget}" could not verify all descendants (\${res.reason}).\`
+  return null
 }
 function fallbackTextScan(cmdStr, active) {
   for (const t of cmdStr.match(/[A-Za-z0-9_./~-]+/g) || []) {
@@ -148,24 +190,24 @@ function tokenize(seg) {
   let cur = '', q = null
   for (let i = 0; i < seg.length; i += 1) {
     const ch = seg[i]
-    if (q) {
-      if (ch === q) q = null
-      else if (ch === '\\\\' && q === '"' && i + 1 < seg.length) cur += seg[++i]
-      else cur += ch
-      continue
-    }
+    if (q) { if (ch === q) q = null; else if (ch === '\\\\' && q === '"' && i + 1 < seg.length) cur += seg[++i]; else cur += ch; continue }
     if (ch === '"' || ch === "'") { q = ch; continue }
     if (/\\s/.test(ch)) { if (cur) { tokens.push(cur); cur = '' } continue }
-    if (ch === '\\\\' && i + 1 < seg.length) { cur += seg[++i]; continue }
-    cur += ch
+    cur += ch === '\\\\' && i + 1 < seg.length ? seg[++i] : ch
   }
   if (cur) tokens.push(cur)
   return tokens
 }
-function evaluate(toolName, input, rules) {
+function pickCwd(obj) {
+  if (!obj || typeof obj !== 'object') return undefined
+  for (const k of CWD_KEYS) if (typeof obj[k] === 'string' && obj[k].trim()) return obj[k].trim()
+  return undefined
+}
+function evaluate(toolName, input, rules, envelopeCwd) {
   const tool = String(toolName || '').trim().toLowerCase()
   const active = rules.filter((r) => r && r.enabled !== false)
   if (!tool || !active.some((r) => r.mode !== 'allow')) return null
+  const cwd = pickCwd(input) || envelopeCwd || process.cwd()
   if (FILE_TOOLS.has(tool) && input && typeof input === 'object') {
     const cands = []
     for (const k of FILE_KEYS) if (typeof input[k] === 'string' && input[k].trim()) cands.push(input[k].trim())
@@ -174,12 +216,15 @@ function evaluate(toolName, input, rules) {
       const m = evalPath(c, active)
       if (m && m.mode !== 'allow') return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): direct access to "\${c}" is not allowed.\`
     }
+    if (SEARCH_TOOLS.has(tool) || DIR_MUTATION_TOOLS.has(tool)) {
+      const targets = cands.length > 0 ? cands : SEARCH_TOOLS.has(tool) ? ['.'] : []
+      for (const t of targets) { const b = inspectDir(t, cwd, active, \`tool "\${tool}" on\`, true); if (b) return b }
+    }
     return null
   }
   if (SHELL_TOOLS.has(tool)) {
     const cmd = typeof input === 'string' ? input : input && typeof input === 'object' ? input.command || input.CommandLine || input.cmd || input.script || '' : ''
     if (!cmd) return null
-    const cwd = (input && typeof input === 'object' && (input.cwd || input.Cwd || input.workingDirectory || input.working_directory)) || process.cwd()
     const parsed = splitSegments(String(cmd))
     if (parsed.unreliable) { const fb = fallbackTextScan(String(cmd), active); if (fb) return fb }
     const queue = [...parsed.segments]
@@ -234,34 +279,25 @@ function evaluate(toolName, input, rules) {
           const m = evalPath(c, active)
           if (m && m.mode !== 'allow') return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): command "\${base}" cannot access, copy, rename, or delete "\${c}".\`
         }
-        if (isRec && cwd) {
-          try {
-            const abs = path.resolve(cwd, clean)
-            if (fs.statSync(abs).isDirectory()) {
-              const hit = findDescendant(abs, active)
-              if (hit) return \`Blocked by Orca File Protection (\${hit.mode}, rule "\${hit.rule.pattern}"): recursive "\${base}" on "\${clean}" would touch protected file "\${hit.target}".\`
-            }
-          } catch {}
-        }
+        if (isRec) { const b = inspectDir(clean, cwd, active, \`recursive "\${base}" on\`, false); if (b) return b }
       }
     }
     if (queue.length > MAX_SEGMENTS) return \`Blocked by Orca File Protection: command exceeds the \${MAX_SEGMENTS}-segment inspection limit.\`
   }
   return null
 }
-
 let raw = '', payload
 try { raw = fs.readFileSync(0, 'utf8') } catch { process.exit(0) }
 if (!raw.trim()) process.exit(0)
 try { payload = JSON.parse(raw) } catch { process.exit(0) }
-const cfg = loadConfig()
-if (!cfg.softScrubEnabled) process.exit(0)
+const policies = loadPolicies()
+if (policies.length === 0) process.exit(0)
 const toolName = payload?.toolCall?.name ?? payload?.tool_name ?? payload?.toolName ?? payload?.tool ?? ''
 const toolInput = payload?.toolCall?.args ?? payload?.tool_input ?? payload?.toolInput ?? payload?.input ?? null
-const reason = evaluate(toolName, toolInput, cfg.fileRules)
+const envCwd = pickCwd(payload)
+let reason = null
+for (const rules of policies) { reason = evaluate(toolName, toolInput, rules, envCwd); if (reason) break }
 if (!reason) process.exit(0)
-const out = AGENT === 'claude'
-  ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }
-  : { decision: 'deny', reason }
+const out = AGENT === 'claude' ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : { decision: 'deny', reason }
 process.stdout.write(JSON.stringify(out) + '\\n')`
 }

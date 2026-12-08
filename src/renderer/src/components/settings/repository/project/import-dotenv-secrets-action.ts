@@ -115,6 +115,10 @@ export async function applyDotenvImportBatch(args: {
     return
   }
 
+  const knownExistingKeys = new Set(
+    (await listProjectSecretBindings(project.id, hostId)).map((b) => b.name)
+  )
+
   // Phase 1: save protective (`sealed`) declarations before writing values; keep existing sealed declarations sealed until replacement writes succeed.
   const preDecls = [...(initialConfig?.secretDeclarations ?? [])]
   let needsPreSave = false
@@ -141,9 +145,6 @@ export async function applyDotenvImportBatch(args: {
     }
   }
 
-  const knownExistingKeys = new Set(
-    (await listProjectSecretBindings(project.id, hostId)).map((b) => b.name)
-  )
   const createdBindings: string[] = []
   const writtenBindingKeys = new Set<string>()
   try {

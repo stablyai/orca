@@ -11,6 +11,7 @@ import {
   resolveCopilotEventName
 } from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
 import type { agentToolAfterHookPayloadSchema } from '../../../shared/plugins/events/plugin-hook-payloads'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   clearAgentToolCallInputs,
   rememberPendingToolInput,
@@ -47,6 +48,7 @@ export type AgentToolCallOwner = Pick<
 
 export type AgentToolCall = {
   phase: 'before' | 'after'
+  cwd?: string
   payload: z.output<typeof agentToolAfterHookPayloadSchema>
 }
 
@@ -160,7 +162,8 @@ export function readAgentToolCall(
   body: unknown,
   owner: AgentToolCallOwner
 ): AgentToolCall | null {
-  const rawPayload = record(body)?.payload
+  const bodyRec = record(body)
+  const rawPayload = bodyRec?.payload
   let hook: Record<string, unknown> | null = null
   try {
     hook = record(typeof rawPayload === 'string' ? parseAgentHookJson(rawPayload) : rawPayload)
@@ -221,8 +224,23 @@ export function readAgentToolCall(
       : undefined
   const resolvedInput = input !== undefined ? input : cachedPiInput
   const terminalId = terminalForPaneKey?.(owner.paneKey) ?? undefined
+  const cwd =
+    firstString(hook, [
+      'cwd',
+      'Cwd',
+      'workingDirectory',
+      'working_directory',
+      'workdir',
+      'workspacePath',
+      'workspace_path'
+    ]) ??
+    (bodyRec
+      ? firstString(bodyRec, ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir'])
+      : undefined) ??
+    (owner.worktreeId ? splitWorktreeIdForFilesystem(owner.worktreeId)?.worktreePath : undefined)
   return {
     phase,
+    ...(cwd ? { cwd } : {}),
     payload: {
       agent: source,
       workspaceId: owner.worktreeId ?? null,

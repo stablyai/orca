@@ -52,18 +52,6 @@ export type ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: string[]
 }
 
-const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
-  project: null,
-  env: {},
-  missingRequiredSecrets: [],
-  failedRequiredSecrets: [],
-  timedOut: false,
-  mcpServers: {},
-  disabledSkills: {},
-  instructionsPath: null,
-  primaryMemberRepoIds: []
-}
-
 const setupHostId = (s: {
   hostId?: string | null
   executionHostId?: string | null
@@ -161,26 +149,32 @@ function collectStoreWorktreeRoots(
     .map((p) => p.worktreePath)
 }
 
-async function resolveLinkedGitWorktreeRoot(
+async function resolveLocalCanonicalRoots(
   cwd: string | undefined,
-  knownRoots: readonly string[]
-): Promise<string | null> {
-  if (!cwd?.trim() || knownRoots.length === 0) {
-    return null
+  baseRoots: readonly string[]
+): Promise<{ cwd: string | undefined; projectRoots: string[] }> {
+  if (!cwd?.trim() || baseRoots.length === 0) {
+    return { cwd, projectRoots: [...baseRoots] }
   }
   const canonicalCwd = await fs.realpath(cwd).catch(() => null)
-  if (!canonicalCwd) {
-    return null
+  const resolvedRoots = await Promise.all(
+    baseRoots.map((root) => fs.realpath(root).catch(() => null))
+  )
+  const canonicalBaseRoots = baseRoots.map((root, idx) => resolvedRoots[idx] ?? root)
+  const existingCanonicalRoots = resolvedRoots.filter((r): r is string => Boolean(r))
+  let linkedRoot: string | null = null
+  if (canonicalCwd && existingCanonicalRoots.length > 0) {
+    const ci = process.platform === 'win32' || process.platform === 'darwin'
+    if (!existingCanonicalRoots.some((root) => isPathEqualOrDescendant(canonicalCwd, root, ci))) {
+      linkedRoot =
+        (await findVerifiedLinkedWorktreeForRoots(canonicalCwd, existingCanonicalRoots, ci))
+          ?.worktreeRoot ?? null
+    }
   }
-  const ci = process.platform === 'win32' || process.platform === 'darwin'
-  const canonicalRoots = (
-    await Promise.all(knownRoots.map((root) => fs.realpath(root).catch(() => null)))
-  ).filter((r): r is string => Boolean(r))
-  if (canonicalRoots.some((root) => isPathEqualOrDescendant(canonicalCwd, root, ci))) {
-    return null
+  return {
+    cwd: canonicalCwd ?? cwd,
+    projectRoots: [...new Set([...canonicalBaseRoots, ...(linkedRoot ? [linkedRoot] : [])])]
   }
-  const linked = await findVerifiedLinkedWorktreeForRoots(canonicalCwd, canonicalRoots, ci)
-  return linked?.worktreeRoot ?? null
 }
 
 export async function resolveProjectRuntimeContext(
@@ -207,7 +201,7 @@ export async function resolveProjectRuntimeContext(
   const mergedDeclarations = project
     ? mergeSecretDeclarations(project.config?.secretDeclarations, yamlSecrets)
     : []
-  const effectiveCwd = args.cwd
+  let effectiveCwd = args.cwd
   let projectRoots: string[] = []
   if (project && store) {
     const targetRepo = args.repoId ? store.getRepo(args.repoId) : undefined
@@ -234,11 +228,13 @@ export async function resolveProjectRuntimeContext(
         ...collectStoreWorktreeRoots(store, memberRepoIds, targetHostId)
       ])
     ]
-    const linkedRoot =
-      targetHostId === execHost.LOCAL_EXECUTION_HOST_ID
-        ? await resolveLinkedGitWorktreeRoot(effectiveCwd, baseRoots)
-        : null
-    projectRoots = linkedRoot ? [...new Set([...baseRoots, linkedRoot])] : baseRoots
+    if (targetHostId === execHost.LOCAL_EXECUTION_HOST_ID) {
+      const local = await resolveLocalCanonicalRoots(effectiveCwd, baseRoots)
+      effectiveCwd = local.cwd
+      projectRoots = local.projectRoots
+    } else {
+      projectRoots = baseRoots
+    }
   }
   const { effectiveGlobalDeclarations, effectiveProjectDeclarations, suppressedSpecificity } =
     scoped.selectWinningLayeredDeclarationsForPrincipal({
@@ -257,13 +253,15 @@ export async function resolveProjectRuntimeContext(
     projectRoots
   })
   const baseResult: ResolvedProjectRuntimeContext = {
-    ...EMPTY_CONTEXT,
     project,
     env: scoped.mergeLayeredPlainAndSecretEnv(layeredPlain, {
       resolvedEnv: {},
       resolvedSpecificity: {},
       suppressedSpecificity
     }).env,
+    missingRequiredSecrets: [],
+    failedRequiredSecrets: [],
+    timedOut: false,
     mcpServers: { ...project?.config?.mcpServers },
     disabledSkills: { ...project?.config?.disabledSkills },
     instructionsPath: project?.config?.instructionsPath ?? null,

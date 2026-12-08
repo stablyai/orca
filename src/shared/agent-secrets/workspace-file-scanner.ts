@@ -26,24 +26,7 @@ export type WorkspaceProtectedFilesScan = {
 
 const EXTRA_SENSITIVE_HOME_SUBPATHS = ['.ssh', '.gnupg', '.netrc', '.npmrc']
 
-const WORKSPACE_SCAN_SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  '.next',
-  '.nuxt',
-  '.turbo',
-  '.cache',
-  'coverage',
-  'out',
-  'target',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.gradle',
-  'Pods'
-])
+const WORKSPACE_SCAN_SKIP_DIRS = new Set(['node_modules', '.git'])
 
 const MAX_SCAN_DEPTH = 6
 const MAX_SCAN_ENTRIES = 2_500
@@ -223,6 +206,8 @@ export function scanWorkspaceProtectedFilesSync(
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true })
     } catch {
+      truncated = true
+      omittedDirs.push(dir)
       return
     }
     for (const entry of entries) {

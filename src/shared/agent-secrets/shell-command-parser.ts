@@ -192,18 +192,32 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
         continue
       }
     }
-    if (
-      ch === ';' ||
-      ch === '|' ||
-      ch === '\n' ||
-      ch === '(' ||
-      ch === ')' ||
-      ch === '{' ||
-      ch === '}'
-    ) {
+    if (ch === ';' || ch === '|' || ch === '\n' || ch === '(' || ch === ')') {
       segments.push(current)
       current = ''
       continue
+    }
+    if (ch === '{') {
+      const trimmed = current.trim()
+      const isCmdGroupStart =
+        (next === undefined || /\s/.test(next)) &&
+        (trimmed === '' ||
+          trimmed.split(/\s+/).every((w) => SHELL_COMPOUND_KEYWORDS.has(w.toLowerCase())))
+      if (isCmdGroupStart) {
+        segments.push(current)
+        current = ''
+        continue
+      }
+    }
+    if (ch === '}') {
+      const isCmdGroupEnd =
+        (current.trim() === '' || /\s$/.test(current)) &&
+        (next === undefined || /[\s;&|<>)]/.test(next))
+      if (isCmdGroupEnd) {
+        segments.push(current)
+        current = ''
+        continue
+      }
     }
     current += ch
   }
@@ -259,3 +273,26 @@ export function tokenizeShellSegment(segment: string): string[] {
   }
   return tokens
 }
+
+const COMMAND_KEYS = ['command', 'CommandLine', 'cmd', 'script'] as const
+const CWD_KEYS = ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir'] as const
+
+function pickNonEmptyString(input: unknown, keys: readonly string[]): string | undefined {
+  if (typeof input !== 'object' || input === null) {
+    return undefined
+  }
+  const rec = input as Record<string, unknown>
+  for (const key of keys) {
+    const val = rec[key]
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
+  }
+  return undefined
+}
+
+export const extractCommandString = (input: unknown): string | null =>
+  typeof input === 'string' ? input : (pickNonEmptyString(input, COMMAND_KEYS) ?? null)
+
+export const extractCwdFromInput = (input: unknown): string | undefined =>
+  pickNonEmptyString(input, CWD_KEYS)

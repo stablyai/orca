@@ -102,7 +102,24 @@ export async function findVerifiedLinkedWorktreeForRoots(
       if (!backGitFile || basename(backGitFile) !== '.git') {
         continue
       }
+      const forwardRaw = await readBoundedRegularTextFile(backGitFile)
+      const forwardMatch = forwardRaw?.trim().match(/^gitdir:\s*(.+)$/)
+      if (!forwardMatch?.[1]) {
+        continue
+      }
       const worktreeRoot = dirname(backGitFile)
+      const [canonicalForwardAdminDir, canonicalAdminDir] = await Promise.all([
+        realpath(resolve(worktreeRoot, forwardMatch[1].trim())).catch(() => null),
+        realpath(adminDir).catch(() => null)
+      ])
+      if (
+        !canonicalForwardAdminDir ||
+        !canonicalAdminDir ||
+        normalizeComparablePath(canonicalForwardAdminDir, caseInsensitive) !==
+          normalizeComparablePath(canonicalAdminDir, caseInsensitive)
+      ) {
+        continue
+      }
       if (isPathEqualOrDescendant(canonicalCwd, worktreeRoot, caseInsensitive)) {
         return { worktreeRoot, ownerRoot: memberRoot }
       }

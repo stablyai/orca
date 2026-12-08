@@ -6,12 +6,14 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { GlobalSecretsSnapshot } from '../../../../../preload/api/cli-vault/cli-vault-api'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { Project } from '../../../../../shared/project/project-types'
 import type { ProjectSecretBindingSummary } from '../../../../../shared/project/secrets/project-secret-types'
 import {
   ImportDotenvSecretsDialog,
   type DotenvImportBatch
 } from '../repository/project/ImportDotenvSecretsDialog'
+import { applyGlobalDotenvImportBatch } from '../repository/project/import-dotenv-global-action'
 import { applyDotenvImportBatch } from '../repository/project/import-dotenv-secrets-action'
 import { ProjectSecretsAccordionCard, buildRowsFromScope } from './ProjectSecretsAccordionCard'
 import { SecretsScopeGroupCard, type SecretsBulkAction } from './SecretsScopeGroupCard'
@@ -100,33 +102,7 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
         : (projects.find((p) => p.id === batch.projectId) ?? projects[0] ?? null)
 
     if (batch.scope === 'global' || !targetProject) {
-      const current = await window.api.cliVault.getGlobalSecrets()
-      const sealedNames = new Set(batch.secrets.map((s) => s.name))
-      if (batch.secrets.length > 0) {
-        const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
-        for (const secret of batch.secrets) {
-          declMap.set(secret.name, {
-            ...(declMap.get(secret.name) ?? { name: secret.name, required: false }),
-            agentExposure: secret.agentExposure
-          })
-          await window.api.cliVault.setGlobalSecretBinding({
-            name: secret.name,
-            literalValue: secret.value
-          })
-        }
-        await window.api.cliVault.saveGlobalSecretDeclarations({
-          declarations: [...declMap.values()]
-        })
-      }
-      const hasOverlappingPlain = batch.secrets.some((s) => Object.hasOwn(current.envVars, s.name))
-      if (Object.keys(batch.envVars).length > 0 || hasOverlappingPlain) {
-        const remainingEnv = Object.fromEntries(
-          Object.entries(current.envVars).filter(([name]) => !sealedNames.has(name))
-        )
-        await window.api.cliVault.saveGlobalEnvVars({
-          envVars: { ...remainingEnv, ...batch.envVars }
-        })
-      }
+      await applyGlobalDotenvImportBatch(batch)
       toast.success(
         t(
           'settings.cliVault.globalImported',
@@ -145,7 +121,8 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       getLatestConfig: () =>
         useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
         targetProject.config,
-      updateProject: (projectId, updates) => window.api.projects.update({ projectId, updates }),
+      updateProject: (projectId, updates) =>
+        useAppStore.getState().updateProject(projectId, updates, LOCAL_EXECUTION_HOST_ID),
       saveBinding: async (binding) => {
         if (binding.kind === 'host-vault') {
           await window.api.projects.setSecretBinding({

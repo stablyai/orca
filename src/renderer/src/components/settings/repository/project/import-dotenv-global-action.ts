@@ -25,7 +25,13 @@ export async function applyGlobalDotenvImportBatch(batch: DotenvImportBatch): Pr
     const writtenGlobalNames = new Set<string>()
     try {
       for (const s of batch.secrets) {
-        await window.api.cliVault.setGlobalSecretBinding({ name: s.name, literalValue: s.value })
+        const saved = await window.api.cliVault.setGlobalSecretBinding({
+          name: s.name,
+          literalValue: s.value
+        })
+        if (!saved) {
+          throw new Error(`Could not save global secret binding for "${s.name}".`)
+        }
         writtenGlobalNames.add(s.name)
         if (!existingGlobalBindings.has(s.name)) {
           createdGlobalBindings.push(s.name)

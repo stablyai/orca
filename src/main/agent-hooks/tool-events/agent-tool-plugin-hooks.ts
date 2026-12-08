@@ -60,7 +60,11 @@ export async function answerAgentToolPluginHooks(
     source === 'antigravity' &&
     headers[AGENT_TOOL_DECISION_HEADER] === ANTIGRAVITY_PRE_TOOL_USE_DECISION
   if ((decidesClaude || decidesAntigravity) && wantsFileProtection) {
-    const fileDecision = evaluateAgentToolFileProtection(call.payload.tool, call.payload.input)
+    const fileDecision = evaluateAgentToolFileProtection(
+      call.payload.tool,
+      call.payload.input,
+      call.cwd
+    )
     if (!fileDecision.allowed) {
       return decidesAntigravity
         ? JSON.stringify({ decision: 'deny', reason: fileDecision.reason })
@@ -91,7 +95,7 @@ export async function answerAgentToolPluginHooks(
     ])
     const input = record(decided?.input)
     if (input && wantsFileProtection) {
-      const recheck = evaluateAgentToolFileProtection(call.payload.tool, input)
+      const recheck = evaluateAgentToolFileProtection(call.payload.tool, input, call.cwd)
       if (!recheck.allowed) {
         return claudePreToolUse({
           permissionDecision: 'deny',

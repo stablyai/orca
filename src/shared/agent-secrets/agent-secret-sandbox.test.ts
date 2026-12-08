@@ -51,10 +51,12 @@ describe('agent-secret-sandbox (surgical mode)', () => {
     tempDirs.push(root)
     await fs.mkdir(path.join(root, 'node_modules', 'pkg'), { recursive: true })
     await fs.mkdir(path.join(root, 'apps', 'api'), { recursive: true })
+    await fs.mkdir(path.join(root, 'services', 'api', 'build'), { recursive: true })
     await fs.writeFile(path.join(root, 'apps', 'api', '.env'), 'SECRET=123456789\n')
     await fs.writeFile(path.join(root, 'apps', 'api', '.env.example'), 'SECRET=\n')
     await fs.writeFile(path.join(root, 'apps', 'api', '.env.production'), 'PROD_KEY=abcdef1234\n')
     await fs.writeFile(path.join(root, 'apps', 'api', 'client-secret.json'), '{}')
+    await fs.writeFile(path.join(root, 'services', 'api', 'build', 'deploy.pem'), 'KEY')
     await fs.writeFile(path.join(root, 'node_modules', 'pkg', '.env.production'), 'IGNORED=1\n')
 
     const scan = scanWorkspaceProtectedFilesSync(root, DEFAULT_FILE_PROTECTION_RULES)
@@ -65,7 +67,11 @@ describe('agent-secret-sandbox (surgical mode)', () => {
       .map((p) => path.relative(root, p).replace(/\\/g, '/'))
       .sort()
 
-    expect(hardPaths).toEqual(['apps/api/.env.production', 'apps/api/client-secret.json'])
+    expect(hardPaths).toEqual([
+      'apps/api/.env.production',
+      'apps/api/client-secret.json',
+      'services/api/build/deploy.pem'
+    ])
     expect(softPaths).toEqual(['apps/api/.env'])
   })
 })

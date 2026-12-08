@@ -96,7 +96,7 @@ export async function persistRuntimePathsBestEffort(
       }
       await writePrivateSecretStoreFile(filePath, serialized)
       state.lastPersistedRuntimePathsJson = serialized
-      state.runtimePathsMtimeMs = readMtimeSync(filePath)
+      state.runtimePathsMtimeMs = null
     })
   } catch {
     // Best-effort cross-process cache; never fail status checks.

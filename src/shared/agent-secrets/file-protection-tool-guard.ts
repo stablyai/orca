@@ -3,11 +3,11 @@
  * Blocks direct AI read, write, edit, copy, rename/move, symlink, archive, and delete operations
  * targeting protected files, while letting normal app/test/service commands run unobstructed.
  */
-import fs from 'node:fs'
-import path from 'node:path'
 import { evaluateFileProtectionPath, type FileProtectionRule } from './file-protection-rules'
-import { findProtectedDescendantSync, hasRecursiveFlag } from './file-protection-descendant-scan'
+import { hasRecursiveFlag, inspectDirectoryOperandSync } from './file-protection-descendant-scan'
 import {
+  extractCommandString,
+  extractCwdFromInput,
   NESTED_SHELLS,
   SHELL_COMPOUND_KEYWORDS,
   SHELL_WRAPPERS,
@@ -21,6 +21,15 @@ const FILE_TOOL_NAMES = new Set(
     ' '
   )
 )
+
+const SEARCH_FILE_TOOLS = new Set(['grep', 'grep_search', 'glob', 'find_by_name'])
+const DIR_MUTATION_FILE_TOOLS = new Set([
+  'delete_file',
+  'remove_file',
+  'move_file',
+  'rename_file',
+  'copy_file'
+])
 
 const SHELL_TOOL_NAMES = new Set('bash shell run_command execute_command terminal exec'.split(' '))
 
@@ -36,35 +45,6 @@ const SHELL_PROTECTED_COMMANDS = new Set(
 )
 
 const MAX_SHELL_SEGMENTS = 32
-
-function extractCommandString(input: unknown): string | null {
-  if (typeof input === 'string') {
-    return input
-  }
-  if (typeof input !== 'object' || input === null) {
-    return null
-  }
-  const rec = input as Record<string, unknown>
-  for (const key of ['command', 'CommandLine', 'cmd', 'script']) {
-    if (typeof rec[key] === 'string' && rec[key].trim()) {
-      return rec[key]
-    }
-  }
-  return null
-}
-
-function extractCwdFromInput(input: unknown): string | undefined {
-  if (typeof input !== 'object' || input === null) {
-    return undefined
-  }
-  const rec = input as Record<string, unknown>
-  for (const key of ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir']) {
-    if (typeof rec[key] === 'string' && rec[key].trim()) {
-      return rec[key].trim()
-    }
-  }
-  return undefined
-}
 
 function extractCandidatePathsFromToolInput(input: unknown): string[] {
   if (typeof input !== 'object' || input === null) {
@@ -131,8 +111,11 @@ export function evaluateAgentToolFileAccess(
     return { allowed: true }
   }
 
+  const effectiveCwd = extractCwdFromInput(input) ?? cwd
+
   if (FILE_TOOL_NAMES.has(normalizedTool)) {
-    for (const candidate of extractCandidatePathsFromToolInput(input)) {
+    const candidates = extractCandidatePathsFromToolInput(input)
+    for (const candidate of candidates) {
       const match = evaluateFileProtectionPath(candidate, activeRules)
       if (match && match.mode !== 'allow') {
         return {
@@ -144,6 +127,23 @@ export function evaluateAgentToolFileAccess(
         }
       }
     }
+    if (SEARCH_FILE_TOOLS.has(normalizedTool) || DIR_MUTATION_FILE_TOOLS.has(normalizedTool)) {
+      const targets =
+        candidates.length > 0 ? candidates : SEARCH_FILE_TOOLS.has(normalizedTool) ? ['.'] : []
+      for (const target of targets) {
+        const block = inspectDirectoryOperandSync({
+          rawTarget: target,
+          cwd: effectiveCwd,
+          activeRules,
+          fallbackRule: protectiveRule,
+          verb: `tool "${normalizedTool}" on`,
+          allowMissing: true
+        })
+        if (block) {
+          return { allowed: false, ...block }
+        }
+      }
+    }
     return { allowed: true }
   }
 
@@ -152,7 +152,6 @@ export function evaluateAgentToolFileAccess(
     if (!commandStr) {
       return { allowed: true }
     }
-    const effectiveCwd = cwd ?? extractCwdFromInput(input) ?? process.cwd()
     const parsed = splitShellSegments(commandStr)
     if (parsed.unreliable) {
       const fallbackDeny = scanCommandTextFallback(commandStr, activeRules)
@@ -266,24 +265,16 @@ export function evaluateAgentToolFileAccess(
             }
           }
         }
-        if (isRecursive && effectiveCwd) {
-          const resolvedDir = path.resolve(effectiveCwd, cleaned)
-          try {
-            if (fs.statSync(resolvedDir).isDirectory()) {
-              const hit = findProtectedDescendantSync(resolvedDir, activeRules)
-              if (hit) {
-                const descTarget = `${cleaned.replace(/\/+$/, '')}/${hit.target}`
-                return {
-                  allowed: false,
-                  mode: hit.mode,
-                  rule: hit.rule,
-                  target: descTarget,
-                  reason: `Blocked by Orca File Protection (${hit.mode}, rule "${hit.rule.pattern}"): recursive "${cmdBase}" on "${cleaned}" would touch protected file "${descTarget}".`
-                }
-              }
-            }
-          } catch {
-            // Non-existent operand or unreadable path; skip descendant check.
+        if (isRecursive) {
+          const block = inspectDirectoryOperandSync({
+            rawTarget: cleaned,
+            cwd: effectiveCwd,
+            activeRules,
+            fallbackRule: protectiveRule,
+            verb: `recursive "${cmdBase}" on`
+          })
+          if (block) {
+            return { allowed: false, ...block }
           }
         }
       }

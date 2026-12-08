@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_FILE_PROTECTION_RULES,
   evaluateFileProtectionPath,
@@ -6,6 +9,11 @@ import {
   normalizeAgentSecretShieldConfig
 } from './file-protection-rules'
 import { evaluateAgentToolFileAccess } from './file-protection-tool-guard'
+
+const tempDirs: string[] = []
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })))
+})
 
 describe('file-protection-rules', () => {
   it('enforces precedence: allow > hard > soft-scrub', () => {
@@ -140,12 +148,58 @@ describe('file-protection-rules', () => {
       'if true; then cat apps/api/.env; fi',
       '(cat apps/api/.env)',
       '{ cat apps/api/.env; }',
-      "env -S 'cat apps/api/.env'"
+      "env -S 'cat apps/api/.env'",
+      'rm -f {.env,.env.example}'
     ]) {
       expect(
         evaluateAgentToolFileAccess('Bash', { command: cmd }, DEFAULT_FILE_PROTECTION_RULES).allowed
       ).toBe(false)
     }
+  })
+
+  it('blocks recursive shell without cwd, prefix-scoped descendants, deep incomplete scans, and directory searches', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-guard-desc-'))
+    tempDirs.push(root)
+    await fs.mkdir(path.join(root, 'config'), { recursive: true })
+    await fs.writeFile(path.join(root, 'config', 'private.txt'), 'secret')
+    await fs.mkdir(path.join(root, 'clean'), { recursive: true })
+    await fs.writeFile(path.join(root, 'clean', 'ok.txt'), 'ok')
+    await fs.mkdir(path.join(root, 'deep/a/b/c/d/e/f/g'), { recursive: true })
+    await fs.writeFile(path.join(root, 'deep/a/b/c/d/e/f/g', '.env'), 'SECRET=1')
+
+    const rules = [
+      ...DEFAULT_FILE_PROTECTION_RULES,
+      { id: 'cfg-priv', pattern: 'config/private.txt', mode: 'soft-scrub' as const, enabled: true }
+    ]
+
+    expect(evaluateAgentToolFileAccess('Bash', { command: 'rm -rf clean' }, rules).allowed).toBe(
+      false
+    )
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'rm -rf clean' }, rules, root).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'rm -r config' }, rules, root).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess('Bash', { command: 'rm -r deep' }, rules, root).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'grep_search',
+        { SearchPath: path.join(root, 'config'), Query: 'secret' },
+        rules,
+        root
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'grep_search',
+        { SearchPath: path.join(root, 'clean'), Query: 'ok' },
+        rules,
+        root
+      ).allowed
+    ).toBe(true)
   })
 
   it('extracts secret-like values from .env while ignoring booleans, ports, and localhost URLs', () => {

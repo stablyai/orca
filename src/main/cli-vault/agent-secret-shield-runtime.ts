@@ -110,11 +110,12 @@ export const isSoftFileProtectionActive = (): boolean => {
 
 export const evaluateAgentToolFileProtection = (
   toolName: string,
-  input: unknown
+  input: unknown,
+  cwd?: string
 ): toolGuard.ToolFileProtectionDecision => {
   const cfg = getAgentSecretShieldConfigSnapshot()
   return cfg.softScrubEnabled
-    ? toolGuard.evaluateAgentToolFileAccess(toolName, input, cfg.fileRules)
+    ? toolGuard.evaluateAgentToolFileAccess(toolName, input, cfg.fileRules, cwd)
     : { allowed: true }
 }
 
