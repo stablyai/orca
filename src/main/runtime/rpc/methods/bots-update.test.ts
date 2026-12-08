@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -9,6 +10,11 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { replaceAgentSessionRecordOptions } from '../../agent-session/records/agent-session-record-options'
 import { updateBot } from './bots-update'
+
+// The skill relink is a post-save effect: it touches the bot home, so the test only observes the call.
+vi.mock('../../../bots/bot-skill-projects', () => ({
+  relinkBotSkills: vi.fn(async () => undefined)
+}))
 
 function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecord[]) {
   let bot = initialBot
@@ -55,7 +61,10 @@ function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecor
         }
       },
       listWorkspaceStructuredSessions,
-      openAgentSessionRecordStore
+      openAgentSessionRecordStore,
+      listRepos: () => [],
+      listProjects: () => [],
+      listVisibleProjectHostSetups: () => []
     }
   } as unknown as Parameters<typeof updateBot>[1]
 
@@ -63,6 +72,7 @@ function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecor
     context,
     records,
     listWorkspaceStructuredSessions,
+    openAgentSessionRecordStore,
     replaceSessionOptions
   }
 }
@@ -219,5 +229,40 @@ describe('updateBot launch propagation', () => {
 
     expect(replaceSessionOptions).toHaveBeenCalledTimes(1)
     expect(records.get('claude-home-chat')?.options).toEqual({ model: 'claude-opus' })
+  })
+
+  it('keeps post-save effects running when session propagation fails', async () => {
+    const bot = makeTestBot({
+      id: 'bot-mlb',
+      agent: 'claude',
+      folderWorkspaceId: 'home-mlb',
+      launch: { model: 'claude-sonnet' }
+    })
+    const { context, listWorkspaceStructuredSessions, openAgentSessionRecordStore } = makeHarness(
+      bot,
+      []
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    // 1. Listing the bot home fails: the launch is already saved, so the skill relink must still run.
+    listWorkspaceStructuredSessions.mockRejectedValueOnce(new Error('listing failed'))
+    await expect(
+      updateBot(
+        {
+          botId: bot.id,
+          updates: { launch: { model: 'claude-opus' }, skillProjects: [] }
+        },
+        context
+      )
+    ).resolves.toBeDefined()
+    expect(relinkBotSkills).toHaveBeenCalledTimes(1)
+
+    // 2. Opening the record store fails: the second await inside the propagation must not escape either.
+    openAgentSessionRecordStore.mockRejectedValueOnce(new Error('store open failed'))
+    await expect(
+      updateBot({ botId: bot.id, updates: { launch: { model: 'claude-haiku' } } }, context)
+    ).resolves.toBeDefined()
+
+    warn.mockRestore()
   })
 })

@@ -90,7 +90,17 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     nextLaunchSeed !== undefined &&
     !sameBotLaunchSeed(botLaunchSeedOptions(previousLaunch), nextLaunchSeed)
   ) {
-    await pushBotLaunchOptionsToSessions(context.runtime, bot, nextLaunchSeed)
+    // The new launch is already saved. A propagation failure (listing the bot home, opening the
+    // record store) must not reject the RPC and skip the post-save effects below: an identical
+    // retry computes those as unchanged. Per-session write failures are logged in the helper.
+    try {
+      await pushBotLaunchOptionsToSessions(context.runtime, bot, nextLaunchSeed)
+    } catch (error: unknown) {
+      console.warn('[bots] could not propagate the bot launch change to its sessions', {
+        botId: bot.id,
+        error
+      })
+    }
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
