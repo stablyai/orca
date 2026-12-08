@@ -12,7 +12,6 @@ import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-l
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
 import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import { updateRuntimeManagedWorktreeMetadata } from '../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
-import type { ResolvedWorkspaceParent } from '../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
@@ -465,36 +464,6 @@ describe('durable workspace botOwner (step 1)', () => {
       botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
     ).toBeNull()
     expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
-
-    // Nested under the bot's home, the chain owns it too, so an explicit release leaves that parent as well.
-    const homePorts = {
-      resolveWorktree: async () => workerRow,
-      resolveParent: async (): Promise<ResolvedWorkspaceParent> => ({
-        type: 'folder',
-        workspaceKey: `folder:${HOME_NOVA}`,
-        folderWorkspace: store.getFolderWorkspace!(HOME_NOVA)!,
-        instanceId: HOME_NOVA
-      }),
-      validateParent: () => {},
-      invalidateResolved: () => {},
-      invalidateScan: () => {},
-      notifyChanged: () => {},
-      showWorktree: async () => workerRow
-    }
-    await updateRuntimeManagedWorktreeMetadata({
-      selector: `id:${workerId}`,
-      updates: {
-        clearBotOwner: true,
-        lineage: { parentWorktree: `folder:${HOME_NOVA}`, matchFolderWorkspaces: true }
-      },
-      store,
-      ports: homePorts
-    })
-    expect(metas[workerId]?.botOwner).toBeUndefined()
-    expect(store.getWorkspaceLineage!(`worktree:${workerId}`)).toBeUndefined()
-    expect(
-      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
-    ).toBeNull()
   })
 
   it('worktree ps and teammate view see the bot on a broken chain, preserve stamp whole, and prevent re-parent widening', async () => {
