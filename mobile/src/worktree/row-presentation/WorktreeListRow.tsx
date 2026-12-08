@@ -55,6 +55,8 @@ type Props = {
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
   hideRepo?: boolean
+  /** No project header above: a primary checkout titled by its bare branch shows the project name. */
+  projectTitleForBranch?: boolean
   /** What the desktop's shared Card layout and properties show, and where identity goes. */
   cardDetails: WorktreeCardDetails
   agentActivityDisplayMode: AgentActivityDisplayMode
@@ -84,6 +86,7 @@ function WorktreeListRowComponent({
   repoColor,
   repoIcon,
   hideRepo = false,
+  projectTitleForBranch = false,
   cardDetails,
   agentActivityDisplayMode,
   status: rowStatus,
@@ -111,6 +114,16 @@ function WorktreeListRowComponent({
   const metaText =
     view.botFacts?.statusLine ??
     (isFolderWorkspace ? folderMeta : item.branch.replace(/^refs\/heads\//, ''))
+  // Same rule as the desktop card: only a primary checkout still named after its branch.
+  const branchTitle = item.displayName?.trim()
+  const title =
+    projectTitleForBranch &&
+    item.isMainWorktree &&
+    !isFolderWorkspace &&
+    branchTitle &&
+    branchTitle === item.branch.replace(/^refs\/heads\//, '').trim()
+      ? item.repo
+      : item.displayName || item.repo
   const lineageDepth = Math.max(0, view.lineageDepth ?? 0)
   const indent = projectGroupRowIndent(item, view) + lineageDepth * 18
   const count = view.lineageChildCount ?? 0
@@ -291,7 +304,7 @@ function WorktreeListRowComponent({
                 ]}
                 numberOfLines={1}
               >
-                {item.displayName || item.repo}
+                {title}
               </Text>
               {/* A bot's worker line has no room for PR marks; the desktop drops them there too. */}
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
