@@ -220,6 +220,10 @@ async function verifyWritePreconditions(
       error: error instanceof Error ? error.message : 'Project order file is read-only'
     }
   }
+  // Re-check write-hold synchronously after all awaits so a hold activated mid-check still blocks the next syscall.
+  if (isWriteHeld?.()) {
+    return { written: false, reason: 'write-held', error: 'wsl-move-write-held' }
+  }
   return null
 }
 

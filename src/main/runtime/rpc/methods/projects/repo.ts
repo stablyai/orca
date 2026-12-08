@@ -2,7 +2,10 @@ import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
-import { applyCanonicalProjectOrder } from '../../../../../shared/project-order-file/canonical-project-order'
+import {
+  applyCanonicalProjectOrder,
+  getCanonicalProjectOrderKey
+} from '../../../../../shared/project-order-file/canonical-project-order'
 import { getActiveCanonicalProjectOrder } from '../../../../project-order-file/active-canonical-project-order'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
@@ -51,15 +54,17 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      const canonicalProjectOrder = [...getActiveCanonicalProjectOrder()]
+      const visibleRepos = context.runtime
+        .listVisibleRepos()
+        .filter((repo) => !listed || listed.has(repo.id))
+        .map((repo) => projectRepoVisibilityForClient(repo, context))
+      const activeCanonicalOrder = getActiveCanonicalProjectOrder()
+      const allowedKeys = listed ? new Set(visibleRepos.map(getCanonicalProjectOrderKey)) : null
+      const canonicalProjectOrder = allowedKeys
+        ? activeCanonicalOrder.filter((key) => allowedKeys.has(key))
+        : [...activeCanonicalOrder]
       const reply = {
-        repos: applyCanonicalProjectOrder(
-          context.runtime
-            .listVisibleRepos()
-            .filter((repo) => !listed || listed.has(repo.id))
-            .map((repo) => projectRepoVisibilityForClient(repo, context)),
-          canonicalProjectOrder
-        ),
+        repos: applyCanonicalProjectOrder(visibleRepos, canonicalProjectOrder),
         canonicalProjectOrder,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed

@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { applyRepoOrder } from '../../../../shared/project-order-file/canonical-project-order'
 import { getRepoRowIdentity } from './repo-host-identity'
 
@@ -61,6 +62,45 @@ export function preserveRepoArrayReference(
     }
   }
   return current
+}
+
+export function applyServerBaseOrderForHost(
+  mergedRepos: readonly Repo[],
+  fetchedHostRepos: readonly Repo[],
+  hostId: string
+): readonly Repo[] {
+  const rankByIdentity = new Map<string, number>()
+  for (let i = 0; i < fetchedHostRepos.length; i += 1) {
+    rankByIdentity.set(getRepoRowIdentity(fetchedHostRepos[i]!), i)
+  }
+  if (rankByIdentity.size <= 1) {
+    return mergedRepos
+  }
+  const hostReposInServerOrder = mergedRepos
+    .filter((repo) => getRepoExecutionHostId(repo) === hostId)
+    .map((repo, index) => ({
+      repo,
+      index,
+      rank: rankByIdentity.get(getRepoRowIdentity(repo))
+    }))
+    .sort((a, b) => {
+      if (a.rank === undefined && b.rank === undefined) {
+        return a.index - b.index
+      }
+      if (a.rank === undefined) {
+        return 1
+      }
+      if (b.rank === undefined) {
+        return -1
+      }
+      return a.rank - b.rank || a.index - b.index
+    })
+    .map(({ repo }) => repo)
+  let cursor = 0
+  const reordered = mergedRepos.map((repo) =>
+    getRepoExecutionHostId(repo) === hostId ? hostReposInServerOrder[cursor++]! : repo
+  )
+  return preserveRepoArrayReference(reordered, mergedRepos)
 }
 
 export function applyRepoOrderPreservingCurrentRef(

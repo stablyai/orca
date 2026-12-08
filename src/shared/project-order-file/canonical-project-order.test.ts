@@ -101,6 +101,21 @@ describe('canonical-project-order', () => {
     expect(getCanonicalProjectOrderKey(gitlabNfcUrl)).toBe('git:gitlab.company.com/Team/Café')
     expect(getCanonicalProjectOrderKey(gitlabNfdUrl)).toBe('git:gitlab.company.com/Team/Café')
     expect(getCanonicalProjectOrderKey(folderNfc)).toBe(getCanonicalProjectOrderKey(folderNfd))
+    const nbspKey = getCanonicalProjectOrderKey(
+      makeRepo({
+        id: 'gl-nbsp',
+        displayName: 'app',
+        gitRemoteIdentity: {
+          canonicalKey: 'gitlab.company.com/Team/App%C2%A0',
+          remoteName: 'origin',
+          remoteUrl: 'https://gitlab.company.com/Team/App%C2%A0.git'
+        }
+      })
+    )
+    expect(nbspKey).toBe('git:gitlab.company.com/Team/App%C2%A0')
+    expect(
+      mergeCanonicalProjectOrder([getCanonicalProjectOrderKey(gitlabUpper)], [nbspKey])
+    ).toEqual(['git:gitlab.company.com/Team/App', 'git:gitlab.company.com/Team/App%C2%A0'])
   })
 
   it('orders mixed local and remote repos by canonical order, preserves array identity when unchanged, and keeps unranked repos behind in manual order', () => {

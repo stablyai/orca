@@ -8,6 +8,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   applyRepoOrderPreservingCurrentRef,
+  applyServerBaseOrderForHost,
   captureBaseRepoOrderIdentities,
   restoreBaseRepoOrder
 } from './repo-base-order'
@@ -129,14 +130,19 @@ export function createRepoCatalogActions(
           const previousBaseRepos = restoreBaseRepoOrder(s.repos, s.baseRepoOrderIdentities)
           const result = mergeFetchedRepoCatalog(catalog, previousBaseRepos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
-          const nextBaseOrderIdentities = captureBaseRepoOrderIdentities(reconciliation.repos)
+          const web = isWebClientLocation()
           const webCanonical =
-            isWebClientLocation() && catalog.canonicalProjectOrder !== undefined
+            web && catalog.canonicalProjectOrder !== undefined
               ? normalizeCanonicalProjectOrder(catalog.canonicalProjectOrder)
               : null
           const effectiveCanonical = webCanonical ?? s.canonicalProjectOrder
+          const baseRepos =
+            web && effectiveCanonical.length === 0
+              ? applyServerBaseOrderForHost(reconciliation.repos, catalog.repos, result.hostId)
+              : reconciliation.repos
+          const nextBaseOrderIdentities = captureBaseRepoOrderIdentities(baseRepos)
           const prunedRepos = applyRepoOrderPreservingCurrentRef(
-            reconciliation.repos,
+            baseRepos,
             s.repos,
             s.manualRepoOrder,
             effectiveCanonical

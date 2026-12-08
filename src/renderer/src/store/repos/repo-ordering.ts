@@ -47,6 +47,7 @@ export function createRepoOrderingActions(
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'setActiveRepo' | 'reorderRepos' | 'applyCanonicalProjectOrderState'> {
   let latestReorderGeneration = 0
+  let latestAcceptedReorderGeneration = 0
 
   return {
     setActiveRepo: (projectId) => set({ activeRepoId: projectId }),
@@ -139,8 +140,33 @@ export function createRepoOrderingActions(
         const changedGroups = splitRepoReorderByHost(orderedIds, next, settings).filter(
           (group) => !sameStringArray(previousOrderByHost.get(group.hostId), group.orderedIds)
         )
-        const [results] = await Promise.all([
-          Promise.all(
+        const visibleIdentitySet =
+          options?.visibleRepoRowIdentities && options.visibleRepoRowIdentities.length > 0
+            ? new Set(options.visibleRepoRowIdentities)
+            : null
+        const visibleOrderChangedHosts = new Set<string>()
+        if (visibleIdentitySet) {
+          const prevVisible = previous.filter((r) => visibleIdentitySet.has(getRepoRowIdentity(r)))
+          const nextVisible = next.filter((r) => visibleIdentitySet.has(getRepoRowIdentity(r)))
+          const prevVisibleByHost = new Map(
+            splitRepoReorderByHost(
+              prevVisible.map((r) => r.id),
+              prevVisible,
+              settings
+            ).map((g) => [g.hostId, g.orderedIds])
+          )
+          for (const g of splitRepoReorderByHost(
+            nextVisible.map((r) => r.id),
+            nextVisible,
+            settings
+          )) {
+            if (!sameStringArray(prevVisibleByHost.get(g.hostId), g.orderedIds)) {
+              visibleOrderChangedHosts.add(g.hostId)
+            }
+          }
+        }
+        const [groupOutcomes] = await Promise.all([
+          Promise.allSettled(
             changedGroups.map(async (group) => {
               const parsed = parseExecutionHostId(group.hostId)
               const target =
@@ -163,13 +189,39 @@ export function createRepoOrderingActions(
           // Why: servers only persist local permutations; the desktop profile owns cross-host order after a cold load.
           window.api.ui.set({ manualRepoOrder })
         ])
-        if (generation !== latestReorderGeneration) {
+        let hostRejected = false
+        for (let i = 0; i < groupOutcomes.length; i += 1) {
+          const outcome = groupOutcomes[i]!
+          const group = changedGroups[i]!
+          if (outcome.status === 'fulfilled') {
+            if (outcome.value.status === 'rejected') {
+              hostRejected = true
+            }
+          } else {
+            // An offline host whose visible order did not change (only a hidden twin sharing a bare repo id shifted) must not block local drag persistence.
+            const onlyHiddenTwinShifted =
+              visibleIdentitySet !== null && !visibleOrderChangedHosts.has(group.hostId)
+            if (onlyHiddenTwinShifted) {
+              console.warn(
+                `Skipped unreachable host ${group.hostId} during hidden-twin reorder:`,
+                outcome.reason
+              )
+            } else {
+              throw outcome.reason
+            }
+          }
+        }
+        if (hostRejected) {
+          if (generation === latestReorderGeneration) {
+            await get().fetchReposForAllHosts()
+          }
           return
         }
-        if (results.some((result) => result.status === 'rejected')) {
-          await get().fetchReposForAllHosts()
+        // Only skip writing an accepted drag if a newer drag was ALREADY accepted by hosts.
+        if (generation < latestAcceptedReorderGeneration) {
           return
         }
+        latestAcceptedReorderGeneration = generation
         // Only write ~/.orca/project-order.json after hosts accept this drag and only when the opt-in file is active.
         if (get().canonicalProjectOrderActive && window.api.repos.recordProjectOrderFile) {
           const visibleRepos = resolveVisibleReposForFileOrder(

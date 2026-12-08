@@ -43,6 +43,7 @@ function normalizeUrlPathUnicode(path: string): string {
     return path.normalize('NFC')
   }
   // Keep reserved ASCII percent-escapes (%2F, %20, %25, ...) verbatim while unifying UTF-8 NFC/NFD runs.
+  // Re-encode Unicode whitespace (e.g. %C2%A0) so a subsequent trim() cannot strip trailing characters and collide keys.
   return path
     .split(ASCII_PERCENT_ESCAPE)
     .map((part, index) => {
@@ -50,7 +51,9 @@ function normalizeUrlPathUnicode(path: string): string {
         return part
       }
       try {
-        return decodeURIComponent(part).normalize('NFC')
+        return decodeURIComponent(part)
+          .normalize('NFC')
+          .replace(/\s/gu, (ch) => encodeURIComponent(ch))
       } catch {
         return part.normalize('NFC')
       }

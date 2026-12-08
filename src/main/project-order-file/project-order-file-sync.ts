@@ -122,6 +122,7 @@ export class ProjectOrderFileSync {
         result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
         return
       }
+      let initialResolvedPath: string | null = null
       for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
         if (options?.isWriteHeld?.()) {
           result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
@@ -144,6 +145,19 @@ export class ProjectOrderFileSync {
             this.emitOrderChanged()
           }
           result = { ...this.snapshotState(), written: false, writeError: disk.error }
+          return
+        }
+        if (initialResolvedPath === null) {
+          initialResolvedPath = disk.snapshot.resolvedPath
+        } else if (disk.snapshot.resolvedPath !== initialResolvedPath) {
+          // Symlink switched targets between conflict retries; never write into the new target.
+          await this.refreshFromDiskInternal({ notifyListeners: true })
+          await this.watcher.ensure()
+          result = {
+            ...this.snapshotState(),
+            written: false,
+            writeError: 'Project order symlink target changed before commit'
+          }
           return
         }
 
