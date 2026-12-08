@@ -4,6 +4,7 @@
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
+import { settleClosedForwardsOfOriginal } from './bot-request-forwards'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -27,6 +28,7 @@ export function recordBotRequestOutcome(
       .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
       .run(messageId, outcome).changes > 0
   settleAwaitedQuestion(this, messageId)
+  settleClosedForwardsOfOriginal(this, messageId, outcome)
   return recorded
 }
 
@@ -55,6 +57,7 @@ export function recordBotAnswer(
     )
     .run(messageId)
   settleAwaitedQuestion(this, messageId)
+  settleClosedForwardsOfOriginal(this, messageId, 'answered')
   return { posted: before === 'posted' }
 }
 

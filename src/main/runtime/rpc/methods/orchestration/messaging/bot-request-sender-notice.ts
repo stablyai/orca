@@ -90,7 +90,8 @@ export function tellSenderNotStarted(
   db: OrchestrationDb,
   request: MessageRow,
   attempt: Parameters<typeof claimBotRequestPendingNotice>[2],
-  why: BotRequestNotStarted
+  why: BotRequestNotStarted,
+  attemptMessageId = request.id
 ): 'told' | 'skipped' | 'unverified' {
   const record = botRequestRecord(db, request.id)
   if (
@@ -104,7 +105,7 @@ export function tellSenderNotStarted(
   return deliverNotice(runtime, db, request, {
     body: botRequestNotStartedText(record, request, why),
     settled: () => {},
-    claim: () => claimBotRequestPendingNotice(db, request.id, attempt),
+    claim: () => claimBotRequestPendingNotice(db, request.id, attempt, attemptMessageId),
     ends: false
   })
 }

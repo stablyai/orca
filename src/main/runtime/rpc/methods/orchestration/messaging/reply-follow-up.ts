@@ -20,6 +20,7 @@ import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
 import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { forwardedOriginalsOf } from '../../../../orchestration/db/bot-requests/bot-request-forwards'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
@@ -40,6 +41,10 @@ export function replyFollowUp(
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
   if (refused) {
     return refused
+  }
+  const forwarded = forwardedOriginalsOf(db, [message.id])
+  if (forwarded.length > 0) {
+    return { kind: 'reply_to', messageIds: forwarded }
   }
   return db.getBotRequest(message.id)?.purpose === 'status' ? { kind: 'information' } : undefined
 }

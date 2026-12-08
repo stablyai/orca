@@ -40,6 +40,9 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { forwardedOriginalsOf } from '../../../../orchestration/db/bot-requests/bot-request-forwards'
+import { botRequestRecord } from './bot-request-record'
+import { botRequestSenderName } from '../../../../../bots/bot-request-view'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -67,7 +70,6 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     access
   ) => {
     const db = runtime.getOrchestrationDb()
-    const { original } = access
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({
@@ -138,6 +140,34 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       )
     }
 
+    let original = access.original
+    let redirectedFromId: string | undefined
+    const forwarded = forwardedOriginalsOf(db, [original.id])
+    if (forwarded.length > 0) {
+      const openOriginals = forwardedOriginalsOf(db, [original.id], { onlyOpen: true })
+      const candidates = openOriginals.length > 0 ? openOriginals : forwarded
+      if (candidates.length === 1) {
+        const target = db.getMessageById(candidates[0]!)
+        if (target) {
+          redirectedFromId = original.id
+          original = target
+        }
+      } else if (candidates.length >= 2) {
+        const list = candidates
+          .map((id) => {
+            const rec = botRequestRecord(db, id)
+            const msg = db.getMessageById(id)
+            return rec && msg ? `${id} (${botRequestSenderName(rec, msg.from_handle)})` : id
+          })
+          .join(', ')
+        throw new OrchestrationError(
+          'invalid_argument',
+          `${original.id} forwarded multiple requests (${list}); reply to each original message id separately so no answer reaches the wrong sender. No reply was sent.`,
+          { effectsApplied: false }
+        )
+      }
+    }
+
     const peerRoute = db.getPeerMailMessage(original.id)
     if (peerRoute) {
       return await replyOverPeerMail({
@@ -206,7 +236,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null)
       })
-      db.markAsRead([original.id], { kind: 'reply' })
+      db.markAsRead(redirectedFromId ? [original.id, redirectedFromId] : [original.id], {
+        kind: 'reply'
+      })
       return stored
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.

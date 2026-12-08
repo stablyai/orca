@@ -44,7 +44,8 @@ export function botRequestSendKey(
   bot: Pick<Bot, 'id' | 'chatSessionId'>,
   chat: string | null,
   purpose: string,
-  text: { subject: string; body?: string | null }
+  text: { subject: string; body?: string | null },
+  forwarded: readonly string[] = []
 ): string {
   const digest = createHash('sha256')
     .update(JSON.stringify([text.subject, text.body ?? '']))
@@ -52,5 +53,12 @@ export function botRequestSendKey(
   const root = createChatOrcaSessionIdResolver()
   const landsIn = chat === null ? null : root(chat)
   const home = bot.chatSessionId === null ? null : root(bot.chatSessionId)
-  return JSON.stringify([turnKey, bot.id, purpose, digest, landsIn === home ? null : landsIn])
+  return JSON.stringify([
+    turnKey,
+    bot.id,
+    purpose,
+    digest,
+    landsIn === home ? null : landsIn,
+    ...(forwarded.length > 0 ? [[...forwarded].toSorted()] : [])
+  ])
 }

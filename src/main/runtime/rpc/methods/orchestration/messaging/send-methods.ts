@@ -200,6 +200,9 @@ export const ORCHESTRATION_SEND_METHODS = [
           ? db.getFederatedDispatch(addressedDispatchId)
           : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
+        const dispatchForQuestion = Array.isArray(params.forQuestion)
+          ? params.forQuestion[0]
+          : params.forQuestion
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
           const target = resolveLocalDispatchSendTarget({
@@ -208,7 +211,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             db,
             addressedDispatchId,
             from,
-            params,
+            params: { ...params, forQuestion: dispatchForQuestion },
             forItem,
             planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
           })
@@ -243,7 +246,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           recordMutationReceipt,
           withSendWarnings: (sent) =>
             withQuestionLink(
-              params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
+              dispatchForQuestion ? unlinkedOnPairedComputer(dispatchForQuestion) : undefined,
               withSendWarnings(sent)
             )
         })
@@ -255,7 +258,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             ctx: context,
             from,
             dispatchId: addressedDispatchId,
-            forQuestion: params.forQuestion,
+            forQuestion: dispatchForQuestion,
             revalidateLegacyCoordinator
           },
           withSendWarnings

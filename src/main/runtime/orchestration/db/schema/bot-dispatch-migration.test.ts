@@ -34,7 +34,8 @@ const BOT_TABLES = [
   'bot_request_outcomes',
   'bot_conversation_acts_for',
   'bot_run_resends',
-  'bot_request_pending_notices'
+  'bot_request_pending_notices',
+  'bot_request_forwards'
 ]
 
 describe('v47-v48 bot dispatch migrations', () => {

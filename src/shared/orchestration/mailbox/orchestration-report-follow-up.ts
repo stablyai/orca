@@ -8,9 +8,14 @@ export type ReportFollowUpAction =
   | { kind: 'worker_start' }
   // New mail to the sender: `chat` names the bot chat that sent it, when `to` is `bot:<name>`.
   | { kind: 'mail_sender'; to: string; chat?: string }
+  // Forwarded request(s): reply directly to the original request id(s), not the forward id.
+  | { kind: 'reply_to'; messageIds: readonly string[] }
   | { kind: 'information' }
 
-type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information' }>
+type FollowUpCommandAction = Exclude<
+  ReportFollowUpAction,
+  { kind: 'information' } | { kind: 'reply_to' }
+>
 
 export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli = 'orca'): string {
   switch (action.kind) {
@@ -37,6 +42,12 @@ export function quoteArgument(name: string): string {
 export function formatReportFollowUpLine(action: ReportFollowUpAction, cli = 'orca'): string {
   if (action.kind === 'information') {
     return 'For your information: there is nothing to answer'
+  }
+  if (action.kind === 'reply_to') {
+    if (action.messageIds.length === 1) {
+      return `Reply: ${cli} orchestration reply --id ${action.messageIds[0]} --body '...'`
+    }
+    return `Reply to each: ${action.messageIds.map((id) => `${cli} orchestration reply --id ${id} --body '...'`).join(' | ')}`
   }
   const command = formatReportFollowUpCommand(action, cli)
   switch (action.kind) {

@@ -11,6 +11,7 @@ import {
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { REPEATED_FLAG_SEPARATOR } from '../../arguments/args'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -63,9 +64,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', WORKER_DONE_BLANK_BODY_ERROR)
     }
     const rawForQuestion = getOptionalStringFlagAllowingEmpty(flags, 'for')
-    const forQuestion = rawForQuestion?.trim()
-    if (rawForQuestion !== undefined && forQuestion === '') {
-      throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
+    let forQuestion: string | string[] | undefined
+    if (rawForQuestion !== undefined) {
+      const parts = rawForQuestion.split(REPEATED_FLAG_SEPARATOR).map((part) => part.trim())
+      if (parts.some((part) => part === '')) {
+        throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
+      }
+      const unique = [...new Set(parts)]
+      forQuestion = unique.length === 1 ? unique[0] : unique
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)

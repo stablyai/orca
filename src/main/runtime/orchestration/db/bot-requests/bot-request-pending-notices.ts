@@ -9,23 +9,25 @@ CREATE TABLE IF NOT EXISTS bot_request_pending_notices (
 );
 `
 
-/** Claims the notice only while the unread request is untaken and this attempt still holds it. */
+/** Claims the notice only while the unread request (or its unread forward `attemptMessageId`) is
+ *  untaken and this attempt still holds it. */
 export function claimBotRequestPendingNotice(
   db: Pick<OrchestrationDb, 'db'>,
   messageId: string,
-  attempt: { sessionId: string; operationId: string }
+  attempt: { sessionId: string; operationId: string },
+  attemptMessageId = messageId
 ): boolean {
   return (
     db.db
       .prepare(
         `INSERT OR IGNORE INTO bot_request_pending_notices (message_id)
-         SELECT m.id FROM messages m
-         JOIN bot_requests r ON r.message_id = m.id
+         SELECT r.message_id FROM bot_requests r
+         JOIN messages m ON m.id = ?4
          JOIN structured_mail_sends s ON s.mailbox_handle = m.to_handle AND s.message_id = m.id
-         WHERE m.id = ?1 AND m.read = 0 AND r.taken_by IS NULL
+         WHERE r.message_id = ?1 AND m.read = 0 AND r.taken_by IS NULL
            AND s.session_id = ?2 AND s.operation_id = ?3
-           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = m.id)`
+           AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = r.message_id)`
       )
-      .run(messageId, attempt.sessionId, attempt.operationId).changes > 0
+      .run(messageId, attempt.sessionId, attempt.operationId, attemptMessageId).changes > 0
   )
 }

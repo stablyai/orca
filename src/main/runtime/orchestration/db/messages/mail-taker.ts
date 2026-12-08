@@ -3,6 +3,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { noteQuestionEdge } from './question-edges'
+import { forwardedOriginalsOf } from '../bot-requests/bot-request-forwards'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export type MailTaker =
@@ -77,6 +78,9 @@ export function stampQuestionTakes(
   ids: readonly string[],
   taker: MailTaker
 ): void {
+  if (ids.length === 0) {
+    return
+  }
   const key = mailTakerKey(taker)
   const placeholders = ids.map(() => '?').join(',')
   let taken = false
@@ -88,6 +92,20 @@ export function stampQuestionTakes(
            SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
       )
       .run(key, ...ids).changes
+    taken ||= changes > 0
+  }
+  // A self-chat forward carries custody of its unread forward's original question(s) (whose own
+  // row was already marked read when the main chat handed it over).
+  const forwarded = forwardedOriginalsOf(db, ids, { onlyUnreadForwards: true })
+  if (forwarded.length > 0) {
+    const [, scope, awaiting] = QUESTION_TAKE_TABLES[0]
+    const fPlaceholders = forwarded.map(() => '?').join(',')
+    const changes = db.db
+      .prepare(
+        `UPDATE bot_requests SET taken_by = ?, awaiting = ${awaiting}
+         WHERE ${scope}taken_by IS NULL AND message_id IN (${fPlaceholders})`
+      )
+      .run(key, ...forwarded).changes
     taken ||= changes > 0
   }
   if (taken) {

@@ -54,9 +54,23 @@ export const SendParams = lazyZodSchema(() =>
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
-      /** With `to: dispatch:<id>`, the question this worker is directed to answer (`--for <message id>`),
-       *  linked when the caller took it or reads the mailbox it sits in; otherwise the send goes ahead unlinked. */
-      forQuestion: z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR).optional(),
+      /** With `to: dispatch:<id>` or `to: bot:<self> --chat <id|new>`, open request id(s) this send
+       *  directs the recipient to answer (`--for <message id>`, repeatable on self-chat forwards). */
+      forQuestion: z
+        .union([z.string(), z.array(z.string()).max(30)])
+        .transform((value) =>
+          Array.isArray(value) ? value.map((entry) => entry.trim()) : value.trim()
+        )
+        .superRefine((value, ctx) => {
+          if (
+            (typeof value === 'string' && value.length === 0) ||
+            (Array.isArray(value) &&
+              (value.length === 0 || value.some((entry) => entry.length === 0)))
+          ) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: SEND_FOR_QUESTION_EMPTY_ERROR })
+          }
+        })
+        .optional(),
       /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
       /** Delivery mode: `queue` (default) queues when busy/held; `immediate` refuses busy, held, or settled workers. */
@@ -80,6 +94,12 @@ export const SendParams = lazyZodSchema(() =>
         }
       }
       if (params.forQuestion !== undefined) {
+        const toDispatch =
+          params.to?.startsWith('dispatch:') === true && params.to.length > 'dispatch:'.length
+        const toBotChat =
+          params.to?.startsWith('bot:') === true &&
+          params.to.length > 'bot:'.length &&
+          params.chat !== undefined
         if (isDispatchMutationMessageType(params.type)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -90,13 +110,24 @@ export const SendParams = lazyZodSchema(() =>
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
-              '--for targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.',
+              '--for targets a worker Dispatch (`--to dispatch:<id>`) or another chat of your own (`--to bot:<self> --chat <id|new>`), not --on or --on-client peer mail.',
             path: ['forQuestion']
           })
-        } else if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+        } else if (!toDispatch && !toBotChat) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: '--for requires --to dispatch:<id>.',
+            message:
+              '--for requires --to dispatch:<id>. To forward a request to another chat of your own, pass --to bot:<self> --chat <id|new>.',
+            path: ['forQuestion']
+          })
+        } else if (
+          toDispatch &&
+          Array.isArray(params.forQuestion) &&
+          params.forQuestion.length > 1
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--to dispatch:<id> accepts only one --for <message_id>.',
             path: ['forQuestion']
           })
         }

@@ -152,7 +152,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
     chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
-    for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
+    for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question; with --to bot:<self> --chat <id|new>, forward open request(s) (repeatable)',
     file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',
     on: '--on <server>          Mail a terminal, chat agent or bot:<name> on a paired Orca server (do not use --environment)',
     'on-client': '--on-client <computer> Mail a bot on a paired computer',

@@ -16,6 +16,11 @@ import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
+import {
+  partitionUnreadDrops,
+  pendingNoticeTargets,
+  settleableHandoffIds
+} from './bot-request-self-forward'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
@@ -209,8 +214,11 @@ async function tellPendingNotStarted(
   if (requestIds.length === 0) {
     return
   }
-  const messages = requestIds.map((id) => db.getMessageById(id))
-  await ensureSenderRecords(runtime, messages)
+  const targets = pendingNoticeTargets(db, requestIds)
+  await ensureSenderRecords(
+    runtime,
+    targets.map((entry) => entry.message)
+  )
   await journal.readInOrder(async (reads) => {
     // The mailbox reserves the card id across retries. Hold journal writes through the notice.
     const cardId = submission.queuedMessageId ?? submission.keptAsQueuedMessageId
@@ -231,10 +239,15 @@ async function tellPendingNotStarted(
       }
     }
     const attempt = { sessionId, operationId: cardId ?? submission.clientMessageId }
-    for (const message of messages) {
-      if (message) {
-        tellSenderNotStarted(runtime, db, message, attempt, { card: cardId !== undefined, reason })
-      }
+    for (const { message, attemptMessageId } of targets) {
+      tellSenderNotStarted(
+        runtime,
+        db,
+        message,
+        attempt,
+        { card: cardId !== undefined, reason },
+        attemptMessageId
+      )
     }
   })
 }
@@ -261,17 +274,15 @@ async function settleBotRequests(
     { reportFallback: !refusedSend }
   )
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
-  const open = requestIds.filter(
-    (id) => db.getBotRequest(id)?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null
-  )
-  if (open.length === 0) {
+  const openIds = settleableHandoffIds(db, requestIds)
+  if (openIds.length === 0) {
     return
   }
   // Its workers' reports wake it again, still on these requests.
   const working = db
     .listDispatchIdsCreatedBySession(sessionId, 50)
     .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  const messages = working ? [] : openIds.map((id) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {
     if (message) {
@@ -303,27 +314,30 @@ export async function dropUnreadBotRequests(
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
-    for (const { request, message } of unread) {
-      if (request.purpose === 'question') {
-        runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
-          const dropped: MailTaker = { kind: 'dropped', why }
-          if (db.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
-          } else {
-            stampQuestionTakes(db, [message.id], dropped)
-          }
-        })
-      }
+    const { directDrops, handoffs } = partitionUnreadDrops(db, unread)
+    for (const { messageId, questionLike, recordEmptyDrop } of directDrops) {
+      runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
+        const dropped: MailTaker = { kind: 'dropped', why }
+        if (questionLike && db.getStructuredMailSendsForMessages([messageId]).length > 0) {
+          stampQuestionTakes(db, [messageId], dropped)
+        } else {
+          db.markAsRead([messageId], dropped)
+        }
+        if (recordEmptyDrop) {
+          db.recordBotRequestOutcome(messageId, 'dropped')
+        }
+      })
     }
-    const dropped = unread
-      .filter(({ request }) => request.purpose !== 'question')
-      .map(({ message }) => message)
-    await ensureSenderRecords(runtime, dropped)
-    for (const message of dropped) {
-      // Read in the same write as its outcome and notice, so the drop is never half done.
-      tellSender(runtime, db, message, 'dropped', why, undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why })
-      )
+    await ensureSenderRecords(
+      runtime,
+      handoffs.map((entry) => entry.message)
+    )
+    for (const { message, readIds } of handoffs) {
+      tellSender(runtime, db, message, 'dropped', why, undefined, () => {
+        if (readIds.length > 0) {
+          db.markAsRead(readIds, { kind: 'dropped', why })
+        }
+      })
     }
   } catch (error) {
     // The change itself stands; only the senders go untold.

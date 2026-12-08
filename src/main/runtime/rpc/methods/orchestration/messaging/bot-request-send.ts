@@ -4,14 +4,10 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
-import {
-  failureHeldChat,
-  heldChatSentNext,
-  type HeldChat
-} from '../../../../../bots/bot-held-chat-request'
+import { failureHeldChat, type HeldChat } from '../../../../../bots/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
-import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
@@ -38,6 +34,12 @@ import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
+import {
+  buildBotSendReceipt,
+  forwardedBotRequestPayload,
+  planSelfForward,
+  withForwardAdmission
+} from './bot-request-self-forward'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
@@ -144,6 +146,7 @@ async function admitBotRequestMail(
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
+  const forwardPlan = planSelfForward(args, target.id, purpose, Boolean(groupScope))
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
@@ -176,13 +179,13 @@ async function admitBotRequestMail(
     ...asked,
     ...answersRequest(db, acting)
   }
-  // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
+  const sendKey = sendTurn
+    ? botRequestSendKey(sendTurn, target, landsIn, purpose, params, forwardPlan.carried)
+    : undefined
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
-    // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
-    // a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
+    ...(sendKey ? { sendKey } : {}),
     toBotId: target.id,
     purpose
   }
@@ -205,8 +208,13 @@ async function admitBotRequestMail(
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
-  // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.from, args.images)
+  const payload = forwardedBotRequestPayload(
+    record,
+    messageId,
+    args.from,
+    args.images,
+    forwardPlan.targets
+  )
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -246,9 +254,10 @@ async function admitBotRequestMail(
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
+    const onAdmitted = withForwardAdmission(db, messageId, forwardPlan, args.onAdmitted)
     const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, onAdmitted) }
+      : db.admitBotRequest({ ...request, message: mail, onAdmitted })
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }
@@ -257,7 +266,7 @@ async function admitBotRequestMail(
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
-      { message: exposeMessage(message), next: heldChatSentNext(record, held) },
+      buildBotSendReceipt(message, record, target.name, held, forwardPlan),
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {

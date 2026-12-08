@@ -12,6 +12,7 @@ import {
   stampQuestionTakes
 } from '../../../../../orchestration/db/messages/mail-taker'
 import { noteQuestionEdge } from '../../../../../orchestration/db/messages/question-edges'
+import { findUnreadForwardInMailboxes } from '../../../../../orchestration/db/bot-requests/bot-request-forwards'
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { botRequestSenderName } from '../../../../../../bots/bot-request-view'
@@ -71,7 +72,7 @@ function followUpReminderDispatchId(
 }
 
 // Earlier builds stamped a structured worker's checked mail with its handle, not its session.
-function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
+export function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
   const keys = new Set([mailTakerKey(callerMailTaker(caller))])
   if (caller.terminalHandle) {
     keys.add(mailTakerKey({ kind: 'terminal', handle: caller.terminalHandle }))
@@ -80,6 +81,22 @@ function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
     keys.add(mailTakerKey(sessionMailTaker(caller.orcaSessionId)))
   }
   return [...keys]
+}
+
+export function callerMailboxHandles(
+  db: OrchestrationDb,
+  caller: OrchestrationCallerIdentity
+): Set<string> {
+  const ownDispatch = caller.terminalHandle
+    ? db.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey ?? undefined)
+    : undefined
+  return new Set([
+    caller.address,
+    ...(ownDispatch ? [`dispatch:${ownDispatch.id}`] : []),
+    ...(hasRunBindingKey(caller)
+      ? db.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`)
+      : [])
+  ])
 }
 
 export function unlinkedOnPairedComputer(question: string): WorkerQuestionLink {
@@ -121,21 +138,19 @@ export function linkWorkerToQuestion(
       ? { question, linked: true }
       : unlinked(`${question} was taken by someone else`)
   }
-  if (message.read === 1) {
-    return unlinked(`${question} was read before Orca recorded who took it`)
-  }
-  const ownDispatch = caller.terminalHandle
-    ? db.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey ?? undefined)
-    : undefined
-  const mailboxes = new Set([
-    caller.address,
-    ...(ownDispatch ? [`dispatch:${ownDispatch.id}`] : []),
-    ...(hasRunBindingKey(caller)
-      ? db.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`)
-      : [])
-  ])
-  if (!mailboxes.has(message.to_handle)) {
-    return unlinked(`${question} was not sent to you`)
+  const mailboxes = callerMailboxHandles(db, caller)
+  let takeId: string
+  if (message.read === 0 && mailboxes.has(message.to_handle)) {
+    takeId = question
+  } else {
+    const unreadForward = findUnreadForwardInMailboxes(db, question, mailboxes)
+    if (unreadForward) {
+      takeId = unreadForward
+    } else if (message.read === 1) {
+      return unlinked(`${question} was read before Orca recorded who took it`)
+    } else {
+      return unlinked(`${question} was not sent to you`)
+    }
   }
   // The start can come before the delivery that hands it over; the take is recorded once it starts.
   return {
@@ -145,7 +160,7 @@ export function linkWorkerToQuestion(
       if (!started) {
         return unlinked(`no worker started for ${question}`)
       }
-      stampQuestionTakes(db, [question], taker)
+      stampQuestionTakes(db, [takeId], taker)
       const after = getQuestionTaker(db, question)
       return after !== null && takenByCaller(after)
         ? { question, linked: true }
