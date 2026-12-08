@@ -15,18 +15,35 @@
   text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
 }
 
+/* Backticks pad the pill in their full mono cell, so revealing them moves nothing. */
 .nc-md-code {
-  border: 1px solid var(--chat-inline-code-border-color);
-  border-radius: var(--radius-sm, 0.375rem);
+  border-block: 1px solid var(--chat-inline-code-border-color);
   background: var(--chat-inline-code-surface);
-  padding: 0.0625rem 0.3125rem;
+  padding-block: 0.0625rem;
   color: var(--chat-inline-code-foreground, var(--chat-code-foreground));
   font-family: var(--font-mono);
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
-.nc-md-hidden {
-  display: none;
+.nc-md-code-open {
+  border-inline-start: 1px solid var(--chat-inline-code-border-color);
+  border-start-start-radius: var(--radius-sm, 0.375rem);
+  border-end-start-radius: var(--radius-sm, 0.375rem);
+  color: transparent;
+}
+
+.nc-md-code-close {
+  border-inline-end: 1px solid var(--chat-inline-code-border-color);
+  border-start-end-radius: var(--radius-sm, 0.375rem);
+  border-end-end-radius: var(--radius-sm, 0.375rem);
+  color: transparent;
+}
+
+/* Zero size, not display: none, which lets the caret skip past the marker. */
+.nc-md-hidden:not(.nc-md-revealed) {
+  font-size: 0;
+  line-height: 0;
+  letter-spacing: 0;
 }
 
 /* A marker-only line keeps its height, so the caret can still reach it. */
@@ -35,11 +52,7 @@
 }
 
 /* Markers the caret is on show muted, over their hidden state. */
-.nc-md-hidden.nc-md-revealed {
-  display: inline;
-}
-
-:is(.nc-md-hidden, .nc-md-blank).nc-md-revealed {
+:is(.nc-md-hidden, .nc-md-blank, .nc-md-code-open, .nc-md-code-close).nc-md-revealed {
   color: var(--chat-foreground-faint);
 }
 

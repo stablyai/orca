@@ -7,6 +7,7 @@ import {
 } from '../browser/pane-view/mobile-browser-view-mode-state'
 import { mountFixture } from '../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { useMobileSessionContentCreateActions } from './use-mobile-session-content-create-actions'
 
@@ -34,12 +35,14 @@ function readSentPageId(params: unknown): string {
 function mountCreateActions() {
   let sentParams: unknown
   let resolveCreate!: (response: RpcResponse) => void
+  let rejectCreate!: (error: unknown) => void
   const client = mountFixture<RpcClient>({
     sendRequest: (method, params) => {
       if (method === 'browser.tabCreate') {
         sentParams = params
-        return new Promise<RpcResponse>((resolve) => {
+        return new Promise<RpcResponse>((resolve, reject) => {
           resolveCreate = resolve
+          rejectCreate = reject
         })
       }
       throw new Error(`Unexpected RPC method: ${method}`)
@@ -82,6 +85,7 @@ function mountCreateActions() {
     getActions: () => actions,
     getSentPageId: () => readSentPageId(sentParams),
     replyCreate: (response: RpcResponse) => resolveCreate(response),
+    rejectCreate: (error: unknown) => rejectCreate(error),
     pendingBrowserFocusPageIdRef
   }
 }
@@ -171,6 +175,43 @@ describe('useMobileSessionContentCreateActions mobile origin mark', () => {
 
     expect(getInitialMobileBrowserViewMode(WORKTREE_ID, sentPageId, 'https://example.com')).toBe(
       'web'
+    )
+  })
+
+  it('clears the provisional mark on known-unsent pre-send throws but preserves it on delivery-unknown failures', async () => {
+    const preSendHarness = mountCreateActions()
+    let preSendPromise!: Promise<boolean>
+    act(() => {
+      preSendPromise = preSendHarness.getActions().handleCreateBrowser('https://example.com')
+    })
+    const preSendPageId = preSendHarness.getSentPageId()
+    expect(getInitialMobileBrowserViewMode(WORKTREE_ID, preSendPageId, 'https://example.com')).toBe(
+      'mobile'
+    )
+
+    // Unmount before rejection to ensure module-level cleanup still runs.
+    act(() => renderer?.unmount())
+    renderer = null
+    await act(async () => {
+      preSendHarness.rejectCreate(new Error('Client closed'))
+      expect(await preSendPromise).toBe(false)
+    })
+    expect(getInitialMobileBrowserViewMode(WORKTREE_ID, preSendPageId, 'https://example.com')).toBe(
+      'web'
+    )
+
+    const timeoutHarness = mountCreateActions()
+    let timeoutPromise!: Promise<boolean>
+    act(() => {
+      timeoutPromise = timeoutHarness.getActions().handleCreateBrowser('https://example.com')
+    })
+    const timeoutPageId = timeoutHarness.getSentPageId()
+    await act(async () => {
+      timeoutHarness.rejectCreate(markRpcDeliveryUnknown(new Error('Request timed out')))
+      expect(await timeoutPromise).toBe(false)
+    })
+    expect(getInitialMobileBrowserViewMode(WORKTREE_ID, timeoutPageId, 'https://example.com')).toBe(
+      'mobile'
     )
   })
 })

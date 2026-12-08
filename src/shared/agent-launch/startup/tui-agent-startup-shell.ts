@@ -61,8 +61,12 @@ function tokenizeWindowsStartupCommand(
         tokenStart = index
       }
       tokenStarted = true
-      if (shell === 'powershell' && quote === '"' && (next === 'n' || next === 'r')) {
-        token += next === 'n' ? '\n' : '\r'
+      if (
+        shell === 'powershell' &&
+        quote === '"' &&
+        (next === 'n' || next === 'r' || next === 't')
+      ) {
+        token += next === 'n' ? '\n' : next === 'r' ? '\r' : '\t'
         index += 1
         continue
       }

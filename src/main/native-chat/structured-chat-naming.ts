@@ -27,6 +27,7 @@ import type {
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
@@ -269,12 +270,17 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       work.run(record, false)
       return true
     },
-    setUserName: async (sessionId, name, write, onApplied) => {
+    setUserName: async (sessionId, name, write, onApplied, expectation) => {
       const store = deps.getStore()
       if (!store?.getRecord(sessionId)) {
         return null
       }
-      const { record, applied } = await store.setUserConversationName(sessionId, name, write)
+      const { record, applied, changed } = await store.setUserConversationName(
+        sessionId,
+        name,
+        write,
+        expectation
+      )
       if (applied) {
         forget(sessionId)
       }
@@ -285,8 +291,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         work.run(record, false)
       }
-      return { name: record.conversationName ?? null, applied }
-    }
+      return { name: record.conversationName ?? null, applied, changed }
+    },
+    setProviderName: createStructuredChatProviderNamer(deps, forget, refresh)
   }
   return Object.assign(observe, naming)
 }

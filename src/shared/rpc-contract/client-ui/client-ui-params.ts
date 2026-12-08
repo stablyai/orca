@@ -24,7 +24,11 @@ import type { ReleaseChannel } from '../../updater/release-channel'
 import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fields-params'
 import { TaskResumeState } from './task-resume-state-params'
 import { WorkspaceCleanup } from '../workspace-cleanup/workspace-cleanup-ui-params'
-import { omitUndefinedValues, tolerateUnknownValues } from './ui-update-value-tolerance-params'
+import {
+  dropRetiredUiUpdateKeys,
+  omitUndefinedValues,
+  tolerateUnknownValues
+} from './ui-update-value-tolerance-params'
 
 export const NullableString = lazyZodSchema(() => z.string().nullable())
 
@@ -284,9 +288,12 @@ export const UiUpdateFields = lazyZodSchema(() =>
 )
 
 export const UiUpdate = lazyZodSchema(() =>
-  z
-    .object(tolerateUnknownValues(UiUpdateFields.shape))
-    .strict()
-    .default({})
-    .transform(omitUndefinedValues)
+  z.preprocess(
+    dropRetiredUiUpdateKeys,
+    z
+      .object(tolerateUnknownValues(UiUpdateFields.shape))
+      .strict()
+      .default({})
+      .transform(omitUndefinedValues)
+  )
 )
