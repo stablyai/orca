@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert } from 'react-native'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { SheetHeader as BackSheetHeader } from '../../components/nav-bar/SheetHeader'
+import { Sheet } from '../../ui/components/Sheet'
+import { SheetHeader } from '../../ui/components/sheet-header'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import { terminalQuickCommandMatchesRepo as quickCommandMatchesRepo } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
@@ -185,34 +186,47 @@ export function QuickCommandsSheet({
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
-      {visible && view === 'editor' && draft ? (
-        <SheetHeader
-          title={title}
-          leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
-          trailing={{
-            label: draft.id ? t('common.save', 'Save') : t('session.quickCommandsSheet.add', 'Add'),
-            onPress: () => void handleSave(),
-            disabled: !isQuickCommandDraftValid(draft, agentPromptMaxLength) || !ready,
-            busy: saving
-          }}
-        />
-      ) : view === 'agent' ? (
-        <SheetHeader
-          title={title}
-          onBack={{
-            label: t('common.back', 'Back'),
-            onPress: () => {
-              draftRevisionRef.current += 1
-              setView('editor')
-            }
-          }}
-        />
-      ) : (
-        <SheetHeader title={title} />
-      )}
-
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      detent="large"
+      header={
+        // Validation scans the whole prompt, so a hidden sheet skips it.
+        visible && view === 'editor' && draft ? (
+          <SheetHeader
+            kind="form"
+            title={title}
+            cancel={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
+            confirm={{
+              label: draft.id
+                ? t('common.save', 'Save')
+                : t('session.quickCommandsSheet.add', 'Add'),
+              onPress: () => void handleSave(),
+              disabled: !isQuickCommandDraftValid(draft, agentPromptMaxLength) || !ready || saving
+            }}
+          />
+        ) : view === 'agent' ? (
+          // Not in Paper: a page pushed inside the sheet keeps the back chevron.
+          <BackSheetHeader
+            title={title}
+            onBack={{
+              label: t('common.back', 'Back'),
+              onPress: () => {
+                draftRevisionRef.current += 1
+                setView('editor')
+              }
+            }}
+          />
+        ) : (
+          <SheetHeader
+            kind="picker"
+            title={title}
+            onClose={onClose}
+            closeLabel={t('common.close', 'Close')}
+          />
+        )
+      }
+    >
       {view === 'list' ? (
         <QuickCommandsList
           repoCommands={repoCommands}
@@ -258,6 +272,6 @@ export function QuickCommandsSheet({
           }}
         />
       ) : null}
-    </BottomDrawer>
+    </Sheet>
   )
 }

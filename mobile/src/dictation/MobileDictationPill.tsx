@@ -1,12 +1,14 @@
 import { useContext, useEffect } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable as RNPressable } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { Pressable, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   MobileDictationGrapes,
   MobileDictationTimer,
@@ -46,37 +48,42 @@ function PillStatus({
   dictation: UseMobileDictationResult
   elapsedSeconds: number
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   if (dictation.failure) {
     return (
-      <Text style={styles.sub} numberOfLines={1}>
+      <Text variant="caption" tone="muted" numberOfLines={1} className="shrink">
         {`${dictationFailureReason(dictation.failure, t)} · ${dictationControlsCopy.recordingKept(t)}`}
       </Text>
     )
   }
   if (!dictation.isRecording) {
     return (
-      <Text style={styles.sub} numberOfLines={1}>
+      <Text variant="caption" tone="muted" numberOfLines={1} className="shrink">
         {dictation.isStarting ? dictationAwayCopy.starting(t) : dictationAwayCopy.finishing(t)}
       </Text>
     )
   }
   return (
-    <View style={styles.subRow}>
-      <View style={styles.recDot} />
-      <Text style={styles.sub}>{dictationAwayCopy.listening(t)}</Text>
-      <Text style={styles.sub}>·</Text>
+    <View className="flex-row items-center gap-1">
+      <View className="size-2 rounded-full bg-danger" />
+      <Text variant="caption" tone="muted" className="shrink">
+        {dictationAwayCopy.listening(t)}
+      </Text>
+      <Text variant="caption" tone="muted">
+        ·
+      </Text>
       <MobileDictationTimer elapsedSeconds={elapsedSeconds} />
       {dictation.engine ? (
         <>
-          <Text style={styles.sub}>·</Text>
-          {dictation.engine.kind === 'phone' ? (
-            <Smartphone size={13} color={colors.textMuted} strokeWidth={2} />
-          ) : (
-            <Laptop size={14} color={colors.textMuted} strokeWidth={2} />
-          )}
+          <Text variant="caption" tone="muted">
+            ·
+          </Text>
+          <Icon
+            icon={dictation.engine.kind === 'phone' ? Smartphone : Laptop}
+            size={16}
+            color={colors.mutedForeground}
+          />
         </>
       ) : null}
     </View>
@@ -93,18 +100,18 @@ function MobileDictationPill({
   onOpen: () => void
   onStop: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   // Subscribed only while the pill shows, so a hidden pill never re-renders on the dictation's ticks.
   const dictation = useMobileDictationHostLive(useMobileDictationHost())
   const { elapsedSeconds } = useMobileDictationElapsed(dictation.meter)
   const failed = dictation.failure !== null
   return (
-    <View style={styles.pill}>
+    // A floating pill: Paper's popover surface with the menu elevation (and its ring).
+    <View className="h-14 flex-row items-center gap-2 rounded-full bg-popover pr-2 pl-4 shadow-menu">
       <Pressable
-        style={styles.body}
+        className="min-w-0 flex-1 flex-row items-center gap-3 self-stretch"
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={
@@ -115,12 +122,12 @@ function MobileDictationPill({
         accessibilityHint={dictationAwayCopy.hint(t)}
       >
         {failed ? (
-          <CircleAlert size={18} color={colors.statusRed} strokeWidth={2.2} />
+          <Icon icon={CircleAlert} size={20} color={colors.dangerText} />
         ) : (
           <MobileDictationGrapes meter={dictation.meter} dotSize={4} />
         )}
-        <View style={styles.titles}>
-          <Text style={styles.title} numberOfLines={1}>
+        <View className="min-w-0 flex-1">
+          <Text variant="headline" numberOfLines={1}>
             {failed ? dictationAwayCopy.stopped(t) : title}
           </Text>
           <PillStatus dictation={dictation} elapsedSeconds={elapsedSeconds} />
@@ -130,7 +137,7 @@ function MobileDictationPill({
       {failed ? (
         <MobileDictationRetryButton onRetry={() => void dictation.retry()} labelled />
       ) : (
-        <Pressable
+        <RNPressable
           accessibilityRole="button"
           accessibilityLabel={
             dictation.isProcessing
@@ -148,10 +155,8 @@ function MobileDictationPill({
           <MobileDictationMicIcon
             active={dictation.isStarting || dictation.isRecording}
             processing={dictation.isProcessing}
-            micSize={17}
-            micStroke={2}
           />
-        </Pressable>
+        </RNPressable>
       )}
     </View>
   )
@@ -167,7 +172,6 @@ function MobileDictationToast({
   bottom: number
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   useEffect(() => {
     if (!toast) {
       return
@@ -177,11 +181,16 @@ function MobileDictationToast({
   }, [onDone, toast])
   // The host's announcer reads the message (shell or live region), so the toast itself stays quiet.
   return (
-    <View style={[styles.toastRow, { bottom }]} pointerEvents="box-none">
+    <View
+      className="absolute right-4 left-4 z-[900] items-center"
+      style={{ bottom, elevation: 9 }}
+      pointerEvents="box-none"
+    >
       {toast ? (
-        <View style={styles.toast}>
+        // Paper's Toast: popover, radius-lg, subhead message, brand-text action, menu elevation.
+        <View className="min-h-12 max-w-90 flex-row items-center gap-3 rounded-lg bg-popover px-4 py-3 shadow-menu">
           {/* Room for the longest refusal with its computer's name already cut short, so the cut lands in the name. */}
-          <Text style={styles.toastText} numberOfLines={4}>
+          <Text variant="subhead" numberOfLines={4} className="shrink">
             {toast.message}
           </Text>
           {toast.open || toast.action ? (
@@ -189,13 +198,13 @@ function MobileDictationToast({
               accessibilityRole="button"
               hitSlop={8}
               // The message gives way; the action is never cut.
-              style={styles.toastActionPress}
+              className="shrink-0"
               onPress={() => {
                 onDone()
                 ;(toast.open ?? toast.action?.onPress)?.()
               }}
             >
-              <Text style={styles.toastAction}>
+              <Text variant="subhead" weight="semibold" tone="brand">
                 {toast.open ? dictationAwayCopy.open(t) : toast.action?.label}
               </Text>
             </Pressable>
@@ -208,7 +217,6 @@ function MobileDictationToast({
 
 // Floats over every screen of the host document, above the bottom inset.
 export function MobileDictationPillLayer(): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const { stop } = useMobileDictationHost()
   const pill = useContext(MobileDictationPillContext)
@@ -217,114 +225,34 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
     return null
   }
   // Above the home indicator, or above a screen's bottom bar when it reported one.
-  const pillBottom = Math.max(insets.bottom + spacing.md, pill.clearance + spacing.sm)
+  const pillBottom = Math.max(insets.bottom + 12, pill.clearance + PILL_GAP)
   return (
     <>
       {fade.mounted ? (
-        <MotionView
-          ref={fade.motion.ref}
-          style={[styles.layer, { bottom: pillBottom }, fade.motion.style]}
-          pointerEvents={fade.visible ? 'box-none' : 'none'}
+        // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
+        <View
+          className="absolute right-4 left-4 z-[900]"
+          style={{ bottom: pillBottom, elevation: 9 }}
+          pointerEvents="box-none"
         >
-          <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </MotionView>
+          <MotionView
+            ref={fade.motion.ref}
+            style={fade.motion.style}
+            pointerEvents={fade.visible ? 'box-none' : 'none'}
+          >
+            <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
+          </MotionView>
+        </View>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast
         toast={pill.toast}
         onDone={pill.clearToast}
-        bottom={pillBottom + (pill.away ? PILL_HEIGHT + spacing.sm : 0)}
+        bottom={pillBottom + (pill.away ? PILL_HEIGHT + PILL_GAP : 0)}
       />
     </>
   )
 }
 
 const PILL_HEIGHT = 56
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
-  layer: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    zIndex: 900,
-    elevation: 9
-  },
-  pill: {
-    height: PILL_HEIGHT,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm
-  },
-  body: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    alignSelf: 'stretch'
-  },
-  titles: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize + 1,
-    fontWeight: '600'
-  },
-  subRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5
-  },
-  sub: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    flexShrink: 1
-  },
-  recDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.statusRed
-  },
-  toastRow: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    alignItems: 'center',
-    zIndex: 900,
-    elevation: 9
-  },
-  toast: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    maxWidth: 360,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  toastText: {
-    flexShrink: 1,
-    color: colors.textPrimary,
-    fontSize: 13
-  },
-  toastActionPress: { flexShrink: 0 },
-  toastAction: {
-    color: colors.accentBlue,
-    fontSize: 13,
-    fontWeight: '600'
-  }
-}))
+const PILL_GAP = 8

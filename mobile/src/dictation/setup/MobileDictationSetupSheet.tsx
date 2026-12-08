@@ -1,13 +1,16 @@
 import { useCallback, useState } from 'react'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Check, Download } from 'lucide-react-native'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { radii, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { StyleSheet } from 'react-native'
+import { Download } from 'lucide-react-native'
+import { StatusBadge } from '../../ui/components/Badge'
+import { Button } from '../../ui/components/Button'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Sheet } from '../../ui/components/Sheet'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -86,8 +89,6 @@ function modelMetadata(model: MobileSpeechModel, t: Translate, locale: string): 
 
 // Configure paired computer’s dictation/model from phone; poll while download is in flight.
 export function MobileDictationSetupSheet({ visible, client, onClose, onReady }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
@@ -190,11 +191,21 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   )
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      {/* BottomDrawer already scrolls above keyboard; nested capped ScrollView clipped lower controls. */}
-      <View>
-        <SheetHeader title={t('components.dictationSetupSheet.title', 'Set up voice dictation')} />
-        <Text style={styles.subtitle}>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('components.dictationSetupSheet.title', 'Set up voice dictation')}
+          onClose={onClose}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
+    >
+      <View className="pb-4">
+        {/* Under the centred title, as an action sheet's message. */}
+        <Text variant="footnote" tone="muted" className="px-4 pt-2 pb-4 text-center">
           {t(
             'components.dictationSetupSheet.description',
             'Download or pick a model and enable dictation on the paired computer — all from here.'
@@ -202,99 +213,87 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
         </Text>
 
         {setup === null ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.textSecondary} />
+          <View className="items-center py-8">
+            <Spinner />
           </View>
         ) : (
           <>
-            <View style={styles.enableRow}>
-              <Text style={styles.enableLabel}>
-                {t('components.dictationSetupSheet.enabled', 'Dictation enabled')}
-              </Text>
-              <MobileSwitch
-                accessibilityLabel={t(
-                  'components.dictationSetupSheet.enabled',
-                  'Dictation enabled'
-                )}
-                value={setup.enabled === true}
-                onValueChange={(v) => void handleToggleEnabled(v)}
+            <ListSection variant="plain">
+              <ListRow
+                title={t('components.dictationSetupSheet.enabled', 'Dictation enabled')}
+                toggle={{
+                  accessibilityLabel: t(
+                    'components.dictationSetupSheet.enabled',
+                    'Dictation enabled'
+                  ),
+                  value: setup.enabled === true,
+                  onValueChange: (v) => void handleToggleEnabled(v)
+                }}
               />
-            </View>
+            </ListSection>
+            <View className="ml-4 bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
 
             {setup.models.map((model) => {
               const action = dictationModelRowAction(model, setup.selectedModelId)
               const rowBusy = busy === model.id
               return (
-                <View key={model.id} style={styles.modelRow}>
-                  <View style={styles.modelInfo}>
-                    <View style={styles.modelTitleRow}>
-                      <Text style={styles.modelLabel}>{model.label}</Text>
+                // Paper's two-line row: the model over its size, the row's one action trailing.
+                <View key={model.id} className="flex-row items-center gap-3 px-4 py-3">
+                  <View className="min-w-0 flex-1">
+                    <View className="flex-row items-center gap-2">
+                      <Text numberOfLines={1} className="shrink">
+                        {model.label}
+                      </Text>
                       {model.recommended ? (
-                        <Text style={styles.recommended}>
-                          {t('components.dictationSetupSheet.recommended', 'Recommended')}
-                        </Text>
+                        <StatusBadge
+                          label={t('components.dictationSetupSheet.recommended', 'Recommended')}
+                          tone="success"
+                        />
                       ) : null}
                     </View>
-                    <Text style={styles.modelMeta}>{modelMetadata(model, t, intlLocale)}</Text>
+                    <Text variant="subhead" tone="muted">
+                      {modelMetadata(model, t, intlLocale)}
+                    </Text>
                   </View>
                   {action === 'needs-api-key' ? (
-                    <Text style={styles.modelStateText}>{cloudModelNeedsKey(t)}</Text>
+                    <Text variant="footnote" tone="muted" className="shrink">
+                      {cloudModelNeedsKey(t)}
+                    </Text>
                   ) : action === 'in-use' ? (
-                    <View style={styles.selectedTag}>
-                      <Check size={14} color={colors.statusGreen} strokeWidth={2.4} />
-                      <Text style={styles.selectedText}>
-                        {t('components.dictationSetupSheet.inUse', 'In use')}
-                      </Text>
-                    </View>
+                    <StatusBadge
+                      label={t('components.dictationSetupSheet.inUse', 'In use')}
+                      tone="success"
+                    />
                   ) : action === 'use' ? (
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.actionButton,
-                        pressed && styles.actionPressed
-                      ]}
-                      disabled={rowBusy}
-                      accessibilityRole="button"
+                    <Button
+                      label={t('components.dictationSetupSheet.use', 'Use')}
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.useModel',
                         'Use {{model}}',
                         { model: model.label }
                       )}
-                      accessibilityState={{ disabled: rowBusy }}
-                      onPress={() => void handleUseModel(model)}
-                    >
-                      <Text style={styles.actionText}>
-                        {t('components.dictationSetupSheet.use', 'Use')}
-                      </Text>
-                    </Pressable>
-                  ) : action === 'downloading' ? (
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
-                  ) : (
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.actionButton,
-                        pressed && styles.actionPressed
-                      ]}
+                      variant="secondary"
+                      size="sm"
                       disabled={rowBusy}
-                      accessibilityRole="button"
+                      onPress={() => void handleUseModel(model)}
+                    />
+                  ) : action === 'downloading' ? (
+                    <Spinner />
+                  ) : (
+                    <Button
+                      label={t('components.dictationSetupSheet.download', 'Download')}
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.downloadModel',
                         'Download {{model}}',
                         { model: model.label }
                       )}
-                      accessibilityState={{ disabled: rowBusy }}
+                      icon={Download}
+                      variant="secondary"
+                      size="sm"
+                      loading={rowBusy}
+                      disabled={rowBusy}
                       onPress={() => void handleDownload(model)}
-                    >
-                      {rowBusy ? (
-                        <ActivityIndicator size="small" color={colors.textSecondary} />
-                      ) : (
-                        <>
-                          <Download size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                          <Text style={styles.actionText}>
-                            {t('components.dictationSetupSheet.download', 'Download')}
-                          </Text>
-                        </>
-                      )}
-                    </Pressable>
+                    />
                   )}
                 </View>
               )
@@ -310,62 +309,11 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             )}
           />
         ) : error ? (
-          <Text style={styles.error}>{setupErrorMessage(error, t)}</Text>
+          <Text variant="footnote" tone="danger" className="px-4 pt-3">
+            {setupErrorMessage(error, t)}
+          </Text>
         ) : null}
       </View>
-    </BottomDrawer>
+    </Sheet>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Under the centred title, as an action sheet's message.
-  subtitle: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.lg
-  },
-  loading: { paddingVertical: spacing.xl, alignItems: 'center' },
-  enableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-    marginBottom: spacing.sm
-  },
-  enableLabel: { color: colors.textPrimary, fontSize: typography.bodySize },
-  modelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingVertical: spacing.sm
-  },
-  modelInfo: { flex: 1, minWidth: 0 },
-  modelTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  modelLabel: { color: colors.textPrimary, fontSize: typography.bodySize },
-  recommended: {
-    color: colors.statusGreen,
-    fontSize: 10,
-    fontWeight: '700'
-  },
-  modelMeta: { color: colors.textMuted, fontSize: typography.metaSize, marginTop: 2 },
-  modelStateText: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.control,
-    backgroundColor: colors.sheetGroup
-  },
-  actionPressed: { opacity: 0.7 },
-  actionText: { color: colors.textSecondary, fontSize: typography.metaSize, fontWeight: '600' },
-  selectedTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  selectedText: { color: colors.statusGreen, fontSize: typography.metaSize, fontWeight: '600' },
-  error: { color: colors.statusRed, fontSize: typography.metaSize, marginTop: spacing.md }
-}))

@@ -1,16 +1,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
-import type { LucideIcon } from 'lucide-react-native'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { Sheet } from '../../../ui/components/Sheet'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { cn, Pressable, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
@@ -21,10 +18,8 @@ import {
 } from '../../key-input/terminal-key-definitions'
 import type { CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { terminalDockStylesSheet } from './terminal-dock-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { KeyCap } from './terminal-key-cap'
 import { PHONE_DOCK_SHORTCUTS, phoneDockShortcutLabel } from './phone-dock-shortcuts'
 
 const EXTRA_KEY_IDS = new Set([
@@ -126,8 +121,7 @@ export function TerminalMoreKeysSheet({
   onDeleteCustomKey,
   onAddCustomKey
 }: TerminalMoreKeysSheetProps): React.JSX.Element {
-  const styles = useThemedStyles(terminalDockStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // Pickers and modals open after the sheet is gone so they never stack under it.
   const afterCloseRef = useRef<(() => void) | null>(null)
@@ -156,37 +150,27 @@ export function TerminalMoreKeysSheet({
     keys.unshift(SHIFT_TAB)
   }
 
-  const icon = (Icon: LucideIcon) => <Icon size={16} color={colors.textSecondary} />
   const shortcutSection = shortcuts.length > 0 && (
-    <View>
-      <SectionHeader title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')} />
-      <ListGroup>
-        {shortcuts.map(({ key: shortcut, name }) => (
-          <ListRow
-            key={shortcut.id}
-            title={name}
-            accessibilityLabel={showClose ? phoneDockShortcutLabel(shortcut, t) : undefined}
-            value={showClose ? undefined : shortcut.label.replace('Ctrl+', '⌃')}
-            disabled={!canSend}
-            onPress={() => {
-              onBuiltInKey(shortcut)
-              onClose()
-            }}
-          />
-        ))}
-      </ListGroup>
-    </View>
+    <ListSection variant="plain" header={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')}>
+      {shortcuts.map(({ key: shortcut, name }) => (
+        <ListRow
+          key={shortcut.id}
+          title={name}
+          accessibilityLabel={showClose ? phoneDockShortcutLabel(shortcut, t) : undefined}
+          value={showClose ? undefined : shortcut.label.replace('Ctrl+', '⌃')}
+          disabled={!canSend}
+          onPress={() => {
+            onBuiltInKey(shortcut)
+            onClose()
+          }}
+        />
+      ))}
+    </ListSection>
   )
 
   const key = (id: string, label: string, accessibilityLabel: string, onPress: () => void) => (
     <Pressable
       key={id}
-      style={({ pressed }) => [
-        styles.key,
-        styles.sheetKey,
-        pressed && styles.keyPressed,
-        !canSend && styles.disabled
-      ]}
       disabled={!canSend}
       onPress={() => {
         onPress()
@@ -197,34 +181,45 @@ export function TerminalMoreKeysSheet({
         label: accessibilityLabel
       })}
     >
-      <Text style={styles.keyText}>{label}</Text>
+      {({ pressed }) => (
+        <KeyCap pressed={pressed} disabled={!canSend} className={KEY_CLASS}>
+          <Text variant="mono" weight="medium">
+            {label}
+          </Text>
+        </KeyCap>
+      )}
     </Pressable>
   )
 
   return (
-    <BottomDrawer
+    <Sheet
       visible={visible}
       onClose={onClose}
+      // Long: keys, shortcuts and your keys; the medium half would hide most of them.
+      detent="large"
       onAfterClose={() => {
         const run = afterCloseRef.current
         afterCloseRef.current = null
         run?.()
       }}
-      dragContentToDismiss
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('session.terminalMoreKeys.title', 'More keys')}
+          onClose={onClose}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
     >
-      <SheetHeader
-        title={t('session.terminalMoreKeys.title', 'More keys')}
-        onClose={showClose ? onClose : undefined}
-      />
-      <View style={styles.sheetContent}>
+      <View className="pb-4">
         {showClose && shortcutSection}
         {keyRow}
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
+        <ListSection variant="plain" first={!showClose}>
           {canPaste ? (
             <ListRow
               key="paste"
               title={t('session.terminalMoreKeys.paste', 'Paste')}
-              leading={icon(ClipboardPaste)}
+              leading={{ kind: 'icon', icon: ClipboardPaste }}
               disabled={!canSend}
               onPress={() => closeThen(onPaste)}
             />
@@ -236,99 +231,114 @@ export function TerminalMoreKeysSheet({
                 ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
                 : t('session.terminalMoreKeys.photo', 'Photo')
             }
-            leading={icon(Image)}
+            leading={{ kind: 'icon', icon: Image }}
             disabled={!canSend || isAttachmentBusy}
             onPress={() => closeThen(onAttachImage)}
           />
           <ListRow
             key="file"
             title={t('session.terminalMoreKeys.file', 'File')}
-            leading={icon(Paperclip)}
+            leading={{ kind: 'icon', icon: Paperclip }}
             disabled={!canSend || isAttachmentBusy}
             onPress={() => closeThen(onAttachFile)}
           />
           <ListRow
             key="width"
             title={t('session.terminalMoreKeys.desktopWidth', 'Desktop width')}
-            leading={icon(Monitor)}
+            leading={{ kind: 'icon', icon: Monitor }}
             disabled={!canSend}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={t('session.terminalMoreKeys.desktopWidth', 'Desktop width')}
-                value={!phoneDisplay}
-                disabled={!canSend}
-                onValueChange={onToggleDisplay}
-              />
-            }
+            toggle={{
+              accessibilityLabel: t('session.terminalMoreKeys.desktopWidth', 'Desktop width'),
+              value: !phoneDisplay,
+              disabled: !canSend,
+              onValueChange: () => onToggleDisplay()
+            }}
           />
-        </ListGroup>
+        </ListSection>
         {!showClose && shortcutSection}
-        <View>
-          <SectionHeader title={t('session.terminalMoreKeys.keys', 'Keys')} />
-          <View style={styles.sheetGrid}>
-            {keys.map((k) =>
-              key(k.id, k.label, terminalAccessoryKeyAccessibilityLabel(k, t) ?? k.label, () =>
-                onBuiltInKey(k)
-              )
-            )}
-            {EXTRA_KEYS.map((k) =>
-              key(k.id, k.label, terminalSpecialKeyAccessibilityLabel(k.id, t), () =>
-                onSpecialKey(k.id)
-              )
-            )}
-          </View>
-        </View>
-        <View>
-          <SectionHeader title={t('session.terminalMoreKeys.yourKeys', 'Your keys')} />
-          <View style={styles.sheetGrid}>
-            {customKeys.map((custom) => (
-              <Pressable
-                key={custom.id}
-                style={({ pressed }) => [
-                  styles.key,
-                  styles.sheetKey,
-                  styles.customKey,
-                  pressed && styles.keyPressed,
-                  !canSend && styles.disabled
-                ]}
-                disabled={!canSend}
-                onPress={() => {
-                  onCustomKey(custom)
-                  onClose()
-                }}
-                onLongPress={() => {
-                  triggerMediumImpact()
-                  closeThen(() => onDeleteCustomKey(custom))
-                }}
-                delayLongPress={400}
-                accessibilityRole="button"
-                accessibilityLabel={t('session.terminalMoreKeys.sendKey', 'Send {{label}}', {
-                  label: custom.label
-                })}
-                accessibilityHint={t(
-                  'session.terminalMoreKeys.deleteKeyHint',
-                  'Long press to delete this key'
-                )}
-              >
-                <Text style={styles.keyText} numberOfLines={1}>
-                  {custom.label}
-                </Text>
-              </Pressable>
-            ))}
+        <KeyGrid title={t('session.terminalMoreKeys.keys', 'Keys')}>
+          {keys.map((k) =>
+            key(k.id, k.label, terminalAccessoryKeyAccessibilityLabel(k, t) ?? k.label, () =>
+              onBuiltInKey(k)
+            )
+          )}
+          {EXTRA_KEYS.map((k) =>
+            key(k.id, k.label, terminalSpecialKeyAccessibilityLabel(k.id, t), () =>
+              onSpecialKey(k.id)
+            )
+          )}
+        </KeyGrid>
+        <KeyGrid title={t('session.terminalMoreKeys.yourKeys', 'Your keys')}>
+          {customKeys.map((custom) => (
             <Pressable
-              style={({ pressed }) => [styles.ghostKey, pressed && styles.keyPressed]}
-              onPress={() => closeThen(onAddCustomKey)}
+              key={custom.id}
+              className="max-w-full"
+              disabled={!canSend}
+              onPress={() => {
+                onCustomKey(custom)
+                onClose()
+              }}
+              onLongPress={() => {
+                triggerMediumImpact()
+                closeThen(() => onDeleteCustomKey(custom))
+              }}
+              delayLongPress={400}
               accessibilityRole="button"
-              accessibilityLabel={t('session.terminalMoreKeys.addCustomKey', 'Add custom key')}
+              accessibilityLabel={t('session.terminalMoreKeys.sendKey', 'Send {{label}}', {
+                label: custom.label
+              })}
+              accessibilityHint={t(
+                'session.terminalMoreKeys.deleteKeyHint',
+                'Long press to delete this key'
+              )}
             >
-              <Plus size={14} color={colors.textSecondary} strokeWidth={2.2} />
-              <Text style={[styles.keyText, styles.ghostKeyText]}>
-                {t('session.terminalMoreKeys.add', 'Add')}
-              </Text>
+              {({ pressed }) => (
+                // The user's own keys carry an edge, told apart from the built-in ones.
+                <KeyCap
+                  pressed={pressed}
+                  disabled={!canSend}
+                  className={cn(KEY_CLASS, 'border border-separator')}
+                >
+                  <Text variant="mono" weight="medium" numberOfLines={1}>
+                    {custom.label}
+                  </Text>
+                </KeyCap>
+              )}
             </Pressable>
-          </View>
-        </View>
+          ))}
+          <Pressable
+            onPress={() => closeThen(onAddCustomKey)}
+            accessibilityRole="button"
+            accessibilityLabel={t('session.terminalMoreKeys.addCustomKey', 'Add custom key')}
+          >
+            {({ pressed }) => (
+              <KeyCap pressed={pressed} tone="clear" className={KEY_CLASS}>
+                <Icon icon={Plus} size={16} color={colors.mutedForeground} />
+                <Text variant="mono" weight="medium" tone="muted">
+                  {t('session.terminalMoreKeys.add', 'Add')}
+                </Text>
+              </KeyCap>
+            )}
+          </Pressable>
+        </KeyGrid>
       </View>
-    </BottomDrawer>
+    </Sheet>
+  )
+}
+
+// A compact 32 control (Paper).
+const KEY_CLASS = 'h-8 min-w-9 gap-1 rounded-md px-2'
+
+// A titled grid of keys: the section header's look (Paper ListSection, plain), keys 8 apart.
+function KeyGrid({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View>
+      <View className="px-4 pt-6 pb-2">
+        <Text variant="footnote" tone="muted" accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap gap-2 px-4">{children}</View>
+    </View>
   )
 }

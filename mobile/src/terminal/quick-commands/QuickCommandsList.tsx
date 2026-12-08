@@ -1,15 +1,15 @@
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native'
-import { Check, Plus, Search } from 'lucide-react-native'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Plus } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
-import { TextField } from '../../components/composer-input/TextField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { SearchField } from '../../ui/components/SearchField'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -48,45 +48,51 @@ export function QuickCommandsList({
   onDelete,
   onAdd
 }: ListProps) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const hasVisible = repoCommands.length + globalCommands.length > 0
   // Why: keep an active filter clearable if a delete or paired desktop edit
   // leaves only one command while the sheet is open.
   const showSearch = totalCount > 1 || query.length > 0
   return (
-    <View style={styles.listBody}>
+    <View className="pb-2">
       {showSearch ? (
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
-          style={composerInputStyles.filledField}
-          value={query}
-          onChangeText={onQueryChange}
-          placeholder={t('session.quickCommandsList.searchPlaceholder', 'Search quick commands...')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          // Why: bound pasted text before it reaches the per-keystroke JS
-          // search path; useful queries are far smaller than this budget.
-          maxLength={QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH}
-        />
+        <View className="px-4 py-2">
+          <SearchField
+            value={query}
+            // Why: bound pasted text before it reaches the per-keystroke JS
+            // search path; useful queries are far smaller than this budget.
+            onChangeText={(value) =>
+              onQueryChange(value.slice(0, QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH))
+            }
+            placeholder={t(
+              'session.quickCommandsList.searchPlaceholder',
+              'Search quick commands...'
+            )}
+            clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+          />
+        </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text variant="footnote" tone="danger" className="px-4 py-2">
+          {error}
+        </Text>
+      ) : null}
 
       {loading && !hasVisible ? (
-        <ActivityIndicator style={styles.loading} color={colors.textSecondary} />
+        <View className="items-center py-4">
+          <Spinner />
+        </View>
       ) : null}
 
       {!loading && totalCount === 0 ? (
-        <Text style={styles.empty}>
+        <Text variant="subhead" tone="muted" className="py-4 text-center">
           {t('session.quickCommandsList.emptyState', 'No quick commands yet.')}
         </Text>
       ) : null}
 
       {!loading && totalCount > 0 && !hasVisible ? (
-        <Text style={styles.empty}>
+        <Text variant="subhead" tone="muted" className="py-4 text-center">
           {t('session.quickCommandsList.noMatches', 'No matching quick commands.')}
         </Text>
       ) : null}
@@ -94,6 +100,7 @@ export function QuickCommandsList({
       {repoCommands.length > 0 ? (
         <QuickCommandGroup
           label={t('session.quickCommandsList.projectGroup', 'This project')}
+          first
           commands={repoCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
@@ -105,6 +112,7 @@ export function QuickCommandsList({
       {globalCommands.length > 0 ? (
         <QuickCommandGroup
           label={t('session.quickCommandsList.globalGroup', 'Global')}
+          first={repoCommands.length === 0}
           commands={globalCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
@@ -113,27 +121,22 @@ export function QuickCommandsList({
         />
       ) : null}
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.addRow,
-          disabled && styles.disabled,
-          pressed && !disabled && styles.pressed
-        ]}
-        disabled={disabled}
-        onPress={onAdd}
-        accessibilityRole="button"
-      >
-        <Plus size={18} color={colors.textSecondary} />
-        <Text style={styles.addText}>
-          {t('session.quickCommandsList.newCommand', 'New quick command')}
-        </Text>
-      </Pressable>
+      <ListSection variant="plain" className="pt-2">
+        <ListRow
+          title={t('session.quickCommandsList.newCommand', 'New quick command')}
+          tone="action"
+          leading={{ kind: 'icon', icon: Plus }}
+          disabled={disabled}
+          onPress={onAdd}
+        />
+      </ListSection>
     </View>
   )
 }
 
 function QuickCommandGroup({
   label,
+  first,
   commands,
   onLaunch,
   onEdit,
@@ -141,30 +144,26 @@ function QuickCommandGroup({
   disabled
 }: {
   label: string
+  first: boolean
   commands: TerminalQuickCommand[]
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
   onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View>
-      <Text style={styles.groupLabel}>{label}</Text>
-      <View style={styles.group}>
-        {commands.map((command, index) => (
-          <QuickCommandRow
-            key={command.id}
-            command={command}
-            first={index === 0}
-            onLaunch={onLaunch}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            disabled={disabled}
-          />
-        ))}
-      </View>
-    </View>
+    <ListSection variant="plain" header={label} first={first}>
+      {commands.map((command) => (
+        <QuickCommandRow
+          key={command.id}
+          command={command}
+          onLaunch={onLaunch}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          disabled={disabled}
+        />
+      ))}
+    </ListSection>
   )
 }
 
@@ -175,79 +174,21 @@ export function QuickCommandAgentPicker({
   selected: TuiAgent | null
   onSelect: (agent: TuiAgent) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.group}>
-      {QUICK_COMMAND_SUPPORTED_AGENTS.map((agent, index) => (
-        <Pressable
+    <ListSection variant="plain" className="pt-2">
+      {QUICK_COMMAND_SUPPORTED_AGENTS.map((agent) => (
+        <ListRow
           key={agent.id}
-          style={({ pressed }) => [
-            styles.row,
-            index > 0 && styles.rowBorder,
-            pressed && styles.pressed
-          ]}
+          title={agent.label}
+          leading={{
+            kind: 'custom',
+            node: <MobileAgentIcon agentId={agent.id} size={20} />,
+            width: 24
+          }}
+          selected={selected === agent.id}
           onPress={() => onSelect(agent.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: selected === agent.id }}
-        >
-          <View style={styles.rowIcon}>
-            <MobileAgentIcon agentId={agent.id} size={16} />
-          </View>
-          <Text style={styles.agentLabel}>{agent.label}</Text>
-          {selected === agent.id ? <Check size={16} color={colors.textPrimary} /> : null}
-        </Pressable>
+        />
       ))}
-    </View>
+    </ListSection>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.translucentFill },
-  disabled: { opacity: 0.45 },
-  listBody: { gap: spacing.sm, paddingBottom: spacing.sm },
-  error: { color: colors.statusRed, fontSize: 13, paddingHorizontal: spacing.xs },
-  loading: { paddingVertical: spacing.lg },
-  empty: {
-    color: colors.textMuted,
-    fontSize: 14,
-    textAlign: 'center',
-    paddingVertical: spacing.lg
-  },
-  groupLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    paddingHorizontal: spacing.xs,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.xs
-  },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
-  rowIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: radii.tile,
-    backgroundColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  agentLabel: { flex: 1, fontSize: 14, color: colors.textPrimary },
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.control,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.xs
-  },
-  addText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary }
-}))

@@ -1,14 +1,12 @@
 import { useState } from 'react'
-import { Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import { mobileBrowserSiteName } from './mobile-browser-page-prompt-copy'
-import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { Sheet } from '../../ui/components/Sheet'
+import { Text } from '../../ui/components/Text'
 
 type DialogMethod = 'browser.dialogDismiss' | 'browser.dialogAccept'
 
@@ -23,7 +21,6 @@ export function MobileBrowserJavaScriptDialog({
   dialog: BrowserDialogState | null
   sendDialogCommand: (method: DialogMethod, promptText?: string) => Promise<void>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Kept through the sheet's close, after the host has let the page go.
   const shown = useLastShownData(dialog ?? undefined, null)
@@ -50,7 +47,7 @@ export function MobileBrowserJavaScriptDialog({
   }
   if (shown.dialogType === 'prompt') {
     return (
-      <BottomDrawer visible={visible} onClose={dismiss} dismissible={false}>
+      <Sheet visible={visible} onClose={dismiss} dismissible={false}>
         <JavaScriptPromptContent
           key={shown.occurrence}
           title={title}
@@ -58,7 +55,7 @@ export function MobileBrowserJavaScriptDialog({
           onAccept={accept}
           onCancel={dismiss}
         />
-      </BottomDrawer>
+      </Sheet>
     )
   }
   return (
@@ -67,7 +64,13 @@ export function MobileBrowserJavaScriptDialog({
       dismissible={false}
       title={title}
       message={shown.message}
-      details={shown.error ? <Text style={styles.dialogError}>{shown.error}</Text> : null}
+      details={
+        shown.error ? (
+          <Text variant="footnote" tone="danger" className="mt-2">
+            {shown.error}
+          </Text>
+        ) : null
+      }
       confirmLabel={t('common.ok', 'OK')}
       cancelLabel={shown.dialogType === 'alert' ? null : undefined}
       onConfirm={() => accept()}

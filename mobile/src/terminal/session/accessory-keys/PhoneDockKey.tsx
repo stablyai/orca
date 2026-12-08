@@ -1,11 +1,16 @@
-import { useState } from 'react'
-import { Pressable, type PressableProps } from 'react-native'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { terminalDockStylesSheet } from './terminal-dock-styles'
+import { useState, type ComponentProps } from 'react'
+import type { StyleProp, ViewStyle } from 'react-native'
+import { Pressable } from '../../../ui/primitives'
+import { radii } from '../../../ui/theme/tokens'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 
-/** A full-size key that rings itself while the keyboard or assistive tech has it, in the app's accent. */
-export function PhoneDockKey({ style, onFocus, onBlur, ...props }: PressableProps) {
-  const styles = useThemedStyles(terminalDockStylesSheet)
+export type PhoneDockKeyProps = Omit<ComponentProps<typeof Pressable>, 'style'> & {
+  style?: StyleProp<ViewStyle>
+}
+
+/** A full-size key that rings itself (Paper's 2 pt brand-ring focus) while the keyboard or assistive tech has it. */
+export function PhoneDockKey({ style, onFocus, onBlur, ...props }: PhoneDockKeyProps) {
+  const colors = useUiColors()
   const [focused, setFocused] = useState(false)
   return (
     <Pressable
@@ -18,9 +23,16 @@ export function PhoneDockKey({ style, onFocus, onBlur, ...props }: PressableProp
         setFocused(false)
         onBlur?.(event)
       }}
-      style={(state) => [
-        typeof style === 'function' ? style(state) : style,
-        focused && styles.phoneDockKeyFocused
+      style={[
+        style,
+        // The ring follows the key cap's radius-md corner.
+        focused && {
+          borderRadius: radii.md,
+          outlineColor: colors.brandRing,
+          outlineStyle: 'solid',
+          outlineWidth: 2,
+          outlineOffset: -2
+        }
       ]}
     />
   )

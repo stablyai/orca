@@ -84,6 +84,17 @@ vi.mock('lucide-react-native', () => ({
 vi.mock('../../../../components/sheets/ActionSheetModal', () => ({
   ActionSheetModal: () => null
 }))
+// react-native-css and Reanimated don't load under vitest; the dictation controls' Paper primitives
+// render as plain hosts.
+vi.mock('../../../../ui/primitives', () => ({
+  Pressable: 'Pressable',
+  Text: 'Text',
+  View: 'View',
+  MotionSurface: 'View',
+  cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
+}))
+vi.mock('../../../../components/motion/css-transition', () => ({ cssTransition: () => ({}) }))
+vi.mock('../../../../ui/components/Progress', () => ({ Spinner: () => 'ActivityIndicator' }))
 
 let tree: ReactTestRenderer | null = null
 const openedScopes: string[] = []

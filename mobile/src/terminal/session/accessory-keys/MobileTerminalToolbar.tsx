@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type PressableProps,
-  type ScrollViewInstance,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { StyleSheet, type PressableProps, type ScrollViewInstance } from 'react-native'
 import {
   Clipboard,
   Delete,
@@ -20,8 +11,10 @@ import {
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { cn, Pressable, ScrollView, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
@@ -51,7 +44,8 @@ import {
   isActiveTerminalBracketedPaste,
   sendTerminalHistoryText
 } from './send-terminal-history-text'
-import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
+import { KeyCap, type KeyCapTone } from './terminal-key-cap'
+import { TOOLBAR_LEADING_OFFSET } from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
@@ -104,8 +98,7 @@ export function MobileTerminalToolbar({
   smartKeys: AgentSmartKeySet | null
   onSmartKey: (key: AgentSmartKey) => void
 }) {
-  const styles = useThemedStyles(terminalToolbarStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const {
@@ -141,7 +134,7 @@ export function MobileTerminalToolbar({
   }, [])
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
-  const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  const padShown = padOpen && items.some((entry) => entry.id === 'dpad')
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
@@ -151,22 +144,29 @@ export function MobileTerminalToolbar({
   const agentKeysShown = smartKeys !== null && agentKeysWidth(smartKeys, t) <= room
   const fillKeyIds = agentKeysShown
     ? []
-    : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
+    : toolbarFillKeyIds(room, new Set(items.map((entry) => entry.id)))
   // Same for a held fill key that a narrower toolbar drops.
   const fillKeysShown = fillKeyIds.join(',')
   useEffect(() => cancelAccessoryRepeat, [fillKeysShown, cancelAccessoryRepeat])
 
-  const itemStyle =
-    (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
-    ({ pressed }: { pressed: boolean }) => [
-      styles.item,
-      extra,
-      pressed && styles.pressed,
-      off && styles.disabled
-    ]
-  const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
+  // Every item is a 44 control (IconButton's plain look); a word grows it into a capsule.
+  const item =
+    (children: ReactNode, tone: KeyCapTone = 'clear', off = !canSend, wide = false) =>
+    ({ pressed }: { pressed: boolean }) => (
+      <KeyCap
+        pressed={pressed}
+        tone={tone}
+        disabled={off}
+        className={cn('h-11 min-w-11 rounded-full px-2', wide && 'max-w-34')}
+      >
+        {children}
+      </KeyCap>
+    )
+  const icon = (glyph: LucideIcon, selected = false) => (
+    <Icon icon={glyph} size={24} color={selected ? colors.brandText : colors.foreground} />
+  )
   const label = (text: string, armed = false) => (
-    <Text style={[styles.itemText, armed && styles.itemTextArmed]} numberOfLines={1}>
+    <Text variant="mono" weight="medium" tone={armed ? 'onBrand' : 'foreground'} numberOfLines={1}>
       {text}
     </Text>
   )
@@ -190,7 +190,6 @@ export function MobileTerminalToolbar({
     return (
       <Pressable
         key={id}
-        style={itemStyle(open && styles.itemOpen, off)}
         disabled={off}
         onLayout={
           id === 'dpad'
@@ -208,7 +207,7 @@ export function MobileTerminalToolbar({
         accessibilityLabel={labels[id]}
         aria-expanded={id === 'dpad' || id === 'shortcuts' ? open : undefined}
       >
-        {icon(ACTION_ICONS[id])}
+        {item(icon(ACTION_ICONS[id], open), open ? 'selected' : 'clear', off)}
       </Pressable>
     )
   }
@@ -221,7 +220,6 @@ export function MobileTerminalToolbar({
     return (
       <Pressable
         key={id}
-        style={itemStyle(armed && styles.itemArmed)}
         disabled={!canSend}
         onPressIn={() => touch.arm(touchId)}
         onPress={(event) => touch.fire(touchId, event, () => dockKeys.tapModifier(id))}
@@ -251,8 +249,16 @@ export function MobileTerminalToolbar({
           'Double tap to lock. Long press for shortcuts.'
         )}
       >
-        {label(MODIFIER_LABELS[id], armed)}
-        {latch === 'locked' ? <View style={styles.lockBar} /> : null}
+        {item(
+          <>
+            {label(MODIFIER_LABELS[id], armed)}
+            {/* A locked modifier keeps a bar under its word, so locked never rests on colour alone. */}
+            {latch === 'locked' ? (
+              <View className="absolute bottom-1.5 h-0.5 w-3 rounded-full bg-brand-foreground" />
+            ) : null}
+          </>,
+          armed ? 'brand' : 'clear'
+        )}
       </Pressable>
     )
   }
@@ -265,32 +271,30 @@ export function MobileTerminalToolbar({
     return (
       <Pressable
         key={id}
-        style={itemStyle()}
         {...pressProps(key)}
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
-        {id === 'backspace' ? icon(Delete) : label(key.label)}
+        {item(id === 'backspace' ? icon(Delete) : label(key.label))}
       </Pressable>
     )
   }
 
-  const customKey = (item: Extract<TerminalToolbarItem, { kind: 'custom' }>) => {
-    const key = customById.get(item.customId)
+  const customKey = (entry: Extract<TerminalToolbarItem, { kind: 'custom' }>) => {
+    const key = customById.get(entry.customId)
     if (!key) {
       return null
     }
     return (
       <Pressable
-        key={item.id}
-        style={itemStyle()}
+        key={entry.id}
         disabled={!canSend}
-        onPressIn={() => touch.arm(item.id)}
+        onPressIn={() => touch.arm(entry.id)}
         onPress={(event) =>
-          touch.fire(item.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
+          touch.fire(entry.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
         }
         onLongPress={() => {
-          if (touch.stillArmed(item.id)) {
+          if (touch.stillArmed(entry.id)) {
             triggerMediumImpact()
             setDeleteKeyTarget(key)
           }
@@ -301,23 +305,21 @@ export function MobileTerminalToolbar({
           label: key.label
         })}
       >
-        <Text style={[styles.itemText, styles.customItemText]} numberOfLines={1}>
-          {key.label}
-        </Text>
+        {item(label(key.label), 'clear', !canSend, true)}
       </Pressable>
     )
   }
 
-  const render = (item: TerminalToolbarItem) => {
-    switch (item.kind) {
+  const render = (entry: TerminalToolbarItem) => {
+    switch (entry.kind) {
       case 'action':
-        return action(item.id)
+        return action(entry.id)
       case 'modifier':
-        return modifier(item.id)
+        return modifier(entry.id)
       case 'key':
-        return builtInKey(item.id)
+        return builtInKey(entry.id)
       case 'custom':
-        return customKey(item)
+        return customKey(entry)
     }
   }
 
@@ -341,16 +343,21 @@ export function MobileTerminalToolbar({
           onPlacementChange={persistPlacement}
         />
       ) : null}
-      <View ref={keepsKeyboard} style={styles.pill} {...touch.rowTouchHandlers}>
-        <View style={styles.items}>
+      <View
+        ref={keepsKeyboard}
+        className="mx-4 mb-2 flex-row items-center rounded-full border border-separator bg-card p-1"
+        {...touch.rowTouchHandlers}
+      >
+        <View className="h-11 min-w-0 flex-1">
           <ScrollView
             ref={scrollRef}
             horizontal
             onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
-            style={statusShown && styles.hiddenItems}
+            className={cn(statusShown && 'opacity-0')}
             pointerEvents={statusShown ? 'none' : 'auto'}
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.itemsContent}
+            // Items that fit spread across the pill, so no hole opens before the mic on a wide phone.
+            contentContainerClassName="grow items-center justify-between"
             // Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106).
             keyboardShouldPersistTaps="always"
             onScroll={touch.onScroll}
@@ -359,12 +366,14 @@ export function MobileTerminalToolbar({
             {items.map(render)}
             {smartKeys && agentKeysShown ? (
               <>
-                <View style={styles.itemsDivider} />
+                <View
+                  className="mx-1 h-5 bg-separator"
+                  style={{ width: StyleSheet.hairlineWidth }}
+                />
                 <MobileSessionSmartKeys
                   keySet={smartKeys}
                   disabled={!canSend}
-                  groupStyle={styles.smartGroup}
-                  keyStyle={styles.smartKey}
+                  variant="toolbar"
                   onPressIn={(key) => touch.arm(`smart:${key.id}`)}
                   onPress={(key, event) =>
                     touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))
@@ -375,13 +384,14 @@ export function MobileTerminalToolbar({
               fillKeyIds.map(builtInKey)
             )}
           </ScrollView>
+          {/* Dictation or an upload covers the items in place, so the pill never changes size. */}
           {statusShown ? (
-            <View style={styles.status} pointerEvents="box-none">
+            <View className="absolute inset-0 justify-center" pointerEvents="box-none">
               {status}
             </View>
           ) : null}
         </View>
-        <View style={styles.trailing}>{trailing}</View>
+        <View className="shrink-0 flex-row items-center">{trailing}</View>
       </View>
       <MobileTerminalHistorySheet
         visible={historyOpen}

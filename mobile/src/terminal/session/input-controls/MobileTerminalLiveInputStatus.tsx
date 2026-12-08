@@ -1,9 +1,12 @@
 import { useContext, type RefObject } from 'react'
-import { Text, View, type HostInstance } from 'react-native'
-import { radii, spacing, typography } from '../../../theme/mobile-theme'
+import type { HostInstance } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { TailClippedText } from '../../../components/list/TailClippedText'
+import { codeFontFamily } from '../../../theme/mobile-code-font'
+import { Text } from '../../../ui/components/Text'
+import { cn, View } from '../../../ui/primitives'
+import { textStyles } from '../../../ui/theme/tokens'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import {
   mobileDictationStatusTitle,
   type MobileDictationStatusFlags
@@ -33,15 +36,15 @@ export function MobileTerminalLiveInputStatus({
   isAttaching,
   heard
 }: MobileTerminalLiveInputStatusProps) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const live = useContext(MobileDictationLiveContext)
   const dictationTitle = mobileDictationStatusTitle(dictation, t)
   if (live?.failureReason != null) {
     return (
-      <View style={[styles.status, styles.dictating]} pointerEvents="box-none">
+      <View className={cn(STATUS_CLASS, 'pl-1')} pointerEvents="box-none">
         <MobileDictationCancelButton onCancel={live.cancel} compact discards />
-        <View style={styles.dictationLine} pointerEvents="none">
+        <View className={LINE_CLASS} pointerEvents="none">
           <MobileDictationFailureNote reason={live.failureReason} compact />
         </View>
       </View>
@@ -49,8 +52,8 @@ export function MobileTerminalLiveInputStatus({
   }
   if (!dictationTitle) {
     return isAttaching ? (
-      <View style={styles.status} pointerEvents="none">
-        <Text style={styles.uploading} numberOfLines={1}>
+      <View className={cn(STATUS_CLASS, 'px-3')} pointerEvents="none">
+        <Text tone="muted" numberOfLines={1} className="flex-1">
           {t('session.terminalLiveInputStatus.uploading', 'Uploading…')}
         </Text>
       </View>
@@ -67,13 +70,20 @@ export function MobileTerminalLiveInputStatus({
         ? t('session.terminalLiveInputStatus.preparingMic', 'Preparing microphone')
         : '')
   return (
-    <View style={[styles.status, styles.dictating]} pointerEvents="box-none">
+    <View className={cn(STATUS_CLASS, 'pl-1')} pointerEvents="box-none">
       {live ? (
         <MobileDictationCancelButton onCancel={live.cancel} targetRef={cancelRef} compact />
       ) : null}
-      <View style={styles.dictationLine} pointerEvents="none">
-        <View style={styles.detailLine}>
-          <TailClippedText style={heard ? [styles.detail, styles.heard] : styles.detail}>
+      <View className={LINE_CLASS} pointerEvents="none">
+        <View className="flex-1">
+          {/* Paper mono (13/18): the newest words in foreground, hints in muted. */}
+          <TailClippedText
+            style={{
+              ...textStyles.footnote,
+              fontFamily: codeFontFamily,
+              color: heard ? colors.foreground : colors.mutedForeground
+            }}
+          >
             {detail}
           </TailClippedText>
         </View>
@@ -92,47 +102,6 @@ export function MobileTerminalLiveInputStatus({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Cover the field in place so the dock, and with it the PTY, keeps its height.
-  status: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    // The field's own corners, so the cover lines up with the edge it sits on.
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  // The ✕ hugs the field's left edge, the way the mock's cancel sits in the pill.
-  dictating: {
-    paddingLeft: 4
-  },
-  dictationLine: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  uploading: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontSize: typography.bodySize
-  },
-  detailLine: {
-    flex: 1
-  },
-  detail: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontFamily: typography.monoFamily
-  },
-  heard: {
-    color: colors.textPrimary
-  }
-}))
+// Covers the field in place, with its radius-md corners, so the dock and the PTY keep their height.
+const STATUS_CLASS = 'absolute inset-0 flex-row items-center gap-2 rounded-md bg-card pr-3'
+const LINE_CLASS = 'min-w-0 flex-1 flex-row items-center gap-2'

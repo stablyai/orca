@@ -1,4 +1,5 @@
-import { paletteForScheme, radii, spacing, typography } from '../../theme/mobile-theme'
+import { paletteForScheme } from '../../theme/mobile-theme'
+import { darkColors, radii, textStyles } from '../../ui/theme/tokens'
 
 // Only native WebViews own document roots; injecting these rules on the page would restyle the app beyond terminal unmount.
 export const TERMINAL_DOCUMENT_ROOT_STYLE = `  * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -11,8 +12,11 @@ export const TERMINAL_DOCUMENT_ROOT_STYLE = `  * { margin: 0; padding: 0; box-si
 
 // The thumb sits on terminal content, themed by the desktop rather than the app scheme.
 const SCROLL_THUMB_COLOR = paletteForScheme('dark').textSecondary
-// The selection menu is app chrome: native sends the current scheme's tokens (set-chrome); dark until then.
-const CHROME = paletteForScheme('dark')
+// The selection menu is app chrome (Paper's menu): native sends the current scheme's tokens
+// (set-chrome); Paper's dark values until then.
+const CHROME = darkColors
+// Paper elevation 1 (menus); the separator ring is the border. Dark draws no visible shadow.
+const MENU_SHADOW = '0 1px 1px #00000005, 0 4px 8px -4px #0000000A, 0 16px 24px -8px #0000000F'
 
 // Keep element rules separate from native script strings so pages can inject only host-scoped styles.
 export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
@@ -97,9 +101,9 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     left: 50%; top: 22px;
     transform: translateX(-50%);
     width: 14px; height: 14px;
-    background: var(--sel-accent, ${CHROME.accentBlue});
+    background: var(--sel-accent, ${CHROME.brand});
     border-radius: 50%;
-    border: 2px solid var(--sel-surface, ${CHROME.bgRaised});
+    border: 2px solid var(--sel-surface, ${CHROME.popover});
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
   .sel-handle.start::before { top: 8px; }
@@ -109,7 +113,7 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     left: 50%; top: 22px;
     transform: translateX(-50%);
     width: 2px; height: 16px;
-    background: var(--sel-accent, ${CHROME.accentBlue});
+    background: var(--sel-accent, ${CHROME.brand});
   }
   .sel-handle.end::before { top: 22px; }
   .sel-handle.end::after {
@@ -118,15 +122,15 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     left: 50%; top: 6px;
     transform: translateX(-50%);
     width: 2px; height: 16px;
-    background: var(--sel-accent, ${CHROME.accentBlue});
+    background: var(--sel-accent, ${CHROME.brand});
   }
   #sel-menu {
     position: absolute;
     pointer-events: auto;
-    background: var(--sel-surface, ${CHROME.bgRaised});
-    border: 0.5px solid var(--sel-line, ${CHROME.borderSubtle});
-    border-radius: ${radii.control}px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    background: var(--sel-surface, ${CHROME.popover});
+    border: 1px solid var(--sel-line, ${CHROME.separator});
+    border-radius: ${radii.lg}px;
+    box-shadow: ${MENU_SHADOW};
     display: flex;
     overflow: hidden;
     transform: translateY(-100%);
@@ -138,13 +142,13 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     min-height: 44px;
     background: transparent;
     border: none;
-    color: var(--sel-text, ${CHROME.textPrimary});
-    font: 500 ${typography.bodySize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    padding: 0 ${spacing.lg}px;
+    color: var(--sel-text, ${CHROME.foreground});
+    font: 400 ${textStyles.body.fontSize}px/${textStyles.body.lineHeight}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    padding: 0 16px;
     cursor: pointer;
   }
-  #sel-menu button:active { background: var(--sel-pressed, ${CHROME.translucentFill}); }
-  #sel-menu button + button { border-left: 0.5px solid var(--sel-line, ${CHROME.borderSubtle}); }`
+  #sel-menu button:active { background: var(--sel-pressed, ${CHROME.fillPressed}); }
+  #sel-menu button + button { border-left: 0.5px solid var(--sel-line, ${CHROME.separator}); }`
 
 export const TERMINAL_DOCUMENT_STYLE = `${TERMINAL_DOCUMENT_ROOT_STYLE}
 ${TERMINAL_DOCUMENT_ELEMENT_STYLE}`
