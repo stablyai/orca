@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -17,6 +19,16 @@ import {
   queuedAgentSwitch,
   type QueuedMessageCard
 } from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+
+export type NativeChatHarnessSwitchUnavailableReason =
+  | 'host-outdated'
+  | 'host-off'
+  | 'host-unreachable'
+
+export type NativeChatHarnessSwitchUnavailable = {
+  environmentId: string
+  reason: NativeChatHarnessSwitchUnavailableReason
+}
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -46,6 +58,52 @@ export type NativeChatHarnessSwitchControl = {
   /** Set only while the pick names another agent than the chat runs. */
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** Why another agent can't be picked here; absent when it can. */
+  unavailable?: NativeChatHarnessSwitchUnavailable
+}
+
+let cachedClientAppVersion: string | null = null
+let clientAppVersionPromise: Promise<string | null> | null = null
+
+function readClientAppVersionOnce(): Promise<string | null> {
+  if (cachedClientAppVersion !== null) {
+    return Promise.resolve(cachedClientAppVersion)
+  }
+  clientAppVersionPromise ??= Promise.resolve(window.api?.updater?.getVersion?.())
+    .then((version) => {
+      const trimmed = typeof version === 'string' ? version.trim() : ''
+      cachedClientAppVersion = trimmed || null
+      return cachedClientAppVersion
+    })
+    .catch(() => null)
+    .finally(() => {
+      clientAppVersionPromise = null
+    })
+  return clientAppVersionPromise
+}
+
+function useClientAppVersion(enabled: boolean): string | null {
+  const [version, setVersion] = useState<string | null>(() => cachedClientAppVersion)
+  useEffect(() => {
+    if (!enabled || cachedClientAppVersion !== null) {
+      return
+    }
+    let cancelled = false
+    void readClientAppVersionOnce().then((resolved) => {
+      if (!cancelled && resolved !== null) {
+        setVersion(resolved)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+  return cachedClientAppVersion ?? version
+}
+
+export function resetClientAppVersionForTests(): void {
+  cachedClientAppVersion = null
+  clientAppVersionPromise = null
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -59,17 +117,36 @@ export function useNativeChatHarnessSwitch(args: {
 }): NativeChatHarnessSwitchControl | null {
   const { sessionId, target, activeAgent, worktreeId, transportEnabled, queuedCards } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
-  const remoteSupported =
-    useStructuredAgentSessionHostCapabilityState(
-      target.kind === 'local' ? null : target,
-      AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
-      true
-    ) === 'supported'
-  const supported = target.kind === 'local' || remoteSupported
+  const remoteCapability = useStructuredAgentSessionHostCapabilityState(
+    target.kind === 'local' ? null : target,
+    AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+    true
+  )
+  const released = isAgentSessionProviderSwitchReleased()
+  const supported = target.kind === 'local' || remoteCapability === 'supported'
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const needHostVersion = released && environmentId !== null && remoteCapability === 'unsupported'
+  const hostAppVersion = useRuntimeHostStatusViewSelector(
+    needHostVersion ? environmentId : null,
+    (entry) => entry?.status?.appVersion?.trim() || entry?.appVersion?.trim() || null
+  )
+  const clientAppVersion = useClientAppVersion(needHostVersion && hostAppVersion !== null)
+  const unavailable = useMemo<NativeChatHarnessSwitchUnavailable | undefined>(() => {
+    if (!released || environmentId === null || remoteCapability === 'supported') {
+      return undefined
+    }
+    const reason: NativeChatHarnessSwitchUnavailableReason =
+      remoteCapability === 'unknown'
+        ? 'host-unreachable'
+        : isRemoteServerOlderThanClientVersion(hostAppVersion, clientAppVersion)
+          ? 'host-outdated'
+          : 'host-off'
+    return { environmentId, reason }
+  }, [released, environmentId, remoteCapability, hostAppVersion, clientAppVersion])
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
-  const watchesPick = supported && isAgentSessionProviderSwitchReleased()
+  const watchesPick = supported && released
   const subscribe = useCallback(
     (listener: () => void) =>
       watchesPick ? subscribeToNativeChatComposerDraft(scopeKey, listener) : () => {},
@@ -85,6 +162,9 @@ export function useNativeChatHarnessSwitch(args: {
       options?: Readonly<Record<string, string>>,
       modelLabel?: string
     ): Promise<boolean> => {
+      if (unavailable) {
+        return agent === activeAgent
+      }
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
@@ -101,12 +181,24 @@ export function useNativeChatHarnessSwitch(args: {
             }
       )
     },
-    [activeAgent, scopeKey, transportEnabled]
+    [activeAgent, scopeKey, unavailable, transportEnabled]
   )
 
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
 
   return useMemo(() => {
+    if (unavailable) {
+      return {
+        activeAgent,
+        pendingSwitch: null,
+        selectedAgent: activeAgent,
+        switching: false,
+        target,
+        ...(worktreeId ? { worktreeId } : {}),
+        unavailable,
+        switchTo
+      }
+    }
     if (!supported) {
       return null
     }
@@ -115,7 +207,7 @@ export function useNativeChatHarnessSwitch(args: {
       picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
         ? picked
         : undefined
-    const released = transportEnabled && isAgentSessionProviderSwitchReleased()
+    const sendReleased = transportEnabled && released
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
@@ -125,7 +217,7 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(released
+      ...(sendReleased
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
           }
@@ -138,7 +230,9 @@ export function useNativeChatHarnessSwitch(args: {
         : {})
     }
   }, [
+    unavailable,
     supported,
+    released,
     activeAgent,
     picked,
     queuedSwitchAgent,

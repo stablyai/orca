@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Command, CommandList } from '@/components/ui/command'
+import { useTranslate } from '@/i18n/use-translate'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -53,8 +56,45 @@ function HarnessSwitcherBody({
   entries: AgentPickerEntry[]
   onPaneChange: (agent: Agent) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const draftScope = useAgentPickerDraftScope()
-  const { activeAgent, selectedAgent, pickedTargetSelection } = harnessSwitch
+  const { activeAgent, selectedAgent, pickedTargetSelection, unavailable } = harnessSwitch
+  const hostName = useAppStateValue((state) =>
+    unavailable
+      ? runtimeEnvironmentById(state.runtimeEnvironments, unavailable.environmentId)?.name.trim() ||
+        null
+      : null
+  )
+  const agentDisabledReason = useMemo(() => {
+    if (!unavailable) {
+      return undefined
+    }
+    const host = hostName || t('components.native-chat.harnessSwitch.thisServer', 'this server')
+    return (entry: AgentPickerEntry) => {
+      if (entry.agent === activeAgent) {
+        return null
+      }
+      if (unavailable.reason === 'host-outdated') {
+        return t(
+          'components.native-chat.harnessSwitch.updateHostToSwitch',
+          'Update Orca on {{host}} to switch to {{agent}}',
+          { host, agent: entry.label }
+        )
+      }
+      if (unavailable.reason === 'host-unreachable') {
+        return t(
+          'components.native-chat.harnessSwitch.hostUnreachable',
+          "Can't reach {{host}}, so agents can't be switched right now",
+          { host }
+        )
+      }
+      return hostName
+        ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
+            host: hostName
+          })
+        : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+    }
+  }, [activeAgent, hostName, unavailable, t])
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
@@ -62,8 +102,16 @@ function HarnessSwitcherBody({
       ? effort.kind.currentValue
       : undefined
   const chatEntries = useMemo(
-    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent, effortLevel),
-    [entries, activeAgent, selectedAgent, effortLevel]
+    () =>
+      buildHarnessSwitcherChatEntries(
+        entries,
+        activeAgent,
+        selectedAgent,
+        effortLevel,
+        model,
+        options
+      ),
+    [entries, activeAgent, selectedAgent, effortLevel, model, options]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
@@ -112,6 +160,7 @@ function HarnessSwitcherBody({
       disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
       variant="switcher"
+      agentDisabledReason={agentDisabledReason}
       onPaneChange={onPaneChange}
       onPick={pick}
       onClose={close}
