@@ -6,6 +6,7 @@ describe('toLocalWslDropPath', () => {
     ['C:\\Users\\me\\My Docs\\a b.txt', '/mnt/c/Users/me/My Docs/a b.txt'],
     ['D:\\', '/mnt/d/'],
     ['C:/x/y.txt', '/mnt/c/x/y.txt'],
+    ['C:\\x\\a\uF05Cb.txt', '/mnt/c/x/a\\b.txt'],
     ['\\\\wsl$\\Ubuntu\\home\\me\\a.txt', '/home/me/a.txt'],
     ['\\\\wsl.localhost\\Ubuntu\\home\\me\\a.txt', '/home/me/a.txt'],
     ['/home/me/a.txt', '/home/me/a.txt']
