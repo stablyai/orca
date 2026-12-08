@@ -285,13 +285,71 @@ export function seedJournalFixtures(path, workspace, time) {
       "INSERT INTO journal_items VALUES (?, 'fixture', 0, 1, 'message', 'user', 1, 0, 0, ?, 0)"
     ).run(id, msg)
   }
+  seedRankingChats(db, workspace, stamp)
   db.close()
+}
+
+// Journal chats whose index order, commit slices, posting budget and score ties affect search.
+function seedRankingChats(db, workspace, stamp) {
+  const long = 'slicefiller '.repeat(16_000)
+  const flood = Array.from({ length: 5500 }, () => 'budgetword')
+  const chats = [
+    { id: 'rank-flood-a', provider: 'claude', offset: -1000, texts: flood },
+    { id: 'rank-flood-b', provider: 'claude', offset: -2000, texts: flood },
+    { id: 'rank-antigravity-new', provider: 'antigravity', offset: -3000, texts: ['tiebreakword'] },
+    { id: 'rank-between', provider: 'claude', offset: -4000, texts: ['tiebreakword'] },
+    { id: 'rank-antigravity-old', provider: 'antigravity', offset: -5000, texts: ['tiebreakword'] },
+    { id: 'rank-large', provider: 'claude', offset: -6000, texts: [long, long] },
+    { id: 'rank-buried', provider: 'codex', offset: -500, texts: ['budgetword'] }
+  ]
+  db.exec('BEGIN')
+  const item = db.prepare(
+    "INSERT INTO journal_items VALUES (?, 'fixture', 0, 1, 'message', 'user', ?, 0, 0, ?, 0)"
+  )
+  for (const { id, provider, offset, texts } of chats) {
+    const at = stamp + offset
+    const record = {
+      provider,
+      createdAt: at,
+      updatedAt: at,
+      location: { executionHostId: 'local', workspaceId: `repo::${workspace}` }
+    }
+    db.prepare('INSERT INTO agent_session_records VALUES (?,?,NULL)').run(
+      id,
+      JSON.stringify(record)
+    )
+    db.prepare("INSERT INTO journal_chat_state VALUES (?, 'fixture', ?, ?)").run(
+      id,
+      texts.length,
+      at
+    )
+    texts.forEach((text, n) => {
+      const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+      item.run(
+        id,
+        n + 1,
+        JSON.stringify({ itemId: `${id}-${n}`, revision: 1, observedAt: at, body })
+      )
+    })
+  }
+  db.exec('COMMIT')
 }
 
 export function indexedRows(directory) {
   return ['rust-index.db', 'node-index.db'].map((filename) =>
     readIndexRows(join(directory, filename))
   )
+}
+
+export function indexedOrder(directory) {
+  return ['rust-index.db', 'node-index.db'].map((filename) => {
+    const path = join(directory, filename)
+    return {
+      // Row ids decide candidate cutoffs and ties, so insertion order is part of parity.
+      sessions: readSqlRows(path, 'SELECT file_path FROM sessions ORDER BY id'),
+      generation: readSqlRows(path, "SELECT value FROM meta WHERE key = 'index_generation'")
+    }
+  })
 }
 
 export function indexedDetailRows(directory) {

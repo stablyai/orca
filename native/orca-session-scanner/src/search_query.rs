@@ -13,6 +13,9 @@ use unicode_normalization::UnicodeNormalization;
 
 const STOP: &str = "a an and are as at be but by for from how i if in into is it its of on or that the this to was were what when where which who why with you your we my me do does did not no can could should would about our us they them there their has have had been being so such then than these those there's im ive dont";
 const CANDIDATES: usize = 600;
+const EXAMINED_POSTINGS: usize = 10_000;
+// Node checks its 12,000-row ceiling between 512-row pages.
+const RECENT_SCAN_ROWS: usize = 24 * 512;
 const MESSAGE_CANDIDATES: usize = 2000;
 
 pub fn identifier_terms(text: &str, limit: usize) -> Vec<String> {
@@ -113,14 +116,21 @@ impl Plan {
     fn new(query: &str, literal_override: Option<bool>) -> Self {
         static TOKEN: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"[\p{L}\p{N}\p{M}\p{Co}_./+-]+").unwrap());
+        // JavaScript's \w and \b are ASCII-only, so both are spelled out.
         static LITERAL: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r#"["'][^"']{3,}["']|[a-z][A-Z]|\b[A-Z][A-Z0-9]{2,}(_[A-Z0-9]+)+\b|\b\w{2,}[._]\w{2,}\b|\b[\w.-]+/[\w/.-]+\b|\b\w+\.(ts|tsx|js|jsx|py|rs|go|json|md|sh|yml|yaml|toml|c|cc|h|java|sql)\b|#\d{3,}|\b[A-Z]{2,6}-\d{2,}\b|[(){};=]|::|->|--\w|\b(Error|Exception|Traceback|error:|warning:)\b"#).unwrap()
+            const B: &str = r"(?-u:\b)";
+            const W: &str = "0-9A-Za-z_";
+            Regex::new(&format!(
+                r#""[^"]{{3,}}"|'[^']{{3,}}'|[a-z][A-Z]|{B}[A-Z][A-Z0-9]{{2,}}(_[A-Z0-9]+)+{B}|{B}[{W}]{{2,}}[._][{W}]{{2,}}{B}|{B}[{W}.-]+/[{W}/.-]+{B}|{B}[{W}]+\.(ts|tsx|js|jsx|py|rs|go|json|md|sh|yml|yaml|toml|c|cc|h|java|sql){B}|#[0-9]{{3,}}|{B}[A-Z]{{2,6}}-[0-9]{{2,}}{B}|[(){{}};=]|::|->|--[{W}]|{B}(Error|Exception|Traceback|error:|warning:){B}"#
+            ))
+            .unwrap()
         });
+        static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}\p{Co}]").unwrap());
         let literal = literal_override.unwrap_or_else(|| LITERAL.is_match(query));
         let mut phrase: Vec<_> = TOKEN
             .find_iter(query)
             .map(|m| m.as_str())
-            .filter(|t| t.chars().any(char::is_alphanumeric))
+            .filter(|t| WORD.is_match(t))
             .take(49)
             .map(str::to_owned)
             .collect();
@@ -160,7 +170,7 @@ impl Plan {
             phrase,
         }
     }
-    fn expression(&self, route: &str, scope: &str) -> String {
+    fn expression(&self, route: &str) -> String {
         let route = route.strip_prefix("typo+").unwrap_or(route);
         let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
         let terms = if route == "or" {
@@ -168,7 +178,7 @@ impl Plan {
         } else {
             &self.phrase
         };
-        let sql = if route == "phrase" {
+        if route == "phrase" {
             quote(&terms.join(" "))
         } else {
             terms
@@ -176,11 +186,6 @@ impl Plan {
                 .map(|t| quote(t))
                 .collect::<Vec<_>>()
                 .join(if route == "and" { " AND " } else { " OR " })
-        };
-        if scope == "conversation" {
-            format!("{{user_text assistant_text}}: ({sql})")
-        } else {
-            sql
         }
     }
 }
@@ -212,14 +217,6 @@ struct Cursor {
     retrieval: Option<Retrieval>,
     incomplete: bool,
     query_truncated: bool,
-}
-
-struct Candidate {
-    hit: Hit,
-    updated: Option<String>,
-    cwd: Option<String>,
-    hash: Option<String>,
-    hash_count: i64,
 }
 
 #[derive(Default)]
@@ -315,23 +312,6 @@ fn prefixes(value: &Value) -> Vec<String> {
     paths
 }
 
-fn read_match(row: &Row<'_>) -> rusqlite::Result<Candidate> {
-    let score: f64 = row.get(2)?;
-    let count: i64 = row.get(5)?;
-    Ok(Candidate {
-        hit: Hit {
-            s: row.get(0)?,
-            m: row.get(1)?,
-            score: score - 0.02 * (1.0 + count as f64).ln(),
-            d: 1,
-        },
-        updated: row.get(3)?,
-        cwd: row.get(4)?,
-        hash: row.get(6)?,
-        hash_count: row.get(7)?,
-    })
-}
-
 fn matches_scope(paths: &[String], cwd: Option<&str>) -> bool {
     paths.is_empty()
         || cwd.is_some_and(|cwd| {
@@ -345,98 +325,288 @@ fn matches_scope(paths: &[String], cwd: Option<&str>) -> bool {
         })
 }
 
-fn collect_rows(
-    db: &Connection,
-    expression: &str,
-    scope: &str,
-    filter: (&[String], &[String]),
-    since: Option<&str>,
-    operators: &Operators,
-    recent: bool,
-) -> SearchResult<(Vec<Hit>, bool)> {
-    let (paths, agents) = filter;
-    let weights = if scope == "conversation" {
-        "3.0,2.0,0.0,0.0"
+fn scoped(scope: &str, expression: String) -> String {
+    if scope == "conversation" {
+        format!("{{user_text assistant_text}}: ({expression})")
     } else {
-        "3.0,2.0,1.0,1.0"
-    };
-    let sql = if recent {
-        "SELECT s.id,NULL,0.0,s.updated_at,s.cwd_key,s.message_count,s.content_hash,s.content_hash_count,s.cwd,s.file_path,s.agent FROM sessions s WHERE (?1 = '') AND (?2 IS NULL OR s.updated_at >= ?2) ORDER BY s.updated_at DESC, s.id".to_owned()
-    } else {
-        format!("SELECT s.id,m.id,-bm25(messages_fts,{weights}),s.updated_at,s.cwd_key,s.message_count,s.content_hash,s.content_hash_count,s.cwd,s.file_path,s.agent FROM messages_fts JOIN messages m ON m.id=messages_fts.rowid JOIN sessions s ON s.id=m.session_row_id WHERE messages_fts MATCH ?1 AND m.role!='tool' AND (?2 IS NULL OR s.updated_at >= ?2) ORDER BY messages_fts.rowid DESC")
-    };
-    let mut statement = db.prepare(&sql)?;
-    let mut best: HashMap<i64, Candidate> = HashMap::new();
-    let mut admitted = 0;
-    let mut matches = statement.query(params![expression, since])?;
-    let cap = if recent {
-        CANDIDATES
-    } else {
-        MESSAGE_CANDIDATES
-    };
-    while let Some(source) = matches.next()? {
-        if !agents.is_empty() && !agents.contains(&source.get::<_, String>(10)?) {
-            continue;
-        }
-        let row = read_match(source)?;
-        if !matches_scope(paths, row.cwd.as_deref()) {
-            continue;
-        }
-        if operators.active()
-            && !operators.matches(
-                source.get::<_, Option<String>>(8)?.as_deref(),
-                &source.get::<_, String>(9)?,
-            )
-        {
-            continue;
-        }
-        match best.entry(row.hit.s) {
-            std::collections::hash_map::Entry::Vacant(v) => {
-                v.insert(row);
-            }
-            std::collections::hash_map::Entry::Occupied(mut o) => {
-                if row.hit.score > o.get().hit.score
-                    || row.hit.score == o.get().hit.score && row.hit.m < o.get().hit.m
-                {
-                    o.insert(row);
-                }
-            }
-        }
-        admitted += 1;
-        if admitted >= cap {
-            break;
+        expression
+    }
+}
+
+#[derive(Clone)]
+struct Session {
+    updated: Option<String>,
+    count: i64,
+    hash: Option<String>,
+    hash_count: i64,
+}
+
+struct Candidate {
+    hit: Hit,
+    updated: Option<String>,
+    hash: Option<String>,
+    hash_count: i64,
+}
+
+impl Session {
+    fn candidate(self, id: i64, message: Option<i64>, score: f64) -> Candidate {
+        Candidate {
+            hit: Hit {
+                s: id,
+                m: message,
+                // Correctly rounded like V8's `Math.log`, so scores match Node to the last bit.
+                score: score - 0.02 * pxfm::f_log(1.0 + self.count as f64),
+                d: 1,
+            },
+            updated: self.updated,
+            hash: self.hash,
+            hash_count: self.hash_count,
         }
     }
-    let mut folded: HashMap<String, Candidate> = HashMap::new();
-    for row in best.into_values() {
-        let key = row
+}
+
+struct Filter<'a> {
+    paths: &'a [String],
+    agents: &'a [String],
+    since: Option<&'a str>,
+    operators: &'a Operators,
+}
+
+const SESSION_COLUMNS: &str =
+    "updated_at,message_count,content_hash,content_hash_count,cwd_key,cwd,file_path,agent,id";
+
+impl Filter<'_> {
+    fn accept(&self, row: &Row<'_>) -> rusqlite::Result<Option<Session>> {
+        let updated: Option<String> = row.get(0)?;
+        let accepted = self
+            .since
+            .is_none_or(|since| updated.as_deref().is_some_and(|updated| updated >= since))
+            && (self.agents.is_empty() || self.agents.contains(&row.get(7)?))
+            && matches_scope(self.paths, row.get::<_, Option<String>>(4)?.as_deref())
+            && (!self.operators.active()
+                || self.operators.matches(
+                    row.get::<_, Option<String>>(5)?.as_deref(),
+                    &row.get::<_, String>(6)?,
+                ));
+        if !accepted {
+            return Ok(None);
+        }
+        Ok(Some(Session {
+            updated,
+            count: row.get(1)?,
+            hash: row.get(2)?,
+            hash_count: row.get(3)?,
+        }))
+    }
+
+    fn recent(&self, db: &Connection) -> rusqlite::Result<(Vec<Candidate>, bool)> {
+        let mut statement = db.prepare(&format!(
+            "SELECT {SESSION_COLUMNS} FROM sessions ORDER BY updated_at DESC, id DESC"
+        ))?;
+        let mut source = statement.query([])?;
+        let mut rows = Vec::new();
+        let mut scanned = 0;
+        while rows.len() < CANDIDATES {
+            let Some(row) = source.next()? else { break };
+            if scanned == RECENT_SCAN_ROWS {
+                return Ok((rows, true));
+            }
+            // Node's SQL filters never count toward the scan ceiling.
+            let updated: Option<String> = row.get(0)?;
+            if self
+                .since
+                .is_some_and(|since| updated.as_deref() < Some(since))
+                || !self.agents.is_empty() && !self.agents.contains(&row.get(7)?)
+                || !matches_scope(self.paths, row.get::<_, Option<String>>(4)?.as_deref())
+            {
+                continue;
+            }
+            scanned += 1;
+            if let Some(session) = self.accept(row)? {
+                rows.push(session.candidate(row.get(8)?, None, 0.0));
+            }
+        }
+        let full = rows.len() >= CANDIDATES;
+        Ok((rows, full))
+    }
+}
+
+#[derive(Default)]
+struct Window {
+    rows: Vec<(i64, i64)>,
+    after: Option<i64>,
+    complete: bool,
+}
+
+/// Mirrors session-search-postings.ts: every route and spelling probe shares one posting budget.
+struct Postings<'a> {
+    db: &'a Connection,
+    scope: &'a str,
+    filter: &'a Filter<'a>,
+    remaining: usize,
+    exhausted: bool,
+    windows: HashMap<String, Window>,
+    sessions: HashMap<i64, Option<Session>>,
+}
+
+impl<'a> Postings<'a> {
+    fn new(db: &'a Connection, scope: &'a str, filter: &'a Filter<'a>) -> Self {
+        Self {
+            db,
+            scope,
+            filter,
+            remaining: EXAMINED_POSTINGS,
+            exhausted: false,
+            windows: HashMap::new(),
+            sessions: HashMap::new(),
+        }
+    }
+
+    /// Up to `limit` admitted (message, session) pairs, newest message first.
+    fn matching(&mut self, expression: &str, limit: usize) -> rusqlite::Result<Vec<(i64, i64)>> {
+        let mut window = self.windows.remove(expression).unwrap_or_default();
+        if window.rows.len() < limit && !window.complete && !self.exhausted {
+            self.extend(expression, limit, &mut window)?;
+        }
+        let rows = window.rows[..window.rows.len().min(limit)].to_vec();
+        self.windows.insert(expression.to_owned(), window);
+        Ok(rows)
+    }
+
+    fn extend(
+        &mut self,
+        expression: &str,
+        limit: usize,
+        window: &mut Window,
+    ) -> rusqlite::Result<()> {
+        let db = self.db;
+        let mut postings = db.prepare_cached("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1 AND rowid < ?2 ORDER BY rowid DESC")?;
+        let mut message = db.prepare_cached("SELECT m.session_row_id FROM messages m JOIN sessions s ON s.id=m.session_row_id WHERE m.id=?1 AND m.role!='tool'")?;
+        let mut conversation = db.prepare_cached(
+            "SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1 AND rowid IN (SELECT ?2)",
+        )?;
+        let mut session = db.prepare_cached(&format!(
+            "SELECT {SESSION_COLUMNS} FROM sessions WHERE id=?1"
+        ))?;
+        let mut source = postings.query(params![expression, window.after.unwrap_or(i64::MAX)])?;
+        while let Some(posting) = source.next()? {
+            if self.remaining == 0 {
+                self.exhausted = true;
+                return Ok(());
+            }
+            self.remaining -= 1;
+            let id: i64 = posting.get(0)?;
+            window.after = Some(id);
+            let Some(owner) = message.query_row([id], |r| r.get::<_, i64>(0)).optional()? else {
+                continue;
+            };
+            if let std::collections::hash_map::Entry::Vacant(entry) = self.sessions.entry(owner) {
+                let found = session
+                    .query_row([owner], |r| self.filter.accept(r))
+                    .optional()?;
+                entry.insert(found.flatten());
+            }
+            if self.sessions[&owner].is_none()
+                || self.scope == "conversation"
+                    && !conversation
+                        .exists(params![scoped(self.scope, expression.to_owned()), id])?
+            {
+                continue;
+            }
+            window.rows.push((id, owner));
+            if window.rows.len() >= limit {
+                return Ok(());
+            }
+        }
+        window.complete = true;
+        Ok(())
+    }
+
+    /// Admitted rows with their BM25 scores, as (message, session, score).
+    fn ranked(&mut self, expression: &str) -> rusqlite::Result<Vec<(i64, i64, f64)>> {
+        let rows = self.matching(expression, MESSAGE_CANDIDATES)?;
+        let (Some(newest), Some(oldest)) = (rows.first(), rows.last()) else {
+            return Ok(Vec::new());
+        };
+        let weights = if self.scope == "conversation" {
+            "3.0,2.0,0.0,0.0"
+        } else {
+            "3.0,2.0,1.0,1.0"
+        };
+        // One range cursor keeps BM25's corpus statistics across all admitted rows.
+        let mut statement = self.db.prepare(&format!("SELECT rowid,-bm25(messages_fts,{weights}) FROM messages_fts WHERE messages_fts MATCH ?1 AND rowid>=?2 AND rowid<=?3"))?;
+        let scores = statement
+            .query_map(
+                params![
+                    scoped(self.scope, expression.to_owned()),
+                    oldest.0,
+                    newest.0
+                ],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?)),
+            )?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, owner)| (id, owner, scores.get(&id).copied().unwrap_or(0.0)))
+            .collect())
+    }
+
+    /// Each session's best message, in order of first appearance.
+    fn sessions_for(&self, rows: &[(i64, i64, f64)]) -> Vec<Candidate> {
+        let mut order = Vec::new();
+        let mut best: HashMap<i64, (i64, f64)> = HashMap::new();
+        for &(id, owner, score) in rows {
+            match best.get_mut(&owner) {
+                None => {
+                    order.push(owner);
+                    best.insert(owner, (id, score));
+                }
+                Some(prior) if score > prior.1 || score == prior.1 && id < prior.0 => {
+                    *prior = (id, score);
+                }
+                Some(_) => {}
+            }
+        }
+        order
+            .into_iter()
+            .filter_map(|owner| {
+                let (id, score) = best[&owner];
+                let session = self.sessions.get(&owner)?.clone()?;
+                Some(session.candidate(owner, Some(id), score))
+            })
+            .collect()
+    }
+}
+
+/// Fold identical transcripts; on a full tie the first-seen session wins.
+fn collapse(rows: Vec<Candidate>) -> Vec<Candidate> {
+    let mut folded: Vec<Candidate> = Vec::new();
+    let mut groups: HashMap<String, usize> = HashMap::new();
+    for mut row in rows {
+        let Some(hash) = row
             .hash
             .clone()
             .filter(|_| (2..8).contains(&row.hash_count))
-            .unwrap_or_else(|| format!("row:{}", row.hit.s));
-        match folded.entry(key) {
-            std::collections::hash_map::Entry::Vacant(v) => {
-                v.insert(row);
-            }
-            std::collections::hash_map::Entry::Occupied(mut o) => {
-                let prior = o.get_mut();
-                if row.updated > prior.updated
-                    || row.updated == prior.updated
-                        && (row.hit.score > prior.hit.score
-                            || row.hit.score == prior.hit.score && row.hit.s < prior.hit.s)
-                {
-                    let mut row = row;
-                    row.hit.d = prior.hit.d + 1;
-                    *prior = row;
-                } else {
-                    prior.hit.d += 1;
-                }
-            }
+        else {
+            folded.push(row);
+            continue;
+        };
+        let Some(&at) = groups.get(&hash) else {
+            groups.insert(hash, folded.len());
+            folded.push(row);
+            continue;
+        };
+        let prior = &mut folded[at];
+        if row.updated > prior.updated
+            || row.updated == prior.updated && row.hit.score > prior.hit.score
+        {
+            row.hit.d = prior.hit.d + 1;
+            *prior = row;
+        } else {
+            prior.hit.d += 1;
         }
     }
-    let rows: Vec<_> = folded.into_values().collect();
-    let incomplete = admitted >= cap || rows.len() >= CANDIDATES;
-    Ok((rows.into_iter().map(|row| row.hit).collect(), incomplete))
+    folded
 }
 
 fn snippet(db: &Connection, expression: &str, id: i64) -> rusqlite::Result<(String, bool)> {
@@ -588,34 +758,33 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
         let mut rows = Vec::new();
         let mut incomplete = false;
         let recent = plan.terms.is_empty() && operators.active();
+        let filter = Filter {
+            paths: &paths,
+            agents: &agents,
+            since,
+            operators: &operators,
+        };
         if recent {
-            (rows, incomplete) =
-                collect_rows(db, "", scope, (&paths, &agents), since, &operators, true)?;
+            (rows, incomplete) = filter.recent(db)?;
         } else if !plan.terms.is_empty() {
-            let mut retrieve = |plan: &Plan| -> SearchResult<_> {
+            let mut postings = Postings::new(db, scope, &filter);
+            let mut retrieve = |plan: &Plan, postings: &mut Postings<'_>| -> SearchResult<_> {
                 for attempt in ["phrase", "and", "or"] {
                     if attempt == "phrase" && plan.phrase.len() < 2 && !plan.literal
                         || attempt == "and" && plan.phrase.len() < 2
                     {
                         continue;
                     }
-                    let (found, more) = collect_rows(
-                        db,
-                        &plan.expression(attempt, scope),
-                        scope,
-                        (&paths, &agents),
-                        since,
-                        &operators,
-                        false,
-                    )?;
-                    incomplete |= more;
+                    let found = postings.ranked(&plan.expression(attempt))?;
+                    incomplete |= found.len() >= MESSAGE_CANDIDATES;
                     if !found.is_empty() {
                         return Ok((found, attempt));
                     }
                 }
                 Ok((Vec::new(), "or"))
             };
-            (rows, route) = retrieve(&plan)?;
+            let (mut found, outcome) = retrieve(&plan, &mut postings)?;
+            route = outcome;
             if route == "or" {
                 let mut seeks = 0;
                 let mut phrase = Vec::new();
@@ -626,16 +795,15 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
                         .iter()
                         .any(|body| body.to_lowercase() == term.to_lowercase())
                     {
+                        let lowered = term.to_lowercase();
+                        let mut own = Plan::new(term, None);
+                        own.terms
+                            .retain(|spelling| spelling.to_lowercase() == lowered);
                         crate::search_spelling::correction(
                             db,
                             term,
-                            scope,
-                            since,
-                            |key, cwd, path, agent| {
-                                (agents.is_empty() || agents.iter().any(|value| value == agent))
-                                    && matches_scope(&paths, key)
-                                    && operators.matches(cwd, path)
-                            },
+                            &own.expression("or"),
+                            |expression, limit| Ok(postings.matching(expression, limit)?.len()),
                             &mut seeks,
                         )?
                     } else {
@@ -646,9 +814,9 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
                 }
                 if altered {
                     let repaired = Plan::new(&phrase.join(" "), Some(plan.literal));
-                    let (attempt, outcome) = retrieve(&repaired)?;
+                    let (attempt, outcome) = retrieve(&repaired, &mut postings)?;
                     if !attempt.is_empty() {
-                        rows = attempt;
+                        found = attempt;
                         route = match outcome {
                             "phrase" => "typo+phrase",
                             "and" => "typo+and",
@@ -660,25 +828,22 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
                 }
                 incomplete |= seeks >= 4000;
             }
+            incomplete |= postings.exhausted;
+            rows = postings.sessions_for(&found);
         }
-        let mut updated = HashMap::new();
-        let mut time = db.prepare_cached("SELECT updated_at FROM sessions WHERE id=?1")?;
-        for row in &rows {
-            updated.insert(
-                row.s,
-                time.query_row([row.s], |r| r.get::<_, Option<String>>(0))?,
-            );
-        }
+        let mut rows = collapse(rows);
+        incomplete |= !recent && rows.len() >= CANDIDATES;
         rows.sort_by(|a, b| {
             (if sort == "newest" || recent {
                 std::cmp::Ordering::Equal
             } else {
-                b.score.total_cmp(&a.score)
+                b.hit.score.total_cmp(&a.hit.score)
             })
-            .then_with(|| updated[&b.s].cmp(&updated[&a.s]))
-            .then_with(|| a.s.cmp(&b.s))
+            .then_with(|| b.updated.cmp(&a.updated))
+            .then_with(|| a.hit.s.cmp(&b.hit.s))
         });
         rows.truncate(CANDIDATES);
+        let rows = rows.into_iter().map(|row| row.hit).collect();
         let query_truncated = plan.truncated || source.len() != query.len();
         Cursor {
             v: 2,
@@ -724,7 +889,7 @@ fn read_page(db: &Connection, request: &Value, host: &Value) -> SearchResult<Val
         if let Some(id) = row.m {
             let Some((role,stamp))=db.query_row("SELECT role,ts FROM messages WHERE id=?1 AND session_row_id=?2 AND role!='tool'",params![id,row.s],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?))).optional()? else{return Ok(malformed());};
             let (text, cut) = if let Some(ret) = &cursor.retrieval {
-                snippet(db, &ret.plan.expression(&ret.route, scope), id)?
+                snippet(db, &scoped(scope, ret.plan.expression(&ret.route)), id)?
             } else {
                 (String::new(), false)
             };

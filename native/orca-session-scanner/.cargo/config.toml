@@ -1,0 +1,3 @@
+# Node's SQLite does not fuse multiply-add; fusing changes bm25() in the last bits.
+[env]
+CFLAGS = "-ffp-contract=off"

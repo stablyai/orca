@@ -9,6 +9,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -187,7 +188,24 @@ impl ClaudeIndex {
             files.extend(journal.into_iter().map(|file| (file, None)));
         }
         let antigravity_times = antigravity_candidate_times(files.iter().map(|(file, _)| file));
-        files.sort_by_cached_key(|(file, _)| candidate_sort_key(file, &antigravity_times));
+        // Node gives all journal Antigravity chats one directory, so they index at the newest one's time.
+        let journal_antigravity = |file: &Transcript| {
+            file.agent == "antigravity"
+                && crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some()
+        };
+        let newest_journal_antigravity = files
+            .iter()
+            .filter(|(file, _)| journal_antigravity(file))
+            .map(|(file, _)| file.modified)
+            .max();
+        // Row ids follow this order and decide search candidate cutoffs and ties.
+        files.sort_by_cached_key(|(file, _)| {
+            let (mut time, provider, full) = candidate_sort_key(file, &antigravity_times);
+            if let Some(newest) = newest_journal_antigravity.filter(|_| journal_antigravity(file)) {
+                time = Reverse(newest);
+            }
+            (time, Reverse(file.modified), provider, full)
+        });
         for (file, stat) in files {
             if self
                 .cutoff
@@ -348,6 +366,7 @@ fn write_file(
     insert_file(Some(id))?;
     let mut digest = String::new();
     let mut count = 0;
+    let mut slice = Slices::default();
     let mut failure = None;
     let mut emit = |role: &str, text: &str, stamp: Option<&str>| {
         if failure.is_some() {
@@ -372,8 +391,15 @@ fn write_file(
         if role == "tool" {
             return true;
         }
-        if let Err(error) = write_message(&tx, id, role, bounded, stamp, bounded.len() < text.len())
-        {
+        if let Err(error) = write_message(
+            &tx,
+            id,
+            role,
+            bounded,
+            stamp,
+            bounded.len() < text.len(),
+            &mut slice,
+        ) {
             failure = Some(error);
             return false;
         }
@@ -407,10 +433,13 @@ fn write_file(
         "UPDATE sessions SET content_hash=?1,content_hash_count=?2 WHERE id=?3",
         params![(!digest.is_empty()).then_some(digest), count, id],
     )?;
-    tx.execute(
-        "UPDATE files SET byte_offset=byte_offset WHERE path=?1",
-        [path],
-    )?;
+    // Node commits large transcripts in slices, and each one advances the index generation.
+    for _ in 0..=slice.full {
+        tx.execute(
+            "UPDATE files SET byte_offset=byte_offset WHERE path=?1",
+            [path],
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -465,6 +494,12 @@ fn check_stat(file: &Transcript, expected: &fs::Metadata) -> SearchResult<()> {
     Ok(())
 }
 
+#[derive(Default)]
+struct Slices {
+    units: usize,
+    full: usize,
+}
+
 fn write_message(
     tx: &Transaction<'_>,
     id: i64,
@@ -472,6 +507,7 @@ fn write_message(
     mut text: &str,
     stamp: Option<&str>,
     truncated: bool,
+    slice: &mut Slices,
 ) -> rusqlite::Result<()> {
     let mut meta = tx.prepare_cached(
         "INSERT INTO messages(session_row_id,role,ts,text_truncated) VALUES (?1,?2,?3,?4)",
@@ -498,6 +534,11 @@ fn write_message(
             crate::search_query::identifier_terms(chunk, 4000).join(" ")
         ])?;
         text = &text[chunk.len()..];
+        slice.units += chunk.encode_utf16().count();
+        if slice.units >= 256 * 1024 {
+            slice.units = 0;
+            slice.full += 1;
+        }
     }
     Ok(())
 }

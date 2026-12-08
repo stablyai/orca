@@ -10,7 +10,7 @@ Build the production Node entry and the Rust binary from the repository root.
 
 ```sh
 ORCA_BACKGROUND_LAUNCH=1 ORCA_ELECTRON_VITE_TARGET=main pnpm build:electron-vite --config config/electron-vite-target.config.cts
-cargo build --release --locked --manifest-path native/orca-session-scanner/Cargo.toml
+(cd native/orca-session-scanner && cargo build --release --locked) # run inside the crate so .cargo/config.toml applies
 node native/orca-session-scanner/scanner-service-parity.mjs \
   node_modules/electron/dist/Electron.app/Contents/MacOS/Electron \
   native/orca-session-scanner/target/release/orca-session-scanner

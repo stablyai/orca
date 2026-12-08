@@ -24,7 +24,8 @@ fn extract_full_first_user_prompt_text(s: &str) -> Option<String> {
 }
 
 const PREVIEW_TURNS: usize = 12;
-const OPENCODE_CAPTURE_RECORD_LIMIT: usize = 5_000;
+const OPENCODE_CAPTURE_RECORD_LIMIT: usize = 20_000;
+const OPENCODE_CAPTURE_TEXT_LIMIT: usize = 64 * 1024 * 1024;
 const VISIBLE_MESSAGE_WHERE: &str = "session_id = ? AND epoch = ? AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')";
 
 pub fn is_orca_journal_path(path: &str) -> Option<(&str, &str)> {
@@ -380,9 +381,18 @@ pub fn read_session(
                 |r| r.get::<_, String>(0),
             )
             .ok()?;
-        for raw in rows.filter_map(Result::ok) {
+        let mut captured = 0;
+        for (index, raw) in rows.filter_map(Result::ok).enumerate() {
+            // Node fails the whole read past either bound and never publishes a partial transcript.
+            if index == OPENCODE_CAPTURE_RECORD_LIMIT {
+                return None;
+            }
             if let Some(msg) = decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
             {
+                captured += msg.text.encode_utf16().count();
+                if captured > OPENCODE_CAPTURE_TEXT_LIMIT {
+                    return None;
+                }
                 if msg.role == "user" && title.is_none() {
                     title = normalize_title_text(&msg.text);
                 }

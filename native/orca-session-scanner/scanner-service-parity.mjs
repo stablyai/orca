@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import {
   additional,
   indexedDetailRows,
+  indexedOrder,
   indexedRows,
   writeIdentifierFixture,
   writeFixture,
@@ -114,19 +115,6 @@ async function bulkTranscripts() {
 }
 
 function assertParity(actual, expected, path = 'response') {
-  if (
-    indexed &&
-    providers &&
-    path.endsWith('.score') &&
-    typeof actual === 'number' &&
-    typeof expected === 'number'
-  ) {
-    assert.ok(
-      Math.abs(actual - expected) <= 2 * Number.EPSILON * Math.max(1, Math.abs(expected)),
-      path
-    )
-    return
-  }
   if (isDeepStrictEqual(actual, expected)) {
     return
   }
@@ -414,6 +402,16 @@ async function run(binary, native, existingDatabase) {
         }
       }
       if (providers) {
+        answers.budget = await query({ query: 'budgetword', filters: { agents: ['codex'] } })
+        // The newest chat indexes first, so its posting lies beyond the shared budget.
+        assert.equal(answers.budget.truncated.candidates, true)
+        const tied = { query: 'tiebreakword', limit: 2 }
+        answers.tiedFirst = await query(tied)
+        answers.tiedNext = await query({ ...tied, cursor: answers.tiedFirst.page.cursor })
+        const frozen = JSON.parse(
+          Buffer.from(answers.tiedFirst.page.cursor.slice(4), 'base64url').toString('utf8')
+        )
+        answers.tiedFirst.page.cursor = { ...frozen, i: '<unique database incarnation>' }
         answers.journalSearch = await query({ query: 'journal bridge' })
         assert.deepEqual(
           answers.journalSearch.hits.map((hit) => hit.sessionId),
@@ -590,6 +588,7 @@ try {
     if (indexed) {
       assertParity(...indexedRows(fixture), 'indexedRows')
       assertParity(...indexedDetailRows(fixture), 'indexedDetailRows')
+      assertParity(...indexedOrder(fixture), 'indexedOrder')
       const rustReadsNode = await run(rustArg, true, join(fixture, 'node-index.db'))
       const nodeReadsRust = await run(electronArg, false, join(fixture, 'rust-index.db'))
       if (providers) {
