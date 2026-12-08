@@ -156,6 +156,13 @@ describe('buildNotificationOptions', () => {
         agentLastAssistantMessage: '**Run *.ts**'
       }).body
     ).toBe('Run *.ts')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Use **.ts *.tsx **.js'
+      }).body
+    ).toBe('Use **.ts *.tsx **.js')
   })
 
   it('keeps a tool line when the reply is absent', () => {

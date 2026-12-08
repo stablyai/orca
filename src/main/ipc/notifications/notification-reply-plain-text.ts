@@ -94,7 +94,7 @@ function notificationReplyMarks(text: string): string {
     text
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/`+/g, '')
-      // A glob's `**` sits against `/` or another star. One `*` inside bold is a glob.
-      .replace(/(?<![/*])\*\*((?:[^*]|\*(?!\*))+)\*\*(?![/*])/g, '$1')
+      // Closing `**` must follow a non-space. A glob `**` sits against `/` or `*`; one interior `*` stays.
+      .replace(/(?<![/*])\*\*((?:[^*]|\*(?!\*))+)(?<!\s)\*\*(?![/*])/g, '$1')
   )
 }
