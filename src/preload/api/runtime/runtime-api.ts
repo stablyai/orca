@@ -209,6 +209,8 @@ export type RuntimeApi = {
   wsl: {
     isAvailable: () => Promise<boolean>
     listDistros: () => Promise<string[]>
+    /** wsl.exe refused this distro as not registered: drop it from the cached list. */
+    forgetUnregisteredDistro: (distro: string) => Promise<void>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
   }

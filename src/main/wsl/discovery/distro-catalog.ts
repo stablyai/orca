@@ -243,6 +243,25 @@ async function runningFromList(output: string): Promise<string[]> {
   return runningWhenListedNone(await listWslDistrosAsync(), WSL_PROBE_TIMEOUT_MS)
 }
 
+/**
+ * wsl.exe just refused `distro` as not registered: drop it from the lifetime list, which otherwise
+ * keeps it until relaunch. Spawns nothing; the refusal is the answer.
+ */
+export function forgetUnregisteredWslDistro(distro: string): void {
+  const key = distro.trim().toLowerCase()
+  const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
+  if (!remaining || remaining.length === wslDistroCache?.length) {
+    return
+  }
+  wslDistroCache = remaining
+  // Newer than any probe in flight, so a late answer that still lists it can't restore it.
+  wslDistroCacheSequence = ++wslDistroProbeSequence
+  if (remaining.length === 0) {
+    armWslDistroListRetry()
+  }
+  notifyWslDiscoveryChanged()
+}
+
 export function hasCachedWslDistros(): boolean {
   return wslDistroCache !== null
 }

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { runProcessSync } from '@orca/process-host'
-import { listWslDistros } from './distro-catalog'
+import { forgetUnregisteredWslDistro, listWslDistros } from './distro-catalog'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
 vi.mock('./wsl-installation', () => ({
@@ -28,4 +28,13 @@ it('keeps a distro name outside ASCII on the sync wsl.exe --list path', () => {
   }))
 
   expect(listWslDistros()).toEqual(['开发环境', 'Ubuntu'])
+})
+
+// Runs after the test above, which cached ['开发环境', 'Ubuntu'] as the lifetime list.
+it('drops a distro wsl.exe refused as unregistered, without listing again', () => {
+  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  vi.mocked(runProcessSync).mockClear()
+  forgetUnregisteredWslDistro('ubuntu')
+  expect(listWslDistros()).toEqual(['开发环境'])
+  expect(runProcessSync).not.toHaveBeenCalled()
 })

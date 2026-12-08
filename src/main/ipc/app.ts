@@ -213,6 +213,14 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     const { listWslDistrosAsync } = await import('../wsl/discovery/distro-catalog')
     return listWslDistrosAsync()
   })
+  // A terminal saw wsl.exe refuse the distro as not registered; the next read must not list it.
+  ipcMain.handle('wsl:forgetUnregisteredDistro', async (_event, distro: unknown): Promise<void> => {
+    if (typeof distro !== 'string' || !distro.trim()) {
+      return
+    }
+    const { forgetUnregisteredWslDistro } = await import('../wsl/discovery/distro-catalog')
+    forgetUnregisteredWslDistro(distro)
+  })
   ipcMain.handle(
     'wsl:resolveMappedDrivePath',
     async (_event, mappedPath: unknown): Promise<string | null> => {

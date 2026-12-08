@@ -33,6 +33,7 @@ import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-hand
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { explainUnregisteredWslDistroRead } from '../../../wsl/discovery/wsl-distro-unregistered-read'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -88,7 +89,9 @@ export function registerFilesystemReadHandlers(
           },
           { wake: args.wakeWslDistro === true }
         )
-      } catch (error: unknown) {
+      } catch (caught: unknown) {
+        // A distro unregistered while Orca ran reads as stopped (or ENOENT on Retry) until explained.
+        const error = await explainUnregisteredWslDistroRead(args.dirPath, caught)
         recordCrashBreadcrumb(
           'fs_readdir_error',
           buildReadDirErrorBreadcrumb({
