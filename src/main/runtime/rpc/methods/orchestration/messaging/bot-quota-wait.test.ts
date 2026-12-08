@@ -295,3 +295,71 @@ it('suppresses an unanswered handoff sent after registration in the same second'
   })
   expect(mail.db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(1)
 })
+
+it.each([
+  { replyTo: 'matching handoff', state: 'already-handed-off', count: 1 },
+  { replyTo: 'unrelated handoff', state: 'sent', count: 2 },
+  { replyTo: 'neither handoff', state: 'sent', count: 2 }
+])('resumes a wait after a late reply to $replyTo', async ({ replyTo, state, count }) => {
+  const mail = setupBotMail(harness)
+  const target = mail.bots[1]!
+  target.agent = 'antigravity'
+  target.launch = { model: 'gemini-4-neon' }
+  const origin = caller('55555555-5555-4555-8555-555555555555')
+  const context = { runtime: mail.runtime, orchestrationCaller: origin }
+  const prompt = 'Review the evidence.'
+  const handoff = await mail.sent(origin.sessionId, {
+    to: 'bot:Docs',
+    type: 'handoff',
+    body: prompt
+  })
+  const other = await mail.sent(origin.sessionId, {
+    to: 'bot:Docs',
+    type: 'handoff',
+    body: 'Summarize a different report.',
+    threadId: handoff.message.id
+  })
+  const initialOutcomeAt = '2026-12-08 11:59:00'
+  for (const id of [handoff.message.id, other.message.id]) {
+    mail.db.recordBotRequestOutcome(id, 'unanswered')
+    mail.db.db
+      .prepare('UPDATE bot_request_outcomes SET recorded_at=? WHERE message_id=?')
+      .run(initialOutcomeAt, id)
+  }
+  if (replyTo === 'unrelated handoff') {
+    await mail.reply(DOCS_CHAT, { id: handoff.message.id, body: 'Previous work is complete.' })
+  }
+
+  let now = Date.UTC(2026, 11, 8, 12)
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const reading = vi.spyOn(quota, 'readBotQuotaSample').mockResolvedValue({
+    account: 'same-login',
+    at: now,
+    spent: true,
+    available: false
+  })
+  const wait = await harness.call('orchestration.botQuotaWait', { bot: 'Docs', prompt }, context)
+  if (!wait || typeof wait !== 'object' || !('id' in wait) || typeof wait.id !== 'string') {
+    throw new Error('Expected a saved wait id')
+  }
+
+  if (replyTo !== 'neither handoff') {
+    const answered = replyTo === 'matching handoff' ? handoff : other
+    await mail.reply(DOCS_CHAT, { id: answered.message.id, body: 'The work is complete.' })
+    expect(
+      mail.db.db
+        .prepare('SELECT outcome, recorded_at FROM bot_request_outcomes WHERE message_id=?')
+        .get(answered.message.id)
+    ).toEqual({ outcome: 'answered', recorded_at: initialOutcomeAt })
+  }
+  now += 300_001
+  reading.mockResolvedValue({ account: 'same-login', at: now, spent: false, available: true })
+  await tickBotQuotaWaits(mail.runtime, now)
+
+  await expect(
+    harness.call('orchestration.botQuotaWait', { resume: wait.id }, context)
+  ).resolves.toMatchObject({ id: wait.id, state })
+  expect(
+    mail.db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`).filter((m) => m.body === prompt)
+  ).toHaveLength(count)
+})

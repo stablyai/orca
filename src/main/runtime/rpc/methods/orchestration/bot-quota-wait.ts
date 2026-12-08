@@ -84,14 +84,31 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
     }
     // Existing waits lack a sequence marker and keep their timestamp allowance.
     const since = waiting.expires - QUOTA_WAIT_DURATION_MS - 1000
+    // recorded_at belongs to the first outcome, so a late answer is dated by its reply.
     const prior = db.db
       .prepare(`SELECT 1 FROM bot_requests r JOIN messages m ON m.id=r.message_id
       LEFT JOIN bot_request_outcomes o ON o.message_id=m.id
+      LEFT JOIN messages a ON o.outcome='answered' AND a.sequence=(
+        SELECT reply.sequence FROM messages reply
+        WHERE reply.thread_id=COALESCE(m.thread_id,m.id) AND reply.reply_to=m.id
+          AND CASE WHEN json_valid(reply.payload) THEN
+            json_extract(reply.payload,'$.requestId')=m.id
+            AND json_type(reply.payload,'$.botAnswer')='object' END
+        ORDER BY reply.sequence LIMIT 1)
       WHERE r.to_bot_id=? AND m.from_handle=? AND m.body=? AND r.purpose='handoff'
         AND (o.outcome IS NULL
           OR (o.outcome='unanswered' AND COALESCE(m.sequence > ?, unixepoch(m.created_at)*1000 >= ?))
-          OR (o.outcome IN ('answered','posted') AND unixepoch(o.recorded_at)*1000 >= ?))`)
-      .get(bot.id, caller.address, waiting.prompt, waiting.registered_after_sequence, since, since)
+          OR (o.outcome IN ('answered','posted')
+            AND COALESCE(a.sequence > ?, unixepoch(COALESCE(a.created_at,o.recorded_at))*1000 >= ?)))`)
+      .get(
+        bot.id,
+        caller.address,
+        waiting.prompt,
+        waiting.registered_after_sequence,
+        since,
+        waiting.registered_after_sequence,
+        since
+      )
     if (prior) {
       db.db.prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=?").run(waiting.id)
       return { id: waiting.id, state: 'already-handed-off' }
