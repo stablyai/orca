@@ -21,6 +21,12 @@ export type SpeechApi = {
   }>
   saveOpenAiApiKey: (apiKey: string) => Promise<{ configured: boolean }>
   clearOpenAiApiKey: () => Promise<{ configured: boolean }>
+  getGeminiApiKeyStatus: () => Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }>
+  saveGeminiApiKey: (apiKey: string) => Promise<{ configured: boolean }>
+  clearGeminiApiKey: () => Promise<{ configured: boolean }>
   /** Never returns the saved key. */
   getOpenAiCompatibleProvider: () => Promise<OpenAiCompatibleSpeechProviderSummary | null>
   /** A blank key keeps the saved one while the base URL is unchanged. */

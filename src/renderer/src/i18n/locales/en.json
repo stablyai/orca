@@ -25990,7 +25990,8 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+          },
+          "sendsToGoogle": "Sends your audio to Google."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -26102,7 +26103,20 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "gemini": {
+          "keyName": "Your Gemini transcription key",
+          "title": "Gemini transcription",
+          "dialogDescription": "Audio is sent to Google only when a Gemini speech model is selected.",
+          "rowConfigured": "API key configured for Gemini speech-to-text models.",
+          "rowMissing": "Add a Gemini API key before selecting Gemini speech-to-text models.",
+          "clearLabel": "Disconnect Gemini API key",
+          "saved": "Gemini API key saved",
+          "saveFailed": "Failed to save Gemini API key",
+          "cleared": "Gemini API key cleared",
+          "clearFailed": "Failed to clear Gemini API key",
+          "keyPlaceholder": "AIza..."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

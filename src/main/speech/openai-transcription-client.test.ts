@@ -50,6 +50,7 @@ describe('OpenAiTranscriptionSession', () => {
     })
     const session = new OpenAiTranscriptionSession(
       () => ({
+        protocol: 'openai',
         url: 'https://api.openai.com/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'test-key',
@@ -96,6 +97,7 @@ describe('OpenAiTranscriptionSession', () => {
     })
     const session = new OpenAiTranscriptionSession(
       () => ({
+        protocol: 'openai',
         url: 'http://127.0.0.1:8000/v1/audio/transcriptions',
         model: 'whisper-large-v3-turbo',
         apiKey: '',
@@ -125,6 +127,7 @@ describe('OpenAiTranscriptionSession', () => {
     })
     const session = new OpenAiTranscriptionSession(
       () => ({
+        protocol: 'openai',
         url: 'http://127.0.0.1:8000/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'compat-key',
@@ -153,6 +156,7 @@ describe('OpenAiTranscriptionSession', () => {
     const vocabulary = Array.from({ length: 950 }, (_, index) => `term-${index}`)
     const session = new OpenAiTranscriptionSession(
       () => ({
+        protocol: 'openai',
         url: 'https://api.openai.com/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'test-key',
@@ -191,6 +195,7 @@ describe('OpenAiTranscriptionSession', () => {
     })
     const session = new OpenAiTranscriptionSession(
       () => ({
+        protocol: 'openai',
         url: 'https://api.openai.com/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'test-key',

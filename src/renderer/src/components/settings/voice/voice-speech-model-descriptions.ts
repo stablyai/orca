@@ -9,6 +9,9 @@ export function speechModelDescription(
   if (manifest.provider === 'openai') {
     return t('components.settings.voice.models.sendsToOpenAi', 'Sends your audio to OpenAI.')
   }
+  if (manifest.provider === 'gemini') {
+    return t('components.settings.voice.models.sendsToGoogle', 'Sends your audio to Google.')
+  }
   if (manifest.provider === 'openai-compatible') {
     return t(
       'components.settings.voice.models.sendsToCompatible',
