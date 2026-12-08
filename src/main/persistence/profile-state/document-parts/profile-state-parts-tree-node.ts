@@ -1,5 +1,6 @@
-/** Number of leaf entries grouped into one cached UTF-8 Buffer chunk inside flat containers. */
-export const PARTS_HASH_CHUNK_KEYS = 128
+const PARTS_HASH_CHUNK_SHIFT = 6
+/** Number of leaf entries grouped into one cached UTF-8 Buffer chunk (aligned with MIN_CHECKPOINT_STRIDE). */
+export const PARTS_HASH_CHUNK_KEYS = 1 << PARTS_HASH_CHUNK_SHIFT
 
 /** One stored part: its canonical JSON text and that text's hash. */
 export type PartsLeaf = { readonly payload: string; readonly hash: string }
@@ -85,14 +86,14 @@ export function invalidatePartsNodeHashCache(
     return
   }
   if (key !== undefined && appendedIndex !== undefined) {
-    node.chunkBuffers[appendedIndex >> 7] = undefined
+    node.chunkBuffers[appendedIndex >> PARTS_HASH_CHUNK_SHIFT] = undefined
     node.keyIndex?.set(key, appendedIndex)
     return
   }
   if (key !== undefined && node.keyIndex) {
     const index = node.keyIndex.get(key)
     if (index !== undefined) {
-      node.chunkBuffers[index >> 7] = undefined
+      node.chunkBuffers[index >> PARTS_HASH_CHUNK_SHIFT] = undefined
       return
     }
   }
@@ -109,7 +110,7 @@ export function invalidatePartsNodeOnRemove(node: PartsNode, key: string): void 
         node.keys.pop()
         node.keyIndex.delete(key)
         if (node.chunkBuffers) {
-          const chunk = index >> 7
+          const chunk = index >> PARTS_HASH_CHUNK_SHIFT
           if ((index & (PARTS_HASH_CHUNK_KEYS - 1)) === 0) {
             node.chunkBuffers.length = chunk
           } else {
@@ -119,7 +120,7 @@ export function invalidatePartsNodeOnRemove(node: PartsNode, key: string): void 
         return
       }
       if (node.chunkBuffers) {
-        node.chunkBuffers.length = index >> 7
+        node.chunkBuffers.length = index >> PARTS_HASH_CHUNK_SHIFT
       }
       node.keys = undefined
       node.keyIndex = undefined
@@ -173,7 +174,7 @@ export function emitFlatLeafNodeTail(args: {
     chunks.length = chunkCount
   }
   ensurePartsNodeKeyIndex(node, keys)
-  for (let c = cursor >> 7; c < chunkCount; c++) {
+  for (let c = cursor >> PARTS_HASH_CHUNK_SHIFT; c < chunkCount; c++) {
     const start = c * PARTS_HASH_CHUNK_KEYS
     const end = Math.min(keys.length, start + PARTS_HASH_CHUNK_KEYS)
     const buf = (chunks[c] ??= buildFlatLeafChunkBuffer(node, keys, start, end))
