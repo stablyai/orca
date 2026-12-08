@@ -163,7 +163,7 @@
                 {
                   "el": "Row",
                   "when": "vars.hasWindowMarker",
-                  "props": { "push": true, "keep": true, "align": "center", "inset": "end" },
+                  "props": { "push": true, "keep": true, "align": "center" },
                   "children": [{ "el": "WindowMarkerIcon" }]
                 }
               ]

@@ -38,20 +38,16 @@ function WindowMarkerPill({
 export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
   windowKey,
   variant = 'pill',
-  plural = false,
   className
 }: {
   readonly windowKey: string
   readonly variant?: 'pill' | 'icon'
-  readonly plural?: boolean
   readonly className?: string
 }): React.JSX.Element {
   const t = useTranslate()
 
   if (variant === 'icon') {
-    const label = plural
-      ? t('sidebar.windowMarker.inOtherWindows', 'In other windows')
-      : t('sidebar.windowMarker.inAnotherWindow', 'In another window')
+    const label = t('sidebar.windowMarker.inAnotherWindow', 'In another window')
     return (
       <Tooltip>
         <TooltipTrigger asChild>
