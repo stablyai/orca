@@ -141,3 +141,27 @@ describe('gitRepoRootFor', () => {
     await expect(gitRepoRootFor(root, 'linked')).resolves.toBe(await realpath(linked))
   })
 })
+
+describe('gitRepoRootFor repository marker', () => {
+  it('TC-009-12 异常：HEAD 内容不是符号引用或提交号时不认作仓库', async () => {
+    const root = await makeRoot()
+    await makeRepoDir(root)
+    const fake = join(root, 'fake')
+    await mkdir(join(fake, '.git', 'objects'), { recursive: true })
+    await mkdir(join(fake, '.git', 'refs'), { recursive: true })
+    // Git's is_git_directory rejects this marker and would walk up to the enclosing repository.
+    await writeFile(join(fake, '.git', 'HEAD'), 'garbage\n')
+
+    await expect(gitRepoRootFor(root, 'fake')).rejects.toThrow('invalid_repo_path')
+  })
+
+  it('TC-009-13 正常：detached HEAD 是提交号时仍认作仓库根', async () => {
+    const root = await makeRoot()
+    const detached = join(root, 'detached')
+    await mkdir(join(detached, '.git', 'objects'), { recursive: true })
+    await mkdir(join(detached, '.git', 'refs'), { recursive: true })
+    await writeFile(join(detached, '.git', 'HEAD'), `${'a'.repeat(40)}\n`)
+
+    await expect(gitRepoRootFor(root, 'detached')).resolves.toBe(await realpath(detached))
+  })
+})

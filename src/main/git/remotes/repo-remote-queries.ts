@@ -40,21 +40,30 @@ export async function listRemoteUrls(
   repoPath: string,
   options: LocalGitExecOptions = {}
 ): Promise<{ name: string; url: string }[]> {
+  const readConfig = async (scope: string[]): Promise<string> =>
+    (
+      await withRepositoryGitCause(
+        repoPath,
+        options,
+        { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+        () =>
+          // Why --null: a value may contain a newline, and a line-split parser would read the rest
+          // of that value as another key. NUL terminates each record unambiguously.
+          gitExecFileAsync(['config', ...scope, '--includes', '--list', '--null'], {
+            ...gitExecOptions(repoPath, options),
+            timeout: REMOTE_URL_PROBE_TIMEOUT_MS
+          })
+      )
+    ).stdout
   let stdout: string
   try {
-    const answer = await withRepositoryGitCause(
-      repoPath,
-      options,
-      { family: 'refs', reason: 'remote-probe', cache: 'miss' },
-      () =>
-        // Why --null: a value may contain a newline, and a line-split parser would read the rest
-        // of that value as another key. NUL terminates each record unambiguously.
-        gitExecFileAsync(['config', '--local', '--includes', '--list', '--null'], {
-          ...gitExecOptions(repoPath, options),
-          timeout: REMOTE_URL_PROBE_TIMEOUT_MS
-        })
-    )
-    stdout = answer.stdout
+    stdout = await readConfig(['--local'])
+    // With extensions.worktreeConfig, `git config --worktree` defines remotes the local file does
+    // not; Git resolves them for this worktree, so a read that omits them reports an incomplete list.
+    // Records are `key\nvalue`, NUL-terminated; keys print as the file writes them, so compare loosely.
+    if (stdout.split('\0').some((record) => /^extensions\.worktreeconfig\ntrue$/i.test(record))) {
+      stdout += await readConfig(['--worktree'])
+    }
   } catch {
     throw new Error('failed to list git remotes')
   }
