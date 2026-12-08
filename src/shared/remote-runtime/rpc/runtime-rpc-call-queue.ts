@@ -1,9 +1,6 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
-import {
-  isPerforceBackgroundRuntimeMethod,
-  isPerforceRuntimeMethod
-} from './runtime-rpc-perforce-lane'
+import * as perforceLane from './runtime-rpc-perforce-lane'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
@@ -54,7 +51,7 @@ export function isBackgroundRuntimeMethod(method: string): boolean {
     method === 'git.conflictOperation' ||
     method === 'git.branchCompare' ||
     method === 'git.upstreamStatus' ||
-    isPerforceBackgroundRuntimeMethod(method) ||
+    perforceLane.isPerforceBackgroundRuntimeMethod(method) ||
     method === 'worktree.prefetchCreateBase'
   )
 }
@@ -135,7 +132,7 @@ export class RuntimeRpcCallQueuePool {
           ? `${selector}\u0000bulk-read`
           : bulkWrite
             ? `${selector}\u0000bulk-write`
-            : isPerforceRuntimeMethod(method)
+            : perforceLane.isPerforceRuntimeMethod(method)
               ? `${selector}\u0000perforce`
               : timedPR
                 ? timedKey
