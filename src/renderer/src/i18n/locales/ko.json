@@ -874,6 +874,10 @@
       "finishFailed": "Orca가 이 작업을 수행하지 못했습니다."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "작업 표시줄 아이콘에 읽지 않은 채팅 수 표시",
+        "description": "완료된 응답을 아직 읽지 않은 채팅 수를 표시합니다."
+      },
       "perfNotices": {
         "disk": {
           "label": "디스크 공간 부족",

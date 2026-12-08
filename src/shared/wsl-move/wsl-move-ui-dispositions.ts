@@ -209,6 +209,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
+  'chatCompletionBaselineAt',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',

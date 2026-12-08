@@ -53,7 +53,7 @@ export const EMPTY_COUNTS: DashboardCounts = Object.freeze({
   idle: 0
 })
 
-export type CountedRow = { owner: string; bucket: DashboardBucket }
+export type CountedRow = { owner: string; bucket: DashboardBucket; unreadChat: boolean }
 
 export type Candidate = EvictionCandidateSpec & { rank: number }
 

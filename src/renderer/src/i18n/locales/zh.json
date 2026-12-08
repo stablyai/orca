@@ -885,6 +885,10 @@
       "finishFailed": "Orca 无法完成此操作"
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "任务栏图标上的未读聊天数",
+        "description": "显示有已完成但尚未阅读的回复的聊天数量。"
+      },
       "perfNotices": {
         "disk": {
           "label": "磁盘空间即将用尽",

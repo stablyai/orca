@@ -914,6 +914,10 @@
       "finishFailed": "Orca no pudo hacerlo."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Chats sin leer en el icono de la barra de tareas",
+        "description": "Muestra el número de chats con una respuesta terminada sin leer."
+      },
       "perfNotices": {
         "disk": {
           "label": "Disco casi lleno",

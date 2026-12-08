@@ -1327,6 +1327,10 @@
       "finishFailed": "Orca n'a pas pu effectuer cette action."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Discussions non lues sur l’icône de la barre des tâches",
+        "description": "Afficher le nombre de discussions dont une réponse terminée reste à lire."
+      },
       "perfNotices": {
         "disk": {
           "label": "Disque presque plein",

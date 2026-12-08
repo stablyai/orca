@@ -203,6 +203,8 @@ export type PersistedUIState = {
   updateReassuranceSeen?: boolean
   /** macOS major whose update-requirement notice was seen; a later requirement shows it again. */
   seenMacosUpdateRequirement?: string | null
+  /** Completion times before this first upgrade need positive evidence of unread. */
+  chatCompletionBaselineAt?: number
   /** Renderer ui:set acknowledgments by pane/turn timestamp; persist so seen rows stay read after restart. */
   acknowledgedAgentsByPaneKey?: Record<string, number>
   /** Renderer ui:set cutoffs hide events at/before the timestamp; persist so cleared rows stay hidden after restart. */

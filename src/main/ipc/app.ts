@@ -14,11 +14,12 @@ import {
   runBeforeRelaunchCleanup
 } from '../startup/quit/app-relaunch'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
-import { isTrustedUIRenderer } from './ui'
+import { isTrustedUIRenderer, isTrustedUIRendererMainFrame } from './ui'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
+import { setUnreadTaskbarBadgeCount } from '../windows/taskbar-unread-badge'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 import {
   destroySystemTray,
@@ -291,6 +292,15 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
+
+  ipcMain.handle('app:setUnreadTaskbarBadgeCount', (event, count: number) => {
+    const window = isTrustedUIRendererMainFrame(event)
+      ? BrowserWindow.fromWebContents(event.sender)
+      : null
+    if (window) {
+      setUnreadTaskbarBadgeCount(window, count)
+    }
+  })
 
   ipcMain.handle('app:setUnreadDockBadgeCount', (_event, count: number) => {
     setUnreadDockBadgeCount(Number.isFinite(count) ? count : 0)

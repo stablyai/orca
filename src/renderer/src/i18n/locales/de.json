@@ -1795,6 +1795,10 @@
       "finishFailed": "Orca konnte das nicht ausführen."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Ungelesene Chats auf dem Taskleistensymbol",
+        "description": "Anzahl der Chats mit einer abgeschlossenen, ungelesenen Antwort anzeigen."
+      },
       "perfNotices": {
         "disk": {
           "label": "Festplatte fast voll",

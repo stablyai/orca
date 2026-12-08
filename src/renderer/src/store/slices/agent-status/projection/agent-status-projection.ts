@@ -60,6 +60,9 @@ export class AgentStatusProjection {
   get display() {
     return this.data.display
   }
+  unreadChats(): ReadonlyMap<string, string> {
+    return this.data.unreadChats
+  }
   dashboardCounts(): DashboardCounts {
     return this.data.dashboardTotals
   }

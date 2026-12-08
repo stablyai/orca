@@ -33,14 +33,10 @@ import {
   appendProjectGroupSections,
   getProjectGroupOccurrencePaths
 } from './sections/project-group-sections'
-import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
+import { getSidebarPlacement } from './sidebar-placement'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
 import { appendWorktreeRows, buildPendingCreationRow } from './sections/row-builders'
-import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
-import {
-  getSidebarFolderOccurrences,
-  isFolderLaneSectionKey
-} from './folders/folder-workspace-occurrences'
+import { isFolderLaneSectionKey } from './folders/folder-workspace-occurrences'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
@@ -92,8 +88,6 @@ export type SidebarRowPlanInputs = {
 }
 
 const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
-const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
-
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
 export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const {
@@ -107,17 +101,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
-    worktreeMap,
-    nestLineage,
     projectGroups,
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingCreations,
     projectGrouping,
-    folderWorkspaces,
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy,
@@ -130,8 +119,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       0
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
-  // Resolve folder membership before groupBy; every mode renders the same set (#15362).
-  const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
   let pendingByRepo = EMPTY_PENDING_BY_REPO
   if (pendingCreations.length > 0) {
     pendingByRepo = new Map<string, PendingCreationRef[]>()
@@ -147,19 +134,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
 
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
-  const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
-  const lineageChildren = nestLineage
-    ? getSidebarLineageChildren(
-        worktrees,
-        lineageById,
-        worktreeMap,
-        filterRepoIds,
-        lineageParentIdentities,
-        folders.rows
-      )
-    : EMPTY_LINEAGE_CHILDREN
+  const { folders, placedRows, lineageChildren, renderableFolderWorkspaces } =
+    getSidebarPlacement(inputs)
   const occurrencePlan = buildWorktreeOccurrencePlan({
-    rows: folders.withPlacedRows(worktrees, lineageChildren),
+    rows: placedRows,
     identityOf: getWorktreeHostIdentity,
     childrenByParentIdentity: lineageChildren,
     isPinned: (worktree) => worktree.isPinned === true && !folders.isFolder(worktree),

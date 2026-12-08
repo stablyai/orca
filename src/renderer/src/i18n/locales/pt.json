@@ -2736,6 +2736,10 @@
       "finishFailed": "O Orca não conseguiu fazer isso."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Conversas não lidas no ícone da barra de tarefas",
+        "description": "Mostrar quantas conversas têm uma resposta concluída ainda não lida."
+      },
       "perfNotices": {
         "disk": {
           "label": "Disco quase cheio",

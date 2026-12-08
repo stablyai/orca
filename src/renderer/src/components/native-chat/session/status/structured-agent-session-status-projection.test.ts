@@ -62,6 +62,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('counts one unread completion for a conversation shown in two tabs, until that turn is read', () => {
+  const secondTab = { ...tab, id: 'second-view' }
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab, secondTab] } })
+  const counts = () => useAppStore.getState().agentStatusByPaneKey.projection.unreadChats().size
+  project(summary({ status: 'working', updatedAt: openedAt + 1 }))
+  expect(counts()).toBe(0)
+  const completed = summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt + 2 })
+  project(completed)
+  useAppStore
+    .getState()
+    .transactAgentStatuses((tx) => projectStatus(tx, secondTab, completed, 'live', null))
+  expect(counts()).toBe(1)
+  useAppStore.getState().acknowledgeAgents([paneKey], [])
+  expect(counts()).toBe(0)
+})
+
 it('shows a chat with no request yet as an idle session-boundary row, updated in place by the first send', () => {
   expect(project(summary()).get(paneKey)).toMatchObject({
     state: 'done',
@@ -103,4 +119,30 @@ it('accepts an authoritative harness switch on reconnect within 30 minutes witho
   )
   expect(switched.get(paneKey)?.agentType).toBe('codex')
   expect(switched.projection.tabBar().tabAgentTypesByTabId[tab.id]).toBe('codex')
+})
+
+it('distinguishes a restored completion with missing marks from a known unread or newly completed turn', () => {
+  const counts = () => useAppStore.getState().agentStatusByPaneKey.projection.unreadChats().size
+  useAppStore.setState({ chatCompletionBaselineAt: openedAt, acknowledgedAgentsByPaneKey: {} })
+  const historical = summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt - 20 })
+  project(historical)
+  expect(counts()).toBe(0)
+  useAppStore.setState({ acknowledgedAgentsByPaneKey: { [paneKey]: openedAt - 30 } })
+  expect(counts()).toBe(1)
+  useAppStore.setState({
+    acknowledgedAgentsByPaneKey: {},
+    manuallyUnreadTurnsByPaneKey: { [paneKey]: openedAt - 20 }
+  })
+  expect(counts()).toBe(1)
+  useAppStore.getState().clearManuallyUnreadTurns([paneKey])
+  expect(counts()).toBe(1)
+  useAppStore.getState().acknowledgeAgents([paneKey], [])
+  expect(counts()).toBe(0)
+  project(summary({ status: 'working', updatedAt: openedAt - 2 }))
+  project(summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt + 10 }))
+  expect(counts()).toBe(1)
+  useAppStore.setState({ unifiedTabsByWorktree: {} })
+  expect(counts()).toBe(0)
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab] } })
+  expect(counts()).toBe(1)
 })

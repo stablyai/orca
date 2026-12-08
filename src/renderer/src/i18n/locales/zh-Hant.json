@@ -1932,6 +1932,10 @@
       "finishFailed": "Orca 無法執行此操作。"
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "工作列圖示上的未讀聊天數",
+        "description": "顯示有已完成但尚未閱讀的回覆的聊天數量。"
+      },
       "perfNotices": {
         "disk": {
           "label": "磁碟空間即將用盡",

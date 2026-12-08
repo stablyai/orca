@@ -1631,6 +1631,10 @@
       "finishFailed": "Orca bu işlemi yapamadı."
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Görev çubuğu simgesinde okunmamış sohbetler",
+        "description": "Tamamlanan yanıtı henüz okunmamış sohbetlerin sayısını göster."
+      },
       "perfNotices": {
         "disk": {
           "label": "Disk dolmak üzere",
