@@ -7,6 +7,7 @@ export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from
 import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
+  readUsageLimitCandidateSessions,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -27,8 +28,7 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -46,6 +46,7 @@ function beginAccountSwitch(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
+  const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAdapters?.size || !active()) {
@@ -98,17 +99,18 @@ function beginAccountSwitch(
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
-        const floor = record ? after.get(record.provider) : undefined
         if (
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||
           !record ||
-          floor === undefined ||
           record.location.executionHostId !== store.hostId ||
-          record.location.wslDistro !== null ||
-          turnEndedAt <= floor
+          record.location.wslDistro !== null
         ) {
+          return
+        }
+        const floor = after.get(record.provider)
+        if (floor === undefined || turnEndedAt <= floor) {
           return
         }
         const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
@@ -131,6 +133,7 @@ function beginAccountSwitch(
         }
       },
       apply: async () => {
+        await notes.flush(active)
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
           const candidates = (cuts.get(provider) ?? []).filter(
@@ -175,7 +178,7 @@ function beginAccountSwitch(
             continue
           }
           let failed = false
-          const moved = await adapter
+          const result = await adapter
             .switch({
               provider,
               hostId: store.hostId,
@@ -188,29 +191,27 @@ function beginAccountSwitch(
               warn(error)
               return undefined
             })
+          const moved = result && !('reasons' in result) ? result : undefined
+          const canNote = (cut: AutomaticAccountSwitchCut) =>
+            cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
+          const wroteReasons =
+            result && 'reasons' in result && active()
+              ? await notes.writeResult(result, adapter.label, canNote)
+              : true
           if (moved) {
             skipped.delete(provider)
-          } else if (adapter.idle() && (failed || adapter.after() === currentAfter)) {
+            if (active()) {
+              await notes.writeResult(moved, adapter.label, canNote)
+            }
+          } else if (
+            wroteReasons &&
+            adapter.idle() &&
+            (failed || adapter.after() === currentAfter)
+          ) {
             skipped.set(provider, {
               stamp,
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
             })
-          }
-          if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
-            const { id, cut } = moved
-            await writeStructuredAgentSessionOrcaNote(
-              host,
-              id,
-              `automatic-switch:${cut.turnItemId}`,
-              {
-                kind: 'status',
-                text: moved.movedTo
-                  ? `Moved to ${moved.movedTo}.`
-                  : `Switched this host to the next ${adapter.label} account automatically.`,
-                tone: 'notice',
-                presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-              }
-            ).catch(warn)
           }
         }
       }
@@ -228,6 +229,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readUsageLimitCandidates: (sessionIds) =>
+      readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
     readMigratedSavedCut: (id, options) =>
       readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,

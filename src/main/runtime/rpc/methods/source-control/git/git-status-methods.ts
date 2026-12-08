@@ -6,6 +6,7 @@ import {
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 import { defineMethod } from '../../../core'
+import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
 
 function projectConflictOperation(
   operation: GitConflictOperation,
@@ -93,5 +94,6 @@ export const GIT_STATUS_METHODS = [
         await runtime.getRuntimeGitConflictOperation(params.worktree),
         clientCapabilities
       )
-  })
+  }),
+  ...GIT_TASK_FOLDER_METHODS
 ]

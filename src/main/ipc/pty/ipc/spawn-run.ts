@@ -20,6 +20,119 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
+import { readCodexRestartOwner } from '../host-env/codex-restart-runtime'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE
+} from '../host-env/codex-resume'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
+import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+
+const windowsFallbackLockProvenPtyIds = new Set<string>()
+
+function rememberWindowsFallbackLockProvenPty(ptyId: string): void {
+  windowsFallbackLockProvenPtyIds.delete(ptyId)
+  windowsFallbackLockProvenPtyIds.add(ptyId)
+  if (windowsFallbackLockProvenPtyIds.size > 256) {
+    const oldest = windowsFallbackLockProvenPtyIds.values().next().value
+    if (oldest !== undefined) {
+      windowsFallbackLockProvenPtyIds.delete(oldest)
+    }
+  }
+}
+
+async function replacePty(
+  ctx: ReturnType<typeof createPtyIpcSpawnState>,
+  replacesPtyId: string
+): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
+  const { deps, args } = ctx
+  let stopStarted = false
+  const stop = async () => {
+    stopStarted = true
+    ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
+      replacesPtyId,
+      paneKey: resolveEarlyPaneKey(args),
+      worktreeId: args.worktreeId,
+      connectionId: args.connectionId
+    })
+  }
+  if (
+    process.platform !== 'win32' ||
+    args.launchAgent !== 'codex' ||
+    args.connectionId ||
+    deps.getSettings?.()?.codexShareHistoryAcrossAccounts === false
+  ) {
+    await stop()
+    return null
+  }
+  const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
+  if (!providerSession) {
+    await stop()
+    return null
+  }
+  const owner = await readCodexRestartOwner(replacesPtyId)
+  if (owner.wsl) {
+    await stop()
+    return null
+  }
+  if (
+    !providerSession.transcriptPath ||
+    !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
+    !args.command ||
+    dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
+      .status !== 'dropped'
+  ) {
+    throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+  }
+  const prepared = deps.prepareCodexResumeHome({
+    launchAgent: 'codex',
+    providerSession,
+    target: { runtime: 'host' },
+    launchEnv: args.env,
+    useSelectedAccount: true,
+    accountRestart: {
+      ptyId: replacesPtyId,
+      homeRoute: owner.record?.homeRoute,
+      allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(replacesPtyId),
+      stop: async () => {
+        if (!owner.isCurrent()) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+        windowsFallbackLockProvenPtyIds.delete(replacesPtyId)
+        await stop()
+      }
+    }
+  })
+  const fallbackOldSession = (): { prepared: PreparedCodexResumeHome | null } => ({
+    prepared: deps.prepareCodexResumeHome({
+      launchAgent: 'codex',
+      providerSession,
+      target: { runtime: 'host' },
+      launchEnv: args.env,
+      useSelectedAccount: false
+    })
+  })
+  try {
+    if (!prepared || (await prepared.preparation)?.outcome !== 'resume' || !ctx.replacedPaneOwner) {
+      if (stopStarted) {
+        return fallbackOldSession()
+      }
+      throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+    }
+  } catch (error) {
+    if (stopStarted) {
+      // The old PTY is already stopped: restart the old session instead of stranding a dead pane.
+      return fallbackOldSession()
+    }
+    if (error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE) {
+      throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
+    }
+    throw error
+  }
+  return { prepared }
+}
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
@@ -105,17 +218,19 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
-              replacesPtyId: args.replacesPtyId!,
-              paneKey: resolveEarlyPaneKey(args),
-              worktreeId: args.worktreeId,
-              connectionId: args.connectionId
-            })
+            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!)
+            if (preparedCodexRestart) {
+              // This spawn already prepared the home under the replacement reservation.
+              ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart.prepared }
+            }
             await admit()
           }
         }
       : {})
   })
+  if (ctx.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount && outcome.result.id) {
+    rememberWindowsFallbackLockProvenPty(outcome.result.id)
+  }
   return args.agentLaunch === undefined
     ? outcome.result
     : typeof args.agentLaunch === 'object' &&
