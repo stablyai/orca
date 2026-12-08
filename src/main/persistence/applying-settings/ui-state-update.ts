@@ -11,6 +11,7 @@ import {
   clampWorkspaceBoardOpacity
 } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsageDetailsViewByAgent } from '../../../shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
@@ -84,6 +85,12 @@ export function updatePersistedUI(
       durableUpdates.activityClearedAtByPaneKey,
       Date.now()
     )
+  }
+  if (durableUpdates.usageDetailsViewByAgent !== undefined) {
+    durableUpdates.usageDetailsViewByAgent = {
+      ...normalizeUsageDetailsViewByAgent(operations.state.ui?.usageDetailsViewByAgent),
+      ...normalizeUsageDetailsViewByAgent(durableUpdates.usageDetailsViewByAgent)
+    }
   }
   const activeViewChanged = operations.setActiveView(activeView)
   if (Object.keys(durableUpdates).length === 0) {

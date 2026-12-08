@@ -1,7 +1,6 @@
 import {
   DEFAULT_USAGE_DETAILS_VIEW,
-  normalizeUsageDetailsView,
-  type UsageDetailsViewByAgent
+  normalizeUsageDetailsView
 } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UISlice, UISliceSet } from './ui-slice-contract'
 
@@ -27,12 +26,12 @@ export function createUsageDetailsViewActions(
         return
       }
       const normalized = normalizeUsageDetailsView(view)
-      let next: UsageDetailsViewByAgent = {}
-      set((state) => {
-        next = { ...state.usageDetailsViewByAgent, [provider]: normalized }
-        return { usageDetailsViewByAgent: next }
-      })
-      window.api.ui.set({ usageDetailsViewByAgent: next }).catch(console.error)
+      set((state) => ({
+        usageDetailsViewByAgent: { ...state.usageDetailsViewByAgent, [provider]: normalized }
+      }))
+      window.api.ui
+        .set({ usageDetailsViewByAgent: { [provider]: normalized } })
+        .catch(console.error)
     }
   }
 }

@@ -52,9 +52,7 @@ describe('per-agent usage details view memory and tightest window selection', ()
 
     expect(state.usageDetailsViewByAgent).toEqual({ codex: 'trend', claude: 'pace' })
     expect(uiSet).toHaveBeenNthCalledWith(1, { usageDetailsViewByAgent: { codex: 'trend' } })
-    expect(uiSet).toHaveBeenNthCalledWith(2, {
-      usageDetailsViewByAgent: { codex: 'trend', claude: 'pace' }
-    })
+    expect(uiSet).toHaveBeenNthCalledWith(2, { usageDetailsViewByAgent: { claude: 'pace' } })
   })
 
   it('picks the tightest measured window by default and formats short segment labels', () => {
