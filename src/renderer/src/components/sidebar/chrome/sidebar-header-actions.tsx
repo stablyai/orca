@@ -166,14 +166,8 @@ export function SidebarHeaderActions({
               />
             </div>
           )}
-          {/* Fills the header's right end, gaps and padding included, so aiming near the bell reveals nothing. */}
-          <div
-            className="-mr-2 -ml-0.5 flex h-8 shrink-0 items-center gap-0.5 pr-2 pl-0.5"
-            data-sidebar-header-reveal-exempt={activityBell ? '' : undefined}
-          >
-            {activityBell}
-            <NewWorkspaceButton preserveWorkspaceBoardOpen />
-          </div>
+          {activityBell}
+          <NewWorkspaceButton preserveWorkspaceBoardOpen />
         </>
       )}
     </div>
