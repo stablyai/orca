@@ -8,7 +8,9 @@ import { normalizeAgentSessionConversationName } from '../../../../shared/agent-
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { AgentConversationCopyError } from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
+import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
+import { AcpRpcError } from '../../../acp/transport/acp-errors'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
@@ -16,7 +18,8 @@ import type { AgentSessionAttachParams } from './structured-agent-session-attach
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(
-  input: StructuredAgentSessionForkInput
+  input: StructuredAgentSessionForkInput,
+  allowPortableFallback = true
 ): Promise<AgentSessionAttachParams> {
   const { host } = input
   const name = acpAgentName(input.agent)
@@ -75,21 +78,36 @@ export async function prepareStructuredAgentSessionFork(
   if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {
     throw new Error('a native fork requires the source conversation')
   }
-  const copy = await host.deps.adapter.copyConversation!({
-    record,
-    checkpoint: selected.checkpoint,
-    title,
-    identity: {
-      sessionId: record.sessionId,
-      workspaceId: record.location.workspaceId,
-      hostId: record.location.executionHostId,
-      agent: input.agent,
-      providerHandle: sourceHead.handle
-    },
-    targetSessionId: input.envelope.sessionId,
-    providerSessionId,
-    accountHome: record.accountHome
-  }).catch((error: unknown) => {
+  const supportBeforeCopy = readAcpForkSupport(input.agent)
+  let copy: Awaited<ReturnType<NonNullable<typeof host.deps.adapter.copyConversation>>>
+  try {
+    copy = await host.deps.adapter.copyConversation!({
+      record,
+      checkpoint: selected.checkpoint,
+      title,
+      identity: {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: input.agent,
+        providerHandle: sourceHead.handle
+      },
+      targetSessionId: input.envelope.sessionId,
+      providerSessionId,
+      accountHome: record.accountHome
+    })
+  } catch (error: unknown) {
+    const unsupportedFork =
+      readAcpForkSupport(input.agent) === 'unsupported' ||
+      (error instanceof Error && error.cause instanceof AcpRpcError && error.cause.code === -32601)
+    if (
+      allowPortableFallback &&
+      supportBeforeCopy === 'unknown' &&
+      host.deps.agents.capabilities(input.agent)?.portableFork &&
+      unsupportedFork
+    ) {
+      return prepareStructuredAgentSessionFork(input, false)
+    }
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
     }
@@ -108,29 +126,51 @@ export async function prepareStructuredAgentSessionFork(
           : `${name} could not copy this conversation. Try again.`,
       'providerRejected'
     )
-  })
-  await requireCurrent()
-  if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
-    fail(`${name} did not save an independent chat copy. Try again.`)
   }
-  requireUnownedStructuredAgentSessionAdoption({
-    host,
-    agent: input.agent,
-    providerSessionId: copy.sessionId,
-    selfSessionId: input.envelope.sessionId
-  })
-  const providerHandle = {
-    transport: metadata.definition.handleTransport,
-    agent: input.agent,
-    nativeId: transcriptImport.handleNamesTranscript ? copy.filePath! : copy.sessionId,
-    ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
+  let providerHandle: {
+    transport: string
+    agent: typeof input.agent
+    nativeId: string
+    resumeCursor?: string
   }
-  const prepared = await host.deps.journalDatabase.prepareForkCopy({
-    source: proof,
-    ...(input.agent === 'codex'
-      ? { sourceThreadId: providerSessionId, childThreadId: copy.sessionId }
-      : {})
-  })
+  let prepared: JournalSqlForkCopy
+  try {
+    await requireCurrent()
+    if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
+      fail(`${name} did not save an independent chat copy. Try again.`)
+    }
+    requireUnownedStructuredAgentSessionAdoption({
+      host,
+      agent: input.agent,
+      providerSessionId: copy.sessionId,
+      selfSessionId: input.envelope.sessionId
+    })
+    providerHandle = {
+      transport: metadata.definition.handleTransport,
+      agent: input.agent,
+      nativeId: transcriptImport.handleNamesTranscript ? copy.filePath! : copy.sessionId,
+      ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
+    }
+    prepared = await host.deps.journalDatabase.prepareForkCopy({
+      source: proof,
+      ...(input.agent === 'codex'
+        ? { sourceThreadId: providerSessionId, childThreadId: copy.sessionId }
+        : {})
+    })
+  } catch (error) {
+    await copy.discard?.().catch(() => undefined)
+    throw error
+  }
+  if (copy.discard) {
+    const closePrepared = prepared.close.bind(prepared)
+    const discardCopy = copy.discard
+    prepared.close = async () => {
+      await closePrepared()
+      if (host.deps.store.selectWritableRecord(input.envelope.sessionId).kind === 'missing') {
+        await discardCopy().catch(() => undefined)
+      }
+    }
+  }
   return {
     envelope: input.envelope,
     fork: {

@@ -4,6 +4,7 @@ import type { BigIntStats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
@@ -11,8 +12,9 @@ import {
   compareAntigravityChunkFileNames,
   isAntigravityChunkFileName
 } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { isAntigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
+import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import {
   antigravitySessionSlotDir,
@@ -170,10 +172,13 @@ async function probeLogsDir(
 }
 
 export async function findAntigravityTranscriptSource(
-  record: StructuredAgentSessionGoneRun['record'],
+  record: Pick<AgentSessionRecord, 'sessionId' | 'accountHome' | 'launchedAccount'>,
   providerSessionId: string,
   signal: AbortSignal
 ): Promise<FindAntigravityTranscriptResult> {
+  if (!isSafeAntigravityConversationId(providerSessionId)) {
+    return { kind: 'missing' }
+  }
   const logDirs: string[] = []
   const seenDirs = new Set<string>()
   const addLogsDir = (appDataDir: string) => {
@@ -183,11 +188,8 @@ export async function findAntigravityTranscriptSource(
       logDirs.push(logs)
     }
   }
-  const userDataPath = getProfileUserDataPath()
-  if (record.sessionId) {
-    addLogsDir(antigravitySessionSlotDir(userDataPath, record.sessionId))
-  }
-  const addHome = (home: StructuredAgentSessionGoneRun['record']['accountHome'] | undefined) => {
+  const userDataPath = hasAppEnvironment() ? getProfileUserDataPath() : null
+  const addHome = (home: AgentSessionRecord['accountHome'] | undefined) => {
     if (!home || !isLegacyAgentSessionAccountHome(home)) {
       return
     }
@@ -195,7 +197,7 @@ export async function findAntigravityTranscriptSource(
     if (!trimmed) {
       return
     }
-    if (record.sessionId) {
+    if (userDataPath && record.sessionId) {
       addLogsDir(resolveAntigravitySessionSlot(userDataPath, record.sessionId, trimmed).slotDir)
     }
     const primary = isAntigravityAgyOrcaAccountHome(home) ? ANTIGRAVITY_ACP_HOME : AGY_CLI_HOME
@@ -206,6 +208,9 @@ export async function findAntigravityTranscriptSource(
   }
   addHome(record.launchedAccount?.accountHome)
   addHome(record.accountHome)
+  if (userDataPath && record.sessionId) {
+    addLogsDir(antigravitySessionSlotDir(userDataPath, record.sessionId))
+  }
 
   // Prefer full transcripts across all candidate dirs; keep probing past an oversized full candidate
   // before falling back, and never let a compact source override an oversized full transcript.

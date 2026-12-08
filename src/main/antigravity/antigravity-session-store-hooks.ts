@@ -67,6 +67,7 @@ export async function prepareAntigravityCopySlot(input: {
   args: string[]
   slotDir: string
   finalize: (copiedSessionId: string) => Promise<void>
+  discard?: () => Promise<void>
   cleanup: () => Promise<void>
 }> {
   const plat = input.platform ?? process.platform
@@ -169,7 +170,18 @@ export async function prepareAntigravityCopySlot(input: {
     args: sessionSlotArgs(input.geminiDir, appDataArg),
     slotDir,
     finalize: async (copiedSessionId: string) => {
+      if (!isSafeAntigravityConversationId(copiedSessionId)) {
+        throw new Error('Antigravity returned an unsafe copied conversation identity.')
+      }
       if (input.targetSessionId) {
+        if (
+          !(await fs
+            .lstat(join(slotDir, 'conversations', `${copiedSessionId}.db`))
+            .then((st) => st.isFile())
+            .catch(() => false))
+        ) {
+          throw new Error('Antigravity did not save the copied conversation in its session slot.')
+        }
         await removeParentCopy()
         finalized = true
         return
@@ -185,6 +197,14 @@ export async function prepareAntigravityCopySlot(input: {
       )
       finalized = true
     },
+    ...(input.targetSessionId
+      ? {
+          discard: async () => {
+            finalized = false
+            await cleanup()
+          }
+        }
+      : {}),
     cleanup
   }
 }

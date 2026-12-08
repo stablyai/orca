@@ -338,9 +338,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */
-  copyConversation?(
-    input: StructuredAgentSessionConversationCopyInput
-  ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  copyConversation?(input: StructuredAgentSessionConversationCopyInput): Promise<
+    AiVaultConversationCopy & {
+      resumeCursor?: string
+      coverage?: NativeCopyCoverage
+      discard?: () => Promise<void>
+    }
+  >
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
