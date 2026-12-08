@@ -23,7 +23,8 @@ const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BAC
 
 type UpgradeWatch = {
   store: Store
-  mainWindow: BrowserWindow
+  /** Null on a headless serve host, which has no window to notify or park on. */
+  mainWindow: BrowserWindow | null
   hasCandidates: boolean
   visibility: WorktreePollerWindowVisibility
   unsubscribeVisibility: () => void
@@ -117,7 +118,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
   // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
-  const candidates = watch.mainWindow.isDestroyed()
+  const candidates = watch.mainWindow?.isDestroyed()
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)
   watch.hasCandidates = candidates.length > 0
@@ -218,15 +219,16 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
 /** Poll one .git stat per local folder project, park when hidden, and replace window ownership on reattachment. */
 export function startFolderRepoGitUpgradeWatch(
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   options: { pollIntervalMs?: number; idlePollIntervalMs?: number } = {}
 ): void {
-  if (mainWindow.isDestroyed()) {
+  if (mainWindow?.isDestroyed()) {
     return
   }
   if (activeWatch) {
     activeWatch.store = store
-    activeWatch.mainWindow = mainWindow
+    // A headless start must not drop the window a desktop activation attached.
+    activeWatch.mainWindow = mainWindow ?? activeWatch.mainWindow
     wakeWatch(activeWatch)
     return
   }

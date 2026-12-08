@@ -107,4 +107,43 @@ describe('folder repo git upgrade watch', () => {
     )
     expect(inspectFolderToGitConversion).toHaveBeenCalledTimes(2)
   })
+
+  it('upgrades a Folder project with no window, as on a headless serve host', async () => {
+    const repoPath = join(root, 'served')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'served-repo',
+      path: repoPath,
+      displayName: 'served',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const store = {
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
+    })
+
+    startFolderRepoGitUpgradeWatch(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
+      store as unknown as Store,
+      null,
+      { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
+    )
+    await vi.waitFor(() =>
+      expect(updateRepo).toHaveBeenCalledWith(repo, {
+        kind: 'git',
+        folderUpgradeGitRootPath: repoPath,
+        externalWorktreeVisibility: 'hide'
+      })
+    )
+  })
 })

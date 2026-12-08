@@ -16,7 +16,7 @@ const IDLE_BACKSTOP_MS = 30_000
 
 let loadedModule: typeof FolderRepoGitUpgradeModule | null = null
 let pendingLoad: Promise<typeof FolderRepoGitUpgradeModule> | null = null
-let activeContext: { store: Store; mainWindow: BrowserWindow } | null = null
+let activeContext: { store: Store; mainWindow: BrowserWindow | null } | null = null
 let probeTimer: ReturnType<typeof setTimeout> | null = null
 
 // Local stat cannot observe SSH roots; WSL UNC roots follow their existing runtime watch policy.
@@ -50,7 +50,7 @@ function probeForCandidates(): void {
   if (loadedModule || pendingLoad || !activeContext) {
     return
   }
-  if (activeContext.mainWindow.isDestroyed()) {
+  if (activeContext.mainWindow?.isDestroyed()) {
     return
   }
   if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
@@ -62,7 +62,7 @@ function probeForCandidates(): void {
     .then((mod) => {
       loadedModule = mod
       pendingLoad = null
-      if (!activeContext || activeContext.mainWindow.isDestroyed()) {
+      if (!activeContext || activeContext.mainWindow?.isDestroyed()) {
         return
       }
       mod.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow)
@@ -70,19 +70,23 @@ function probeForCandidates(): void {
     .catch((error) => {
       pendingLoad = null
       console.warn('[folder-repo-git-upgrade] failed to load watch:', error)
-      if (activeContext && !activeContext.mainWindow.isDestroyed()) {
+      if (activeContext && !activeContext.mainWindow?.isDestroyed()) {
         scheduleProbe(IDLE_BACKSTOP_MS)
       }
     })
 }
 
-export function startLazyFolderRepoGitUpgradeWatch(store: Store, mainWindow: BrowserWindow): void {
-  if (mainWindow.isDestroyed()) {
+/** `mainWindow` is null on a headless serve host: the watch still upgrades and notifies paired clients. */
+export function startLazyFolderRepoGitUpgradeWatch(
+  store: Store,
+  mainWindow: BrowserWindow | null
+): void {
+  if (mainWindow?.isDestroyed()) {
     return
   }
-  activeContext = { store, mainWindow }
+  activeContext = { store, mainWindow: mainWindow ?? activeContext?.mainWindow ?? null }
   if (loadedModule) {
-    loadedModule.startFolderRepoGitUpgradeWatch(store, mainWindow)
+    loadedModule.startFolderRepoGitUpgradeWatch(store, activeContext.mainWindow)
     return
   }
   setFolderRepoGitUpgradeWakeListener(() => {
