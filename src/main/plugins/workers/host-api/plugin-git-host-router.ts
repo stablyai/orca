@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginRuntimeFailure } from './plugin-host-runtime-call'
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
+import { GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /**
  * Where one plugin `git.*` call runs (plan DP-20261129-09 §6.1 "single route").
@@ -173,6 +174,12 @@ export async function callGitOnWorkspace<T = unknown>(
     signal?: AbortSignal
     /** Accept a `folder:` workspace, for a method that scans its contents instead of reading a repo. */
     allowFolderWorkspace?: boolean
+    /**
+     * A write that must land in `repo` itself: a paired server without the repository-scoped bulk
+     * write capability would drop `repoPath` and write the root repository instead, so it is
+     * refused before any write is forwarded (DP-20261208-01 §6.3).
+     */
+    requireRepoPathSupport?: boolean
   }
 ): Promise<T> {
   try {
@@ -193,6 +200,9 @@ export async function callGitOnWorkspace<T = unknown>(
     if (!deps.callRuntimeEnvironment) {
       throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
     }
+    if (input.requireRepoPathSupport === true && input.repo !== '') {
+      await assertPairedServerAcceptsRepoPath(deps, address.environmentId, input.signal)
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
     return (await deps.callRuntimeEnvironment(
       address.environmentId,
@@ -204,5 +214,31 @@ export async function callGitOnWorkspace<T = unknown>(
     )) as T
   } catch (error) {
     throw pluginRuntimeFailure(error)
+  }
+}
+
+/**
+ * Refuses a repository-scoped write when the paired server does not advertise repository-scoped
+ * bulk writes: an older server strips the field and stages the root repository instead, so a
+ * silent wrong-repository write is worse than the refusal. The status read is not cached: a
+ * server can be upgraded or re-paired mid-session, and the answer must describe it as it is now.
+ */
+async function assertPairedServerAcceptsRepoPath(
+  deps: PluginGitHostDeps,
+  environmentId: string,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!deps.callRuntimeEnvironment) {
+    throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
+  }
+  const status = (await deps.callRuntimeEnvironment(environmentId, 'status.get', {}, signal)) as {
+    capabilities?: readonly string[]
+  } | null
+  const capabilities = status?.capabilities ?? []
+  if (!capabilities.includes(GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY)) {
+    throw new PluginHostCallError(
+      'action_failed',
+      'The paired Orca server cannot write a nested repository (update the server), so nothing was changed.'
+    )
   }
 }
