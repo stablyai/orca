@@ -5,7 +5,11 @@ import { BotItemError } from '../bot-item-error'
 import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
 import { BotItemsStore } from '../bot-items-store'
 import { callBotWorkOp, isBotWorkOp } from '../bot-work-ops'
-import { BotWorkStore } from '../bot-work-store'
+import {
+  BOT_WORK_CLOSED_RETENTION_MS,
+  BOT_WORK_PRUNE_BATCH_LIMIT,
+  BotWorkStore
+} from '../bot-work-store'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
@@ -16,11 +20,14 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 installWorkerSendLedger('orca-bots-db')
 
 const IDLE_SHRINK_MS = 30_000
+const DAILY_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
 let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
+  /** Runs one bounded retention batch; returns true when more rows may remain. */
+  prune?: (now: number) => boolean
   shrinkMemory: () => void
   dispose: () => void
 }
@@ -37,9 +44,25 @@ function openItems(path: string): OpenStore {
 
 function openWork(path: string): OpenStore {
   const store = BotWorkStore.open(path)
+  let lastPrunedAt: number | null = null
   return {
     call: (op, args) =>
       isBotWorkOp(op) ? { found: true, value: callBotWorkOp(store, op, args) } : { found: false },
+    prune: (now) => {
+      if (lastPrunedAt !== null && now - lastPrunedAt < DAILY_PRUNE_INTERVAL_MS) {
+        return false
+      }
+      const deleted = store.pruneClosed(
+        now,
+        BOT_WORK_CLOSED_RETENTION_MS,
+        BOT_WORK_PRUNE_BATCH_LIMIT
+      )
+      if (deleted < BOT_WORK_PRUNE_BATCH_LIMIT) {
+        lastPrunedAt = now
+        return false
+      }
+      return true
+    },
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
@@ -97,8 +120,20 @@ function scheduleIdleShrink(): void {
   clearIdleShrink()
   idleShrinkTimer = setTimeout(() => {
     idleShrinkTimer = undefined
+    const now = Date.now()
+    let moreToPrune = false
     for (const store of opened.values()) {
+      try {
+        if (store.prune?.(now)) {
+          moreToPrune = true
+        }
+      } catch {
+        // Best-effort retention pruning; retry on the next idle window.
+      }
       store.shrinkMemory()
+    }
+    if (moreToPrune) {
+      scheduleIdleShrink()
     }
   }, IDLE_SHRINK_MS)
   idleShrinkTimer.unref?.()

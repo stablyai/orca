@@ -81,6 +81,7 @@ export type ChatHistorySweepDeps = {
   onSummary?: (summary: ChatHistorySweepSummary) => void
   resumeAfter?: string
   budgetEndsAt?: number
+  botsRoot?: string | null
 }
 
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
@@ -126,14 +127,14 @@ export async function sweepDeletedWorkspaceChatHistory(
 ): Promise<ChatHistorySweepParts> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const foldersStarted = performance.now()
-  const listed = await readListedFolders(deps.store, deps.signal)
+  const listed = await readListedFolders(deps.store, deps.signal, deps.botsRoot)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     return deps.resumeAfter
       ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter }
       : { transcripts: result, orcaChats: result }
   }
-  const parents = await readWorkspaceParents(deps.store, listed, deps.signal)
+  const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
@@ -151,10 +152,11 @@ export async function sweepDeletedWorkspaceChatHistory(
             signal: deps.signal,
             listed,
             parentIds: parents.ids,
+            botsRoot: deps.botsRoot,
             isEnabled: isOrcaChatsEnabled
           },
           listNativeChats().flatMap((record) => {
-            const path = nativeChatWorkspaceFolder(record, deps.now)
+            const path = nativeChatWorkspaceFolder(record, deps.now, parents.botsRootPaths)
             return path ? [{ path, chat: record }] : []
           }),
           (_key, chats, stillGone) => forgetNativeChats(chats, stillGone)

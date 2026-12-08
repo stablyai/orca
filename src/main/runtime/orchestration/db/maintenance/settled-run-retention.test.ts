@@ -581,4 +581,92 @@ describe('settled Run retention', () => {
     expect(db!.getRun(run.id)).toBeDefined()
     expect(count('messages WHERE run_id = ?', run.id)).toBe(153)
   })
+
+  it('prunes old settled bot_requests and outcomes while keeping open, unread, awaiting, dispatched, and recent rows', () => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'dispatch-link',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const task = db.createTask({ spec: 'answer', runId: run.id })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_answer',
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+    const insertReq = (
+      id: string,
+      purpose: 'question' | 'handoff' | 'status',
+      opts: {
+        outcome?: 'answered' | 'dropped'
+        recentOutcome?: boolean
+        read: 0 | 1
+        awaiting?: 1
+        notice?: boolean
+        linked?: boolean
+      }
+    ) => {
+      db!.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: purpose, subject: id })
+      if (opts.read === 1) {
+        db!.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(id)
+      }
+      db!.db
+        .prepare(
+          `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at, awaiting)
+           VALUES (?, 'root', 'bot-a', 'bot-b', ?, 0, '{}', ?, ?)`
+        )
+        .run(id, purpose, LONG_AGO, opts.awaiting ?? null)
+      if (opts.outcome) {
+        const sql = opts.recentOutcome
+          ? "INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, datetime('now'))"
+          : `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, '${LONG_AGO}')`
+        db!.db.prepare(sql).run(id, opts.outcome)
+      }
+      if (opts.notice) {
+        db!.db
+          .prepare('INSERT INTO bot_request_pending_notices (message_id, noticed_at) VALUES (?, ?)')
+          .run(id, LONG_AGO)
+      }
+      if (opts.linked) {
+        db!.db
+          .prepare('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?')
+          .run(id, dispatch.id)
+      }
+    }
+
+    insertReq('old-answered-read', 'question', { outcome: 'answered', read: 1, notice: true })
+    insertReq('old-dropped-unread', 'handoff', { outcome: 'dropped', read: 0 })
+    insertReq('old-status-read', 'status', { read: 1 })
+    insertReq('old-unsettled', 'question', { read: 1 })
+    insertReq('old-answered-unread', 'question', { outcome: 'answered', read: 0 })
+    insertReq('old-awaiting', 'question', { outcome: 'answered', read: 1, awaiting: 1 })
+    insertReq('old-dispatched', 'question', { outcome: 'answered', read: 1, linked: true })
+    insertReq('recent-settled', 'question', { outcome: 'answered', recentOutcome: true, read: 1 })
+    insertReq('old-status-unread', 'status', { read: 0 })
+
+    expireRows()
+
+    const ids = (table: string) =>
+      db!.db
+        .prepare(`SELECT message_id FROM ${table} ORDER BY message_id`)
+        .all()
+        .map((r) => String(r.message_id))
+    expect(ids('bot_requests')).toEqual([
+      'old-answered-unread',
+      'old-awaiting',
+      'old-dispatched',
+      'old-status-unread',
+      'old-unsettled',
+      'recent-settled'
+    ])
+    expect(ids('bot_request_outcomes')).toEqual([
+      'old-answered-unread',
+      'old-awaiting',
+      'old-dispatched',
+      'recent-settled'
+    ])
+    expect(count('bot_request_pending_notices')).toBe(0)
+  })
 })

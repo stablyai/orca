@@ -1,13 +1,11 @@
 import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
+import { listedWorkspacePaths, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
 import { FolderSiblingNames } from './gone-folder-sibling-names'
 
 // Folders are compared by filesystem identity, so symlinks, case and Unicode spellings are the OS's call.
@@ -71,34 +69,11 @@ export function goneFolderKey(folder: GoneFolder): string {
   return `${folder.ancestorId}/${foldName(folder.name)}`
 }
 
-/** What Orca still lists: checkouts, folder projects, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore): string[] {
-  const paths = store.getRepos().map((repo) => repo.path)
-  for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
-    paths.push(folderWorkspace.folderPath)
-  }
-  // The legacy map can drop a local row that shares its id with a removed remote one.
-  const metas = [
-    ...Object.entries(store.getAllWorktreeMeta()),
-    ...Object.entries(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))
-  ]
-  for (const [worktreeId, meta] of metas) {
-    for (const id of [worktreeId, ...(meta.priorWorktreeIds ?? [])]) {
-      const path = splitWorktreeId(id)?.worktreePath
-      if (path) {
-        paths.push(path)
-      }
-    }
-  }
-  // A WSL path can't protect a local parent, and touching it can boot a stopped distro.
-  return paths.filter((path) => !parseWslUncPath(path))
-}
-
 /** Changes whenever what Orca lists, or where it nests workspaces, changes: archive and rename both write rows. */
-export function listedCatalogFingerprint(store: RuntimeStore): string {
+export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string | null): string {
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
-    listedPaths(store),
+    listedWorkspacePaths(store, botsRoot),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
@@ -165,7 +140,8 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
 
 export async function readListedFolders(
   store: RuntimeStore,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  botsRoot?: string | null
 ): Promise<ListedFolders> {
   signal?.throwIfAborted()
   const listed: ListedFolders = {
@@ -202,7 +178,7 @@ export async function readListedFolders(
     }
     return proven
   }
-  for (const listedPath of new Set(listedPaths(store))) {
+  for (const listedPath of new Set(listedWorkspacePaths(store, botsRoot))) {
     signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete
@@ -259,11 +235,36 @@ async function isInsideListedFolder(directory: string, listed: ListedFolders): P
 export async function readWorkspaceParents(
   store: RuntimeStore,
   listed: ListedFolders,
-  signal?: AbortSignal
-): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
+  signal?: AbortSignal,
+  botsRoot?: string | null
+): Promise<{ scopePaths: string[]; ids: Set<Identity>; botsRootPaths: string[] }> {
   const settings = store.getSettings()
   const scopePaths: string[] = []
+  const botsRootPaths: string[] = []
   const ids = new Set<Identity>()
+  const addParent = async (directory: string, collect?: string[]): Promise<void> => {
+    if (parseWslUncPath(directory)) {
+      return
+    }
+    const id = await identityOf(directory)
+    if (
+      !id ||
+      ids.has(id) ||
+      (await presence(join(directory, '.git'))) !== 'missing' ||
+      (await isInsideListedFolder(directory, listed))
+    ) {
+      return
+    }
+    ids.add(id)
+    // Scope both spellings: agents record the physical cwd, settings hold the configured one.
+    scopePaths.push(directory)
+    collect?.push(directory)
+    const real = await realpath(directory).catch(() => null)
+    if (real && real !== directory) {
+      scopePaths.push(real)
+      collect?.push(real)
+    }
+  }
   for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
     signal?.throwIfAborted()
     // This host's own path rules: a POSIX repo name can contain `\\`, as worktree creation keeps it.
@@ -276,26 +277,15 @@ export async function readWorkspaceParents(
       if (!layout.nestWorkspaces || parseWslUncPath(layout.path)) {
         continue
       }
-      const directory = join(layout.path, repoName)
-      const id = await identityOf(directory)
-      if (
-        !id ||
-        ids.has(id) ||
-        (await presence(join(directory, '.git'))) !== 'missing' ||
-        (await isInsideListedFolder(directory, listed))
-      ) {
-        continue
-      }
-      ids.add(id)
-      // Scope both spellings: agents record the physical cwd, settings hold the configured one.
-      scopePaths.push(directory)
-      const real = await realpath(directory).catch(() => null)
-      if (real && real !== directory) {
-        scopePaths.push(real)
-      }
+      await addParent(join(layout.path, repoName))
     }
   }
-  return { scopePaths, ids }
+  const resolvedBotsRoot = resolveChatHistoryBotsRoot(botsRoot)
+  if (resolvedBotsRoot) {
+    signal?.throwIfAborted()
+    await addParent(resolvedBotsRoot, botsRootPaths)
+  }
+  return { scopePaths, ids, botsRootPaths }
 }
 
 /**

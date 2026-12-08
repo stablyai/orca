@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { botWorkStoreFile } from './bot-work-ops'
-import { BotWorkStore, type BotWorkBind } from './bot-work-store'
+import { BOT_WORK_CLOSED_RETENTION_MS, BotWorkStore, type BotWorkBind } from './bot-work-store'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
 
@@ -186,5 +186,54 @@ describe('BotWorkStore', () => {
         { ref: third, reason: 'owner_reset' }
       ])
     ).toBe(0)
+  })
+
+  it('prunes old closed rows in bounded batches using idx_bot_work_closed_at while keeping live and recent rows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-work-prune-'))
+    dirs.push(dir)
+    const path = botWorkStoreFile(dir)
+    const store = openStore(path)
+    const now = Date.parse('2026-06-01T12:00:00.000Z')
+    const oldAt = now - BOT_WORK_CLOSED_RETENTION_MS - 60_000
+    const recentAt = now - BOT_WORK_CLOSED_RETENTION_MS + 60_000
+    const addr = (id: string) => ({ source: 'slack' as const, externalId: `T1:C1:${id}` })
+
+    for (let i = 0; i < 5; i += 1) {
+      const row = store.bind(
+        bind({ address: addr(`old-${i}`), dispatchId: `d-old-${i}` }),
+        oldAt - 10_000
+      )!
+      store.close(row, 'stopped', oldAt - (5 - i) * 1_000)
+    }
+    const recent = store.bind(
+      bind({ address: addr('recent'), dispatchId: 'd-recent' }),
+      recentAt - 10_000
+    )!
+    store.close(recent, 'stopped', recentAt)
+    const live = store.bind(bind({ address: addr('live'), dispatchId: 'd-live' }), oldAt - 10_000)!
+
+    expect([
+      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
+      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
+      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2),
+      store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, 2)
+    ]).toEqual([2, 2, 1, 0])
+    expect(store.live('bot-1', addr('live'))?.rowId).toBe(live.rowId)
+
+    const raw = new SyncDatabase(path)
+    const remaining = raw
+      .prepare('SELECT id FROM bot_work ORDER BY id')
+      .all()
+      .map((r) => String(r.id))
+    const plan = raw
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT rowid FROM bot_work WHERE closed_at IS NOT NULL AND closed_at < ? ORDER BY closed_at ASC LIMIT ?'
+      )
+      .all(now - BOT_WORK_CLOSED_RETENTION_MS, 256)
+      .map((r) => String(r.detail))
+    raw.close()
+
+    expect(remaining.sort()).toEqual([live.rowId, recent.rowId].sort())
+    expect(plan.some((line) => line.includes('idx_bot_work_closed_at'))).toBe(true)
   })
 })
