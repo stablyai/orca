@@ -139,9 +139,12 @@ export function useNativeChatHistoryJump({
           }
           committedRef.current.beforeBudgetedPage?.()
         }
-        const result = await committedRef.current
-          .loadEarlier()
-          .catch((): NativeChatOlderPageResult => 'failed')
+        let result: NativeChatOlderPageResult
+        try {
+          result = await committedRef.current.loadEarlier()
+        } catch {
+          result = 'failed'
+        }
         if (budget && (result === 'failed' || result === 'superseded')) {
           // Nothing usable was read; the next try gets the page back, even if this run was aborted.
           budget.refund()
