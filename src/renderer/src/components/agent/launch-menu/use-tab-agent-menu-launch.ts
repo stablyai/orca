@@ -109,7 +109,16 @@ export function useTabAgentMenuLaunch({
         ...(copy
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              sessionOptions: { ...draftInputs?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id }
+              sessionOptions: { ...draftInputs?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id },
+              // A chat launch reads its own option view when the panel made one.
+              ...(draftInputs?.chatSessionOptions
+                ? {
+                    chatSessionOptions: {
+                      ...draftInputs.chatSessionOptions,
+                      [AGENT_COPY_OPTION_ID]: copy.id
+                    }
+                  }
+                : {})
             }
           : {}),
         worktreeId,
