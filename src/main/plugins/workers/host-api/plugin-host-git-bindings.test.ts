@@ -482,3 +482,62 @@ describe('Git writes', () => {
     expect(runtimeRpc).not.toHaveBeenCalled()
   })
 })
+
+describe('partly answered reads', () => {
+  const runWith = async (
+    name: 'git.status' | 'git.diff',
+    params: Record<string, unknown>,
+    routes: Record<string, unknown>
+  ) => {
+    const runtimeRpc = vi.fn(async (method: string, _params?: unknown) => {
+      if (!(method in routes)) {
+        throw new Error(`unexpected runtime method ${method}`)
+      }
+      return routes[method]
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+    const services = { runtimeRpc } as unknown as PluginHostServices
+    const prepared = PLUGIN_GIT_HOST_HANDLERS[name].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute({
+      pluginId: 'plugin-1',
+      surface: 'worker',
+      services,
+      scope: UNSCOPED_PLUGIN_HOST_CALL
+    })
+  }
+
+  it('refuses a status answer whose read failed instead of reporting a clean checkout', async () => {
+    await expect(
+      runWith(
+        'git.status',
+        { workspaceId: 'ws-1', repo: '' },
+        {
+          'git.status': { entries: [], readError: 'fatal: not a git repository' }
+        }
+      )
+    ).rejects.toMatchObject({
+      code: 'action_failed',
+      message: "this repository's status could not be read"
+    })
+  })
+
+  it('refuses a render-limited diff instead of returning empty text', async () => {
+    await expect(
+      runWith(
+        'git.diff',
+        { workspaceId: 'ws-1', repo: '', target: 'WIP', path: 'src/a.ts' },
+        {
+          'git.diff': {
+            kind: 'text',
+            originalContent: '',
+            modifiedContent: '',
+            largeDiffRenderLimit: { lines: 120_000 }
+          }
+        }
+      )
+    ).rejects.toMatchObject({ code: 'action_failed', message: 'this diff is too large to read' })
+  })
+})
