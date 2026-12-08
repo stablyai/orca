@@ -161,13 +161,30 @@ export async function readResult(
   if (!run.outputs.includes(file) || !file.toLowerCase().endsWith('.json')) {
     throw new Error('Select a declared JSON output.')
   }
-  if (Object.hasOwn(run.artifacts, file)) {
-    const resolved = await inputFile(await realpath(run.workspace), run.artifacts[file])
+  async function fromWorkspace(record: ColabRun): Promise<MetricResult> {
+    const resolved = await inputFile(await realpath(record.workspace), record.artifacts[file])
     return { file, source: 'workspace', value: await readMetric(resolved) }
+  }
+  if (Object.hasOwn(run.artifacts, file)) {
+    return fromWorkspace(run)
   }
   if (run.phase === 'completed' || run.phase === 'stopped') {
     throw new Error('This output was not downloaded before the runtime stopped.')
   }
+  try {
+    return await readRuntimeMetric(base, run, file)
+  } catch (error) {
+    // Release can publish the artifact and remove the VM while this read is in flight.
+    const latest = await readRun(base, id, workspace).catch(() => undefined)
+    if (latest && Object.hasOwn(latest.artifacts, file)) {
+      return fromWorkspace(latest)
+    }
+    throw error
+  }
+}
+
+async function readRuntimeMetric(base: string, run: ColabRun, file: string): Promise<MetricResult> {
+  const { id } = run
   const dir = path.join(base, id)
   const state = JSON.parse(await readFile(path.join(dir, 'run.json'), 'utf8'))
   const temp = await mkdtemp(path.join(base, 'inspect-'))
