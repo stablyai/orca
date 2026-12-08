@@ -18,6 +18,8 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
+const FIXED_NOW_MS = 1_775_000_000_000
+
 function okReading(provider: 'codex' | 'claude', usedPercent: number): ProviderRateLimits {
   return {
     provider,
@@ -26,10 +28,10 @@ function okReading(provider: 'codex' | 'claude', usedPercent: number): ProviderR
     weekly: {
       usedPercent,
       windowMinutes: 10_080,
-      resetsAt: Date.now() + 3_600_000,
+      resetsAt: FIXED_NOW_MS + 3_600_000,
       resetDescription: null
     },
-    updatedAt: Date.now(),
+    updatedAt: FIXED_NOW_MS,
     error: null
   }
 }
