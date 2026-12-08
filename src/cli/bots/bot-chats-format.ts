@@ -47,7 +47,9 @@ export function formatBotChats(
 ): string {
   // Quoted, so a label with a newline cannot pass for a chat row of its own.
   const pin = result.claudeAccount
-    ? [`Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)}`]
+    ? [
+        `Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)} (a chat started with --account keeps that account)`
+      ]
     : []
   if (result.chats.length === 0) {
     return [...pin, `${result.bot} has no chat that takes mail.`].join('\n\n')
