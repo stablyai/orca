@@ -8,6 +8,7 @@ import { NativeChatUnkernedRunDecorations } from './native-chat-unkerned-run-dec
 import { NativeChatHardBreakParagraphs } from './native-chat-hard-break-paragraphs'
 import { NativeChatComposerMarkdown } from './markdown/native-chat-composer-markdown'
 import { NativeChatComposerUndoGroups } from './markdown/native-chat-composer-undo-groups'
+import { TextDirectionDecorations } from '@/lib/editor/text-direction-decorations'
 
 /** The composer's plain-text schema: paragraphs, hard breaks and the pills only Orca inserts;
  *  Markdown is styled over it, never parsed into it. */
@@ -41,6 +42,7 @@ export function nativeChatPromptExtensions(): Extensions {
         translate('components.native-chat.sideChat.placeholder', 'Ask a side question')
     }),
     NativeChatUnkernedRunDecorations,
+    TextDirectionDecorations,
     NativeChatHardBreakParagraphs,
     NativeChatComposerMarkdown,
     NativeChatComposerUndoGroups

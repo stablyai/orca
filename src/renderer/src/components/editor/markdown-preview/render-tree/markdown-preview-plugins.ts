@@ -14,6 +14,7 @@ import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-g
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
+import { rehypeTextDirection } from '@/lib/markdown/rehype-text-direction'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
@@ -145,7 +146,8 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
-  rehypeSlug
+  rehypeSlug,
+  rehypeTextDirection
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,
