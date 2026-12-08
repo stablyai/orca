@@ -19,7 +19,11 @@ import {
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
-import { nonInteractiveGitEnv } from './git-environment/git-process-env'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -86,10 +90,28 @@ async function gitExecFileAsyncUnlocked(
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
         }
       }
-      const policy =
+      const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
-          ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
-          : { env: nonInteractiveGitEnv(effectiveOptions.env), mode: 'default' as const }
+      const policy: {
+        env?: NodeJS.ProcessEnv
+        gitEnvRecipe?: GitEnvRecipe
+        mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
+      } = isNetworkCommand
+        ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
+        : effectiveOptions.env === undefined
+          ? {
+              gitEnvRecipe: {
+                nonInteractive: true,
+                ...(effectiveOptions.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+              },
+              mode: 'default'
+            }
+          : {
+              env: effectiveOptions.optionalLocksDisabled
+                ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(effectiveOptions.env))
+                : nonInteractiveGitEnv(effectiveOptions.env),
+              mode: 'default'
+            }
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -131,7 +153,8 @@ async function gitExecFileAsyncUnlocked(
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
           stdin: options.stdin,
-          env: policy.env,
+          ...(policy.env !== undefined ? { env: policy.env } : {}),
+          ...(policy.gitEnvRecipe ? { gitEnvRecipe: policy.gitEnvRecipe } : {}),
           signal: options.signal,
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
