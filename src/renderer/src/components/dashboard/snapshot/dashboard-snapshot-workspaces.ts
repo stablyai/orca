@@ -116,7 +116,7 @@ export function collectActiveDashboardWorkspaces(
 
   for (const repo of state.repos ?? []) {
     for (const worktree of selectWorktreesByRepo(state)?.[repo.id] ?? []) {
-      if (worktree.isArchived) {
+      if (worktree.isArchived || seenWorkspaceIds.has(worktree.id)) {
         continue
       }
       seenWorkspaceIds.add(worktree.id)
