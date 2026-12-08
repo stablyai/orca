@@ -10,6 +10,7 @@ import {
 import {
   SELF_WAKE_FALLBACK_MS,
   chatBackgroundExitWake,
+  finishBackgroundWake,
   heldTurnFinished,
   wakeChatWorkerAfterBackgroundExit
 } from './chat-worker-background-wake'
@@ -260,11 +261,8 @@ export class ChatWorkerBackgroundFallbacks {
         this.deps.wakeOrReportChatFinish(paneKey, row, wait, userStopped)
         return
       }
-      if (!unseededDispatchIds?.length) {
-        return
-      }
-      const db = this.deps.getDb()
-      if (!db) {
+      const db = unseededDispatchIds?.length ? this.deps.getDb() : null
+      if (!db || !unseededDispatchIds) {
         return
       }
       for (const dispatchId of unseededDispatchIds) {
@@ -278,7 +276,12 @@ export class ChatWorkerBackgroundFallbacks {
           db.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
           !db.isWorkerStopRequested(dispatch.id)
         ) {
-          wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps)
+          finishBackgroundWake(
+            wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps),
+            '[orchestration] fallback wake for a self-waking chat worker failed',
+            () => settleWorkerRestUnreported(db, dispatchId)
+          )
+          continue
         }
         settleWorkerRestUnreported(db, dispatchId)
       }

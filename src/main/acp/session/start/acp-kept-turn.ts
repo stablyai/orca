@@ -81,8 +81,13 @@ export async function carryOnKeptAcpAgent<Opened>(
   const turnId = work?.turnId ?? null
   const turn = turnId === null ? null : providerTurn(turnId)
   assertAcpStartingSession(child, () => signal.aborted)
-  // Before any turn opens here: ended-turn calls stay hidden, while an open in-turn prompt's tasks stay live.
-  const liveTurn = turn !== null && deps.spec.dialect?.inTurnBackgroundExecute ? turn : undefined
+  // Before any turn opens here: ended-turn and locally-closed agent:* calls stay hidden; only a
+  // prompt turn that will remain adopted restores live in-turn ownership for its own tasks.
+  const willAdoptPrompt =
+    turn !== null &&
+    promptClientMessageId(turn) !== null &&
+    Boolean(child.turns && !child.turns.running)
+  const liveTurn = willAdoptPrompt && deps.spec.dialect?.inTurnBackgroundExecute ? turn : undefined
   await carryKeptAcpBackgroundWork(child, deps.spec.agent, liveTurn)
   // The agent runs the mode it had when the last app let go; the chat's own, picked since, is
   // written live as a pick on a running chat is, without holding the reattach.

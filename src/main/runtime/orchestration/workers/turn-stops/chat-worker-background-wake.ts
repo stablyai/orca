@@ -9,7 +9,7 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import { deliverWorkerCommandWake } from './worker-wake-delivery'
+import { deliverWorkerCommandWake, type WorkerCommandWakeOutcome } from './worker-wake-delivery'
 
 /** How long Orca waits for a best-effort self-waking agent to start its own turn after a
  *  background exit before falling back to waking it through its Dispatch mailbox. */
@@ -42,8 +42,9 @@ export function wakeWorkerAfterBackgroundExit(
   target: WorkerTurnStopDispatch,
   from: string,
   wait: { since: number; commands?: readonly string[] },
-  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'checkWorkerWakeability'>
-): void {
+  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'checkWorkerWakeability'>,
+  isStillValid?: () => boolean
+): WorkerCommandWakeOutcome | Promise<WorkerCommandWakeOutcome> {
   const dispatchId = workerTurnStopDispatchId(target)
   const wakeMessageId = `msg_bgwake_${createHash('sha256')
     .update(JSON.stringify([dispatchId, wait.since]))
@@ -52,7 +53,7 @@ export function wakeWorkerAfterBackgroundExit(
   const commands = wait.commands?.length
     ? `\n\n${wait.commands.map((command) => `- ${command}`).join('\n')}`
     : ''
-  const result = deliverWorkerCommandWake({
+  return deliverWorkerCommandWake({
     db,
     target,
     from,
@@ -63,13 +64,9 @@ export function wakeWorkerAfterBackgroundExit(
     subject: 'Your background task finished',
     body: `Orca: the background task you left running has ended.${commands}\n\nRead its output and continue your task; if the output can't be read any more, say so rather than guess what it printed. This is not coordinator mail; don't reply to it.`,
     skipIfUnread: true,
+    isStillValid,
     deps
   })
-  if (result instanceof Promise) {
-    void result.catch((error: unknown) =>
-      console.warn('[orchestration] waking a worker after its background task failed', error)
-    )
-  }
 }
 
 /** Local-dispatch wrapper preserved for callers that already hold the Dispatch row. */
@@ -77,10 +74,36 @@ export function wakeChatWorkerAfterBackgroundExit(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   wait: { since: number; commands?: readonly string[] },
-  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'checkWorkerWakeability'>
-): void {
+  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'checkWorkerWakeability'>,
+  isStillValid?: () => boolean
+): WorkerCommandWakeOutcome | Promise<WorkerCommandWakeOutcome> {
   const from = dispatch.assignee_orca_session_id
     ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
     : (dispatch.assignee_handle ?? `dispatch:${dispatch.id}`)
-  wakeWorkerAfterBackgroundExit(db, { kind: 'local', dispatch }, from, wait, deps)
+  return wakeWorkerAfterBackgroundExit(
+    db,
+    { kind: 'local', dispatch },
+    from,
+    wait,
+    deps,
+    isStillValid
+  )
+}
+
+/** Runs `onCommitted` only once a sync/async wake outcome succeeds (or no longer needs delivery). */
+export function finishBackgroundWake(
+  wake: WorkerCommandWakeOutcome | Promise<WorkerCommandWakeOutcome>,
+  label: string,
+  onCommitted?: () => void
+): void {
+  const apply = (res: WorkerCommandWakeOutcome) => {
+    if (res.outcome !== 'failed') {
+      onCommitted?.()
+    }
+  }
+  if (wake instanceof Promise) {
+    void wake.then(apply, (error: unknown) => console.warn(label, error))
+  } else {
+    apply(wake)
+  }
 }

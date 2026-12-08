@@ -43,6 +43,8 @@ export type WorkerCommandWakeInput = {
   body: string
   /** Skip inserting a command-end wake when unread mail already wakes the idle worker. */
   skipIfUnread?: boolean
+  /** Optional liveness guard re-checked after any async wakeability probe before sending. */
+  isStillValid?: () => boolean
   deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'checkWorkerWakeability'>
 }
 
@@ -50,6 +52,7 @@ export type WorkerCommandWakeOutcome =
   | { outcome: 'woke-worker' }
   | { outcome: 'already-sent' }
   | { outcome: 'skipped-closed' }
+  | { outcome: 'failed' }
   | { outcome: 'reported-lead'; reason: WorkerWakeUnreachableReason }
 
 function isOpenLocalDispatch(db: OrchestrationDb, dispatchId: string): boolean {
@@ -146,7 +149,7 @@ function reportUnwakeableWorker(
     return { outcome: 'reported-lead', reason }
   }
   const { dispatch } = target
-  escalateWorkerFailure(
+  const sent = escalateWorkerFailure(
     db,
     dispatch,
     {
@@ -158,6 +161,10 @@ function reportUnwakeableWorker(
     },
     deps.notify
   )
+  // Distinguish a committed (or already-stored) escalation from a failed DB write so callers can retry.
+  if (sent === null && db.getMessageById(id) === undefined) {
+    return { outcome: 'failed' }
+  }
   return { outcome: 'reported-lead', reason }
 }
 
@@ -166,6 +173,9 @@ function finishWakeDelivery(
   unreachable: WorkerWakeUnreachableReason | null
 ): WorkerCommandWakeOutcome {
   const { db, target, deps } = input
+  if (input.isStillValid && !input.isStillValid()) {
+    return { outcome: 'skipped-closed' }
+  }
   if (target.kind === 'local' && !isOpenLocalDispatch(db, target.dispatch.id)) {
     return { outcome: 'skipped-closed' }
   }
@@ -179,16 +189,27 @@ function finishWakeDelivery(
   if (db.getMessageById(input.wakeMessageId) || (input.skipIfUnread && db.hasUnreadMessages(to))) {
     return { outcome: 'already-sent' }
   }
-  const message = db.insertMessage({
-    id: input.wakeMessageId,
-    from: BACKGROUND_WAKE_SENDER,
-    to,
-    subject: input.subject,
-    body: input.body,
-    runId: target.dispatch.run_id
-  })
-  deps.notify(message.to_handle, message.type)
-  return { outcome: 'woke-worker' }
+  try {
+    const message = db.insertMessage({
+      id: input.wakeMessageId,
+      from: BACKGROUND_WAKE_SENDER,
+      to,
+      subject: input.subject,
+      body: input.body,
+      runId: target.dispatch.run_id
+    })
+    deps.notify(message.to_handle, message.type)
+    return { outcome: 'woke-worker' }
+  } catch (error) {
+    console.warn(
+      '[orchestration] inserting a worker command wake failed',
+      target.dispatch.id,
+      error
+    )
+    return db.getMessageById(input.wakeMessageId) !== undefined
+      ? { outcome: 'woke-worker' }
+      : { outcome: 'failed' }
+  }
 }
 
 /** Shared reliable worker-wake delivery for command completion and command deadlines.
