@@ -3,7 +3,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotTools, BotToolProblem } from '../../../shared/bot-tools'
+import type {
+  BotOwnTool,
+  BotToolDetails,
+  BotTools,
+  BotToolProblem,
+  BotToolServer
+} from '../../../shared/bot-tools'
 import type { ComposioConnection } from '../../../shared/composio/composio-apps'
 import { botConnectorEntries } from '../../../shared/bots/bot-connector-entries'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
@@ -16,6 +22,8 @@ import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-p
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type * as BotToolsHost from '../bot-tools-host'
 import type * as BotToolsFile from '../bot-tools-file'
+import type * as BotToolDetailsModule from '../bot-tool-details'
+import type * as BotToolOwnedSignIn from '../tool-oauth/bot-tool-owned-sign-in'
 import * as setupHomes from '../../composio/composio-setup-homes'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -46,6 +54,11 @@ vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
     }
   }
 })
+const toolMocks = vi.hoisted(() => ({
+  readBotToolDetails: vi.fn<(...args: unknown[]) => Promise<BotToolDetails>>(),
+  updateBotTool: vi.fn<(...args: unknown[]) => Promise<BotToolServer>>(),
+  addSortedBotTool: vi.fn<(...args: unknown[]) => Promise<BotOwnTool>>()
+}))
 vi.mock('../bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
   listBotTools: vi.fn(async (): Promise<BotTools> => ({
@@ -60,11 +73,20 @@ vi.mock('../bot-tools-host', async (importOriginal) => ({
     ],
     inherited: []
   })),
-  botToolProblems: vi.fn(async (): Promise<Record<string, BotToolProblem>> => ({}))
+  botToolProblems: vi.fn(async (): Promise<Record<string, BotToolProblem>> => ({})),
+  updateBotTool: (...args: unknown[]) => toolMocks.updateBotTool(...args)
 }))
 vi.mock('../bot-tools-file', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsFile>()),
   readBotToolServers: vi.fn(async () => [])
+}))
+vi.mock('../bot-tool-details', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotToolDetailsModule>()),
+  readBotToolDetails: (...args: unknown[]) => toolMocks.readBotToolDetails(...args)
+}))
+vi.mock('../tool-oauth/bot-tool-owned-sign-in', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotToolOwnedSignIn>()),
+  addSortedBotTool: (...args: unknown[]) => toolMocks.addSortedBotTool(...args)
 }))
 
 const AGENT: Bot = makeTestBot({
@@ -212,6 +234,162 @@ it('never hands a teammate the link ownerâ€™s account, a sign-in link or a toolâ
   expect(seen).not.toContain('owner-user')
   expect(seen).not.toContain('connect.composio.dev')
   expect(seen).not.toContain('mcp.vercel.com')
+})
+
+it('redacts URL icons on bots.tools.details, update, and add for teammates while keeping them for the owner', async () => {
+  const privateIconUrl = 'https://private.example.com/icon.png?token=secret-icon'
+  toolMocks.readBotToolDetails.mockResolvedValueOnce({
+    version: 'v1',
+    server: {
+      name: 'private-app',
+      icon: privateIconUrl,
+      url: 'https://mcp.example.com/private',
+      transport: 'http',
+      headers: []
+    }
+  })
+  toolMocks.readBotToolDetails.mockResolvedValueOnce({
+    version: 'v1',
+    server: {
+      name: 'private-app',
+      icon: privateIconUrl,
+      url: 'https://mcp.example.com/private',
+      transport: 'http',
+      headers: []
+    }
+  })
+  toolMocks.readBotToolDetails.mockResolvedValueOnce({
+    version: 'v1',
+    server: {
+      name: 'cal',
+      icon: 'calendar',
+      url: 'https://mcp.example.com/cal',
+      transport: 'http',
+      headers: []
+    }
+  })
+
+  const teammateDetails = await call(TEAMMATE, 'bots.tools.details', {
+    botId: AGENT.id,
+    name: 'private-app'
+  })
+  expect(JSON.stringify(teammateDetails)).not.toContain('secret-icon')
+  expect(teammateDetails).toEqual({
+    version: 'v1',
+    server: {
+      name: 'private-app',
+      url: 'https://mcp.example.com/private',
+      transport: 'http',
+      headers: []
+    }
+  })
+
+  const ownerDetails = await call(OWNER, 'bots.tools.details', {
+    botId: AGENT.id,
+    name: 'private-app'
+  })
+  expect(ownerDetails).toMatchObject({ server: { name: 'private-app', icon: privateIconUrl } })
+
+  const teammateNamedDetails = await call(TEAMMATE, 'bots.tools.details', {
+    botId: AGENT.id,
+    name: 'cal'
+  })
+  expect(teammateNamedDetails).toMatchObject({ server: { name: 'cal', icon: 'calendar' } })
+
+  const updateParams = {
+    botId: AGENT.id,
+    name: 'private-app',
+    version: 'a'.repeat(64),
+    config: {
+      name: 'private-app',
+      url: 'https://mcp.example.com/private',
+      transport: 'http' as const,
+      headers: []
+    }
+  }
+  toolMocks.updateBotTool.mockResolvedValueOnce({
+    name: 'private-app',
+    url: 'https://mcp.example.com/private',
+    transport: 'http',
+    icon: privateIconUrl
+  })
+  toolMocks.updateBotTool.mockResolvedValueOnce({
+    name: 'private-app',
+    url: 'https://mcp.example.com/private',
+    transport: 'http',
+    icon: privateIconUrl
+  })
+  toolMocks.updateBotTool.mockResolvedValueOnce({
+    name: 'cal',
+    url: 'https://mcp.example.com/cal',
+    transport: 'http',
+    icon: 'calendar'
+  })
+
+  const teammateUpdated = await call(TEAMMATE, 'bots.tools.update', updateParams)
+  expect(JSON.stringify(teammateUpdated)).not.toContain('secret-icon')
+  expect(teammateUpdated).toEqual({
+    tool: { name: 'private-app', detail: '', remote: true, signIn: undefined }
+  })
+
+  const ownerUpdated = await call(OWNER, 'bots.tools.update', updateParams)
+  expect(ownerUpdated).toMatchObject({
+    tool: { name: 'private-app', detail: 'https://mcp.example.com/private', icon: privateIconUrl }
+  })
+
+  const teammateNamedUpdated = await call(TEAMMATE, 'bots.tools.update', {
+    ...updateParams,
+    name: 'cal'
+  })
+  expect(teammateNamedUpdated).toEqual({
+    tool: { name: 'cal', detail: '', remote: true, icon: 'calendar', signIn: undefined }
+  })
+
+  const addParams = {
+    botId: AGENT.id,
+    source: 'https://mcp.example.com/private',
+    name: 'private-app',
+    icon: privateIconUrl
+  }
+  toolMocks.addSortedBotTool.mockResolvedValueOnce({
+    name: 'private-app',
+    detail: 'https://mcp.example.com/private',
+    remote: true,
+    icon: privateIconUrl
+  })
+  toolMocks.addSortedBotTool.mockResolvedValueOnce({
+    name: 'private-app',
+    detail: 'https://mcp.example.com/private',
+    remote: true,
+    icon: privateIconUrl
+  })
+  toolMocks.addSortedBotTool.mockResolvedValueOnce({
+    name: 'cal',
+    detail: 'https://mcp.example.com/cal',
+    remote: true,
+    icon: 'calendar'
+  })
+
+  const teammateAdded = await call(TEAMMATE, 'bots.tools.add', addParams)
+  expect(JSON.stringify(teammateAdded)).not.toContain('secret-icon')
+  expect(teammateAdded).toEqual({
+    tool: { name: 'private-app', detail: '', remote: true, signIn: undefined }
+  })
+
+  const ownerAdded = await call(OWNER, 'bots.tools.add', addParams)
+  expect(ownerAdded).toMatchObject({
+    tool: { name: 'private-app', detail: 'https://mcp.example.com/private', icon: privateIconUrl }
+  })
+
+  const teammateNamedAdded = await call(TEAMMATE, 'bots.tools.add', {
+    botId: AGENT.id,
+    source: 'https://mcp.example.com/cal',
+    name: 'cal',
+    icon: 'calendar'
+  })
+  expect(teammateNamedAdded).toEqual({
+    tool: { name: 'cal', detail: '', remote: true, icon: 'calendar', signIn: undefined }
+  })
 })
 
 /** One teammate act, watched from the owner's side: his window, desktop and phones get nothing. */

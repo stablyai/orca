@@ -22,7 +22,12 @@ export const BOT_JOURNAL_ITEM_BODIES = [
     z.object({
       kind: z.literal('tool-added'),
       botId: z.string().min(1),
-      tool: z.object({ name: z.string().min(1), detail: z.string(), remote: z.boolean() }),
+      tool: z.object({
+        name: z.string().min(1),
+        detail: z.string(),
+        remote: z.boolean(),
+        icon: z.string().min(1).optional()
+      }),
       addedAt: z.number().finite()
     })
   ),

@@ -6,6 +6,8 @@ import type { Bot } from '../../../shared/bot-types'
 import {
   isBotToolIconName,
   type BotOwnTool,
+  type BotToolDetails,
+  type BotToolMaskedSecret,
   type BotToolProblem,
   type BotTools
 } from '../../../shared/bot-tools'
@@ -154,7 +156,7 @@ function toolSignIn(signIn: BotToolSignInStatus): BotToolSignInStatus {
 }
 
 /** A tool by name and sign-in state: its URL or command line may carry a key. */
-function ownTool(tool: BotOwnTool): BotOwnTool {
+export function botShareOwnTool(tool: BotOwnTool): BotOwnTool {
   return {
     name: tool.name,
     detail: '',
@@ -164,10 +166,38 @@ function ownTool(tool: BotOwnTool): BotOwnTool {
   }
 }
 
+const maskedSecrets = (rows: readonly BotToolMaskedSecret[]): BotToolMaskedSecret[] =>
+  rows.map((row) => ({ key: row.key, configured: row.configured }))
+
+/** A tool's editor details without URL icons, so a teammate never reads a private icon URL. */
+export function botShareToolDetails(details: BotToolDetails): BotToolDetails {
+  const { server } = details
+  const icon = server.icon && isBotToolIconName(server.icon) ? { icon: server.icon } : {}
+  return {
+    version: details.version,
+    server:
+      'url' in server
+        ? {
+            name: server.name,
+            ...icon,
+            url: server.url,
+            transport: server.transport,
+            headers: maskedSecrets(server.headers)
+          }
+        : {
+            name: server.name,
+            ...icon,
+            command: server.command,
+            args: [...server.args],
+            env: maskedSecrets(server.env)
+          }
+  }
+}
+
 export function botShareTools(tools: BotTools): BotTools {
   return {
     agent: tools.agent,
-    own: tools.own.map(ownTool),
+    own: tools.own.map(botShareOwnTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
     hostMcpServers: tools.hostMcpServers
   }

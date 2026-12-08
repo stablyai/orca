@@ -14,8 +14,18 @@ export function isBotToolIconName(value: string): boolean {
   return BOT_TOOL_ICON_NAME_PATTERN.test(value)
 }
 
+function hasAsciiControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
 export function isBotToolIconUrl(value: string): boolean {
-  if (!value || value.length > 2048 || /[\0\r\n]/.test(value)) {
+  if (!value || value.length > 2048 || hasAsciiControlChar(value)) {
     return false
   }
   try {
@@ -24,7 +34,7 @@ export function isBotToolIconUrl(value: string): boolean {
       return false
     }
     const authority = botToolUrlAuthority(value)
-    return authority !== null && authority.userinfo === ''
+    return authority !== null && authority.userinfo === '' && authority.hostPort !== ''
   } catch {
     return false
   }
@@ -34,7 +44,7 @@ export const BotToolIcon = lazyZodSchema(() =>
   z
     .string()
     .refine(
-      (value) => !/[\0\r\n]/.test(value),
+      (value) => !hasAsciiControlChar(value),
       'Use an icon name or an HTTPS URL without embedded credentials'
     )
     .transform((value) => value.trim())

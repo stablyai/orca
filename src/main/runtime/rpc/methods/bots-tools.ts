@@ -214,18 +214,14 @@ export const BOT_TOOLS_METHODS = [
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
         const { name, detail, remote, icon } = tool
+        const cardTool = { name, detail, remote, ...(icon ? { icon } : {}) }
         appendOrcaChatCard(
           caller,
-          {
-            kind: 'tool-added',
-            botId: bot.id,
-            tool: { name, detail, remote, ...(icon ? { icon } : {}) },
-            addedAt: Date.now()
-          },
+          { kind: 'tool-added', botId: bot.id, tool: cardTool, addedAt: Date.now() },
           'showing an added tool in its chat'
         )
       }
-      return { tool }
+      return { tool: botShareScopedView(context)?.['bots.tools.add'](tool) ?? tool }
     }
   }),
   defineMethod({
@@ -241,11 +237,11 @@ export const BOT_TOOLS_METHODS = [
     name: 'bots.tools.details',
     ...sharedByBot('workspace'),
     params: BotToolTarget,
-    handler: async (params, context) =>
-      readBotToolDetails(
-        (await botToolsHome(context.runtime, targetBot(params, context))).folder,
-        params.name
-      )
+    handler: async (params, context) => {
+      const cli = await botToolsHome(context.runtime, targetBot(params, context))
+      const details = await readBotToolDetails(cli.folder, params.name)
+      return botShareScopedView(context)?.['bots.tools.details'](details) ?? details
+    }
   }),
   defineMethod({
     name: 'bots.tools.update',
@@ -257,7 +253,8 @@ export const BOT_TOOLS_METHODS = [
       const cli = await botToolsHome(context.runtime, bot)
       const server = await updateBotTool(cli, params.name, params.version, params.config)
       forgetBotToolSignIns(bot.id, params.name)
-      return { tool: botOwnTool(server, cli.folder) }
+      const tool = botOwnTool(server, cli.folder)
+      return { tool: botShareScopedView(context)?.['bots.tools.update'](tool) ?? tool }
     }
   }),
   defineMethod({
