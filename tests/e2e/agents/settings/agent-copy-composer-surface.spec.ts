@@ -39,10 +39,10 @@ test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the a
   orcaPage: page
 }) => {
   const { runsAs, trigger } = await openComposerWithCopy(page, 'chat')
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/, { timeout: 20_000 })
+  await expect(trigger).toHaveAccessibleName(/, Chat$/, { timeout: 20_000 })
 
   await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
 
   // A model click, then Enter on a searched model, keep the copy's CLI; the picker's draft was
   // seeded with the base agent's Chat.
@@ -50,23 +50,26 @@ test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the a
   await page.getByRole('option', { name: 'Haiku', exact: true }).click({ force: true })
   // The open menu hides the dialog; close it to read the field.
   await page.keyboard.press('Escape')
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
   await trigger.click({ force: true })
   await page.keyboard.type('Sonnet')
   await page.keyboard.press('Enter')
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
 
   // Chat named in the picker wins, and a later model change keeps it.
   await trigger.click({ force: true })
-  await page.getByRole('button', { name: /Launch chat|Open as chat/ }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await page
+    .getByRole('radiogroup', { name: 'Open in' })
+    .getByRole('radio', { name: 'Chat' })
+    .click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/, Chat$/)
   await trigger.click({ force: true })
   await page.getByRole('option', { name: 'Haiku', exact: true }).click({ force: true })
   await page.keyboard.press('Escape')
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await expect(trigger).toHaveAccessibleName(/, Chat$/)
 
   await runsAs.getByRole('radio', { name: 'Claude', exact: true }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await expect(trigger).toHaveAccessibleName(/, Chat$/)
 })
 
 test('a picked copy deleted later keeps Create off until the agent is picked', async ({
@@ -93,10 +96,10 @@ test('a picked copy deleted later keeps Create off until the agent is picked', a
 
 test('a Chat copy of a CLI agent shows Chat once picked', async ({ orcaPage: page }) => {
   const { runsAs, trigger } = await openComposerWithCopy(page, 'terminal')
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/, { timeout: 20_000 })
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/, { timeout: 20_000 })
 
   await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await expect(trigger).toHaveAccessibleName(/, Chat$/)
 })
 
 test('a surface named for one copy does not carry over to another copy', async ({
@@ -107,13 +110,16 @@ test('a surface named for one copy does not carry over to another copy', async (
     { id: 'claude.other', name: 'Claude Other', agent: 'claude', chat: false }
   ])
   // The field reads the agent's Chat once its setup has loaded and the picker can open.
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/, { timeout: 20_000 })
+  await expect(trigger).toHaveAccessibleName(/, Chat$/, { timeout: 20_000 })
   await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
   await trigger.click({ force: true })
-  await page.getByRole('button', { name: /Launch chat|Open as chat/ }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+  await page
+    .getByRole('radiogroup', { name: 'Open in' })
+    .getByRole('radio', { name: 'Chat' })
+    .click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/, Chat$/)
 
   await runsAs.getByRole('radio', { name: 'Claude Other' }).click({ force: true })
-  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await expect(trigger).toHaveAccessibleName(/, Terminal$/)
 })
