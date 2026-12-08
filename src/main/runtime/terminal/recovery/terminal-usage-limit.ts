@@ -5,6 +5,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit,
@@ -58,7 +59,10 @@ export class TerminalUsageLimit {
     string,
     { stateStartedAt: number; result: TerminalLimitSwitchOutcome }
   >()
-  private readonly lastNoticeByPtyId = new Map<string, string>()
+  private readonly inFlightSwitchByProvider = new Map<
+    AutomaticSwitchProvider,
+    Promise<AutomaticAccountSwitchResult | undefined>
+  >()
 
   constructor(private readonly deps: TerminalUsageLimitDeps) {}
 
@@ -141,13 +145,6 @@ export class TerminalUsageLimit {
     return adapter && limit ? { provider: adapter.provider, label: adapter.label, limit } : null
   }
 
-  private emitPaneNotice(ptyId: string, text: string): void {
-    if (this.lastNoticeByPtyId.get(ptyId) !== text) {
-      setBounded(this.lastNoticeByPtyId, ptyId, text, 256)
-      this.deps.emitPaneNotice(ptyId, text)
-    }
-  }
-
   private adapterForAgent(agentType: string): AutomaticSwitchAdapter | undefined {
     for (const adapter of this.deps.adapters().values()) {
       if (adapter.terminal?.agents.includes(agentType as TuiAgent)) {
@@ -173,78 +170,111 @@ export class TerminalUsageLimit {
       return UNMOVED
     }
     const mover = this.deps.paneMover()
-    const moveIfSpent = async (continueAfterLimit: boolean): Promise<TerminalLimitSwitchOutcome> =>
-      terminal.hostAccount() !== account &&
-      terminal.isAccountSpent?.(
-        account,
-        this.deps.readCooldowns(adapter.provider),
-        this.deps.now()
-      ) &&
-      (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit }))
-        ? { outcome: 'moved' }
-        : UNMOVED
-    if (limit === null || account !== terminal.hostAccount()) {
-      return moveIfSpent(limit !== null)
-    }
-    const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
-    const after = adapter.after()
-    if (
-      !Number.isFinite(after) ||
-      turnEndedAt <= after ||
-      turnEndedAt > now ||
-      cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
-    ) {
-      return UNMOVED
-    }
-    const home = await terminal.hostLaunchHome?.()
-    if (!home) {
-      return UNMOVED
-    }
-    const isCurrent = () =>
-      this.deps.isSwitchingEnabled() &&
-      isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
-      this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
-      (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
-    const result = await adapter.switch({
-      provider: adapter.provider,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      cuts: [
-        {
-          id: `terminal:${paneKey}`,
-          subject: {
-            kind: 'terminal',
-            paneKey,
-            ptyId: pane.pty.ptyId,
-            ...(pane.session?.transcriptPath && { transcriptPath: pane.session.transcriptPath }),
-            resumes: terminal.resumes && !pane.cannotFollow
-          },
-          cut: {
-            chain: 0,
-            turnItemId: String(turnEndedAt),
-            turnEndedAt,
-            ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
-          },
-          home,
-          ...(account !== null && { launchedAccountId: account })
-        }
-      ],
-      isCurrent,
-      commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
-    })
-    if (result && !('reasons' in result)) {
-      await mover.whenIdle(adapter.provider)
-      return mover.wasPtyMoved(pane.pty.ptyId) ? { outcome: 'moved' } : UNMOVED
-    }
-    if (result && 'reasons' in result) {
-      const reason = result.reasons[0]?.reason
-      const reasonText = reason
-        ? automaticAccountSwitchReasonText(reason, adapter.label)
-        : undefined
-      if (reasonText) {
-        this.emitPaneNotice(pane.pty.ptyId, reasonText)
+    mover.watchMovedPty(pane.pty.ptyId)
+    try {
+      const moveIfSpent = async (
+        continueAfterLimit: boolean
+      ): Promise<TerminalLimitSwitchOutcome> =>
+        mover.wasPtyMoved(pane.pty.ptyId) ||
+        (terminal.hostAccount() !== account &&
+          terminal.isAccountSpent?.(
+            account,
+            this.deps.readCooldowns(adapter.provider),
+            this.deps.now()
+          ) &&
+          (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
+          ? { outcome: 'moved' }
+          : UNMOVED
+      if (limit === null) {
+        return moveIfSpent(false)
       }
-      return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
+      mover.noteLimitedPane(adapter.provider, paneKey)
+      const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
+      if (!inFlight && account !== terminal.hostAccount()) {
+        return moveIfSpent(true)
+      }
+      const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+      const after = adapter.after()
+      if (
+        !inFlight &&
+        (!Number.isFinite(after) ||
+          turnEndedAt <= after ||
+          turnEndedAt > now ||
+          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now)
+      ) {
+        return UNMOVED
+      }
+      let result: AutomaticAccountSwitchResult | undefined
+      if (inFlight) {
+        // Single-flight per provider: concurrent limits share the active switch preflight.
+        result = await inFlight
+      } else {
+        const isCurrent = () =>
+          this.deps.isSwitchingEnabled() &&
+          isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
+          this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
+          (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
+        const switchPromise = (async () => {
+          const home = await terminal.hostLaunchHome?.()
+          if (!home) {
+            return undefined
+          }
+          return adapter.switch({
+            provider: adapter.provider,
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            cuts: [
+              {
+                id: `terminal:${paneKey}`,
+                subject: {
+                  kind: 'terminal',
+                  paneKey,
+                  ptyId: pane.pty.ptyId,
+                  ...(pane.session?.transcriptPath && {
+                    transcriptPath: pane.session.transcriptPath
+                  }),
+                  resumes: terminal.resumes && !pane.cannotFollow
+                },
+                cut: {
+                  chain: 0,
+                  turnItemId: String(turnEndedAt),
+                  turnEndedAt,
+                  ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+                },
+                home,
+                ...(account !== null && { launchedAccountId: account })
+              }
+            ],
+            isCurrent,
+            commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
+          })
+        })()
+        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
+        try {
+          result = await switchPromise
+        } finally {
+          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
+            this.inFlightSwitchByProvider.delete(adapter.provider)
+          }
+        }
+      }
+      if (result && !('reasons' in result)) {
+        await mover.whenIdle(adapter.provider)
+        return mover.wasPtyMoved(pane.pty.ptyId) ? { outcome: 'moved' } : UNMOVED
+      }
+      if (result && 'reasons' in result) {
+        const reason = result.reasons[0]?.reason
+        const reasonText = reason
+          ? automaticAccountSwitchReasonText(reason, adapter.label)
+          : undefined
+        if (reasonText) {
+          this.deps.emitPaneNotice(pane.pty.ptyId, reasonText)
+        }
+        return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
+      }
+      await mover.whenIdle(adapter.provider)
+      return moveIfSpent(true)
+    } finally {
+      mover.unwatchMovedPty(pane.pty.ptyId)
     }
-    return moveIfSpent(true)
   }
 }

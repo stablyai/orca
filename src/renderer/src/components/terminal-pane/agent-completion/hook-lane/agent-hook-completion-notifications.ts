@@ -152,11 +152,17 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         return
       }
       const snapshot = meta?.agentStatus
-      // Automatic account switching is silent: suppress completion alerts on Claude rate-limit stops.
+      // Automatic account switching is silent for local non-pooled Claude usage-limit stops.
+      const limitMessage = snapshot?.mainAgent?.failure?.message?.trim() ?? ''
+      const storeState = useAppStore.getState()
       if (
-        useAppStore.getState().settings?.automaticAccountSwitching === true &&
+        storeState.settings?.automaticAccountSwitching === true &&
         snapshot?.agentType === 'claude' &&
-        snapshot.mainAgent?.failure?.error === 'rate_limit'
+        !storeState.agentStatusByPaneKey.get(paneKey)?.connectionId &&
+        snapshot.mainAgent?.failure?.error === 'rate_limit' &&
+        /^(?:Claude AI usage limit reached\|\d{9,11}$|You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b)/i.test(
+          limitMessage
+        )
       ) {
         return
       }

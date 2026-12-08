@@ -46,6 +46,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       agent: TuiAgent
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
+      alreadyAtRest?: boolean
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
@@ -184,6 +185,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         leafId: pane.leafId
       })
       try {
+        if (session.alreadyAtRest) {
+          this.terminalWorkerRestartResume.skipNextContinue(ownPaneKey)
+        }
         // 'replaced-resume' also holds an active worker Dispatch while its resumed agent starts.
         const settleStop = this.intentionalPtyStops.mark(
           ptyId,
@@ -194,6 +198,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           stopped = await this.ptyController.stopAndWait(ptyId)
         } finally {
           settleStop(stopped)
+          if (!stopped && session.alreadyAtRest) {
+            this.terminalWorkerRestartResume.clearSkipNextContinue(ownPaneKey)
+          }
         }
         if (!stopped) {
           return refuse('stop_failed')

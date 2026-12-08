@@ -2,16 +2,25 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { PaneTopWarningBanner } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 
 const noticesByPtyId = new Map<string, string>()
+const dismissedByPtyId = new Map<string, string>()
 const listenersByPtyId = new Map<string, Set<() => void>>()
 let ipcSubscribed = false
 
-function setNotice(ptyId: string, text: string | null): void {
+function setNotice(ptyId: string, text: string | null, dismissed = false): void {
   const notify = (id: string) => listenersByPtyId.get(id)?.forEach((fn) => fn())
   if (text === null) {
+    const prev = noticesByPtyId.get(ptyId)
+    if (dismissed && prev) {
+      dismissedByPtyId.delete(ptyId)
+      dismissedByPtyId.set(ptyId, prev)
+      if (dismissedByPtyId.size > 128) {
+        dismissedByPtyId.delete(dismissedByPtyId.keys().next().value!)
+      }
+    }
     if (noticesByPtyId.delete(ptyId)) {
       notify(ptyId)
     }
-  } else if (noticesByPtyId.get(ptyId) !== text) {
+  } else if (noticesByPtyId.get(ptyId) !== text && dismissedByPtyId.get(ptyId) !== text) {
     noticesByPtyId.delete(ptyId)
     noticesByPtyId.set(ptyId, text)
     if (noticesByPtyId.size > 128) {
@@ -56,7 +65,7 @@ export function TerminalAutomaticSwitchBanner({
       tone="neutral"
       title={text}
       primaryAction={null}
-      onDismiss={() => setNotice(ptyId, null)}
+      onDismiss={() => setNotice(ptyId, null, true)}
     />
   ) : null
 }

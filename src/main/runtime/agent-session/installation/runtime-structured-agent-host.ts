@@ -60,6 +60,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >
+  private readonly lastTerminalSwitchNoticeByPtyId = new Map<string, string>()
   /** The bots every record-store open of this runtime titles teammates' Homes by. */
   protected readonly teammateHomeBots: TeammateHomeBots = () => this.store?.getBots?.() ?? []
 
@@ -129,6 +130,20 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   protected emitTerminalAutomaticSwitchNotice(ptyId: string, text: string | null): void {
+    if (text === null) {
+      this.lastTerminalSwitchNoticeByPtyId.delete(ptyId)
+    } else {
+      if (this.lastTerminalSwitchNoticeByPtyId.get(ptyId) === text) {
+        return
+      }
+      this.lastTerminalSwitchNoticeByPtyId.delete(ptyId)
+      this.lastTerminalSwitchNoticeByPtyId.set(ptyId, text)
+      if (this.lastTerminalSwitchNoticeByPtyId.size > 256) {
+        this.lastTerminalSwitchNoticeByPtyId.delete(
+          this.lastTerminalSwitchNoticeByPtyId.keys().next().value!
+        )
+      }
+    }
     getRuntimeDesktopSurface().sendToRenderers?.('pty:automaticSwitchNotice', { ptyId, text })
   }
 
