@@ -6,7 +6,10 @@ import {
 } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
 import { uniqueDirs } from '../../discovery/session-scanner-roots'
-import { grokAgentHostMetadataPath } from './session-scanner-grok-agent-host-paths'
+import {
+  grokAgentHostMetadataPath,
+  isInsideGrokAgentHostStore
+} from './session-scanner-grok-agent-host-paths'
 
 /** Legacy CLI summaries and the newer terminal/Desktop transcript stores are all Grok sessions. */
 export const GROK_AGENT_SOURCE: AiVaultAgentSource = {
@@ -27,7 +30,8 @@ export const GROK_AGENT_SOURCE: AiVaultAgentSource = {
     ]),
   extensions: ['.json', '.jsonl'],
   filePredicate: (file) =>
-    basename(file) === 'summary.json' || grokAgentHostMetadataPath(file) !== undefined,
+    grokAgentHostMetadataPath(file) !== undefined ||
+    (basename(file) === 'summary.json' && !isInsideGrokAgentHostStore(file)),
   contentDependencyPath: grokAgentHostMetadataPath,
   mergeRootDiscoveries: true
 }

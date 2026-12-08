@@ -1,5 +1,16 @@
 import { basename, dirname, join } from 'node:path'
 import { isSafeGrokSessionId } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { pathSegments } from '../../discovery/session-file-discovery'
+
+const GROK_AGENT_HOST_DIRS = ['agent-host', 'agent-host-daemon']
+
+/** A legacy summary.json here would make the whole-directory delete remove agent-transcripts/. */
+export function isInsideGrokAgentHostStore(filePath: string): boolean {
+  const segments = pathSegments(filePath)
+  return segments.some(
+    (segment, index) => GROK_AGENT_HOST_DIRS.includes(segment) && segments[index + 1] === 'projects'
+  )
+}
 
 /** Both agent-host stores place a transcript below projects/<slug>/agent-transcripts/<id>/. */
 export function grokAgentHostMetadataPath(transcriptPath: string): string | undefined {
@@ -16,7 +27,7 @@ export function grokAgentHostMetadataPath(transcriptPath: string): string | unde
     basename(sessionDir) !== sessionId ||
     basename(transcriptsDir) !== 'agent-transcripts' ||
     basename(projectsDir) !== 'projects' ||
-    !['agent-host', 'agent-host-daemon'].includes(basename(hostRoot))
+    !GROK_AGENT_HOST_DIRS.includes(basename(hostRoot))
   ) {
     return undefined
   }

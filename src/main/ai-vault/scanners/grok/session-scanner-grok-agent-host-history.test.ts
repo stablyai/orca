@@ -28,6 +28,7 @@ const { isolatedScanRoots, writeJsonlFile } =
 const { deleteAiVaultSessionFile } = await import('../../deletion/session-delete')
 const { aiVaultSessionLogFilePath } =
   await import('../../../../shared/ai-vault/session-display/ai-vault-session-log-resource')
+const { validateAiVaultSessionDeleteTarget } = await import('../../deletion/session-delete-target')
 const { LOCAL_EXECUTION_HOST_ID } = await import('../../../../shared/execution-host/execution-host')
 
 afterAll(async () => {
@@ -225,6 +226,17 @@ it('indexes Grok agent-host transcripts with their own metadata and keeps histor
   ).toEqual({ outcome: 'deleted' })
   await expect(stat(refreshed.filePath)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await readFile(sibling, 'utf-8')).toBe('unrelated file')
+
+  const straySummary = join(dirname(dirname(refreshed.filePath)), 'summary.json')
+  await writeFile(straySummary, JSON.stringify({ info: { id: 'stray' } }))
+  expect(
+    validateAiVaultSessionDeleteTarget({
+      agent: 'grok',
+      filePath: straySummary,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      rootOptions: roots
+    })
+  ).toMatchObject({ allowed: false, reason: 'undiscoverable-path' })
 })
 
 it('keeps readable transcripts visible while failed metadata is retried', async () => {
