@@ -4,7 +4,11 @@ import {
   isAntigravityReferenceSession,
   antigravityTranscriptReferencePrompt
 } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import {
+  kiroHomeFromSessionFilePath,
+  normalizeAiVaultResumeFilePath,
+  qoderCnHomeFromSessionFilePath
+} from './ai-vault-resume-path'
 import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
@@ -59,6 +63,7 @@ export function buildAiVaultResumeCommand(args: {
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
   const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
+  const qoderCnHome = agent === 'qoder-cn' ? qoderCnHomeFromSessionFilePath(referencePath) : null
   return buildAiVaultResumeShellCommand({
     resumeCommand,
     cwd,
@@ -66,17 +71,22 @@ export function buildAiVaultResumeCommand(args: {
     codexHome,
     kiroHome,
     dshHome,
+    qoderCnHome,
     shell,
     clearEnvNames: args.clearEnvNames
   })
 }
 
-type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME'; value: string }
+type HomeEnvPin = {
+  name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME' | 'QODERCN_CONFIG_DIR'
+  value: string
+}
 
 function resolveHomeEnvPin(
   codexHome: string | null | undefined,
   kiroHome: string | null | undefined,
-  dshHome: string | null | undefined
+  dshHome: string | null | undefined,
+  qoderCnHome: string | null | undefined
 ): HomeEnvPin | null {
   const codex = codexHome?.trim()
   if (codex) {
@@ -87,7 +97,11 @@ function resolveHomeEnvPin(
     return { name: 'KIRO_HOME', value: kiro }
   }
   const dsh = dshHome?.trim()
-  return dsh ? { name: 'DSH_HOME', value: dsh } : null
+  if (dsh) {
+    return { name: 'DSH_HOME', value: dsh }
+  }
+  const qoderCn = qoderCnHome?.trim()
+  return qoderCn ? { name: 'QODERCN_CONFIG_DIR', value: qoderCn } : null
 }
 
 export function buildAiVaultResumeShellCommand(args: {
@@ -97,13 +111,14 @@ export function buildAiVaultResumeShellCommand(args: {
   codexHome?: string | null
   kiroHome?: string | null
   dshHome?: string | null
+  qoderCnHome?: string | null
   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
   clearEnvNames?: readonly string[]
   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
   shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
-  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
+  const { cwd, platform, codexHome, kiroHome, dshHome, qoderCnHome, shell, clearEnvNames } = args
+  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome, qoderCnHome)
 
   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
   if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
@@ -235,6 +250,7 @@ function buildAgentResumeInvocation(
     case 'cline':
       return `${baseCommand} --id ${sessionArg}`
     case 'qoder':
+    case 'qoder-cn':
     case 'codebuddy':
     case 'claude':
     case 'zcode':
