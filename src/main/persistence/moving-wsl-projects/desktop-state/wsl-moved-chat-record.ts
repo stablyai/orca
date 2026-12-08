@@ -67,11 +67,15 @@ export async function readWslMovedChatRecord(
     if (parsed.version !== RECORD_VERSION) {
       throw new Error(`unsupported version ${String(parsed.version)}`)
     }
-    const projects = parsed.projects.map(parseProject)
-    if (projects.some((project) => project === null)) {
-      throw new Error('unparseable entry')
+    const projects: WslMovedProject[] = []
+    for (const entry of parsed.projects) {
+      const project = parseProject(entry)
+      if (!project) {
+        throw new Error('unparseable entry')
+      }
+      projects.push(project)
     }
-    return projects as WslMovedProject[]
+    return projects
   } catch (error) {
     console.warn('[wsl-move] The moved chats record is unreadable:', error)
     return null
