@@ -109,11 +109,61 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     const step = orchestrator.trigger('Ubuntu', 'connect')
     await vi.waitFor(() => expect(ports.preview).toHaveBeenCalled())
     const reply = await orchestrator.userAction('Ubuntu', 'decline')
-    expect(reply.record.state).toMatchObject({ reason: 'declined', cause: 'not-asked' })
     answer(ready('Ubuntu'))
     await step
+    expect(reply.record.state).toMatchObject({ reason: 'declined', cause: 'not-asked' })
     expect(ports.start).not.toHaveBeenCalled()
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ cause: 'not-asked' })
+  })
+
+  it('keeps a decline made while the step awaits the host Remove check', async () => {
+    const orchestrator = start()
+    let settle: (pending: boolean) => void = () => {}
+    vi.mocked(ports.hostRemovalPending).mockImplementation(
+      () => new Promise<boolean>((resolve) => (settle = resolve))
+    )
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.hostRemovalPending).toHaveBeenCalled())
+    await orchestrator.userAction('Ubuntu', 'decline')
+    // A pending Remove would park the stale record over the decline, losing its cause.
+    settle(true)
+    await step
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
+      reason: 'declined',
+      cause: 'not-asked'
+    })
+  })
+
+  it('keeps a decline made while the step awaits whether the host was kept', async () => {
+    const orchestrator = start()
+    vi.mocked(ports.hostRemovalPending).mockReturnValue(true)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    vi.mocked(ports.hostRemovalPending).mockReturnValue(false)
+    let settle: (kept: boolean) => void = () => {}
+    vi.mocked(ports.hasHost).mockImplementation(
+      () => new Promise<boolean>((resolve) => (settle = resolve))
+    )
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.hasHost).toHaveBeenCalled())
+    await orchestrator.userAction('Ubuntu', 'decline')
+    settle(true)
+    await step
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
+      reason: 'declined',
+      cause: 'not-asked'
+    })
+  })
+
+  it("keeps Don't ask again when Not now comes after it", async () => {
+    const orchestrator = start()
+    await orchestrator.userAction('Ubuntu', 'decline')
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
+      reason: 'declined',
+      cause: 'not-asked'
+    })
   })
 
   it('reports the saved choices unloaded until an unreadable sidecar is read', async () => {

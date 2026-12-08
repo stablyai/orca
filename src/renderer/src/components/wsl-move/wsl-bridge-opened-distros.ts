@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
+import { wslMoveDistroOfPath } from './wsl-move-scope-rows'
 
 /** `openedAt`: the last open, so a lapsed "Not now" shows again on an open, never by a timer. */
 type OpenedState = { opened: ReadonlySet<string>; openedAt: number }
@@ -13,7 +14,12 @@ export const useWslBridgeOpenedDistros = create<OpenedState>(() => ({
   openedAt: 0
 }))
 
-export function noteWslBridgeDistroOpened(distro: string): void {
+/** Notes the distro of an opened project's path; a Windows-drive path wakes no bridge project. */
+export function noteWslBridgeProjectOpened(path: string): void {
+  const distro = wslMoveDistroOfPath(path)
+  if (!distro) {
+    return
+  }
   const key = wslMoveOrchestratorDistroKey(distro)
   const { opened } = useWslBridgeOpenedDistros.getState()
   useWslBridgeOpenedDistros.setState({

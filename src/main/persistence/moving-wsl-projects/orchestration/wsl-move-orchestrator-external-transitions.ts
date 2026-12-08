@@ -55,11 +55,13 @@ export function applyWslMoveUserAction(
     return record
   }
   if (action === 'not-now') {
-    return withWslMoveOrchestratorState(
-      record,
-      { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
-      now
-    )
+    return notAsked(record)
+      ? record
+      : withWslMoveOrchestratorState(
+          record,
+          { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
+          now
+        )
   }
   if (action === 'decline') {
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
