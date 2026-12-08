@@ -32,6 +32,18 @@ import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 
+async function withBusy(
+  setBusy: (busy: boolean) => void,
+  work: () => Promise<void>
+): Promise<void> {
+  setBusy(true)
+  try {
+    await work()
+  } finally {
+    setBusy(false)
+  }
+}
+
 export function BotLarkCard({
   bot,
   app,
@@ -122,25 +134,23 @@ export function BotLarkCard({
     t
   ])
 
-  const checkApproval = async (): Promise<void> => {
-    setCheckingApproval(true)
-    try {
-      const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
-      if (!res.ok) {
-        toast.error(
-          t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
-            service
-          })
-        )
-        return
+  const checkApproval = (): Promise<void> =>
+    withBusy(setCheckingApproval, async () => {
+      try {
+        const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
+        if (!res.ok) {
+          toast.error(
+            t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
+              service
+            })
+          )
+          return
+        }
+        void refreshBotLark(bot.hostId)
+      } catch (error: unknown) {
+        toast.error(botErrorMessage(error))
       }
-      void refreshBotLark(bot.hostId)
-    } catch (error: unknown) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setCheckingApproval(false)
-    }
-  }
+    })
 
   const exportDiagnostics = async (): Promise<void> => {
     const res = await botLarkCalls(bot.hostId).exportDiagnostics({ appId: app.appId })
