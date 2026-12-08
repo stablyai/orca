@@ -41,6 +41,8 @@ export type ClaudeChatAccountInput = {
   recordHome: string
   /** The account that launch names (pin or selection), preferred when System default holds it. */
   launchAccountId?: string | null
+  /** The launch is pinned (`--account` or its bot's account): the host selection can't move it. */
+  pinned?: boolean
   hasTranscript?: typeof claudeTranscriptExists
   /** The login a non-managed folder holds; `configDir` undefined is the user's default folder. */
   folderLogin?: (configDir: string | undefined) => Promise<ClaudeFolderLogin | null>
@@ -94,9 +96,10 @@ export async function readClaudeChatAccount(
   }
 
   const runsOn = await accountAt(launchHome)
+  const pinned = input.pinned ? { pinned: true as const } : {}
   const head = activeProviderContext(input.record).head?.handle ?? null
   if (!head) {
-    return { status: 'ok', runsOn, history: null, mismatch: false }
+    return { status: 'ok', runsOn, history: null, mismatch: false, ...pinned }
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   // The launch's own inputs (claude-structured-launch-resolution): a pending rewind starts its fork.
@@ -104,7 +107,7 @@ export async function readClaudeChatAccount(
   const providerSessionId = fork ? fork.sessionId : head.nativeId
   const leafUuid = head.nativeId === providerSessionId ? claudeProviderHandleLeafUuid(head) : null
   if (await hasTranscript({ providerSessionId, claudeConfigDir: launchHome })) {
-    return { status: 'ok', runsOn, history: runsOn, mismatch: false }
+    return { status: 'ok', runsOn, history: runsOn, mismatch: false, ...pinned }
   }
   // The same facts `claudeLaunchResumesTranscript` refuses a send on: a resume leaf whose
   // transcript is in another folder, or a rewind fork whose source is.
@@ -117,16 +120,19 @@ export async function readClaudeChatAccount(
       hasTranscript
     })
   const source = fork?.throughEntryId ? fork.sourceSessionId : null
+  // The fork's own transcript first: once materialized it holds the rewound history, so it names
+  // the account to continue on even while its source sits in yet another one.
+  const ownHome = await elsewhere(providerSessionId)
   const sourceHere =
     source !== null &&
     (await hasTranscript({ providerSessionId: source, claudeConfigDir: launchHome }))
   const sourceHome = source && !sourceHere ? await elsewhere(source) : null
-  const ownHome = sourceHome ? null : await elsewhere(providerSessionId)
-  const historyHome = sourceHome ?? ownHome
+  const historyHome = ownHome ?? sourceHome
   return {
     status: 'ok',
     runsOn,
     history: historyHome ? await accountAt(historyHome) : null,
-    mismatch: sourceHome !== null || (ownHome !== null && leafUuid !== null)
+    mismatch: sourceHome !== null || (ownHome !== null && leafUuid !== null),
+    ...pinned
   }
 }

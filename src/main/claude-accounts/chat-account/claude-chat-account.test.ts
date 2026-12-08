@@ -27,7 +27,7 @@ let router: ClaudeProfileRouter
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-claude-chat-account-'))
   settings = getDefaultSettings(root)
-  settings.claudeManagedAccounts = ['work', 'personal'].map((id) => ({
+  settings.claudeManagedAccounts = ['work', 'personal', 'spare'].map((id) => ({
     id,
     email: `${id}@example.test`,
     authMethod: 'subscription-oauth',
@@ -46,7 +46,7 @@ beforeEach(async () => {
     refreshWaitMs: 1,
     runSetup: () => new Promise<never>(() => {})
   })
-  for (const id of ['work', 'personal']) {
+  for (const id of ['work', 'personal', 'spare']) {
     const home = router.accountHome(id)
     await mkdir(home, { recursive: true })
     await writeFile(join(dirname(home), 'profile.json'), '{}')
@@ -253,4 +253,42 @@ it('judges a pending rewind by the fork the send starts, as the launch does', as
   // Rewound to an entry: the fork copies personal's transcript, which work cannot read.
   const kept = await chipFor({ ...chat, rewind: rewind('entry-1') })
   expect(kept.chip).toMatchObject({ history: { accountId: 'personal' }, mismatch: true })
+})
+
+it("names the account holding a materialized rewind fork, not its source's", async () => {
+  installClaudeAccountPins({ bot: () => null, launch: () => null })
+  // Rewound in personal, the fork was copied into work; the host now selects spare.
+  await writeTranscript('personal', 'chat-4')
+  await writeTranscript('work', 'fork-4')
+  settings.activeClaudeManagedAccountId = 'spare'
+  const { chip, launchHome, recordHome } = await chipFor({
+    location: PLAIN,
+    sessionId: 'orca-4',
+    createdOn: 'work',
+    head: { sessionId: 'chat-4', leaf: 'leaf-4' },
+    rewind: {
+      operationId: 'op-4',
+      callerKey: 'caller-4',
+      itemId: 'item-4',
+      expectedEpoch: 'epoch-4',
+      phase: 'provider-succeeded',
+      providerFork: {
+        sessionId: 'fork-4',
+        sourceSessionId: 'chat-4',
+        throughEntryId: 'entry-4',
+        replacesSessionId: 'chat-4'
+      }
+    }
+  })
+  expect(chip).toMatchObject({ history: { accountId: 'work' }, mismatch: true })
+  // The send is refused on the same facts: spare reads neither the fork nor its source.
+  await expect(
+    claudeLaunchResumesTranscript({
+      router,
+      leafUuid: 'entry-4',
+      providerSessionId: 'chat-4',
+      claudeConfigDir: launchHome,
+      recordHome
+    })
+  ).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
 })

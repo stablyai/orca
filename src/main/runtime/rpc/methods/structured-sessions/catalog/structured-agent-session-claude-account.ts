@@ -44,15 +44,15 @@ export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
           (await host.deps.launchAccountHome?.(record, 'identity').catch(() => null)) ?? null
         ) ?? recordHome
       const settings = ctx.runtime.requireStore().getSettings()
+      const pin = claudeAccountPinFor(record.location, sessionId)
       return readClaudeChatAccount({
         record,
         router,
         settings,
         launchHome,
         recordHome,
-        launchAccountId:
-          claudeAccountPinFor(record.location, sessionId) ??
-          getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' })
+        launchAccountId: pin ?? getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' }),
+        pinned: pin !== null
       })
     }
   })
