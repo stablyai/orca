@@ -14,7 +14,6 @@ const PAD_T = 10
 const PAD_B = 20
 const PLOT_W = VB_W - PAD_L - PAD_R
 const PLOT_H = VB_H - PAD_T - PAD_B
-
 const SERIES_STROKE = [
   'stroke-chart-1',
   'stroke-chart-3',
@@ -24,21 +23,20 @@ const SERIES_STROKE = [
 const SERIES_DOT = ['bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
-  const date = new Date(tMs)
-  if (windowMinutes <= 360) {
-    return date.toLocaleTimeString(
-      [],
-      compact ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' }
-    )
-  }
-  return date.toLocaleDateString([], { weekday: 'short' })
+  const d = new Date(tMs)
+  return windowMinutes <= 360
+    ? d.toLocaleTimeString(
+        [],
+        compact ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' }
+      )
+    : d.toLocaleDateString([], { weekday: 'short' })
 }
 
 export function fmtUsageTipTime(tMs: number, windowMinutes: number): string {
-  const date = new Date(tMs)
+  const d = new Date(tMs)
   return windowMinutes <= 360
-    ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+    ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
 export function UsageChartGrid({
@@ -103,26 +101,19 @@ export function UsageTrendChart({
     ...trend.samples,
     ...trend.projection
   ]
-  const solidPath = trend.samples
-    .map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`)
-    .join(' ')
-  const areaPath =
-    trend.samples.length > 1
-      ? `${solidPath} L${xOf(trend.samples.at(-1)!.tMs)} ${yOf(0)} L${xOf(trend.samples[0].tMs)} ${yOf(0)} Z`
-      : ''
+  const pathOf = (pts: readonly UsageTrendSample[]): string =>
+    pts.map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`).join(' ')
+  const solidPath = pathOf(trend.samples)
   const firstSolid = trend.samples[0]
   const lastSolid = trend.samples.at(-1)
+  const areaPath =
+    trend.samples.length > 1 && lastSolid
+      ? `${solidPath} L${xOf(lastSolid.tMs)} ${yOf(0)} L${xOf(firstSolid.tMs)} ${yOf(0)} Z`
+      : ''
   const dottedPath =
-    trend.dottedOrigin && firstSolid
-      ? `M${xOf(trend.dottedOrigin.tMs)} ${yOf(trend.dottedOrigin.pooled)} L${xOf(firstSolid.tMs)} ${yOf(firstSolid.pooled)}`
-      : ''
+    trend.dottedOrigin && firstSolid ? pathOf([trend.dottedOrigin, firstSolid]) : ''
   const projPath =
-    lastSolid && trend.projection.length > 0
-      ? [lastSolid, ...trend.projection]
-          .map((s, i) => `${i === 0 ? 'M' : 'L'}${xOf(s.tMs)} ${yOf(s.pooled)}`)
-          .join(' ')
-      : ''
-
+    lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const nowX = xOf(trend.nowMs)
   const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
   const hoveredX = hovered ? xOf(hovered.tMs) : null
@@ -143,16 +134,13 @@ export function UsageTrendChart({
             return
           }
           const ctm = e.currentTarget.getScreenCTM()
-          let svgX: number
-          if (ctm) {
-            svgX = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x
-          } else {
-            const rect = e.currentTarget.getBoundingClientRect()
-            if (rect.width <= 0) {
-              return
-            }
-            svgX = ((e.clientX - rect.left) / rect.width) * VB_W
+          const rect = ctm ? null : e.currentTarget.getBoundingClientRect()
+          if (!ctm && (!rect || rect.width <= 0)) {
+            return
           }
+          const svgX = ctm
+            ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x
+            : ((e.clientX - rect!.left) / rect!.width) * VB_W
           let best = 0
           let bestD = Number.POSITIVE_INFINITY
           for (let i = 0; i < allPoints.length; i += 1) {

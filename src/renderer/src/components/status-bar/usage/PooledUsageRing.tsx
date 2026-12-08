@@ -4,7 +4,10 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import type { AccountWindowPool } from '../../../../../shared/agent-usage/display/weekly-account-pool'
 import { getUsageHealthTone, type UsageHealthTone } from './usage-health-tone'
 
-const DEFAULT_RING_SIZE = 60
+const RING_SIZE = 60
+const CENTER = RING_SIZE / 2
+const RADIUS = CENTER - 5
+const STROKE_WIDTH = 6
 
 const RING_STROKE_CLASS: Record<UsageHealthTone, string> = {
   healthy: 'stroke-emerald-600 dark:stroke-emerald-500',
@@ -12,25 +15,24 @@ const RING_STROKE_CLASS: Record<UsageHealthTone, string> = {
   urgent: 'stroke-red-500'
 }
 
-function polar(deg: number, center: number, radius: number): [number, number] {
+function polar(deg: number, radius = RADIUS): [number, number] {
   const rad = ((deg - 90) * Math.PI) / 180
   return [
-    +(center + radius * Math.cos(rad)).toFixed(2),
-    +(center + radius * Math.sin(rad)).toFixed(2)
+    +(CENTER + radius * Math.cos(rad)).toFixed(2),
+    +(CENTER + radius * Math.sin(rad)).toFixed(2)
   ]
 }
 
-function arcPath(startDeg: number, endDeg: number, center: number, radius: number): string {
-  const [sx, sy] = polar(startDeg, center, radius)
-  const [ex, ey] = polar(endDeg, center, radius)
+function arcPath(startDeg: number, endDeg: number): string {
+  const [sx, sy] = polar(startDeg)
+  const [ex, ey] = polar(endDeg)
   const largeArc = endDeg - startDeg > 180 ? 1 : 0
-  return `M${sx} ${sy} A${radius} ${radius} 0 ${largeArc} 1 ${ex} ${ey}`
+  return `M${sx} ${sy} A${RADIUS} ${RADIUS} 0 ${largeArc} 1 ${ex} ${ey}`
 }
 
 export function PooledUsageRing({
   pool,
   display,
-  size = DEFAULT_RING_SIZE,
   failed = false,
   pulse = false,
   highlightedAccountId = null,
@@ -38,20 +40,12 @@ export function PooledUsageRing({
 }: {
   pool: AccountWindowPool | null
   display: UsagePercentageDisplay
-  size?: number
   failed?: boolean
   pulse?: boolean
   highlightedAccountId?: string | null
   ariaLabel?: string
 }): React.JSX.Element {
   const stripeId = useId()
-  const center = size / 2
-  const strokeWidth = size >= 100 ? 10 : 6
-  const radius = center - Math.ceil(strokeWidth / 2) - 2
-  const tickReach = size >= 100 ? 7 : 5
-  const fontSize = size >= 100 ? 22 : 12
-  const textOffsetY = size >= 100 ? 7 : 4
-
   const toneClass = pool ? RING_STROKE_CLASS[getUsageHealthTone(pool.pooledUsedPercent)] : ''
   const atLimit = pool !== null && pool.pooledRemainingPercent <= 0.5
   const centerLabel = pool ? `${Math.round(pool.displayedPercent)}%` : '—'
@@ -76,9 +70,9 @@ export function PooledUsageRing({
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
+      width={RING_SIZE}
+      height={RING_SIZE}
+      viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
       role="img"
       aria-label={ariaLabel}
       className="shrink-0"
@@ -97,20 +91,20 @@ export function PooledUsageRing({
             </pattern>
           </defs>
           <circle
-            cx={center}
-            cy={center}
-            r={radius}
+            cx={CENTER}
+            cy={CENTER}
+            r={RADIUS}
             stroke={`url(#${stripeId})`}
-            strokeWidth={strokeWidth}
+            strokeWidth={STROKE_WIDTH}
             fill="none"
           />
         </>
       ) : (
         <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          strokeWidth={strokeWidth}
+          cx={CENTER}
+          cy={CENTER}
+          r={RADIUS}
+          strokeWidth={STROKE_WIDTH}
           fill="none"
           className={cn(
             'stroke-foreground/10',
@@ -132,10 +126,10 @@ export function PooledUsageRing({
               <circle
                 key={segment.id}
                 data-pool-segment={segment.id}
-                cx={center}
-                cy={center}
-                r={radius}
-                strokeWidth={strokeWidth}
+                cx={CENTER}
+                cy={CENTER}
+                r={RADIUS}
+                strokeWidth={STROKE_WIDTH}
                 fill="none"
                 className={toneClass}
                 style={{ opacity }}
@@ -144,8 +138,8 @@ export function PooledUsageRing({
               <path
                 key={segment.id}
                 data-pool-segment={segment.id}
-                d={arcPath(segment.startDeg, segment.endDeg, center, radius)}
-                strokeWidth={strokeWidth}
+                d={arcPath(segment.startDeg, segment.endDeg)}
+                strokeWidth={STROKE_WIDTH}
                 fill="none"
                 className={toneClass}
                 style={{ opacity }}
@@ -155,8 +149,8 @@ export function PooledUsageRing({
         : null}
 
       {separatorAngles.map((angle) => {
-        const [x1, y1] = polar(angle, center, radius - strokeWidth / 2 - 0.5)
-        const [x2, y2] = polar(angle, center, radius + strokeWidth / 2 + 0.5)
+        const [x1, y1] = polar(angle, RADIUS - STROKE_WIDTH / 2 - 0.5)
+        const [x2, y2] = polar(angle, RADIUS + STROKE_WIDTH / 2 + 0.5)
         return (
           <line
             key={`sep-${angle}`}
@@ -164,7 +158,7 @@ export function PooledUsageRing({
             y1={y1}
             x2={x2}
             y2={y2}
-            strokeWidth={size >= 100 ? 1.5 : 1}
+            strokeWidth={1}
             className="stroke-popover"
           />
         )
@@ -172,15 +166,15 @@ export function PooledUsageRing({
 
       {paceTickDeg !== null
         ? (() => {
-            const [x1, y1] = polar(paceTickDeg, center, radius - tickReach)
-            const [x2, y2] = polar(paceTickDeg, center, radius + tickReach)
+            const [x1, y1] = polar(paceTickDeg, RADIUS - 5)
+            const [x2, y2] = polar(paceTickDeg, RADIUS + 5)
             return (
               <line
                 x1={x1}
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                strokeWidth={size >= 100 ? 2 : 1.5}
+                strokeWidth={1.5}
                 className="stroke-foreground"
               />
             )
@@ -188,10 +182,10 @@ export function PooledUsageRing({
         : null}
 
       <text
-        x={center}
-        y={center + textOffsetY}
+        x={CENTER}
+        y={CENTER + 4}
         textAnchor="middle"
-        fontSize={fontSize}
+        fontSize={12}
         fontWeight={600}
         className={cn('tabular-nums', atLimit ? 'fill-destructive' : 'fill-foreground')}
       >
