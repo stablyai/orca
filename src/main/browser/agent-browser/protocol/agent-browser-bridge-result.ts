@@ -1,4 +1,5 @@
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   parseAgentBrowserJsonOutput,
   type AgentBrowserEnvelope
@@ -20,7 +21,7 @@ export function translateResult(
       ok: false,
       error: {
         code: 'browser_error',
-        message: `Unexpected output from agent-browser: ${scrubBrowserPasswordText(stdout).slice(0, 1000)}`
+        message: `Unexpected output from agent-browser: ${sliceAtCodeUnitLimit(scrubBrowserPasswordText(stdout), 1000)}`
       }
     }
   }

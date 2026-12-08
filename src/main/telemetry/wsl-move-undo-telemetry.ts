@@ -5,6 +5,7 @@
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import { WSL_MOVE_UNDO_OUTCOME_VALUES } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type { WslMoveUseLocallyResult } from '../../shared/wsl-move/wsl-moved-project'
+import type { WslMoveCutover } from '../../shared/wsl-move/wsl-move-cutover'
 import { track } from './client'
 import { durationBucket } from './wsl-move-telemetry'
 
@@ -27,22 +28,61 @@ export function wslMoveUndoOutcome(result: WslMoveUseLocallyResult): Props['outc
   return WSL_MOVE_UNDO_OUTCOME_VALUES.find((candidate) => candidate === value) ?? 'other'
 }
 
-/** Runs one undo with its outcome reported; the undo's own result is returned as is. */
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+
+/** Time since a move started, bucketed; a clock moved back reads as just now. */
+export function wslMoveAgeBucket(ageMs: number): Exclude<Props['since_move_bucket'], 'none'> {
+  if (!(ageMs >= HOUR_MS)) {
+    return 'lt_1h'
+  }
+  if (ageMs < DAY_MS) {
+    return '1h_24h'
+  }
+  if (ageMs < 7 * DAY_MS) {
+    return '1d_7d'
+  }
+  return ageMs < 30 * DAY_MS ? '7d_30d' : 'gte_30d'
+}
+
+export type WslMoveUndoneMove = Pick<WslMoveCutover, 'startedAt' | 'initiator'>
+
+/**
+ * Runs one undo with its outcome reported; the undo's own result is returned as is. `run` notes
+ * the move it found, so the row says who started that move and how long ago, never when.
+ */
 export async function runTrackedWslMoveUndo(
   now: () => number,
-  run: () => Promise<WslMoveUseLocallyResult>
+  run: (noteMove: (move: WslMoveUndoneMove) => void) => Promise<WslMoveUseLocallyResult>,
+  {
+    wallNow = Date.now,
+    kind = 'use_here'
+  }: { wallNow?: () => number; kind?: Props['undo_kind'] } = {}
 ): Promise<WslMoveUseLocallyResult> {
   const startedAt = now()
+  let undone: WslMoveUndoneMove | null = null
+  const moveProps = (): Pick<Props, 'initiator' | 'since_move_bucket' | 'undo_kind'> => ({
+    undo_kind: kind,
+    initiator: undone?.initiator ?? 'unknown',
+    since_move_bucket: undone ? wslMoveAgeBucket(wallNow() - Date.parse(undone.startedAt)) : 'none'
+  })
   let result: WslMoveUseLocallyResult
   try {
-    result = await run()
+    result = await run((move) => {
+      undone = move
+    })
   } catch (error) {
-    safeTrack({ outcome: 'threw', duration_bucket: durationBucket(Math.max(0, now() - startedAt)) })
+    safeTrack({
+      outcome: 'threw',
+      duration_bucket: durationBucket(Math.max(0, now() - startedAt)),
+      ...moveProps()
+    })
     throw error
   }
   safeTrack({
     outcome: wslMoveUndoOutcome(result),
-    duration_bucket: durationBucket(Math.max(0, now() - startedAt))
+    duration_bucket: durationBucket(Math.max(0, now() - startedAt)),
+    ...moveProps()
   })
   return result
 }

@@ -40,6 +40,7 @@ export function useCombinedSearch({
   namesError,
   onOpenName,
   onShowAllNames,
+  onDismiss,
   initial
 }: {
   activeWorktreeId: string | null
@@ -53,6 +54,7 @@ export function useCombinedSearch({
   namesError: string | null
   onOpenName: (match: NameMatch, permanent: boolean) => void
   onShowAllNames: () => void
+  onDismiss?: () => void
   initial: InitialSearchDraft
 }): {
   clearQuery: () => void
@@ -238,6 +240,7 @@ export function useCombinedSearch({
     inputRef,
     clearQuery,
     retireLatch,
+    onDismiss,
     openRow,
     onSearchText
   })

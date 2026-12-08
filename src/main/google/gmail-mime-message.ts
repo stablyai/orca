@@ -77,17 +77,50 @@ function base64Lines(data: Buffer): string {
   return (data.toString('base64').match(/.{1,76}/g) ?? []).join('\r\n')
 }
 
-function fileNameParam(name: string): string {
-  const clean = oneLine(name).replace(/[\\/]/g, '_')
-  if (ASCII.test(clean)) {
-    return `filename="${clean.replace(/["\\]/g, '\\$&')}"`
-  }
-  // encodeURIComponent leaves characters that RFC 2231 excludes from attribute-char.
-  const encoded = encodeURIComponent(clean).replace(
+/** RFC 2231 extended-value octets. encodeURIComponent leaves characters RFC 2231 excludes from
+ * attribute-char. */
+function percentEncoded(text: string): string {
+  return encodeURIComponent(text).replace(
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
   )
-  return `filename*=UTF-8''${encoded}`
+}
+
+/** Up to 60 bytes per segment, cut between characters: never inside a %XX escape or before a
+ * UTF-8 continuation byte, so each segment decodes on its own. */
+function continuationSegments(encoded: string): string[] {
+  const segments: string[] = []
+  for (let start = 0; start < encoded.length;) {
+    let end = Math.min(start + 60, encoded.length)
+    if (encoded[end - 1] === '%') {
+      end -= 1
+    } else if (encoded[end - 2] === '%') {
+      end -= 2
+    }
+    while (/^%[89AB]/.test(encoded.slice(end, end + 2))) {
+      end -= 3
+    }
+    segments.push(encoded.slice(start, end))
+    start = end
+  }
+  return segments
+}
+
+/** One parameter when the header fits the 998-byte line limit; otherwise RFC 2231 continuations,
+ * each on its own folded line. */
+function contentDisposition(name: string): string {
+  const clean = oneLine(name).replace(/[\\/]/g, '_')
+  const encoded = `UTF-8''${percentEncoded(clean)}`
+  const single = `Content-Disposition: attachment; ${
+    ASCII.test(clean) ? `filename="${clean.replace(/["\\]/g, '\\$&')}"` : `filename*=${encoded}`
+  }`
+  if (single.length <= 998) {
+    return single
+  }
+  return [
+    'Content-Disposition: attachment',
+    ...continuationSegments(encoded).map((segment, index) => `filename*${index}*=${segment}`)
+  ].join(';\r\n ')
 }
 
 function mimeTypeOf(attachment: MimeAttachment): string {
@@ -144,7 +177,7 @@ export function buildMimeMessage(
     ...draft.attachments.flatMap((attachment) => [
       `--${boundary}`,
       `Content-Type: ${mimeTypeOf(attachment)}`,
-      `Content-Disposition: attachment; ${fileNameParam(attachment.name)}`,
+      contentDisposition(attachment.name),
       'Content-Transfer-Encoding: base64',
       '',
       base64Lines(attachment.data)

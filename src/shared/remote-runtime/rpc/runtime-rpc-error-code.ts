@@ -66,21 +66,40 @@ function errorOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'error' in value ? value.error : undefined
 }
 
-function structuredErrorCodes(error: unknown): string[] {
-  const codes: string[] = []
+// Lazy and outermost-first (code, error.code, response.error.code per level, then cause; never
+// messages), so a caller that stops early never reads a deeper, possibly throwing, getter.
+function* structuredErrorCodesOutermostFirst(error: unknown): Generator<string> {
   const seen = new Set<unknown>()
   let current = error
   while (typeof current === 'object' && current !== null && !seen.has(current)) {
     seen.add(current)
-    const response = 'response' in current ? current.response : undefined
-    for (const code of [codeOf(current), codeOf(errorOf(current)), codeOf(errorOf(response))]) {
+    const level = current
+    for (const read of [
+      () => codeOf(level),
+      () => codeOf(errorOf(level)),
+      () => codeOf(errorOf('response' in level ? level.response : undefined))
+    ]) {
+      const code = read()
       if (typeof code === 'string') {
-        codes.push(code)
+        yield code
       }
     }
     current = 'cause' in current ? current.cause : undefined
   }
-  return codes
+}
+
+function structuredErrorCodes(error: unknown): string[] {
+  return [...structuredErrorCodesOutermostFirst(error)]
+}
+
+/** The outermost structured code other than the generic runtime_error wrapper; stops reading there. */
+export function readOutermostSpecificRuntimeRpcErrorCode(error: unknown): string | undefined {
+  for (const code of structuredErrorCodesOutermostFirst(error)) {
+    if (code !== GENERIC_RUNTIME_ERROR_CODE) {
+      return code
+    }
+  }
+  return undefined
 }
 
 /**

@@ -1,14 +1,23 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { projectStructuredAgentSessionMessages } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { nativeChatRowsInDrawOrder } from '../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { nativeChatTurnMembership } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
@@ -129,8 +138,21 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
   await eventually(async () => {
     expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
   })
+  const say = (text: string) =>
+    agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+    })
+  const endReply = () =>
+    agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'usage_update', used: 1, size: 2 }
+    })
   const finish = async (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
     agent.reply(first, { stopReason })
+    say('The reply in flight.')
+    endReply()
+    say('The next reply.')
     await eventually(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       expect(history).toMatchObject({
@@ -165,10 +187,141 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL)
-  return { rig, agent, adapter, request, finish, mail, submissions, methods }
+  const ask = (id: number) =>
+    agent.request(id, 'session/request_permission', {
+      sessionId: SESSION,
+      toolCall: { toolCallId: `call-${id}`, title: 'Run ls' },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
+      ]
+    })
+  const pendingCard = () =>
+    vi.waitFor(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      const card = history.ok
+        ? history.page.items.find(
+            ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
+          )
+        : undefined
+      expect(card).toBeDefined()
+      return card!
+    })
+  const answerCard = async () => {
+    const { itemId, revision } = await pendingCard()
+    const fields = { itemId, expectedRevision: revision, optionId: 'allow' }
+    const answer = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
+      envelope: rig.envelope(fields, 'agentSession.respondTo:approval', hostTestOperationId()),
+      kind: 'approval',
+      ...fields
+    })
+    expect(answer).toMatchObject({ ok: true })
+  }
+  /** The chat's text as a client draws it from the saved journal, with unread steers marked. */
+  const drawn = async () => {
+    const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    if (!history.ok) {
+      throw new Error('history read failed')
+    }
+    const { items, submissions } = history.page
+    const messages = projectStructuredAgentSessionMessages(items, [], submissions).filter(
+      ({ role }) => role === 'user' || role === 'assistant'
+    )
+    const { drawOrder } = nativeChatTurnMembership(messages, { items, submissions })
+    return nativeChatRowsInDrawOrder(messages, drawOrder).map(
+      ({ blocks, unreadSteer }) =>
+        blocks.map((block) => (block.type === 'text' ? block.text : '')).join('') +
+        (unreadSteer ? ' (unread)' : '')
+    )
+  }
+  return {
+    rig,
+    agent,
+    adapter,
+    first,
+    request,
+    say,
+    endReply,
+    finish,
+    mail,
+    submissions,
+    methods,
+    drawn,
+    ask,
+    pendingCard,
+    answerCard
+  }
 }
 
 describe('ACP concurrent session/prompt steering', () => {
+  it('draws messages sent mid-reply where the agent reads them, in the order sent', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    await chat.rig.send('Third.').result
+    chat.say('First reply.')
+    chat.endReply()
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
+    )
+
+    chat.say('Second reply.')
+    const third = await chat.request(PROMPT, 2)
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual([
+        'Keep working.',
+        'First reply.',
+        'Second.',
+        'Second reply.',
+        'Third. (unread)'
+      ])
+    )
+
+    chat.endReply()
+    chat.say('Third reply.')
+    chat.agent.reply(third, { stopReason: 'end_turn' })
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual([
+        'Keep working.',
+        'First reply.',
+        'Second.',
+        'Second reply.',
+        'Third.',
+        'Third reply.'
+      ])
+    )
+  })
+
+  it('keeps a message unread and its turn open while a permission card waits, until answered or stopped', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    const unread = ['Keep working.', 'Second. (unread)', 'First reply.']
+
+    const answered = chat.ask(1)
+    await chat.answerCard()
+    expect(await answered).toMatchObject({ result: { outcome: { optionId: 'allow' } } })
+    expect(await chat.drawn()).toEqual(unread)
+
+    const stopped = chat.ask(2)
+    await chat.pendingCard()
+    expect(await chat.drawn()).toEqual(unread)
+    const stop = chat.rig.stop()
+    expect(await stopped).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
+    await chat.request(CANCEL)
+    // No longer waiting, though the agent has yet to end its turn.
+    const unmarked = ['Keep working.', 'Second.', 'First reply.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(unmarked))
+    chat.agent.reply(second, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
+    expect(await chat.drawn()).toEqual(unmarked)
+  })
+
   it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {
     const chat = await openAntigravityChat()
     const firstMail = await chat.mail()
