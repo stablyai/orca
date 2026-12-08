@@ -64,6 +64,7 @@ export function withRuntimeStatusOwners<T extends Record<string, Mock>>(transpor
     getRuntimeEnvironmentStatusSnapshot: (environmentId: string) =>
       owners.get(environmentId)?.read() ?? null,
     getRuntimeEnvironmentStatusSnapshots: () => [...owners.values()].map((owner) => owner.read()),
+    listRuntimeEnvironmentStatusOwnerIds: () => [...owners.keys()],
     resetRuntimeEnvironmentStatusOwners: () => {
       owners.forEach((owner) => owner.dispose())
       owners.clear()

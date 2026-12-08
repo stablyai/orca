@@ -31,7 +31,7 @@ import {
   paramsForServer,
   serverNeverAnswered
 } from './remote-owned-answers'
-import { remoteWorkerShow, preparedWorkerServer, wokenRemoteServerName } from './remote-owned-reads'
+import { remoteWorkerShow, preparedWorkerServer, wokenRemoteServerName } from './remote-owned-wake'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'

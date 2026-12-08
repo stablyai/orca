@@ -153,6 +153,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
         id: 1,
         mainFrame: frame,
         isDestroyed: () => false,
+        isCrashed: () => false,
         send: vi.fn(),
         on: vi.fn(),
         removeListener: vi.fn()
@@ -226,6 +227,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
       id: 1,
       mainFrame,
       isDestroyed: () => false,
+      isCrashed: () => false,
       send: vi.fn(),
       on: vi.fn(),
       removeListener: vi.fn()
@@ -304,6 +306,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
           mainFrame,
           id: 1,
           isDestroyed: () => false,
+          isCrashed: () => false,
           send: vi.fn(),
           on: vi.fn(),
           removeListener: vi.fn()
@@ -372,6 +375,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
           mainFrame,
           id: 1,
           isDestroyed: () => false,
+          isCrashed: () => false,
           send,
           on: vi.fn(),
           removeListener: vi.fn()
@@ -428,6 +432,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
             id: 1,
             mainFrame: frame,
             isDestroyed: () => false,
+            isCrashed: () => false,
             send: vi.fn(),
             on: vi.fn(),
             removeListener: vi.fn()
