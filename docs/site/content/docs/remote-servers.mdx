@@ -68,7 +68,7 @@ On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
 1. Open **Settings → Remote Orca Servers**.
-1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
+1. Under **This computer**, click **Share**. Once links exist, the button reads **Manage**.
 1. Under **Who will open the link**, choose **Another device**.
 1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
 1. Click **Create link**.
@@ -124,7 +124,7 @@ That means:
 
 ## Access and security
 
-Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.
+Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers** and click **Manage** under **This computer** to see them under **Active links**.
 
 - Click **Revoke** beside a link to revoke it. Active clients using that link are disconnected immediately.
 - Creating another link replaces the previous **unused** link. Clients that already paired keep their own grants until you revoke them.
@@ -351,7 +351,7 @@ Keep the Orca desktop app open and the PC awake while you use it as a server. `o
 
 ### The access link was shared with the wrong person
 
-On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the link under **Active links**.
+On a desktop server, open **Settings → Remote Orca Servers**, click **Manage** under **This computer**, then click **Revoke** beside the link under **Active links**.
 
 On a headless server (or from an SSH shell on the server as the user running Orca — a paired desktop CLI cannot manage server access through `--environment <server>`), run:
 
