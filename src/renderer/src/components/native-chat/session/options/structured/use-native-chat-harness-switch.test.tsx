@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
+import {
+  resetClientAppVersionForTests,
+  useNativeChatHarnessSwitch
+} from './use-native-chat-harness-switch'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -21,9 +24,13 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
 
-const { released, remoteCapability } = vi.hoisted(() => ({
+const { released, remoteCapability, hostStatusEntry, clientVersion } = vi.hoisted(() => ({
   released: vi.fn(() => true),
-  remoteCapability: vi.fn<() => 'supported' | 'unsupported' | 'unknown'>(() => 'unknown')
+  remoteCapability: vi.fn<() => 'supported' | 'unsupported' | 'unknown'>(() => 'unknown'),
+  hostStatusEntry: vi.fn<() => { status?: { appVersion?: string } | null } | undefined>(
+    () => undefined
+  ),
+  clientVersion: vi.fn<() => Promise<string>>(() => Promise.resolve('1.4.295'))
 }))
 
 vi.mock(
@@ -35,6 +42,13 @@ vi.mock(
 
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: remoteCapability
+}))
+
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostStatusViewSelector: (
+    environmentId: string | null | undefined,
+    select: (entry: { status?: { appVersion?: string } | null } | undefined) => unknown
+  ) => select(environmentId ? hostStatusEntry() : undefined)
 }))
 
 const args = {
@@ -52,6 +66,11 @@ beforeEach(async () => {
   disk = createMemoryNativeChatComposerDraftStorage()
   setNativeChatComposerDraftStorageForTests(disk)
   resetNativeChatComposerDraftLoadForTests()
+  resetClientAppVersionForTests()
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { updater: { getVersion: clientVersion } }
+  })
   await hydrateNativeChatComposerDrafts()
 })
 
@@ -59,6 +78,10 @@ afterEach(() => {
   cleanup()
   released.mockReturnValue(true)
   remoteCapability.mockReturnValue('unknown')
+  hostStatusEntry.mockReturnValue(undefined)
+  clientVersion.mockReset()
+  clientVersion.mockResolvedValue('1.4.295')
+  resetClientAppVersionForTests()
   clearDraftMemoryForTests()
   resetNativeChatComposerDraftPersistenceForTests()
   setNativeChatComposerDraftStorageForTests(null)
@@ -211,11 +234,18 @@ const remoteArgs = {
   target: { kind: 'environment' as const, environmentId: 'env-old' }
 }
 
-it('returns a blocked control with no targetSelection or draft writes on an unsupported remote host', async () => {
+it('marks an older unsupported remote host as host-outdated with no targetSelection or draft writes', async () => {
   remoteCapability.mockReturnValue('unsupported')
+  hostStatusEntry.mockReturnValue({ status: { appVersion: '1.4.294' } })
+  clientVersion.mockResolvedValue('1.4.295')
   const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  await waitFor(() => {
+    expect(hook.result.current?.unavailable).toEqual({
+      environmentId: 'env-old',
+      reason: 'host-outdated'
+    })
+  })
   const control = hook.result.current
-  expect(control?.switchBlockedEnvironmentId).toBe('env-old')
   expect(control?.selectedAgent).toBe('claude')
   expect(control?.pendingSwitch).toBeNull()
   expect(control?.targetSelection).toBeUndefined()
@@ -229,12 +259,32 @@ it('returns a blocked control with no targetSelection or draft writes on an unsu
   expect(disk.drafts.has(scope)).toBe(false)
 })
 
-it('returns null on a remote host when capability is unknown or the release flag is off', () => {
-  remoteCapability.mockReturnValue('unknown')
-  const loading = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
-  expect(loading.result.current).toBeNull()
-  loading.unmount()
+it('marks a same-version or newer unsupported remote host as host-off with no targetSelection', async () => {
+  remoteCapability.mockReturnValue('unsupported')
+  hostStatusEntry.mockReturnValue({ status: { appVersion: '1.4.295' } })
+  clientVersion.mockResolvedValue('1.4.295')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  await waitFor(() => {
+    expect(clientVersion).toHaveBeenCalledTimes(1)
+  })
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-old',
+    reason: 'host-off'
+  })
+  expect(hook.result.current?.targetSelection).toBeUndefined()
+})
 
+it('marks a remote host with unknown capability as host-unreachable with no targetSelection', () => {
+  remoteCapability.mockReturnValue('unknown')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-old',
+    reason: 'host-unreachable'
+  })
+  expect(hook.result.current?.targetSelection).toBeUndefined()
+})
+
+it('returns null on a remote host when the release flag is off', () => {
   remoteCapability.mockReturnValue('unsupported')
   released.mockReturnValue(false)
   const gated = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))

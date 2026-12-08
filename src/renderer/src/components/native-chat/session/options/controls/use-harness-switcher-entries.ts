@@ -9,7 +9,7 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
-  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'switchBlockedEnvironmentId'
+  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'unavailable'
 >
 
 /** The switcher's agents and their models, read as the launch picker reads them. */
@@ -33,7 +33,7 @@ export function useHarnessSwitcherEntries(
     worktreeTarget ?? fallbackTarget,
     { wakeOnOpen: true }
   )
-  const blocked = Boolean(harnessSwitch.switchBlockedEnvironmentId)
+  const blocked = Boolean(harnessSwitch.unavailable)
   // Terminal-only agents (and locked-out agents when blocked) are dropped before inventory so they start no catalog reads.
   const chatModel = useMemo(
     () =>

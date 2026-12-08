@@ -58,36 +58,43 @@ function HarnessSwitcherBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const draftScope = useAgentPickerDraftScope()
-  const { activeAgent, selectedAgent, pickedTargetSelection, switchBlockedEnvironmentId } =
-    harnessSwitch
-  const host = useAppStateValue((state) =>
-    switchBlockedEnvironmentId
-      ? runtimeEnvironmentById(
-          state.runtimeEnvironments,
-          switchBlockedEnvironmentId
-        )?.name.trim() || null
+  const { activeAgent, selectedAgent, pickedTargetSelection, unavailable } = harnessSwitch
+  const hostName = useAppStateValue((state) =>
+    unavailable
+      ? runtimeEnvironmentById(state.runtimeEnvironments, unavailable.environmentId)?.name.trim() ||
+        null
       : null
   )
-  const agentDisabledReason = useMemo(
-    () =>
-      switchBlockedEnvironmentId
-        ? (entry: AgentPickerEntry) =>
-            entry.agent === activeAgent
-              ? null
-              : host
-                ? t(
-                    'components.native-chat.harnessSwitch.updateHostToSwitch',
-                    'Update Orca on {{host}} to switch to {{agent}}',
-                    { host, agent: entry.label }
-                  )
-                : t(
-                    'components.native-chat.harnessSwitch.updateServerToSwitch',
-                    'Update Orca on this server to switch to {{agent}}',
-                    { agent: entry.label }
-                  )
-        : undefined,
-    [activeAgent, host, switchBlockedEnvironmentId, t]
-  )
+  const agentDisabledReason = useMemo(() => {
+    if (!unavailable) {
+      return undefined
+    }
+    const host = hostName || t('components.native-chat.harnessSwitch.thisServer', 'this server')
+    return (entry: AgentPickerEntry) => {
+      if (entry.agent === activeAgent) {
+        return null
+      }
+      if (unavailable.reason === 'host-outdated') {
+        return t(
+          'components.native-chat.harnessSwitch.updateHostToSwitch',
+          'Update Orca on {{host}} to switch to {{agent}}',
+          { host, agent: entry.label }
+        )
+      }
+      if (unavailable.reason === 'host-unreachable') {
+        return t(
+          'components.native-chat.harnessSwitch.hostUnreachable',
+          "Can't reach {{host}}, so agents can't be switched right now",
+          { host }
+        )
+      }
+      return hostName
+        ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
+            host: hostName
+          })
+        : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+    }
+  }, [activeAgent, hostName, unavailable, t])
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =

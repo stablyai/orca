@@ -89,7 +89,7 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models[1]?.serviceTiers).toBeUndefined()
   })
 
-  it('appends missing live model choices without duplicating or overwriting existing catalog entries', () => {
+  it('keeps an existing settled host catalog untouched', () => {
     const launcherEntry: AgentPickerEntry = {
       agent: 'claude',
       label: 'Claude',
@@ -129,24 +129,6 @@ describe('buildHarnessSwitcherChatEntries', () => {
       [liveEffort, liveFastMode, liveServiceTier]
     )
     const active = result[0]
-    expect(active?.catalog.origin).toBe('probe')
-    if (active?.catalog.origin !== 'unknown') {
-      expect(active?.catalog.models.map((item) => item.id)).toEqual([
-        'claude-sonnet-4-6',
-        'claude-opus-4-6',
-        'claude-custom-remote'
-      ])
-      expect(active?.catalog.models[0]).toMatchObject({
-        id: 'claude-sonnet-4-6',
-        label: 'Claude Sonnet 4.6 (Catalog)',
-        supportsFastMode: true
-      })
-      expect(active?.catalog.models[2]).toMatchObject({
-        id: 'claude-custom-remote',
-        label: 'Custom Remote Model',
-        description: 'Host-only',
-        efforts: []
-      })
-    }
+    expect(active?.catalog).toBe(launcherEntry.catalog)
   })
 })
