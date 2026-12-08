@@ -185,7 +185,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Its 44 pt target hangs 6 pt past the 32 pt line, so the line still starts 16 pt under the row before.
   hitSpaced: {
     marginTop: spacing.sm - spacing.xsm,
-    paddingBottom: spacing.xsm + spacing.lgx - spacing.sm
+    paddingBottom: spacing.xsm + spacing.lgx - spacing.sm,
+    // minHeight counts the padding, so the 32 pt line keeps its height inside it.
+    minHeight: spacing.xsm + spacing.xxl + spacing.xsm + spacing.lgx - spacing.sm
   },
   hitRuleSpaced: {
     bottom: spacing.xsm + HALF_RULE_GAP - spacing.sm

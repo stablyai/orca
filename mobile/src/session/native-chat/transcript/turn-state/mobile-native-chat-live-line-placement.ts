@@ -32,10 +32,13 @@ export function mobileNativeChatLiveLinePlacement(
   }
   const bar = bars.get(activeTurnKey)
   const barRow = bar && !bar.above ? rows[bar.index] : undefined
+  // The live line discloses its reasoning, whose own row then draws nothing between them.
+  const liveReasoningId = line.reasoning?.message.id
+  const lastDrawn = listMessages.findLast((row) => row.id !== liveReasoningId)
   // Only a person's plain message draws the turn line under itself; notices, automations and cards draw their own row.
   if (
     !barRow ||
-    barRow.id !== listMessages.at(-1)?.id ||
+    barRow.id !== lastDrawn?.id ||
     barRow.role !== 'user' ||
     barRow.orcaNotice ||
     barRow.automationRun ||

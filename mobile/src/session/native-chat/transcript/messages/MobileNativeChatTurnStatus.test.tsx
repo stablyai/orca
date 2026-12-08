@@ -102,7 +102,9 @@ it('reads "Worked for" once the turn ends, its hairline centred in the 20 pt gap
     marginVertical: -6,
     marginTop: 2,
     paddingVertical: 6,
-    paddingBottom: 18
+    paddingBottom: 18,
+    // 6 + the 32 pt line + 18, so the line keeps its 32 pt.
+    minHeight: 56
   })
   const views = all(root, 'View')
   expect(flat(views.at(-1)!.props.style)).toMatchObject({ position: 'absolute', bottom: 8 })

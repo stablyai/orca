@@ -85,10 +85,14 @@ it('keeps a thinking line under the running turn line', () => {
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
-it('keeps the live reasoning line, which discloses the thought', () => {
+it('keeps the live reasoning line under the hairline; its own row draws nothing between them', () => {
   const turns = disclose([ask, reasoning], { thinking: true })
 
   expect(turns.liveLine?.reasoning?.message.id).toBe(reasoning.id)
+  expect(turns.liveLine?.underTurnBar).toBe(true)
+  expect(turns.resolveRow(turns.listMessages.indexOf(reasoning), reasoning).reasoningIsLive).toBe(
+    true
+  )
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
