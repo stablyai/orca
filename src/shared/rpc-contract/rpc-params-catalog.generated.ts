@@ -265,6 +265,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatClose,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -1412,6 +1413,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.close': BotChatClose,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,

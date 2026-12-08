@@ -45,7 +45,7 @@ const sideChatOwesNothingSync = (
   )
 }
 
-function isThreadLinkedChat(
+export function isThreadLinkedChat(
   runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
   ids: readonly string[]
 ): boolean {
