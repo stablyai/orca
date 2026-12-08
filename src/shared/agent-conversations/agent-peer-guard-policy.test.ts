@@ -148,5 +148,12 @@ describe('agent-peer-guard-policy', () => {
     expect(evaluateAgentPeerMessage({ ...base, text: 'DELETE FROM users' }).kind).toBe(
       'require_approval'
     )
+    const repeatedFlags = `git ${'-C '.repeat(40)}status`
+    const startedAt = Date.now()
+    expect(evaluateAgentPeerMessage({ ...base, text: repeatedFlags })).toEqual({ kind: 'allow' })
+    expect(Date.now() - startedAt).toBeLessThan(200)
+    expect(evaluateAgentPeerMessage({ ...base, text: `git ${'-C '.repeat(40)}push` }).kind).toBe(
+      'require_approval'
+    )
   })
 })

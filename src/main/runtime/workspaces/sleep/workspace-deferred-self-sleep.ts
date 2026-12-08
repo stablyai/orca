@@ -8,7 +8,7 @@ import type { StructuredAgentSessionTurnCompletionSubscriber } from '../../../na
 export type DeferredSelfSleepCaller =
   | { kind: 'chat'; sessionId: string }
   | { kind: 'terminal'; terminalHandle?: string; paneKey?: string }
-  | { kind: 'immediate' }
+  | { kind: 'immediate'; sessionId?: string }
 
 export type DeferredSelfSleepChatHost = {
   readStatusSummary: (sessionId: string) => Pick<AgentSessionStatusSummary, 'status'> | undefined
@@ -23,7 +23,7 @@ export type DeferredSelfSleepDeps = {
     Partial<Pick<AgentTransitionDetector, 'phaseOf'>>
   sleepWorktree: (
     worktreeId: string,
-    opts: { markChatsAsleep: boolean; force?: boolean }
+    opts: { markChatsAsleep: boolean; force?: boolean; excludeSessionId?: string }
   ) => Promise<unknown>
   chatSettleMs?: number
   terminalSettleMs?: number
@@ -89,12 +89,16 @@ export class WorkspaceDeferredSelfSleep {
       cleanups.push(() => clearTimeout(handle))
     }
 
+    const sleepOpts =
+      caller.kind === 'immediate' && caller.sessionId
+        ? { ...opts, excludeSessionId: caller.sessionId }
+        : opts
     const fire = (): void => {
       if (!active) {
         return
       }
       cleanup()
-      void this.deps.sleepWorktree(worktreeId, opts).catch((error: unknown) => {
+      void this.deps.sleepWorktree(worktreeId, sleepOpts).catch((error: unknown) => {
         console.error('[workspace-sleep] deferred self-sleep failed', { worktreeId, error })
       })
     }

@@ -130,6 +130,11 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
+      const peerMailGuard = enforceOrchestrationPeerMailGuard({ from, to, ...params })
+      if (peerMailGuard instanceof Promise) {
+        await peerMailGuard
+        revalidateLegacyCoordinator?.()
+      }
       const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
@@ -180,12 +185,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         receipt: T
       ): T & { warnings?: SendRecipientWarning[] } =>
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
-
-      const peerMailGuard = enforceOrchestrationPeerMailGuard({ from, to, ...params })
-      if (peerMailGuard instanceof Promise) {
-        await peerMailGuard
-        revalidateLegacyCoordinator?.()
-      }
 
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(

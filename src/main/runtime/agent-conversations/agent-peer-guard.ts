@@ -20,7 +20,6 @@ import type { AgentSessionRecordReader } from '../orchestration/addressing/sessi
 import { lookupOrcaAgentSession } from '../orchestration/mailbox/routing/structured-session-mail-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 import {
-  getAgentPeerApprovalDecider,
   isPeerMessageRateExceeded,
   recordPeerMessageDelivery,
   requestAgentPeerApproval
@@ -281,7 +280,7 @@ export async function enforceLocalCliPeerSafetyGuard(input: {
       `Blocked message: ${decision.reasons.join('; ')}. Nothing was sent.`
     )
   }
-  if (decision.kind === 'require_approval' && getAgentPeerApprovalDecider() !== null) {
+  if (decision.kind === 'require_approval') {
     const targetLabel =
       input.targetRecord.conversationName?.trim() ||
       `${input.targetRecord.provider || 'Agent'} chat`
@@ -295,6 +294,12 @@ export async function enforceLocalCliPeerSafetyGuard(input: {
       messagePreview: input.text
     })
     if (!approval.allowed) {
+      if (approval.reason === 'unavailable') {
+        throw new AgentConversationRefusal(
+          AGENT_PEER_REFUSAL_CODES.approvalUnavailable,
+          `This CLI message requires human approval (${decision.reasons.join('; ')}), but no Orca approval dialog is available on this host. Ask the user directly. Nothing was sent.`
+        )
+      }
       throw new AgentConversationRefusal(
         AGENT_PEER_REFUSAL_CODES.approvalDenied,
         `The user declined this CLI message (${decision.reasons.join('; ')}). Nothing was sent.`

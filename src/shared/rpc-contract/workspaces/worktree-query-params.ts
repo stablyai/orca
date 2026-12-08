@@ -150,7 +150,8 @@ export const WorktreeSleepAfterCallerTurn = lazyZodSchema(() =>
       paneKey: OptionalString
     }),
     z.object({
-      kind: z.literal('immediate')
+      kind: z.literal('immediate'),
+      sessionId: OptionalString
     })
   ])
 )

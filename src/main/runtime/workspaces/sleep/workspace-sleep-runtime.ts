@@ -18,14 +18,16 @@ import type {
   WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
-import { sleepWorkspaces } from './workspace-sleep-batch'
+import {
+  environmentSleepCall,
+  needsWorkspaceSleepToast,
+  sleepWorkspaces
+} from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
-import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
 import {
   explicitKey,
@@ -60,30 +62,6 @@ export type WorkspaceSleepRuntime = {
   wakeWindowHibernatedAgents: (worktreeId: string) => void
 }
 
-function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId: string) {
-  const call: RemoteWorkspaceCall = async (method, params, timeoutMs) => {
-    if (!platform) {
-      throw Object.assign(new Error('This host has no paired servers.'), {
-        code: 'runtime_environment_unavailable'
-      })
-    }
-    const response = await platform.callEnvironment(environmentId, method, params, timeoutMs)
-    if (response.ok) {
-      return response.result
-    }
-    throw Object.assign(new Error(response.error.message), { code: response.error.code })
-  }
-  return call
-}
-
-function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
-  return (
-    (outcome.failure !== undefined && outcome.failure !== WORKSPACE_DELETED_ERROR) ||
-    outcome.chatFailed ||
-    outcome.vmSuspendFailure !== undefined
-  )
-}
-
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
   private readonly reopenings = new Map<string, number>()
@@ -94,9 +72,13 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
+  sleep(
+    request: WorkspaceSleepRequest,
+    admit?: WorkspaceChatStopAdmission,
+    admitWorkspace?: () => string | null
+  ) {
     request.targets.forEach(({ worktreeId }) => this.sleepRequests.noteRequested(worktreeId))
-    return sleepWorkspaces(this.deps(), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(), this.queue(), request, admit, admitWorkspace)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
@@ -106,15 +88,17 @@ export class WorkspaceSleepCoordinator {
       replyOnAcceptance?: boolean
       markChatsAsleep?: boolean
       admit?: WorkspaceChatStopAdmission
+      admitWorkspace?: () => string | null
     }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const self = { kind: 'self' } as const
     const targets = [{ worktreeId, terminalHost: self, chatHosts: [self] }]
     const sleeping = this.sleep(
       { targets, markChatsAsleep: opts.markChatsAsleep !== false },
-      opts.admit
+      opts.admit,
+      opts.admitWorkspace
     ).then((outcomes) => {
-      for (const outcome of outcomes.filter(needsWindowToast)) {
+      for (const outcome of outcomes.filter(needsWorkspaceSleepToast)) {
         this.runtime.notifyWorkspaceSleep({ worktreeId, phase: 'failed', outcome })
       }
       return outcomes
@@ -127,7 +111,9 @@ export class WorkspaceSleepCoordinator {
     }
     const [slept] = await sleeping
     if (slept?.failure) {
-      throw new Error(slept.failure)
+      throw opts.admitWorkspace && slept.failure.startsWith('Cannot sleep workspace ')
+        ? Object.assign(new Error(slept.failure), { code: 'workspace_busy' })
+        : new Error(slept.failure)
     }
     return slept ?? { worktreeId }
   }
@@ -277,7 +263,7 @@ export class WorkspaceSleepCoordinator {
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (worktreeId) => runtime.sleepTerminalsForWorktree(`id:${worktreeId}`),
-      callEnvironment: (environmentId) => environmentCall(platform, environmentId),
+      callEnvironment: (environmentId) => environmentSleepCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
@@ -316,7 +302,7 @@ export class WorkspaceSleepCoordinator {
         const host = target.terminalHost
         const selector = `id:${target.worktreeId}`
         if (host.kind === 'environment') {
-          const call = environmentCall(runtime.workspaceSleepPlatform, host.environmentId)
+          const call = environmentSleepCall(runtime.workspaceSleepPlatform, host.environmentId)
           const key = environmentKey(host.environmentId, target.worktreeId)
           return runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, {
             ...command,

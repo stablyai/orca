@@ -21,11 +21,12 @@ import {
 import { worktreeIdsEqual } from '../../shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 
 type WorktreeSleepAfterCallerTurn =
   | { kind: 'chat'; sessionId: string }
   | { kind: 'terminal'; terminalHandle?: string; paneKey?: string }
-  | { kind: 'immediate' }
+  | { kind: 'immediate'; sessionId?: string }
 
 type WorktreeSleepResult = {
   worktreeId: string
@@ -101,7 +102,9 @@ async function resolveCallerWorkspace(
         return {
           worktreeId: location.worktreeId,
           executionHostId: LOCAL_EXECUTION_HOST_ID,
-          afterCallerTurn: immediate ? { kind: 'immediate' } : { kind: 'chat', sessionId }
+          afterCallerTurn: immediate
+            ? { kind: 'immediate', sessionId }
+            : { kind: 'chat', sessionId }
         }
       }
     } catch (error) {
@@ -111,7 +114,7 @@ async function resolveCallerWorkspace(
     }
   }
   const handle = env.ORCA_TERMINAL_HANDLE?.trim()
-  const envPaneKey = env.ORCA_PANE_KEY?.trim()
+  const envPaneKey = (env.ORCA_PANE_KEY || env[ORCA_SCRUB_SAFE_PANE_ENV])?.trim()
   if (handle) {
     try {
       const { terminal } = (

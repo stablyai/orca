@@ -96,24 +96,24 @@ export function sendPointToPointMessage(args: {
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
-    const reportProse =
+    const report =
       messageType === 'worker_done'
-        ? sanitizeWorkerDoneReportProse({ to, subject: params.subject, body: params.body })
-        : { subject: params.subject, body: params.body }
+        ? sanitizeWorkerDoneReportProse({ to, subject: params.subject, body: params.body, payload })
+        : { subject: params.subject, body: params.body, payload }
     // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
     const addressedSession = parseOrcaSessionAddress(params.to)
     const msg = db.insertMessage({
       from,
       to,
       ...(addressedSession ? { addressedSession } : {}),
-      subject: reportProse.subject,
-      body: reportProse.body,
+      subject: report.subject,
+      body: report.body,
       type: messageType,
       priority: params.priority as MessagePriority,
       threadId: params.threadId,
       payload: dispatch
-        ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
-        : payload,
+        ? bindCoordinatorMutationPayload(messageType, report.payload, dispatch.id)
+        : report.payload,
       senderPaneKey,
       senderDispatchId:
         dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,

@@ -85,13 +85,67 @@ const HARD_BLOCK_RULES: readonly PatternRule[] = [
   }
 ]
 
+const GIT_VALUE_FLAGS = new Set([
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--config-env',
+  '--exec-path',
+  '--super-prefix',
+  '--list-cmds'
+])
+
+/** Linear-time scanner for restricted `git` subcommands past arbitrary global options (no ReDoS). */
+function hasRestrictedGitCommand(text: string): boolean {
+  const segments = text.split(/[\r\n;|&]+/)
+  for (const segment of segments) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean)
+    for (let i = 0; i < tokens.length; i++) {
+      const head = tokens[i].replace(/^["'`(]+|["'`):,;]+$/g, '').toLowerCase()
+      if (head !== 'git') {
+        continue
+      }
+      let j = i + 1
+      while (j < tokens.length && tokens[j].startsWith('-')) {
+        const flag = tokens[j].toLowerCase()
+        j += GIT_VALUE_FLAGS.has(flag) ? 2 : 1
+      }
+      if (j >= tokens.length) {
+        break
+      }
+      const sub = tokens[j].replace(/[.,;:"'`)}\]]+$/g, '').toLowerCase()
+      const rest = tokens.slice(j + 1).map((t) => t.replace(/[.,;:"'`)}\]]+$/g, ''))
+      if (sub === 'push' || sub === 'rebase') {
+        return true
+      }
+      if (sub === 'reset' && rest.some((t) => t.toLowerCase() === '--hard')) {
+        return true
+      }
+      if (sub === 'clean' && rest.some((t) => /^-[a-z]*f[a-z]*$/i.test(t))) {
+        return true
+      }
+      if (sub === 'branch' && rest.some((t) => t === '-D')) {
+        return true
+      }
+      if (sub === 'checkout') {
+        const dashIdx = rest.indexOf('--')
+        if (dashIdx !== -1 && rest[dashIdx + 1] === '.') {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
 /** Restricted / privileged actions: allowed only after explicit human confirmation in Orca. */
 const RESTRICTED_ACTION_RULES: readonly PatternRule[] = [
   {
     id: 'git-remote-or-destructive',
     label: 'remote or destructive git operation (push, force, reset, merge)',
     pattern:
-      /\b(git\s+(?:(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|exec-path|super-prefix))\s+\S+\s+|(?:--[a-z-]+(?:=\S+)?|-[a-zA-Z])\s+)*(push|reset\s+--hard|clean\s+-[a-z]*f|branch\s+-D|rebase|checkout\s+--\s+\.)|force[-_\s]?push|merge(ia|ar)?\s+(into|to|na|em)\s+(main|master|pster-main|prod|production)|fa[zç][ae]?\s+push)\b/i
+      /\b(force[-_\s]?push|merge(ia|ar)?\s+(into|to|na|em)\s+(main|master|pster-main|prod|production)|fa[zç][ae]?\s+push)\b/i
   },
   {
     id: 'destructive-filesystem',
@@ -191,8 +245,18 @@ export function evaluateAgentPeerMessage(input: PeerGuardEvaluationInput): PeerG
     approvalReasons.push('High message frequency between these two agents (anti-loop check)')
   }
 
+  let gitRestrictedMatched = false
   for (const rule of RESTRICTED_ACTION_RULES) {
-    if (rule.pattern.test(inspectedText)) {
+    const matched =
+      rule.pattern.test(inspectedText) ||
+      (rule.id === 'git-remote-or-destructive' && hasRestrictedGitCommand(inspectedText))
+    if (matched) {
+      if (rule.id === 'git-remote-or-destructive') {
+        if (gitRestrictedMatched) {
+          continue
+        }
+        gitRestrictedMatched = true
+      }
       approvalReasons.push(`Message mentions a restricted action: ${rule.label}`)
     }
   }

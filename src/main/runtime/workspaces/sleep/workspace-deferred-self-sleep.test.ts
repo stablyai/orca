@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { StructuredAgentSessionTurnCompletionSubscriber } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
 import { WorkspaceDeferredSelfSleep } from './workspace-deferred-self-sleep'
@@ -193,6 +196,80 @@ describe('WorkspaceDeferredSelfSleep', () => {
       )
       await vi.advanceTimersByTimeAsync(200)
       expect(sleepWorktree).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sleeps when a title-only agent finishes after a stale-title rest clear, and preserves immediate caller sessionId', async () => {
+    vi.useFakeTimers()
+    try {
+      const detector = new AgentTransitionDetector({
+        resolveTabWorktreeId: () => 'repo::/wt',
+        subscribeToPtyExit: () => () => undefined,
+        now: () => Date.now()
+      })
+      const sleepWorktree = vi.fn(async () => undefined)
+      const deferred = new WorkspaceDeferredSelfSleep({
+        getStructuredHost: () => null,
+        agentTransitions: detector,
+        sleepWorktree,
+        terminalSettleMs: 100,
+        immediateGraceMs: 50
+      })
+
+      // Seed title pane, then enter working state.
+      detector.noteTerminalSideEffects({
+        ptyId: 'pty-1',
+        paneKey: 'pane-1',
+        worktreeId: 'repo::/wt',
+        facts: [{ kind: 'title', rawTitle: 'shell' }]
+      } as never)
+      detector.noteTerminalSideEffects({
+        ptyId: 'pty-1',
+        paneKey: 'pane-1',
+        worktreeId: 'repo::/wt',
+        facts: [{ kind: 'title', rawTitle: '✦ Gemini CLI' }]
+      } as never)
+      expect(detector.phaseOf('pane-1')).toBe('working')
+
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+
+      // Stale-title clear moves to rest with transition: null -> must NOT trigger sleep.
+      detector.noteTerminalSideEffects({
+        ptyId: 'pty-1',
+        paneKey: 'pane-1',
+        worktreeId: 'repo::/wt',
+        facts: [{ kind: 'title', rawTitle: '', staleWorkingTitleClear: true }]
+      } as never)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sleepWorktree).not.toHaveBeenCalled()
+
+      // Genuine Ready title after stale rest -> emits turn-finished and sleeps after settle.
+      detector.noteTerminalSideEffects({
+        ptyId: 'pty-1',
+        paneKey: 'pane-1',
+        worktreeId: 'repo::/wt',
+        facts: [{ kind: 'title', rawTitle: '◇ Gemini CLI' }]
+      } as never)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+
+      // Immediate self-sleep preserves caller sessionId for admission exclusion.
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'immediate', sessionId: 'sess-self' },
+        { markChatsAsleep: true }
+      )
+      await vi.advanceTimersByTimeAsync(50)
+      expect(sleepWorktree).toHaveBeenLastCalledWith('repo::/wt', {
+        markChatsAsleep: true,
+        excludeSessionId: 'sess-self'
+      })
     } finally {
       vi.useRealTimers()
     }

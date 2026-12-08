@@ -95,7 +95,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
         this.workspaceSleep.sleepOwnWorktree(worktreeId, {
           replyOnAcceptance: false,
           markChatsAsleep: opts.markChatsAsleep,
-          ...(opts.force ? {} : { admit: (_sessionId, work) => work.state !== 'busy' })
+          ...(opts.force ? {} : this.workspaceSleepAdmission(worktreeId, opts.excludeSessionId))
         })
     })
     return this.deferredSelfSleepCoordinator
@@ -158,6 +158,25 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return working
   }
 
+  private workingAgentsRefusal(worktreeId: string, excludeSessionId?: string): string | null {
+    const workingAgents = this.findWorkingWorkspaceAgents(worktreeId, excludeSessionId)
+    if (workingAgents.length === 0) {
+      return null
+    }
+    return `Cannot sleep workspace ${worktreeId} while another agent is still working: ${workingAgents.join(', ')}. Wait for it to finish, or pass --force to sleep anyway.`
+  }
+
+  private workspaceSleepAdmission(
+    worktreeId: string,
+    excludeSessionId?: string
+  ): { admit: WorkspaceChatStopAdmission; admitWorkspace: () => string | null } {
+    return {
+      admitWorkspace: () => this.workingAgentsRefusal(worktreeId, excludeSessionId),
+      admit: (sessionId, work) =>
+        (excludeSessionId !== undefined && sessionId === excludeSessionId) || work.state !== 'busy'
+    }
+  }
+
   /** `worktree.sleep` from a phone or the CLI: this host's own workspace, its chats included. */
   async sleepManagedWorktree(
     worktreeSelector: string,
@@ -171,17 +190,14 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     { worktreeId: string; scheduled?: 'after_turn' | 'immediate' } & Partial<WorkspaceSleepOutcome>
   > {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
+    const callerSessionId =
+      opts.afterCallerTurn?.kind === 'chat' || opts.afterCallerTurn?.kind === 'immediate'
+        ? opts.afterCallerTurn.sessionId
+        : undefined
     if (!opts.force && !opts.replyOnAcceptance) {
-      const excludeSessionId =
-        opts.afterCallerTurn?.kind === 'chat' ? opts.afterCallerTurn.sessionId : undefined
-      const workingAgents = this.findWorkingWorkspaceAgents(worktree.id, excludeSessionId)
-      if (workingAgents.length > 0) {
-        throw Object.assign(
-          new Error(
-            `Cannot sleep workspace ${worktree.id} while another agent is still working: ${workingAgents.join(', ')}. Wait for it to finish, or pass --force to sleep anyway.`
-          ),
-          { code: 'workspace_busy' }
-        )
+      const refusal = this.workingAgentsRefusal(worktree.id, callerSessionId)
+      if (refusal) {
+        throw Object.assign(new Error(refusal), { code: 'workspace_busy' })
       }
     }
     if (opts.afterCallerTurn) {
@@ -195,7 +211,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return this.workspaceSleep.sleepOwnWorktree(worktree.id, {
       ...opts,
       ...(!opts.force && !opts.replyOnAcceptance
-        ? { admit: (_sessionId, work) => work.state !== 'busy' }
+        ? this.workspaceSleepAdmission(worktree.id, callerSessionId)
         : {})
     })
   }
