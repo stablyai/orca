@@ -34,8 +34,10 @@ import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
+import type { RecipientQueueSummary } from '../../../shared/orchestration/mailbox/recipient-queue-summary'
 import {
   buildSendCallOptions,
+  formatRecipientQueueLine,
   formatSendAgentReceipt,
   resolveSendDeliveryOptions,
   type OrchestrationSendResult
@@ -197,12 +199,16 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         : result
     printResult(rendered, json, (value) => {
       const warnings = 'warnings' in value ? (value.warnings ?? []) : []
+      const queueLines = value.recipientQueue
+        ? [formatRecipientQueueLine(value.recipientQueue)]
+        : []
       const unlinked = formatUnlinkedQuestion(value)
       const withWarnings = (line: string): string =>
         withReceiptNext(
           [
             line,
             ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
+            ...queueLines,
             ...warnings.map((warning) => `Warning: ${warning.message}`),
             ...(value.interrupt
               ? [`interrupt: ${escapeTerminalControlCharacters(value.interrupt, true)}`]
@@ -258,6 +264,7 @@ type SendFields = {
   lifecycle?: string
   autoReleaseAt?: string
   questionNotLinked?: string
+  recipientQueue?: RecipientQueueSummary
   warnings?: string[]
   interrupt?: SendInterruptStatus
   next?: string
@@ -275,6 +282,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     lifecycle: lifecycle?.action,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
     questionNotLinked: formatUnlinkedQuestion(value),
+    recipientQueue: value.recipientQueue,
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
     interrupt: value.interrupt,
     next: value.next

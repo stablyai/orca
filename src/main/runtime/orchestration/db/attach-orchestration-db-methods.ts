@@ -35,6 +35,7 @@ import { attachDirectMailboxRouting } from './messages/direct-mailbox-routing'
 import { attachForeignDirectMailboxRouting } from './messages/foreign-direct-mailbox-routing'
 import { attachMailboxPointerEnterState } from './messages/mailbox-pointer-enter-state'
 import { attachMessageInbox } from './messages/message-inbox'
+import { attachRecipientQueueStats } from './messages/recipient-queue-stats'
 import { attachMessageInsert } from './messages/message-insert'
 import { attachRoleMailboxDelivery } from './messages/role-mailbox-delivery'
 import { attachStructuredMailSendStore } from './messages/structured-mail-send-store'
@@ -107,6 +108,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachRoleMailboxDelivery(ctor)
   attachStructuredMailSendStore(ctor)
   attachMessageInbox(ctor)
+  attachRecipientQueueStats(ctor)
   attachMailboxPointerEnterState(ctor)
   attachDirectMailboxRouting(ctor)
   attachForeignDirectMailboxRouting(ctor)

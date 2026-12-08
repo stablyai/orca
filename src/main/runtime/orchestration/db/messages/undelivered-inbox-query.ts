@@ -1,5 +1,7 @@
 import type { MessageType } from '../orchestration-records'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
+import { MESSAGE_PRIORITY_ORDER_SQL } from './message-priority-order'
+export { MESSAGE_PRIORITY_ORDER_SQL }
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
@@ -43,8 +45,12 @@ export function undeliveredInboxQuery(
   if (options?.limit !== undefined) {
     params.push(Math.max(1, Math.floor(options.limit)))
   }
+  // Keep newestFirst sorted strictly by sequence DESC for high-water sequence probes.
+  const orderBySql = options?.newestFirst
+    ? 'ORDER BY sequence DESC'
+    : `ORDER BY ${MESSAGE_PRIORITY_ORDER_SQL}`
   return {
-    sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
+    sql: `FROM messages WHERE ${conditions.join(' AND ')} ${orderBySql}${limitSql}`,
     params
   }
 }

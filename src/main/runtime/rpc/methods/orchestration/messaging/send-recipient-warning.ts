@@ -8,6 +8,7 @@ export type SendRecipientWarning = {
     | 'recipient_run_mismatch'
     | 'recipient_delivery_held'
     | 'recipient_delivery_unknown'
+    | 'recipient_backlog_stale'
     | 'stale_task_id'
     | 'superseded_reply'
     | 'files_not_sent'

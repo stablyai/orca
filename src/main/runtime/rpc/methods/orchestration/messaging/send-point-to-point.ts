@@ -20,6 +20,7 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { WORKER_DONE_RECORDED_NEXT } from '../receipt-next'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import type { SendRecipientWarning } from './recipient-routing'
+import { withPointToPointRecipientQueue as withQueue } from './send-recipient-queue-telemetry'
 import {
   workerReportRefusal,
   type WorkerReportRefusal
@@ -221,6 +222,7 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
+  const receipt = withQueue(committed.receipt, db, messageType, args.takenByWaiter)
   if (params.interrupt) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
     const interrupt = interruptWorkerTurnAndNudge(
@@ -234,10 +236,10 @@ export function sendPointToPointMessage(args: {
         ),
       committed.notificationId
     )
-    return { ...committed, receipt: { ...committed.receipt, interrupt } }
+    return { ...committed, receipt: { ...receipt, interrupt } }
   }
   committed.nudge()
-  return committed
+  return { ...committed, receipt }
 }
 
 type LifecycleRefusal = {
@@ -255,16 +257,8 @@ function lifecycleRefusal(args: {
   coordinatorMutation: boolean
   workerReport: boolean
 }): LifecycleRefusal | null {
-  const {
-    db,
-    dispatch,
-    from,
-    paneKey,
-    processIncarnation,
-    taskId,
-    coordinatorMutation,
-    workerReport
-  } = args
+  const { db, dispatch, from, paneKey, processIncarnation } = args
+  const { taskId, coordinatorMutation, workerReport } = args
   if (!dispatch) {
     return coordinatorMutation
       ? {
