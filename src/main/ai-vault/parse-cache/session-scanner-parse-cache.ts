@@ -174,7 +174,8 @@ async function parseCachedInLane(
       platform,
       // A restarted scanner has no in-memory fold; a forced whole read must not resume one.
       resume:
-        cachedResume ?? (forceWholeRead ? null : await restoreResumePoint(candidate, key, signal)),
+        cachedResume ??
+        (forceWholeRead ? null : await restoreResumePoint(candidate, key, entry, signal)),
       stateFactory,
       stats,
       signal,

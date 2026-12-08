@@ -54,6 +54,10 @@ export function writeResumePointRow(
   )
 }
 
+export function deleteResumePointRow(db: SyncDatabase, key: string): void {
+  db.prepare('DELETE FROM resume_points WHERE path = ?').run(key)
+}
+
 /** Resume points outlive nothing: drop those whose parse row was pruned or repaired away. */
 export function deleteOrphanResumePoints(db: SyncDatabase): boolean {
   return (

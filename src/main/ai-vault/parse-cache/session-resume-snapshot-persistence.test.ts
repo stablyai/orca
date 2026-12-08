@@ -10,6 +10,12 @@ import {
 } from '../scanner-fixtures/session-resume-point-fixtures'
 import { withSessionParseCacheDatabase } from './session-parse-cache-persistence'
 import { setResumePointMinBytesForTests } from './session-resume-points'
+import {
+  getSessionParseCacheEntry,
+  invalidateSessionParseCacheEntry
+} from './session-parse-cache-store'
+import { requestWholeTranscriptRead } from '../transcripts/session-transcript-reader'
+import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../transcripts/session-transcript-record-budget'
 
 let harness: ResumeHarness
 
@@ -140,4 +146,39 @@ it('keeps no resume point for rollouts below the size threshold', async () => {
 
   expect(rewriteResumePoints((current) => current)).toBe(0)
   expect((await harness.scan()).stats).toMatchObject({ fullParses: 1, incremental: 0 })
+})
+
+it('honors a whole-read request after a restored resume instead of resuming the saved fold', async () => {
+  await harness.scan()
+  await appendAndExpectResume(20)
+  // The search index asks for this when its cursor lags the fold.
+  requestWholeTranscriptRead(harness.transcript)
+
+  expect((await harness.scan()).stats).toMatchObject({ fullParses: 1, incremental: 0 })
+})
+
+it('drops the saved resume point when the scanner invalidates the transcript', async () => {
+  await harness.scan()
+  await appendAndExpectResume(20)
+  invalidateSessionParseCacheEntry(harness.transcript)
+
+  expect(rewriteResumePoints((current) => current)).toBe(0)
+  expect((await harness.scan()).stats).toMatchObject({ fullParses: 1, incremental: 0 })
+})
+
+it('keeps the skipped oversized records of a restored fold', async () => {
+  const oversized = {
+    timestamp: '2026-12-08T10:30:00.000Z',
+    type: 'response_item',
+    payload: {
+      type: 'message',
+      role: 'user',
+      content: 'x'.repeat(MAX_SESSION_TRANSCRIPT_RECORD_BYTES)
+    }
+  }
+  await appendFile(harness.transcript, jsonl([oversized]))
+  await harness.scan()
+  await appendAndExpectResume(20)
+
+  expect(getSessionParseCacheEntry(harness.transcript)?.resume?.skippedRecords).toHaveLength(1)
 })

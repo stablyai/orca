@@ -5,7 +5,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
-import { deleteOrphanResumePoints } from './session-resume-points-table'
+import { deleteOrphanResumePoints, deleteResumePointRow } from './session-resume-points-table'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
 import { withSessionParseCacheTrace } from './session-parse-cache-trace'
 import {
@@ -247,6 +247,8 @@ function deleteRow(path: string): void {
   pendingWrites.delete(path)
   pendingScopeCwds.delete(path)
   openedDatabase()?.delete(path)
+  // Invalidation and forced whole reads must not resume from the saved fold either.
+  withSessionParseCacheDatabase((db) => deleteResumePointRow(db, path), undefined)
 }
 
 function clearWriteTimer(): void {

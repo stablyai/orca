@@ -9,7 +9,7 @@ import { TranscriptMessageChannel } from '../transcripts/session-transcript-chan
 import { hasTranscriptConsumers } from '../transcripts/session-transcript-consumers'
 import { ResumableSha256, type PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import { withSessionParseCacheDatabase } from './session-parse-cache-persistence'
-import type { SessionParseResumePoint } from './session-parse-cache-store'
+import type { SessionParseCacheEntry, SessionParseResumePoint } from './session-parse-cache-store'
 import { readResumePointRow, writeResumePointRow } from './session-resume-points-table'
 import type { TranscriptWindow } from './session-resume-snapshot-row'
 
@@ -43,6 +43,7 @@ export function createPrefixHasher(candidate: SessionFileCandidate): PrefixHashe
 export async function restoreResumePoint(
   candidate: SessionFileCandidate,
   key: string,
+  row: SessionParseCacheEntry | undefined,
   signal?: AbortSignal
 ): Promise<SessionParseResumePoint | null> {
   if (!isResumePointCandidate(candidate)) {
@@ -82,7 +83,11 @@ export async function restoreResumePoint(
         mtimeMs: snapshot.mtimeMs,
         sizeBytes: snapshot.sizeBytes ?? undefined,
         channel,
-        skippedRecords: [],
+        // The row saved with this fold carries its budget skips; a row from another version does not.
+        skippedRecords:
+          row?.mtimeMs === snapshot.mtimeMs && row.sizeBytes === snapshot.sizeBytes
+            ? (row.skippedRecords ?? [])
+            : [],
         prefixHash
       }
     : null
