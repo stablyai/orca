@@ -116,6 +116,7 @@
     "../src/main/runtime/terminal/surface/committed-slice-partition-projection.ts",
     "../src/main/runtime/terminal/surface/deferred-partition-merge.ts",
     "../src/main/runtime/terminal/surface/layout-cache-oracle-gate.ts",
+    "../src/main/runtime/terminal/surface/partition-load-delta.ts",
     "../src/main/runtime/terminal/surface/saved-partition-layout-cache.ts",
     "../src/main/runtime/terminal/surface/saved-partition-session-diff.ts",
     "../src/main/runtime/terminal/surface/workspace-layout-partition-merge.ts",
