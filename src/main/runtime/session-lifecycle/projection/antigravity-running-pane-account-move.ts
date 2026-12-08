@@ -279,10 +279,13 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       }
     }
     const listed: AgyTerminal[] = []
-    for (const { pty, session } of this.listLiveAgyTerminals()) {
-      const paneKey = this.paneOfPty(pty).paneKey
+    // A snapshot: the reads below await, while terminals come and go.
+    for (const pty of this.snapshotAgyHostPtys()) {
+      const terminal = pty.connected ? this.agyTerminalOf(pty) : null
+      const paneKey = terminal ? this.paneOfPty(pty).paneKey : null
       // A terminal whose agy reads another home's or store's login keeps it across every switch.
       const running =
+        terminal &&
         !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
         (keepRunning
           ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
@@ -291,10 +294,10 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         this.forgetAgyInvocation(pty.ptyId)
       }
       // An unreadable foreground keeps its note for the next switch, but nothing moves blind.
-      if (running !== true) {
+      if (!terminal || running !== true) {
         continue
       }
-      const conversationId = session?.id ?? null
+      const conversationId = terminal.session?.id ?? null
       const noted = this.agyTerminalNotes.get(pty.ptyId)
       // Another conversation is a later invocation, which launched on the account selected then.
       const sameInvocation =
@@ -311,7 +314,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         conversationId: conversationId ?? noted?.conversationId ?? null,
         exit: sameInvocation && noted ? noted.exit : AGY_HOST_SELECTION.track(account)
       })
-      listed.push({ pty, session, account })
+      listed.push({ ...terminal, account })
     }
     return listed
   }
@@ -324,15 +327,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       : readAgentPaneForeground(this.ptyController, ptyId, 'antigravity')
   }
 
-  protected listLiveAgyTerminals(): Omit<AgyTerminal, 'account'>[] {
-    const terminals: Omit<AgyTerminal, 'account'>[] = []
-    for (const pty of this.ptysById.values()) {
-      const terminal = pty.connected ? this.agyTerminalOf(pty) : null
-      if (terminal) {
-        terminals.push(terminal)
-      }
-    }
-    return terminals
+  protected snapshotAgyHostPtys(): RuntimePtyWorktreeRecord[] {
+    return Array.from(this.ptysById.values())
   }
 
   protected agyTerminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {

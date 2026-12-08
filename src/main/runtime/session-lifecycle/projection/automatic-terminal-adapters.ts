@@ -46,7 +46,7 @@ export type AutomaticTerminalRuntime = {
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
   listClaudePanes(): readonly PaneRecord[]
-  listLiveAgyTerminals(): readonly PaneRecord[]
+  snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
   claudePaneOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
@@ -171,9 +171,13 @@ export function createAntigravityAutomaticTerminalAdapter(
         }
       }
       const panes: AutomaticSwitchTerminalPane[] = []
-      for (const terminal of rt.listLiveAgyTerminals()) {
-        const paneKey = rt.paneOfPty(terminal.pty).paneKey
-        if (!paneKey) {
+      for (const pty of rt.snapshotAgyHostPtys()) {
+        if (!pty.connected) {
+          continue
+        }
+        const terminal = rt.agyTerminalOf(pty)
+        const paneKey = terminal ? rt.paneOfPty(pty).paneKey : null
+        if (!terminal || !paneKey) {
           continue
         }
         // Require a resumable session so automatic switches never launch fresh or break worker Dispatch.

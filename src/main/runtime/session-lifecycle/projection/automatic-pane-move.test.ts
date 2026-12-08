@@ -242,7 +242,7 @@ it('prunes orphaned Claude restart notes and caches account snapshots across bus
         pty,
         session: { key: 'session_id' as const, id: pty.ptyId }
       })),
-    listLiveAgyTerminals: () => [],
+    snapshotAgyHostPtys: () => [],
     claudePaneOf: () => null,
     getAgentStatusRowsForPane: () => [],
     agyTerminalOf: () => null,
@@ -306,13 +306,7 @@ it('skips Antigravity foreground probes for busy panes, skips session-null panes
     isReattachedPty: () => false,
     paneOfPty: (pty) => ({ paneKey: pty ? `tab:${pty.ptyId}` : null }),
     listClaudePanes: () => [],
-    listLiveAgyTerminals: () =>
-      Array.from(ptysById.values())
-        .filter((pty) => pty.connected)
-        .map((pty) => ({
-          pty,
-          session: pty.ptyId === 'agy-nosess' ? null : { key: 'session_id' as const, id: pty.ptyId }
-        })),
+    snapshotAgyHostPtys: () => Array.from(ptysById.values()),
     claudePaneOf: () => null,
     getAgentStatusRowsForPane: () => [],
     agyTerminalOf: (pty) => ({
