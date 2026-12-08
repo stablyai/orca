@@ -9,7 +9,7 @@ import {
 
 /** Steer's, Interrupt's or Send's label and tooltip (`queuedMessageCardSendNowAction`). */
 export function queuedMessageCardSendNow(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'switchesTo'>,
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'switchesTo' | 'targetsOtherAgent'>,
   agentWorking: boolean,
   steerInterrupts: boolean,
   t: Translate = translate
