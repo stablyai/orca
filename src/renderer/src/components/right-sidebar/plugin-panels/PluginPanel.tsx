@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import type { PluginPanelEvictionReason } from '../../../../../shared/plugins/frames/plugin-panel-eviction'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
 import {
@@ -26,7 +27,7 @@ type PluginPanelProps = {
   /** False while a kept panel is hidden behind another tab or a closed sidebar. */
   visible?: boolean
   /** Asks the host to close this hidden panel; it loads again when next shown. */
-  onEvict?: () => void
+  onEvict?: (reason: PluginPanelEvictionReason) => void
 }
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -72,8 +73,11 @@ function PluginPanel({
   }
   const staleWhileHidden =
     !visible && (declarative || panelFrameKey === null || panelFrameKey !== shownFrameKey)
+  // A hidden page that missed the slow heartbeat is suspended, which closes it here.
+  const staleReason: PluginPanelEvictionReason =
+    entry.status === 'unresponsive' ? 'unresponsive' : 'changed'
   // Why evict rather than remount: a hidden guest must stay the document the person last saw.
-  const onGuestGone = visible ? remountGone : onEvict
+  const onGuestGone = visible ? remountGone : () => onEvict?.('crashed')
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
@@ -88,9 +92,9 @@ function PluginPanel({
 
   useEffect(() => {
     if (staleWhileHidden) {
-      onEvict?.()
+      onEvict?.(staleReason)
     }
-  }, [onEvict, staleWhileHidden])
+  }, [onEvict, staleReason, staleWhileHidden])
 
   useEffect(() => {
     // A stale hidden panel is closed without a report; it loads (and reports) when next shown.

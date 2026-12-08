@@ -5,6 +5,7 @@ import type {
   PluginFrameTheme
 } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
+import type { PluginPanelEvictionNote } from '../../../shared/plugins/frames/plugin-panel-eviction'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import {
@@ -88,6 +89,9 @@ export const pluginsApi = {
     ipcRenderer.invoke('plugins:remove', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
+  notePanelEvicted: (note: PluginPanelEvictionNote): void => {
+    void ipcRenderer.invoke('plugins:notePanelEvicted', note).catch(() => undefined)
+  },
   refresh: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:refresh'),
   onChanged: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, change: PluginChangeEvent): void =>

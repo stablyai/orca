@@ -1,4 +1,5 @@
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
+import type { PluginPanelEvictionNote } from '../../../shared/plugins/frames/plugin-panel-eviction'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
@@ -256,6 +257,8 @@ export type PluginsApi = {
   getInstalledManifest: (args: { pluginKey: string }) => Promise<PluginManifest | null>
   remove: (args: { pluginKey: string }) => Promise<PluginHostListEntry[]>
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
+  /** Fire and forget: why a kept panel's hidden page was closed, for the plugin's log. */
+  notePanelEvicted?: (note: PluginPanelEvictionNote) => void
   /** Re-discovers after settings edits (feature flag, dev paths). */
   refresh: () => Promise<PluginHostListEntry[]>
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void

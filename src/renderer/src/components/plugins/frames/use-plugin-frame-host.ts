@@ -17,7 +17,10 @@ import {
   readPluginGuestMessage,
   type PluginFrameElement
 } from './plugin-frame-element'
-import { createPanelWatchdog } from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
+import {
+  createPanelWatchdog,
+  PANEL_HIDDEN_WATCHDOG_TIMING
+} from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
 import { usePluginFrameThemeSync } from './use-plugin-panel-theme-revision'
 
 /** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog and live theme. */
@@ -36,7 +39,7 @@ export function usePluginFrameHost(options: {
   onUnresponsive: () => void
   /** The guest's WebContents went away under an unchanged document (closed, crashed). */
   onGuestGone?: () => void
-  /** False while a kept panel is hidden: no pings, and nothing it sends counts as a user press. */
+  /** False while a kept panel is hidden: slow pings, and nothing it sends counts as a press. */
   visible?: boolean
 }): { onFrameLoad: () => void } {
   const {
@@ -162,13 +165,13 @@ export function usePluginFrameHost(options: {
   }, [frameKey, getFrameWindow, sessionToken])
 
   useEffect(() => {
-    // Why not while hidden: a hidden page's timers are throttled, so a late pong could suspend a
-    // healthy panel. Showing it again starts the watchdog, which pings at once.
-    if (!frameKey || loadedFrameKey !== frameKey || !visible) {
+    if (!frameKey || loadedFrameKey !== frameKey) {
       return
     }
     // Install the shell's pong listener before pinging or a healthy frame may be suspended.
-    watchdog.start()
+    // Hidden: the slow heartbeat, whose miss closes the kept page. Each switch restarts the
+    // watchdog, which pings at once.
+    watchdog.start(visible ? undefined : PANEL_HIDDEN_WATCHDOG_TIMING)
     return () => watchdog.stop()
   }, [frameKey, loadedFrameKey, visible, watchdog])
 

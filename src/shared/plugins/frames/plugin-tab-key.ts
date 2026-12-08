@@ -17,16 +17,21 @@ export function pluginPanelTabKey(qualifiedKey: string, panelId: string): `plugi
 }
 
 export function isPluginPanelTabKey(tab: string): tab is `plugin:${string}` {
+  return pluginPanelTabKeyParts(tab) !== null
+}
+
+/** The plugin and panel a panel tab key names, or null when it is not one. */
+export function pluginPanelTabKeyParts(tab: string): { pluginKey: string; panelId: string } | null {
   if (!tab.startsWith('plugin:')) {
-    return false
+    return null
   }
   const rest = tab.slice('plugin:'.length)
   const [qualifiedKey, panelId, ...extra] = rest.split('/')
-  return (
-    extra.length === 0 &&
+  return extra.length === 0 &&
     !!qualifiedKey &&
     !!panelId &&
     isQualifiedPluginKey(qualifiedKey) &&
     isPluginManifestId(panelId)
-  )
+    ? { pluginKey: qualifiedKey, panelId }
+    : null
 }

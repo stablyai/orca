@@ -9,6 +9,7 @@ import type { PluginService } from '../../plugins/plugin-service'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
+import { logPluginPanelEviction } from '../../plugins/panels/panel-lifetime/plugin-panel-eviction-log'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
 import {
@@ -219,6 +220,12 @@ export function registerPluginHandlers(
   ipcMain.handle('plugins:getLogs', async (_event, args: unknown) => {
     const parsed = logsArgsSchema.parse(args)
     return pluginService.getLogs(parsed.pluginKey)
+  })
+
+  // A kept panel's hidden page gets no notice when closed; its author reads why in the log.
+  ipcMain.handle('plugins:notePanelEvicted', async (_event, args: unknown): Promise<void> => {
+    await pluginService.whenReady()
+    logPluginPanelEviction(pluginService, args)
   })
 
   ipcMain.handle('plugins:refresh', async () => {
