@@ -17627,7 +17627,12 @@
             "pullAutostashConflict": "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash.",
             "compareUnavailableWith": "Can't compare with {{ref}}",
             "compareBaseNotFound": "{{ref}} was not found",
-            "compareUnbornHead": "This branch has no commits yet"
+            "compareUnbornHead": "This branch has no commits yet",
+            "hiddenTestFiles_one": "{{count}} test file hidden",
+            "hiddenTestFiles_other": "{{count}} test files hidden",
+            "showTestFiles": "Show",
+            "hideTestFiles": "Hide test files",
+            "showTestFilesTooltip": "Show test files"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
