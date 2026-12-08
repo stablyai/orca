@@ -26,6 +26,8 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
@@ -58,6 +60,7 @@ import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-window
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
+type PtyRefresh = OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   /** The bots every record-store open of this runtime titles teammates' Homes by. */
@@ -185,6 +188,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               store.updateSettings?.(patch)
             },
             rateLimits: this.accounts.usageRateLimits(),
+            liveAccountHomes: () =>
+              liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
+            markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
             now: Date.now,
             launchEnv: () => ({
               ...process.env,
@@ -275,12 +281,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktreeSnapshot']>
 
   protected abstract refreshPtyWorktreeRecordsFromController(
-    ...args: Parameters<
-      OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
-  >
+    ...args: Parameters<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
+  ): ReturnType<PtyRefresh['refreshPtyWorktreeRecordsFromController']>
 
   protected abstract isWorktreeTerminalSleepHeld(workspaceId: string): boolean
 
@@ -305,10 +307,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     ...args: Parameters<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
   abstract verifyStructuredAgentLaunchAccess(
-    record: AgentSessionRecord,
-    cwd: string,
-    env: Record<string, string>
-  ): Promise<string | null>
+    ...args: Parameters<CreateSupport['verifyStructuredAgentLaunchAccess']>
+  ): ReturnType<CreateSupport['verifyStructuredAgentLaunchAccess']>
   abstract assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>

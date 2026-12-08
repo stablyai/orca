@@ -49,6 +49,7 @@ import { createHostProviderSwitchHooks } from '../operations/structured-agent-se
 import { createHostSwitchHandoverHooks } from '../operations/structured-agent-session-queued-target-commit'
 import { createHostDeliveryAfterCommit } from './structured-agent-session-delivery-after-commit'
 import { stoppingAgentAccessCheck } from './structured-agent-session-access-check'
+import { createAgentAccessRetirement } from './structured-agent-session-access-retirement'
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
@@ -118,6 +119,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   }
   const retainedWork = (sessionId: string, continuingId?: string) =>
     retainedStructuredAgentSessionWork(workSources, sessionId, continuingId)
+  const deniedAccess = createAgentAccessRetirement(input, retainedWork)
   const owesWork = async (sessionId: string, id: string): Promise<boolean> =>
     sessions.has(sessionId) &&
     (await structuredAgentSessionChildOwesWork(retainedWork(sessionId, id)))
@@ -154,7 +156,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retireOutgrownChild,
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
-    ...stoppingAgentAccessCheck(deps, input.stopAgent),
+    ...stoppingAgentAccessCheck(deps, deniedAccess.retire),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
@@ -252,10 +254,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     }
   }
   const afterCommit = createHostDeliveryAfterCommit({
-    deps,
-    sessions,
-    serialize: input.serialize,
+    ...input,
     deliveryOrder,
+    retireDeniedAccess: deniedAccess.settle,
     wakeLoop: (sessionId) => void loop.wake(sessionId)
   })
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.

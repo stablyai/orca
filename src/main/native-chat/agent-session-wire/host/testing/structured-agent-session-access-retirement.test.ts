@@ -1,0 +1,65 @@
+import { expect, it } from 'vitest'
+import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD
+} from './structured-agent-session-host-test-data.test-fixture'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+
+it('rejects revoked input without cutting an accepted turn and retires its child after completion', async () => {
+  let allowed = true
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    hostDeps: {
+      assertAgentAccess: async () => {
+        if (!allowed) {
+          throw new Error('access denied')
+        }
+      }
+    }
+  })
+  try {
+    const first = await rig.workingSend()
+    await rig.settleAccepted(first, 'opening')
+    const identity = {
+      provider: 'claude' as const,
+      sessionId: THREAD,
+      leafUuid: null,
+      uuid: 'turn-access'
+    }
+    const turn = {
+      kind: 'turn' as const,
+      turnId: 'turn-access',
+      userItemId: agentJournalSubmissionKey(first),
+      startedAt: NOW
+    }
+    const placement = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    await rig.journal().appendItem(identity, { ...turn, state: 'running' }, placement)
+    expect((await rig.host.currentWork(SESSION))?.working()).toBe(true)
+    const child = rig.host.collaboratorsForTests().sessions.get(SESSION)?.child
+    allowed = false
+    const denied = rig.send('must never reach provider')
+    await denied.result
+    expect(await rig.sendNow(denied.id)).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await rig.handoff(denied.id))?.dispatchState).toBe('rejected')
+    )
+    expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
+    expect(child?.close).toBeFalsy()
+    await rig
+      .journal()
+      .appendItem(
+        identity,
+        { ...turn, state: 'completed', completedAt: NOW + 1, outcome: 'success' },
+        placement
+      )
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeNull()
+    )
+  } finally {
+    await rig.dispose()
+  }
+})

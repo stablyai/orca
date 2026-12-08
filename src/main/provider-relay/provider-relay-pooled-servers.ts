@@ -21,6 +21,8 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
   constructor(
     private readonly host: {
       reattach: (spec: Spec, relay: KeptProviderRelay, run: PooledRelayRun) => S | Promise<S>
+      validate?: (spec: Spec, server: S) => void
+      validateRelay?: (spec: Spec, relay: KeptProviderRelay) => void
     }
   ) {}
 
@@ -67,6 +69,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       }
       server = this.byRelay.get(run.relayId)
       if (!server || server.exited) {
+        this.host.validateRelay?.(spec, relay)
         try {
           server = await this.attachOnce(sessionId, spec, relay, run)
         } catch (error) {
@@ -94,6 +97,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       }
       throw new KeptProviderRelayUnreachableError(sessionId)
     }
+    this.host.validate?.(spec, server)
     return server
   }
 

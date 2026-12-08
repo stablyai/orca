@@ -27,6 +27,7 @@ const PER_CHAT_ENV_KEYS = [
 ] as const
 
 export type CodexSharedServerSpec = {
+  enforceAccountAccess?: boolean
   key: string
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */

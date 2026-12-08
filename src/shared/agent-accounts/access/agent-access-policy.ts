@@ -1,6 +1,8 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+export type VerifiedAgentLaunchAccess = { accountId: string | null; enforceAccountAccess: boolean }
+
 export type ProjectAgentAccess = {
   /** Absent permits every agent; an empty map blocks every agent. */
   agents?: Record<string, { accountIds?: string[] }>

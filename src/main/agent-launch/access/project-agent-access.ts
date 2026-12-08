@@ -1,4 +1,8 @@
 import { normalizeAgentAccessEnvironment } from './project-agent-access-environment'
+import {
+  claudeEnvironmentOverridesAccount,
+  claudeSettingsOverrideAccount
+} from './claude-settings-account-access'
 import { recognizeAgentLaunchCommand } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -17,7 +21,6 @@ import {
 } from '../../claude-accounts/sign-in/claude-account-folder'
 import { readCodexAuthIdentity } from '../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../codex-accounts/credentials/codex-account-identity'
-import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environment'
 import { projectAgentAccessScope, type AgentAccessScopeStore } from './project-agent-access-scope'
 import { ProjectAgentAccessError } from './project-agent-access-error'
 
@@ -35,6 +38,7 @@ type ProjectAgentAccessInput = {
   identity?: { accountId: string | null }
   env?: Readonly<NodeJS.ProcessEnv>
   connectionId?: string | null
+  wsl?: boolean
 }
 
 async function resolveAccess(input: ProjectAgentAccessInput) {
@@ -88,26 +92,40 @@ export async function assertProjectAgentAllowed(input: ProjectAgentAccessInput):
 }
 
 export async function assertProjectAgentAccess(input: ProjectAgentAccessInput): Promise<void> {
+  await checkProjectAgentAccess(input)
+}
+
+export async function checkProjectAgentAccess(input: ProjectAgentAccessInput): Promise<boolean> {
   const access = await resolveAccess(input)
   if (!access) {
-    return
+    return false
   }
   const { store, agent, policy, scope } = access
+  const enforceAccountAccess = agentNeedsAccountVerification(policy, scope.projectIds, agent)
   const accountId = input.identity
     ? input.identity.accountId
-    : agentNeedsAccountVerification(policy, scope.projectIds, agent)
-      ? await verifiedLaunchAccount(store, accountProvider(agent), input.env ?? process.env)
+    : enforceAccountAccess
+      ? input.wsl
+        ? undefined
+        : await verifiedLaunchAccount(
+            store,
+            accountProvider(agent),
+            input.env ?? process.env,
+            input.cwd
+          )
       : undefined
   const denial = agentAccessDenial({ policy, ...scope, agent, accountId })
   if (denial) {
     throw new ProjectAgentAccessError(`Agent access: ${denial}`)
   }
+  return enforceAccountAccess
 }
 
 export async function verifiedLaunchAccount(
   store: { getSettings: () => AccountAccessSettings },
   provider: string,
-  inputEnv: Readonly<NodeJS.ProcessEnv>
+  inputEnv: Readonly<NodeJS.ProcessEnv>,
+  cwd?: string
 ): Promise<string | undefined> {
   const env = normalizeAgentAccessEnvironment(inputEnv)
   if (!env) {
@@ -118,13 +136,7 @@ export async function verifiedLaunchAccount(
     if (!settings.claudeManagedAccounts?.length) {
       return undefined
     }
-    if (
-      CLAUDE_AUTH_ENV_VARS.some((key) => env[key]) ||
-      ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(
-        (key) => env[key] === '1' || env[key] === 'true'
-      ) ||
-      /authorization|x-api-key|api-key|bearer/i.test(env.ANTHROPIC_CUSTOM_HEADERS ?? '')
-    ) {
+    if (claudeEnvironmentOverridesAccount(env) || (await claudeSettingsOverrideAccount(env, cwd))) {
       return undefined
     }
     const login = await readClaudeFolderLoginAsync(

@@ -189,6 +189,7 @@ export async function prepareRuntimePtySpawn(
       env: ctx.env,
       command: args.command,
       envToDelete: args.envToDelete,
+      wsl: ctx.codexSelectionTarget?.runtime === 'wsl',
       selectedCodexHomePath: hostEnv.selectedCodexHomePath,
       skipCodexHomeEnv: hostEnv.skipCodexHomeEnv,
       stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,

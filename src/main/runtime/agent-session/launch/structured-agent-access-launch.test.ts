@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { composeStructuredLaunch } from './structured-agent-launch-composition'
@@ -9,6 +9,7 @@ import { assertProjectAgentAccess } from '../../../agent-launch/access/project-a
 
 it('refuses a cold launch using the final per-session environment before it can return a process launch', async () => {
   const root = await mkdtemp(join(tmpdir(), 'access-cold-'))
+  vi.stubEnv('OPENAI_API_KEY', undefined)
   try {
     const cwd = join(root, 'project'),
       home = join(root, 'account')
@@ -51,6 +52,7 @@ it('refuses a cold launch using the final per-session environment before it can 
       })
     }
     let sessionEnv: Record<string, string> = { OPENAI_API_KEY: 'synthetic-bot-key' }
+    let deleted: string[] = []
     const resolve = composeStructuredLaunch(
       CODEX_STRUCTURED_AGENT,
       {
@@ -70,10 +72,14 @@ it('refuses a cold launch using the final per-session environment before it can 
             agent: 'codex',
             env
           })
-          return 'saved'
+          return { accountId: 'saved', enforceAccountAccess: true }
         }
       },
-      async () => ({ launch: {}, env: { HOME: root, CODEX_HOME: home }, inheritedEnvToDelete: [] })
+      async () => ({
+        launch: {},
+        env: { HOME: root, CODEX_HOME: home },
+        inheritedEnvToDelete: deleted
+      })
     )
     const request = {
       identity: {
@@ -90,9 +96,14 @@ it('refuses a cold launch using the final per-session environment before it can 
     const launch = await resolve(request)
     expect(launch.accessAccountId).toBe('saved')
     expect(launch.env.CODEX_HOME).toBe(home)
+    vi.stubEnv('OPENAI_API_KEY', 'synthetic-parent-key')
+    await expect(resolve(request)).rejects.toThrow('could not be verified')
+    deleted = ['OPENAI_API_KEY']
+    expect((await resolve(request)).env.OPENAI_API_KEY).toBeUndefined()
     settings.projects.project.agents.codex.accountIds = []
     await expect(resolve(request)).rejects.toThrow('not allowed')
   } finally {
+    vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   }
 })

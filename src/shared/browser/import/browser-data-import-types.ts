@@ -1,3 +1,4 @@
+import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportSummary,
   BrowserHistoryEntry
@@ -17,6 +18,8 @@ export type BrowserCookiesImportCategoryResult = {
   writeRejectedCookies?: number
   summary?: BrowserCookieImportSummary
   reasonCode?: string
+  reasonParams?: BrowserCookieImportFailureParams
+  reasonDetail?: string
   error?: string
   warning?: string
   googleCookieClearTarget?: GoogleCookieClearLocalReceipt

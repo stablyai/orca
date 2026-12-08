@@ -92,7 +92,6 @@ export async function spawnLocalPty(
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
     enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
-    await getOptions().assertSpawnAccess?.(id, args, finalEnv, plan.cwd)
     throwIfCanceled()
     const historyResult = finalizeLocalPtySpawnEnvironment({
       spawn: args,
@@ -116,6 +115,8 @@ export async function spawnLocalPty(
       if (concurrentWinner) {
         return concurrentWinner
       }
+      await getOptions().assertSpawnAccess?.(id, args, finalEnv, plan.cwd, plan.isWslShell)
+      checkCanceled()
       const pendingSpawn = spawn({
         shellPath: plan.shellPath,
         shellArgs: plan.shellArgs,

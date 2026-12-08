@@ -50,6 +50,7 @@ export type AgentSessionPreSpawnReason = Extract<
   | 'runtimeNotInstalled'
   | 'conversationOpenInTerminal'
   | 'launchPreparationFailed'
+  | 'projectAgentAccessDenied'
 >
 
 /** First-hand proof that acquisition spawned no process. */

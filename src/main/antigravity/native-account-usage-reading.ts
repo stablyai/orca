@@ -9,6 +9,7 @@ import type {
   StoredAntigravityAccount
 } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
+import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
@@ -215,14 +216,24 @@ export async function recordAntigravityUsageReading(
   }
 
   let finalVault = vault
-  if (account?.id && limits.status === 'ok') {
+  const signedOut = limits.status !== 'ok' && readingNeedsSignIn(limits)
+  if (account?.id && (limits.status === 'ok' || signedOut)) {
     const accountId = account.id
     const stampedAccount = account
     const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
     finalVault = await runWrite(async () => {
       const latest = await deps.store.read()
       const saved = latest.accounts.find((entry) => entry.id === accountId)
-      if (saved) {
+      if (saved && signedOut) {
+        // Only the credential this read used is signed out; a newer saved sign-in is not.
+        const sameCredential =
+          before.kind !== 'credential' || saved.credentials === before.credential.contents
+        if (sameCredential && !(saved.updatedAt <= (saved.signedOutAt ?? -1))) {
+          saved.signedOutAt = limits.updatedAt
+          await deps.store.write(latest)
+        }
+      } else if (saved) {
+        delete saved.signedOutAt
         saved.usage = withStoredAntigravityReading(saved, target, {
           ...limits,
           usageMetadata: { ...limits.usageMetadata, account: stampedAccount }

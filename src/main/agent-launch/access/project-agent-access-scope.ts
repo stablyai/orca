@@ -8,6 +8,9 @@ import {
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -73,9 +76,14 @@ export async function projectAgentAccessScope(
     return [...ids]
   }
   const canonicalCwd = await realpath(cwd)
+  const selected = physicalWorkspaceOf(
+    normalizeWorkspaceSessionKeyToWorkspaceId(
+      workspaceId.startsWith('id:') ? workspaceId.slice(3) : workspaceId
+    )
+  )
   const levels: string[][] = []
   const seen = new Set<string>()
-  let cursor: string | null = workspaceId || null
+  let cursor: string | null = selected === FLOATING_TERMINAL_WORKTREE_ID ? null : selected || null
   while (cursor) {
     if (seen.has(cursor)) {
       throw new Error('Agent access: workspace ancestry is inconsistent.')
@@ -85,12 +93,12 @@ export async function projectAgentAccessScope(
     const worktree = splitWorktreeIdForFilesystem(cursor)
     if (worktree) {
       const root = await realpath(worktree.worktreePath)
-      if (cursor === workspaceId && !contains(root, canonicalCwd)) {
+      if (cursor === selected && !contains(root, canonicalCwd)) {
         throw new Error('Agent access: launch directory is outside the selected workspace.')
       }
       levels.push(
         projectsAt(
-          cursor === workspaceId ? canonicalCwd : root,
+          cursor === selected ? canonicalCwd : root,
           worktree.repoId,
           store.getWorktreeMeta(cursor)?.projectId
         )
@@ -101,11 +109,11 @@ export async function projectAgentAccessScope(
         throw new Error('Agent access: workspace ownership could not be verified.')
       }
       const root = await realpath(folder.folderPath)
-      if (cursor === workspaceId && !contains(root, canonicalCwd)) {
+      if (cursor === selected && !contains(root, canonicalCwd)) {
         throw new Error('Agent access: launch directory is outside the selected workspace.')
       }
       levels.push(
-        projectsAt(cursor === workspaceId ? canonicalCwd : root, undefined, folder.projectId)
+        projectsAt(cursor === selected ? canonicalCwd : root, undefined, folder.projectId)
       )
     } else {
       throw new Error('Agent access: workspace ownership could not be verified.')

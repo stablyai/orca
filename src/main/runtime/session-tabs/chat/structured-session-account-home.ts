@@ -11,10 +11,12 @@ import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   assertProjectAgentAccess,
-  verifiedLaunchAccount
+  verifiedLaunchAccount,
+  checkProjectAgentAccess
 } from '../../../agent-launch/access/project-agent-access'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { hasAgentAccessRules } from '../../../../shared/agent-accounts/access/agent-access-policy'
+import type { VerifiedAgentLaunchAccess } from '../../../../shared/agent-accounts/access/agent-access-policy'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined {
@@ -46,10 +48,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     record: AgentSessionRecord,
     cwd: string,
     env: Record<string, string>
-  ): Promise<string | null> {
+  ): Promise<VerifiedAgentLaunchAccess> {
     const accountId =
-      (await verifiedLaunchAccount(this.requireStore(), record.provider, env)) ?? null
-    await assertChatAgentAccess({
+      (await verifiedLaunchAccount(this.requireStore(), record.provider, env, cwd)) ?? null
+    const enforceAccountAccess = await assertChatAgentAccess({
       store: this.requireStore(),
       workspaceId: record.location?.workspaceId,
       cwd,
@@ -57,7 +59,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       env,
       identity: { accountId }
     })
-    return accountId
+    return { accountId, enforceAccountAccess }
   }
 
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -107,12 +109,11 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
         }
       )
       if (purpose === 'launch') {
-        const workspaceId = worktree || location?.workspaceId || ''
+        const target = worktree || location?.workspaceId || ''
+        const workspaceId = location?.workspaceId || target
         const cwd =
           hostLaunchDirectory ??
-          (workspaceId
-            ? (await this.resolveRuntimeFileTarget(workspaceId)).worktree.path
-            : undefined)
+          (target ? (await this.resolveRuntimeFileTarget(target)).worktree.path : undefined)
         await assertChatAgentAccess({
           store: this.requireStore(),
           workspaceId,
@@ -230,9 +231,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
 
 async function assertChatAgentAccess(
   input: Parameters<typeof assertProjectAgentAccess>[0]
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await assertProjectAgentAccess(input)
+    return await checkProjectAgentAccess(input)
   } catch (error) {
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',

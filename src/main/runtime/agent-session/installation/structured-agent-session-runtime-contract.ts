@@ -1,4 +1,5 @@
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
+import type { VerifiedAgentLaunchAccess } from '../../../../shared/agent-accounts/access/agent-access-policy'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -75,7 +76,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     cwd: string,
     env: Record<string, string>
-  ) => Promise<string | null>
+  ) => Promise<VerifiedAgentLaunchAccess>
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']

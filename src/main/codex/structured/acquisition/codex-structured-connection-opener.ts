@@ -9,6 +9,7 @@ import {
   type CodexServerFallbackReason
 } from '../../app-server/codex-server-launch-telemetry'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { assertKeptCodexAccountAccess } from './codex-kept-account-access'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
@@ -21,7 +22,10 @@ import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run
 import { refuseUnprovenUnroutedRun } from '../../../provider-relay/provider-relay-unrouted-gate'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
-import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import {
+  codexPooledRunOf,
+  codexPooledRunGate
+} from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import {
   providerRelayFrontPinned,
   refuseFrontOutsideRelay
@@ -59,6 +63,9 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'enforceAccountAccess'
+    | 'accessAccountId'
+    | 'retainedAccessAccountId'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -85,6 +92,7 @@ export function codexConnectionOpener(
   const own =
     (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
     async (connectionLaunch, handlers) => {
+      await assertKeptCodexAccountAccess(launch, () => ownRunMayBeKept(sessionId))
       const connection = await launchOwn(connectionLaunch, handlers)
       reportCodexServerLaunch(
         wantsShared ? 'fallback' : 'dedicated',
@@ -161,6 +169,10 @@ export function codexConnectionOpener(
     return viaPool(connectionLaunch, handlers)
   }
   const viaPool: CodexConnectionOpen = async (connectionLaunch, handlers) => {
+    await assertKeptCodexAccountAccess(
+      launch,
+      async () => (await codexPooledRunGate(sessionId)) !== null
+    )
     // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
@@ -170,6 +182,7 @@ export function codexConnectionOpener(
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
+        enforceAccountAccess: launch.enforceAccountAccess === true,
         ...(freshStart ? { freshStart } : {}),
         // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
         // history to rebuild after a restart, so either ends with this app.

@@ -158,7 +158,7 @@ export function configureLocalPtyProvider(args: {
     return env
   }
   localProvider.configure({
-    assertSpawnAccess: async (id, spawn, env, cwd) => {
+    assertSpawnAccess: async (id, spawn, env, cwd, wsl) => {
       try {
         await assertProjectAgentAccess({
           store: args.store,
@@ -166,6 +166,7 @@ export function configureLocalPtyProvider(args: {
           cwd,
           agent: spawn.launchAgent,
           command: spawn.command,
+          wsl,
           env
         })
       } catch (error) {

@@ -76,6 +76,9 @@ it('checks the selected Codex home and inherited API authentication for recogniz
     'not allowed'
   )
   allowed = ['selected']
+  await expect(assertPreparedPtyAgentAccess({ ...input, wsl: true })).rejects.toThrow(
+    'could not be verified'
+  )
   await expect(assertPreparedPtyAgentAccess(input)).resolves.toMatchObject({
     env: { CODEX_HOME: selected },
     envToDelete: expect.arrayContaining(['OPENAI_API_KEY'])

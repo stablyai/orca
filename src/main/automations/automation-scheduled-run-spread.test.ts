@@ -7,7 +7,7 @@ import {
   automationScheduleSpreadMs,
   MAX_SCHEDULE_SPREAD_MS
 } from '../../shared/automations/scheduling/automation-schedule-spread'
-import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
+import { assertAutomationOnce, WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { earliestWslHostAutomationDue } from '../wsl/host-lifecycle/wsl-host-automation-wake'
@@ -239,10 +239,16 @@ describe('runOnceDue expiry without a deadline', () => {
     } as Automation
   }
 
-  it('wakes a bot wait with no --by once at 30-day expiry instead of expiring silently', async () => {
+  it('wakes a bot wait with no --by once at 7-day expiry while still allowing explicit --by up to 30 days', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    expect(WAIT_EXPIRY_MS).toBe(7 * DAY)
+    expect(() =>
+      assertAutomationOnce({ createdAt: DTSTART, once: { by: DTSTART + 30 * DAY } })
+    ).not.toThrow()
+
     const automation = noByWait(true)
     const { ctx, runs, expire, dispatched } = waitContext(automation)
-    const expiryAt = DTSTART + WAIT_EXPIRY_MS
+    const expiryAt = DTSTART + 7 * DAY
 
     await runOnceDue(ctx, automation.id, expiryAt - 1)
     expect(runs).toHaveLength(0)
