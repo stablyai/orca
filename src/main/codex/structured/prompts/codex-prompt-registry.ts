@@ -11,6 +11,8 @@ import {
   MAX_CODEX_PROMPT_REGISTRY_BYTES,
   MAX_CODEX_PROMPT_REGISTRY_ENTRIES,
   codexJournalPromptIdPart,
+  codexMcpElicitationItemId,
+  codexMcpElicitationRelayFence,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
   codexPromptTurnIdentity,
@@ -56,8 +58,9 @@ export type CodexPromptClaim = {
   readonly prompt: CodexPendingPrompt
 }
 
-const readString = (params: unknown, key: string): string | null =>
-  readRecordString(readRecord(params), key)
+function readString(params: unknown, key: string): string | null {
+  return readRecordString(readRecord(params), key)
+}
 
 export function isCodexPromptMethod(method: string): boolean {
   return (
@@ -68,40 +71,17 @@ export function isCodexPromptMethod(method: string): boolean {
   )
 }
 
-/** Stable per-app-server elicitation fence when running over a kept daemon relay. */
-export const codexMcpElicitationRelayFence = (relayId: string): string => `relay:${relayId}`
-
-/** Fence elicitation request ids per app-server instance: relay id while kept, random otherwise. */
-function readPromptItemId(
-  request: { id: number | string; method: string; params: unknown },
-  registryId: string,
-  isForm: boolean
-) {
-  if (request.method === CODEX_MCP_ELICITATION_METHOD) {
-    // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
-    return (isForm || isCodexMcpToolApproval(request.params)) &&
-      readString(request.params, 'turnId')
-      ? `mcp-elicitation:${registryId}:${request.id}`
-      : null
-  }
-  return readString(request.params, 'itemId')
-}
-
 // Callback ownership is session-local and cannot be reconstructed from the journal.
 export class CodexPromptRegistry {
-  private registryId: string
+  private registryId: string = randomUUID()
   private readonly byAddress = new Map<string, CodexPendingPrompt>()
   private readonly journalItemIds = new Map<string, string>()
   private readonly boundPrompts = new Map<string, CodexPendingPrompt>()
   private readonly claims = new Map<CodexPendingPrompt, CodexPromptClaim>()
   private abandonedCommands: CodexAbandonedCommand[] = []
 
-  constructor(relayId?: string) {
-    this.registryId = relayId ? codexMcpElicitationRelayFence(relayId) : randomUUID()
-  }
-
   /** Bind the app-server's relay fence before any buffered server request registers. */
-  useRelayFence = (relayId: string): void => {
+  useRelayFence(relayId: string): void {
     this.registryId = codexMcpElicitationRelayFence(relayId)
   }
 
@@ -110,8 +90,7 @@ export class CodexPromptRegistry {
   }
 
   get bytes(): number {
-    const prompts = new Set([...this.byAddress.values(), ...this.boundPrompts.values()])
-    return [...prompts].reduce((total, prompt) => total + codexPromptRegistryEntryBytes(prompt), 0)
+    return this.retainedPromptBytes()
   }
 
   register(request: {
@@ -123,7 +102,15 @@ export class CodexPromptRegistry {
       request.method === CODEX_MCP_ELICITATION_METHOD
         ? codexMcpFormPresentation(request.params)
         : null
-    const codexItemId = readPromptItemId(request, this.registryId, form !== null)
+    const codexItemId =
+      request.method === CODEX_MCP_ELICITATION_METHOD
+        ? codexMcpElicitationItemId(
+            request.id,
+            this.registryId,
+            readString(request.params, 'turnId'),
+            form !== null || isCodexMcpToolApproval(request.params)
+          )
+        : readString(request.params, 'itemId')
     const threadId = readString(request.params, 'threadId')
     if (!isCodexPromptMethod(request.method) || !codexItemId || !threadId) {
       return null
@@ -178,14 +165,17 @@ export class CodexPromptRegistry {
     if (promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
       return null
     }
-    while (this.bytes + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES && this.byAddress.size > 0) {
+    while (
+      this.retainedPromptBytes() + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES &&
+      this.byAddress.size > 0
+    ) {
       const oldest = this.byAddress.values().next().value
       if (!oldest) {
         break
       }
       this.byAddress.delete(this.address(oldest.threadId, oldest.promptKey))
     }
-    if (this.bytes + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
+    if (this.retainedPromptBytes() + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
       return null
     }
     const address = this.address(prompt.threadId, prompt.promptKey)
@@ -292,9 +282,12 @@ export class CodexPromptRegistry {
   }
 
   takeAbandonedCommands(): readonly CodexAbandonedCommand[] {
-    return this.abandonedCommands.length === 0
-      ? NO_ABANDONED_COMMANDS
-      : this.abandonedCommands.splice(0)
+    if (this.abandonedCommands.length === 0) {
+      return NO_ABANDONED_COMMANDS
+    }
+    const taken = this.abandonedCommands
+    this.abandonedCommands = []
+    return taken
   }
 
   clear(): void {
@@ -313,15 +306,22 @@ export class CodexPromptRegistry {
     return prompt.method === CODEX_USER_INPUT_METHOD || prompt.formReply ? 'question' : 'approval'
   }
 
+  private retainedPromptBytes(): number {
+    const prompts = new Set([...this.byAddress.values(), ...this.boundPrompts.values()])
+    return [...prompts].reduce((total, prompt) => total + codexPromptRegistryEntryBytes(prompt), 0)
+  }
+
   private trim(): void {
-    for (const oldest of this.byAddress.values()) {
-      if (this.byAddress.size <= MAX_CODEX_PROMPT_REGISTRY_ENTRIES) {
+    while (this.byAddress.size > MAX_CODEX_PROMPT_REGISTRY_ENTRIES) {
+      const oldest = this.byAddress.values().next().value
+      if (!oldest) {
         break
       }
       this.byAddress.delete(this.address(oldest.threadId, oldest.promptKey))
     }
-    for (const oldest of this.journalItemIds.keys()) {
-      if (this.journalItemIds.size <= MAX_CODEX_PROMPT_JOURNAL_BINDINGS) {
+    while (this.journalItemIds.size > MAX_CODEX_PROMPT_JOURNAL_BINDINGS) {
+      const oldest = this.journalItemIds.keys().next().value
+      if (!oldest) {
         break
       }
       this.journalItemIds.delete(oldest)

@@ -11,6 +11,7 @@ import type {
   CodexAppServerConnectionHandlers,
   CodexAppServerServerRequest
 } from '../../app-server/codex-app-server-connection-types'
+import { codexConnectionRelay } from '../../app-server/codex-app-server-relay'
 import {
   codexSharedLeaseRelayView,
   type CodexSharedLeaseHost
@@ -90,14 +91,7 @@ function createFakeCodexServer(options: {
     pending: [],
     replies,
     prepareNextConnect: resetReleased,
-    waitForReleased: async () => {
-      await Promise.race([
-        releasedPromise,
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Timed out waiting for relay releaseOutput()')), 5_000)
-        )
-      ])
-    },
+    waitForReleased: () => releasedPromise,
     connect: async (handlers, reattached) => {
       activeHandlers = handlers
       let closed = false
@@ -175,18 +169,19 @@ function createFakeCodexServer(options: {
         },
         ...(server.relayId
           ? {
-              relay: {
-                relayId: server.relayId,
-                reattached,
-                ownServer: true,
-                releaseOutput: () => {
-                  outputReleased = true
-                  replayPending()
-                  resolveReleased?.()
+              relay: codexConnectionRelay({
+                child: {
+                  relayId: server.relayId,
+                  attachResult: null,
+                  handedOff: false,
+                  releaseOutput: () => {
+                    outputReleased = true
+                    replayPending()
+                    resolveReleased?.()
+                  }
                 },
-                endedWork: () => undefined,
-                openWork: () => undefined
-              }
+                reattached
+              })
             }
           : {})
       }
@@ -306,6 +301,8 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
   await mkdir(workDir, { recursive: true })
   await mkdir(codexHome, { recursive: true })
   const logger = createStructuredAgentSessionLogger()
+  let clockNow = 1_700_000_000_000
+  const tick = () => ++clockNow
   const daemonInstance = `test-daemon-${randomUUID()}`
   let activeServer = server
   let reattached = false
@@ -390,6 +387,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
       store,
       adapter,
       journalDatabase,
+      now: () => clockNow,
       claimKeyId: `test-key-${runtimeIndex}`,
       probeOwner: createStructuredAgentSessionOwnerProbe('local', async () => ({
         outcome: 'pid-absent'
@@ -420,7 +418,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     callerKey: `desktop:${runtimeIndex}`,
     resolvedBy: 'desktop-renderer' as const
   })
-  const opId = () => createStructuredAgentSessionOperationId(() => randomUUID(), Date.now())
+  const opId = () => createStructuredAgentSessionOperationId(() => randomUUID(), tick())
 
   async function attach() {
     const attempt = async (fence: number | null) => {
@@ -477,57 +475,49 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     )
   }
 
-  async function answerApproval(itemId: string, expectedRevision: number, optionId = 'accept') {
+  const promptEnvelope = (kind: 'approval' | 'question', fields: Record<string, unknown>) => ({
+    sessionId,
+    clientOperationId: opId(),
+    expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
+    payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+      method: `agentSession.respondTo:${kind}`,
+      sessionId,
+      fields
+    })
+  })
+
+  function answerApproval(itemId: string, expectedRevision: number, optionId = 'accept') {
     const fields = { itemId, expectedRevision, optionId }
     return host.respondToPrompt(caller(), {
-      envelope: {
-        sessionId,
-        clientOperationId: opId(),
-        expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.respondTo:approval',
-          sessionId,
-          fields
-        })
-      },
+      envelope: promptEnvelope('approval', fields),
       kind: 'approval',
       ...fields
     })
   }
 
-  async function answerQuestion(itemId: string, expectedRevision: number, text = 'hello') {
+  function answerQuestion(itemId: string, expectedRevision: number, text = 'hello') {
     const fields = {
       itemId,
       expectedRevision,
       answers: [{ questionId: 'q1', optionIds: [], other: text }]
     }
     return host.respondToPrompt(caller(), {
-      envelope: {
-        sessionId,
-        clientOperationId: opId(),
-        expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.respondTo:question',
-          sessionId,
-          fields
-        })
-      },
+      envelope: promptEnvelope('question', fields),
       kind: 'question',
       ...fields
     })
   }
 
-  async function waitForActionable(count = 1) {
-    const deadline = Date.now() + 5_000
-    while (Date.now() < deadline) {
-      const work = await host.currentWorkAtRest(sessionId)
-      const prompts = work?.actionablePrompts() ?? []
-      if (prompts.length >= count) {
+  function waitForActionable(count = 1) {
+    return vi.waitFor(
+      async () => {
+        const work = await host.currentWorkAtRest(sessionId)
+        const prompts = work?.actionablePrompts() ?? []
+        expect(prompts.length).toBeGreaterThanOrEqual(count)
         return prompts
-      }
-      await new Promise((r) => setTimeout(r, 25))
-    }
-    throw new Error(`Timed out waiting for ${count} actionable prompt(s)`)
+      },
+      { timeout: 5_000 }
+    )
   }
 
   /** Simulates Orca quitting while the daemon keeps the Codex process alive, then relaunching. */
@@ -676,7 +666,10 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       relayId: 'r-codex-heal-1',
       emitOnTurnStart: false
     })
-    await new Promise((r) => setTimeout(r, 100))
+    await vi.waitFor(async () => {
+      const work = await rig.host.currentWorkAtRest(sessionId)
+      expect(work?.working()).toBe(true)
+    })
     await rig.host.flushStreamedEvents(sessionId)
 
     // Seed 3 stuck legacy copies exactly as Orca 1.4.290 / 1.4.291 wrote them before upgrade.
@@ -755,14 +748,18 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       respond: () => {},
       respondWithError: () => {},
       close: async () => true,
-      relay: {
-        relayId: 'r-shared-codex-7',
-        reattached: false,
-        ownServer: false,
-        releaseOutput: () => {},
-        endedWork: () => undefined,
-        openWork: () => undefined
-      }
+      relay: codexConnectionRelay(
+        {
+          child: {
+            relayId: 'r-shared-codex-7',
+            attachResult: null,
+            handedOff: false,
+            releaseOutput: () => {}
+          },
+          reattached: false
+        },
+        false
+      )
     }
     const routerStub: ConstructorParameters<typeof CodexSharedServerKeep>[0]['router'] =
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexSharedServerKeep.relayId only reads physicalConnection.relay.relayId
@@ -793,10 +790,12 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
 
     const relayView = codexSharedLeaseRelayView(lease)
     expect(relayView?.relayId).toBe('r-shared-codex-7')
-    const promptA = new CodexPromptRegistry(relayView?.relayId).register(gmailApprovalRequest(101))
-    const promptB = new CodexPromptRegistry(relayView?.relayId).register(gmailApprovalRequest(101))
-    expect(promptA?.promptKey).toBe('mcp-elicitation:relay:r-shared-codex-7:101')
-    expect(promptB?.promptKey).toBe(promptA?.promptKey)
+    const prompts = [new CodexPromptRegistry(), new CodexPromptRegistry()].map((registry) => {
+      registry.useRelayFence(relayView!.relayId!)
+      return registry.register(gmailApprovalRequest(101))
+    })
+    expect(prompts[0]?.promptKey).toBe('mcp-elicitation:relay:r-shared-codex-7:101')
+    expect(prompts[1]?.promptKey).toBe(prompts[0]?.promptKey)
   })
 
   it('keeps random per-registry fencing unchanged when running without a relay', async () => {
