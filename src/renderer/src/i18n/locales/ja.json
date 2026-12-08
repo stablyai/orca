@@ -26493,6 +26493,8 @@
       "terminalEqualizePaneSizes": "ペインのサイズを均等にする",
       "terminalExpandPane": "ペインを展開 / 折りたたむ",
       "chatFind": "チャット内を検索",
+      "chatScrollPageDown": "チャット履歴を1ページ下にスクロール",
+      "chatScrollPageUp": "チャット履歴を1ページ上にスクロール",
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
       "terminalCopySessionId": "セッション ID をコピー",

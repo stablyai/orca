@@ -315,6 +315,7 @@ export function createStructuredSessionMocks() {
         useImperativeHandle(props?.ref, () => ({
           revealLatest: mocks.revealLatest,
           readerAtEnd: () => true,
+          scrollPage: () => {},
           revealFindMatch: () => {},
           revealFindRow: () => {},
           messageCopyText: () => null

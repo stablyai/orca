@@ -28,9 +28,11 @@ import {
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
+import { matchNativeChatPageShortcut } from './pane/routing/native-chat-page-shortcut'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from './subagents/native-chat-open-subagent'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow'>>
+  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow' | 'scrollPage'>>
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -138,6 +140,35 @@ export function useNativeChatSurface({
     },
     [keybindings, onSplit]
   )
+  const onPageKey = (event: ReactKeyboardEvent<HTMLDivElement>): boolean => {
+    const composer = composerRef.current
+    const scrollPage = transcriptRef.current?.scrollPage
+    if (
+      !active ||
+      !scrollPage ||
+      event.defaultPrevented ||
+      !(event.target instanceof Element) ||
+      !composer?.contains(event.target) ||
+      !composer.acceptsText() ||
+      composer.isComposing?.() ||
+      event.target.closest('[data-native-chat-prompt-editor][aria-expanded="true"]') ||
+      rootRef.current?.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)
+    ) {
+      return false
+    }
+    const direction = matchNativeChatPageShortcut(
+      event.nativeEvent,
+      getShortcutPlatform(),
+      keybindings
+    )
+    if (!direction) {
+      return false
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    scrollPage(direction)
+    return true
+  }
   const rootProps = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
       contextMenu.onPointerDownCapture(event)
@@ -147,7 +178,9 @@ export function useNativeChatSurface({
     onKeyDownCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
       find.onKeyDownCapture(event)
       onSplitKey(event)
-      rootInput.onKeyDownCapture(event)
+      if (!onPageKey(event)) {
+        rootInput.onKeyDownCapture(event)
+      }
     },
     onKeyDown,
     onContextMenuCapture: contextMenu.onContextMenuCapture

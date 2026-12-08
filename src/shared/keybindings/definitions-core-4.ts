@@ -57,6 +57,28 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.scrollPageUp',
+    title: 'Scroll chat transcript up a page',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat', 'composer'],
+    implicitDefaultYields: true,
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'chat', 'transcript', 'scroll', 'page', 'up'],
+    defaultBindings: platformBindings(['Alt+PageUp'])
+  },
+  {
+    id: 'chat.scrollPageDown',
+    title: 'Scroll chat transcript down a page',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat', 'composer'],
+    implicitDefaultYields: true,
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'chat', 'transcript', 'scroll', 'page', 'down'],
+    defaultBindings: platformBindings(['Alt+PageDown'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

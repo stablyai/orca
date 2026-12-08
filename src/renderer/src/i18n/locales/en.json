@@ -28339,6 +28339,8 @@
       "terminalEqualizePaneSizes": "Equalize pane sizes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatScrollPageDown": "Scroll chat transcript down a page",
+      "chatScrollPageUp": "Scroll chat transcript up a page",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",

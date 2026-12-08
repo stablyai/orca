@@ -2,9 +2,13 @@
 
 import { createContext, useCallback, useMemo } from 'react'
 import {
+  geometryOf,
+  hasMeasurableViewport,
   readerGestureDirection,
   readerGestureLeavesEnd,
-  type ReaderGesture
+  readerPageScrollTarget,
+  type ReaderGesture,
+  type ReaderPageDirection
 } from './native-chat-autoscroll'
 import {
   nativeChatFindGeometry,
@@ -158,6 +162,7 @@ export function useNativeChatReaderScrollInput(
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
   railWheel: (deltaY: number) => void
+  scrollPage: (direction: ReaderPageDirection) => void
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
   forwardedGesture: (gesture: ReaderGesture) => void
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
@@ -208,6 +213,32 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )
+  const scrollPage = useCallback(
+    (direction: ReaderPageDirection) => {
+      const transcript = scrollRef.current
+      if (!hasMeasurableViewport(transcript)) {
+        return
+      }
+      const geometry = geometryOf(transcript)
+      const target = readerPageScrollTarget(geometry, direction)
+      if (target === geometry.scrollTop) {
+        return
+      }
+      const gesture: ReaderGesture = {
+        kind: 'key',
+        key: direction === 'up' ? 'PageUp' : 'PageDown'
+      }
+      onReaderAct?.()
+      onReaderScroll()
+      if (readerGestureLeavesEnd(gesture, geometry)) {
+        onLeaveEnd()
+      } else {
+        onScrollGesture(gesture)
+      }
+      transcript.scrollTop = target
+    },
+    [onLeaveEnd, onReaderAct, onReaderScroll, onScrollGesture, scrollRef]
+  )
   const revealFindMatch = useCallback(
     (match: Range, bar: DOMRectReadOnly | null) => {
       const transcript = scrollRef.current
@@ -236,5 +267,5 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )
-  return { scrollerProps, railWheel, forwardedGesture, revealFindMatch }
+  return { scrollerProps, railWheel, forwardedGesture, revealFindMatch, scrollPage }
 }

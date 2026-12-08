@@ -26935,6 +26935,8 @@
       "terminalEqualizePaneSizes": "Bölme boyutlarını eşitle",
       "terminalExpandPane": "Bölmeyi genişlet / daralt",
       "chatFind": "Sohbette bul",
+      "chatScrollPageDown": "Sohbet geçmişini bir sayfa aşağı kaydır",
+      "chatScrollPageUp": "Sohbet geçmişini bir sayfa yukarı kaydır",
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
       "terminalClosePane": "Etkin bölmeyi kapat",
       "terminalCopySessionId": "Oturum Kimliğini Kopyala",

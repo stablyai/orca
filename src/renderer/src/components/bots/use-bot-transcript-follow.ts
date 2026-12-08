@@ -125,10 +125,11 @@ export function useBotTranscriptFollow({
     () => ({
       current: {
         revealFindMatch: reader.revealFindMatch,
+        scrollPage: reader.scrollPage,
         messageCopyText: messageCopyText ?? noCopyText
       }
     }),
-    [reader.revealFindMatch, messageCopyText]
+    [reader.revealFindMatch, reader.scrollPage, messageCopyText]
   )
   return {
     scrollRef,

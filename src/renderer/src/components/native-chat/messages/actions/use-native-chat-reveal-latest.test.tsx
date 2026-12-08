@@ -18,6 +18,7 @@ it('reveals a send accepted while the chat is hidden once it is shown', () => {
     useImperativeHandle(ref, () => ({
       revealLatest,
       readerAtEnd: () => false,
+      scrollPage: () => {},
       revealFindMatch: () => {},
       revealFindRow: () => {},
       messageCopyText: () => null
