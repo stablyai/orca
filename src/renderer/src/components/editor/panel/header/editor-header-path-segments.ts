@@ -1,7 +1,8 @@
 import { joinPath } from '@/lib/path'
 import {
   isRuntimePathAbsolute,
-  normalizeRuntimePathForComparison
+  normalizeRuntimePathForComparison,
+  splitPathSegments
 } from '../../../../../../shared/file-access/cross-platform-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getUntitledFileRoot } from '../untitled-rename/untitled-file-rename-path'
@@ -29,13 +30,13 @@ export function getEditorHeaderPathPreviewSuffix(file: Pick<OpenFile, 'mode'>): 
 }
 
 export function getEditorHeaderPathSegments(
-  file: Pick<OpenFile, 'mode' | 'relativePath'>
+  file: Pick<OpenFile, 'mode' | 'filePath' | 'relativePath'>
 ): EditorHeaderPathSegment[] | null {
   if (!canNavigateEditorHeaderPath(file)) {
     return null
   }
 
-  const parts = file.relativePath.split(/[\\/]+/).filter(Boolean)
+  const parts = splitPathSegments(file.relativePath, file.filePath)
   return parts.map((label, index) => {
     const isFile = index === parts.length - 1
     const directoryParts = isFile ? parts.slice(0, -1) : parts.slice(0, index + 1)

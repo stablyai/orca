@@ -78,6 +78,23 @@ describe('getEditorHeaderPathSegments', () => {
     ).toEqual([{ id: 'README.md', label: 'README.md', relativeDirectoryPath: '', isFile: true }])
   })
 
+  it('preserves literal backslashes in POSIX filenames', () => {
+    expect(
+      getEditorHeaderPathSegments(
+        makeOpenFile({ relativePath: 'a\\b.ts', filePath: '/repo/a\\b.ts' })
+      )
+    ).toEqual([{ id: 'a\\b.ts', label: 'a\\b.ts', relativeDirectoryPath: '', isFile: true }])
+
+    expect(
+      getEditorHeaderPathSegments(
+        makeOpenFile({ relativePath: 'dir/a\\b.ts', filePath: '/repo/dir/a\\b.ts' })
+      )
+    ).toEqual([
+      { id: 'dir', label: 'dir', relativeDirectoryPath: 'dir', isFile: false },
+      { id: 'dir/a\\b.ts', label: 'a\\b.ts', relativeDirectoryPath: 'dir', isFile: true }
+    ])
+  })
+
   it('does not turn the preview suffix into a path segment', () => {
     const file = makeOpenFile({
       id: 'markdown-preview::/repo/docs/README.md',
