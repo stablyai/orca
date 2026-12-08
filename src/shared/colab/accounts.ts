@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../errors/errno-code'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   mkdir,
@@ -59,7 +60,7 @@ export async function listAccounts(base: string): Promise<ColabAccount[]> {
           const { id, label, email } = await getAccount(base, f.slice(0, -5))
           return { id, label, email }
         } catch (e) {
-          if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+          if (errnoCodeOrUnknown(e) === 'ENOENT') {
             return null
           }
           throw e
@@ -71,7 +72,7 @@ export async function listAccounts(base: string): Promise<ColabAccount[]> {
     .sort((a, b) => a.label.localeCompare(b.label) || a.email.localeCompare(b.email))
 }
 
-async function accountOperation<T>(
+export async function withColabAccount<T>(
   base: string,
   credentials: string,
   task: Parameters<typeof withColab<T>>[2]
@@ -98,7 +99,7 @@ export async function saveAccount(
   if (!info.isFile() || info.size > 65536) {
     throw new Error('Select a Google user ADC file.')
   }
-  return accountOperation(base, credentials, async (_, email) => {
+  return withColabAccount(base, credentials, async (_, email) => {
     const id = createHash('sha256').update(email.toLowerCase()).digest('hex')
     const account = { id, label: label.trim(), email }
     await mkdir(path.join(base, 'accounts'), { recursive: true, mode: 0o700 })
@@ -129,7 +130,7 @@ export function parseUsage(text: string): ColabUsage {
 
 export async function accountUsage(base: string, id: string): Promise<ColabUsage> {
   const account = await getAccount(base, id)
-  return accountOperation(base, account.credentials, async (cli, email) => {
+  return withColabAccount(base, account.credentials, async (cli, email) => {
     if (email.toLowerCase() !== account.email.toLowerCase()) {
       throw new Error('The credential file now belongs to another Google account.')
     }
