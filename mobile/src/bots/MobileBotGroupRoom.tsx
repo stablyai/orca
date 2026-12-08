@@ -5,7 +5,7 @@ import { botFailureMessage } from './bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
 import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -88,10 +88,8 @@ export function MobileBotGroupRoom({
     () => structuredAgentSessionHostSupport(hostCapabilities ?? []),
     [hostCapabilities]
   )
-  // null follows initialThreadId; an explicit original-room choice carries undefined.
-  const [threadSelection, setThreadSelection] = useState<{ threadId?: string } | null>(null)
-  const threadId = threadSelection ? threadSelection.threadId : initialThreadId
-  const setThreadId = useCallback((next?: string) => setThreadSelection({ threadId: next }), [])
+  // The original room, or one of the group's threads.
+  const [threadId, setThreadId] = useState<string | undefined>(initialThreadId)
   const roomId = threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft

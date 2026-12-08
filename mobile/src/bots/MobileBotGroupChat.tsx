@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
@@ -30,6 +30,7 @@ import {
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
 import { botGroupMainThreadId } from '../../../src/shared/bots/bot-group'
+import { groupRead } from './bot-group-operations'
 import { hostBotsKey } from './host-bots-read'
 
 export function MobileBotGroupChat() {
@@ -107,6 +108,55 @@ export function MobileBotGroupChat() {
     () => keptHomeComputers().get(params.hostId)?.kept ?? null
   )
   const keptGroup = kept?.groupsByKey[computerKey]?.find((group) => group.id === params.groupId)
+  // Resolve the initial room before mounting the composer so a late kept-group load never switches rooms under a draft.
+  const knownInitialThread =
+    params.threadId !== undefined
+      ? { room, threadId: params.threadId }
+      : keptGroup !== undefined
+        ? { room, threadId: botGroupMainThreadId(keptGroup) }
+        : null
+  const [resolvedInitial, setResolvedInitial] = useState<{
+    room: string
+    threadId: string | undefined
+  } | null>(() => knownInitialThread)
+  if (pairedHostState === 'auth-failed' && resolvedInitial) {
+    setResolvedInitial(null)
+  } else if (resolvedInitial?.room !== room && knownInitialThread !== null) {
+    setResolvedInitial(knownInitialThread)
+  }
+  const initialRoom =
+    pairedHostState === 'auth-failed'
+      ? null
+      : resolvedInitial?.room === room
+        ? resolvedInitial
+        : knownInitialThread
+  useEffect(() => {
+    if (!roomClient || initialRoom !== null) {
+      return
+    }
+    let cancelled = false
+    void groupRead
+      .request(roomClient, { groupId: params.groupId }, { failWhenDisconnected: true })
+      .then((reply) => {
+        if (cancelled) {
+          return
+        }
+        const { group } = groupRead.interpret(reply)
+        setResolvedInitial((current) =>
+          current?.room === room ? current : { room, threadId: botGroupMainThreadId(group) }
+        )
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolvedInitial((current) =>
+            current?.room === room ? current : { room, threadId: undefined }
+          )
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [roomClient, initialRoom, params.groupId, room])
   const keptName = keptGroup?.name
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
@@ -134,7 +184,7 @@ export function MobileBotGroupChat() {
   if (invalidExecutionHost) {
     return <PageRouteUnavailableScreen hostId={params.hostId} reason="unreachable-server" />
   }
-  if (roomClient) {
+  if (roomClient && initialRoom) {
     return (
       <MobileBotGroupRoom
         key={room}
@@ -143,9 +193,7 @@ export function MobileBotGroupChat() {
         connected={connected}
         outage={outage}
         place={place}
-        initialThreadId={
-          params.threadId ?? (keptGroup ? botGroupMainThreadId(keptGroup) : undefined)
-        }
+        initialThreadId={initialRoom.threadId}
         hostName={hostName}
         visible={focused}
       />
@@ -163,7 +211,9 @@ export function MobileBotGroupChat() {
         }
         title={keptName ?? t('bots.groups.group', 'Group')}
       />
-      {state === 'connecting' || state === 'handshaking' ? (
+      {roomClient ? (
+        <MobileStateView loading title={t('common.loading', 'Loading…')} />
+      ) : state === 'connecting' || state === 'handshaking' ? (
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
       ) : (
         <MobileOfflineState
