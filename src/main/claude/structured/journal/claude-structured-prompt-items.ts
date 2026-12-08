@@ -121,6 +121,8 @@ export function claudeQuestionItems(input: {
             options: questionOptions(question, questionAddress),
             multiSelect: question.multiSelect === true,
             freeTextQuestionId: questionAddress,
+            // Claude's Other answer is prose; keep Shift+Enter and pasted line breaks.
+            freeTextInput: { multiline: true },
             // Claude takes answers that leave a question out, as its own question card sends.
             skippable: true
           }
