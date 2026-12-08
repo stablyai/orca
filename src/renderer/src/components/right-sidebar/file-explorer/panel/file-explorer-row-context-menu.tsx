@@ -2,6 +2,7 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
@@ -24,6 +25,8 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
+import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useAppStore } from '@/store/index'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -103,6 +106,8 @@ export function FileExplorerRowContextMenu({
   const t = useTranslate()
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktree = useActiveWorktree()
+  const workspaceRoot = activeWorktree?.taskFolderRoot ?? activeWorktree?.path
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -206,6 +211,33 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
         </ContextMenuItem>
       )}
+      {!node.isDirectory &&
+        !writesBlocked &&
+        activeWorktreeId &&
+        workspaceRoot &&
+        node.operationOwner?.kind !== 'unresolved' &&
+        selectionSize <= 1 &&
+        /\.(py|ipynb)$/.test(node.relativePath) && (
+          <ContextMenuItem
+            onSelect={() => {
+              // The workspace terminal may use cmd, PowerShell, or a POSIX shell.
+              const bytes = new TextEncoder().encode(node.relativePath)
+              const selection = btoa(
+                Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
+              )
+                .replaceAll('+', '-')
+                .replaceAll('/', '_')
+                .replace(/=+$/, '')
+              createNewTerminalTab(activeWorktreeId, undefined, {
+                startupCwd: workspaceRoot,
+                command: `orca colab run --selection ${selection}`
+              })
+            }}
+          >
+            <CloudUpload />
+            {t('fileExplorer.runOnColab', 'Run on Colab…')}
+          </ContextMenuItem>
+        )}
       {shouldShowViewFileAction(node) && (
         <ContextMenuItem onSelect={onViewFile}>
           <File />
