@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  acceptNewWork: true,
-  optedIn: true,
-  moving: new Set<string>(),
-  running: true,
-  order: [] as string[],
-  repair: vi.fn(async () => ({ outcome: 'repaired', repaired: 1, left: 0 }))
-}))
+const state = vi.hoisted(() => {
+  const order: string[] = []
+  return {
+    handlers: new Map<string, (...args: unknown[]) => unknown>(),
+    acceptNewWork: true,
+    optedIn: true,
+    moving: new Set<string>(),
+    running: true,
+    order,
+    repair: vi.fn(async () => ({ outcome: 'repaired', repaired: 1 }))
+  }
+})
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -83,7 +86,7 @@ describe('the move dialog’s Repair IPC', () => {
   })
 
   it('repairs a local repo from the main window with the drives read now', async () => {
-    expect(await call(MAIN_WINDOW)).toEqual({ outcome: 'repaired', repaired: 1, left: 0 })
+    expect(await call(MAIN_WINDOW)).toEqual({ outcome: 'repaired', repaired: 1 })
     expect(state.repair).toHaveBeenCalledWith(expect.anything(), {
       repoPath: 'W:\\home\\me\\app',
       distro: 'Ubuntu',
