@@ -39,7 +39,7 @@ import {
   finish,
   handBack,
   handBackRefused,
-  pendingStructuredAgentSessionSendOutcome,
+  pendingStructuredAgentSessionSendSettlement,
   reservations,
   retainUnconfirmed,
   runtimes,
@@ -47,11 +47,12 @@ import {
   stopStructuredAgentSessionPendingSend,
   STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
   type StructuredAgentSessionSendOutcome,
+  type StructuredAgentSessionSendSettlement,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 // Bound live sends independently of ordinary in-memory input; only exact host facts reconcile it.
 
-export { pendingStructuredAgentSessionSendOutcome, stopStructuredAgentSessionPendingSend }
+export { pendingStructuredAgentSessionSendSettlement, stopStructuredAgentSessionPendingSend }
 export const retryStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
   reservations.get(clientMessageId)?.retry?.()
 export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
@@ -86,6 +87,7 @@ export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
   fail: (notice: string) => void
   outcome: Promise<StructuredAgentSessionSendOutcome>
+  settlement: Promise<StructuredAgentSessionSendSettlement>
   /** Older creates wait for acquisition; their send budget still begins at send. */
   legacy: () => void
   active: () => boolean
@@ -120,27 +122,28 @@ export function reserveStructuredAgentSessionSend(
   }
   // Once sent, the entry is the send's: what it keeps after settling is not the reservation's.
   let sent = false
-  let settleReservation = (_outcome: StructuredAgentSessionSendOutcome): void => {}
-  const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
-    settleReservation = (outcome) => {
+  let settleReservation = (_settlement: StructuredAgentSessionSendSettlement): void => {}
+  const settlement = new Promise<StructuredAgentSessionSendSettlement>((resolve) => {
+    settleReservation = (result) => {
       reservations.delete(entry.clientMessageId)
-      resolve(outcome)
+      resolve(result)
     }
   })
+  const outcome = settlement.then((result) => result.outcome)
   const held = (): StructuredAgentSessionPendingSend | undefined =>
     sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
   const deadline = setTimeout(() => {
     const current = held()
     if (current) {
       handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
-      settleReservation('returned')
+      settleReservation({ outcome: 'returned' })
     }
   }, STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
   const release = (): void => {
     clearTimeout(deadline)
     if (held()) {
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, null)
-      settleReservation('dropped')
+      settleReservation({ outcome: 'dropped' })
     }
   }
   reservations.set(entry.clientMessageId, {
@@ -149,11 +152,11 @@ export function reserveStructuredAgentSessionSend(
       if (current) {
         clearTimeout(deadline)
         handBack(current, null)
-        settleReservation('returned')
+        settleReservation({ outcome: 'returned' })
       }
     },
     drop: release,
-    outcome
+    settlement
   })
   return {
     clientMessageId: entry.clientMessageId,
@@ -163,10 +166,11 @@ export function reserveStructuredAgentSessionSend(
         clearTimeout(deadline)
         handBack(current, null)
         publishStructuredAgentSessionSends(entry.sessionId, { notice })
-        settleReservation('returned')
+        settleReservation({ outcome: 'returned' })
       }
     },
     outcome,
+    settlement,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
     prepare: (input) => {
@@ -187,7 +191,7 @@ export function reserveStructuredAgentSessionSend(
       clearTimeout(deadline)
       const sending = current ? dispatchStructuredAgentSessionSend(current, target) : null
       if (sending) {
-        void sending.outcome.then(settleReservation)
+        void sending.settlement.then(settleReservation)
       }
       return sending
     },
@@ -202,12 +206,12 @@ export function reserveStructuredAgentSessionSend(
       const remaining = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS - (Date.now() - current.queuedAt)
       if (remaining <= 0) {
         handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
-        settleReservation('returned')
+        settleReservation({ outcome: 'returned' })
         return null
       }
       const sending = beginSend(current, target, remaining)
       const activity = runtimes.get(current.clientMessageId)?.activity
-      void sending.outcome.then(settleReservation)
+      void sending.settlement.then(settleReservation)
       return {
         ...sending,
         message: { clientMessageId: current.clientMessageId, body: current.body },
@@ -263,12 +267,13 @@ export function settleStructuredAgentSessionSendsFromJournal(
   const { cards, recorded } = settled()
   for (const entry of entries) {
     const submission = recorded.get(entry.clientMessageId)
-    if (
-      cards.has(entry.clientMessageId) ||
-      (entry.phase === 'recorded' &&
-        structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor))
+    if (cards.has(entry.clientMessageId)) {
+      finish(entry, 'recorded', undefined, 'queued')
+    } else if (
+      entry.phase === 'recorded' &&
+      structuredAgentSessionReadCoversSend(cursor, entry.recordedCursor)
     ) {
-      finish(entry, 'recorded')
+      finish(entry, 'recorded', undefined, entry.recordedDisposition)
     } else if (submission) {
       settleRecorded(entry, submission, 'journal')
     }
@@ -291,7 +296,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
       runtime.activity.settle(false)
       clearTimeout(runtime.deadline)
       runtimes.delete(entry.clientMessageId)
-      runtime.resolve('dropped')
+      runtime.resolve({ outcome: 'dropped' })
     }
   }
   clearStructuredAgentSessionUploadChain(sessionId)

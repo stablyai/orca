@@ -16,7 +16,8 @@ import {
   beginSend,
   finish,
   handBack,
-  retainUnconfirmed
+  retainUnconfirmed,
+  settleRecorded
 } from '../session/structured/delivery/structured-agent-session-send-runtime'
 import { takeStructuredAgentSessionSendSlot } from '../session/structured/delivery/structured-agent-session-send-slot'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
@@ -281,11 +282,69 @@ it('deletes an unissued pending send locally and waits for recorded before delet
   expect(calls).toEqual([])
 
   await act(async () => {
-    finish(issued, 'recorded')
+    finish(issued, 'recorded', undefined, 'queued')
     await Promise.resolve()
   })
   expect(calls).toEqual([
     { method: 'agentSession.queuedMessageDelete', messageId: issued.clientMessageId }
   ])
   expect(view.result.current.pending(issued.clientMessageId)).toBeNull()
+})
+
+it('skips queuedMessageSend with no error toast when an armed sending row settles directly as dispatched', async () => {
+  const sessionId = 'session-arm-dispatched'
+  const calls: { method: string; messageId: unknown }[] = []
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+    calls.push({ method, messageId: fields.messageId })
+    return null
+  }
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+
+  const entry = startPendingQueuedSend(sessionId, 'sent-as-turn-ended', true)
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: pendingQueueArgs(sessionId, mutateSpy)
+  })
+  await act(async () => {
+    void view.result.current.steer(entry.clientMessageId)
+  })
+  expect(view.result.current.pending(entry.clientMessageId)).toBe('send')
+
+  // Host delivered the send directly as a submission because the turn ended before acknowledgement.
+  await act(async () => {
+    settleRecorded(
+      entry,
+      {
+        clientMessageId: entry.clientMessageId,
+        fence: 1,
+        payloadFingerprint: 'fp',
+        dispatchState: 'accepted',
+        providerItemId: null,
+        reason: null,
+        submittedAt: 1,
+        resolvedAt: 1,
+        submittedSequence: 1
+      },
+      'reply'
+    )
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([])
+  expect(toastError).not.toHaveBeenCalled()
+  expect(view.result.current.pending(entry.clientMessageId)).toBeNull()
+
+  // Contrast: when the host queues it (submission === null), armed steer fires queuedMessageSend once.
+  const queuedEntry = startPendingQueuedSend(sessionId, 'still-queued', true)
+  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
+  await act(async () => {
+    void view.result.current.steer(queuedEntry.clientMessageId)
+  })
+  await act(async () => {
+    settleRecorded(queuedEntry, null, 'reply')
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([
+    { method: 'agentSession.queuedMessageSend', messageId: queuedEntry.clientMessageId }
+  ])
+  expect(toastError).not.toHaveBeenCalled()
+  expect(view.result.current.pending(queuedEntry.clientMessageId)).toBeNull()
 })

@@ -18,7 +18,7 @@ import {
   type StructuredAgentSessionPendingSend
 } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import {
-  pendingStructuredAgentSessionSendOutcome,
+  pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
 } from '../session/structured/delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
@@ -112,7 +112,9 @@ export function steeringQueuedMessageEchoes(
     }))
 }
 
-/** Wait for an unacknowledged queued row's send to settle; returns true only when safe to target the host card. */
+type SendingQueuedCardDisposition = 'queued' | 'dispatched' | 'none'
+
+/** Wait for an unacknowledged queued row's send to settle and report whether the host still holds a card. */
 async function awaitSendingQueuedCardRecorded(args: {
   sessionId: string
   messageId: string
@@ -120,33 +122,36 @@ async function awaitSendingQueuedCardRecorded(args: {
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   notifyUnconfirmed: boolean
-}): Promise<boolean> {
+}): Promise<SendingQueuedCardDisposition> {
   const { cards, isCurrent, messageId, notifyUnconfirmed, queuedMessages, sessionId } = args
-  const pendingOutcome = pendingStructuredAgentSessionSendOutcome(messageId)
-  if (pendingOutcome) {
-    const outcome = await pendingOutcome
+  const pendingSettlement = pendingStructuredAgentSessionSendSettlement(messageId)
+  if (pendingSettlement) {
+    const { disposition, outcome } = await pendingSettlement
     if (!isCurrent()) {
-      return false
+      return 'none'
     }
     if (outcome === 'unconfirmed' && notifyUnconfirmed) {
       toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, 'send'))
     }
-    return outcome === 'recorded'
+    if (outcome !== 'recorded') {
+      return 'none'
+    }
+    return disposition === 'dispatched' ? 'dispatched' : 'queued'
   }
   if (!cards.some((card) => card.messageId === messageId && card.hold === 'sending')) {
-    return true
+    return 'queued'
   }
   const settled = findStructuredAgentSessionPendingSend(sessionId, messageId)
   if (settled?.phase === 'unconfirmed') {
     if (notifyUnconfirmed && isCurrent()) {
       toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, 'send'))
     }
-    return false
+    return 'none'
   }
-  return (
-    settled?.phase === 'recorded' ||
-    (queuedMessages?.some((message) => message.messageId === messageId) ?? false)
-  )
+  if (settled?.phase === 'recorded') {
+    return settled.recordedDisposition === 'dispatched' ? 'dispatched' : 'queued'
+  }
+  return queuedMessages?.some((message) => message.messageId === messageId) ? 'queued' : 'none'
 }
 
 export function alreadySentQueuedMessageNotice(): void {
@@ -163,7 +168,7 @@ export async function sendQueuedMessageCard(args: {
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate
 }): Promise<void> {
-  if (await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: true })) {
+  if ((await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: true })) === 'queued') {
     await args.mutate<AgentSessionSendResult>(
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageSend',
@@ -183,7 +188,14 @@ export async function deleteQueuedMessageCard(args: {
   if (stopStructuredAgentSessionPendingSend(args.sessionId, args.messageId)) {
     return
   }
-  if (!(await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: false }))) {
+  const state = await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: false })
+  if (state === 'dispatched') {
+    if (args.isCurrent()) {
+      alreadySentQueuedMessageNotice()
+    }
+    return
+  }
+  if (state !== 'queued') {
     return
   }
   const result = await args.mutate<AgentSessionQueuedMessageDeleteResult>(
