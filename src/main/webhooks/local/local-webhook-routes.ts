@@ -3,7 +3,7 @@
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { WebhookCloudCalls } from '../webhook-cloud-routes'
 import type { LocalCall, LocalHook, LocalWebhookStore } from './local-webhook-store'
-import type { LocalSettledOutcome } from './local-webhook-records'
+import { settledState, type LocalSettledOutcome } from './local-webhook-records'
 
 /** Signatures (setSecret) are not checked by local webhooks yet; the key alone admits a call. */
 export const LOCAL_SIGNATURES_UNSUPPORTED = 'local_webhook_signatures_unsupported'
@@ -115,8 +115,17 @@ export function localWebhookCalls(deps: LocalWebhookRoutesDeps): LocalWebhookCal
       }
       return envelope ? answer(envelope) : refuse(404, 'not_found')
     },
-    settled: (callId, outcome) => store.settle(callId, outcome),
+    settled: async (callId, outcome) => {
+      // Read first: most outcomes change nothing here, and those cost no write.
+      if (settledState(await store.call(callId), outcome)) {
+        await store.settle(callId, outcome)
+      }
+    },
     start: async (callId, runId) => {
+      if (!(await store.call(callId))) {
+        // Not a call of this store (one Orca Cloud took before a switch): retried, never dropped.
+        return refuse(503, 'unknown_call')
+      }
       const started = await store.start(callId, runId)
       if (started === 'another_run') {
         return refuse(409, 'started_for_another_run')
