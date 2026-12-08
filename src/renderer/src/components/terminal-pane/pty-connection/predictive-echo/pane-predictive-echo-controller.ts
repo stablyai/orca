@@ -91,8 +91,7 @@ export function installPanePredictiveEcho(
       if (disposed || !engine) {
         return
       }
-      overlay?.render(engine.expireStale(performance.now(), snapshot ?? undefined))
-      syncExpiryTimer()
+      applyOverlay(engine.expireStale(performance.now(), snapshot ?? undefined))
     }, delayMs)
   }
 
@@ -107,7 +106,8 @@ export function installPanePredictiveEcho(
   const reset = (): void => {
     clearExpiryTimer()
     if (engine) {
-      overlay?.render(engine.reset())
+      const next = engine.reset()
+      overlay?.render(next)
     }
     overlay?.hide()
     overlay?.invalidateMetrics()

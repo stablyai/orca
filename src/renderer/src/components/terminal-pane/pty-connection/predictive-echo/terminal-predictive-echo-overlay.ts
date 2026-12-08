@@ -1,8 +1,10 @@
-import type { Terminal } from '@xterm/xterm'
-import type {
-  PredictiveEchoOverlayState,
-  PredictiveEchoStyle
-} from '../../../../../../shared/terminal/predictive-echo/contracts'
+import type { IBufferCell, Terminal } from '@xterm/xterm'
+import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import {
+  applyOverlayCellStyle,
+  createOverlayCellElement,
+  resolveOpaqueOverlayBackground
+} from './predictive-echo-overlay-style'
 
 type CellMetrics = {
   key: string
@@ -19,58 +21,6 @@ export type TerminalPredictiveEchoOverlay = {
   dispose: () => void
 }
 
-/** Convert transparent/translucent theme backgrounds to an opaque cell mask so glyphs never double-draw. */
-function resolveOpaqueOverlayBackground(background: string | undefined): string {
-  const raw = background?.trim()
-  if (!raw || raw.toLowerCase() === 'transparent') {
-    return '#000000'
-  }
-  const rgba = /^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i.exec(raw)
-  if (rgba) {
-    return Number(rgba[4]) >= 0.99 ? raw : `rgb(${rgba[1]}, ${rgba[2]}, ${rgba[3]})`
-  }
-  const hex8 = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(raw)
-  if (hex8) {
-    return hex8[2]!.toLowerCase() === 'ff' ? raw : `#${hex8[1]}`
-  }
-  const hex4 = /^#([0-9a-f]{3})([0-9a-f])$/i.exec(raw)
-  if (hex4) {
-    return hex4[2]!.toLowerCase() === 'f' ? raw : `#${hex4[1]}`
-  }
-  return raw
-}
-
-function resolveCellTextColor(fg: string, style: PredictiveEchoStyle): string {
-  if (style === 'dim') {
-    return `color-mix(in srgb, ${fg} 55%, transparent)`
-  }
-  if (style === 'underline') {
-    return `color-mix(in srgb, ${fg} 92%, transparent)`
-  }
-  return fg
-}
-
-function applyCellStyle(
-  el: HTMLSpanElement,
-  kind: 'char' | 'erase',
-  style: PredictiveEchoStyle,
-  fg: string
-): void {
-  if (kind === 'erase') {
-    el.style.textDecoration = 'none'
-    el.style.color = fg
-    return
-  }
-  el.style.color = resolveCellTextColor(fg, style)
-  if (style === 'underline') {
-    el.style.textDecoration = 'underline'
-    el.style.textDecorationStyle = 'dotted'
-    el.style.textUnderlineOffset = '2px'
-  } else {
-    el.style.textDecoration = 'none'
-  }
-}
-
 /**
  * Non-destructive DOM cell overlay mounted lazily inside `.xterm-screen` on the first visible
  * prediction so idle terminals carry zero extra DOM nodes or React renders.
@@ -80,6 +30,8 @@ export function createTerminalPredictiveEchoOverlay(
 ): TerminalPredictiveEchoOverlay {
   let layer: HTMLDivElement | null = null
   let cursorEl: HTMLDivElement | null = null
+  let cursorMaskEl: HTMLSpanElement | null = null
+  let reusableCell: IBufferCell | null = null
   const cellPool: HTMLSpanElement[] = []
   let activeCount = 0
   let metrics: CellMetrics | null = null
@@ -106,26 +58,34 @@ export function createTerminalPredictiveEchoOverlay(
       const root = document.createElement('div')
       root.className = 'orca-predictive-echo-layer'
       root.setAttribute('aria-hidden', 'true')
-      root.style.position = 'absolute'
-      root.style.inset = '0'
-      root.style.pointerEvents = 'none'
-      root.style.overflow = 'hidden'
       // Sit above WebGL/DOM terminal rows but below xterm's `.xterm-helpers` (z-index: 5) for IME preedit.
-      root.style.zIndex = '4'
-      root.style.contain = 'layout style'
-      root.style.display = 'none'
+      Object.assign(root.style, {
+        position: 'absolute',
+        inset: '0',
+        pointerEvents: 'none',
+        overflow: 'hidden',
+        zIndex: '4',
+        contain: 'layout style',
+        display: 'none'
+      })
       const cursor = document.createElement('div')
       cursor.className = 'orca-predictive-echo-cursor'
-      cursor.style.position = 'absolute'
-      cursor.style.pointerEvents = 'none'
-      cursor.style.top = '0'
-      cursor.style.left = '0'
-      cursor.style.width = '2px'
-      cursor.style.opacity = '0.85'
-      cursor.style.zIndex = '1'
+      Object.assign(cursor.style, {
+        position: 'absolute',
+        pointerEvents: 'none',
+        top: '0',
+        left: '0',
+        width: '2px',
+        opacity: '0.85',
+        zIndex: '1'
+      })
+      const mask = createOverlayCellElement('orca-predictive-echo-cursor-mask')
+      mask.style.display = 'none'
+      root.appendChild(mask)
       root.appendChild(cursor)
       layer = root
       cursorEl = cursor
+      cursorMaskEl = mask
     }
     screen.appendChild(layer)
     metrics = null
@@ -187,25 +147,65 @@ export function createTerminalPredictiveEchoOverlay(
     if (existing) {
       return existing
     }
-    const el = document.createElement('span')
-    el.className = 'orca-predictive-echo-cell'
-    el.style.position = 'absolute'
-    el.style.top = '0'
-    el.style.left = '0'
-    el.style.whiteSpace = 'pre'
-    el.style.overflow = 'hidden'
-    el.style.boxSizing = 'border-box'
+    const el = createOverlayCellElement('orca-predictive-echo-cell')
     root.appendChild(el)
     cellPool.push(el)
     return el
   }
 
   const hide = (): void => {
+    if (cursorMaskEl) {
+      cursorMaskEl.style.display = 'none'
+    }
     if (!visible || !layer) {
       return
     }
     layer.style.display = 'none'
     visible = false
+  }
+
+  const renderAuthoritativeCursorMask = (
+    state: PredictiveEchoOverlayState,
+    m: CellMetrics,
+    predRow: number,
+    predCol: number
+  ): void => {
+    if (!cursorMaskEl) {
+      return
+    }
+    const buf = terminal.buffer.active
+    const liveRow = buf.cursorY
+    const liveCol = buf.cursorX
+    if (
+      liveRow < 0 ||
+      liveRow >= m.rows ||
+      liveCol < 0 ||
+      liveCol >= m.cols ||
+      (liveRow === predRow && liveCol === predCol) ||
+      state.cells.some((c) => c.row === liveRow && c.col === liveCol)
+    ) {
+      cursorMaskEl.style.display = 'none'
+      return
+    }
+    reusableCell ??= buf.getNullCell()
+    const line = buf.getLine(buf.baseY + liveRow)
+    let maskCol = liveCol
+    let cell = line?.getCell(maskCol, reusableCell)
+    if (cell?.getWidth() === 0 && maskCol > 0) {
+      maskCol -= 1
+      cell = line?.getCell(maskCol, reusableCell)
+    }
+    const width = Math.max(1, cell?.getWidth() ?? 1)
+    cursorMaskEl.textContent = cell?.getChars() || ' '
+    Object.assign(cursorMaskEl.style, {
+      display: 'block',
+      width: `${m.cellWidth * width + 0.75}px`,
+      height: `${m.cellHeight}px`,
+      transform: `translate3d(${maskCol * m.cellWidth}px, ${liveRow * m.cellHeight}px, 0)`,
+      backgroundColor: lastBackground,
+      boxShadow: `-0.75px 0 0 0 ${lastBackground}`,
+      color: lastForeground
+    })
   }
 
   return {
@@ -243,15 +243,16 @@ export function createTerminalPredictiveEchoOverlay(
         el.style.backgroundColor = lastBackground
         // Cover fractional-pixel left seams when painting over a bright inverse-video TUI caret.
         el.style.boxShadow = `-0.75px 0 0 0 ${lastBackground}`
-        applyCellStyle(el, cell.kind, state.style, lastForeground)
+        applyOverlayCellStyle(el, cell.kind, state.style, lastForeground)
       }
       for (let i = count; i < activeCount; i += 1) {
         cellPool[i]!.style.display = 'none'
       }
       activeCount = count
+      const clampedCol = Math.min(Math.max(0, state.cursorCol), m.cols - 1)
+      const clampedRow = Math.min(Math.max(0, state.cursorRow), m.rows - 1)
+      renderAuthoritativeCursorMask(state, m, clampedRow, clampedCol)
       if (cursorEl) {
-        const clampedCol = Math.min(Math.max(0, state.cursorCol), m.cols - 1)
-        const clampedRow = Math.min(Math.max(0, state.cursorRow), m.rows - 1)
         cursorEl.style.height = `${m.cellHeight}px`
         cursorEl.style.transform = `translate3d(${clampedCol * m.cellWidth}px, ${clampedRow * m.cellHeight}px, 0)`
       }
@@ -271,6 +272,8 @@ export function createTerminalPredictiveEchoOverlay(
       activeCount = 0
       cellPool.length = 0
       cursorEl = null
+      cursorMaskEl = null
+      reusableCell = null
       layer?.remove()
       layer = null
     }
