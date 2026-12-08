@@ -17,11 +17,19 @@ function mkdirSftp(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     sftp.mkdir(path, (err) => {
-      // Status 4 can mean already-exists or another failure; allow it and let the next write/recurse expose the actual refusal.
-      if (err && ((err as { code?: number }).code !== 4 || options?.allowExisting === false)) {
-        reject(err)
-      } else {
+      if (!err) {
         resolve()
+      } else if ((err as { code?: number }).code === 4 && options?.allowExisting !== false) {
+        // Empty folders have no later write to expose a refused mkdir; prove the existing directory.
+        sftp.stat(path, (statError, attributes) => {
+          if (!statError && attributes.isDirectory()) {
+            resolve()
+          } else {
+            reject(err)
+          }
+        })
+      } else {
+        reject(err)
       }
     })
   })
