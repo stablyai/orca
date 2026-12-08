@@ -49,7 +49,7 @@ describe('isVersionOnlySnapshotBump exhaustive field table (H6)', () => {
       { publicationEpoch: 'epoch-2' },
       { activeGroupId: 'grp-2' },
       { activeTabId: 'tab-2' },
-      { activeTabType: 'editor' as RuntimeMobileSessionTabsSnapshot['activeTabType'] },
+      { activeTabType: 'file' },
       { tabGroups: [...(prev.tabGroups ?? [])] },
       { tabGroupLayout: null },
       { retiredTerminalSurfaces: [] },

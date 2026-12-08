@@ -82,9 +82,13 @@ const exhaustiveSnapshotVersionBumpFields: [MissingSnapshotVersionBumpField] ext
   : never = true
 void exhaustiveSnapshotVersionBumpFields
 
-const SNAPSHOT_CONTENT_FIELDS = (
-  Object.keys(SNAPSHOT_VERSION_BUMP_FIELD_ROLES) as (keyof RuntimeMobileSessionTabsSnapshot)[]
-).filter((field) => SNAPSHOT_VERSION_BUMP_FIELD_ROLES[field] === 'content')
+function isSnapshotFieldKey(key: string): key is keyof RuntimeMobileSessionTabsSnapshot {
+  return Object.hasOwn(SNAPSHOT_VERSION_BUMP_FIELD_ROLES, key)
+}
+
+const SNAPSHOT_CONTENT_FIELDS: readonly (keyof RuntimeMobileSessionTabsSnapshot)[] = Object.entries(
+  SNAPSHOT_VERSION_BUMP_FIELD_ROLES
+).flatMap(([field, role]) => (role === 'content' && isSnapshotFieldKey(field) ? [field] : []))
 
 export function isVersionOnlySnapshotBump(
   previous: RuntimeMobileSessionTabsSnapshot | undefined,

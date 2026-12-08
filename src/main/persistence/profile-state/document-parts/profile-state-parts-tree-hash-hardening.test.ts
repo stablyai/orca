@@ -438,9 +438,9 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
 
         // 4. Full snapshot read (simulating next app startup) passes hash verification with exact data!
         const snapshot = readProfileStateSnapshot(opened.db)
-        const parsed = JSON.parse(snapshot.json) as {
+        const parsed: {
           workspaceSession: { activeWorktreeId: string; tabsByWorktree: Record<string, unknown> }
-        }
+        } = JSON.parse(snapshot.json)
         expect(parsed.workspaceSession.activeWorktreeId).toBe('wt-healed')
         expect(parsed.workspaceSession.tabsByWorktree['wt-159']).toEqual([
           { id: 'tab-159', title: 'AfterHeal' }
@@ -522,9 +522,9 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
 
         // Startup load now succeeds cleanly with exact right data!
         const snapshot = readProfileStateSnapshot(opened.db)
-        const parsed = JSON.parse(snapshot.json) as {
+        const parsed: {
           workspaceSession: { tabsByWorktree: Record<string, unknown> }
-        }
+        } = JSON.parse(snapshot.json)
         expect(parsed.workspaceSession.tabsByWorktree['wt-159']).toEqual([
           { id: 'tab-159', title: 'IdleCheck' }
         ])

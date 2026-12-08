@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
@@ -51,7 +51,8 @@ async function createHealStore(saveBaselineOptions: {
   const readDiskState = (): PersistedState => {
     const reader = new ProfileStateSqliteAuthority(dbPath, 'heal-test')
     try {
-      return JSON.parse(reader.readSerializedState() ?? '{}') as PersistedState
+      const parsed: PersistedState = JSON.parse(reader.readSerializedState() ?? '{}')
+      return parsed
     } finally {
       reader.close()
     }
@@ -153,16 +154,11 @@ describe('WorkspaceSessionSaveBaseline self-healing (H1)', () => {
       expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toBeUndefined()
 
       // Wait for the idle audit timer to fire and flush the repaired whole save to SQLite.
-      const deadline = Date.now() + 2_000
-      while (
-        readLayoutFallbackCounter('save_baseline.in_place_mismatch') === 0 &&
-        Date.now() < deadline
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 15))
-      }
+      await vi.waitFor(() => {
+        expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
+      })
       await store.waitForPendingWrite()
 
-      expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
       expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toEqual([injectedTab])
     }
   )
