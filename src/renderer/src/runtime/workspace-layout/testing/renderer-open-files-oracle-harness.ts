@@ -145,6 +145,43 @@ export function verifyShownOutsideOracle<T extends { id: string }>(
   }
 }
 
+/** Verify incremental `shownEditorEntityOutside` lookup matches a fresh scan of every unframed workspace. */
+export function verifyShownEditorEntityOutsideOracle(
+  unifiedTabsByWorktree: Readonly<
+    Record<string, readonly AppState['unifiedTabsByWorktree'][string][number][]>
+  >,
+  keys: readonly string[],
+  entityId: string,
+  actual: boolean
+): void {
+  if (
+    !isRendererLayoutCacheOracleEnabled() ||
+    ownWorkspaceKeys(unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    return
+  }
+  const keySet = new Set(keys)
+  let expected = false
+  for (const [key, tabs] of ownWorkspaceEntries(unifiedTabsByWorktree)) {
+    if (
+      !keySet.has(key) &&
+      tabs.some((tab) => isEditorTabContentType(tab.contentType) && tab.entityId === entityId)
+    ) {
+      expected = true
+      break
+    }
+  }
+  if (actual !== expected) {
+    failRendererLayoutCacheOracle(
+      'renderer-shown-editor-entity-outside-index',
+      `entityId=${entityId},keys=[${keys.join(',')}]`,
+      [
+        `shownEditorEntityOutside(${entityId}): incremental ${String(actual)} != full ${String(expected)}`
+      ]
+    )
+  }
+}
+
 /** Verify incremental `MutableWorkspaceLayoutCache.workspacesWithTabEntity` matches a full cache scan. */
 export function verifyPaneTreeRedrawOwnersOracle(
   cache: WorkspaceLayoutCache,

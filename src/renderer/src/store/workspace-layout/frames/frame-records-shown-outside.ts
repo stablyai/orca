@@ -5,7 +5,10 @@ import {
 } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { verifyShownOutsideOracle } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import {
+  verifyShownEditorEntityOutsideOracle,
+  verifyShownOutsideOracle
+} from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import { readRecordChanges } from '../../record-transitions/keyed-record-change-reads'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 
@@ -219,6 +222,10 @@ export function shownEditorEntityOutside(
       keySet = new Set(keys)
       index = editorEntityIndex.sync(unifiedTabsByWorktree)
     }
-    return hasOwnerOutside(index, entityId, keySet!)
+    const result = hasOwnerOutside(index, entityId, keySet!)
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      verifyShownEditorEntityOutsideOracle(unifiedTabsByWorktree, keys, entityId, result)
+    }
+    return result
   }
 }
