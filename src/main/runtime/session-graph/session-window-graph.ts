@@ -9,6 +9,7 @@ import { assertUniqueRuntimeGraphTabIds } from './runtime-graph-tab-ids'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { keepDetachedPreAllocatedLeaves } from './detached-pre-allocated-leaves'
 import { LeafRecordReuse } from './unchanged-leaf-record'
@@ -198,6 +199,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         }
       }
       if (reusedOldLeafCount < this.leaves.size) {
+        recordLayoutFallback('window_graph.stale_leaves_full_scan')
         const delivery = this.orchestrationMailboxPointerDelivery
         windowGraphLeaves.reconcileStaleWindowGraphLeaves({
           previousLeaves: this.leaves,
@@ -289,9 +291,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         issueHandle: (leaf) => this.issueHandle(leaf),
         deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
       })
-      for (const cb of Array.from(this.graphSyncCallbacks)) {
-        cb()
-      }
+      // createTerminal waits for graph sync; drain callbacks only after updating leaves.
+      Array.from(this.graphSyncCallbacks).forEach((cb) => cb())
       if (
         !graphWasReady ||
         (leavesChanged && haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves))

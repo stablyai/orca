@@ -168,15 +168,29 @@ function formatMarkdownSummary(report) {
     `- **Seed**: \`${report.seedDir}\` (${report.seedReceipt?.config?.totalWorktrees ?? '?'} worktrees, ${report.seedReceipt?.config?.repos ?? '?'} repos, ${report.seedReceipt?.config?.totalPartitions ?? '?'} partitions)`,
     `- **Cold start**: targetsReady=${report.coldStart?.targetsReadyMs ?? '?'}ms, sessionReady=${report.coldStart?.sessionReadyMs ?? '?'}ms`,
     '',
-    '| Scenario | Wall (ms) | Main CPU (ms / %) | Main Stalls (>100 / >500ms / max) | Loop p99 (ms) | Rend Busy (ms / %) | Long Tasks (n / max) | Frames >50ms | Main Heap / Tree RSS (MB) | IPC Out / In | Disk Growth (KB) |',
-    '|---|---:|---:|---|---:|---:|---|---:|---:|---|---:|'
+    '| Scenario | Wall (ms) | Main CPU (ms / %) | Main Stalls (>100 / >500ms / max) | Loop p99 (ms) | Rend Busy (ms / %) | Long Tasks (n / max) | Frames >50ms | Main Heap / Tree RSS (MB) | IPC Out / In | Fallbacks (main / rend) | Disk Growth (KB) |',
+    '|---|---:|---:|---|---:|---:|---|---:|---:|---|---|---:|'
   ]
   for (const s of report.scenarios) {
     const m = s.main ?? {}
     const r = s.renderer ?? {}
     lines.push(
-      `| ${s.name} | ${s.durationMs} | ${m.mainCpuMs ?? '?'} (${m.mainCpuPct ?? '?'}%) | ${m.stalls100 ?? 0} / ${m.stalls500 ?? 0} / ${m.maxGapMs ?? 0}ms | ${m.loopDelayP99Ms ?? '?'} | ${r.taskDurationMs ?? '?'} (${r.rendererBusyPct ?? '?'}%) | ${r.longTasks ?? 0} / ${r.longTaskMaxMs ?? 0}ms | ${r.longFrames50 ?? 0} | ${m.heapUsedMb ?? '?'} / ${s.treeMemory?.after?.rssMb ?? '?'} | ${m.ipcOutCount ?? 0} / ${m.ipcInCount ?? 0} | ${s.disk?.totalGrowthKb ?? 0} |`
+      `| ${s.name} | ${s.durationMs} | ${m.mainCpuMs ?? '?'} (${m.mainCpuPct ?? '?'}%) | ${m.stalls100 ?? 0} / ${m.stalls500 ?? 0} / ${m.maxGapMs ?? 0}ms | ${m.loopDelayP99Ms ?? '?'} | ${r.taskDurationMs ?? '?'} (${r.rendererBusyPct ?? '?'}%) | ${r.longTasks ?? 0} / ${r.longTaskMaxMs ?? 0}ms | ${r.longFrames50 ?? 0} | ${m.heapUsedMb ?? '?'} / ${s.treeMemory?.after?.rssMb ?? '?'} | ${m.ipcOutCount ?? 0} / ${m.ipcInCount ?? 0} | ${m.layoutFallbackTotal ?? 0} / ${r.layoutFallbackTotal ?? 0} | ${s.disk?.totalGrowthKb ?? 0} |`
     )
+  }
+  lines.push('', '## Layout Fallback Counters', '')
+  for (const s of report.scenarios) {
+    const mainEntries = Object.entries(s.main?.layoutFallbacks ?? {}).sort((a, b) => b[1] - a[1])
+    const rendEntries = Object.entries(s.renderer?.layoutFallbacks ?? {}).sort(
+      (a, b) => b[1] - a[1]
+    )
+    if (mainEntries.length === 0 && rendEntries.length === 0) {
+      lines.push(`- **${s.name}**: none (0 main, 0 renderer)`)
+      continue
+    }
+    const fmt = (entries) =>
+      entries.length === 0 ? 'none' : entries.map(([name, count]) => `${name}=${count}`).join(', ')
+    lines.push(`- **${s.name}**: main=[${fmt(mainEntries)}] renderer=[${fmt(rendEntries)}]`)
   }
   lines.push('', '## Top Hot Functions (V8 CPU Profiles)', '')
   for (const s of report.scenarios) {
@@ -329,7 +343,7 @@ async function main() {
       })
       results.push(res)
       console.log(
-        `[rig]   ${name}: wall=${res.durationMs}ms mainCpu=${res.main.mainCpuMs}ms(${res.main.mainCpuPct}%) stalls100=${res.main.stalls100} maxGap=${res.main.maxGapMs}ms rendBusy=${res.renderer.taskDurationMs}ms(${res.renderer.rendererBusyPct}%) longTasks=${res.renderer.longTasks} disk+=${res.disk.totalGrowthKb}KB`
+        `[rig]   ${name}: wall=${res.durationMs}ms mainCpu=${res.main.mainCpuMs}ms(${res.main.mainCpuPct}%) stalls100=${res.main.stalls100} maxGap=${res.main.maxGapMs}ms rendBusy=${res.renderer.taskDurationMs}ms(${res.renderer.rendererBusyPct}%) longTasks=${res.renderer.longTasks} fallbacks=${res.main.layoutFallbackTotal ?? 0}/${res.renderer.layoutFallbackTotal ?? 0} disk+=${res.disk.totalGrowthKb}KB`
       )
       await sleep(1_000)
     }
