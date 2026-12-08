@@ -189,7 +189,7 @@ export function createStructuredMailboxPointerHost(
         const { journal } = await host.conversation(sessionId)
         const card = await journal.queuedMessages.get(operationId)
         if (card && !isUnsettledQueuedMessage(card)) {
-          return observeMailSend(sessionId, operationId)
+          return await observeMailSend(sessionId, operationId)
         }
       } catch {
         return { kind: 'unreadable' }
