@@ -35,7 +35,9 @@ it('replays the command and its options however the typed --account was placed',
     // A --account followed by another option takes no value.
     ['worktree', 'create', '--account', '--agent', 'claude', '--account', 'Work'],
     // A --account right before the command path takes no value either.
-    ['--account', 'worktree', 'create', '--agent', 'claude', '--account', 'Work']
+    ['--account', 'worktree', 'create', '--agent', 'claude', '--account', 'Work'],
+    // A valueless --account before a typed --account= keeps it valueless: no token shifts.
+    ['worktree', '--account', '--account=Work', 'create', '--agent', 'claude']
   ]) {
     const parsed = parseArgs(withClaudeAccountIdArgs(typed, 'id-1'), COMMANDS)
     expect(parsed.commandPath).toEqual(['worktree', 'create'])
