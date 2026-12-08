@@ -21,6 +21,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 
 const RESET = NOW + 60_000
@@ -272,6 +273,30 @@ it('frees queued sends before the reset once the switched account has room', asy
   expect(await actions.send(card)).toBe(LIMITED)
   await chat.pass(20_000, reading(0, NOW + 20_000))
   await eventually(async () => expect(await actions.send(card)).toBe('done'))
+})
+
+it('refuses queued sends with no reset of their own only while the account moved to is limited', async () => {
+  const { journal } = await relaunchedChat(null)
+  const { turnItemId } = (await journal.reads.usageLimitCut())!
+  const refusedAt = (now: number, limitedAccount?: string) =>
+    usageLimitRefusal(
+      {
+        now: () => now,
+        readStatusSummary: () => ({
+          usageLimitContinue: {
+            turnItemId,
+            resetsAt: NOW,
+            continueAt: RESET,
+            limitedAccount,
+            state: 'off'
+          }
+        })
+      },
+      { sessionId: SESSION, journal }
+    )
+  expect(await refusedAt(RESET - 1, 'other')).toMatchObject({ refusal: { message: LIMITED } })
+  expect(await refusedAt(RESET, 'other')).toBeNull()
+  expect(await refusedAt(RESET - 1)).toBeNull()
 })
 
 it('still shows a Stop pressed after the limit, behind mail the limit alone holds', async () => {

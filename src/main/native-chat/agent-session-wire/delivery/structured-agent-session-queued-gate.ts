@@ -10,10 +10,12 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   usageLimitContinueAtForCut,
+  usageLimitContinueResetForCut,
   usageLimitLimitedAccountForCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 
@@ -46,18 +48,24 @@ export function structuredQueueHold(
 /** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
  *  the reset, or when a switched account frees the chat. An unknown reset refuses nothing. */
 export async function usageLimitRefusal(
-  context: Pick<StructuredAgentSessionMutationContext, 'readStatusSummary' | 'now'>,
+  context: Pick<StructuredAgentSessionMutationContext, 'now'> & {
+    readStatusSummary: (
+      sessionId: string
+    ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined
+  },
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>
 ) {
-  const cut = await ctx.journal.reads.usageLimitCut()
-  if (cut?.resetsAt === undefined) {
+  const limited = await ctx.journal.reads.usageLimitCut()
+  const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
+  const resetsAt = usageLimitContinueResetForCut(published, limited)
+  if (!limited || resetsAt === undefined) {
     return null
   }
-  const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
-  const continueAt = usageLimitContinueAtForCut(published, cut) ?? cut.resetsAt
+  const cut = { turnItemId: limited.turnItemId, resetsAt }
+  const continueAt = usageLimitContinueAtForCut(published, cut) ?? resetsAt
   const until =
     usageLimitLimitedAccountForCut(published, cut) === undefined
-      ? Math.min(cut.resetsAt, continueAt)
+      ? Math.min(resetsAt, continueAt)
       : continueAt
   return context.now() < until
     ? {
