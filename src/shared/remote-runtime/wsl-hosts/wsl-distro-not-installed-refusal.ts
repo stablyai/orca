@@ -11,3 +11,6 @@ const NOT_INSTALLED_REFUSAL = /WSL distro '([^'\r\n]+)' is not installed\./
 export function findWslDistroNotInstalledRefusal(text: string): string | null {
   return NOT_INSTALLED_REFUSAL.exec(text)?.[1] ?? null
 }
+
+/** The window reports wsl.exe's not-registered refusal; main confirms it with the registry. */
+export const WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL = 'wsl:confirmUnregisteredDistro'

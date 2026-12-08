@@ -89,9 +89,7 @@ export function registerFilesystemReadHandlers(
           },
           { wake: args.wakeWslDistro === true }
         )
-      } catch (caught: unknown) {
-        // A distro unregistered while Orca ran reads as stopped (or ENOENT on Retry) until explained.
-        const error = await explainUnregisteredWslDistroRead(args.dirPath, caught)
+      } catch (error: unknown) {
         recordCrashBreadcrumb(
           'fs_readdir_error',
           buildReadDirErrorBreadcrumb({
@@ -101,7 +99,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw error
+        throw await explainUnregisteredWslDistroRead(error, args)
       }
     }
   )

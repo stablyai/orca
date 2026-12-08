@@ -1,66 +1,48 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgetUnregisteredWslDistro } from './distro-catalog'
+import { describe, expect, it, vi } from 'vitest'
+import type { WslDistroRegistration } from './wsl-distro-registry-id'
 import {
   explainUnregisteredWslDistroRead,
   WslDistroNotInstalledError
 } from './wsl-distro-unregistered-read'
-import { WslDistroStoppedError } from '../filesystem/wsl-unc-access-gate'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../filesystem/wsl-unc-access-gate'
 
 vi.mock('./distro-catalog', () => ({ forgetUnregisteredWslDistro: vi.fn() }))
 
-const PATH = '\\\\wsl.localhost\\Ubuntu\\home\\u\\project'
-const registered =
-  (...names: string[]) =>
-  () =>
-    Promise.resolve(
-      names.map((distro, index) => ({
-        id: `id-${index}`,
-        distro,
-        version: 2 as const
-      }))
-    )
-
-beforeEach(() => {
-  vi.stubGlobal('process', { ...process, platform: 'win32' })
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.mocked(forgetUnregisteredWslDistro).mockClear()
-})
+const gone = vi.fn(() =>
+  Promise.resolve<WslDistroRegistration[]>([{ id: 'a', distro: 'Debian', version: 2 }])
+)
 
 describe('explainUnregisteredWslDistroRead', () => {
-  it('names a distro the registry no longer lists as not installed', async () => {
-    const error = await explainUnregisteredWslDistroRead(
-      PATH,
+  it('names a stopped or unverifiable distro the registry no longer lists as not installed', async () => {
+    for (const refusal of [
       new WslDistroStoppedError('Ubuntu'),
-      registered('Debian')
-    )
-    expect(error).toBeInstanceOf(WslDistroNotInstalledError)
-    expect(error).toHaveProperty('message', "WSL distro 'Ubuntu' is not installed.")
-    expect(forgetUnregisteredWslDistro).toHaveBeenCalledWith('Ubuntu')
+      new WslDistroUnverifiableError('Ubuntu')
+    ]) {
+      const error = await explainUnregisteredWslDistroRead(refusal, { read: gone })
+      expect(error).toBeInstanceOf(WslDistroNotInstalledError)
+      expect(error).toHaveProperty('message', "WSL distro 'Ubuntu' is not installed.")
+    }
   })
 
-  it('keeps the not-running refusal for a stopped distro that is still registered', async () => {
+  it('keeps the not-running refusal for a distro still registered', async () => {
     const stopped = new WslDistroStoppedError('Ubuntu')
-    expect(await explainUnregisteredWslDistroRead(PATH, stopped, registered('ubuntu'))).toBe(
-      stopped
-    )
+    const read = () => Promise.resolve([{ id: 'a', distro: 'Ubuntu', version: 2 as const }])
+    expect(await explainUnregisteredWslDistroRead(stopped, { read })).toBe(stopped)
   })
 
-  it('treats an unreadable or empty registry read as unknown', async () => {
+  it('passes a deleted folder, and any remote read, through without asking the registry', async () => {
+    gone.mockClear()
+    const missing = Object.assign(new Error('ENOENT: no such file or directory'), {
+      code: 'ENOENT'
+    })
+    expect(await explainUnregisteredWslDistroRead(missing, { read: gone })).toBe(missing)
     const stopped = new WslDistroStoppedError('Ubuntu')
-    expect(await explainUnregisteredWslDistroRead(PATH, stopped, () => Promise.resolve(null))).toBe(
-      stopped
-    )
-    expect(await explainUnregisteredWslDistroRead(PATH, stopped, registered())).toBe(stopped)
-    expect(forgetUnregisteredWslDistro).not.toHaveBeenCalled()
-  })
-
-  it('never asks the registry for a Windows path', async () => {
-    const read = vi.fn(registered('Debian'))
-    const failure = new Error('ENOENT')
-    expect(await explainUnregisteredWslDistroRead('C:\\src\\a', failure, read)).toBe(failure)
-    expect(read).not.toHaveBeenCalled()
+    expect(
+      await explainUnregisteredWslDistroRead(stopped, { connectionId: 'ssh-1', read: gone })
+    ).toBe(stopped)
+    expect(gone).not.toHaveBeenCalled()
   })
 })

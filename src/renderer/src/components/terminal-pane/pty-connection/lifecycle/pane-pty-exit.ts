@@ -120,10 +120,11 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     const isSuppressedExit =
       session.deps.consumeSuppressedPtyExit(ptyId) || preserveRendererBinding || replacedByRestart
     if (!isSuppressedExit) {
-      handlePaneWslDistroNotFoundExit({
+      void handlePaneWslDistroNotFoundExit({
         exitCode,
         freshLocalSpawn:
           session.runtimeEnvironmentId === null && session.spawnedFreshPtyId === ptyId,
+        inputAttempted: processExitState.inputAttempt?.attempted === true,
         projectRuntime: session.projectRuntime,
         detector: processExitState.wslDistroNotFound,
         reportError: session.reportError

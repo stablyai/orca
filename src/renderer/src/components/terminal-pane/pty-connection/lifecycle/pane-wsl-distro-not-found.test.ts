@@ -3,6 +3,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared
 import { findMissingWslDistroTerminalRefusal } from '../../../../../../shared/execution-host/project-runtime-terminal-refusal'
 import { createWslDistroNotFoundDetector } from '../../../../../../shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
 import {
+  createPaneWslDistroNotFoundDetector,
   handlePaneWslDistroNotFoundExit,
   type PaneWslDistroNotFoundExit
 } from './pane-wsl-distro-not-found'
@@ -19,49 +20,65 @@ const WSL_RUNTIME: ProjectExecutionRuntimeResolution = {
   }
 }
 
-function exit(overrides: Partial<PaneWslDistroNotFoundExit> = {}) {
+async function exit(overrides: Partial<PaneWslDistroNotFoundExit> = {}, confirmed = true) {
   const detector = createWslDistroNotFoundDetector()
   detector.observe(
     'There is no distribution with the supplied name.\r\nError code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND\r\n'
   )
   const reportError = vi.fn()
-  const forgetDistro = vi.fn(() => Promise.resolve())
-  const handled = handlePaneWslDistroNotFoundExit({
+  const confirmUnregistered = vi.fn(() => Promise.resolve(confirmed))
+  const handled = await handlePaneWslDistroNotFoundExit({
     exitCode: 1,
     freshLocalSpawn: true,
+    inputAttempted: false,
     projectRuntime: WSL_RUNTIME,
     detector,
     reportError,
-    forgetDistro,
+    confirmUnregistered,
     ...overrides
   })
-  return { handled, reportError, forgetDistro }
+  return { handled, reportError, confirmUnregistered }
 }
 
 describe('handlePaneWslDistroNotFoundExit', () => {
-  it("replaces wsl.exe's refusal with the missing-distro refusal and forgets the distro", () => {
-    const { handled, reportError, forgetDistro } = exit()
+  it('reports the missing-distro refusal once main confirms the distro unregistered', async () => {
+    const { handled, reportError, confirmUnregistered } = await exit()
     expect(handled).toBe(true)
-    expect(forgetDistro).toHaveBeenCalledWith('Ubuntu')
+    expect(confirmUnregistered).toHaveBeenCalledWith('Ubuntu')
     expect(findMissingWslDistroTerminalRefusal(reportError.mock.calls[0][0])).toEqual({
       distro: 'Ubuntu',
       source: 'global-default'
     })
   })
 
-  it('leaves other exits alone', () => {
+  it('reports nothing when the registry still lists the distro or cannot say', async () => {
+    const { handled, reportError } = await exit({}, false)
+    expect(handled).toBe(false)
+    expect(reportError).not.toHaveBeenCalled()
+  })
+
+  it('never asks main about other exits, typed input included', async () => {
     const started = createWslDistroNotFoundDetector()
     started.observe('user@host:~$ ')
     for (const overrides of [
       { exitCode: 0 },
       { freshLocalSpawn: false },
+      { inputAttempted: true },
       { projectRuntime: undefined },
-      { detector: started }
+      { detector: started },
+      { detector: undefined }
     ]) {
-      const { handled, reportError, forgetDistro } = exit(overrides)
+      const { handled, reportError, confirmUnregistered } = await exit(overrides)
       expect(handled).toBe(false)
       expect(reportError).not.toHaveBeenCalled()
-      expect(forgetDistro).not.toHaveBeenCalled()
+      expect(confirmUnregistered).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('createPaneWslDistroNotFoundDetector', () => {
+  it('keeps an output head only for a WSL-runtime pane', () => {
+    expect(createPaneWslDistroNotFoundDetector(WSL_RUNTIME)).toBeDefined()
+    expect(createPaneWslDistroNotFoundDetector(undefined)).toBeUndefined()
   })
 })
