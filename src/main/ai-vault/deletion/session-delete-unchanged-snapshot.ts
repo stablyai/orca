@@ -38,19 +38,19 @@ export async function snapshotRemovals(
     }
     for (const stack = [r.path]; stack.length > 0;) {
       signal?.throwIfAborted()
-      if (++visited > COMPANION_FILE_LIMIT) {
-        return null
-      }
       const dir = stack.pop()!
       const entries = await readdir(dir, { withFileTypes: true }).catch((e) =>
         isENOENT(e) ? [] : null
       )
-      if (!entries) {
+      if (!entries || visited + entries.length > COMPANION_FILE_LIMIT) {
         return null
       }
       for (const entry of entries) {
         const child = join(dir, entry.name)
         if (entry.isDirectory()) {
+          if (++visited > COMPANION_FILE_LIMIT) {
+            return null
+          }
           stack.push(child)
         } else if (!(await add(child))) {
           return null

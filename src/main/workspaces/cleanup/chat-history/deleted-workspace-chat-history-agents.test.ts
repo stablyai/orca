@@ -10,6 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
 import { deleteHostOpenCodeSession } from '../../../ai-vault/deletion/opencode-session-delete'
 import { deleteAiVaultSessionsIfUnchanged } from '../../../ai-vault/deletion/session-delete-if-unchanged'
+import { snapshotRemovals } from '../../../ai-vault/deletion/session-delete-unchanged-snapshot'
 import { listSessionsInScope } from './deleted-workspace-other-agents'
 import * as sessionDeleteCommand from '../../../ai-vault/deletion/session-delete-command'
 import * as cursorChatMeta from '../../../ai-vault/scanners/cursor/session-scanner-cursor-chat-meta'
@@ -404,6 +405,14 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
         signal: aborted.signal
       })
     ).rejects.toThrow()
+
+    // Regression check: snapshotRemovals rejects directories exceeding COMPANION_FILE_LIMIT before queueing.
+    const wideDir = join(home, 'wide-dir')
+    mkdirSync(wideDir, { recursive: true })
+    for (let i = 0; i < 2_005; i += 1) {
+      mkdirSync(join(wideDir, `d${i}`))
+    }
+    expect(await snapshotRemovals([{ path: wideDir, kind: 'directory', roots: [home] }])).toBeNull()
   })
 
   it('recovers when helper-process delete rejects mid-sweep and stops at maxDeletes group boundary', async () => {

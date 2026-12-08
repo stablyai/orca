@@ -282,6 +282,6 @@ export async function deleteAiVaultSessionsIfUnchanged(
     return { deleted, failed, freedBytes, kept, deletedPaths }
   }
   return request.targets.some((t) => t.agent === 'cursor')
-    ? withCursorChatMetaScan({ cursorProjectsDir: request.rootOptions?.cursorProjectsDir }, run)
+    ? withCursorChatMetaScan(request.rootOptions ?? {}, run)
     : run()
 }

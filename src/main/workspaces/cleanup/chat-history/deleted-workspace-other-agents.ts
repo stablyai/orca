@@ -133,9 +133,14 @@ export async function deleteOtherAgentsInGoneFolder(args: {
     if (args.signal?.aborted) {
       break
     }
+    const chunk = args.targets.slice(start, start + OTHER_AGENT_DELETE_CHUNK_SIZE)
+    if (!(await args.stillGone())) {
+      args.groupKept.stillAllowedFalse += chunk.length
+      continue
+    }
     const claims = readLiveSleepingClaims(args.store)
     const batch: DeleteSessionIfUnchangedTarget[] = []
-    for (const t of args.targets.slice(start, start + OTHER_AGENT_DELETE_CHUNK_SIZE)) {
+    for (const t of chunk) {
       if (!isOtherDeletableAgent(t.agent)) {
         continue
       }
@@ -162,10 +167,6 @@ export async function deleteOtherAgentsInGoneFolder(args: {
       })
     }
     if (batch.length === 0) {
-      continue
-    }
-    if (!(await args.stillGone())) {
-      args.groupKept.stillAllowedFalse += batch.length
       continue
     }
     try {
