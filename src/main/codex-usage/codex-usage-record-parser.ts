@@ -68,7 +68,7 @@ export function parseCodexUsageRecord(
 ): CodexUsageParsedEvent | null {
   let parsed: CodexUsageRawRecord | null
   try {
-    parsed = JSON.parse(line) as CodexUsageRawRecord | null
+    parsed = JSON.parse(line)
   } catch {
     return null
   }
