@@ -17,8 +17,8 @@ function reply(result: unknown): RuntimeRpcResponse<unknown> {
   return { id: 'req-1', ok: true, result, _meta: { runtimeId: 'rt-1' } }
 }
 
-function refusal(message: string): RuntimeRpcResponse<unknown> {
-  return { id: 'req-1', ok: false, error: { code: 'boom', message, data: undefined } }
+function refusal(message: string, code = 'boom'): RuntimeRpcResponse<unknown> {
+  return { id: 'req-1', ok: false, error: { code, message, data: undefined } }
 }
 
 function relay(options: { paired?: Record<string, string>; call?: RelayCall }): PluginGitHostRelay {
@@ -144,11 +144,22 @@ describe('createPluginGitHostRelay', () => {
     )
   })
 
-  it('TC-RELAY-4 异常：服务端拒绝时抛 PluginHostCallError(unavailable)', async () => {
-    const found = relay({ call: async () => refusal('server refused') })
+  it('TC-RELAY-4 异常：服务端拒绝映射为固定文案，原始措辞只留在 detail', async () => {
+    const found = relay({
+      call: async () => refusal('gitfile does not point to a valid repository: /srv/app/.git')
+    })
     await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toMatchObject({
-      code: 'unavailable',
-      message: 'server refused'
+      code: 'action_failed',
+      message: 'Orca could not complete this action',
+      detail: 'gitfile does not point to a valid repository: /srv/app/.git'
+    })
+  })
+
+  it('TC-RELAY-5 异常：已知拒绝码按本地同一张映射表翻译', async () => {
+    const found = relay({ call: async () => refusal('selector_not_found', 'selector_not_found') })
+    await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toMatchObject({
+      code: 'action_failed',
+      message: 'no workspace has this id'
     })
   })
 

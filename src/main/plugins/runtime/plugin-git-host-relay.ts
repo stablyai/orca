@@ -1,4 +1,4 @@
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import { pluginRuntimeFailure } from '../workers/host-api/plugin-host-runtime-call'
 import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
 import type { PairedWorktreeResolution } from '../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -62,7 +62,11 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
         plugin
       )
       if (!response.ok) {
-        throw new PluginHostCallError('unavailable', response.error.message)
+        // The server's wording names its own paths (a GITDIR error carries the checkout path);
+        // map it like a local refusal so the plugin gets fixed text and the detail only reaches the log.
+        throw pluginRuntimeFailure(
+          Object.assign(new Error(response.error.message), { code: response.error.code })
+        )
       }
       return response.result
     }
