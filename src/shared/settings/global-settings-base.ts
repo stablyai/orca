@@ -47,7 +47,6 @@ import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
-import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
@@ -65,7 +64,6 @@ type DesktopWindowSettings = {
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
-  GeminiUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
   ProjectGroupingClientSettings &

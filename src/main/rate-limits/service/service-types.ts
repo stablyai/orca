@@ -95,7 +95,6 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
-export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>

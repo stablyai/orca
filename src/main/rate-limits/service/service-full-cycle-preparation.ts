@@ -254,7 +254,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       grokDisabled,
       grokAuthReadResult,
       geminiDisabled,
-      geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
       cursorDisabled,
       onCursorAuthConfigured: (configured) => {
         this.cursorAuthConfigured = configured
