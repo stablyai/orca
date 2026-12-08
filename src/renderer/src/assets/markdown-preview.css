@@ -256,12 +256,12 @@
 }
 
 /* CSS highlights paint search Ranges without DOM mutation; only color/background are supported (markdown-preview-search.ts). */
-::highlight(markdown-preview-search-match) {
+.markdown-preview ::highlight(markdown-preview-search-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
 }
 
-::highlight(markdown-preview-search-active-match) {
+.markdown-preview ::highlight(markdown-preview-search-active-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
   color: inherit;
 }
