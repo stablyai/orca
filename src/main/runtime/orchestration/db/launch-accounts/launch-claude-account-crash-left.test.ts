@@ -1,0 +1,134 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { OrchestrationDb } from '../orchestration-db'
+import {
+  createWithLaunchClaudeAccount,
+  launchClaudeAccountOf
+} from './launch-claude-account-lookup'
+
+// A crash can leave a binding for an id whose chat was never founded; a create naming no account,
+// a launch's or a plain one, must clear it before the chat is founded.
+let directory: string
+let db: OrchestrationDb
+/** Chats the fake host has committed. */
+let chats: Set<string>
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-launch-account-'))
+  db = new OrchestrationDb(join(directory, 'orchestration.db'))
+  chats = new Set()
+})
+
+afterEach(() => {
+  db.close()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+it('never founds a chat on a crash-left binding when clearing it failed', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let installs = 0
+  const created = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    // The first install fails; the create's own install then succeeds.
+    ensureHost: async () => {
+      installs += 1
+      if (installs === 1) {
+        throw new Error('the host did not install')
+      }
+    },
+    exists: (id) => chats.has(id),
+    create: async (assertBound) => {
+      assertBound()
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  await expect(created).rejects.toThrow('could not be started on its Claude account')
+  expect(chats.has('session-1')).toBe(false)
+})
+
+it('holds a plain create joining a launch until the launch has cleared a crash-left binding', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let installed = (): void => {}
+  const installing = new Promise<void>((done) => {
+    installed = done
+  })
+  const first = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    // The host is installed, but the launch still waits for its backfill.
+    ensureHost: () => installing,
+    exists: (id) => chats.has(id),
+    create: async () => ({ ok: false })
+  })
+  let seen: string | null | undefined
+  const plain = createWithLaunchClaudeAccount({
+    db: null,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => {
+      // The plain create founds the chat on whatever binding it reads now.
+      seen = launchClaudeAccountOf(db, 'session-1')
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  await Promise.resolve()
+  expect(seen).toBeUndefined()
+  installed()
+  await expect(plain).resolves.toEqual({ ok: true })
+  await first
+  expect(seen).toBeNull()
+})
+
+it('clears a crash-left binding before a plain Claude create founds the chat', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let seen: string | null | undefined
+  await createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => {
+      seen = launchClaudeAccountOf(db, 'session-1')
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  expect(seen).toBeNull()
+})
+
+it('lets a plain create reach an existing chat when the shared binding step failed', async () => {
+  chats.add('session-1')
+  const first = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {
+      throw new Error('the host did not install')
+    },
+    exists: (id) => chats.has(id),
+    create: async () => ({ ok: false })
+  })
+  const plain = createWithLaunchClaudeAccount({
+    db: null,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => ({ ok: true })
+  })
+  await expect(plain).resolves.toEqual({ ok: true })
+  await first
+})

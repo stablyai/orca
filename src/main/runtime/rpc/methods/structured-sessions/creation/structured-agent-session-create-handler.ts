@@ -89,7 +89,8 @@ export async function attachClientSuppliedLocation(
 
 /** `orca agent launch --account` binds a caller-named id before its chat commits. Meanwhile a
  *  create or ensure that could found that chat is refused as still starting, so it cannot make a
- *  chat that would launch on the launch's account; one reaching a chat that exists goes ahead. */
+ *  chat that would launch on the launch's account; one reaching a chat that exists goes ahead.
+ *  A Claude create also clears a binding a crash left for an id that has no chat yet. */
 async function outsideLaunchAccountCreate<T extends { ok: boolean }>(
   ctx: RpcContext,
   agent: string,
@@ -98,11 +99,14 @@ async function outsideLaunchAccountCreate<T extends { ok: boolean }>(
 ): Promise<T | { ok: false; refusal: AgentSessionWireRefusal }> {
   try {
     return await createWithLaunchClaudeAccount({
-      db: null,
+      // A Claude chat's create clears a binding a crash left for its id, as a launch naming no
+      // account does. Its account lookup already reads this store, so no other database opens.
+      db: agent === 'claude' ? ctx.runtime.getExistingOrchestrationDb() : null,
       sessionId,
       accountId: undefined,
       ensureHost: () => ensureHostInstalled(ctx, agent),
-      create: run
+      create: run,
+      plain: true
     })
   } catch (error) {
     if (error instanceof AgentLaunchSessionAlreadyExistsError) {

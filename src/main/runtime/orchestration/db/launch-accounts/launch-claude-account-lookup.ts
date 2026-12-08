@@ -44,9 +44,10 @@ const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Tr
  *  keeps its own. A host or store failure binds nothing, and `create` then refuses through its own
  *  refusal handling when it calls `assertBound`. While a create of the id is in progress, one
  *  naming another account is refused, so a launch never reads an account its own create did not
- *  ask for; a retry naming the same account joins it. A caller with no `db` binds nothing and only
- *  takes part in that refusal; it may still reach a chat that already exists, which no launch can
- *  rebind. When the last create of the id ends, a binding it recorded is removed unless one
+ *  ask for; a retry naming the same account joins it. Creates of an id share one binding step, run
+ *  by those with a `db`; a create without one waits for it. A `plain` create (agentSession.create
+ *  or ensure, which never calls `assertBound`) is held off like any other, but may still reach a
+ *  chat that already exists, which no launch can rebind. When the last create of the id ends, a binding it recorded is removed unless one
  *  committed the chat or the chat's record exists, whatever the creates answered.
  *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
@@ -57,19 +58,20 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
   ensureHost: () => Promise<unknown>
   create: (assertBound: () => void) => Promise<T>
   exists?: (sessionId: string) => boolean
+  /** The create never calls `assertBound`: it is refused here instead of founding a chat unbound. */
+  plain?: boolean
 }): Promise<T> {
   const { db, sessionId } = input
   const accountId = input.accountId ?? null
   const exists = input.exists ?? chatExists
+  const reachesExistingChat = (): Promise<boolean> =>
+    input.ensureHost().then(
+      () => exists(sessionId),
+      () => false
+    )
   const running = creating.get(sessionId)
   if (running && running.accountId !== accountId) {
-    if (
-      !db &&
-      (await input.ensureHost().then(
-        () => exists(sessionId),
-        () => false
-      ))
-    ) {
+    if (input.plain && (await reachesExistingChat())) {
       return input.create(() => {})
     }
     throw new AgentLaunchSessionAlreadyExistsError()
@@ -96,7 +98,7 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
     // the chat before a crash-left binding is cleared; without a binding step, only an
     // account-less create is bound.
     const bound = entry.prepared ? await entry.prepared : !accountId
-    if (!db && !bound) {
+    if (input.plain && !bound && !(await reachesExistingChat())) {
       throw new AgentLaunchSessionAlreadyExistsError()
     }
     const result = await input.create(() => {
