@@ -1,6 +1,5 @@
 use crate::claude_scan::{
-    antigravity_candidate_times, available, candidate_sort_key, provider_files, provider_roots,
-    roots, text_task,
+    available, candidate_order, provider_files, provider_roots, roots, text_task,
 };
 use crate::claude_text::{cut, token_boundary, trim};
 use crate::claude_transcript::{indexed_messages, parse, Transcript};
@@ -9,7 +8,6 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -187,25 +185,9 @@ impl ClaudeIndex {
             });
             files.extend(journal.into_iter().map(|file| (file, None)));
         }
-        let antigravity_times = antigravity_candidate_times(files.iter().map(|(file, _)| file));
-        // Node gives all journal Antigravity chats one directory, so they index at the newest one's time.
-        let journal_antigravity = |file: &Transcript| {
-            file.agent == "antigravity"
-                && crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some()
-        };
-        let newest_journal_antigravity = files
-            .iter()
-            .filter(|(file, _)| journal_antigravity(file))
-            .map(|(file, _)| file.modified)
-            .max();
         // Row ids follow this order and decide search candidate cutoffs and ties.
-        files.sort_by_cached_key(|(file, _)| {
-            let (mut time, provider, full) = candidate_sort_key(file, &antigravity_times);
-            if let Some(newest) = newest_journal_antigravity.filter(|_| journal_antigravity(file)) {
-                time = Reverse(newest);
-            }
-            (time, Reverse(file.modified), provider, full)
-        });
+        let order = candidate_order(files.iter().map(|(file, _)| file));
+        files.sort_by_cached_key(|(file, _)| order(file));
         for (file, stat) in files {
             if self
                 .cutoff

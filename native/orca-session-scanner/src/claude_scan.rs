@@ -229,7 +229,7 @@ fn antigravity_alias(file: &Transcript) -> Option<(&Path, bool)> {
         })
 }
 
-pub fn antigravity_candidate_times<'a>(
+fn antigravity_candidate_times<'a>(
     files: impl Iterator<Item = &'a Transcript>,
 ) -> HashMap<PathBuf, SystemTime> {
     let mut times = HashMap::new();
@@ -244,53 +244,51 @@ pub fn antigravity_candidate_times<'a>(
     times
 }
 
-pub fn candidate_sort_key(
-    file: &Transcript,
-    times: &HashMap<PathBuf, SystemTime>,
-) -> (Reverse<SystemTime>, usize, Reverse<bool>) {
-    let alias = antigravity_alias(file);
-    let modified = alias
-        .and_then(|(dir, _)| times.get(dir).copied())
-        .unwrap_or(file.modified);
-    // Node keeps journal rows in discovery order after file transcripts on ties.
-    let provider =
-        if crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some() {
-            usize::MAX - 1
-        } else {
-            provider_order(file.agent)
-        };
-    (
-        Reverse(modified),
-        provider,
-        Reverse(alias.is_some_and(|(_, full)| full)),
-    )
-}
-
 pub type CandidateOrder = (
-    (Reverse<SystemTime>, usize, Reverse<bool>),
     Reverse<SystemTime>,
+    Reverse<SystemTime>,
+    usize,
+    Reverse<bool>,
 );
 
-/// `candidate_sort_key` plus Node's journal quirk: Antigravity journal rows share the database
-/// directory, so all of them take the newest one's time.
+/// Node's candidate order: alias time, then the file's own time, then discovery order; a full
+/// Antigravity transcript precedes its compact sibling. Antigravity journal rows share the
+/// database directory, so all of them take the newest one's time.
 pub fn candidate_order<'a>(
     files: impl Iterator<Item = &'a Transcript> + Clone,
 ) -> Box<dyn Fn(&Transcript) -> CandidateOrder> {
-    let aliased = |file: &Transcript| {
-        file.agent == "antigravity"
-            && crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some()
+    let is_journal = |file: &Transcript| {
+        crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy()).is_some()
     };
     let times = antigravity_candidate_times(files.clone());
     let journal_time = files
-        .filter(|file| aliased(file))
+        .filter(|file| file.agent == "antigravity" && is_journal(file))
         .map(|file| file.modified)
         .max();
     Box::new(move |file| {
-        let mut key = candidate_sort_key(file, &times);
-        if let Some(time) = journal_time.filter(|_| aliased(file)) {
-            key.0 = Reverse(time);
+        if is_journal(file) {
+            let time = journal_time.filter(|_| file.agent == "antigravity");
+            return (
+                Reverse(time.unwrap_or(file.modified)),
+                Reverse(file.modified),
+                usize::MAX - 1,
+                Reverse(false),
+            );
         }
-        (key, Reverse(file.modified))
+        let provider = provider_order(file.agent);
+        match antigravity_alias(file) {
+            // Siblings share one time so that `full` decides between them.
+            Some((conversation, full)) => {
+                let time = times.get(conversation).copied().unwrap_or(file.modified);
+                (Reverse(time), Reverse(time), provider, Reverse(full))
+            }
+            None => (
+                Reverse(file.modified),
+                Reverse(file.modified),
+                provider,
+                Reverse(false),
+            ),
+        }
     })
 }
 
@@ -1072,7 +1070,7 @@ impl ClaudeScanner {
             }
         }
         let sort_key = candidate_order(global.iter());
-        let candidate_time = |file: &Transcript| sort_key(file).0 .0 .0;
+        let candidate_time = |file: &Transcript| sort_key(file).0 .0;
         global.sort_by_cached_key(&sort_key);
         global.truncate(cap.saturating_mul(2));
         let mut owned = HashSet::new();
