@@ -16,7 +16,7 @@ export type LarkSetupStep =
       expired: boolean
       error: string | null
     }
-  | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus }
+  | { kind: 'connected'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'pending-admin'; region: LarkRegion; app: ConnectorLarkAppStatus; error: string | null }
   | { kind: 'manual'; region: LarkRegion; error: string | null }
   | {
@@ -39,7 +39,15 @@ export type LarkSetupEvent =
   | { type: 'open_manual' }
   | { type: 'open_region' }
   | { type: 'not_you' }
+  | { type: 'reset' }
   | { type: 'error'; error: string }
+
+export const LARK_SETUP_ERR = {
+  invalidCredentials: 'invalid_credentials',
+  denied: 'denied',
+  disconnect: 'disconnect_failed',
+  poll: 'poll_failed'
+} as const
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -70,7 +78,7 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         ? { ...state, error: event.error }
         : { kind: 'region', region: state.region, error: event.error }
     case 'connected':
-      return { kind: 'connected', region: event.app.region, app: event.app }
+      return { kind: 'connected', region: event.app.region, app: event.app, error: null }
     case 'pending_admin':
       return { kind: 'pending-admin', region: event.app.region, app: event.app, error: null }
     case 'pairing_needed':
@@ -86,8 +94,10 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
     case 'open_region':
     case 'not_you':
       return { kind: 'region', region: state.region, error: null }
+    case 'reset':
+      return INITIAL_LARK_SETUP_STEP
     case 'error':
-      return state.kind === 'connected' ? state : { ...state, error: event.error }
+      return { ...state, error: event.error }
   }
 }
 
@@ -108,6 +118,8 @@ export const larkOpenAppUrl = (region: LarkRegion): string =>
 
 export const larkManualPermissionsJson = (): string =>
   JSON.stringify({ scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] } })
+
+export const formatLarkPairingCommand = (code: string): string => `pair ${code}`
 
 export function formatLarkCountdown(remainingMs: number): string {
   const totalSec = Math.max(0, Math.ceil(remainingMs / 1_000))

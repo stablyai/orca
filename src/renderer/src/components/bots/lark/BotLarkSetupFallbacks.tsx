@@ -1,6 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -10,44 +10,45 @@ import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contra
 import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { ConnectWaiting } from '../connector-connect-parts'
-import { CopyFieldRow, RegionPicker } from './BotLarkSetupSteps'
 import {
+  CopyFieldRow,
+  LarkErrorAlert,
+  larkService,
+  RegionPicker,
+  type LarkStepCommon
+} from './BotLarkSetupSteps'
+import {
+  formatLarkPairingCommand,
   larkAdminApprovalUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
   type LarkSetupStep
 } from './lark-setup-step'
 
-export function LarkPendingAdminStep(p: {
-  botName: string
-  step: Extract<LarkSetupStep, { kind: 'pending-admin' }>
-  busy: boolean
-  onCheckAgain: () => void
-  onClose: () => void
-}): React.JSX.Element {
+export function LarkPendingAdminStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-admin' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
   const t = useTranslate()
-  const service =
-    p.step.region === 'feishu'
-      ? t('bots.lark.service.feishu', 'Feishu')
-      : t('bots.lark.service.lark', 'Lark')
-  const org = p.step.app.tenantName ?? service
+  const service = larkService(t, p.step.region)
+  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
+  const body = t(
+    'bots.lark.setup.pendingBody',
+    '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
+    { org, service, name: p.botName }
+  )
+  const detail = t(
+    'bots.lark.setup.pendingDetail',
+    'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+    { name: p.botName, ...HOW_TO_ASK_ESCAPED }
+  )
   return (
     <div className="space-y-4">
-      <p className="text-sm leading-relaxed">
-        {t(
-          'bots.lark.setup.pendingBody',
-          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
-          { org, service, name: p.botName }
-        )}
-      </p>
+      <p className="text-sm leading-relaxed">{body}</p>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        <BotHowToAsk
-          text={t(
-            'bots.lark.setup.pendingDetail',
-            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
-            { name: p.botName, ...HOW_TO_ASK_ESCAPED }
-          )}
-        />
+        <BotHowToAsk text={detail} />
       </p>
       <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
         <AttentionDot />
@@ -59,11 +60,7 @@ export function LarkPendingAdminStep(p: {
         text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
         label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
       />
-      {p.step.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {p.step.error}
-        </p>
-      ) : null}
+      <LarkErrorAlert error={p.step.error} service={service} />
       <DialogFooter>
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
@@ -77,51 +74,53 @@ export function LarkPendingAdminStep(p: {
   )
 }
 
-export function LarkManualStep(p: {
-  botName: string
-  hostLabel: string
-  step: Extract<LarkSetupStep, { kind: 'manual' }>
-  busy: boolean
-  onPickRegion: (region: LarkRegion) => void
-  onConnect: (appId: string, appSecret: string) => void
-  onUseQr: () => void
-  onClose: () => void
-}): React.JSX.Element {
+export function LarkManualStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'manual' }>
+    onPickRegion: (region: LarkRegion) => void
+    onConnect: (appId: string, appSecret: string) => void
+    onUseQr: () => void
+  }
+): React.JSX.Element {
   const t = useTranslate()
-  const [appId, setAppId] = useState('')
-  const [appSecret, setAppSecret] = useState('')
-  const service =
-    p.step.region === 'feishu'
-      ? t('bots.lark.service.feishu', 'Feishu')
-      : t('bots.lark.service.lark', 'Lark')
+  const [fields, setFields] = useState({ appId: '', appSecret: '' })
+  const service = larkService(t, p.step.region)
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
-        p.onConnect(appId.trim(), appSecret.trim())
+        p.onConnect(fields.appId.trim(), fields.appSecret.trim())
       }}
     >
       <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
       <ol className="list-decimal space-y-2.5 pl-4 text-[13px] leading-relaxed text-muted-foreground">
         <li>
+          {t('bots.lark.manual.step1Open', 'Open')}{' '}
           <Button
             type="button"
             variant="link"
             size="inlineText"
             onClick={() => void window.api.shell.openUrl(larkDeveloperConsoleUrl(p.step.region))}
           >
-            {t(
-              'bots.lark.manual.step1',
-              'Open {{service}} Developer Console and create a Custom App named {{name}}.',
-              { service, name: p.botName }
+            {t('bots.lark.manual.devConsole', '{{service}} Developer Console', { service })}
+            <ExternalLink className="size-3" />
+          </Button>{' '}
+          <BotHowToAsk
+            text={t(
+              'bots.lark.manual.step1Tail',
+              'and create a Custom App named <strong>{{name}}</strong>.',
+              { name: p.botName, ...HOW_TO_ASK_ESCAPED }
             )}
-          </Button>
+          />
         </li>
         <li className="space-y-1.5">
-          <span>
-            {t('bots.lark.manual.step2', 'Enable Bot and batch-import permissions JSON:')}
-          </span>
+          <BotHowToAsk
+            text={t(
+              'bots.lark.manual.step2',
+              'Enable <strong>Bot</strong> and batch-import permissions JSON:'
+            )}
+          />
           <CopyFieldRow
             text={larkManualPermissionsJson()}
             label={t('bots.lark.manual.copyPermissions', 'Copy permissions JSON')}
@@ -131,7 +130,7 @@ export function LarkManualStep(p: {
           <BotHowToAsk
             text={t(
               'bots.lark.manual.step3',
-              'In Events & Callbacks, choose Long Connection, add <code>im.message.receive_v1</code> and <code>card.action.trigger</code>, then publish a version.',
+              'In <strong>Events & Callbacks</strong>, choose <strong>Long Connection</strong>, add <code>im.message.receive_v1</code> and <code>card.action.trigger</code>, then publish a version.',
               HOW_TO_ASK_ESCAPED
             )}
           />
@@ -142,8 +141,8 @@ export function LarkManualStep(p: {
           <Label htmlFor="lark-app-id">{t('bots.lark.manual.appId', 'App ID')}</Label>
           <Input
             id="lark-app-id"
-            value={appId}
-            onChange={(e) => setAppId(e.target.value)}
+            value={fields.appId}
+            onChange={(e) => setFields((f) => ({ ...f, appId: e.target.value }))}
             placeholder={t('bots.lark.manual.appIdPlaceholder', 'cli_…')}
             autoComplete="off"
             spellCheck={false}
@@ -154,8 +153,8 @@ export function LarkManualStep(p: {
           <Input
             id="lark-app-secret"
             type="password"
-            value={appSecret}
-            onChange={(e) => setAppSecret(e.target.value)}
+            value={fields.appSecret}
+            onChange={(e) => setFields((f) => ({ ...f, appSecret: e.target.value }))}
             placeholder={t('bots.lark.manual.secretPlaceholder', 'Paste App Secret')}
             autoComplete="off"
           />
@@ -164,15 +163,11 @@ export function LarkManualStep(p: {
       <p className="text-xs leading-relaxed text-muted-foreground">
         {t(
           'bots.lark.manual.storageNote',
-          'Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a 6-digit code to DM {{name}}.',
+          'Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a pairing message to DM {{name}}.',
           { host: p.hostLabel, name: p.botName }
         )}
       </p>
-      {p.step.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {p.step.error}
-        </p>
-      ) : null}
+      <LarkErrorAlert error={p.step.error} service={service} />
       <DialogFooter className="items-center">
         <Button
           type="button"
@@ -186,7 +181,7 @@ export function LarkManualStep(p: {
         <Button type="button" variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>
-        <Button type="submit" disabled={p.busy || !appId.trim() || !appSecret.trim()}>
+        <Button type="submit" disabled={p.busy || !fields.appId.trim() || !fields.appSecret.trim()}>
           {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('bots.lark.manual.connect', 'Connect')}
         </Button>
@@ -195,35 +190,27 @@ export function LarkManualStep(p: {
   )
 }
 
-export function LarkPairingStep(p: {
-  botName: string
-  step: Extract<LarkSetupStep, { kind: 'pairing' }>
-  onClose: () => void
-}): React.JSX.Element {
+export function LarkPairingStep(
+  p: LarkStepCommon & { step: Extract<LarkSetupStep, { kind: 'pairing' }> }
+): React.JSX.Element {
   const t = useTranslate()
-  const service =
-    p.step.region === 'feishu'
-      ? t('bots.lark.service.feishu', 'Feishu')
-      : t('bots.lark.service.lark', 'Lark')
+  const service = larkService(t, p.step.region)
+  const prompt = t(
+    'bots.lark.manual.pairingPrompt',
+    'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+    { name: p.botName, service }
+  )
+  const waiting = t('bots.lark.manual.waitingPairing', 'Waiting for code from {{service}}…', {
+    service
+  })
   return (
     <div className="space-y-4">
-      <p className="text-sm leading-relaxed">
-        {t(
-          'bots.lark.manual.pairingPrompt',
-          'Send this 6-digit code in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
-          { name: p.botName, service }
-        )}
-      </p>
+      <p className="text-sm leading-relaxed">{prompt}</p>
       <CopyFieldRow
-        text={p.step.pairingCode}
-        label={t('bots.lark.manual.copyPairingCode', 'Copy pairing code')}
+        text={formatLarkPairingCommand(p.step.pairingCode)}
+        label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
       />
-      <ConnectWaiting
-        label={t('bots.lark.manual.waitingPairing', 'Waiting for code from {{service}}…', {
-          service
-        })}
-        onCancel={p.onClose}
-      />
+      <ConnectWaiting label={waiting} onCancel={p.onClose} />
     </div>
   )
 }

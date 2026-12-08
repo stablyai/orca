@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   INITIAL_LARK_SETUP_STEP,
   formatLarkCountdown,
+  formatLarkPairingCommand,
   larkAdminApprovalUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
@@ -76,13 +77,35 @@ describe('lark-setup-step', () => {
     expect(qr.kind === 'qr' && qr.expired).toBe(true)
   })
 
-  it('formats countdowns, URLs, and permissions JSON cleanly', () => {
+  it('formats countdowns, pairing commands, URLs, and permissions JSON cleanly', () => {
     expect(formatLarkCountdown(582_000)).toBe('9:42')
     expect(formatLarkCountdown(0)).toBe('0:00')
+    expect(formatLarkPairingCommand('482913')).toBe('pair 482913')
     expect(larkDeveloperConsoleUrl('feishu')).toBe('https://open.feishu.cn/app')
     expect(larkAdminApprovalUrl('lark', 'cli_a1b2c3d4e5f60001')).toBe(
       'https://www.larksuite.com/admin/app/cli_a1b2c3d4e5f60001'
     )
     expect(larkManualPermissionsJson()).toContain('"im:message.group_msg"')
+  })
+
+  it('keeps qr_failed error on qr step, supports error while connected, and resets on close', () => {
+    let qr = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+      type: 'qr_started',
+      session: {
+        sessionId: 'sess-3',
+        verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=DENY',
+        intervalSec: 5,
+        expiresAt: 1_700_000_600_000,
+        region: 'feishu'
+      }
+    })
+    qr = reduceLarkSetupStep(qr, { type: 'qr_failed', error: 'denied' })
+    expect(qr.kind === 'qr' && qr.error).toBe('denied')
+
+    let connected = reduceLarkSetupStep(qr, { type: 'connected', app: SAMPLE_APP })
+    connected = reduceLarkSetupStep(connected, { type: 'error', error: 'disconnect_failed' })
+    expect(connected.kind === 'connected' && connected.error).toBe('disconnect_failed')
+
+    expect(reduceLarkSetupStep(connected, { type: 'reset' })).toEqual(INITIAL_LARK_SETUP_STEP)
   })
 })

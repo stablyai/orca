@@ -32974,30 +32974,47 @@
         "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
         "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
         "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
-        "openService": "Open in {{service}}"
+        "openService": "Open in {{service}}",
+        "signedInInOrg": "{{owner}} in {{org}}",
+        "disconnectTitle": "Disconnect {{service}}?",
+        "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
+        "disconnectConfirm": "Disconnect",
+        "yourOrg": "Your organization",
+        "qrExpired": "QR code expired.",
+        "tryItDmExample": "Summarize today's deploy",
+        "tryItGroupExample": "@{{name}} check staging logs"
       },
       "service": {
         "feishu": "Feishu",
         "lark": "Lark"
       },
       "manual": {
-        "step1": "Open {{service}} Developer Console and create a Custom App named {{name}}.",
-        "step2": "Enable Bot and batch-import permissions JSON:",
+        "step1Open": "Open",
+        "devConsole": "{{service}} Developer Console",
+        "step1Tail": "and create a Custom App named <strong>{{name}}</strong>.",
+        "step2": "Enable <strong>Bot</strong> and batch-import permissions JSON:",
         "copyPermissions": "Copy permissions JSON",
-        "step3": "In Events & Callbacks, choose Long Connection, add <code>im.message.receive_v1</code> and <code>card.action.trigger</code>, then publish a version.",
+        "step3": "In <strong>Events & Callbacks</strong>, choose <strong>Long Connection</strong>, add <code>im.message.receive_v1</code> and <code>card.action.trigger</code>, then publish a version.",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Paste App Secret",
-        "storageNote": "Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a 6-digit code to DM {{name}}.",
+        "storageNote": "Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a pairing message to DM {{name}}.",
         "connect": "Connect",
-        "pairingPrompt": "Send this 6-digit code in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
-        "copyPairingCode": "Copy pairing code",
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
+        "copyPairingCode": "Copy pairing message",
         "waitingPairing": "Waiting for code from {{service}}…",
         "appIdPlaceholder": "cli_…"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
         "lark": "Lark"
+      },
+      "error": {
+        "generic": "Could not connect to {{service}}. Try again or set up manually.",
+        "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
+        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually.",
+        "disconnectFailed": "Could not disconnect {{service}}. Try again.",
+        "pollFailed": "Could not reach {{service}} to check scan status. Refresh the QR code or set up manually."
       }
     }
   },
