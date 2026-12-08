@@ -12,6 +12,7 @@ import {
 const ORCA_CLI_BASENAME = /^orca(?:-dev|-ide)?(?:\.cmd|\.exe)?$/i
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const STANDALONE_REDIRECTION = /^(?:\d*(?:>>?|<>|<<-?|<<<|<)|&>>?)$/
+const REDIRECTION_PREFIX = /^(?:\d*(?:>>?|<>|<<-?|<<<|<)|&>>?)/
 const ATTACHED_REDIRECTION = /^(?:\d*(?:>>?|<>|<<-?|<<<|<)|&>>?).+$/
 
 type ShellToken = {
@@ -93,10 +94,7 @@ function stripShellRedirections(tokens: readonly ShellToken[]): string[] {
       index += 1
       continue
     }
-    if (
-      ATTACHED_REDIRECTION.test(token.value) &&
-      (!token.quoted || STANDALONE_REDIRECTION.test(token.unquotedPrefix))
-    ) {
+    if (ATTACHED_REDIRECTION.test(token.value) && REDIRECTION_PREFIX.test(token.unquotedPrefix)) {
       continue
     }
     cleaned.push(token.value)
@@ -122,7 +120,7 @@ export function orcaCliInvocations(command: string): string[][] {
   for (const segment of splitUnquotedSegments(command.slice(0, COMMAND_TOKEN_SCAN_MAX_CHARS))) {
     const tokens = tokenizeSegment(segment)
     let index = 0
-    while (index < tokens.length && !tokens[index].quoted && ENV_ASSIGNMENT.test(tokens[index].value)) {
+    while (index < tokens.length && ENV_ASSIGNMENT.test(tokens[index].unquotedPrefix)) {
       index += 1
     }
     const binary = tokens[index]?.value
