@@ -404,12 +404,22 @@ it.each<Case>([
     caller: 'missing-record'
   },
   {
-    name: 'a coordinator chat whose agent has no permission modes',
+    name: "a coordinator chat whose agent has no permission modes in the owner's turn",
     coordinator: 'unsupported',
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
     input: OWNER_TYPED,
+    expected: 'full-access'
+  },
+  {
+    name: 'a coordinator chat whose agent has no permission modes outside the owner turn',
+    coordinator: 'unsupported',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['teammate-asked'] },
     expected: 'ask'
   },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },

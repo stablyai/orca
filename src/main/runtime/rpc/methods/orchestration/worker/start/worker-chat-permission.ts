@@ -25,11 +25,12 @@ const ASK: CoordinatorChatPermission = { mode: 'ask' }
 
 /**
  * What a chat worker started on this host inherits from its coordinator chat. Enforced here: a
- * fresh structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask);
- * a paired Orca's start is decided by `receivingSidePermission` once its lineage is resolved. A
- * terminal coordinator keeps the new-chat default. Not enforced: a follow-up into a retained or
- * reopened worker chat keeps that chat's own saved mode, and a paired server too old to read this
- * applies its own default.
+ * fresh structured start from a coordinator chat (an unreadable chat or a missing session reads as
+ * Ask; an agent with no permission mode, such as pi, keeps the worker's configured default on the
+ * owner's turn and reads as Ask otherwise); a paired Orca's start is decided by
+ * `receivingSidePermission` once its lineage is resolved. A terminal coordinator keeps the
+ * new-chat default. Not enforced: a follow-up into a retained or reopened worker chat keeps that
+ * chat's own saved mode, and a paired server too old to read this applies its own default.
  */
 export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
@@ -43,9 +44,13 @@ export async function snapshotCoordinatorChatPermission(
   const host = getStructuredAgentSessionHost()
   const { sessionId } = session
   const record = host?.deps.store.getRecord(sessionId)
-  const support = record && agentChatPermissionModes(record.provider)
-  if (!host || !record || !support) {
+  if (!host || !record) {
     return ASK
+  }
+  const support = agentChatPermissionModes(record.provider)
+  if (!support) {
+    // No mode to inherit: the owner's turn keeps the child's configured default.
+    return (await acceptedInputActsForOwner(runtime, host, sessionId)) ? undefined : ASK
   }
   const saved = savedChatPermissionMode(support, record.permissionMode)
   const { adapter } = host.deps
