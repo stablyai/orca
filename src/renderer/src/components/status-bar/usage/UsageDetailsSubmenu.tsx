@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -72,6 +73,9 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
 }
 
 /** Submenu trigger + popover mounted at the bottom of UsageRosterPanel. */
+export const USAGE_ROSTER_FOOTER_ROW_CLASS =
+  'w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground'
+
 export function UsageDetailsSubmenu({
   providers,
   ownerUsage,
@@ -366,9 +370,11 @@ export function UsageDetailsSubmenu({
       <DropdownMenuSubTrigger
         ref={triggerRef}
         disabled={disabled}
-        className="w-full cursor-pointer items-center justify-between"
+        hideChevron
+        className={USAGE_ROSTER_FOOTER_ROW_CLASS}
       >
         {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
+        <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
