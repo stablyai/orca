@@ -6,7 +6,7 @@ import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/life
 
 /** Catalog requests already name the bot's own folder on the runtime serving it. */
 export function hermesProfileForBotWorkspace(
-  runtime: OrcaRuntimeService,
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
   agent: string,
   worktree: string | { repo: string } | undefined
 ): string | undefined {
@@ -30,4 +30,13 @@ export function botChatMatchesAgentAndProfile(
   const home = record.accountHome
   const profile = isLegacyAgentSessionAccountHome(home) ? home.hermesProfile : undefined
   return bot.agent !== 'hermes' || profile === bot.hermesProfile
+}
+
+/** An explicit Hermes profile owns its model default, not the owner's chat selection. */
+export function withoutHostModelSeed(options: Record<string, string> | undefined) {
+  if (!options) {
+    return undefined
+  }
+  const { model: _model, effort: _effort, ...seed } = options
+  return Object.keys(seed).length ? seed : undefined
 }

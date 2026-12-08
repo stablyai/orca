@@ -223,13 +223,13 @@ export async function createBot(
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
+  // The profile scopes model reads on the host, so publish it only after validation and save.
+  if (updates.hermesProfile === undefined) {
+    const bots = readHostBots(hostId).map((bot) =>
+      bot.id === target.id ? applyBotUpdates(bot, updates) : bot
+    )
+    publish(bots, undefined, hostId)
+  }
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {

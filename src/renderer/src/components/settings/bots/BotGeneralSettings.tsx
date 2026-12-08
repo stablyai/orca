@@ -84,11 +84,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         />
       </div>
       {bot.agent === 'hermes' ? (
-        <BotHermesProfileSetting
-          key={JSON.stringify([bot.id, bot.hermesProfile])}
-          profile={bot.hermesProfile}
-          update={update}
-        />
+        <BotHermesProfileSetting key={bot.id} profile={bot.hermesProfile} update={update} />
       ) : null}
     </SettingsInsetGroup>
   )
@@ -97,7 +93,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
 function BotHermesProfileSetting({ profile, update }: { profile?: string; update: Update }) {
   const t = useTranslate()
   const id = useId()
-  const [value, setValue] = useState(profile ?? '')
+  const [draft, setDraft] = useState<string>()
+  const value = draft ?? profile ?? ''
   const [saving, setSaving] = useState(false)
   const next = value.trim().toLowerCase()
   return (
@@ -109,7 +106,13 @@ function BotHermesProfileSetting({ profile, update }: { profile?: string; update
           return
         }
         setSaving(true)
-        void update({ hermesProfile: next || null }).finally(() => setSaving(false))
+        void update({ hermesProfile: next || null })
+          .then((saved) => {
+            if (saved) {
+              setDraft(undefined)
+            }
+          })
+          .finally(() => setSaving(false))
       }}
     >
       <label className="text-[13px] font-medium" htmlFor={id}>
@@ -132,7 +135,9 @@ function BotHermesProfileSetting({ profile, update }: { profile?: string; update
           spellCheck={false}
           maxLength={64}
           disabled={saving}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) =>
+            setDraft(event.target.value === (profile ?? '') ? undefined : event.target.value)
+          }
         />
         <Button type="submit" size="sm" disabled={saving || next === (profile ?? '')}>
           {t('settings.bots.hermesProfileSave', 'Save profile')}

@@ -13,6 +13,7 @@ import {
 } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { fileIdentityKey } from '../filesystem/file-identity-key'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
 import {
   writeHooksJsonAsync,
@@ -112,6 +113,7 @@ async function checkLegacyResume(
     return
   }
   const root = hermesProfileRoot(home)
+  const pinned = fileIdentityKey(home)
   const plan = command?.trim() ? structuredAgentCommandPlan(command) : null
   if (plan && !/^hermes(?:\.exe|\.cmd|\.bat)?$/i.test(basename(plan.program))) {
     throw new Error(
@@ -121,18 +123,18 @@ async function checkLegacyResume(
   const profile = parseHermesProfileFlag(plan?.prefixArgs ?? [])
   if (
     profile !== null &&
-    (profile === 'default' ? root : join(root, 'profiles', profile)) !== home
+    fileIdentityKey(profile === 'default' ? root : join(root, 'profiles', profile)) !== pinned
   ) {
     throw new Error(
       'This existing Hermes chat is pinned to a different profile than the Hermes command selects.'
     )
   }
-  if (root !== home) {
+  if (fileIdentityKey(root) !== pinned) {
     return
   }
   // Older root records could have started under a sticky profile. Require the native id in the
   // root store before resuming, even if the current command or active profile selects the root.
-  if (profile === null && (await resolveHermesActiveProfileHome(home)) !== home) {
+  if (profile === null && fileIdentityKey(await resolveHermesActiveProfileHome(home)) !== pinned) {
     throw new Error(
       'This existing Hermes chat is pinned to the root. Switch Hermes back to the default profile to resume it.'
     )

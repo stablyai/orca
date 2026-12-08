@@ -40,6 +40,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    if (current.hermesProfile !== undefined && u.agent !== undefined && u.agent !== 'hermes') {
+      ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    }
     if (typeof u.hermesProfile === 'string' && (u.agent ?? current.agent) !== 'hermes') {
       throw new Error('Only Hermes bots can select a Hermes profile.')
     }
