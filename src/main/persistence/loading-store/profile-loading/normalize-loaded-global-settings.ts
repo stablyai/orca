@@ -4,6 +4,7 @@ import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeFileLinkOpenPlacement } from '../../../../shared/file-links/file-link-open-placement'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
 
@@ -35,7 +36,6 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
-import { normalizeFileLinkOpenPlacement } from '../../../../shared/file-links/file-link-open-placement'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,

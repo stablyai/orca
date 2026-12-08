@@ -5975,8 +5975,8 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openInNewTab": "Open in new tab",
-            "openToSide": "Open to the side"
+            "openToSide": "Open to the side",
+            "openInNewTab": "Open in new tab"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",
