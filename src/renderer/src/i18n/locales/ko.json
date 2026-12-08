@@ -13485,7 +13485,7 @@
         "CopilotAccountsSection": {
           "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다",
           "aicRemaining": "남은 AI 크레딧",
-          "noAllowance": "Copilot이 이 계정의 AI 크레딧 한도를 보고하지 않았습니다.",
+          "noAllowance": "Copilot이 이 계정에 할당된 AI 크레딧이 없다고 보고했습니다.",
           "refreshUsage": "사용량 새로 고침",
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
