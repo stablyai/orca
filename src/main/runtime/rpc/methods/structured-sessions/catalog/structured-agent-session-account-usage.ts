@@ -17,6 +17,7 @@ import {
 } from '../../../../../codex/app-server/codex-app-server-session'
 import { CodexUsageApiKeyAuthError } from '../../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import { defineMethod } from '../../../core'
+import { STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS } from './structured-agent-session-claude-account'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
@@ -140,5 +141,6 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
         clearTimeout(timer)
       }
     }
-  })
+  }),
+  ...STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS
 ]

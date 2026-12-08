@@ -13,7 +13,7 @@ export async function resolveClaudeStructuredLaunchHome(
   return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
 }
 
-async function claudeTranscriptExists(input: {
+export async function claudeTranscriptExists(input: {
   providerSessionId: string
   claudeConfigDir: string
   cwd?: string
@@ -50,6 +50,29 @@ export async function claudeLaunchResumesTranscript(input: {
   if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
+  if (await claudeTranscriptHomeElsewhere({ ...input, hasTranscript })) {
+    throw new AgentSessionPreSpawnError(
+      new Error('claude transcript is not in the selected account'),
+      { reason: 'historyInOtherAccount' }
+    )
+  }
+  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
+  return input.leafUuid !== null && !input.ephemeral
+}
+
+/** The other account folder holding this chat's transcript, which a launch from `claudeConfigDir`
+ *  refuses as history in another account; null when none does. */
+export async function claudeTranscriptHomeElsewhere(input: {
+  router: Pick<ClaudeProfileRouter, 'accountHomes' | 'systemDefaultHome'> | undefined
+  providerSessionId: string
+  claudeConfigDir: string
+  recordHome: string
+  cwd?: string
+  followDesktopSelection?: boolean
+  hasTranscript?: typeof claudeTranscriptExists
+}): Promise<string | null> {
+  const { router, providerSessionId, claudeConfigDir, cwd } = input
+  const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   const otherHomes = router
     ? [input.recordHome, ...router.accountHomes(), router.systemDefaultHome()]
     : input.followDesktopSelection
@@ -57,12 +80,8 @@ export async function claudeLaunchResumesTranscript(input: {
       : []
   for (const home of otherHomes.filter((home) => home !== claudeConfigDir)) {
     if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })) {
-      throw new AgentSessionPreSpawnError(
-        new Error('claude transcript is not in the selected account'),
-        { reason: 'historyInOtherAccount' }
-      )
+      return home
     }
   }
-  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return input.leafUuid !== null && !input.ephemeral
+  return null
 }
