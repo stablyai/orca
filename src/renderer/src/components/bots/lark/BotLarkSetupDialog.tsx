@@ -15,7 +15,12 @@ import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surf
 import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
 import { LarkConnectedStep, LarkRegionAndQrSteps, larkService } from './BotLarkSetupSteps'
 import { LarkManualStep, LarkPairingStep, LarkPendingAdminStep } from './BotLarkSetupFallbacks'
-import { INITIAL_LARK_SETUP_STEP, LARK_SETUP_ERR, reduceLarkSetupStep } from './lark-setup-step'
+import {
+  INITIAL_LARK_SETUP_STEP,
+  LARK_SETUP_ERR,
+  reduceLarkSetupStep,
+  type LarkSetupStep
+} from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 const MAX_POLL_FAILURES = 3
@@ -47,11 +52,13 @@ async function probeApproval(
 export function BotLarkSetupDialog({
   bot,
   open,
-  onOpenChange
+  onOpenChange,
+  initialStep = INITIAL_LARK_SETUP_STEP
 }: {
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
+  initialStep?: LarkSetupStep
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -60,12 +67,15 @@ export function BotLarkSetupDialog({
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =
     useBotComputerLabel(bot.hostId) ?? t('bots.lark.setup.thisComputer', 'this computer')
-  const [step, dispatch] = useReducer(reduceLarkSetupStep, INITIAL_LARK_SETUP_STEP)
+  const [step, dispatch] = useReducer(reduceLarkSetupStep, initialStep)
   const [busy, setBusy] = useState(false)
-  const [remainingMs, setRemainingMs] = useState(0)
+  const initExp = initialStep.kind === 'qr' ? initialStep.session.expiresAt : 0
+  const [remainingMs, setRemainingMs] = useState(() =>
+    initExp ? Math.max(0, initExp - Date.now()) : 0
+  )
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
   const sessionIdRef = useRef<string | null>(null)
-  const expiresAtRef = useRef(0)
+  const expiresAtRef = useRef(initExp)
 
   const cancelActiveQr = useCallback(() => {
     const id = sessionIdRef.current
