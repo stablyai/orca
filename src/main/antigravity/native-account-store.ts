@@ -22,6 +22,8 @@ export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
   /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
   usage?: StoredAntigravityUsage[]
+  /** When usage last found this login signed out; a later saved credential (`updatedAt`) or ok reading clears it. */
+  signedOutAt?: number
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
@@ -185,14 +187,22 @@ export function createEncryptedAntigravityAccountStore(
               ({
                 usage,
                 displayName,
+                signedOutAt,
                 ...account
-              }: StoredAntigravityAccount & { usage?: unknown; displayName?: unknown }) => {
+              }: StoredAntigravityAccount & {
+                usage?: unknown
+                displayName?: unknown
+                signedOutAt?: unknown
+              }) => {
                 const validUsage = sanitizeStoredAntigravityUsage(usage)
                 const validDisplayName = sanitizeStoredDisplayName(displayName)
                 return {
                   ...account,
                   ...(validDisplayName ? { displayName: validDisplayName } : {}),
-                  ...(validUsage ? { usage: validUsage } : {})
+                  ...(validUsage ? { usage: validUsage } : {}),
+                  ...(typeof signedOutAt === 'number' && Number.isFinite(signedOutAt)
+                    ? { signedOutAt }
+                    : {})
                 }
               }
             ),

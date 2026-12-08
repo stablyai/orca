@@ -11,7 +11,11 @@ type BookEntry = NativeChatTask & { id?: string }
 
 /** A task row that still knows its provider id, so a later TaskUpdate matches it. */
 export type NativeChatTaskSeed = NativeChatTask & { id?: string }
-export type NativeChatTaskSeedList = { tasks: NativeChatTaskSeed[]; explanation?: string }
+export type NativeChatTaskSeedList = {
+  tasks: NativeChatTaskSeed[]
+  explanation?: string
+  planId?: string
+}
 
 export type NativeChatTaskBook = {
   replace(list: NativeChatTaskSeedList): void
@@ -35,11 +39,13 @@ class TaskBook {
   private entries: BookEntry[] = []
   private byId = new Map<string, number>()
   private explanation: string | undefined
+  private planId: string | undefined
   private seen = false
 
   replace(list: NativeChatTaskSeedList): void {
     this.entries = list.tasks.map((task) => ({ ...task }))
     this.explanation = list.explanation
+    this.planId = list.planId
     this.reindex()
     this.seen = true
   }
@@ -51,7 +57,8 @@ class TaskBook {
     }
     return {
       tasks: seed.tasks.map(({ id: _id, ...task }) => task),
-      ...(seed.explanation ? { explanation: seed.explanation } : {})
+      ...(seed.explanation ? { explanation: seed.explanation } : {}),
+      ...(seed.planId ? { planId: seed.planId } : {})
     }
   }
 
@@ -61,7 +68,8 @@ class TaskBook {
     }
     return {
       tasks: this.entries.map((entry) => ({ ...entry })),
-      ...(this.explanation ? { explanation: this.explanation } : {})
+      ...(this.explanation ? { explanation: this.explanation } : {}),
+      ...(this.planId ? { planId: this.planId } : {})
     }
   }
 
@@ -90,12 +98,14 @@ class TaskBook {
       this.entries[index] = entry
     }
     this.explanation = undefined
+    this.planId = undefined
     this.seen = true
   }
 
   replaceAll(tasks: BookEntry[]): void {
     this.entries = tasks
     this.explanation = undefined
+    this.planId = undefined
     this.reindex()
     this.seen = true
   }

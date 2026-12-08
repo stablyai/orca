@@ -3,6 +3,7 @@
 
 import type { NativeChatMessage } from '../native-chat-types'
 import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../transcript/notices/native-chat-provider-frame-summary'
+import { removedTaskListPlanId } from './task-lists/native-chat-task-list-frames'
 import { pairToolBlocks } from '../tools/native-chat-tool-pairs'
 import {
   applyNativeChatTaskListCall,
@@ -85,10 +86,17 @@ function fillTaskBook(
   seed?: NativeChatTaskSeedList | null
 ): NativeChatTaskBook {
   const book = createNativeChatTaskBook()
-  if (seed && seed.tasks.length > 0) {
+  const removals = new Map<string, number>()
+  for (const [index, message] of messages.entries()) {
+    const removed = removedTaskListPlanId(message)
+    if (removed) {
+      removals.set(removed, index)
+    }
+  }
+  if (seed && seed.tasks.length > 0 && !(seed.planId && removals.has(seed.planId))) {
     book.replace(seed)
   }
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     const pairs = new Map(
       pairToolBlocks(message.blocks).flatMap((pair) =>
         pair.call ? [[pair.call, pair] as const] : []
@@ -120,6 +128,15 @@ function fillTaskBook(
       }
       const call = readNativeChatTaskListCall(pair.call.name, pair.call.input)
       if (call) {
+        if (call.mode === 'replace') {
+          const { planId, tasks } = call.list
+          if (
+            (planId && (removals.get(planId) ?? -1) > index) ||
+            (pair.call.state === 'running' && tasks.length === 0)
+          ) {
+            continue
+          }
+        }
         const next = applyNativeChatTaskListCall(book.seed(), call)
         if (next) {
           book.replace(next)
