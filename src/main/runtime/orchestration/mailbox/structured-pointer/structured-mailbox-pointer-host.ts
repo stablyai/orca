@@ -80,14 +80,21 @@ export async function readStructuredMailAdmitFacts(
       ? { attached: false }
       : null
   }
-  const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
-  const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
+  const record = host.deps.store.getRecord(sessionId)
+  const turnRunning = work ? work.activeTurnId() !== null : undefined
+  const turnBlocksMail =
+    turnRunning === true &&
+    record !== null &&
+    (host.deps.adapter.steeringMode?.(sessionId) ??
+      host.deps.agents.capabilities(record.provider)?.steering) === 'queue'
+  const failedTurn = turnRunning ? null : await readFailedTurnHold(host, sessionId)
   return {
     attached: true,
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
-    refusal: block ? block.refusal.message : null,
+    refusal: structuredAgentSessionSendBlock(record)?.refusal.message ?? null,
     behindPrompt: work?.hasActionablePrompt() === true,
-    ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
+    ...(turnRunning !== undefined ? { turnRunning } : {}),
+    ...(turnBlocksMail ? { turnBlocksMail } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }
@@ -103,33 +110,22 @@ async function readFailedTurnHold(
       return null
     }
     const cut = await journal.reads.usageLimitCut()
-    if (!cut) {
-      return {}
+    const state = cut ? host.usageLimitContinue.readState(sessionId, cut) : undefined
+    if (!cut || !state || state.state !== 'off') {
+      return cut ? { usageLimit: state ?? { state: 'none' } } : {}
     }
-    const state = host.usageLimitContinue.readState(sessionId, cut)
-    if (!state) {
-      return { usageLimit: { state: 'none' } }
-    }
-    return state.state === 'off'
-      ? { usageLimit: { ...state, off: usageLimitContinueOff(host, sessionId) } }
-      : { usageLimit: state }
+    const continues = host.deps.usageLimitAutoContinue
+    const ws = host.deps.store.getRecord(sessionId)?.location.workspaceId
+    const off: UsageLimitContinueOff =
+      continues?.isEnabled() !== true
+        ? 'setting'
+        : ws !== undefined && continues.isWorkspaceAsleep(ws)
+          ? 'asleep'
+          : 'other'
+    return { usageLimit: { ...state, off } }
   } catch {
-    // An unreadable journal proves nothing about a failure.
     return null
   }
-}
-
-/** Why the host publishes `off`: only the setting means a person must continue the chat. */
-function usageLimitContinueOff(
-  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  sessionId: string
-): UsageLimitContinueOff {
-  const continues = host.deps.usageLimitAutoContinue
-  if (continues?.isEnabled() !== true) {
-    return 'setting'
-  }
-  const workspaceId = host.deps.store.getRecord(sessionId)?.location.workspaceId
-  return workspaceId !== undefined && continues.isWorkspaceAsleep(workspaceId) ? 'asleep' : 'other'
 }
 
 /** The host that admitted the send answers for it; this lane only acts on that answer. */

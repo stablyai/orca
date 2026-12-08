@@ -9,6 +9,7 @@ export class AcpSteerReadPoint {
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
   private waitsFor: 'step-end' | 'next-step' | null = null
+  private adopted = false
 
   get reached(): boolean {
     return this.waitsFor === null
@@ -19,6 +20,16 @@ export class AcpSteerReadPoint {
     this.output = false
     this.calls.clear()
     this.waitsFor = null
+    this.adopted = false
+  }
+
+  /** Adopted turns may already sit silently past their last step; only fresh chunks mark generating. */
+  promptAdopted(): void {
+    this.generating = false
+    this.output = false
+    this.calls.clear()
+    this.waitsFor = null
+    this.adopted = true
   }
 
   steerSent(): void {
@@ -31,7 +42,8 @@ export class AcpSteerReadPoint {
     const kind = update.sessionUpdate
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       this.observeCall(update)
-      return false
+      // A wake on a silent adopted turn can start a tool-only reply; a new tool_call proves progress.
+      return this.adopted && kind === 'tool_call' && this.waitsFor === 'next-step' && this.reach()
     }
     if (kind === 'usage_update') {
       if (!this.output) {
@@ -77,6 +89,7 @@ export class AcpSteerReadPoint {
   private reach(): boolean {
     const reached = this.waitsFor !== null
     this.waitsFor = null
+    this.adopted = false
     return reached
   }
 }

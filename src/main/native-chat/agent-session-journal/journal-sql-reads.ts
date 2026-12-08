@@ -196,7 +196,7 @@ export function journalSqlReads(
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      const { signal, running, agentId } = filter
+      const { signal, running, liveWork, agentId } = filter
       const selection: JournalItemKindsSelection =
         filter.outputs === 'preview'
           ? { kinds: filter.kinds, outputs: filter.outputs }
@@ -209,6 +209,7 @@ export function journalSqlReads(
             afterOrdinal,
             limit: VISIT_PAGE,
             ...(running ? { running: true } : {}),
+            ...(liveWork ? { liveWork: true } : {}),
             ...(agentId !== undefined ? { agentId } : {})
           },
           { signal }

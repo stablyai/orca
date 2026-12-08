@@ -423,4 +423,47 @@ describe('Antigravity in-turn background command handoff', () => {
 
     expect(published.slice(0, 3)).toEqual(['live', 'removed', 'turn-end'])
   })
+
+  it('preserves isDaemon on handed-off tasks and keeps restated in-turn tasks live', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_daemon_to',
+        title: 'pnpm dev',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'pnpm dev', IsDaemon: true }
+      },
+      100
+    )
+    const handed = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Started server.' } },
+      200
+    )
+    expect(h.blocks(handed)).toEqual([
+      expect.objectContaining({
+        taskId: 'call_daemon_to',
+        isDaemon: true
+      })
+    ])
+
+    const restarted = createHarness()
+    const event = restarted.translator.backgroundTasks.restate(
+      {
+        type: 'background-task',
+        taskId: 'call_live',
+        parentToolUseId: 'call_live',
+        kind: 'command',
+        label: 'node capture.mjs',
+        state: 'working',
+        startedAt: 100
+      },
+      SESSION,
+      'prompt:msg-1'
+    )
+    expect(event).not.toBeNull()
+    expect(restarted.translator.backgroundTasks.hidesFromChildWork('call_live')).toBe(false)
+  })
 })

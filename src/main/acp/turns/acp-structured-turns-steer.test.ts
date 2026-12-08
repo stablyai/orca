@@ -604,26 +604,31 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     }
   })
 
-  it('waits non-destructively for an adopted earlier prompt before resuming concurrent steering', async () => {
+  it('concurrently steers an adopted earlier prompt so a restarted Antigravity turn stays wakeable', async () => {
     const h = await createHarness({ promptSteers: true })
     const earlier = Promise.withResolvers<{ stopReason: 'end_turn' }>()
     h.turns.adoptEarlier('m-adopted', () => earlier.promise)
-    h.send('m-steer', 'after adopted turn', 'mail')
+    h.send('m-steer', 'wake adopted turn', 'mail')
     await tick()
 
-    // Does not overlap or cancel an adopted pre-restart prompt.
-    expect(h.prompts).toHaveLength(0)
+    // Overlaps the adopted pre-restart prompt without cancelling it.
+    expect(h.prompts.map(promptText)).toEqual(['wake adopted turn'])
     expect(h.cancels).toHaveLength(0)
+
+    // A second overlapping steer waits until the first steer slot clears.
+    h.send('m-steer-2', 'second follow-up', 'mail')
+    await tick()
+    expect(h.prompts.map(promptText)).toEqual(['wake adopted turn'])
     expect(h.turns.holdsSteers).toBe(true)
 
     earlier.resolve({ stopReason: 'end_turn' })
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Checking.' } }
+    })
     await tick()
-    expect(h.prompts.map(promptText)).toEqual(['after adopted turn'])
-
-    // Once the adopted prompt settles, normal concurrent steering resumes.
-    h.send('m-steer-2', 'concurrent follow-up', 'mail')
-    await tick()
-    expect(h.prompts.map(promptText)).toEqual(['after adopted turn', 'concurrent follow-up'])
+    // Once promoted, the second steer launches concurrently without cancelling the first.
+    expect(h.prompts.map(promptText)).toEqual(['wake adopted turn', 'second follow-up'])
     expect(h.cancels).toHaveLength(0)
 
     h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })

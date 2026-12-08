@@ -374,3 +374,34 @@ it('treats a top-level Session not found for this session as session loss', () =
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-1'), 'agy-1')).toBe(true)
   expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-2'), 'agy-1')).toBe(false)
 })
+
+it('preserves IsDaemon through normalizeToolUpdate', () => {
+  const daemonUpdate = ANTIGRAVITY_ACP_DIALECT.normalizeToolUpdate?.({
+    toolCallId: 'call_daemon',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: {
+      CommandLine: 'pnpm dev',
+      Cwd: '/repo',
+      IsDaemon: true
+    }
+  })
+  expect(daemonUpdate?.rawInput).toEqual({
+    command: 'pnpm dev',
+    cwd: '/repo',
+    isDaemon: true
+  })
+
+  const nonDaemonUpdate = ANTIGRAVITY_ACP_DIALECT.normalizeToolUpdate?.({
+    toolCallId: 'call_cmd',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: {
+      CommandLine: 'node capture.mjs',
+      IsDaemon: false
+    }
+  })
+  expect(nonDaemonUpdate?.rawInput).toEqual({
+    command: 'node capture.mjs'
+  })
+})

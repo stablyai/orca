@@ -10,6 +10,7 @@ import {
 import {
   SELF_WAKE_FALLBACK_MS,
   chatBackgroundExitWake,
+  finishBackgroundWake,
   heldTurnFinished,
   wakeChatWorkerAfterBackgroundExit
 } from './chat-worker-background-wake'
@@ -278,7 +279,10 @@ export class ChatWorkerBackgroundFallbacks {
           db.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
           !db.isWorkerStopRequested(dispatch.id)
         ) {
-          wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps)
+          finishBackgroundWake(
+            wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps),
+            '[orchestration] fallback wake for a self-waking chat worker failed'
+          )
         }
         settleWorkerRestUnreported(db, dispatchId)
       }

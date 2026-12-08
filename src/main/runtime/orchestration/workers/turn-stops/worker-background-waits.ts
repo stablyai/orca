@@ -10,7 +10,11 @@ import { rowsShowWait } from './worker-background-wait-rows'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { settleWorkerRestUnreported } from '../../db/worker-presence/worker-presence-store'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { heldTurnFinished, wakeChatWorkerAfterBackgroundExit } from './chat-worker-background-wake'
+import {
+  finishBackgroundWake,
+  heldTurnFinished,
+  wakeWorkerAfterBackgroundExit
+} from './chat-worker-background-wake'
 import {
   ChatWorkerBackgroundFallbacks,
   recordedBackgroundWait
@@ -246,10 +250,22 @@ export class WorkerBackgroundWaits {
       ) {
         return
       }
-      // One chat runs one turn: its first open Dispatch's mail starts it.
+      // One chat runs one turn: its first open Dispatch's mail starts it (or reports unwakeable).
       const worker = this.finishedWorkersOf(paneKey, row)[0]
-      if (worker?.target.kind === 'local') {
-        wakeChatWorkerAfterBackgroundExit(worker.db, worker.target.dispatch, wait, this.deps)
+      if (worker) {
+        finishBackgroundWake(
+          wakeWorkerAfterBackgroundExit(
+            worker.db,
+            worker.target,
+            worker.from,
+            wait,
+            this.deps,
+            () =>
+              heldTurnFinished(this.deps.readHookRow(paneKey), wait.since) &&
+              !(sessionId && this.deps.backgroundStopRequestedSince?.(sessionId, wait.since))
+          ),
+          '[orchestration] waking a chat worker after its background task failed'
+        )
       }
     } catch (error) {
       console.warn('[orchestration] waking a chat worker after its background task failed', error)

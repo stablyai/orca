@@ -239,6 +239,8 @@ export type NativeChatBackgroundTaskBlock = {
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
+  /** Deliberate long-running daemon (for example Antigravity `IsDaemon: true`). */
+  isDaemon?: true
 }
 
 export type NativeChatBlock =
@@ -453,8 +455,6 @@ export function isSubagentBlock(block: NativeChatBlock): block is NativeChatSuba
   return block.type === 'subagent'
 }
 
-export function isBackgroundTaskBlock(
+export const isBackgroundTaskBlock = (
   block: NativeChatBlock
-): block is NativeChatBackgroundTaskBlock {
-  return block.type === 'background-task'
-}
+): block is NativeChatBackgroundTaskBlock => block.type === 'background-task'

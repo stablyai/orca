@@ -18,7 +18,8 @@ const READ_BATCH = 16
  */
 export async function carryKeptAcpBackgroundWork(
   child: AcpStructuredChild,
-  agent: AgentType
+  agent: AgentType,
+  liveTurn?: string
 ): Promise<void> {
   const { kept } = child.connection
   // One that ended while Orca was closed is restated too: its replayed end then settles the row.
@@ -48,13 +49,31 @@ export async function carryKeptAcpBackgroundWork(
     const { itemId } = rows.item('item', providerKey(key), namespace)
     return history.readInOrder((reads) => reads.itemDetail(itemId)).catch(() => null)
   }
+  const runningIds = new Set(kept?.openWork('task') ?? [])
+  const liveTurnItemId =
+    liveTurn !== undefined ? rows.turn(providerKey(liveTurn)).itemId : undefined
   for (let at = 0; at < taskIds.length; at += READ_BATCH) {
     const batch = taskIds.slice(at, at + READ_BATCH)
     for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
       const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
-      for (const live of blocks.map((block) =>
-        translator.backgroundTasks.restate(block, namespace)
-      )) {
+      for (const block of blocks) {
+        let blockLiveTurn: string | undefined
+        if (
+          liveTurn !== undefined &&
+          liveTurnItemId !== undefined &&
+          runningIds.has(block.taskId) &&
+          !block.isDaemon &&
+          block.parentToolUseId === block.taskId
+        ) {
+          const toolRow = await read(`tool:${block.parentToolUseId}`)
+          if (
+            toolRow?.turnScope?.kind === 'turn' &&
+            toolRow.turnScope.turnItemId === liveTurnItemId
+          ) {
+            blockLiveTurn = liveTurn
+          }
+        }
+        const live = translator.backgroundTasks.restate(block, namespace, blockLiveTurn)
         if (live) {
           child.lane?.publishChildWork(live)
         }

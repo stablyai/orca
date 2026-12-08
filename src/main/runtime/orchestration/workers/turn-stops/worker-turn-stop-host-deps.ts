@@ -3,7 +3,9 @@ import {
   ChatWorkerUsageLimitStalls,
   type UsageLimitStallTimers
 } from './chat-worker-usage-limit-stall'
+import { readLiveChatBackgroundTasks } from './chat-model-wait-journal'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { createWorkerWakeabilityCheck } from './worker-wake-delivery'
 
 /** The report deps this host adds: background waits read from its status rows, and its timers for
  *  held workers' usage-limit stalls. */
@@ -11,9 +13,20 @@ export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
+  | 'chatWaitsOnBackground'
+  | 'backgroundStopRequestedSince'
+  | 'onBackgroundStopRequested'
+  | 'bindPendingFallback'
+  | 'usageLimitStall'
+  | 'checkWorkerWakeability'
+  | 'readChatBackgroundTasks'
 > {
-  return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
+  return {
+    ...backgroundWaitReportDeps(),
+    usageLimitStall: usageLimitStallTimers(deps),
+    checkWorkerWakeability: createWorkerWakeabilityCheck(),
+    readChatBackgroundTasks: readLiveChatBackgroundTasks
+  }
 }
 
 function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {

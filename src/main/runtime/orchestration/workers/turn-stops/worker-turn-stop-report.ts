@@ -14,9 +14,11 @@ import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import type { ChatBackgroundTaskMeta } from './chat-model-wait-journal'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import type { WorkerWakeabilityCheck } from './worker-wake-delivery'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -130,11 +132,14 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** Checks whether a local worker can currently accept a wake message; null means wakeable. */
+  checkWorkerWakeability?: WorkerWakeabilityCheck
+  /** Reads live background-task metadata (`isDaemon`) from a chat's journal. */
+  readChatBackgroundTasks?: (sessionId: string) => Promise<readonly ChatBackgroundTaskMeta[]>
 }
 
-export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
-  return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
-}
+export const workerTurnStopDispatchId = (target: WorkerTurnStopDispatch): string =>
+  target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
 
 /** Waiting on mail or a live background task, or a clean finish that already reported or rests on its
  *  own question, rejected report or helpers, is deliberate. A failed request a chat showed never is. */

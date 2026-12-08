@@ -97,7 +97,8 @@ const Block = openDiscriminatedUnion(
       outputFile: z.string().optional(),
       tokens: z.number().optional(),
       startedAt: z.number().optional(),
-      settledAt: z.number().optional()
+      settledAt: z.number().optional(),
+      isDaemon: z.literal(true).optional()
     })
   ])
 )

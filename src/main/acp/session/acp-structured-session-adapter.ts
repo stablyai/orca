@@ -291,9 +291,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.
     return childState.isAcpReadySession(session) &&
-      session.turns.running &&
-      session.turns.steersMail &&
-      !session.turns.holdsSteers &&
+      session.turns.canSteerRunningTurn &&
       !this.preparingMail.get(session)
       ? 'inject'
       : 'queue'

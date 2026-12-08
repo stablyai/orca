@@ -72,6 +72,8 @@ export type ChatMailAdmitFacts =
       behindPrompt: boolean
       /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
       turnRunning?: boolean
+      /** Active turn cannot accept steered mail right now (for example an unsteerable turn). */
+      turnBlocksMail?: boolean
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
       failedTurn?: { usageLimit?: UsageLimitHold }
     }

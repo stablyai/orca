@@ -46,6 +46,7 @@ export type JournalSqlItemRead =
   | ({
       kind: 'items-by-kind'
       running?: boolean
+      liveWork?: boolean
       agentId?: string
       afterOrdinal: number
       limit: number
