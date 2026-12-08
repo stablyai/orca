@@ -93,7 +93,7 @@ export function UsageTrendChart({
   const t = useTranslate()
   const gradId = useId()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
-  const vbW = wide ? 540 : 280
+  const vbW = wide ? 430 : 220
   const plotW = vbW - PAD_L - PAD_R
   const spanMs = Math.max(1, trend.endMs - trend.startMs)
   const xOf = (tMs: number): number =>

@@ -2,6 +2,11 @@ import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 import { fmtUsageAxisTime, fmtUsageTipTime, UsageChartGrid } from './UsageTrendChart'
+import {
+  USAGE_ACCOUNT_CHART_DOT,
+  USAGE_ACCOUNT_CHART_FILL,
+  usageAccountColorIndex
+} from './usage-trend-series'
 
 const VB_H = 120
 const PAD_L = 28
@@ -10,29 +15,23 @@ const PAD_T = 10
 const PAD_B = 20
 const PLOT_H = VB_H - PAD_T - PAD_B
 
-const SERIES_FILL = [
-  'fill-chart-2',
-  'fill-chart-1',
-  'fill-chart-3',
-  'fill-chart-4',
-  'fill-chart-5'
-] as const
-const SERIES_DOT = ['bg-chart-2', 'bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
-
 export function UsagePaceChart({
   trend,
   wide = false,
+  accountRowIds,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   wide?: boolean
+  accountRowIds?: readonly string[]
   highlightedAccountId?: string | null
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
-  const vbW = wide ? 540 : 280
+  const resolvedRowIds = accountRowIds ?? trend.accountOrder.map((a) => a.id)
+  const vbW = wide ? 430 : 220
   const plotW = vbW - PAD_L - PAD_R
   const buckets = trend.paceBuckets
   const yMax =
@@ -104,7 +103,11 @@ export function UsagePaceChart({
                       width={barW}
                       height={segH}
                       rx={1.5}
-                      className={SERIES_FILL[sIdx % SERIES_FILL.length]}
+                      className={
+                        USAGE_ACCOUNT_CHART_FILL[
+                          usageAccountColorIndex(seg.id, resolvedRowIds, sIdx)
+                        ]
+                      }
                       style={{ opacity: dimmed ? 0.25 : 1 }}
                     />
                   )
@@ -161,7 +164,7 @@ export function UsagePaceChart({
                   <div key={item.id} className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-1.5 truncate text-muted-foreground">
                       <span
-                        className={`inline-block size-1.5 shrink-0 rounded-full ${SERIES_DOT[idx % SERIES_DOT.length]}`}
+                        className={`inline-block size-1.5 shrink-0 rounded-full ${USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(item.id, resolvedRowIds, idx)]}`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>

@@ -3,6 +3,11 @@ import { cn } from '@/lib/class-names'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { AccountWindowPool } from '../../../../../shared/agent-usage/display/weekly-account-pool'
 import { getUsageHealthTone, type UsageHealthTone } from './usage-health-tone'
+import {
+  findRingSegmentAtPoint,
+  USAGE_ACCOUNT_CHART_STROKE,
+  usageAccountColorIndex
+} from './usage-trend-series'
 
 const DEFAULT_RING_SIZE = 60
 
@@ -33,7 +38,10 @@ export function PooledUsageRing({
   size = DEFAULT_RING_SIZE,
   failed = false,
   pulse = false,
+  accountRowIds,
+  accountLabelsById,
   highlightedAccountId = null,
+  onHoverAccount,
   ariaLabel
 }: {
   pool: AccountWindowPool | null
@@ -41,7 +49,10 @@ export function PooledUsageRing({
   size?: number
   failed?: boolean
   pulse?: boolean
+  accountRowIds?: readonly string[]
+  accountLabelsById?: ReadonlyMap<string, string>
   highlightedAccountId?: string | null
+  onHoverAccount?: (accountId: string | null) => void
   ariaLabel?: string
 }): React.JSX.Element {
   const stripeId = useId()
@@ -52,6 +63,7 @@ export function PooledUsageRing({
   const fontSize = size >= 100 ? 22 : 12
   const textOffsetY = size >= 100 ? 7 : 4
 
+  const useAccountPalette = Boolean(accountRowIds && accountRowIds.length > 1)
   const toneClass = pool ? RING_STROKE_CLASS[getUsageHealthTone(pool.pooledUsedPercent)] : ''
   const atLimit = pool !== null && pool.pooledRemainingPercent <= 0.5
   const centerLabel = pool ? `${Math.round(pool.displayedPercent)}%` : '—'
@@ -74,6 +86,31 @@ export function PooledUsageRing({
         : 360 * pool.meanElapsedShare
       : null
 
+  const handlePointerMove = (event: React.MouseEvent<SVGSVGElement>): void => {
+    if (!onHoverAccount || !pool || pool.segments.length === 0) {
+      return
+    }
+    const ctm = event.currentTarget.getScreenCTM()
+    const rect = ctm ? null : event.currentTarget.getBoundingClientRect()
+    if (!ctm && (!rect || rect.width <= 0 || rect.height <= 0)) {
+      return
+    }
+    const pt = ctm
+      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse())
+      : {
+          x: ((event.clientX - rect!.left) / rect!.width) * size,
+          y: ((event.clientY - rect!.top) / rect!.height) * size
+        }
+    const hitId = findRingSegmentAtPoint(
+      pool.segments,
+      pt.x - center,
+      pt.y - center,
+      Math.max(0, radius - strokeWidth / 2 - 4),
+      radius + strokeWidth / 2 + 4
+    )
+    onHoverAccount(hitId)
+  }
+
   return (
     <svg
       width={size}
@@ -81,7 +118,9 @@ export function PooledUsageRing({
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={ariaLabel}
-      className="shrink-0"
+      className="block shrink-0"
+      onMouseMove={onHoverAccount ? handlePointerMove : undefined}
+      onMouseLeave={onHoverAccount ? () => onHoverAccount(null) : undefined}
     >
       {failed ? (
         <>
@@ -120,7 +159,12 @@ export function PooledUsageRing({
       )}
 
       {pool
-        ? pool.segments.map((segment) => {
+        ? pool.segments.map((segment, idx) => {
+            const segStroke = useAccountPalette
+              ? USAGE_ACCOUNT_CHART_STROKE[
+                  usageAccountColorIndex(segment.id, accountRowIds ?? [], idx)
+                ]
+              : toneClass
             const baseOpacity = segment.stale ? 0.35 : 1
             const opacity =
               highlightedAccountId === null
@@ -128,6 +172,33 @@ export function PooledUsageRing({
                 : highlightedAccountId === segment.id
                   ? baseOpacity
                   : 0.25
+            const handleSegmentKeyDown = (event: React.KeyboardEvent<SVGElement>): void => {
+              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+                return
+              }
+              const svg = event.currentTarget.ownerSVGElement
+              if (!svg) {
+                return
+              }
+              const nodes = [...svg.querySelectorAll<SVGElement>('[data-pool-segment][tabindex]')]
+              if (nodes.length <= 1) {
+                return
+              }
+              event.preventDefault()
+              event.stopPropagation()
+              const pos = nodes.indexOf(event.currentTarget)
+              const delta = event.key === 'ArrowRight' ? 1 : -1
+              nodes[(pos + delta + nodes.length) % nodes.length]?.focus()
+            }
+            const interactiveProps = onHoverAccount
+              ? {
+                  tabIndex: 0,
+                  'aria-label': accountLabelsById?.get(segment.id) ?? segment.id,
+                  onFocus: () => onHoverAccount(segment.id),
+                  onBlur: () => onHoverAccount(null),
+                  onKeyDown: handleSegmentKeyDown
+                }
+              : {}
             return segment.endDeg - segment.startDeg >= 359.9 ? (
               <circle
                 key={segment.id}
@@ -137,8 +208,12 @@ export function PooledUsageRing({
                 r={radius}
                 strokeWidth={strokeWidth}
                 fill="none"
-                className={toneClass}
+                className={cn(
+                  segStroke,
+                  onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
+                )}
                 style={{ opacity }}
+                {...interactiveProps}
               />
             ) : (
               <path
@@ -147,8 +222,12 @@ export function PooledUsageRing({
                 d={arcPath(segment.startDeg, segment.endDeg, center, radius)}
                 strokeWidth={strokeWidth}
                 fill="none"
-                className={toneClass}
+                className={cn(
+                  segStroke,
+                  onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
+                )}
                 style={{ opacity }}
+                {...interactiveProps}
               />
             )
           })

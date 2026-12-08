@@ -1,19 +1,27 @@
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 
 export const USAGE_ACCOUNT_CHART_STROKE = [
-  'stroke-chart-1',
-  'stroke-chart-2',
-  'stroke-chart-3',
-  'stroke-chart-4',
-  'stroke-chart-5'
+  'stroke-blue-500 dark:stroke-blue-400',
+  'stroke-emerald-600 dark:stroke-emerald-400',
+  'stroke-violet-500 dark:stroke-violet-400',
+  'stroke-amber-500 dark:stroke-amber-400',
+  'stroke-rose-500 dark:stroke-rose-400'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_DOT = [
-  'bg-chart-1',
-  'bg-chart-2',
-  'bg-chart-3',
-  'bg-chart-4',
-  'bg-chart-5'
+  'bg-blue-500 dark:bg-blue-400',
+  'bg-emerald-600 dark:bg-emerald-400',
+  'bg-violet-500 dark:bg-violet-400',
+  'bg-amber-500 dark:bg-amber-400',
+  'bg-rose-500 dark:bg-rose-400'
+] as const
+
+export const USAGE_ACCOUNT_CHART_FILL = [
+  'fill-blue-500 dark:fill-blue-400',
+  'fill-emerald-600 dark:fill-emerald-400',
+  'fill-violet-500 dark:fill-violet-400',
+  'fill-amber-500 dark:fill-amber-400',
+  'fill-rose-500 dark:fill-rose-400'
 ] as const
 
 export type UsageTrendPoint = {
@@ -82,4 +90,31 @@ export function buildUsageTrendAccountLines(
       solidPoints
     }
   })
+}
+
+export type RingSegmentRange = {
+  id: string
+  startDeg: number
+  endDeg: number
+}
+
+/** Map a point relative to the ring center (dx, dy) to the hit segment id, or null for center/empty track. */
+export function findRingSegmentAtPoint(
+  segments: readonly RingSegmentRange[],
+  dx: number,
+  dy: number,
+  innerRadius: number,
+  outerRadius: number
+): string | null {
+  const dist = Math.hypot(dx, dy)
+  if (dist < innerRadius || dist > outerRadius || segments.length === 0) {
+    return null
+  }
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360
+  for (const seg of segments) {
+    if (seg.endDeg - seg.startDeg >= 359.9 || (deg >= seg.startDeg && deg <= seg.endDeg)) {
+      return seg.id
+    }
+  }
+  return null
 }
