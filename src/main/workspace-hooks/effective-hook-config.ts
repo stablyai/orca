@@ -160,11 +160,12 @@ export function formatUnattendedSetupSkipWarning(args: {
   setupTrustMismatch?: boolean
   skippedUnapprovedSharedHooks?: boolean
 }): string | undefined {
-  if (!args.hookFound || args.state !== 'skipped') {
-    return undefined
-  }
+  // Check mismatch first so command-only defaultTabs mismatches warn even without scripts.setup.
   if (args.setupTrustMismatch) {
     return 'Project setup hook in orca.yaml was skipped because its content changed since last approval; re-approve it in Orca or pass --setup run.'
+  }
+  if (!args.hookFound || args.state !== 'skipped') {
+    return undefined
   }
   if (args.skippedUnapprovedSharedHooks) {
     return 'Project setup hook in orca.yaml was skipped because it has not been approved for this repository; approve it in Orca or pass --setup run.'

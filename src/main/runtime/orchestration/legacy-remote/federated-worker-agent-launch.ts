@@ -7,9 +7,11 @@ import { executeAgentLaunch } from '../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
+  formatUnattendedSetupSkipWarning,
   readUnattendedSetupTrustContext,
   resolveUnattendedSetupLaunch
 } from '../../../workspace-hooks/effective-hook-config'
+import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
@@ -43,6 +45,7 @@ export async function launchFederatedWorkerAgent(args: {
   worktree: { id: string }
   terminalHandle: string
   terminalCreation?: RuntimeTerminalCreate
+  warning?: string
 }> {
   const { runtime, db, params, effects } = args
   if (!args.agent) {
@@ -54,6 +57,7 @@ export async function launchFederatedWorkerAgent(args: {
   const agent = args.agent
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let createWarning: string | undefined
   const launched = await executeAgentLaunch({
     runtime,
     intent: {
@@ -156,6 +160,15 @@ export async function launchFederatedWorkerAgent(args: {
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',
           state: result.setupReceipt?.state ?? 'not_configured'
         }
+        createWarning = joinWorkerStartWarnings(
+          result.warning,
+          formatUnattendedSetupSkipWarning({
+            hookFound: setup.hookFound,
+            state: setup.state,
+            setupTrustMismatch: Boolean(result.setupTrustMismatch),
+            skippedUnapprovedSharedHooks: setupLaunch.skippedUnapprovedSharedHooks
+          })
+        )
         args.onSetup(setup)
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
@@ -197,5 +210,11 @@ export async function launchFederatedWorkerAgent(args: {
   if (!worktree) {
     throw new Error('Federated worker topology did not resolve.')
   }
-  return { worktree, terminalHandle: launched.outcome.handle, terminalCreation }
+  const warning = joinWorkerStartWarnings(createWarning, launched.warning)
+  return {
+    worktree,
+    terminalHandle: launched.outcome.handle,
+    terminalCreation,
+    ...(warning ? { warning } : {})
+  }
 }

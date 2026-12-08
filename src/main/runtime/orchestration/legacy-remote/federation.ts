@@ -122,6 +122,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let worktree
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
+      let warning: string | undefined
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -150,7 +151,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
-          ;({ worktree, terminalHandle, terminalCreation } = await launchAgent())
+          ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
         } else {
           worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
             throw new OrchestrationError(
@@ -189,7 +190,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             })
           } else {
             failedStage = 'terminal_create'
-            ;({ terminalHandle, terminalCreation } = await launchAgent(worktree))
+            ;({ terminalHandle, terminalCreation, warning } = await launchAgent(worktree))
           }
         }
         if (!worktree || !terminalHandle) {
@@ -283,6 +284,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           launch: launch.receipt,
           effects,
           ...(prompt.prompt ? { prompt: prompt.prompt } : {}),
+          ...(warning ? { warning } : {}),
           residualResources: []
         }
       } catch (error) {

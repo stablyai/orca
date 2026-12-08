@@ -141,6 +141,14 @@ describe('resolveUnattendedSetupLaunch', () => {
         setupTrustMismatch: true
       })
     ).toContain('changed since last approval')
+    // Command-only defaultTabs trust mismatches warn even when scripts.setup is absent.
+    expect(
+      formatUnattendedSetupSkipWarning({
+        hookFound: false,
+        state: 'not_configured',
+        setupTrustMismatch: true
+      })
+    ).toContain('changed since last approval')
     expect(
       formatUnattendedSetupSkipWarning({
         hookFound: false,
