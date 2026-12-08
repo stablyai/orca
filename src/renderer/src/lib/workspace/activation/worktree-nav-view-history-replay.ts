@@ -20,6 +20,19 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     })
     return
   }
+  if (typeof entry === 'object' && entry.kind === 'settings') {
+    // Why: the Settings page owns its pane state; it applies this request and clears it.
+    useAppStore.setState((state) =>
+      state.activeView === 'settings'
+        ? { settingsHistorySectionRequest: entry.sectionId }
+        : {
+            activeView: 'settings',
+            previousViewBeforeSettings: state.activeView,
+            settingsHistorySectionRequest: entry.sectionId
+          }
+    )
+    return
+  }
   if (entry === 'tasks') {
     useAppStore.setState((state) => ({
       activeView: 'tasks',

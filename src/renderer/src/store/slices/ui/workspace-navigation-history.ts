@@ -31,7 +31,13 @@ export type WorktreeNavHistoryViewEntry =
   | WorktreeNavHistorySimpleViewEntry
   | WorktreeNavHistoryTaskDetailEntry
   | WorktreeNavHistoryAutomationsPageEntry
-export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
+  /** One Settings pane, so Back steps through panes and then out of Settings. */
+  | { kind: 'settings'; sectionId: string }
+export type WorktreeNavHistoryEntry =
+  | (string & {})
+  | WorktreeNavHistoryViewEntry
+  /** A workspace at one tab, recorded when switching tabs inside a workspace. */
+  | { kind: 'workspace-tab'; worktreeId: string; tabId: string }
 
 export type WorktreeNavHistorySlice = {
   // Linear history, oldest -> newest.
@@ -74,7 +80,15 @@ function isSimpleViewEntry(
 
 // Why: view entries count as live unconditionally — findWorktreeById can't resolve page sentinels.
 export function isViewEntry(entry: WorktreeNavHistoryEntry): entry is WorktreeNavHistoryViewEntry {
-  return isSimpleViewEntry(entry) || typeof entry === 'object'
+  return isSimpleViewEntry(entry) || (typeof entry === 'object' && entry.kind !== 'workspace-tab')
+}
+
+/** The workspace an entry shows, or null for pages. */
+export function historyEntryWorkspaceId(entry: WorktreeNavHistoryEntry): string | null {
+  if (isViewEntry(entry)) {
+    return null
+  }
+  return typeof entry === 'string' ? entry : entry.worktreeId
 }
 
 function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
@@ -84,6 +98,12 @@ function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
 function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
+  }
+  if (entry.kind === 'workspace-tab') {
+    return `worktree:${entry.worktreeId}:tab:${entry.tabId}`
+  }
+  if (entry.kind === 'settings') {
+    return `view:settings:${entry.sectionId}`
   }
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
@@ -111,19 +131,24 @@ export function isLiveEntry(
   state: WorkspaceCatalog,
   snap?: OwnershipSnap
 ): boolean {
-  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
+  const workspaceId = historyEntryWorkspaceId(entry)
+  return workspaceId === null || isLiveWorkspaceHistoryEntry(workspaceId, state, snap)
 }
 
 export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {
-  if (typeof entry === 'string' && isPersonWorkspaceKey(entry)) {
+  const workspaceId = historyEntryWorkspaceId(entry)
+  if (workspaceId !== null && isPersonWorkspaceKey(workspaceId)) {
     return s
   }
-  // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
+  // Why: de-dup only against the current entry so A -> B -> A stays a valid stack; a workspace
+  // already shown at one of its tabs is the same place.
   const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
-  if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
+  const currentKey = current === undefined ? null : getHistoryEntryKey(current)
+  const key = getHistoryEntryKey(entry)
+  if (currentKey === key || currentKey?.startsWith(`${key}:tab:`)) {
     return s
   }
 
@@ -153,8 +178,9 @@ export function findLastVisitedLiveWorkspaceId(
 ): string | null {
   for (let i = index; i >= 0; i--) {
     const entry = history[i]
-    if (!isViewEntry(entry) && isLiveEntry(entry, catalog)) {
-      return entry
+    const workspaceId = historyEntryWorkspaceId(entry)
+    if (workspaceId !== null && isLiveEntry(entry, catalog)) {
+      return workspaceId
     }
   }
   return null
@@ -200,11 +226,15 @@ export function findNextLiveWorktreeHistoryIndex(
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */
 export function rewindHistoryIndexPastView(
   state: AppState,
-  view: WorktreeNavHistorySimpleViewEntry
+  view: WorktreeNavHistorySimpleViewEntry | 'settings'
 ): number {
-  // Why: Automations records one entry per sub-page; closing the page leaves all of them behind.
+  // Why: Automations and Settings record one entry per sub-page; closing leaves all of them behind.
   const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
-    view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
+    view === 'automations'
+      ? isAutomationsHistoryEntry(entry)
+      : view === 'settings'
+        ? typeof entry === 'object' && entry.kind === 'settings'
+        : entry === view
   if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
     return state.worktreeNavHistoryIndex
   }
@@ -287,8 +317,13 @@ function navigateToIndex(
         return
       }
       // Why: `false` is the activator's only failure signal — advance the index only on success.
-      const result = activator(targetEntry)
+      const workspaceId = typeof targetEntry === 'string' ? targetEntry : targetEntry.worktreeId
+      const result = activator(workspaceId)
       if (result !== false) {
+        if (typeof targetEntry === 'object') {
+          // A closed tab leaves the workspace on whatever tab it restores.
+          get().activateTab(targetEntry.tabId, { worktreeId: workspaceId })
+        }
         set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
       }
     }

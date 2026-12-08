@@ -18,6 +18,8 @@ export type UISliceContextual = {
   openSettingsPage: () => void
   closeSettingsPage: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
+  /** A Settings pane Back/Forward is replaying; the Settings page applies and clears it. */
+  settingsHistorySectionRequest: string | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
   /** Entry keys retain last-pick order so regrouping resolves aliases. Renderer-only; never persisted. */
