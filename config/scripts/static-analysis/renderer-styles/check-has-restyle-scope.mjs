@@ -194,7 +194,7 @@ function visitSelector(
   }
   const parts = rawParts.filter((compound) => compound.length > 0)
   const lastCompound = parts.at(-1)
-  if (lastCompound && !insideFilter && outerCompoundUniversal) {
+  if (lastCompound && !insideFilter && !outerSubject && outerCompoundUniversal) {
     // Unscoped `::highlight()` (no ancestor container and no tag/class/id/attr on its compound).
     if (
       hasHighlightPseudo(lastCompound) &&
@@ -248,7 +248,7 @@ function visitSelector(
       for (const nested of [...(component.selectors ?? []), ...(component.of ?? [])]) {
         visitSelector(nested, subject, rootShellAnchor, report, {
           hasOuterAncestor: hasAncestor,
-          outerCompoundUniversal: isMatchList ? compoundUniversal : false,
+          outerCompoundUniversal: compoundUniversal,
           insideFilter: insideFilter || !isMatchList
         })
       }

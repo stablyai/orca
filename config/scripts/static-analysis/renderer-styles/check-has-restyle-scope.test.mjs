@@ -80,6 +80,8 @@ it('flags universal-subject :has(), [attr] *, and unscoped ::highlight() rules',
   const flagged = [
     '[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) { background: transparent; }',
     ':not(body):has(.x) { color: red; }',
+    ':not(:has(.x)) { color: red; }',
+    ':nth-child(2n of :has(.x)) { color: red; }',
     ':where([data-orca-scrollbars="sleek"] *) { scrollbar-width: thin; }',
     ':where([data-orca-scrollbars="sleek"] *)::-webkit-scrollbar { width: 12px; }',
     ':where([data-orca-scrollbars="sleek"] *:hover) { scrollbar-color: auto; }',
@@ -98,7 +100,9 @@ it('allows container-scoped ::highlight() and class-scoped attribute descendants
     '.markdown-preview ::highlight(markdown-preview-search-match) { background-color: yellow; }',
     '[data-native-chat-root] ::highlight(native-chat-find-match) { background-color: yellow; }',
     '.foo:where([data-reduce-effects] *) { transition: none; }',
-    '.dark-item:is([data-native-chat-scheme="dark"] *) { color: white; }'
+    '.dark-item:is([data-native-chat-scheme="dark"] *) { color: white; }',
+    ':where([data-foo] *) .bar { color: red; }',
+    '.card:not(:has(.x)) { color: red; }'
   ]
   for (const css of allowed) {
     expect(findHasRestyleProblems(css), css).toEqual([])
