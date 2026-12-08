@@ -556,4 +556,39 @@ describe('botStructuredSessionWiring launch change retirement', () => {
       expect(await refreshDue(sessionId, `fast-off-${generation}`)).toBe('not-due')
     }
   })
+
+  it("captures the attempt's actual Fast on even after the bot saves an explicit Fast off", async () => {
+    const bot = makeTestBot({
+      id: 'bot-fast-capture',
+      agent: 'claude',
+      folderWorkspaceId: 'home-fast-capture',
+      launch: { options: { fastMode: 'false' } }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const sessionId = 'bot-fast-capture-session'
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    const location = { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
+    const wiring = makeWiring(() => bot)
+    const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
+
+    // The attempt was fixed with Fast on before the owner saved Fast off.
+    const record = {
+      ...base,
+      provider: 'claude' as const,
+      options: { fastMode: 'true' },
+      location
+    }
+    const captured = wiring.launchTools.captureBotLaunchSeed?.(record, record.options)
+    expect(captured).toEqual({ fastMode: 'true' })
+
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'claude',
+      location,
+      botLaunchSeed: captured
+    })
+    expect(wiring.launchTools.outdated(sessionId)).toBe(true)
+    expect(await wiring.launchTools.changed(sessionId)).toBe(true)
+    expect(await refreshDue(sessionId, 'capture-fast-on')).toBe('due')
+  })
 })

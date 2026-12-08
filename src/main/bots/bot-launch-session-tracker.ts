@@ -77,24 +77,26 @@ export function createBotLaunchSessionTracker(
         if (!bot || bot.agent !== record.provider) {
           return undefined
         }
-        const botOwned = projectBotSeedForProvider(
-          record.provider,
-          botLaunchSeedOptions(bot.launch)
+        // The bot-owned key range is fixed before default normalization: an explicit Fast off still
+        // names a key the bot owns, and the snapshot must keep what this attempt actually launched
+        // with even if the bot has since saved a different value.
+        const ownedKeys = Object.keys(
+          supportedStructuredSeedOptions(record.provider, botLaunchSeedOptions(bot.launch))
         )
-        if (!botOwned) {
+        if (ownedKeys.length === 0) {
           return {}
         }
-        const actual = projectBotSeedForProvider(
+        const actual = supportedStructuredSeedOptions(
           record.provider,
           botLaunchSeedOptions({ options: launchedOptions })
         )
         const adopted: Record<string, string> = {}
-        for (const key of Object.keys(botOwned)) {
-          if (actual && key in actual) {
+        for (const key of ownedKeys) {
+          if (key in actual) {
             adopted[key] = actual[key]
           }
         }
-        return adopted
+        return projectBotSeedForProvider(record.provider, adopted) ?? {}
       },
       noteLaunched: ({ sessionId, provider, location, botLaunchSeed }) => {
         const bot = botByHome(location.workspaceId)
