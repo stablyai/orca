@@ -1,5 +1,5 @@
-import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { readStreamedSessionDocument } from '../../transcripts/session-document-stream'
+import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FileWithMtime } from '../../session-scanner-types'
@@ -54,18 +54,58 @@ export async function parseJcodeSessionFile(
   messages?: TranscriptMessageSink,
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const fold = foldJcodeSessionContent(
-    file,
-    await waitForAiVaultScan(wslGatedReadFile(file.path, 'utf-8', 'scan', signal), signal),
-    platform,
-    { messages }
-  )
-  let step = fold.next()
-  while (!step.done) {
-    await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
-    step = fold.next()
+  try {
+    const parsed = await readStreamedSessionDocument({
+      bytes: openTranscriptReadStream(file.path, {}, 'scan', signal),
+      arrayKey: 'messages',
+      fields: [
+        'id',
+        'session_id',
+        'model',
+        'custom_title',
+        'title',
+        'working_dir',
+        'working_directory',
+        'created_at',
+        'updated_at'
+      ],
+      create: () => {
+        messages?.reset?.()
+        return createAccumulator({
+          agent: 'jcode',
+          file,
+          sessionId: sessionIdFromFileName(file.path),
+          messages
+        })
+      },
+      consume: consumeJcodeMessage,
+      signal,
+      drain: () => messages?.drain?.() ?? Promise.resolve()
+    })
+    if (!parsed) {
+      return null
+    }
+    const { record, state: accumulator } = parsed
+    accumulator.sessionId =
+      extractString(record.id) ?? extractString(record.session_id) ?? accumulator.sessionId
+    accumulator.model = extractString(record.model)
+    // Metadata may follow the messages; an explicit title still wins over the first prompt.
+    accumulator.title =
+      normalizeTitleText(extractString(record.custom_title) ?? '') ||
+      normalizeTitleText(extractString(record.title) ?? '') ||
+      accumulator.title
+    accumulator.cwd = extractString(record.working_dir) ?? extractString(record.working_directory)
+    updateTimeline(accumulator, record.created_at)
+    updateTimeline(accumulator, record.updated_at)
+    return finalizeSession(accumulator, platform)
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      // Whole-document parsing previously published nothing from an unfinished save.
+      messages?.reset?.()
+      return null
+    }
+    throw error
   }
-  return step.value
 }
 
 export function parseJcodeSessionContent(
