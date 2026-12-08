@@ -19,6 +19,8 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   state: ParsedAgentStatusPayload['state']
   workingMode?: ParsedAgentStatusPayload['workingMode']
   agentType: string | null
+  /** The model the session reports it is using now. */
+  model?: string
   /** Names the provider session whose saved title the row may wear. */
   providerSessionId?: string
   orcaSessionId?: string
