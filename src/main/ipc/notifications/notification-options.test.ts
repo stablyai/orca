@@ -91,6 +91,29 @@ describe('buildNotificationOptions', () => {
     ).toBe('Codex finished.')
   })
 
+  it('plain-texts a table without outer pipes and keeps separate globs', () => {
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'State | Value\n--- | ---\nAPI | Down'
+      }).body
+    ).toBe('State Value API Down')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Use src/**/*.ts and lib/**/*.js'
+      }).body
+    ).toBe('Use src/**/*.ts and lib/**/*.js')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '**Next:** see src/**/*.ts and lib/**/*.js'
+      }).body
+    ).toBe('Next: see src/**/*.ts and lib/**/*.js')
+  })
+
   it('keeps a tool line when the reply is absent', () => {
     const options = buildNotificationOptions({
       source: 'agent-task-complete',
