@@ -37,8 +37,12 @@ import {
   tieWorkspaces
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { hasAnyNewVisitedOwner, narrowWindowViewRecordForStored } from './window-save-view-narrow'
-import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
+
+type WindowViewWrittenScope = {
+  workspaces: ReadonlySet<string>
+  refs?: ReadonlySet<string>
+}
 import {
   shouldCheckSlicedSession,
   verifySlicedWindowViewMerge
@@ -151,7 +155,7 @@ export function windowViewSaveForMainWithScope(
   hostId: string | null | undefined,
   record: WindowViewRecord | undefined,
   reconnectFacts?: ReconnectFactsFor
-): { session: WorkspaceSessionState; written?: WrittenWorkspaceScope } {
+): { session: WorkspaceSessionState; written?: WindowViewWrittenScope } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
     return { session: save }
@@ -184,7 +188,7 @@ export function windowViewSaveForMainWithScope(
   const session = reconnectFacts
     ? withReconnectFacts(result, reconnectFacts(result, partition), RECONNECT_FACT_FIELDS)
     : result
-  const written: WrittenWorkspaceScope | undefined =
+  const written: WindowViewWrittenScope | undefined =
     narrowed && (!merged || merged.sliced)
       ? { workspaces: new Set(narrowed.workspaces) }
       : undefined
