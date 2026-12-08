@@ -133,6 +133,8 @@ export type AgentStatusClearIpcPayload =
       statusUnavailable?: true
       /** An OSC 7501 program took back its own row, so even a `done` row goes. */
       programStatusRemoved?: true
+      /** The user dismissed the row, so even a `done` row goes. */
+      dismissed?: true
       /** Forget that conversation as this pane's resume target too, not only its status. */
       refusedResume?: RefusedPaneResume
     }

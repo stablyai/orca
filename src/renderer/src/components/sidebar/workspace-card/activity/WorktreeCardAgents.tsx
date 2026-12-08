@@ -323,6 +323,7 @@ const AgentBranch = React.memo(function AgentBranch({
               : undefined
           }
           cacheTimerActive={timerActive}
+          onDismiss={context.onDismiss}
         />
       ) : (
         <DashboardAgentRow

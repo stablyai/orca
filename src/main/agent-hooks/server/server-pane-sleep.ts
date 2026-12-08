@@ -13,9 +13,32 @@ import type { LaunchResumeIdentityEvent } from './launch-resume-identity-event'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { agentPaneSleepStatus } from '../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import { isValidPaneKey } from './server-status-identity'
 
 export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityFences {
   abstract dropStatusEntry(paneKey: string, options?: { preserveResumeIdentity?: boolean }): void
+
+  /** User-dismissed Done rows of one workspace; the clear tells windows to drop even Done rows. */
+  dismissFinishedStatusEntries(worktreeId: string): string[] {
+    const paneKeys = new Set<string>()
+    for (const row of this.getStatusSnapshot()) {
+      if (
+        row.state === 'done' &&
+        row.providerSessionOnly !== true &&
+        row.worktreeId !== undefined &&
+        worktreeIdsEqual(row.worktreeId, worktreeId) &&
+        isValidPaneKey(row.paneKey)
+      ) {
+        paneKeys.add(row.paneKey)
+      }
+    }
+    for (const paneKey of paneKeys) {
+      this.dropStatusEntry(paneKey)
+      this.emitPaneStatusCleared({ paneKey, dismissed: true })
+    }
+    return [...paneKeys]
+  }
 
   /** Drops rows only a pane's placement kept: a slept pane's, and an idle agent's past the TTL. */
   pruneUnplacedPanes(): void {
