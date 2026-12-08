@@ -182,42 +182,46 @@ it('refuses a pinned launch whose login goes while its folder refreshes', async 
   })
 })
 
-it("waits for the login shell before refusing a pin that System default's folder covers", async () => {
-  const workHome = join(root, 'work-home')
-  const shellConfigDir = join(root, 'shell-claude')
-  await mkdir(workHome, { recursive: true })
-  const systemLogin = claudeStateFile(shellConfigDir, root)
-  await mkdir(dirname(systemLogin), { recursive: true })
-  await writeFile(systemLogin, JSON.stringify({ oauthAccount: { emailAddress: 'work@x.test' } }))
-  let shellResolved = false
-  let resolveShell = (): void => {}
-  const envReady = new Promise<void>((done) => {
-    resolveShell = () => {
-      shellResolved = true
-      done()
-    }
-  })
-  // Only the login shell names the folder System default is signed in to.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub carries every router member claudeRoutedHomeAsync reads.
-  const stub = {
-    selectedProfile: () => null,
-    describe: (accountId: string) => ({
-      version: 1 as const,
-      accountId,
-      target: { executionHostId: 'local', runtime: 'host' as const },
-      home: workHome
-    }),
-    accountHome: () => workHome,
-    savedAccount: () => ({ id: 'work', email: 'work@x.test' }),
-    userConfigDir: () => (shellResolved ? shellConfigDir : undefined),
-    userHome: root,
-    envReady
-  } as unknown as Parameters<typeof claudeRoutedHomeAsync>[0]
-  const read = claudeRoutedHomeAsync(stub, 'checked', 'work')
-  // The shell resolves after the read has checked the pinned folder's own login.
-  setTimeout(resolveShell, 50)
-  await expect(read).resolves.toBeNull()
-})
+// An identity read (the account chip's) must name the same home the checked launch will use.
+it.each(['checked', 'identity'] as const)(
+  "waits for the login shell before judging a pin that System default's folder covers (%s)",
+  async (availability) => {
+    const workHome = join(root, 'work-home')
+    const shellConfigDir = join(root, 'shell-claude')
+    await mkdir(workHome, { recursive: true })
+    const systemLogin = claudeStateFile(shellConfigDir, root)
+    await mkdir(dirname(systemLogin), { recursive: true })
+    await writeFile(systemLogin, JSON.stringify({ oauthAccount: { emailAddress: 'work@x.test' } }))
+    let shellResolved = false
+    let resolveShell = (): void => {}
+    const envReady = new Promise<void>((done) => {
+      resolveShell = () => {
+        shellResolved = true
+        done()
+      }
+    })
+    // Only the login shell names the folder System default is signed in to.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub carries every router member claudeRoutedHomeAsync reads.
+    const stub = {
+      selectedProfile: () => null,
+      describe: (accountId: string) => ({
+        version: 1 as const,
+        accountId,
+        target: { executionHostId: 'local', runtime: 'host' as const },
+        home: workHome
+      }),
+      accountHome: () => workHome,
+      savedAccount: () => ({ id: 'work', email: 'work@x.test' }),
+      userConfigDir: () => (shellResolved ? shellConfigDir : undefined),
+      userHome: root,
+      envReady
+    } as unknown as Parameters<typeof claudeRoutedHomeAsync>[0]
+    const read = claudeRoutedHomeAsync(stub, availability, 'work')
+    // The shell resolves after the read has checked the pinned folder's own login.
+    setTimeout(resolveShell, 50)
+    await expect(read).resolves.toBeNull()
+  }
+)
 
 it("deletes the inherited selection pointer from a pinned launch's child only", () => {
   expect(pinnedLaunchEnvToDelete('work')).toEqual([CLAUDE_PROFILE_POINTER_ENV])
