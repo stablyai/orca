@@ -260,15 +260,24 @@ export function windowViewPatchForMain(
     return { patch, touched: null }
   }
   const own = withoutLayoutSessionFields(patch)
-  // Narrow against the cached partition whenever warm; on a cold cache only force-load past the
-  // adaptive slice cap (<=512 stays cheaper via adaptive slicing than a cold whole-partition load).
+  // Narrow against the cached partition whenever warm; on a cold cache only force-load when the
+  // record would exceed the adaptive slice cap (smaller slices stay cheaper than a cold whole load).
   // Visit-only records (no view/fact maps) skip narrowing and take the O(visited) fast path below.
+  const estimatedPartitionSize = Math.max(
+    Object.keys(stored.tabsByWorktree ?? {}).length,
+    Object.keys(stored.unifiedTabs ?? {}).length,
+    Object.keys(stored.tabGroups ?? {}).length
+  )
+  const adaptivePatchCap = Math.max(
+    MAX_SLICED_WORKSPACES,
+    Math.min(MAX_ADAPTIVE_SLICED_WORKSPACES, Math.floor(estimatedPartitionSize / 4))
+  )
   const cachedForNarrow =
     record &&
     record.workspaces.length > MAX_SLICED_WORKSPACES &&
     presentViewRecordMaps(record).length > 0
       ? (peekSavedPartition(partition, stored, cacheOwner)?.loaded ??
-        (record.workspaces.length > MAX_ADAPTIVE_SLICED_WORKSPACES
+        (record.workspaces.length > adaptivePatchCap
           ? readSavedPartitionLayout(partition, stored, cacheOwner)
           : null))
       : null

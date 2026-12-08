@@ -461,8 +461,11 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(readLayoutFallbackCounter('window_view_record.whole_loader_load')).toBe(1)
 
       resetLayoutFallbackCounters()
-      windowViewPatchForMain(localSession, {}, LOCAL_EXECUTION_HOST_ID, overflowView)
+      // Fresh session clone ensures a cold saved-partition cache so the >512 narrowing whole load is tracked.
+      const coldLocalSession = { ...localSession }
+      windowViewPatchForMain(coldLocalSession, {}, LOCAL_EXECUTION_HOST_ID, overflowView)
       expect(readLayoutFallbackCounter('window_view_save.whole_partition_load')).toBe(0)
+      expect(readLayoutFallbackCounter('saved_partition.whole_load')).toBe(1)
 
       resetLayoutFallbackCounters()
       collectPartitionedTabAndLeafIds(

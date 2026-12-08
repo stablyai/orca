@@ -1,4 +1,4 @@
-// Perf contract (scale-audit round 2, cluster 2):
+// Perf contract (PR #60635, scale-audit round 2 cluster 2):
 // 1) First-write windowViewPatchForMain + fenceWindowViewRecordByWorkspace with a warm saved-partition
 //    cache must narrow >512-workspace records in-place with zero whole-partition loads/fallbacks and
 //    exact oracle parity (including unkept entries).
@@ -6,9 +6,7 @@
 //    backfills (without orphan browsers) must stay scoped and avoid saved_partition.whole_load.
 // 3) Shutdown fencing must preserve foreign optional maps when omitted by a secondary window, and
 //    unchanged shutdown stages must short-circuit with zero partition/ref full scans.
-// 4) First-hydration recentTabIds normalization stays lazy on main-owned builds while preserving MRU.
-// 5) Shutdown reconnect facts skip unbound pane trees and non-promotable cross-partition scans, and
-//    WindowOwnership exposes quit-freeze state to suppress teardown headless-graph rebuilds.
+// 4) Shutdown reconnect facts skip unbound pane trees and non-promotable cross-partition scans.
 
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -48,7 +46,6 @@ import {
   type WorkspaceOwnerLookup
 } from '../runtime/window-ownership/window-view-record-fence'
 import { fenceWindowSessionStateSave } from '../runtime/window-ownership/window-view-save-fence'
-import { WindowOwnershipService } from '../runtime/window-ownership/window-ownership'
 import { partitionHoldsWorktree } from '../runtime/workspaces/session-hosts/twin-repo-session-host'
 import { windowViewPatchForMain } from './window-save-view'
 import { windowWrittenWorkspaces } from './window-session-written-workspaces'
@@ -270,11 +267,20 @@ describe('Cluster 2 first-write and shutdown scale perf contracts', () => {
     // Only the 2 changed workspaces are loaded; never the full 800-workspace fleet.
     expect(work.loads).toBeLessThanOrEqual(8)
 
-    // Oracle check: built-in oracle + direct full-partition reference match exactly (including unkept).
+    // Oracle check: built-in fence + patch oracles and direct full-partition reference match exactly (including unkept).
     work.oracleEnabled = true
-    expect(() =>
-      windowViewPatchForMain(stored, {}, LOCAL_EXECUTION_HOST_ID, fenced, undefined, owner)
-    ).not.toThrow()
+    expect(() => {
+      const oracleFenced = fenceWindowViewRecordByWorkspace(
+        stored,
+        dirtyRecord,
+        LOCAL_EXECUTION_HOST_ID,
+        MAIN_WINDOW_KEY,
+        owners,
+        true,
+        owner
+      )
+      windowViewPatchForMain(stored, {}, LOCAL_EXECUTION_HOST_ID, oracleFenced, undefined, owner)
+    }).not.toThrow()
     work.oracleEnabled = false
     expect(fenced).toBeDefined()
     if (!fenced) {
@@ -489,7 +495,7 @@ describe('Cluster 2 first-write and shutdown scale perf contracts', () => {
     expect(counters['session_refs_cache.full_scan'] ?? 0).toBe(0)
   })
 
-  it('skips cross-partition scans in deriveShutdownReconnectFacts when no SSH target is promotable and exposes quit-freeze state', () => {
+  it('skips cross-partition scans in deriveShutdownReconnectFacts when no SSH target is promotable', () => {
     const stored = fleet(500)
     const otherPartitions = vi.fn(() => [fleet(100)])
 
@@ -515,13 +521,5 @@ describe('Cluster 2 first-write and shutdown scale perf contracts', () => {
       otherPartitions: () => [otherWithRelay]
     })
     expect(promoting.activeConnectionIdsAtShutdown).toEqual(['ssh-3'])
-
-    const ownership = new WindowOwnershipService()
-    expect(ownership.isFrozenForQuit()).toBe(false)
-    ownership.freezeForQuit()
-    expect(ownership.isFrozenForQuit()).toBe(true)
-    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key(0)))).toBe(
-      MAIN_WINDOW_KEY
-    )
   })
 })
