@@ -124,7 +124,7 @@ function sendApns(apnsKey, device, payload, collapseId) {
 // 0 is a timeout or connection error; Apple asks for retries on 429 and 5xx.
 const isTransientPushFailure = (status) => status === 0 || status === 429 || status >= 500
 
-// Sends to each device that hasn't accepted this prompt yet. Returns whether any should be retried.
+// Sends to each device that hasn't accepted this prompt yet (`delivered` holds accepted tokens only). Returns whether any should be retried.
 export async function notifyWatch(prompt, delivered) {
   const apnsKey = loadApnsKey()
   const devices = loadDevices().filter((device) => !delivered.has(device.deviceToken))
@@ -158,7 +158,8 @@ export async function notifyWatch(prompt, delivered) {
       result.reason === 'Unregistered'
     ) {
       // Drop only the registration this send used. A re-registration since the snapshot, or one APNs
-      // dates after it invalidated the token, stays and gets this prompt on the next retry.
+      // dates after it invalidated the token, stays and gets this prompt on the next retry. A rejected
+      // token never joins `delivered`, so registering it again while the prompt waits still alerts it.
       const invalidatedAt = Number(result.timestamp) || Infinity
       const rejected = (entry) =>
         entry.deviceToken === device.deviceToken &&
@@ -168,8 +169,6 @@ export async function notifyWatch(prompt, delivered) {
       saveDevices(remaining)
       if (remaining.some((entry) => entry.deviceToken === device.deviceToken)) {
         retry = true
-      } else {
-        delivered.add(device.deviceToken)
       }
     } else if (isTransientPushFailure(result.status)) {
       retry = true
