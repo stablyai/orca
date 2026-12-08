@@ -78,9 +78,9 @@ export function stripWin32LongPathPrefix(path: string): string {
   return /^\\\\\?\\[A-Za-z]:/.test(path) ? path.slice('\\\\?\\'.length) : path
 }
 
-/** Absolute, no `..`/backslash/NUL (Windows would read those differently); trailing slash dropped. */
+/** Absolute, no `..`/NUL; trailing slash dropped. A `\` is a name char that toWindowsWslUncPath encodes. */
 function normalizeLinuxPath(linuxPath: string): string | null {
-  if (!linuxPath.startsWith('/') || linuxPath.startsWith('//') || /[\\\0]/.test(linuxPath)) {
+  if (!linuxPath.startsWith('/') || linuxPath.startsWith('//') || linuxPath.includes('\0')) {
     return null
   }
   const segments = linuxPath.split('/').filter((segment) => segment !== '' && segment !== '.')
