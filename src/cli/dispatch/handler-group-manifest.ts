@@ -242,6 +242,23 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../speech/speech.js')).SPEECH_HANDLERS
   },
   {
+    name: 'api-keys',
+    keys: ['keys list', 'keys run', 'http'],
+    load: async () => (await import('../api-keys/api-keys-handlers.js')).API_KEY_HANDLERS
+  },
+  {
+    name: 'cli-vault',
+    keys: [
+      'cli list',
+      'cli run',
+      'cli shield-status',
+      'secrets list',
+      'secrets run',
+      'sandbox run'
+    ],
+    load: async () => (await import('../cli-vault/cli-vault-handlers.js')).CLI_VAULT_HANDLERS
+  },
+  {
     name: 'introspection',
     keys: ['agent-context'],
     load: async () =>

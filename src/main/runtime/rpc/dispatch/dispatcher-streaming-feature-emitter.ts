@@ -1,6 +1,7 @@
 import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
+import { scrubBrowserPasswordRpcResponse } from '../responses/browser-password-reply-response'
 import { successResponse } from '../responses/rpc-response'
 import { recordRuntimeFeatureInteraction } from './runtime-feature-interaction'
 
@@ -21,7 +22,9 @@ export function createDispatcherStreamingFeatureEmitter(
     )
     const response = successResponse(request.id, meta, result)
     response.streaming = true
-    reply(response)
+    // Each streamed `browser.*` event (a watched page's URL or title, a dialog's text) is scrubbed
+    // of filled passwords like a single reply.
+    reply(scrubBrowserPasswordRpcResponse(request.method, response))
   }
   return { emit, recordedFeatureInteractions }
 }

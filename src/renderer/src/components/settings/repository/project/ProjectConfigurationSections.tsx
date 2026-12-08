@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -10,6 +11,7 @@ type ProjectConfigurationSectionsProps = {
   repo: Repo
   project: Project | null
   yamlHooks: OrcaHooks | null
+  selectedHostId?: ExecutionHostId
   updateProject?: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -21,6 +23,7 @@ export function ProjectConfigurationSections({
   repo,
   project,
   yamlHooks,
+  selectedHostId,
   updateProject,
   forceVisible = false
 }: ProjectConfigurationSectionsProps): React.JSX.Element | null {
@@ -48,6 +51,7 @@ export function ProjectConfigurationSections({
       <ProjectSecretsSection
         project={project}
         yamlHooks={yamlHooks}
+        selectedHostId={selectedHostId}
         updateProject={updateProject}
         forceVisible={forceVisible}
       />

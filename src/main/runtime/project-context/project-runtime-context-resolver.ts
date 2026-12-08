@@ -4,42 +4,40 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
   ProjectMcpServerEntry,
-  ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import * as execHost from '../../../shared/execution-host/execution-host'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
-import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
-  isAllowedProjectSecretEnvName,
-  mergeSecretDeclarations
-} from '../../credentials/project-secrets/project-runtime-secret-env'
-import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
+  findVerifiedLinkedWorktreeForRoots,
+  isPathEqualOrDescendant
+} from '../../cli-vault/verified-git-worktree'
+import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import { mergeSecretDeclarations } from '../../credentials/project-secrets/project-runtime-secret-env'
+import * as scoped from '../../credentials/project-secrets/scoped-secret-resolution'
 
-export type ProjectRuntimePrincipal =
-  | { kind: 'user-terminal' }
-  | { kind: 'agent' }
-  | { kind: 'bot'; isOwnerTurn: boolean; secretGrants?: readonly string[] }
+export type ProjectRuntimePrincipal = scoped.SecretPrincipalFilter
 
 export type ProjectRuntimeContextStore = Pick<
   Store,
   'getRepo' | 'getProjects' | 'getProjectHostSetups'
->
+> &
+  Partial<Pick<Store, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>>
 
 export type ResolveProjectRuntimeContextArgs = {
   store: ProjectRuntimeContextStore | undefined
   repoId?: string
   projectId?: string
+  cwd?: string
   principal: ProjectRuntimePrincipal
   stage?: 'build' | 'runtime'
-  /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
   timeoutMs?: number
-  resolveSecrets?: (args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage: 'build' | 'runtime'
-  }) => Promise<ProjectSecretReadinessResult>
+  resolveSecrets?: scoped.ResolveBindingsFn
+  globalSecrets?: {
+    envVars: Record<string, string>
+    secretDeclarations: ProjectSecretDeclaration[]
+  }
 }
 
 export type ResolvedProjectRuntimeContext = {
@@ -54,96 +52,41 @@ export type ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: string[]
 }
 
-const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
-  project: null,
-  env: {},
-  missingRequiredSecrets: [],
-  failedRequiredSecrets: [],
-  timedOut: false,
-  mcpServers: {},
-  disabledSkills: {},
-  instructionsPath: null,
-  primaryMemberRepoIds: []
-}
-
-function findProject(
-  store: ProjectRuntimeContextStore,
-  args: { projectId?: string; repoId?: string }
-): Project | null {
-  if (args.projectId) {
-    return store.getProjects().find((entry) => entry.id === args.projectId) ?? null
-  }
-  if (!args.repoId) {
-    return null
-  }
-  const setup = store.getProjectHostSetups().find((entry) => entry.repoId === args.repoId)
-  if (!setup) {
-    return null
-  }
-  return store.getProjects().find((entry) => entry.id === setup.projectId) ?? null
-}
+const setupHostId = (s: {
+  hostId?: string | null
+  executionHostId?: string | null
+  connectionId?: string | null
+}): execHost.ExecutionHostId =>
+  execHost.normalizeExecutionHostId(s.executionHostId ?? s.hostId) ??
+  execHost.getConnectionExecutionHostId(s.connectionId)
 
 function resolvePrimaryMemberRepoIds(
   store: ProjectRuntimeContextStore,
   project: Project
 ): string[] {
-  const repoIds: string[] = []
-  const seen = new Set<string>()
-  const add = (id: string | undefined) => {
-    if (id && !seen.has(id)) {
-      seen.add(id)
-      repoIds.push(id)
-    }
-  }
-  for (const member of project.members ?? []) {
-    add(member.repoId)
-  }
-  if (repoIds.length === 0) {
-    for (const setup of store.getProjectHostSetups()) {
-      if (setup.projectId === project.id) {
-        add(setup.repoId)
-      }
-    }
-  }
-  return repoIds
+  const memberIds = (project.members ?? []).map((m) => m.repoId).filter(Boolean) as string[]
+  const ids =
+    memberIds.length > 0
+      ? memberIds
+      : (store
+          .getProjectHostSetups()
+          .filter((s) => s.projectId === project.id)
+          .map((s) => s.repoId)
+          .filter(Boolean) as string[])
+  return [...new Set(ids)]
 }
 
-async function readLocalOrcaYamlSecrets(
+const readLocalOrcaYamlSecrets = (
   store: ProjectRuntimeContextStore,
   repoId: string | undefined
-): Promise<ProjectSecretDeclaration[] | undefined> {
-  if (!repoId) {
-    return undefined
-  }
-  const repo = store.getRepo(repoId)
-  if (!repo?.path || getRepoRoutingConnectionId(repo)) {
-    return undefined
-  }
-  try {
-    const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.secrets
-  } catch {
-    return undefined
-  }
-}
-
-function filterDeclarationsForPrincipal(
-  declarations: readonly ProjectSecretDeclaration[],
-  principal: ProjectRuntimePrincipal
-): ProjectSecretDeclaration[] {
-  if (principal.kind !== 'bot') {
-    return [...declarations]
-  }
-  if (!principal.isOwnerTurn) {
-    return []
-  }
-  const grants = new Set((principal.secretGrants ?? []).map((name) => name.trim()).filter(Boolean))
-  if (grants.size === 0) {
-    return []
-  }
-  return declarations
-    .filter((decl) => grants.has(decl.name))
-    .map((decl) => ({ ...decl, required: true }))
+): Promise<ProjectSecretDeclaration[] | undefined> => {
+  const repo = repoId ? store.getRepo(repoId) : undefined
+  return !repo?.path || execHost.getRepoRoutingConnectionId(repo)
+    ? Promise.resolve(undefined)
+    : fs
+        .readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
+        .then((raw) => parseOrcaYaml(raw)?.secrets)
+        .catch(() => undefined)
 }
 
 async function resolveWithOptionalTimeout<T>(
@@ -163,9 +106,7 @@ async function resolveWithOptionalTimeout<T>(
       })
     ])
   } finally {
-    if (timer) {
-      clearTimeout(timer)
-    }
+    clearTimeout(timer)
   }
 }
 
@@ -178,124 +119,187 @@ export function mergeProjectEnvDefaults(
     return
   }
   spawnOptions.env = { ...projectEnv, ...spawnOptions.env }
-  if (!processEnv) {
-    return
-  }
   for (const [key, value] of Object.entries(projectEnv)) {
-    if (!(key in processEnv)) {
+    if (processEnv && !(key in processEnv)) {
       processEnv[key] = value
     }
+  }
+}
+
+function collectStoreWorktreeRoots(
+  store: ProjectRuntimeContextStore,
+  repoIds: readonly string[],
+  targetHostId: execHost.ExecutionHostId
+): string[] {
+  const repoIdSet = new Set(repoIds)
+  const ids = store.getAllWorktreeMetaForHost
+    ? repoIds.flatMap((id) => Object.keys(store.getAllWorktreeMetaForHost!(targetHostId, id)))
+    : Object.entries(store.getAllWorktreeMeta?.() ?? {})
+        .filter(
+          ([, m]) =>
+            (execHost.normalizeExecutionHostId(m.hostId) ?? execHost.LOCAL_EXECUTION_HOST_ID) ===
+            targetHostId
+        )
+        .map(([id]) => id)
+  return ids
+    .map(splitWorktreeIdForFilesystem)
+    .filter((p): p is NonNullable<typeof p> =>
+      Boolean(p && repoIdSet.has(p.repoId) && p.worktreePath)
+    )
+    .map((p) => p.worktreePath)
+}
+
+async function resolveLocalCanonicalRoots(
+  cwd: string | undefined,
+  baseRoots: readonly string[]
+): Promise<{ cwd: string | undefined; projectRoots: string[] }> {
+  if (!cwd?.trim() || baseRoots.length === 0) {
+    return { cwd, projectRoots: [...baseRoots] }
+  }
+  const canonicalCwd = await fs.realpath(cwd).catch(() => null)
+  const resolvedRoots = await Promise.all(
+    baseRoots.map((root) => fs.realpath(root).catch(() => null))
+  )
+  const canonicalBaseRoots = baseRoots.map((root, idx) => resolvedRoots[idx] ?? root)
+  const existingCanonicalRoots = resolvedRoots.filter((r): r is string => Boolean(r))
+  let linkedRoot: string | null = null
+  if (canonicalCwd && existingCanonicalRoots.length > 0) {
+    const ci = process.platform === 'win32' || process.platform === 'darwin'
+    if (!existingCanonicalRoots.some((root) => isPathEqualOrDescendant(canonicalCwd, root, ci))) {
+      linkedRoot =
+        (await findVerifiedLinkedWorktreeForRoots(canonicalCwd, existingCanonicalRoots, ci))
+          ?.worktreeRoot ?? null
+    }
+  }
+  return {
+    cwd: canonicalCwd ?? cwd,
+    projectRoots: [...new Set([...canonicalBaseRoots, ...(linkedRoot ? [linkedRoot] : [])])]
   }
 }
 
 export async function resolveProjectRuntimeContext(
   args: ResolveProjectRuntimeContextArgs
 ): Promise<ResolvedProjectRuntimeContext> {
-  if (!args.store || (!args.projectId && !args.repoId)) {
-    return EMPTY_CONTEXT
-  }
-  const project = findProject(args.store, args)
-  if (!project) {
-    return EMPTY_CONTEXT
-  }
-
-  const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(args.store, project)
-  const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
-  const yamlSecrets = await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
-  const mergedDeclarations = mergeSecretDeclarations(
-    project.config?.secretDeclarations,
-    yamlSecrets
-  )
-  const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
-
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
+  const { store } = args
+  const setupForRepo = args.repoId
+    ? store?.getProjectHostSetups().find((e) => e.repoId === args.repoId)
+    : undefined
+  const projectId = args.projectId ?? setupForRepo?.projectId
+  const project =
+    store && projectId ? (store.getProjects().find((e) => e.id === projectId) ?? null) : null
+  const stage = args.stage ?? 'runtime'
+  const primaryMemberRepoIds = project && store ? resolvePrimaryMemberRepoIds(store, project) : []
+  const yamlRepoId = project && store ? (args.repoId ?? primaryMemberRepoIds[0]) : undefined
+  const [yamlSecrets, globalSecrets] = await Promise.all([
+    project && store ? readLocalOrcaYamlSecrets(store, yamlRepoId) : Promise.resolve([]),
+    args.globalSecrets
+      ? Promise.resolve(args.globalSecrets)
+      : args.resolveSecrets
+        ? Promise.resolve({ envVars: {}, secretDeclarations: [] })
+        : scoped.readGlobalSecretsSafe()
+  ])
+  const mergedDeclarations = project
+    ? mergeSecretDeclarations(project.config?.secretDeclarations, yamlSecrets)
+    : []
+  let effectiveCwd = args.cwd
+  let projectRoots: string[] = []
+  if (project && store) {
+    const targetRepo = args.repoId ? store.getRepo(args.repoId) : undefined
+    const targetHostId = targetRepo
+      ? execHost.getRepoExecutionHostId(targetRepo)
+      : setupForRepo
+        ? setupHostId(setupForRepo)
+        : execHost.LOCAL_EXECUTION_HOST_ID
+    const memberRepoIds = [
+      ...new Set([...primaryMemberRepoIds, ...(args.repoId ? [args.repoId] : [])])
+    ]
+    const baseRoots = [
+      ...new Set([
+        ...memberRepoIds
+          .map((id) => store.getRepo(id))
+          .filter((r): r is NonNullable<typeof r> =>
+            Boolean(r?.path && execHost.getRepoExecutionHostId(r) === targetHostId)
+          )
+          .map((r) => r.path),
+        ...store
+          .getProjectHostSetups()
+          .filter((s) => s.projectId === project.id && setupHostId(s) === targetHostId && s.path)
+          .map((s) => s.path!),
+        ...collectStoreWorktreeRoots(store, memberRepoIds, targetHostId)
+      ])
+    ]
+    if (targetHostId === execHost.LOCAL_EXECUTION_HOST_ID) {
+      const local = await resolveLocalCanonicalRoots(effectiveCwd, baseRoots)
+      effectiveCwd = local.cwd
+      projectRoots = local.projectRoots
+    } else {
+      projectRoots = baseRoots
     }
   }
-
-  const baseResult = {
+  const { effectiveGlobalDeclarations, effectiveProjectDeclarations, suppressedSpecificity } =
+    scoped.selectWinningLayeredDeclarationsForPrincipal({
+      globalDeclarations: globalSecrets.secretDeclarations,
+      projectDeclarations: mergedDeclarations,
+      cwd: effectiveCwd,
+      projectRoots,
+      stage,
+      principal: args.principal
+    })
+  const layeredPlain = scoped.resolveLayeredPlainEnvVarsWithSpecificity({
+    globalEnvVars: globalSecrets.envVars,
+    projectEnvVars: project?.config?.envVars,
+    scopedEnvVars: project?.config?.scopedEnvVars,
+    cwd: effectiveCwd,
+    projectRoots
+  })
+  const baseResult: ResolvedProjectRuntimeContext = {
     project,
-    mcpServers: { ...project.config?.mcpServers },
-    disabledSkills: { ...project.config?.disabledSkills },
-    instructionsPath: project.config?.instructionsPath ?? null,
+    env: scoped.mergeLayeredPlainAndSecretEnv(layeredPlain, {
+      resolvedEnv: {},
+      resolvedSpecificity: {},
+      suppressedSpecificity
+    }).env,
+    missingRequiredSecrets: [],
+    failedRequiredSecrets: [],
+    timedOut: false,
+    mcpServers: { ...project?.config?.mcpServers },
+    disabledSkills: { ...project?.config?.disabledSkills },
+    instructionsPath: project?.config?.instructionsPath ?? null,
     primaryMemberRepoIds
   }
-
-  if (effectiveDeclarations.length === 0) {
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: false
-    }
+  if (effectiveProjectDeclarations.length === 0 && effectiveGlobalDeclarations.length === 0) {
+    return baseResult
   }
-
-  const stage = args.stage ?? 'runtime'
-  const resolveFn =
-    args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
-
   const settled = await resolveWithOptionalTimeout(
-    resolveFn({
-      projectId: project.id,
-      declarations: effectiveDeclarations,
-      connectors: project.config?.secretConnectors,
-      stage
+    scoped.resolveLayeredSecrets({
+      projectId: project?.id ?? '',
+      projectDeclarations: effectiveProjectDeclarations,
+      globalDeclarations: effectiveGlobalDeclarations,
+      connectors: project?.config?.secretConnectors,
+      stage,
+      cwd: effectiveCwd,
+      projectRoots,
+      resolveFn: args.resolveSecrets ?? ((p) => getHostProjectSecretBindingStore().resolveEnv(p))
     }),
     args.timeoutMs
   )
-
   if (settled.timedOut) {
     console.warn('[project-runtime-context] secret resolution timed out', {
-      projectId: project.id,
+      projectId: project?.id ?? null,
       principal: args.principal.kind,
       timeoutMs: args.timeoutMs
     })
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: true
-    }
+    return { ...baseResult, timedOut: true }
   }
-
-  const result = settled.value
-  for (const [key, value] of Object.entries(result.resolvedEnv)) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
-  }
-
-  const missingRequiredSecrets: string[] = []
-  const failedRequiredSecrets: { name: string; error?: string }[] = []
-  for (const entry of result.entries) {
-    if (!entry.required) {
-      continue
-    }
-    if (entry.status === 'missing-binding') {
-      missingRequiredSecrets.push(entry.name)
-    } else if (entry.status === 'resolution-failed' || entry.status === 'ref-rejected') {
-      failedRequiredSecrets.push({ name: entry.name, error: entry.error })
-    }
-  }
-
-  if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
-    console.warn('[project-runtime-context] unresolved required secrets', {
-      projectId: project.id,
-      principal: args.principal.kind,
-      missingRequiredSecrets,
-      failedRequiredSecrets: failedRequiredSecrets.map((item) => item.name)
-    })
-  }
-
-  return {
-    ...baseResult,
-    env,
-    missingRequiredSecrets,
-    failedRequiredSecrets,
-    timedOut: false
-  }
+  const missingRequiredSecrets = settled.value.entries
+    .filter((e) => e.required && e.status === 'missing-binding')
+    .map((e) => e.name)
+  const failedRequiredSecrets = settled.value.entries
+    .filter((e) => e.required && (e.status === 'resolution-failed' || e.status === 'ref-rejected'))
+    .map((e) => ({ name: e.name, error: e.error }))
+  const { env } = scoped.mergeLayeredPlainAndSecretEnv(layeredPlain, {
+    ...settled.value,
+    suppressedSpecificity: { ...suppressedSpecificity, ...settled.value.suppressedSpecificity }
+  })
+  return { ...baseResult, env, missingRequiredSecrets, failedRequiredSecrets }
 }

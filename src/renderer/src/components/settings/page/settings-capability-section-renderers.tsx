@@ -4,6 +4,7 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { AgentsPane } from '../agents/AgentsPane'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ComputerUsePane } from '../computer-use/ComputerUsePane'
+import { SecretsVaultPane } from '../secrets-vault/SecretsVaultPane'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
@@ -209,6 +210,18 @@ export function renderDesktopCapabilitySettingsSections(
         searchEntries={navigation.getSectionSearchEntries('computer-use')}
       >
         {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
+      </SettingsSection>
+
+      <SettingsSection
+        id="api-keys"
+        title={t('settings.secretsVault.title', 'Secrets & Vault')}
+        description={t(
+          'settings.secretsVault.description',
+          'Sealed CLI credentials, API keys, global/project/folder secrets, and OS sandbox isolation for agents.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('api-keys')}
+      >
+        {view.isSectionMounted('api-keys') ? <SecretsVaultPane /> : null}
       </SettingsSection>
 
       <SettingsSection

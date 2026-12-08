@@ -1,6 +1,8 @@
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
+import { getApiKeysPaneSearchEntries } from '@/components/settings/api-keys/api-keys-search'
+import { getCliVaultPaneSearchEntries } from '@/components/settings/cli-vault/cli-vault-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
@@ -24,6 +26,7 @@ import {
   MousePointerClick,
   Network,
   Plug,
+  Shield,
   SlidersHorizontal,
   Smartphone,
   UserCog
@@ -126,6 +129,17 @@ export function buildCapabilitySettingsSections(
             ),
             icon: MousePointerClick,
             searchEntries: getComputerUsePaneSearchEntries(),
+            group: 'capabilities'
+          },
+          {
+            id: 'api-keys',
+            title: t('settings.secretsVault.title', 'Secrets & Vault'),
+            description: t(
+              'settings.secretsVault.description',
+              'Sealed CLI credentials, API keys, global/project/folder secrets, and OS sandbox isolation for agents.'
+            ),
+            icon: Shield,
+            searchEntries: [...getCliVaultPaneSearchEntries(t), ...getApiKeysPaneSearchEntries(t)],
             group: 'capabilities'
           },
           {

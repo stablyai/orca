@@ -6,6 +6,7 @@ import type {
   ProjectMcpServerOverride,
   ProjectSecretDeclaration
 } from '../project-config-types'
+import { scopedSecretBindingKey } from '../secrets/secret-scope-matching'
 
 export type ProjectConfigLayerInputs = {
   builtIn?: ProjectConfig
@@ -125,13 +126,14 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
         if (!name) {
           continue
         }
-        const existing = secretDeclMap.get(name)
-        secretDeclMap.set(name, {
+        const key = scopedSecretBindingKey(name, decl.pathScope)
+        const existing = secretDeclMap.get(key)
+        secretDeclMap.set(key, {
           ...existing,
           ...decl,
           name
         })
-        secretDeclSources[name] = source
+        secretDeclSources[key] = source
       }
     }
   }

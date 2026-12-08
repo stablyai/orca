@@ -1,0 +1,176 @@
+/**
+ * Installs and refreshes the standalone Orca File Protection `PreToolUse` guard hook so Mode 1
+ * (`Soft + Scrub`) blocks direct AI reads/greps/cat of protected files across ALL sessions.
+ */
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
+import { getAntigravityHookConfigPath } from '../antigravity/hook-command'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
+import { writePrivateSecretStoreFile } from '../credentials/project-secrets/project-secret-sealing'
+import { acquireSkillInstallLock } from '../skills/transaction-state/skill-install-lock'
+import { buildFileProtectionGuardScript } from './file-protection-guard-script'
+
+export { buildFileProtectionGuardScript }
+
+const GUARD_SCRIPT_NAME = 'orca-file-protection-guard.mjs'
+const PROFILES_REGISTRY_NAME = 'orca-file-protection-profiles.json'
+const ANTIGRAVITY_HOOK_BUNDLE_KEY = 'orca-file-protection'
+const LOCK_ATTEMPTS = 3
+const LOCK_TIMEOUT_MS = 5_000
+const LOCK_RETRY_BACKOFF_MS = 200
+
+export type SyncFileProtectionHooksResult = { ok: true } | { ok: false; error: string }
+
+async function writeExecutableScriptAtomically(scriptPath: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 })
+  const tmpPath = `${scriptPath}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
+  try {
+    const handle = await fs.open(tmpPath, 'wx', 0o700)
+    try {
+      await handle.writeFile(content, 'utf8')
+      if (process.platform !== 'win32') {
+        await handle.chmod(0o700)
+      }
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    await fs.rename(tmpPath, scriptPath)
+  } finally {
+    await fs.rm(tmpPath, { force: true }).catch(() => {})
+  }
+}
+
+async function acquireRegistryLockWithRetry(lockPath: string): Promise<() => Promise<void>> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= LOCK_ATTEMPTS; attempt += 1) {
+    try {
+      return await acquireSkillInstallLock({ path: lockPath, timeoutMs: LOCK_TIMEOUT_MS })
+    } catch (error) {
+      lastError = error
+      if (attempt < LOCK_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_BACKOFF_MS * attempt))
+      }
+    }
+  }
+  throw lastError
+}
+
+export function getFileProtectionGuardScriptPath(): string {
+  return getSharedManagedScriptPath(GUARD_SCRIPT_NAME)
+}
+
+export function getFileProtectionProfilesRegistryPath(): string {
+  return getSharedManagedScriptPath(PROFILES_REGISTRY_NAME)
+}
+
+function buildAntigravityGuardCommand(scriptPath: string): string {
+  if (process.platform === 'win32') {
+    return `cmd.exe /d /v:off /c "set ELECTRON_RUN_AS_NODE=1&& "${process.execPath}" "${scriptPath}" antigravity"`
+  }
+  return `ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${scriptPath}" antigravity`
+}
+
+async function updateProfilesRegistryLocked(
+  registryPath: string,
+  settingsPath: string,
+  softScrubEnabled: boolean
+): Promise<boolean> {
+  const normalizedSettings = path.resolve(settingsPath)
+  const profiles: Record<string, boolean> = {}
+  try {
+    const parsed = JSON.parse(await fs.readFile(registryPath, 'utf8')) as {
+      profiles?: Record<string, unknown>
+    }
+    if (parsed?.profiles && typeof parsed.profiles === 'object') {
+      for (const [key, val] of Object.entries(parsed.profiles)) {
+        if (typeof val !== 'boolean') {
+          continue
+        }
+        const resolvedKey = path.resolve(key)
+        if (resolvedKey === normalizedSettings) {
+          continue
+        }
+        const parentExists = await fs
+          .stat(path.dirname(resolvedKey))
+          .then(() => true)
+          .catch(() => false)
+        if (parentExists) {
+          profiles[resolvedKey] = val
+        }
+      }
+    }
+  } catch {
+    // First write or corrupt registry; rebuild from current profile.
+  }
+  profiles[normalizedSettings] = softScrubEnabled
+  await writePrivateSecretStoreFile(registryPath, JSON.stringify({ profiles }, null, 2))
+  return Object.values(profiles).some(Boolean)
+}
+
+export async function syncFileProtectionHooks(
+  settingsPath: string,
+  softScrubEnabled: boolean
+): Promise<SyncFileProtectionHooksResult> {
+  try {
+    const scriptPath = getFileProtectionGuardScriptPath()
+    const registryPath = getFileProtectionProfilesRegistryPath()
+
+    return await inCredentialFileOrder(registryPath, async () => {
+      await writeExecutableScriptAtomically(scriptPath, buildFileProtectionGuardScript())
+      const release = await acquireRegistryLockWithRetry(`${registryPath}.lock`)
+      try {
+        const anyProfileEnabled = await updateProfilesRegistryLocked(
+          registryPath,
+          settingsPath,
+          softScrubEnabled
+        )
+
+        const hooksJsonPath = getAntigravityHookConfigPath()
+        const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
+        if (!existingConfig) {
+          return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
+        }
+        if (expectedRaw === null) {
+          try {
+            await fs.stat(path.join(os.homedir(), '.gemini'))
+          } catch {
+            return { ok: true }
+          }
+        }
+        const existing: Record<string, unknown> = { ...existingConfig }
+
+        if (anyProfileEnabled) {
+          existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  {
+                    type: 'command',
+                    command: buildAntigravityGuardCommand(scriptPath),
+                    timeout: 5
+                  }
+                ]
+              }
+            ]
+          }
+        } else {
+          delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+        }
+
+        await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
+        return { ok: true }
+      } finally {
+        await release()
+      }
+    })
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}

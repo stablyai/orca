@@ -9,6 +9,7 @@ import type {
   ProjectConfig,
   ProjectSecretDeclaration
 } from '../../../../../../shared/project/project-types'
+import { scopedSecretBindingKey } from '../../../../../../shared/project/secrets/secret-scope-matching'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
@@ -94,10 +95,10 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const declarations = useMemo<ProjectSecretDeclaration[]>(() => {
     const map = new Map<string, ProjectSecretDeclaration>()
     for (const decl of yamlHooks?.secrets ?? []) {
-      map.set(decl.name, decl)
+      map.set(scopedSecretBindingKey(decl.name, decl.pathScope), decl)
     }
     for (const decl of project?.config?.secretDeclarations ?? []) {
-      map.set(decl.name, decl)
+      map.set(scopedSecretBindingKey(decl.name, decl.pathScope), decl)
     }
     return [...map.values()]
   }, [project?.config?.secretDeclarations, yamlHooks?.secrets])
@@ -221,8 +222,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     const seq = ++readinessSeqRef.current
     setCheckingReadiness(true)
     setCheckError(null)
+    const scopedDeclarations = declarations.map((decl) => ({
+      ...decl,
+      name: scopedSecretBindingKey(decl.name, decl.pathScope)
+    }))
     void checkProjectSecretsReadiness(
-      { projectId: project.id, declarations, fresh: true },
+      { projectId: project.id, declarations: scopedDeclarations, fresh: true },
       activeHostId
     ).then(
       (result) => {

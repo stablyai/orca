@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { normalizeSecretPathScope } from '../../project/secrets/secret-scope-matching'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import {
@@ -87,12 +88,26 @@ const ProjectMemberRpc = lazyZodSchema(() =>
   })
 )
 
+const ValidSecretPathScopeRpc = lazyZodSchema(() =>
+  z
+    .string()
+    .max(256)
+    .refine(
+      (v) => !v.trim() || normalizeSecretPathScope(v) !== undefined,
+      'Invalid folder scope path'
+    )
+    .transform((v) => normalizeSecretPathScope(v))
+    .optional()
+)
+
 const ProjectSecretDeclarationRpc = lazyZodSchema(() =>
   z.object({
     name: requiredString('Missing secret name'),
     description: OptionalString,
     required: z.boolean().optional(),
-    stage: z.enum(['build', 'runtime', 'both']).optional()
+    stage: z.enum(['build', 'runtime', 'both']).optional(),
+    agentExposure: z.enum(['direct', 'sealed']).optional(),
+    pathScope: ValidSecretPathScopeRpc
   })
 )
 
@@ -100,6 +115,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
   z.object({
     instructionsPath: OptionalString,
     envVars: z.record(z.string(), z.string()).optional(),
+    scopedEnvVars: z.record(z.string(), z.record(z.string(), z.string())).optional(),
     secretDeclarations: z.array(ProjectSecretDeclarationRpc).max(100).optional(),
     secretConnectors: z
       .object({

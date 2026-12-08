@@ -154,6 +154,12 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault/ai-vault-params'
 import {
+  ApiKeysHttp,
+  ApiKeysList,
+  ApiKeysRunLease,
+  ApiKeysRunStart
+} from './api-keys/api-keys-params'
+import {
   ArtifactsDeleteParams,
   ListOptions,
   SourceRequest,
@@ -378,6 +384,10 @@ import {
   Viewport
 } from './browser/browser-params'
 import {
+  BrowserPasswordLogin,
+  BrowserPasswordLogins
+} from './browser/browser-password-login-params'
+import {
   DownloadCopyStream,
   FileChooserAnswer,
   PagePromptAnswer,
@@ -390,6 +400,13 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
+import {
+  CliVaultList,
+  CliVaultRun,
+  CliVaultShieldStatus,
+  ProjectSecretsList,
+  ProjectSecretsRun
+} from './cli-vault/cli-vault-params'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -1376,6 +1393,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
   'aiVault.setSearchEnabled': AiVaultSetSearchEnabledParamsSchema,
+  'apiKeys.http': ApiKeysHttp,
+  'apiKeys.list': ApiKeysList,
+  'apiKeys.runEnd': ApiKeysRunLease,
+  'apiKeys.runRenew': ApiKeysRunLease,
+  'apiKeys.runStart': ApiKeysRunStart,
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,
@@ -1629,6 +1651,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pagePromptAnswer': PagePromptAnswer,
+  'browser.passwordLogin': BrowserPasswordLogin,
+  'browser.passwordLogins': BrowserPasswordLogins,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
@@ -1686,6 +1710,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'cliVault.list': CliVaultList,
+  'cliVault.run': CliVaultRun,
+  'cliVault.shieldStatus': CliVaultShieldStatus,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,
@@ -2270,6 +2297,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'projectSecrets.list': ProjectSecretsList,
+  'projectSecrets.run': ProjectSecretsRun,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

@@ -229,6 +229,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,
+      cwd: input.cwd,
+      principal: launchAgent ? { kind: 'agent' } : { kind: 'user-terminal' },
       spawnOptions,
       env
     })

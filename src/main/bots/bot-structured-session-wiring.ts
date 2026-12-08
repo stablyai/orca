@@ -16,6 +16,7 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { withBotChatKeyEnv } from '../api-keys/api-key-bot-launch'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -240,6 +241,7 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
+      // Looked up once, so the tools and the keys go to the same bot.
       const bot = botOfRecord(record)
       const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
         relays,
@@ -253,7 +255,8 @@ export function botStructuredSessionWiring(deps: {
       } else {
         launchedBotIds.delete(record.sessionId)
       }
-      return tools
+      // A bot's chat gets that bot's keys, for this launch's fence.
+      return withBotChatKeyEnv(tools, bot, record)
     },
     launchTools: {
       changed: async (id) => {
