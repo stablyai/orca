@@ -27509,6 +27509,18 @@
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar."
+    },
+    "bridgePrompt": {
+      "label": "Projeleri {{distro}} ana bilgisayarına taşı",
+      "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
+      "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
+      "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
+      "waits": "Bu projelerde hâlâ çalışan bir şey varsa taşıma onu bekler. Orca bunu sizin yerinize durdurmaz.",
+      "move": "Taşı…",
+      "notNow": "Şimdi değil",
+      "dontAskAgain": "Bir daha sorma",
+      "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
     }
   },
   "automations": {
