@@ -29,6 +29,8 @@ export type StoredAntigravityAccount = AntigravityAccountSummary & {
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
 export type VerifiedAntigravityLogin = {
   fingerprint: string
+  /** Keychain item creation timestamp (`cdat`), stable across in-place OAuth token refreshes. */
+  createdAt?: string
   email: string | null
   subject: string | null
   authMethod: string
@@ -91,6 +93,8 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
     isRecord(value) &&
     typeof value.fingerprint === 'string' &&
+    (value.createdAt === undefined ||
+      (typeof value.createdAt === 'string' && value.createdAt.length > 0)) &&
     nullableString(value.email) &&
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
@@ -220,6 +224,9 @@ export function createEncryptedAntigravityAccountStore(
               ? {
                   verifiedLogin: {
                     fingerprint: value.verifiedLogin.fingerprint,
+                    ...(value.verifiedLogin.createdAt
+                      ? { createdAt: value.verifiedLogin.createdAt }
+                      : {}),
                     email: value.verifiedLogin.email,
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,

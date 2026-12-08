@@ -30,6 +30,7 @@ export type AntigravityUsageLoginToken = (
   | {
       kind: 'keychain'
       fingerprint: string
+      createdAt?: string
       accountId: string | null
       email: string | null
     }
@@ -103,7 +104,12 @@ export async function resolvePromptFreeLogin(
     if ('credential' in quiet) {
       return credentialLogin(quiet.credential)
     }
-    const known = await deps.logins.known(vault, quiet.fingerprint, persistVerified)
+    const known = await deps.logins.known(
+      vault,
+      quiet.fingerprint,
+      persistVerified,
+      quiet.createdAt
+    )
     const activeAccountId =
       known?.accountId && vault.accounts.some((account) => account.id === known.accountId)
         ? known.accountId
@@ -115,6 +121,7 @@ export async function resolvePromptFreeLogin(
       login: {
         kind: 'keychain',
         fingerprint: quiet.fingerprint,
+        ...(quiet.createdAt ? { createdAt: quiet.createdAt } : {}),
         oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
         email: known?.email ?? matched?.email ?? null
@@ -195,7 +202,12 @@ export async function recordAntigravityUsageReading(
         : null)
     account = { id: accountId, email: after.login.email ?? before.email }
   } else if (after.login.kind === 'keychain') {
-    if (after.login.fingerprint === before.fingerprint) {
+    const sameKeychainItem =
+      after.login.fingerprint === before.fingerprint ||
+      (before.createdAt !== undefined &&
+        before.createdAt === after.login.createdAt &&
+        (!after.activeAccountId || !before.accountId || after.activeAccountId === before.accountId))
+    if (sameKeychainItem) {
       const accountId =
         after.activeAccountId ??
         (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)

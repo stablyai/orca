@@ -23,6 +23,7 @@ export type AntigravityLaunchRestore = {
 
 export type AntigravityLaunchPrepareDeps = {
   store: AntigravityAccountStore
+  withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
   readWithoutPrompt?: () => Promise<AntigravityQuietRead>
   logins: AntigravityLoginReader
   launchRestore?: AntigravityLaunchRestore
@@ -35,13 +36,13 @@ export type AntigravityLaunchPrepareDeps = {
     vault: Awaited<ReturnType<AntigravityAccountStore['read']>>
     current: AntigravityNativeCredential | null
     fingerprint: string | null
+    createdAt?: string
     identifiedByLookup: boolean
   }>
   identifyForLaunch: (
     current: AntigravityNativeCredential
   ) => Promise<AntigravityCredentialIdentity | null>
   readNative: () => Promise<AntigravityNativeCredential | null>
-  persistVerifiedLogin: (fingerprint: string) => Promise<void>
   saveCurrentLogin: (
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential,
@@ -169,7 +170,7 @@ async function prepareLogin(
     if (settledNow !== null) {
       return settledNow
     }
-    const { vault, current, fingerprint, identifiedByLookup } = await deps.reconcile(
+    const { vault, current, fingerprint, createdAt, identifiedByLookup } = await deps.reconcile(
       undefined,
       quietNow
     )
@@ -211,13 +212,20 @@ async function prepareLogin(
         throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }
       if (fingerprint !== null) {
-        await deps.persistVerifiedLogin(fingerprint)
+        await deps.withVaultWrite(async () => {
+          await deps.logins.known(await deps.store.read(), fingerprint, true, createdAt)
+        })
       }
       warn('saved-and-launched-native', saved.current)
       return saved.savedId
     }
     delete seen.login
     await deps.switchNative(selected, current)
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      deps.logins.syncVerifiedLogin(latest)
+      await deps.store.write(latest)
+    })
     if ((await deps.store.read()).selectedAccountId !== selected.id) {
       throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
     }

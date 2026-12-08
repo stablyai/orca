@@ -126,6 +126,7 @@ export async function saveAntigravityLogin(
       accountId: string | undefined,
       replacing: string | undefined
     ) => Promise<boolean>
+    syncVerifiedLogin?: (vault: AntigravityAccountVault) => void
   }
 ): Promise<{
   vault: AntigravityAccountVault
@@ -167,6 +168,7 @@ export async function saveAntigravityLogin(
     deps.updateSnapshot(latest, identified)
     const kept = latest.accounts.find((entry) => deps.matches(entry, identified))
     await deps.savedAs(latest, kept?.id, options?.replacing)
+    deps.syncVerifiedLogin?.(latest)
     await deps.store.write(latest)
     return { vault: latest, current: identified, savedId: kept?.id ?? null }
   })

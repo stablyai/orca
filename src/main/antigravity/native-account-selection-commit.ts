@@ -77,8 +77,16 @@ export async function writeAndVerifyAntigravitySelection(
   current: AntigravityNativeCredential | null,
   matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
   logins: {
-    read: () => Promise<{ current: AntigravityNativeCredential | null; fingerprint: string | null }>
-    note: (fingerprint: string | null, login: AntigravityNativeCredential | null) => void
+    read: () => Promise<{
+      current: AntigravityNativeCredential | null
+      fingerprint: string | null
+      createdAt?: string
+    }>
+    note: (
+      fingerprint: string | null,
+      login: AntigravityNativeCredential | null,
+      createdAt?: string
+    ) => void
   },
   wrote?: () => void,
   beforeWrite?: () => void
@@ -89,8 +97,8 @@ export async function writeAndVerifyAntigravitySelection(
     didWrite = true
   }
   try {
-    const { current: readback, fingerprint } = await logins.read()
-    logins.note(fingerprint, readback)
+    const { current: readback, fingerprint, createdAt } = await logins.read()
+    logins.note(fingerprint, readback, createdAt)
     if (!readback || !matches(selected, readback)) {
       throw new Error(
         'Antigravity account switching could not be verified; refresh before retrying.'
@@ -99,6 +107,42 @@ export async function writeAndVerifyAntigravitySelection(
     return readback
   } catch (error) {
     throw didWrite ? markPublishedError(error) : error
+  }
+}
+
+export async function switchAntigravityNativeAndClearStaleCache(
+  deps: Pick<AntigravityUsageReadDeps, 'store' | 'withVaultWrite' | 'matches'> & {
+    backend: AntigravityCredentialBackend
+    logins: Parameters<typeof writeAndVerifyAntigravitySelection>[4]
+  },
+  selected: StoredAntigravityAccount,
+  current: AntigravityNativeCredential | null,
+  wrote?: () => void,
+  beforeWrite?: () => void
+): Promise<AntigravityNativeCredential> {
+  try {
+    return await writeAndVerifyAntigravitySelection(
+      deps.backend,
+      selected,
+      current,
+      deps.matches,
+      deps.logins,
+      wrote,
+      beforeWrite
+    )
+  } catch (error) {
+    if (error instanceof Error && 'published' in error && error.published === true) {
+      deps.logins.note(null, null)
+      const runWrite = deps.withVaultWrite ?? ((op: () => Promise<void>) => op())
+      await runWrite(async () => {
+        const latest = await deps.store.read()
+        if (latest.verifiedLogin) {
+          delete latest.verifiedLogin
+          await deps.store.write(latest)
+        }
+      }).catch(() => undefined)
+    }
+    throw error
   }
 }
 
@@ -194,6 +238,7 @@ export async function commitAntigravityAccountSelection(
   latest.selectedAccountId = id
   delete latest.pendingAutomaticSelection
   deps.updateSnapshot(latest, readback)
+  deps.logins.syncVerifiedLogin?.(latest)
   await deps.store.write(latest)
   if (!reported && latestPrevious !== id) {
     switched?.(latestPrevious)
