@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
+  mergeWorkspaceSleepChatHosts,
   workspaceSleepTargetKey,
   type WorkspaceSleepOutcome,
   type WorkspaceSleepTarget
@@ -177,8 +178,18 @@ export async function sleepWorktreesReportingFailures(
     const existing = targetGroupsByKey.get(targetKey)
     if (existing) {
       existing.keys.push(key)
+      existing.target = {
+        ...existing.target,
+        chatHosts: mergeWorkspaceSleepChatHosts(existing.target.chatHosts, target.chatHosts)
+      }
     } else {
-      targetGroupsByKey.set(targetKey, { target, keys: [key] })
+      targetGroupsByKey.set(targetKey, {
+        target: {
+          ...target,
+          chatHosts: mergeWorkspaceSleepChatHosts(target.chatHosts, [])
+        },
+        keys: [key]
+      })
     }
   }
   const targetGroups = [...targetGroupsByKey.values()]

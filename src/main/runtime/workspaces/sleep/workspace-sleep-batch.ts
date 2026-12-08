@@ -1,5 +1,5 @@
 import {
-  workspaceSleepTargetKey,
+  mergeWorkspaceSleepTargets,
   type WorkspaceSleepOutcome,
   type WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -16,9 +16,7 @@ export async function sleepWorkspaces(
   request: WorkspaceSleepRequest,
   admit?: WorkspaceChatStopAdmission
 ): Promise<WorkspaceSleepOutcome[]> {
-  const targets = [
-    ...new Map(request.targets.map((target) => [workspaceSleepTargetKey(target), target])).values()
-  ]
+  const targets = mergeWorkspaceSleepTargets(request.targets)
   const releases: (() => void)[] = []
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
   const batchChatsSettled = Promise.all(settled)

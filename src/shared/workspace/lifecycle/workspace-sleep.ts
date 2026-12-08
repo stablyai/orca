@@ -25,10 +25,40 @@ function sleepHostKey(host: WorkspaceSleepHost): string {
   return host.kind === 'self' ? 'self' : `env:${host.environmentId}`
 }
 
-/** Deduplication key preserving distinct host-qualified targets that share a worktreeId. */
+/** Deduplication key matching a target's lifecycle queue (terminal host + worktreeId). */
 export function workspaceSleepTargetKey(target: WorkspaceSleepTarget): string {
-  const chatKey = [...new Set(target.chatHosts.map(sleepHostKey))].sort().join(',')
-  return `${sleepHostKey(target.terminalHost)}|${chatKey}|${target.worktreeId}`
+  return `${sleepHostKey(target.terminalHost)}|${target.worktreeId}`
+}
+
+/** Merges chat hosts from targets sharing a lifecycle queue without duplicates. */
+export function mergeWorkspaceSleepChatHosts(
+  existing: readonly WorkspaceSleepHost[],
+  incoming: readonly WorkspaceSleepHost[]
+): WorkspaceSleepHost[] {
+  const merged = new Map<string, WorkspaceSleepHost>()
+  for (const host of existing) {
+    merged.set(sleepHostKey(host), host)
+  }
+  for (const host of incoming) {
+    merged.set(sleepHostKey(host), host)
+  }
+  return [...merged.values()]
+}
+
+/** Combines targets sharing a lifecycle queue so same-queue targets never deadlock on batch barriers. */
+export function mergeWorkspaceSleepTargets(
+  targets: readonly WorkspaceSleepTarget[]
+): WorkspaceSleepTarget[] {
+  const byKey = new Map<string, WorkspaceSleepTarget>()
+  for (const target of targets) {
+    const key = workspaceSleepTargetKey(target)
+    const existing = byKey.get(key)
+    byKey.set(key, {
+      ...(existing ?? target),
+      chatHosts: mergeWorkspaceSleepChatHosts(existing?.chatHosts ?? [], target.chatHosts)
+    })
+  }
+  return [...byKey.values()]
 }
 
 export type WorkspaceSleepRequest = {

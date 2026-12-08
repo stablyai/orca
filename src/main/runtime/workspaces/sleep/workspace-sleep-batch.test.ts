@@ -224,4 +224,24 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(log).toContain(`terminal.sleep ${ENV}`)
     expect(log).toContain(`stop ${A}`)
   })
+
+  it('merges same-queue targets with differing chatHosts so the batch barrier never deadlocks', async () => {
+    const { sleeps, log } = await coordinator()
+    const directSshCopy: WorkspaceSleepTarget = {
+      worktreeId: A,
+      terminalHost: self,
+      chatHosts: []
+    }
+    const localCopy: WorkspaceSleepTarget = {
+      worktreeId: A,
+      terminalHost: self,
+      chatHosts: [self]
+    }
+    load.resolve()
+    const outcomes = await sleeps.sleep({ targets: [directSshCopy, localCopy] })
+    await sleeps.wake(A)
+    expect(outcomes).toHaveLength(1)
+    expect(outcomes[0]?.chatFailed).toBe(true)
+    expect(log).toEqual([`stop ${A}`, `wake ${A}`])
+  })
 })

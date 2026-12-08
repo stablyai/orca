@@ -21,6 +21,7 @@ import {
   type DeletedWorkspaceEntry
 } from '../../../../../../shared/workspace/deleted-workspaces'
 import { toWorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 
 export const SOFT_DELETE_TOAST_ID = 'soft-delete-workspace'
 
@@ -93,6 +94,16 @@ async function permanentlyDeleteTrashedWorkspaceNow(
       return 'failed'
     }
     if (!isSoftDeletedWorkspace(matchingFolders[0])) {
+      return 'skipped'
+    }
+    const ownerHostId = getFolderWorkspaceHostId(matchingFolders[0], state.projectGroups)
+    if (
+      blockRemovalForUnsavedFiles(
+        useAppStore.getState,
+        [{ id: entry.id, hostId: ownerHostId }],
+        matchingFolders[0].name || entry.displayName
+      )
+    ) {
       return 'skipped'
     }
     const deleted = await state.deleteFolderWorkspace(entry.folderWorkspaceId, {
