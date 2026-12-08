@@ -6,12 +6,14 @@ import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
 import { useMemo, useState, useEffect, useCallback } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { View } from '../../ui/primitives'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { Text } from '../../ui/components/Text'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
@@ -19,9 +21,7 @@ import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attac
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
-import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
@@ -31,7 +31,7 @@ const useAttachmentTextPreview = createAttachmentTextPreviewHook({
 })
 
 export function MobileChatAttachmentPreview({ params }: { params: MobileFilePreviewRouteParams }) {
-  const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
+  const insets = useSafeAreaInsets()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { client, state } = useWorkspaceClient(params.hostId)
@@ -77,23 +77,15 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   }
 
   const action = (label: string, disabled: boolean, onActivate: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onActivate}
-      style={[styles.backButton, disabled && styles.saveButtonDisabled]}
-    >
-      <Text style={styles.meta}>{label}</Text>
-    </Pressable>
+    <Button label={label} size="sm" variant="secondary" disabled={disabled} onPress={onActivate} />
   )
   return (
-    <SafeAreaView edges={['bottom']} style={styles.container}>
+    <View className="flex-1 bg-background" style={{ paddingBottom: insets.bottom }}>
       {/* The file preview's bar: back, then the attachment's name with its size under it. */}
-      <SafeAreaView edges={['top']} style={styles.header}>
+      <View style={{ paddingTop: insets.top }}>
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               accessibilityLabel={t('common.back', 'Back')}
               onPress={() => {
@@ -114,13 +106,13 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
                 })
           }
         />
-      </SafeAreaView>
-      <View style={styles.topBar}>
+      </View>
+      <View className="flex-row items-center gap-2 px-4 py-3">
         {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}
         {action(t('common.save', 'Save'), true, () => {})}
         {action(t('common.retry', 'Retry'), busy, retry)}
       </View>
-      <Text style={styles.meta}>
+      <Text variant="footnote" tone="muted" className="px-4">
         {smallCopy
           ? t('chat.textAttachmentPreview.saveUpdate', 'Save will be available in a phone update.')
           : t(
@@ -141,12 +133,12 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
           />
         </View>
       ) : error ? (
-        <Text accessibilityRole="alert" style={styles.errorText}>
+        <Text accessibilityRole="alert" variant="footnote" tone="danger" className="px-4 pt-2">
           {formatAttachmentPreviewError(error, t)}
         </Text>
       ) : null}
       <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
-    </SafeAreaView>
+    </View>
   )
 }
 

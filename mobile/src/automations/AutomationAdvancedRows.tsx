@@ -1,11 +1,13 @@
 // The editor's Advanced page: time zone, catch-up, the workspace's setup and the precheck.
-import { View } from 'react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { ListRow } from '../ui/components/ListRow'
+import { SheetForm } from '../ui/components/sheet-form'
+import {
+  AutomationFormGroup,
+  AutomationFormSection,
+  AutomationSelectField
+} from './AutomationControls'
 import type { AutomationDraft } from './automation-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { PickerRow } from './BotAutomationWhenRows'
@@ -27,7 +29,6 @@ export function AutomationAdvancedRows({
   disabled: boolean
   extraArgs: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const none = t('automations.mobile.none', 'None')
   const graceLabel = (minutes: number) =>
@@ -49,9 +50,8 @@ export function AutomationAdvancedRows({
     onSubmit: (value: string) => void
   ) => present({ kind: 'text', title, value, placeholder, onSubmit })
   return (
-    <View style={styles.content}>
-      <SectionHeader title={t('automations.mobile.schedule', 'Schedule')} first />
-      <ListGroup>
+    <SheetForm>
+      <AutomationFormSection header={t('automations.mobile.schedule', 'Schedule')}>
         <AutomationTimeZoneRow
           draft={draft}
           change={change}
@@ -69,13 +69,12 @@ export function AutomationAdvancedRows({
           disabled={disabled}
           onSelect={(grace) => change({ grace })}
         />
-      </ListGroup>
-      <SectionHeader title={t('automations.mobile.workspace', 'Workspace')} />
-      <ListGroup>
+      </AutomationFormSection>
+      <AutomationFormSection header={t('automations.mobile.workspace', 'Workspace')}>
         {draft.workspaceMode === 'new_per_run' ? (
-          <ListRow
+          <AutomationSelectField
             key="branch"
-            title={t('automations.mobile.baseBranch', 'Base branch')}
+            label={t('automations.mobile.baseBranch', 'Base branch')}
             value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
             disabled={disabled}
             onPress={() =>
@@ -102,26 +101,22 @@ export function AutomationAdvancedRows({
           onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
         />
         {draft.workspaceMode === 'existing' ? (
-          <ListRow
-            key="reuse"
-            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.reuseAgentSession',
-                  'Reuse agent session'
-                )}
-                value={draft.reuseSession}
-                onValueChange={(reuseSession) => change({ reuseSession })}
-                disabled={disabled}
-              />
-            }
-          />
+          <AutomationFormGroup key="reuse">
+            <ListRow
+              title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
+              disabled={disabled}
+              toggle={{
+                value: draft.reuseSession,
+                onValueChange: (reuseSession) => change({ reuseSession }),
+                disabled
+              }}
+            />
+          </AutomationFormGroup>
         ) : null}
         {extraArgs ? (
-          <ListRow
+          <AutomationSelectField
             key="args"
-            title={t('automations.mobile.agentArguments', 'Agent arguments')}
+            label={t('automations.mobile.agentArguments', 'Agent arguments')}
             value={draft.extraAgentArgs || none}
             disabled={disabled}
             onPress={() =>
@@ -134,11 +129,10 @@ export function AutomationAdvancedRows({
             }
           />
         ) : null}
-      </ListGroup>
-      <SectionHeader title={t('automations.mobile.beforeEachRun', 'Before each run')} />
-      <ListGroup>
-        <ListRow
-          title={t('automations.mobile.checkCommand', 'Check command')}
+      </AutomationFormSection>
+      <AutomationFormSection header={t('automations.mobile.beforeEachRun', 'Before each run')}>
+        <AutomationSelectField
+          label={t('automations.mobile.checkCommand', 'Check command')}
           value={draft.precheckCommand || none}
           disabled={disabled}
           onPress={() =>
@@ -163,8 +157,8 @@ export function AutomationAdvancedRows({
             onSelect={(precheckTimeout) => change({ precheckTimeout })}
           />
         ) : null}
-      </ListGroup>
-    </View>
+      </AutomationFormSection>
+    </SheetForm>
   )
 }
 
@@ -209,7 +203,3 @@ function timeZoneOptions(current: string): PickerOption[] {
     }
   })
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl }
-}))

@@ -1,6 +1,5 @@
-// The editor's Where: the project, a new or existing workspace, and the agent, each a picker row.
+// The editor's Where: the project, a new or existing workspace, and the agent, each a select field.
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
@@ -9,6 +8,7 @@ import type { MobileAutomation } from './automation-reply-schema'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import type { AutomationDraft } from './automation-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
+import { AutomationSelectField } from './AutomationControls'
 
 const MORE_WORKSPACES = '\u0000more'
 const NO_WORKSPACE = '\u0000none'
@@ -110,14 +110,13 @@ export function AutomationWhereRows(props: {
     present({ kind: 'picker', title, options, selected, onSelect, searchable: options.length > 8 })
 
   return (
-    <ListGroup>
-      <ListRow
-        title={t('automations.mobile.project', 'Project')}
+    <>
+      <AutomationSelectField
+        label={t('automations.mobile.project', 'Project')}
         value={
           setup?.label ??
           (props.current ? t('automations.mobile.savedTarget', 'Saved target') : loading)
         }
-        picker
         disabled={disabled}
         onPress={() =>
           pick(
@@ -137,8 +136,8 @@ export function AutomationWhereRows(props: {
           )
         }
       />
-      <ListRow
-        title={t('automations.mobile.workspace', 'Workspace')}
+      <AutomationSelectField
+        label={t('automations.mobile.workspace', 'Workspace')}
         value={
           draft.workspaceMode === 'new_per_run'
             ? t('automations.mobile.newEachRun', 'New each run')
@@ -148,7 +147,6 @@ export function AutomationWhereRows(props: {
                 : t('automations.mobile.savedWorkspace', 'Saved workspace')
               : t('automations.mobile.notSet', 'Not set')
         }
-        picker
         disabled={disabled}
         onPress={() =>
           pick(
@@ -172,8 +170,8 @@ export function AutomationWhereRows(props: {
           )
         }
       />
-      <ListRow
-        title={t('automations.mobile.agent', 'Agent')}
+      <AutomationSelectField
+        label={t('automations.mobile.agent', 'Agent')}
         value={
           agentsLoading || !targets
             ? loading
@@ -181,12 +179,11 @@ export function AutomationWhereRows(props: {
               ? mobileTuiAgentLabel(draft.agentId)
               : t('automations.mobile.notSet', 'Not set')
         }
-        valueIcon={
+        leading={
           draft.agentId && !agentsLoading ? (
-            <MobileAgentIcon agentId={draft.agentId} size={13} />
+            <MobileAgentIcon agentId={draft.agentId} size={20} />
           ) : undefined
         }
-        picker
         disabled={disabled || agentsLoading || agentOptions.length === 0}
         onPress={() =>
           pick(
@@ -197,6 +194,6 @@ export function AutomationWhereRows(props: {
           )
         }
       />
-    </ListGroup>
+    </>
   )
 }

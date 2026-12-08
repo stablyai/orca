@@ -1,11 +1,8 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { ListRow } from '../../ui/components/ListRow'
 import type { CodexResetCreditSummary } from './codex-reset-credit'
-import { ListRow } from '../../components/list/ListGroup'
 
 export function CodexResetCreditAction({
   summary,
@@ -21,8 +18,6 @@ export function CodexResetCreditAction({
   onPress: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   return (
     <ListRow
       title={summary.availabilityLabel}
@@ -30,16 +25,16 @@ export function CodexResetCreditAction({
         [summary.expiryLabel, scopeLabel].filter(Boolean).join(' · ') ||
         t('components.codexResetCreditAction.earnedReset', 'Earned Codex rate-limit reset')
       }
-      accessory={
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            disabled && styles.buttonDisabled,
-            pressed && !disabled && styles.buttonPressed
-          ]}
+      trailing={
+        <Button
+          label={t('components.codexResetCreditAction.useReset', 'Use reset')}
+          loadingLabel={t('components.codexResetCreditAction.resetting', 'Resetting…')}
+          loading={busy}
+          icon={RotateCcw}
+          variant="secondary"
+          size="sm"
           onPress={onPress}
           disabled={disabled}
-          accessibilityRole="button"
           accessibilityLabel={
             busy
               ? t('components.codexResetCreditAction.resettingLabel', 'Resetting Codex rate limits')
@@ -57,48 +52,8 @@ export function CodexResetCreditAction({
                   'Uses one earned reset for the active Codex account'
                 )
           }
-          accessibilityState={{ busy, disabled }}
-          hitSlop={8}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color={colors.textPrimary} />
-          ) : (
-            <RotateCcw size={14} color={colors.textPrimary} />
-          )}
-          <Text style={styles.buttonText}>
-            {busy
-              ? t('components.codexResetCreditAction.resetting', 'Resetting…')
-              : t('components.codexResetCreditAction.useReset', 'Use reset')}
-          </Text>
-        </Pressable>
+        />
       }
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  button: {
-    minHeight: 44,
-    width: 104,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
-    // bgRaised is sheetGroup in dark, so the button would vanish into its group.
-    backgroundColor: colors.translucentFill
-  },
-  buttonPressed: {
-    opacity: feedback.pressedOpacity
-  },
-  buttonDisabled: {
-    opacity: feedback.disabledOpacity
-  },
-  buttonText: {
-    ...type.buttonCompact,
-    color: colors.textPrimary
-  }
-}))

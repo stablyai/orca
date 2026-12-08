@@ -21,7 +21,7 @@ import { triggerError, triggerSelection } from '../platform/haptics/haptics'
 import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
-import { useTransientToast } from '../components/feedback/TransientToast'
+import { useToast } from '../ui/components/Toast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -53,7 +53,7 @@ export function useAgentHistorySessionResume({
   const openResumedTerminal = useResumedHistoryTerminalOpener(hostId, worktreeId)
   const [resumingSessionId, setResumingSessionId] = useState<string | null>(null)
   const [resumeMessage, setResumeMessage] = useState<string | null>(null)
-  const { message: resumeToast, showToast: showResumeToast } = useTransientToast()
+  const { toast: resumeToast, showToast: showResumeToast, dismiss: dismissResumeToast } = useToast()
   const resumeLaunchInFlightRef = useRef(false)
   const resumeMutationRegistryRef = useRef(
     createMobileAiVaultResumeMutationRegistry(createMobileAiVaultResumeMutationId)
@@ -206,6 +206,7 @@ export function useAgentHistorySessionResume({
     resumeMessage,
     setResumeMessage,
     resumeToast,
+    dismissResumeToast,
     setBusySessionId,
     isBusy
   }

@@ -2,13 +2,15 @@ import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CalendarClock } from 'lucide-react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { EmptyState } from '../ui/components/EmptyState'
+import { ListSection } from '../ui/components/ListSection'
+import { Switch } from '../ui/components/Switch'
+import { View } from '../ui/primitives'
 import { automationScheduleText } from './automation-schedule-label'
+import { AutomationRow } from './AutomationRow'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
@@ -20,10 +22,10 @@ export function AutomationList(props: {
   onOpen: (row: MobileAutomationRow) => void
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   if (!props.loaded) {
+    // MobileStateView, not EmptyState: it draws the loading state.
     return (
       <MobileStateView
         loading
@@ -33,13 +35,13 @@ export function AutomationList(props: {
   }
   if (props.rows.length === 0) {
     return (
-      <MobileStateView
+      <EmptyState
         icon={CalendarClock}
         title={automationsEmptyTitle(t)}
-        message={automationsEmptyMessage(t)}
+        body={automationsEmptyMessage(t)}
         action={
           props.disabled
-            ? null
+            ? undefined
             : {
                 label: t('automations.mobile.newAutomation', 'New automation'),
                 onPress: props.onCreate
@@ -49,7 +51,7 @@ export function AutomationList(props: {
     )
   }
   return (
-    <ListGroup>
+    <ListSection first>
       {props.rows.map((row) => {
         const { automation } = row
         const { subtitle, orphan } = automationRowSubtitle(
@@ -59,20 +61,25 @@ export function AutomationList(props: {
           intlLocale
         )
         return (
-          <ListRow
-            emphasis="content"
+          // AutomationRow, not ListRow: a missing owner's subtitle is in the danger colour.
+          <AutomationRow
             key={automation.id}
             title={automation.name}
             subtitle={subtitle}
-            subtitleLines={1}
-            subtitleColor={orphan ? colors.statusRed : undefined}
-            subtitleIcon={
-              orphan ? undefined : <MobileAgentIcon agentId={automation.agentId} size={12} />
-            }
+            subtitleTone={orphan ? 'danger' : 'muted'}
+            leading={{
+              kind: 'custom',
+              node: (
+                <View className="size-10 items-center justify-center rounded-md bg-fill">
+                  <MobileAgentIcon agentId={automation.agentId} size={20} />
+                </View>
+              )
+            }}
             accessibilityLabel={`${automation.name}, ${subtitle}`}
             onPress={() => props.onOpen(row)}
-            accessory={
-              <MobileSwitch
+            // A Switch beside the row's own press, which opens the automation.
+            trailing={
+              <Switch
                 accessibilityLabel={t(
                   'automations.mobile.runOnSchedule',
                   'Run {{name}} on schedule',
@@ -86,7 +93,7 @@ export function AutomationList(props: {
           />
         )
       })}
-    </ListGroup>
+    </ListSection>
   )
 }
 

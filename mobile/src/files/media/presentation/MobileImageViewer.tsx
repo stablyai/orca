@@ -4,15 +4,15 @@ import {
   Easing,
   Modal,
   Platform,
-  Pressable,
+  StyleSheet,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
-import { feedback, radii, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { View } from '../../../ui/primitives'
+import { IconButton } from '../../../ui/components/IconButton'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { MobilePanZoomImage } from './MobilePanZoomImage'
@@ -25,6 +25,8 @@ const VIEWER_OPEN_MS = 250
 const VIEWER_CLOSE_MS = 200
 // Page Pressables ignore hitSlop, so each round button is itself the 44pt target.
 const BUTTON_SIZE = 44
+const GAP = 8
+const MARGIN = 16
 
 export type ImageViewerActionsProps = {
   uri: string
@@ -56,15 +58,14 @@ export function MobileImageViewer({
   onNext?: (() => void) | null
   onClose: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
-  const controlsTop = insets.top + spacing.sm
+  const controlsTop = insets.top + GAP
   // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
   const contentInsets = useMemo(
     () => ({
-      top: controlsTop + BUTTON_SIZE + spacing.sm,
+      top: controlsTop + BUTTON_SIZE + GAP,
       right: insets.right,
       bottom: insets.bottom,
       left: insets.left
@@ -79,95 +80,75 @@ export function MobileImageViewer({
   })
   return (
     <Modal visible transparent animationType="none" onRequestClose={close}>
-      <Animated.View style={[styles.backdrop, style]}>
-        <Animated.View style={[styles.stage, stageStyle]}>
-          <MobilePanZoomImage
-            key={uri}
-            uri={uri}
-            label={label}
-            size={size}
-            upscale={upscale}
-            insets={contentInsets}
-          />
-        </Animated.View>
-        {onPrevious !== undefined || onNext !== undefined ? (
-          <>
-            <StepButton
-              icon={ChevronLeft}
-              label={t('chat.nativeChatImageViewer.previousImage', 'Previous image')}
-              onPress={onPrevious ?? null}
-              style={{ top: controlsTop, left: insets.left + spacing.lg }}
+      <Animated.View style={[StyleSheet.absoluteFill, style]}>
+        <View className="flex-1 bg-background">
+          <Animated.View style={[StyleSheet.absoluteFill, stageStyle]}>
+            <MobilePanZoomImage
+              key={uri}
+              uri={uri}
+              label={label}
+              size={size}
+              upscale={upscale}
+              insets={contentInsets}
             />
-            <StepButton
-              icon={ChevronRight}
-              label={t('chat.nativeChatImageViewer.nextImage', 'Next image')}
-              onPress={onNext ?? null}
-              style={{
+          </Animated.View>
+          {onPrevious !== undefined || onNext !== undefined ? (
+            <>
+              <View className="absolute" style={{ top: controlsTop, left: insets.left + MARGIN }}>
+                <IconButton
+                  variant="tonal"
+                  icon={ChevronLeft}
+                  accessibilityLabel={t(
+                    'chat.nativeChatImageViewer.previousImage',
+                    'Previous image'
+                  )}
+                  onPress={onPrevious ?? undefined}
+                  disabled={!onPrevious}
+                />
+              </View>
+              <View
+                className="absolute"
+                style={{ top: controlsTop, left: insets.left + MARGIN + BUTTON_SIZE + GAP }}
+              >
+                <IconButton
+                  variant="tonal"
+                  icon={ChevronRight}
+                  accessibilityLabel={t('chat.nativeChatImageViewer.nextImage', 'Next image')}
+                  onPress={onNext ?? undefined}
+                  disabled={!onNext}
+                />
+              </View>
+            </>
+          ) : null}
+          <View className="absolute" style={{ top: controlsTop, right: insets.right + MARGIN }}>
+            <IconButton
+              variant="tonal"
+              icon={X}
+              accessibilityLabel={t('chat.nativeChatImageViewer.closeImage', 'Close image')}
+              onPress={close}
+            />
+          </View>
+          {Actions ? (
+            <Actions
+              uri={uri}
+              // The caller's own button, drawn as a tonal IconButton beside Close.
+              buttonStyle={{
+                position: 'absolute',
                 top: controlsTop,
-                left: insets.left + spacing.lg + BUTTON_SIZE + spacing.sm
+                right: insets.right + MARGIN + BUTTON_SIZE + GAP,
+                width: BUTTON_SIZE,
+                height: BUTTON_SIZE,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: BUTTON_SIZE / 2,
+                backgroundColor: colors.fill
               }}
+              toastInset={insets.bottom}
             />
-          </>
-        ) : null}
-        <Pressable
-          style={({ pressed }) => [
-            styles.close,
-            { top: controlsTop, right: insets.right + spacing.lg },
-            pressed && { opacity: feedback.pressedOpacity }
-          ]}
-          onPress={close}
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.nativeChatImageViewer.closeImage', 'Close image')}
-        >
-          <X size={22} color={colors.textPrimary} strokeWidth={2} />
-        </Pressable>
-        {Actions ? (
-          <Actions
-            uri={uri}
-            buttonStyle={[
-              styles.close,
-              {
-                top: controlsTop,
-                right: insets.right + spacing.lg + BUTTON_SIZE + spacing.sm
-              }
-            ]}
-            toastInset={insets.bottom}
-          />
-        ) : null}
+          ) : null}
+        </View>
       </Animated.View>
     </Modal>
-  )
-}
-
-function StepButton({
-  icon: Icon,
-  label,
-  onPress,
-  style
-}: {
-  icon: typeof ChevronLeft
-  label: string
-  onPress: (() => void) | null
-  style: ViewStyle
-}): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.close,
-        style,
-        !onPress && { opacity: feedback.disabledOpacity },
-        pressed && { opacity: feedback.pressedOpacity }
-      ]}
-      onPress={onPress ?? undefined}
-      disabled={!onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !onPress }}
-    >
-      <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
-    </Pressable>
   )
 }
 
@@ -209,22 +190,3 @@ function useViewerPresence(onClose: () => void) {
     : shown.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] })
   return { style: { opacity: shown }, stageStyle: { transform: [{ scale }] }, close }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  backdrop: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  stage: {
-    flex: 1
-  },
-  close: {
-    position: 'absolute',
-    width: BUTTON_SIZE,
-    height: BUTTON_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  }
-}))

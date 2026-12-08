@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
@@ -16,7 +14,6 @@ import { buildMobileAgentHistorySections } from './agent-history-sections'
 import { shouldShowMobileCurrentWorktreeBadge } from './agent-history-current-worktree-badge'
 import { MobileAgentSessionHistoryList } from './MobileAgentSessionHistoryList'
 import { buildMobileAgentHistoryResumeActionState } from './agent-history-session-card'
-import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -36,7 +33,6 @@ import {
   agentHistoryShowsEveryAgent
 } from './AgentHistoryBottomBar'
 import { useAgentHistoryRestartOffer } from './use-agent-history-restart-offer'
-import { TransientToast } from '../components/feedback/TransientToast'
 import { useNow } from '../hooks/use-now'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -47,7 +43,10 @@ import { useAgentHistoryHandoff } from './use-agent-history-handoff'
 import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/session-display/ai-vault-session-display'
 import { blockingAiVaultScanIssue } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
-import { useThemedStyles } from '../theme/themed-styles'
+import { EmptyState } from '../ui/components/EmptyState'
+import { IconButton } from '../ui/components/IconButton'
+import { Toast } from '../ui/components/Toast'
+import { View } from '../ui/primitives'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -67,7 +66,6 @@ function MobileAgentSessionHistoryPanelContent({
   name = '',
   origin = ''
 }: MobileAgentSessionHistoryPanelProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
   const { client, state: connState } = useWorkspaceClient(hostId)
@@ -153,11 +151,12 @@ function MobileAgentSessionHistoryPanelContent({
   )
 
   return (
-    <View style={styles.container}>
-      <SafeAreaView style={styles.header} edges={['top']}>
+    <View className="flex-1 bg-background">
+      {/* Kept: Bar has no subtitle for the workspace or refresh line. */}
+      <View style={{ paddingTop: insets.top }}>
         <NavBar
           leading={
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={() => router.back()}
               accessibilityLabel={t('common.back', 'Back')}
@@ -173,7 +172,7 @@ function MobileAgentSessionHistoryPanelContent({
           refreshing={showRefreshLine || refreshing}
           trailing={
             // The page's list can't be pulled in the WebView, and an empty one has nothing to pull.
-            <NavBarButton
+            <IconButton
               icon={RefreshCw}
               onPress={() => {
                 triggerSelection()
@@ -184,7 +183,7 @@ function MobileAgentSessionHistoryPanelContent({
             />
           }
         />
-      </SafeAreaView>
+      </View>
 
       {screenState.kind === 'loading' ? (
         <MobileStateView
@@ -240,11 +239,12 @@ function MobileAgentSessionHistoryPanelContent({
                 bottomInset={searchBarHeight}
               />
             ) : (
-              <MobileStateView
-                icon={History}
-                title={t('agentHistory.panel.noSessions', 'No agent sessions')}
-                bottomInset={searchBarHeight}
-              />
+              <View className="flex-1" style={{ paddingBottom: searchBarHeight }}>
+                <EmptyState
+                  icon={History}
+                  title={t('agentHistory.panel.noSessions', 'No agent sessions')}
+                />
+              </View>
             )
           ) : (
             <MobileAgentSessionHistoryList
@@ -278,7 +278,12 @@ function MobileAgentSessionHistoryPanelContent({
           onSortChange={setSort}
         />
       )}
-      <TransientToast message={resume.resumeToast} bottomInset={searchBarHeight} />
+      <Toast
+        toast={resume.resumeToast}
+        bottomInset={searchBarHeight}
+        onDismiss={resume.dismissResumeToast}
+      />
+      {/* Kept: ActionSheet has no title or action icons for the session it acts on. */}
       <ActionSheetModal
         visible={actionSession !== null}
         title={actionSession?.title}

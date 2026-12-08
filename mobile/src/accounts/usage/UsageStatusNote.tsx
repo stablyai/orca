@@ -1,4 +1,3 @@
-import { Text, View } from 'react-native'
 import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel,
@@ -7,8 +6,8 @@ import {
 import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import type { ProviderRateLimits } from '../accounts-snapshot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 // The decoded snapshot leaves usageMetadata untyped; read only the strings the copy needs.
 function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource {
   const metadata: unknown = limits.usageMetadata
@@ -32,7 +31,6 @@ function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource
 
 /** Why a provider's usage did not refresh, in desktop's words; a status, not an alarm. */
 export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (!limits.error) {
     return null
@@ -40,7 +38,7 @@ export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
   // An unavailable provider shows its own reason, translated when the catalog knows it, as on desktop.
   if (limits.status === 'unavailable') {
     return (
-      <Text style={styles.message} numberOfLines={2}>
+      <Text variant="caption" tone="muted" numberOfLines={2}>
         {formatRateLimitUserFacingError(limits.error, t)}
       </Text>
     )
@@ -50,26 +48,14 @@ export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
   const message = getProviderUsageErrorMessage(source, t)
   return (
     <View>
-      <Text style={styles.label} numberOfLines={1}>
+      <Text variant="caption" weight="medium" tone="muted" numberOfLines={1}>
         {label}
       </Text>
       {message !== label ? (
-        <Text style={styles.message} numberOfLines={3}>
+        <Text variant="caption" tone="muted" numberOfLines={3}>
           {message}
         </Text>
       ) : null}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  label: {
-    ...type.meta,
-    fontWeight: '500',
-    color: colors.textSecondary
-  },
-  message: {
-    ...type.meta,
-    color: colors.textMuted
-  }
-}))

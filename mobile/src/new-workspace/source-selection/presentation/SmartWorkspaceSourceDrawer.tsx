@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance
-} from 'react-native'
+import { FlatList, StyleSheet, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import {
@@ -15,7 +8,6 @@ import {
   type SmartNameMode
 } from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
 import {
-  MR_STATE_FILTER_OPTIONS,
   resolveAvailableSmartModes,
   resolveDefaultSmartMode,
   SMART_MODE_OPTIONS,
@@ -26,17 +18,16 @@ import type { MrStateFilter } from '../mobile-composer-source-types'
 import { lookupGitHubItemByOwnerRepo, type PasteRepoCandidate } from '../smart-source-paste-intent'
 import { useSmartWorkspaceSource } from '../use-smart-workspace-source'
 import type { MobileComposerSource } from '../use-mobile-composer-source'
-import { pressedStyle } from '../../../theme/mobile-theme'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { smartWorkspaceSourceDrawerStylesSheet } from './smart-workspace-source-drawer-styles'
-import { TextField } from '../../../components/composer-input/TextField'
-import { SmartSourceModeIcon } from './SmartSourceModeIcon'
 import { SmartWorkspaceSourceRow } from './SmartWorkspaceSourceRow'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { SmartWorkspaceSourceDock } from './SmartWorkspaceSourceDock'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { Button } from '../../../ui/components/Button'
+import { Spinner } from '../../../ui/components/Progress'
+import { Text } from '../../../ui/components/Text'
+import { View } from '../../../ui/primitives'
 import { runAfterInteractions } from '../../../platform/after-interactions'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 // Delay focus like MobileSearchField: native autoFocus may not raise keyboard during drawer animation.
 const SOURCE_INPUT_FOCUS_DELAY_MS = 120
@@ -72,8 +63,6 @@ export function SmartWorkspaceSourceDrawer({
   onRepoChange,
   onClose
 }: Props) {
-  const styles = useThemedStyles(smartWorkspaceSourceDrawerStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const availableModes = useMemo(() => resolveAvailableSmartModes(availability), [availability])
   const [mode, setMode] = useState<SmartNameMode>(() => resolveDefaultSmartMode(availability))
@@ -208,23 +197,23 @@ export function SmartWorkspaceSourceDrawer({
       // Layer above pinned create form so dismiss reveals outer sheet at original height.
       zIndex={1100}
     >
-      {/* Fill column ends at keyboard top; non-flex dock stays beside flex results so FlatList cannot clip input. */}
-      <View style={styles.root}>
-        <View style={styles.header}>
-          <SheetHeader
-            title={
-              availability.textOnly
-                ? t('components.smartWorkspaceSourceDrawer.workspaceName', 'Workspace name')
-                : t('components.smartWorkspaceSourceDrawer.startFrom', 'Start from')
-            }
-            trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
-          />
-        </View>
+      {/* Fill column ends at keyboard top; non-flex dock stays beside flex results so FlatList cannot clip input. The drawer's 16 inset is undone: the header and rows carry Paper's own. */}
+      <View className="-mx-4 min-h-0 flex-1">
+        <SheetHeader
+          kind="picker"
+          title={
+            availability.textOnly
+              ? t('components.smartWorkspaceSourceDrawer.workspaceName', 'Workspace name')
+              : t('components.smartWorkspaceSourceDrawer.startFrom', 'Start from')
+          }
+          onClose={onClose}
+          closeLabel={t('common.done', 'Done')}
+        />
 
-        <View style={styles.results}>
+        <View className="min-h-0 flex-1 pt-2">
           {crossRepoPrompt ? (
-            <View style={styles.crossRepo}>
-              <Text style={styles.crossRepoText}>
+            <View className="mx-4 mb-2 gap-2 rounded-lg bg-card px-4 py-3">
+              <Text variant="footnote" tone="muted">
                 {t(
                   'components.smartWorkspaceSourceDrawer.crossRepoMessage',
                   'This item lives in {{owner}}/{{repo}}.',
@@ -234,27 +223,22 @@ export function SmartWorkspaceSourceDrawer({
                   }
                 )}
               </Text>
-              <View style={styles.crossRepoActions}>
-                <Pressable
-                  style={({ pressed }) => [styles.crossRepoDismiss, pressed && pressedStyle]}
+              <View className="flex-row justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label={t('common.cancel', 'Cancel')}
                   onPress={dismissCrossRepoPrompt}
-                >
-                  <Text style={styles.crossRepoDismissText}>{t('common.cancel', 'Cancel')}</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.crossRepoSwitch, pressed && pressedStyle]}
+                />
+                <Button
+                  size="sm"
+                  label={t(
+                    'components.smartWorkspaceSourceDrawer.switchRepo',
+                    'Switch to {{repoName}}',
+                    { repoName: crossRepoPrompt.matchingRepo.displayName }
+                  )}
                   onPress={() => void handleAcceptCrossRepo()}
-                >
-                  <Text style={styles.crossRepoSwitchText}>
-                    {t(
-                      'components.smartWorkspaceSourceDrawer.switchRepo',
-                      'Switch to {{repoName}}',
-                      {
-                        repoName: crossRepoPrompt.matchingRepo.displayName
-                      }
-                    )}
-                  </Text>
-                </Pressable>
+                />
               </View>
             </View>
           ) : null}
@@ -264,44 +248,44 @@ export function SmartWorkspaceSourceDrawer({
           effectiveMode !== 'linear' &&
           effectiveMode !== 'jira' &&
           !jiraUrlIntent ? (
-            <Text style={styles.notice}>
+            <Text variant="footnote" tone="muted" className="px-4 pb-2">
               {t(
                 'components.smartWorkspaceSourceDrawer.connectRepository',
                 'Connect the repository to search sources.'
               )}
             </Text>
           ) : needsGitHubRemote ? (
-            <Text style={styles.notice}>
+            <Text variant="footnote" tone="muted" className="px-4 pb-2">
               {t(
                 'components.smartWorkspaceSourceDrawer.gitHubRemoteRequired',
                 'This SSH repo needs a GitHub remote to list issues and PRs.'
               )}
             </Text>
           ) : error ? (
-            <Text style={styles.errorNotice}>{error}</Text>
+            <Text variant="footnote" tone="danger" className="px-4 pb-2">
+              {error}
+            </Text>
           ) : null}
 
           <FlatList
             data={rows}
             keyExtractor={(row) => row.value}
-            style={[styles.list, rows.length === 0 && styles.listEmpty]}
-            contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="none"
             nestedScrollEnabled
             ItemSeparatorComponent={SourceRowSeparator}
             ListFooterComponent={
               loading ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                <View className="items-center py-4">
+                  <Spinner />
                 </View>
               ) : showEmpty ? (
-                <Text style={styles.empty}>
+                <Text variant="footnote" tone="muted" className="px-6 py-4 text-center">
                   {emptyHint ||
                     t('components.smartWorkspaceSourceDrawer.noResults', 'No results found.')}
                 </Text>
               ) : rows.length === 0 && effectiveMode === 'text' ? (
-                <Text style={styles.empty}>
+                <Text variant="footnote" tone="muted" className="px-6 py-4 text-center">
                   {t(
                     'components.smartWorkspaceSourceDrawer.typeWorkspaceName',
                     'Type a workspace name in the field below.'
@@ -315,76 +299,22 @@ export function SmartWorkspaceSourceDrawer({
           />
         </View>
 
-        <View style={styles.dock}>
-          {effectiveMode === 'gitlab' ? (
-            <View style={styles.chipRow}>
-              {MR_STATE_FILTER_OPTIONS.map((option) => {
-                const selected = option.id === mrStateFilter
-                return (
-                  <Pressable
-                    key={option.id}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      selected && styles.chipSelected,
-                      pressed && pressedStyle
-                    ]}
-                    onPress={() => setMrStateFilter(option.id)}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                      {option.label(t)}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          ) : null}
-
-          <View style={styles.tabRow}>
-            {modeTabs.map((option) => {
-              const selected = option.id === effectiveMode
-              const tint = selected ? colors.textPrimary : colors.textSecondary
-              return (
-                <Pressable
-                  key={option.id}
-                  style={({ pressed }) => [
-                    styles.tab,
-                    selected && styles.tabSelected,
-                    pressed && pressedStyle
-                  ]}
-                  onPress={() => setMode(option.id)}
-                >
-                  <SmartSourceModeIcon icon={option.icon} color={tint} />
-                  <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
-                    {option.label(t)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-
-          <TextField
-            inputRef={inputRef}
-            value={composer.name}
-            onChangeText={composer.setName}
-            placeholder={t(
-              'components.smartWorkspaceSourceDrawer.searchPlaceholder',
-              'Type a name or search a source'
-            )}
-            autoCapitalize="none"
-            autoCorrect={false}
-            // Still request native auto-focus; the delayed ref focus is the reliable path.
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={onClose}
-            blurOnSubmit={false}
-          />
-        </View>
+        <SmartWorkspaceSourceDock
+          composer={composer}
+          inputRef={inputRef}
+          modes={modeTabs}
+          mode={effectiveMode}
+          onModeChange={setMode}
+          mrStateFilter={mrStateFilter}
+          onMrStateFilterChange={setMrStateFilter}
+          onSubmit={onClose}
+        />
       </View>
     </BottomDrawer>
   )
 }
 
+// A hairline inset to the row text: 16 + the 24 leading mark + 12.
 function SourceRowSeparator() {
-  const styles = useThemedStyles(smartWorkspaceSourceDrawerStylesSheet)
-  return <View style={styles.separator} />
+  return <View className="ml-13 bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
 }

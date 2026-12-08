@@ -1,10 +1,14 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { TriangleAlert } from 'lucide-react-native'
-import { radii, spacing, typography, pressedStyle } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
+import { Banner } from '../ui/components/Banner'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, ScrollView, View } from '../ui/primitives'
+import { pressScaleStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { AgentHistoryRestartOffer } from './use-agent-history-restart-offer'
 import type { AgentHistoryHandoffLaunchNotice } from './use-agent-history-handoff'
 import { useLaunchedAgentOpener } from '../session/agent-launch/launched-agent-opener'
@@ -30,7 +34,6 @@ export function AgentHistoryScanNotices({
   sessions: readonly unknown[]
   issues: readonly AiVaultScanIssue[]
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const scan = { sessions, issues }
   const blocking = blockingAiVaultScanIssue(scan)
   const notices = aiVaultScanNoticeIssues(scan)
@@ -39,17 +42,17 @@ export function AgentHistoryScanNotices({
   return (
     <>
       {blocking ? (
-        <View style={styles.notice}>
-          <Text style={styles.hostIssueText}>{blocking.message}</Text>
-        </View>
+        // Why the list is empty: a persistent error, so a danger Banner with no ✕.
+        <Banner tone="danger" title={blocking.message} className="mx-4 mt-2" />
       ) : notices.length > 0 ? (
-        <View style={styles.notice}>
+        <View className="mx-4 mt-2 rounded-lg bg-card px-3 py-2">
           <AutoHeight maxHeight={ISSUE_LIST_MAX_HEIGHT}>
-            <ScrollView contentContainerStyle={styles.noticeList} nestedScrollEnabled>
+            <ScrollView contentContainerClassName="gap-2" nestedScrollEnabled>
               {notices.map((issue) => (
                 <Text
                   key={aiVaultScanIssueKey(issue)}
-                  style={issue.kind === 'host' ? styles.hostIssueText : styles.noticeText}
+                  variant="footnote"
+                  tone={issue.kind === 'host' ? 'danger' : 'muted'}
                 >
                   {issue.message}
                 </Text>
@@ -66,43 +69,48 @@ export function AgentHistoryScanNotices({
 
 /** Says how many transcripts the scan skipped, with the paths and reasons one tap away. */
 function AgentHistorySkippedNotice({ issues }: { issues: readonly AiVaultScanIssue[] }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const [shown, setShown] = useState(false)
   const count = issues.length
   return (
-    <View style={styles.notice}>
-      <View style={styles.noticeRow}>
-        <TriangleAlert size={14} color={colors.statusAmber} strokeWidth={2.2} />
-        <Text style={styles.noticeText}>
+    <View className="mx-4 mt-2 rounded-lg bg-card px-3 py-2">
+      <View className="flex-row items-center gap-2">
+        <Icon icon={TriangleAlert} size={16} color={colors.warningText} />
+        <Text variant="footnote" tone="muted" className="flex-1">
           {count === 1
             ? t('agentHistory.panel.skipped_one', '{{count}} transcript skipped', { count })
             : t('agentHistory.panel.skipped_other', '{{count}} transcripts skipped', { count })}
         </Text>
         <Pressable
-          style={({ pressed }) => pressed && pressedStyle}
           onPress={() => setShown((value) => !value)}
-          hitSlop={10}
+          hitSlop={12}
           accessibilityRole="button"
           accessibilityState={{ expanded: shown }}
         >
-          <Text style={styles.noticeAction}>
-            {shown
-              ? t('agentHistory.panel.hideDetails', 'Hide details')
-              : t('agentHistory.panel.showDetails', 'Show details')}
-          </Text>
+          {({ pressed }) => (
+            <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+              <Text variant="footnote" weight="semibold">
+                {shown
+                  ? t('agentHistory.panel.hideDetails', 'Hide details')
+                  : t('agentHistory.panel.showDetails', 'Show details')}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       </View>
       <AutoHeight maxHeight={ISSUE_LIST_MAX_HEIGHT}>
         {shown ? (
-          <ScrollView contentContainerStyle={styles.issueList} nestedScrollEnabled>
+          <ScrollView contentContainerClassName="mt-2 gap-2" nestedScrollEnabled>
             {issues.map((issue) => (
-              <View key={aiVaultScanIssueKey(issue)} style={styles.issue}>
-                <Text style={styles.issuePath} numberOfLines={2}>
+              <View key={aiVaultScanIssueKey(issue)} className="gap-0.5">
+                <Text variant="caption" numberOfLines={2}>
                   {issue.path}
                 </Text>
-                <Text style={styles.issueMessage}>{issue.message}</Text>
+                <Text variant="caption" tone="muted">
+                  {issue.message}
+                </Text>
               </View>
             ))}
           </ScrollView>
@@ -185,7 +193,6 @@ export function agentHistoryInterruptedShown(offer: AgentHistoryRestartOffer): b
 
 /** Desktop's resume-after-restart offer, as the phone's notice strip: "3 chats were interrupted · Resume all". */
 export function AgentHistoryInterruptedNotice({ offer }: { offer: AgentHistoryRestartOffer }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { count, failedCount, requestFailed, resuming } = offer
   const shown = agentHistoryInterruptedShown(offer)
@@ -216,9 +223,7 @@ export function AgentHistoryInterruptedNotice({ offer }: { offer: AgentHistoryRe
       {shown ? (
         <HostRouteNoticeBanner
           message={message}
-          leading={
-            resuming ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
-          }
+          leading={resuming ? <Spinner /> : undefined}
           action={action}
           onDismiss={offer.dismiss}
         />
@@ -226,49 +231,3 @@ export function AgentHistoryInterruptedNotice({ offer }: { offer: AgentHistoryRe
     </Presence>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  notice: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel
-  },
-  noticeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  noticeText: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontSize: 13
-  },
-  hostIssueText: {
-    color: colors.statusRed,
-    fontSize: 13
-  },
-  noticeList: {
-    gap: spacing.sm
-  },
-  noticeAction: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  issueList: {
-    marginTop: spacing.sm,
-    gap: spacing.sm
-  },
-  issue: { gap: 2 },
-  issuePath: {
-    color: colors.textPrimary,
-    fontSize: typography.metaSize
-  },
-  issueMessage: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  }
-}))

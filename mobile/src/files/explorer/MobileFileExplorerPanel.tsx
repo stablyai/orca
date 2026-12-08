@@ -7,7 +7,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import { FlatList, View } from 'react-native'
+import { FlatList } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
 import {
@@ -28,9 +28,7 @@ import { connectionRetryAction } from '../../transport/connection/connection-ret
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
 import type { DirectoryCache, DirectoryState } from './file-tree'
-import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
-import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
 import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
 import { useMobileFileExplorerActions } from './use-mobile-file-explorer-actions'
@@ -49,11 +47,12 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { IconButton } from '../../ui/components/IconButton'
+import { cn, View } from '../../ui/primitives'
 
 const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
@@ -61,6 +60,13 @@ const SEARCH_RESULT_LIMIT = 32
 // As long as the host keeps its own file list, so files an agent just made turn up.
 const SEARCH_MAX_AGE_MS = 30_000
 const NO_FOLDERS: ReadonlySet<string> = new Set()
+// One folder level's indent, which the deepest rows keep clear of.
+const INDENT_STEP = 16
+
+// 8 above the first row and below the last.
+function ListEdge() {
+  return <View className="h-2" />
+}
 
 type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
 
@@ -152,7 +158,6 @@ export function MobileFileExplorerPanel(props: {
   headerless?: boolean
   onRequestClose?: () => void
 }) {
-  const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
   const { hostId, worktreeId, name, embedded, headerless, onRequestClose } = props
   const router = useWorkspaceRouteHandoff()
@@ -305,7 +310,7 @@ export function MobileFileExplorerPanel(props: {
   })
 
   const renderItem = useFileExplorerRowRenderer({
-    maximumIndentation: Math.max(0, panelWidth / 3 - spacing.lg),
+    maximumIndentation: Math.max(0, panelWidth / 3 - INDENT_STEP),
     expanded,
     decorate,
     onPreviewFile: previewFile,
@@ -320,13 +325,13 @@ export function MobileFileExplorerPanel(props: {
     <NavBar
       leading={
         embedded ? (
-          <NavBarButton
+          <IconButton
             icon={X}
             onPress={() => onRequestClose?.()}
             accessibilityLabel={t('files.fileExplorerPanel.closeFiles', 'Close files')}
           />
         ) : (
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             onPress={() => router.back()}
             accessibilityLabel={t('files.fileExplorerPanel.backToSession', 'Back to session')}
@@ -380,41 +385,41 @@ export function MobileFileExplorerPanel(props: {
     ) : rows.length === 0 && filtering ? (
       <MobileNoMatchState onClear={() => setFilter('')} bottomInset={filterBarHeight} />
     ) : rows.length === 0 ? (
-      <MobileStateView
+      <EmptyState
         icon={FolderOpen}
         title={t('files.fileExplorerPanel.emptyState', 'No files found')}
-        action={newEntry.stateAction}
+        action={newEntry.stateAction ?? undefined}
       />
     ) : (
-      <FlatList
-        data={rows}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id}
-        windowSize={7}
-        initialNumToRender={20}
-        maxToRenderPerBatch={16}
-        contentContainerStyle={[
-          styles.listContent,
-          treeReady && { paddingBottom: spacing.sm + filterBarHeight }
-        ]}
-        style={styles.list}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      />
+      <View className="flex-1">
+        <FlatList
+          data={rows}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          windowSize={7}
+          initialNumToRender={20}
+          maxToRenderPerBatch={16}
+          ListHeaderComponent={ListEdge}
+          ListFooterComponent={ListEdge}
+          // Clear of the search bar floating over the list's foot.
+          contentContainerStyle={treeReady ? { paddingBottom: filterBarHeight } : undefined}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        />
+      </View>
     )
 
   // The embedded dock owns insets and layout; only the full-screen variant needs SafeAreaView and header chrome.
   return (
     <View
-      style={[styles.container, headerless && styles.onSheet]}
+      // Inside a sheet's tab, the tree sits on the sheet.
+      className={cn('flex-1', !headerless && 'bg-background')}
       onLayout={({ nativeEvent }) => setPanelWidth(nativeEvent.layout.width)}
     >
       {headerless ? null : embedded ? (
-        <View style={styles.header}>{headerBar}</View>
+        headerBar
       ) : (
-        <SafeAreaView style={styles.header} edges={['top']}>
-          {headerBar}
-        </SafeAreaView>
+        <SafeAreaView edges={['top']}>{headerBar}</SafeAreaView>
       )}
       {body}
       {treeReady ? (

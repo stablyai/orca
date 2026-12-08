@@ -1,9 +1,10 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { FilePlus2, FolderPlus, Plus, Upload } from 'lucide-react-native'
 import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '../../../../src/shared/file-access/files-runtime-capabilities'
-import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { View } from 'react-native'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { Toast, useToast } from '../../ui/components/Toast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -57,7 +58,7 @@ export function useMobileFileExplorerActions(args: {
   const canMutate =
     useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) &&
     args.pagedListing
-  const { message, showToast } = useTransientToast()
+  const { toast, showToast, dismiss } = useToast()
   const menuAnchor = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const { startUpload, clashSheet } = useMobileFileExplorerUploads({
@@ -145,20 +146,22 @@ export function useMobileFileExplorerActions(args: {
     },
     rootMenuButton:
       rootMenu.length > 0 ? (
-        <NavBarButton
-          ref={menuAnchor}
-          icon={Plus}
-          accessibilityLabel={t('files.fileExplorerPanel.add', 'Add')}
-          onPress={() => {
-            void preloadNameSheet()
-            setMenuOpen(true)
-          }}
-        />
+        // The menu drops from this wrapper; IconButton takes no ref.
+        <View ref={menuAnchor} collapsable={false}>
+          <IconButton
+            icon={Plus}
+            accessibilityLabel={t('files.fileExplorerPanel.add', 'Add')}
+            onPress={() => {
+              void preloadNameSheet()
+              setMenuOpen(true)
+            }}
+          />
+        </View>
       ) : undefined,
     overlays: (toastBottomInset: number) => (
       <>
         {rootMenu.length > 0 ? (
-          <PullDownMenu
+          <Menu
             visible={menuOpen}
             anchorRef={menuAnchor}
             onClose={() => setMenuOpen(false)}
@@ -167,7 +170,7 @@ export function useMobileFileExplorerActions(args: {
         ) : null}
         {rowActionsSheet}
         {clashSheet}
-        <TransientToast message={message} bottomInset={toastBottomInset} />
+        <Toast toast={toast} bottomInset={toastBottomInset} onDismiss={dismiss} />
       </>
     )
   }

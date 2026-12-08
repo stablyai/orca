@@ -1,5 +1,6 @@
 import { paletteForScheme, type, type MobileColorScheme } from '../../../theme/mobile-theme'
 import { CSS_CODE_FONT_STACK } from '../../../theme/css-code-font-stack'
+import { darkColors, lightColors } from '../../../ui/theme/tokens'
 import { TEXT_INPUT_FONT_SIZE } from '../../../platform/text-input/text-input-font-size'
 
 // Read theme at build time; native embeds sheet, page scopes it to editor host.
@@ -12,10 +13,12 @@ const heading = (role: { fontSize: number; lineHeight: number; letterSpacing?: n
 
 export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
   const colors = paletteForScheme(scheme)
+  // The page behind the note is app chrome; the note's own marks keep the chat palette.
+  const page = (scheme === 'dark' ? darkColors : lightColors).background
   return `    :root {
       color-scheme: ${scheme};
-      --background: ${colors.chatCanvas};
-      --editor-surface: ${colors.chatCanvas};
+      --background: ${page};
+      --editor-surface: ${page};
       --foreground: ${colors.textPrimary};
       --muted-foreground: ${colors.textSecondary};
       --muted: ${colors.bgRaised};

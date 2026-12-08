@@ -1,20 +1,16 @@
 // The automation editor: one sheet like the agents' editor (Name, What should it do?, Where, When),
 // with Advanced one page down. A detail row opens it on just its own section.
 import { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { MessageBox } from '../components/composer-input/MessageBox'
-import { TextField } from '../components/composer-input/TextField'
-import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import { triggerError } from '../platform/haptics/haptics'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { SheetHeader as PageSheetHeader } from '../components/nav-bar/SheetHeader'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { SettingsNote } from '../settings/settings-screen-frame'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { ListRow } from '../ui/components/ListRow'
+import { SheetForm } from '../ui/components/sheet-form'
+import { TextArea, TextField } from '../ui/components/TextField'
+import { View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileAutomation } from './automation-reply-schema'
@@ -44,6 +40,12 @@ import { AutomationWhereRows } from './AutomationWhereRows'
 import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
 import { automationErrorMessage, isAgentVerificationRefusal } from './automation-error'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import {
+  AutomationFormGroup,
+  AutomationFormSection,
+  AutomationNote,
+  AutomationSelectField
+} from './AutomationControls'
 
 export type { AutomationEditorSection } from './use-automation-editor-draft'
 
@@ -68,8 +70,6 @@ export function AutomationEditor(props: {
   onSave: (draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { present } = props
   const form = useAutomationEditorDraft(props.draftKey, props.current, props.initialDraft)
   const { draft, setDraft, original } = form
@@ -243,20 +243,21 @@ export function AutomationEditor(props: {
   const note = error ?? agentError ?? props.saveError
   // Refreshing can't help a host too old to check agents; the notice offers the update instead.
   const hostOutdated = !error && isAgentVerificationRefusal(agentFailure?.failure)
+  const title =
+    section === 'prompt'
+      ? t('automations.mobile.instructions', 'Instructions')
+      : section === 'where'
+        ? t('automations.mobile.where', 'Where')
+        : section === 'when'
+          ? t('automations.mobile.schedule', 'Schedule')
+          : props.current
+            ? t('automations.mobile.editAutomation', 'Edit automation')
+            : t('automations.mobile.newAutomation', 'New automation')
   const main = (
-    <View>
-      <SheetHeader
-        title={
-          section === 'prompt'
-            ? t('automations.mobile.instructions', 'Instructions')
-            : section === 'where'
-              ? t('automations.mobile.where', 'Where')
-              : section === 'when'
-                ? t('automations.mobile.schedule', 'Schedule')
-                : props.current
-                  ? t('automations.mobile.editAutomation', 'Edit automation')
-                  : t('automations.mobile.newAutomation', 'New automation')
-        }
+    <View className="pb-6">
+      {/* The old header: Paper's form header has no subtitle (the automation's name) or busy Save. */}
+      <PageSheetHeader
+        title={title}
         subtitle={section ? props.current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
@@ -270,130 +271,121 @@ export function AutomationEditor(props: {
           busy: props.busy
         }}
       />
-      <View style={[styles.content, section && styles.sectionOnly]}>
-        {hostOutdated ? (
-          <ListGroup>
-            <HostUpdateNotice
-              variant="row"
-              feature={t(
-                'automations.mobile.agentVerificationNeedsNewerOrca',
-                'Checking this project’s agents needs a newer version.'
-              )}
-            />
-          </ListGroup>
-        ) : note ? (
-          <SettingsNote error>{note}</SettingsNote>
-        ) : null}
-        {!hostOutdated && ((error && !targets) || agentError) ? (
-          <ListGroup>
-            <ListRow
-              title={t('automations.mobile.refresh', 'Refresh')}
-              accent
-              disabled={props.busy || !props.connected}
-              onPress={() =>
-                error && !targets
-                  ? setReload((value) => value + 1)
-                  : setAgentReload((value) => value + 1)
-              }
-            />
-          </ListGroup>
-        ) : null}
-        {section === undefined || section === 'prompt' ? (
-          // One group like the New bot sheet's: the placeholders name the fields.
-          <ListGroup>
-            {section === undefined ? (
-              <TextField
-                key="name"
-                value={draft.name}
-                onChangeText={(name) => change({ name })}
-                placeholder={t('automations.mobile.name', 'Name')}
-                editable={!disabled}
-                accessibilityLabel={t('automations.mobile.name', 'Name')}
-                returnKeyType="next"
-                style={groupFieldStyles.line}
+      {/* The drawer insets its content 16; Paper's form carries its own. */}
+      <View className="-mx-4">
+        <SheetForm>
+          {hostOutdated ? (
+            <AutomationFormGroup>
+              <HostUpdateNotice
+                variant="row"
+                feature={t(
+                  'automations.mobile.agentVerificationNeedsNewerOrca',
+                  'Checking this project’s agents needs a newer version.'
+                )}
               />
-            ) : null}
-            <MessageBox
-              key="prompt"
+            </AutomationFormGroup>
+          ) : note ? (
+            <AutomationNote error className="">
+              {note}
+            </AutomationNote>
+          ) : null}
+          {!hostOutdated && ((error && !targets) || agentError) ? (
+            <AutomationFormGroup>
+              <ListRow
+                title={t('automations.mobile.refresh', 'Refresh')}
+                tone="action"
+                disabled={props.busy || !props.connected}
+                onPress={() =>
+                  error && !targets
+                    ? setReload((value) => value + 1)
+                    : setAgentReload((value) => value + 1)
+                }
+              />
+            </AutomationFormGroup>
+          ) : null}
+          {section === undefined ? (
+            <TextField
+              label={t('automations.mobile.name', 'Name')}
+              value={draft.name}
+              onChangeText={(name) => change({ name })}
+              disabled={disabled}
+              returnKeyType="next"
+            />
+          ) : null}
+          {section === undefined || section === 'prompt' ? (
+            <TextArea
+              label={t('automations.botTarget.prompt', 'What should it do?')}
               value={draft.prompt}
               onChangeText={(prompt) => change({ prompt })}
-              placeholder={t('automations.botTarget.prompt', 'What should it do?')}
-              editable={!disabled}
-              accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
-              style={groupFieldStyles.lines}
-            />
-          </ListGroup>
-        ) : null}
-        {section === undefined || section === 'where' ? (
-          <>
-            {section === undefined ? (
-              <SectionHeader title={t('automations.mobile.where', 'Where')} />
-            ) : null}
-            {whereRows}
-            {noAgents ? (
-              <SettingsNote>
-                {t(
-                  'automations.mobile.installAndEnableAnAgentOnThisHostThenRetry',
-                  'Install and enable an agent on this host, then retry.'
-                )}
-              </SettingsNote>
-            ) : null}
-          </>
-        ) : null}
-        {section === undefined || section === 'when' ? (
-          <>
-            {section === undefined ? (
-              <SectionHeader title={t('automations.botTarget.when', 'When')} />
-            ) : null}
-            <BotAutomationWhenRows
-              draft={{ eventsOnly: false, rrule: draft.rrule }}
-              hasEvents={false}
-              change={(patch) =>
-                patch.rrule === undefined ? undefined : change({ rrule: patch.rrule })
-              }
-              onSetUpEvents={null}
-              present={present}
               disabled={disabled}
             />
-            {section === 'when' ? (
-              <ListGroup style={styles.advanced}>
+          ) : null}
+          {section === undefined || section === 'where' ? (
+            <AutomationFormSection
+              header={section === undefined ? t('automations.mobile.where', 'Where') : undefined}
+            >
+              {whereRows}
+              {noAgents ? (
+                <AutomationNote className="">
+                  {t(
+                    'automations.mobile.installAndEnableAnAgentOnThisHostThenRetry',
+                    'Install and enable an agent on this host, then retry.'
+                  )}
+                </AutomationNote>
+              ) : null}
+            </AutomationFormSection>
+          ) : null}
+          {section === undefined || section === 'when' ? (
+            <AutomationFormSection
+              header={section === undefined ? t('automations.botTarget.when', 'When') : undefined}
+            >
+              <BotAutomationWhenRows
+                draft={{ eventsOnly: false, rrule: draft.rrule }}
+                hasEvents={false}
+                change={(patch) =>
+                  patch.rrule === undefined ? undefined : change({ rrule: patch.rrule })
+                }
+                onSetUpEvents={null}
+                present={present}
+                disabled={disabled}
+              />
+              {section === 'when' ? (
                 <AutomationTimeZoneRow
                   draft={draft}
                   change={change}
                   present={present}
                   disabled={disabled}
                 />
-              </ListGroup>
-            ) : null}
-          </>
-        ) : null}
-        {section === undefined ? (
-          <ListGroup style={styles.advanced}>
-            <ListRow
-              title={t('automations.mobile.advanced', 'Advanced')}
-              navigates
+              ) : null}
+            </AutomationFormSection>
+          ) : null}
+          {section === undefined ? (
+            <AutomationSelectField
+              value={t('automations.mobile.advanced', 'Advanced')}
               disabled={disabled}
               onPress={() => pager.open('advanced')}
             />
-          </ListGroup>
-        ) : null}
+          ) : null}
+        </SheetForm>
       </View>
     </View>
   )
   const page =
     pager.page === 'advanced' ? (
-      <View>
-        <SheetHeader
+      <View className="pb-6">
+        <PageSheetHeader
           title={t('automations.mobile.advanced', 'Advanced')}
           onBack={{ label: t('automations.mobile.back', 'Back'), onPress: pager.close }}
         />
-        <AutomationAdvancedRows
-          draft={draft}
-          change={change}
-          present={present}
-          disabled={disabled}
-          extraArgs={props.capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)}
-        />
+        <View className="-mx-4">
+          <AutomationAdvancedRows
+            draft={draft}
+            change={change}
+            present={present}
+            disabled={disabled}
+            extraArgs={props.capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)}
+          />
+        </View>
       </View>
     ) : null
   return (
@@ -412,9 +404,3 @@ export function AutomationEditor(props: {
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl },
-  sectionOnly: { paddingTop: spacing.xs },
-  advanced: { marginTop: spacing.sm }
-}))

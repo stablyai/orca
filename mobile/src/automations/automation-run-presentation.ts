@@ -3,6 +3,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import type { StatusTone } from '../ui/components/Badge'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -24,6 +25,18 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
     dispatch_failed: t('automations.mobile.couldNotStart', 'Could not start')
   }
   return runStatusLabels[status] ?? t('automations.mobile.unknownResult', 'Unknown result')
+}
+/** The soft badge a run's status wears: done, failed to start, still going, or neither. */
+export function automationRunStatusTone(status: string): StatusTone {
+  if (status === 'completed') {
+    return 'success'
+  }
+  if (status === 'dispatch_failed') {
+    return 'danger'
+  }
+  return status === 'pending' || status === 'dispatching' || status === 'dispatched'
+    ? 'info'
+    : 'neutral'
 }
 export function automationDate(
   timestamp: number | null | undefined,

@@ -1,10 +1,10 @@
 import { useContext, useState } from 'react'
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { Dialog } from '../../ui/components/Dialog'
 import { DocumentFloatingBar } from '../../drafts/DocumentEditDraftOfferBar'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { WorkspaceServerContext } from '../../worktree/execution-hosts/workspace-server-context'
 import { useFilePreviewFloatingBarBottom } from './MobileFilePreviewEditDraft'
 import type { MobileFilePreviewConflict } from './use-mobile-file-preview-save'
@@ -18,7 +18,7 @@ export function MobileFilePreviewConflictBar(props: {
   onOverwrite: () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const computer = useConflictComputerName(props.hostId)
   const [confirmingReload, setConfirmingReload] = useState(false)
   const status =
@@ -34,7 +34,7 @@ export function MobileFilePreviewConflictBar(props: {
       <DocumentFloatingBar
         bottom={useFilePreviewFloatingBarBottom()}
         status={status}
-        statusColor={colors.statusAmber}
+        statusColor={colors.warningText}
         quiet={{
           label: t('files.filePreviewScreen.reload', 'Reload'),
           onPress: () => setConfirmingReload(true),
@@ -47,7 +47,7 @@ export function MobileFilePreviewConflictBar(props: {
         }}
       />
       {/* Why ask: Reload throws away the phone's draft for what disk holds now. */}
-      <ConfirmModal
+      <Dialog
         visible={confirmingReload}
         title={t(
           'files.filePreviewScreen.reloadConfirmTitle',
@@ -60,7 +60,7 @@ export function MobileFilePreviewConflictBar(props: {
           setConfirmingReload(false)
           props.onReload()
         }}
-        onCancel={() => setConfirmingReload(false)}
+        onClose={() => setConfirmingReload(false)}
       />
     </>
   )

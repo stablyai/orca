@@ -35,9 +35,9 @@ vi.mock('react-native', () => {
       timing: () => ({})
     },
     Easing: { linear: (t: number) => t },
-    Switch: 'Switch',
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     Keyboard: { addListener: () => ({ remove: () => {} }) },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
     Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
     Pressable,
     ScrollView: 'ScrollView',
@@ -46,6 +46,7 @@ vi.mock('react-native', () => {
       hairlineWidth: 1,
       absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }
     },
+    Switch: 'Switch',
     Text: 'Text',
     TextInput: 'TextInput',
     View: 'View'
@@ -56,6 +57,19 @@ vi.mock('react-native-gesture-handler', () => ({
   Gesture: { Pan: () => ({}) },
   GestureDetector: ({ children }: { children?: ReactNode }) => children,
   ScrollView: 'ScrollView'
+}))
+
+// The shared svg mock plus the Circle that Run now's Button spinner draws.
+vi.mock('react-native-svg', () => ({
+  default: 'Svg',
+  Svg: 'Svg',
+  Circle: 'Circle',
+  Defs: 'Defs',
+  G: 'G',
+  LinearGradient: 'LinearGradient',
+  Path: 'Path',
+  Rect: 'Rect',
+  Stop: 'Stop'
 }))
 
 vi.mock('react-native-reanimated', () => ({
@@ -94,7 +108,10 @@ vi.mock(
 )
 
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
-vi.mock('../ui/components/Toast', () => ({ Toast: () => null }))
+vi.mock('../ui/components/Toast', () => ({
+  Toast: () => null,
+  useToast: () => ({ toast: null, showToast: () => {}, dismiss: () => {} })
+}))
 vi.mock('../ui/components/Button', async () => {
   const { createElement } = await import('react')
   return {

@@ -1,6 +1,5 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import { Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
@@ -8,7 +7,6 @@ import type { MobilePreviewMode } from './documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewEditableSource } from './MobileFilePreviewEditableSource'
 import { MobileFilePreviewSourceText } from './MobileFilePreviewSourceText'
 import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
-import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileHtmlPreview } from './documents/MobileHtmlPreview'
 import { MobileSvgPreview } from './documents/MobileSvgPreview'
@@ -17,8 +15,10 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
@@ -56,7 +56,6 @@ export function MobileFilePreviewBody({
   onOpenFileFailed,
   ...options
 }: Props) {
-  const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
   const openFile = useMobileMarkdownFileLinkOpener({
@@ -78,7 +77,7 @@ export function MobileFilePreviewBody({
     return options.editable ? (
       <EditablePreviewSource {...options} />
     ) : (
-      <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
+      <EmptyState icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
   }
   if (preview.kind === 'media') {
@@ -109,7 +108,7 @@ export function MobileFilePreviewBody({
   }
   if (preview.kind === 'image') {
     return (
-      <View style={styles.imageContainer}>
+      <View className="flex-1 bg-background">
         <MobilePanZoomImage
           uri={preview.dataUri}
           onError={options.onImageError}
@@ -141,7 +140,9 @@ export function MobileFilePreviewBody({
     const content = options.editable ? options.draftContent : preview.content
     const notice =
       options.editable && options.saveError ? (
-        <Text style={styles.previewSaveErrorText}>{options.saveError}</Text>
+        <Text variant="footnote" tone="danger" className="px-4 py-2">
+          {options.saveError}
+        </Text>
       ) : null
     const renderSource = () =>
       options.editable ? (
