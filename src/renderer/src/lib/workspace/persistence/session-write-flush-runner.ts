@@ -80,7 +80,10 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         buildWorkspaceSessionKeyedWrite(fresh, scopes, unifiedTabSessionCache)
       )
     } catch (error) {
-      if (isLayoutCacheOracleError(error)) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isLayoutCacheOracleError(error)
+      ) {
         throw error
       }
       // The whole path rebuilds every key, so a keyed failure costs only this write's speed.

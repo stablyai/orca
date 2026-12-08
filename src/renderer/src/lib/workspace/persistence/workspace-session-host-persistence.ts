@@ -102,7 +102,8 @@ export function splitWorkspaceSessionForWrite(
   windowPayload: WorkspaceSessionState,
   state: HostPersistenceState,
   mode: HostSessionWriteMode,
-  routing = buildHostSessionRouting(state)
+  routing = buildHostSessionRouting(state),
+  splitByHost: typeof splitWorkspaceSessionByHost = splitWorkspaceSessionByHost
 ): HostSessionSlices {
   const catalogRuntimeHostIds = new Set(state.repos.map((repo) => getRepoExecutionHostId(repo)))
   // A patch replaces fields fieldwise, so a host whose last entry went needs the emptied field. Only a
@@ -119,7 +120,7 @@ export function splitWorkspaceSessionForWrite(
   const worktreeIdByTabId = extendWorktreeIdByTabId(buildWorktreeIdByTabId(windowPayload), state)
   const payload = withTeammateViewGlobalsRouted(windowPayload, state, worktreeIdByTabId)
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
-  const slices = splitWorkspaceSessionByHost(payload, hostIdByWorktreeId, {
+  const slices = splitByHost(payload, hostIdByWorktreeId, {
     worktreeIdByTabId,
     emptyContainerHostIds
   })

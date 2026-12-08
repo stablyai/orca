@@ -31,7 +31,10 @@ import {
   splitWorkspaceSessionForWrite,
   type HostSessionRouting
 } from './workspace-session-host-persistence'
-import { nonLocalHostSessionEntries } from './workspace-session-host-split'
+import {
+  nonLocalHostSessionEntries,
+  splitWorkspaceSessionByHostForOracle
+} from './workspace-session-host-split'
 import {
   completeSecondarySelectionFields,
   withoutSecondaryDiscardedPatchFields,
@@ -39,18 +42,22 @@ import {
 } from './secondary-window-session-patch'
 import { GLOBAL_KEYED_SESSION_FIELDS } from './workspace-session-keyed-scopes'
 
+type OracleSnapshotCandidate = {
+  readonly openFiles?: unknown
+  readonly editorDrafts?: unknown
+  readonly browserPagesByWorkspace?: unknown
+  readonly unifiedTabsByWorktree?: unknown
+}
+
 function isWorkspaceSessionSnapshot(
   state: HostPersistenceState
 ): state is HostPersistenceState & WorkspaceSessionSnapshot {
+  const candidate: OracleSnapshotCandidate = state
   return (
-    'openFiles' in state &&
-    state.openFiles !== undefined &&
-    'editorDrafts' in state &&
-    state.editorDrafts !== undefined &&
-    'browserPagesByWorkspace' in state &&
-    state.browserPagesByWorkspace !== undefined &&
-    'unifiedTabsByWorktree' in state &&
-    state.unifiedTabsByWorktree !== undefined
+    candidate.openFiles !== undefined &&
+    candidate.editorDrafts !== undefined &&
+    candidate.browserPagesByWorkspace !== undefined &&
+    candidate.unifiedTabsByWorktree !== undefined
   )
 }
 
@@ -79,7 +86,8 @@ export function verifyKeyedSessionWriteOracle(
     patch as WorkspaceSessionState,
     state,
     'patch',
-    routing
+    routing,
+    splitWorkspaceSessionByHostForOracle
   )
   const expectedByHost: Record<string, WorkspaceSessionEntriesPatch> = {}
   const localSlice: WorkspaceSessionPatch = slices[LOCAL_EXECUTION_HOST_ID] ?? patch

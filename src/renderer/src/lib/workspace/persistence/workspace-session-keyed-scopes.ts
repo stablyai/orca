@@ -10,8 +10,7 @@ import {
   titleWriteHosts
 } from './workspace-session-title-partitions'
 
-/** Global session fields routed directly to local (and non-local slices carrying entries in the same flush). */
-export const GLOBAL_KEYED_SESSION_FIELDS: ReadonlySet<string> = new Set([
+const SEAM_GLOBAL_KEYED_SESSION_FIELDS = [
   'activeRepoId',
   'activeWorkspaceKey',
   'activeWorkspaceExecutionHostId',
@@ -21,7 +20,24 @@ export const GLOBAL_KEYED_SESSION_FIELDS: ReadonlySet<string> = new Set([
   'workspaceDocHistory',
   'clientHostedBrowserCloseIntentsByEnvironment',
   'pairedTerminalTabCloseIntentsByEnvironment'
-])
+] as const
+
+export const [
+  ACTIVE_REPO_KEYED_FIELD,
+  ACTIVE_WORKSPACE_KEYED_FIELD,
+  ACTIVE_EXECUTION_HOST_KEYED_FIELD,
+  ACTIVE_WORKTREE_KEYED_FIELD,
+  ACTIVE_GLOBAL_TAB_KEYED_FIELD,
+  BROWSER_HISTORY_KEYED_FIELD,
+  WORKSPACE_DOC_HISTORY_KEYED_FIELD,
+  BROWSER_CLOSE_INTENTS_KEYED_FIELD,
+  TERMINAL_CLOSE_INTENTS_KEYED_FIELD
+] = SEAM_GLOBAL_KEYED_SESSION_FIELDS
+
+/** Global session fields routed directly to local (and non-local slices carrying entries in the same flush). */
+export const GLOBAL_KEYED_SESSION_FIELDS: ReadonlySet<string> = new Set(
+  SEAM_GLOBAL_KEYED_SESSION_FIELDS
+)
 
 const SEAM_DIRECT_WORKTREE_KEYED_FIELDS = [
   'lastVisitedAtByWorktreeId',
@@ -42,17 +58,20 @@ export const DIRECT_WORKTREE_KEYED_FIELDS: ReadonlySet<string> = new Set(
   SEAM_DIRECT_WORKTREE_KEYED_FIELDS
 )
 
-export const ACTIVE_GROUP_KEYED_FIELD = 'activeGroupIdByWorktree'
-export const ACTIVE_TAB_TYPE_KEYED_FIELD = 'activeTabTypeByWorktree'
-export const ACTIVE_FILE_ID_KEYED_FIELD = 'activeFileIdByWorktree'
+const SEAM_FILTERED_WORKTREE_KEYED_FIELDS = [
+  'activeGroupIdByWorktree',
+  'activeTabTypeByWorktree',
+  'activeFileIdByWorktree'
+] as const
+
+export const [ACTIVE_GROUP_KEYED_FIELD, ACTIVE_TAB_TYPE_KEYED_FIELD, ACTIVE_FILE_ID_KEYED_FIELD] =
+  SEAM_FILTERED_WORKTREE_KEYED_FIELDS
 
 export const KEYED_OUTPUT_FIELDS: ReadonlySet<string> = new Set([
   ...TITLE_OUTPUT_FIELDS,
   ...GLOBAL_KEYED_SESSION_FIELDS,
   ...DIRECT_WORKTREE_KEYED_FIELDS,
-  ACTIVE_GROUP_KEYED_FIELD,
-  ACTIVE_TAB_TYPE_KEYED_FIELD,
-  ACTIVE_FILE_ID_KEYED_FIELD
+  ...SEAM_FILTERED_WORKTREE_KEYED_FIELDS
 ])
 
 export function isKeyedSessionInput(input: string): boolean {
@@ -91,10 +110,7 @@ export function keyedWriteHosts(
   if (input === ACTIVE_GROUP_KEYED_FIELD) {
     return titleWriteHosts(UNIFIED_TITLE_SCOPE, hostIds, slices)
   }
-  if (GLOBAL_KEYED_SESSION_FIELDS.has(input)) {
-    return new Set(hostIds)
-  }
-  if (input === 'lastVisitedAtByWorktreeId') {
+  if (GLOBAL_KEYED_SESSION_FIELDS.has(input) || input === LAST_VISITED_KEYED_FIELD) {
     return new Set(hostIds)
   }
   if (

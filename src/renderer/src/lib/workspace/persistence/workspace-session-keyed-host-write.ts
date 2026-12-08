@@ -189,7 +189,9 @@ export function patchWorkspaceSessionEntriesByHost(
     diffs.push([hostId, diff])
   }
 
-  verifyKeyedSessionWriteOracle(state, fields, acknowledged, routing, diffs)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyKeyedSessionWriteOracle(state, fields, acknowledged, routing, diffs)
+  }
 
   type PreparedKeyedWrite = {
     hostId: ExecutionHostId

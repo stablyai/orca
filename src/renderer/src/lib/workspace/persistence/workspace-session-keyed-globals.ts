@@ -1,20 +1,24 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import {
-  isTeammateViewHostId,
-  isTeammateViewOwner
-} from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { collectTeammateViewTabIds } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+import { hasTeammateViewGlobalPatchEntries } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,
+  ACTIVE_EXECUTION_HOST_KEYED_FIELD,
+  ACTIVE_GLOBAL_TAB_KEYED_FIELD,
+  ACTIVE_REPO_KEYED_FIELD,
   ACTIVE_TAB_KEYED_FIELD,
+  ACTIVE_WORKSPACE_KEYED_FIELD,
+  ACTIVE_WORKTREE_KEYED_FIELD,
+  BROWSER_CLOSE_INTENTS_KEYED_FIELD,
+  BROWSER_HISTORY_KEYED_FIELD,
   DEFAULT_TABS_APPLIED_KEYED_FIELD,
-  LAST_VISITED_KEYED_FIELD
+  LAST_VISITED_KEYED_FIELD,
+  TERMINAL_CLOSE_INTENTS_KEYED_FIELD,
+  WORKSPACE_DOC_HISTORY_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 
 export function hasEditOpenFile(
@@ -69,51 +73,25 @@ export function isSafeGlobalFocusState(
   snapshot: WorkspaceSessionSnapshot,
   globalFields: WorkspaceSessionPatch
 ): boolean {
-  if (
-    isPersonWorkspaceKey(snapshot.activeWorktreeId) ||
-    isPersonWorkspaceKey(snapshot.activeWorkspaceKey) ||
-    isTeammateViewHostId(snapshot.activeWorkspaceExecutionHostId)
-  ) {
+  const wt = snapshot.activeWorktreeId
+  const terminalTabs = wt ? snapshot.tabsByWorktree[wt] : undefined
+  if (hasTeammateViewGlobalPatchEntries(snapshot, globalFields, terminalTabs)) {
     return false
   }
   const activeTabId = globalFields.activeTabId
   if (activeTabId) {
-    const wt = snapshot.activeWorktreeId
     if (!wt) {
       return false
     }
-    const terminalTabs = snapshot.tabsByWorktree[wt]
     const foundInTerminal = terminalTabs?.some((tab) => tab.id === activeTabId)
-    if (foundInTerminal) {
-      if (collectTeammateViewTabIds({ tabsByWorktree: { [wt]: terminalTabs } }).size > 0) {
-        return false
-      }
-    } else if (
+    if (
+      !foundInTerminal &&
       !snapshot.unifiedTabsByWorktree[wt]?.some(
         (tab) => tab.id === activeTabId || tab.entityId === activeTabId
       )
     ) {
       return false
     }
-  }
-  if (
-    globalFields.workspaceDocHistory?.some((entry) =>
-      isPersonWorkspaceKey(entry.docLocation.worktreeId)
-    )
-  ) {
-    return false
-  }
-  if (
-    globalFields.clientHostedBrowserCloseIntentsByEnvironment &&
-    Object.keys(globalFields.clientHostedBrowserCloseIntentsByEnvironment).some(isTeammateViewOwner)
-  ) {
-    return false
-  }
-  if (
-    globalFields.pairedTerminalTabCloseIntentsByEnvironment &&
-    Object.keys(globalFields.pairedTerminalTabCloseIntentsByEnvironment).some(isTeammateViewOwner)
-  ) {
-    return false
   }
   return true
 }
@@ -123,25 +101,23 @@ export function assignKeyedGlobalField(
   field: SessionRelevantField,
   target: WorkspaceSessionPatch
 ): void {
-  if (field === 'activeRepoId') {
-    target.activeRepoId = snapshot.activeRepoId
-  } else if (field === 'activeWorktreeId') {
-    target.activeWorktreeId = snapshot.activeWorktreeId
-  } else if (field === 'activeWorkspaceKey') {
-    target.activeWorkspaceKey = savedWorkspaceKey(snapshot.activeWorkspaceKey)
-  } else if (field === 'activeWorkspaceExecutionHostId') {
-    target.activeWorkspaceExecutionHostId = snapshot.activeWorkspaceExecutionHostId ?? null
-  } else if (field === 'activeTabId') {
-    target.activeTabId = snapshot.activeTabId
-  } else if (field === 'browserUrlHistory') {
-    target.browserUrlHistory = normalizeBrowserHistoryEntries(snapshot.browserUrlHistory)
-  } else if (field === 'workspaceDocHistory') {
-    target.workspaceDocHistory = normalizeWorkspaceDocHistoryEntries(snapshot.workspaceDocHistory)
-  } else if (field === 'clientHostedBrowserCloseIntentsByEnvironment') {
-    target.clientHostedBrowserCloseIntentsByEnvironment =
-      snapshot.clientHostedBrowserCloseIntentsByEnvironment
-  } else if (field === 'pairedTerminalTabCloseIntentsByEnvironment') {
-    target.pairedTerminalTabCloseIntentsByEnvironment =
-      snapshot.pairedTerminalTabCloseIntentsByEnvironment
+  if (field === ACTIVE_REPO_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.activeRepoId)
+  } else if (field === ACTIVE_WORKTREE_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.activeWorktreeId)
+  } else if (field === ACTIVE_WORKSPACE_KEYED_FIELD) {
+    Reflect.set(target, field, savedWorkspaceKey(snapshot.activeWorkspaceKey))
+  } else if (field === ACTIVE_EXECUTION_HOST_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.activeWorkspaceExecutionHostId ?? null)
+  } else if (field === ACTIVE_GLOBAL_TAB_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.activeTabId)
+  } else if (field === BROWSER_HISTORY_KEYED_FIELD) {
+    Reflect.set(target, field, normalizeBrowserHistoryEntries(snapshot.browserUrlHistory))
+  } else if (field === WORKSPACE_DOC_HISTORY_KEYED_FIELD) {
+    Reflect.set(target, field, normalizeWorkspaceDocHistoryEntries(snapshot.workspaceDocHistory))
+  } else if (field === BROWSER_CLOSE_INTENTS_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.clientHostedBrowserCloseIntentsByEnvironment)
+  } else if (field === TERMINAL_CLOSE_INTENTS_KEYED_FIELD) {
+    Reflect.set(target, field, snapshot.pairedTerminalTabCloseIntentsByEnvironment)
   }
 }
