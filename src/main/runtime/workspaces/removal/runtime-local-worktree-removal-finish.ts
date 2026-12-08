@@ -13,7 +13,10 @@ import {
   removeMissingWorktreeRegistration,
   removeWorktree
 } from '../../../git/worktrees/removal/worktree-removal'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import {
+  runOrcaWorktreeMutation,
+  WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
+} from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError
@@ -23,9 +26,35 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
-export async function finishRuntimeLocalWorktreeRemoval(
+export function finishRuntimeLocalWorktreeRemoval(
+  args: RuntimeLocalWorktreeRemovalFinishArgs,
+  refreshed: GitWorktreeInfo,
+  gate: { finish: (removed: boolean) => Promise<void> },
+  checkoutDeleteSignal?: AbortSignal,
+  beforeCheckoutDelete?: () => Promise<void>,
+  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
+  // Hold structural watcher echoes through Git removal, branch delete, and host-state purge.
+  return runOrcaWorktreeMutation(
+    args.repo.id,
+    () =>
+      runFinishRuntimeLocalWorktreeRemoval(
+        args,
+        refreshed,
+        gate,
+        checkoutDeleteSignal,
+        beforeCheckoutDelete,
+        markerOptions
+      ),
+    { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
+  )
+}
+
+async function runFinishRuntimeLocalWorktreeRemoval(
   args: RuntimeLocalWorktreeRemovalFinishArgs,
   refreshed: GitWorktreeInfo,
   gate: { finish: (removed: boolean) => Promise<void> },
@@ -107,6 +136,11 @@ export async function finishRuntimeLocalWorktreeRemoval(
         )
         registration = await checkReplacedAfterTrash()
         if (registration === 'absent') {
+          await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+            force: args.force,
+            deleteBranch: args.deleteBranch,
+            hostId: getRepoExecutionHostId(repo)
+          })
           await cleanupRemovedWorktreePushTarget(args)
           await args.finishRemoval(undefined, false, refreshed.head)
         }
@@ -116,10 +150,13 @@ export async function finishRuntimeLocalWorktreeRemoval(
         throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
       }
     }
-    // Removal overtakes earlier scans; invalidate their catalogs.
-    runWorktreeChangeInvalidators(repo.id)
     completed = true
     if (registration === 'absent') {
+      await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+        force: args.force,
+        deleteBranch: args.deleteBranch,
+        hostId: getRepoExecutionHostId(repo)
+      })
       try {
         await cleanupRemovedWorktreePushTarget(args)
       } finally {

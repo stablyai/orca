@@ -2,6 +2,7 @@
 // tab, Slides as text, PDFs read off the main thread), paged, or the file itself to save.
 import type { DriveDownload, DriveReadView } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
+import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import {
@@ -39,15 +40,13 @@ function mediaUrl(id: string): string {
 
 /** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
 function decodeFileText(data: Buffer): string {
-  const signature = data.length >= 4 ? data.readUInt32BE(0) : undefined
-  if (signature === 0xfffe0000 || signature === 0x0000feff) {
+  const text = decodeTextWithByteOrderMark(data)
+  if (text === undefined) {
     throw new GoogleToolError(
       'This text file uses UTF-32. Save it with --download, or convert it to UTF-8 to read it here.'
     )
   }
-  const bom = data.length >= 2 ? data.readUInt16BE(0) : undefined
-  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8'
-  return new TextDecoder(encoding).decode(data)
+  return text
 }
 
 async function fileText(

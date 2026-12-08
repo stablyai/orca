@@ -1,5 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 
 export class AgentSessionAcquisitionRefusal extends Error {
   readonly code = 'agent_session_operation_invalid'
@@ -95,4 +96,23 @@ export function withCommandFingerprint<TError extends Error>(
   fingerprint: string | undefined
 ): TError {
   return fingerprint ? Object.assign(error, { commandFingerprint: fingerprint }) : error
+}
+
+const LAUNCH_ACCOUNT_FENCED = 'AgentSessionLaunchAccountFenced'
+
+/** A replayed start resolved its launch to another account than the one its replay was allowed
+ *  for (see `StructuredAgentSessionStartupAttempt.accountFence`). Nothing spawned; the host ends
+ *  the start with the answer it was replaying. */
+export function launchAccountFencedError(): AgentSessionPreSpawnError {
+  const fenced = new Error('the account changed before a replayed start launched')
+  fenced.name = LAUNCH_ACCOUNT_FENCED
+  return new AgentSessionPreSpawnError(fenced, { reason: 'accountSwitchInProgress' })
+}
+
+export function isLaunchAccountFenced(error: unknown): boolean {
+  return (
+    findInErrorChain(error, (cause) =>
+      cause.name === LAUNCH_ACCOUNT_FENCED ? true : undefined
+    ) === true
+  )
 }

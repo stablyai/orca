@@ -42,8 +42,14 @@ export async function downloadRuntimeFileToClient(
  * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first.
  * False when no app opened it; a cancelled save dialog counts as handled.
  */
-export async function openRuntimeFileWithDefaultApp(source: RuntimeFileReadArgs): Promise<boolean> {
+export async function openRuntimeFileWithDefaultApp(
+  source: RuntimeFileReadArgs,
+  { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
+): Promise<boolean> {
   const download = await downloadRuntimeFileToClient(source)
+  if (!isCurrent()) {
+    return true
+  }
   if (!download) {
     return window.api.shell.openFilePath(source.filePath, LOCAL_EXECUTION_HOST_ID)
   }

@@ -1,0 +1,175 @@
+import {
+  CLAUDE_RESET_GRANT_ID_REGEX,
+  CLAUDE_RESET_LIMIT_TYPES,
+  type ClaudeResetGrant,
+  type ClaudeResetGrantKind,
+  type ClaudeResetGrantsState,
+  type ClaudeResetLimitType
+} from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
+import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
+import { parseUsageRetryAfterMs } from '../usage-retry-after'
+
+const CLAUDE_RESET_GRANTS_URL =
+  'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
+const MAX_PARSED_GRANTS = 64
+const MAX_LIMIT_ENTRIES = 32
+const DEFAULT_GRANT_429_BACKOFF_MS = 60_000
+const MAX_BACKOFF_SCOPES = 64
+const grantRetryUntilByScope = new Map<string, number>()
+let overflowGrantRetryUntil = 0
+const KNOWN_LIMIT_TYPES = new Map(CLAUDE_RESET_LIMIT_TYPES.map((t) => [t, t]))
+
+export function clearClaudeResetGrantBackoffForTests(): void {
+  grantRetryUntilByScope.clear()
+  overflowGrantRetryUntil = 0
+}
+function recordGrantRetryBackoff(scopeKey: string, retryAfterMs: number, now: number): void {
+  const until = now + retryAfterMs
+  if (!grantRetryUntilByScope.has(scopeKey) && grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
+    for (const [k, existingUntil] of grantRetryUntilByScope) {
+      if (existingUntil <= now) {
+        grantRetryUntilByScope.delete(k)
+      }
+    }
+    if (grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
+      overflowGrantRetryUntil = Math.max(overflowGrantRetryUntil, until)
+      return
+    }
+  }
+  grantRetryUntilByScope.set(scopeKey, Math.max(grantRetryUntilByScope.get(scopeKey) ?? 0, until))
+}
+function parseLimitList(raw: unknown): ClaudeResetLimitType[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const seen = new Set<ClaudeResetLimitType>()
+  for (let i = 0, limit = Math.min(raw.length, MAX_LIMIT_ENTRIES); i < limit; i += 1) {
+    const v = typeof raw[i] === 'string' ? KNOWN_LIMIT_TYPES.get(raw[i]) : undefined
+    if (v) {
+      seen.add(v)
+    }
+  }
+  return [...seen]
+}
+function parseSingleGrant(item: unknown, now: number): ClaudeResetGrant | null {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return null
+  }
+  const id = 'id' in item && typeof item.id === 'string' ? item.id : null
+  const resetsLeft =
+    'resets_left' in item && typeof item.resets_left === 'number' ? item.resets_left : -1
+  if (
+    !id ||
+    !CLAUDE_RESET_GRANT_ID_REGEX.test(id) ||
+    !Number.isInteger(resetsLeft) ||
+    resetsLeft <= 0 ||
+    !('usable_now' in item && item.usable_now === true) ||
+    ('paused' in item && item.paused === true)
+  ) {
+    return null
+  }
+  const rawEnds =
+    'ends_at' in item && typeof item.ends_at === 'string' ? Date.parse(item.ends_at) : Number.NaN
+  const endsAt = Number.isFinite(rawEnds) ? rawEnds : null
+  if (endsAt !== null && endsAt <= now) {
+    return null
+  }
+  const clears = 'clears' in item ? parseLimitList(item.clears) : []
+  const rawType = 'type' in item ? item.type : undefined
+  const hasFiveHour = clears.includes('five_hour')
+  const hasOther = clears.some((l) => l !== 'five_hour')
+  const kind: ClaudeResetGrantKind =
+    'gives_back_weekly' in item && item.gives_back_weekly === true
+      ? 'fable'
+      : rawType === 'session' || rawType === 'weekly' || rawType === 'full'
+        ? rawType
+        : hasFiveHour && !hasOther
+          ? 'session'
+          : hasOther && !hasFiveHour
+            ? 'weekly'
+            : 'full'
+  return { id, kind, resetsLeft, endsAt, clears }
+}
+export function parseClaudeResetGrants(
+  raw: unknown,
+  now = Date.now()
+): ClaudeResetGrantsState | null {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    !('eligible' in raw) ||
+    raw.eligible !== true
+  ) {
+    return null
+  }
+  const rawGrants = 'grants' in raw && Array.isArray(raw.grants) ? raw.grants : []
+  const grants: ClaudeResetGrant[] = []
+  for (let i = 0, count = Math.min(rawGrants.length, MAX_PARSED_GRANTS); i < count; i += 1) {
+    const grant = parseSingleGrant(rawGrants[i], now)
+    if (grant) {
+      grants.push(grant)
+    }
+  }
+  if (grants.length === 0) {
+    return null
+  }
+  const rawNextId =
+    'next_grant_id' in raw && typeof raw.next_grant_id === 'string' ? raw.next_grant_id : null
+  const nextGrantId =
+    rawNextId &&
+    CLAUDE_RESET_GRANT_ID_REGEX.test(rawNextId) &&
+    grants.some((g) => g.id === rawNextId)
+      ? rawNextId
+      : null
+  return {
+    grants,
+    exhausted: 'exhausted' in raw ? parseLimitList(raw.exhausted) : [],
+    ...(nextGrantId ? { nextGrantId } : {})
+  }
+}
+
+export async function fetchClaudeResetGrants(
+  token: string,
+  signal?: AbortSignal,
+  account?: ClaudeUsageAccount
+): Promise<ClaudeResetGrantsState | null> {
+  const scopeKey = account?.configDir || 'default'
+  const now = Date.now()
+  const retryUntil = grantRetryUntilByScope.get(scopeKey)
+  if (
+    signal?.aborted ||
+    (overflowGrantRetryUntil > now && retryUntil === undefined) ||
+    (retryUntil !== undefined && retryUntil > now)
+  ) {
+    return null
+  }
+  grantRetryUntilByScope.delete(scopeKey)
+  try {
+    const response = await requestClaudeOAuthEndpoint(
+      CLAUDE_RESET_GRANTS_URL,
+      token,
+      { method: 'GET' },
+      signal,
+      account
+    )
+    if (response.status === 429) {
+      const retryMs =
+        parseUsageRetryAfterMs(response.headers.get('retry-after')) ?? DEFAULT_GRANT_429_BACKOFF_MS
+      recordGrantRetryBackoff(scopeKey, retryMs, Date.now())
+      return null
+    }
+    if (!response.ok || signal?.aborted) {
+      return null
+    }
+    if ((grantRetryUntilByScope.get(scopeKey) ?? 0) <= now) {
+      grantRetryUntilByScope.delete(scopeKey)
+    }
+    const body: unknown = await response.json()
+    return body && typeof body === 'object' && !Array.isArray(body) && 'cedar_ember' in body
+      ? parseClaudeResetGrants(body.cedar_ember)
+      : null
+  } catch {
+    return null
+  }
+}

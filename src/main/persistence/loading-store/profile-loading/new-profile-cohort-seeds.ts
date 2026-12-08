@@ -13,6 +13,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatMarkNewMessages: false,
   nativeChatComposerDetails: true,
   floatingWorkspaceInSettings: false,
+  workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
@@ -24,6 +25,15 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false
 } as const satisfies Partial<GlobalSettings>
+
+/** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
+export const EXISTING_PROFILE_ON_COHORT_KEYS = [
+  'floatingWorkspaceInSettings',
+  'workspaceBoardAvailable',
+  'worktreeCardStyleInSettings',
+  'nativeChatMarkNewMessages',
+  'nativeChatComposerDetails'
+] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */
 export const ONE_SHOT_MIGRATION_MARKERS = {

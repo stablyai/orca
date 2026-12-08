@@ -8,8 +8,42 @@ export const RETENTION_AGE = '-24 hours'
 const recent = (column: string): string => `julianday(${column}) > julianday('now', ?1)`
 const expired = (column: string): string => `julianday(${column}) <= julianday('now', ?1)`
 
-// Bound coordinators and unread mail are checked by the caller, which knows who is still live.
-export const RETIRED_RUN_SQL = `
+export const RETIRED_TASK_BLOCKER_SQL = `(t.status IN ('pending', 'ready', 'dispatched', 'blocked')
+  OR ${recent('t.created_at')} OR ${recent('t.completed_at')})`
+
+export const RETIRED_DISPATCH_BLOCKER_SQL = `(d.status IN ('pending', 'dispatched')
+  OR ${recent('d.created_at')} OR ${recent('d.dispatched_at')}
+  OR ${recent('d.completed_at')} OR ${recent('d.last_heartbeat_at')}
+  OR EXISTS (
+    SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
+      AND (${potentiallyLiveRemoteAttachmentSql('w.state')} OR ${recent('w.updated_at')}))
+  OR EXISTS (
+    SELECT 1 FROM remote_dispatch_attachments a WHERE a.dispatch_id = d.id
+      AND (${potentiallyLiveRemoteAttachmentSql('a.state')} OR ${recent('a.updated_at')}))
+  OR EXISTS (
+    SELECT 1 FROM worker_terminal_resources res WHERE res.owner_dispatch_id = d.id
+      AND ((res.ownership_state IN ('owned', 'transferred') AND res.release_state <> 'released')
+        OR res.auto_release_at IS NOT NULL OR ${recent('res.updated_at')}))
+  OR EXISTS (
+    SELECT 1 FROM worker_terminal_resources moved
+    WHERE moved.origin_dispatch_id = d.id AND NOT EXISTS (
+      -- NOT IN rebuilt the Run's Dispatch list per row: 130 ms for a Run with 675.
+      SELECT 1 FROM dispatch_contexts o WHERE o.id = moved.owner_dispatch_id AND o.run_id = d.run_id))
+  OR EXISTS (
+    SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id
+      AND (f.home_auto_release_at IS NOT NULL OR ${recent('f.updated_at')}))
+  OR EXISTS (
+    SELECT 1 FROM remote_questions q WHERE q.dispatch_id = d.id AND q.status = 'pending')
+  OR EXISTS (
+    SELECT 1 FROM federation_relay_items i WHERE i.dispatch_id = d.id
+      AND (i.acked_at IS NULL OR ${recent('i.acked_at')})))`
+
+export const RETIRED_MESSAGE_BLOCKER_SQL = recent('m.created_at')
+
+export const RETIRED_DELIVERY_BLOCKER_SQL = `(${recent('v.created_at')} OR ${recent('v.acknowledged_at')})`
+
+// Cheap Run-level and small-table checks; large child tables are paged in settled-run-retirement.
+export const RETIRED_RUN_SHELL_SQL = `
   r.legacy = 0 AND r.home_database = 'this_database'
   AND ${expired('r.created_at')} AND ${expired('r.updated_at')}
   AND NOT EXISTS (SELECT 1 FROM peer_runs WHERE peer_runs.run_id = r.id)
@@ -25,61 +59,39 @@ export const RETIRED_RUN_SQL = `
     WHERE owed.run_id = r.id AND p.presence = 'gone' AND p.report IS NOT NULL)
   AND NOT EXISTS (
     SELECT 1 FROM tasks t WHERE t.run_id = r.id
-      AND (t.status IN ('pending', 'ready', 'dispatched', 'blocked')
-        OR ${recent('t.created_at')} OR ${recent('t.completed_at')}))
-  AND NOT EXISTS (
-    SELECT 1 FROM dispatch_contexts d WHERE d.run_id = r.id
-      AND (d.status IN ('pending', 'dispatched')
-        OR ${recent('d.created_at')} OR ${recent('d.dispatched_at')}
-        OR ${recent('d.completed_at')} OR ${recent('d.last_heartbeat_at')}
-        OR EXISTS (
-          SELECT 1 FROM worker_dispatches w WHERE w.dispatch_id = d.id
-            AND (${potentiallyLiveRemoteAttachmentSql('w.state')} OR ${recent('w.updated_at')}))
-        OR EXISTS (
-          SELECT 1 FROM remote_dispatch_attachments a WHERE a.dispatch_id = d.id
-            AND (${potentiallyLiveRemoteAttachmentSql('a.state')} OR ${recent('a.updated_at')}))
-        OR EXISTS (
-          SELECT 1 FROM worker_terminal_resources res WHERE res.owner_dispatch_id = d.id
-            AND ((res.ownership_state IN ('owned', 'transferred') AND res.release_state <> 'released')
-              OR res.auto_release_at IS NOT NULL OR ${recent('res.updated_at')}))
-        OR EXISTS (
-          SELECT 1 FROM worker_terminal_resources moved
-          WHERE moved.origin_dispatch_id = d.id AND NOT EXISTS (
-            -- NOT IN rebuilt the Run's Dispatch list per row: 130 ms for a Run with 675.
-            SELECT 1 FROM dispatch_contexts o WHERE o.id = moved.owner_dispatch_id AND o.run_id = r.id))
-        OR EXISTS (
-          SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id
-            AND (f.home_auto_release_at IS NOT NULL OR ${recent('f.updated_at')}))
-        OR EXISTS (
-          SELECT 1 FROM remote_questions q WHERE q.dispatch_id = d.id AND q.status = 'pending')
-        OR EXISTS (
-          SELECT 1 FROM federation_relay_items i WHERE i.dispatch_id = d.id
-            AND (i.acked_at IS NULL OR ${recent('i.acked_at')}))))
+      AND t.status IN ('pending', 'ready', 'dispatched', 'blocked'))
   AND NOT EXISTS (
     SELECT 1 FROM question_threads q WHERE q.run_id = r.id
       AND (q.status = 'pending' OR ${recent('q.created_at')} OR ${recent('q.answered_at')}
         OR ${recent('q.closed_at')}))
   AND NOT EXISTS (
     SELECT 1 FROM decision_gates g WHERE g.run_id = r.id
-      AND (g.status = 'pending' OR ${recent('g.created_at')} OR ${recent('g.resolved_at')}))
-  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.run_id = r.id AND ${recent('m.created_at')})
+      AND (g.status = 'pending' OR ${recent('g.created_at')} OR ${recent('g.resolved_at')}))`
+
+// Bound coordinators and unread mail are checked by the caller, which knows who is still live.
+export const RETIRED_RUN_SQL = `
+  ${RETIRED_RUN_SHELL_SQL}
+  AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.run_id = r.id AND ${RETIRED_TASK_BLOCKER_SQL})
   AND NOT EXISTS (
-    SELECT 1 FROM deliveries v WHERE v.run_id = r.id
-      AND (${recent('v.created_at')} OR ${recent('v.acknowledged_at')}))`
+    SELECT 1 FROM dispatch_contexts d WHERE d.run_id = r.id AND ${RETIRED_DISPATCH_BLOCKER_SQL})
+  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.run_id = r.id AND ${RETIRED_MESSAGE_BLOCKER_SQL})
+  AND NOT EXISTS (
+    SELECT 1 FROM deliveries v WHERE v.run_id = r.id AND ${RETIRED_DELIVERY_BLOCKER_SQL})`
 
 const dispatchGone = (column: string): string =>
   `NOT EXISTS (SELECT 1 FROM dispatch_contexts WHERE id = ${column})
    AND NOT EXISTS (SELECT 1 FROM remote_dispatch_attachments WHERE dispatch_id = ${column})`
 
-// Pages by rowid so each step examines at most `limit` rows, kept or not.
+// Pages by rowid so each step examines at most `maxRows` rows, kept or not.
 const sweep = (
   table: string,
   predicate: string,
-  maxRows = Number.MAX_SAFE_INTEGER
-): { table: string; page: string; maxRows: number } => ({
+  maxRows: number
+): { table: string; page: string; remove: string; maxRows: number } => ({
   table,
   page: `SELECT rowid AS id, (${predicate}) AS doomed FROM ${table}
     WHERE rowid > ?2 ORDER BY rowid LIMIT ?3`,
+  remove: `DELETE FROM ${table} WHERE rowid = ?2 AND (${predicate})`,
   maxRows
 })
 
@@ -96,7 +108,8 @@ const EXPIRED_ROW_SWEEP_SQL = [
      AND NOT EXISTS (SELECT 1 FROM peer_runs WHERE conversation_id = federation_relay_items.dispatch_id)
      AND NOT EXISTS (
        SELECT 1 FROM peer_mail_conversations
-       WHERE conversation_id = federation_relay_items.dispatch_id)`
+       WHERE conversation_id = federation_relay_items.dispatch_id)`,
+    16
   ),
   sweep(
     'worker_terminal_archives',
@@ -109,17 +122,20 @@ const EXPIRED_ROW_SWEEP_SQL = [
     `${expired('updated_at')} AND release_state NOT IN ('requested', 'releasing')
      AND auto_release_at IS NULL
      AND ${dispatchGone('worker_terminal_resources.owner_dispatch_id')}
-     AND ${dispatchGone('worker_terminal_resources.origin_dispatch_id')}`
+     AND ${dispatchGone('worker_terminal_resources.origin_dispatch_id')}`,
+    32
   ),
   sweep(
     'worker_dispatches',
     `${expired('updated_at')} AND NOT ${potentiallyLiveRemoteAttachmentSql('state')}
-     AND ${dispatchGone('worker_dispatches.dispatch_id')}`
+     AND ${dispatchGone('worker_dispatches.dispatch_id')}`,
+    64
   ),
   sweep(
     'removed_orchestration_work',
     `${expired('removed_at')} AND (run_id IS NULL
-       OR NOT EXISTS (SELECT 1 FROM runs WHERE id = removed_orchestration_work.run_id))`
+       OR NOT EXISTS (SELECT 1 FROM runs WHERE id = removed_orchestration_work.run_id))`,
+    128
   )
 ]
 
@@ -167,18 +183,21 @@ export function deleteExpiredOrchestrationRows(
   limit: number
 ): number | null {
   const { db } = orchestrationDb
-  const { table, page, maxRows } = EXPIRED_ROW_SWEEP_SQL[sweepIndex]!
+  const { page, remove, maxRows } = EXPIRED_ROW_SWEEP_SQL[sweepIndex]!
   const rowsPerStep = Math.min(limit, maxRows)
-  return runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
+  const rows = db.prepare(page).all(RETENTION_AGE, afterRowid, rowsPerStep)
+  const next = rows.length < rowsPerStep ? null : Number(rows.at(-1)!.id)
+  const doomedIds = rows.flatMap((row) => (row.doomed ? [Number(row.id)] : []))
+  if (doomedIds.length === 0) {
+    return next
+  }
+  runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
     const watermark = readRemovedWorkWatermark(db)
-    const rows = db.prepare(page).all(RETENTION_AGE, afterRowid, rowsPerStep)
-    const remove = db.prepare(`DELETE FROM ${table} WHERE rowid = ?`)
-    for (const row of rows) {
-      if (row.doomed) {
-        remove.run(Number(row.id))
-      }
+    const deleteRow = db.prepare(remove)
+    for (const id of doomedIds) {
+      deleteRow.run(RETENTION_AGE, id)
     }
     forgetUnownedRemovedWork(orchestrationDb, watermark)
-    return rows.length < rowsPerStep ? null : Number(rows.at(-1)!.id)
   })
+  return next
 }

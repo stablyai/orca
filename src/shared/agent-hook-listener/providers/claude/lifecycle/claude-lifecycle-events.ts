@@ -76,11 +76,12 @@ export function normalizeClaudeSubagentLifecycleEvent(
         )
       }
       roster = getOrCreateClaudeSubagentRoster(state, paneKey)
+      const now = Date.now()
       upsertWorkingClaudeSubagent(
         roster,
         agentId,
-        { agentType: readString(hookPayload, 'agent_type') },
-        Date.now()
+        { agentType: readString(hookPayload, 'agent_type'), runStartedAt: now },
+        now
       )
     } else {
       if (roster) {

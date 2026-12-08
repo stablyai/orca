@@ -35,6 +35,7 @@ import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/sess
 import { NativeChatInstallStrip } from '../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
+import { useBotSignInWhere } from './bot-sign-in-where'
 
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
@@ -59,12 +60,15 @@ async function tryAgain(bot: Bot): Promise<void> {
 function TryAgain({
   bot,
   commandRefusal,
-  signIn
+  signIn,
+  signInWhere
 }: {
   bot: Bot
   /** The agent's Command setting is why it failed, so its fix is one press away. */
   commandRefusal: BotSetupRefusal | null
   signIn: NativeChatSignInNoticeView | null
+  /** The computer the agent isn't signed in on, when that is why it failed. */
+  signInWhere: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [asked, setAsked] = useState(false)
@@ -82,7 +86,7 @@ function TryAgain({
     <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
       {/* An agent whose Sign in opens its CLI says the step to take there. */}
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-        {signIn?.steps ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
+        {signIn?.steps ?? signInWhere ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
       </span>
       {commandRefusal && resetAction ? (
         <Button
@@ -171,6 +175,7 @@ function BotSetupSteps({
   const { install, signIn } = useBotSetupInstall(bot, failed && isVisible, retry)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
+  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
   const signInView =
     owed && !install && !signIn
       ? nativeChatSignInNoticeView(
@@ -228,6 +233,7 @@ function BotSetupSteps({
             firstScreen.refused?.kind === 'agentCommandNotRunnable' ? firstScreen.refused : null
           }
           signIn={signInView}
+          signInWhere={signInWhere}
         />
       ) : null}
     </div>

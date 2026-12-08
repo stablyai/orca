@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
+import { createProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import { AcpTimelineTranslator } from './acp-timeline-translator'
+
+function runUpdates(updates: readonly Record<string, unknown>[]) {
+  const overlay = new AcpHistoryJournalOverlay()
+  const translator = new AcpTimelineTranslator({
+    sessionId: 'sess-1',
+    dialect: ANTIGRAVITY_ACP_DIALECT
+  })
+  const assembler = createProviderTimelineAssembler({
+    sink: overlay.sink,
+    sessionId: 'chat-1',
+    agent: 'antigravity',
+    generation: 'gen-1',
+    namespace: 'sess-1',
+    schedule: () => () => {}
+  })
+  const apply = (events: readonly ProviderTimelineEvent[]) => {
+    for (const event of events) {
+      const result = assembler.apply(event)
+      expect(result.admission.accepted).toBe(true)
+      expect(result.dropped).toBeUndefined()
+    }
+  }
+  apply(translator.openPrompt('prompt-1', 1).events)
+  updates.forEach((update, index) => {
+    apply(translator.notification('session/update', { sessionId: 'sess-1', update }, index + 2))
+  })
+  apply(translator.promptResult('prompt-1', { stopReason: 'end_turn' }, updates.length + 2))
+  assembler.dispose()
+  return overlay.created().flatMap((item) => {
+    if (item.body.kind !== 'message') {
+      return []
+    }
+    const text = item.body.blocks
+      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      .join('')
+    return [{ role: item.body.role, text }]
+  })
+}
+
+const message = (text: string) => ({
+  sessionUpdate: 'agent_message_chunk',
+  content: { type: 'text', text }
+})
+const thought = (text: string) => ({
+  sessionUpdate: 'agent_thought_chunk',
+  content: { type: 'text', text }
+})
+
+describe('ACP anonymous text channel transitions', () => {
+  it('starts a new message on each channel switch instead of concatenating', () => {
+    expect(runUpdates([message('A1'), thought('R1'), message('A2'), thought('R2')])).toEqual([
+      { role: 'assistant', text: 'A1' },
+      { role: 'reasoning', text: 'R1' },
+      { role: 'assistant', text: 'A2' },
+      { role: 'reasoning', text: 'R2' }
+    ])
+  })
+
+  it('coalesces consecutive chunks on the same channel', () => {
+    expect(runUpdates([message('Hello '), message('world.')])).toEqual([
+      { role: 'assistant', text: 'Hello world.' }
+    ])
+  })
+
+  it('closes the anonymous stream at a reply boundary without dropping the close', () => {
+    const usage = { sessionUpdate: 'usage_update', used: 1, size: 10 }
+    expect(runUpdates([message('Before.'), usage, message('After.')])).toEqual([
+      { role: 'assistant', text: 'Before.' },
+      { role: 'assistant', text: 'After.' }
+    ])
+  })
+})

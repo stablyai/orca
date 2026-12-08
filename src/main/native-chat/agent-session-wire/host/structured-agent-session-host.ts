@@ -229,7 +229,7 @@ export class StructuredAgentSessionHost {
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
-    this.sessions.endPublications()
+    this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
     ;[this.usageLimitContinue, this.idleCompaction].forEach((background) => background.dispose())
   }
@@ -306,7 +306,7 @@ export class StructuredAgentSessionHost {
   sendAnswer = this.reads.sendAnswer
   mailObservation = this.reads.mailObservation
   holdMailSources = this.reads.holdMailSources
-  wakeQueuedMessages = (sessionId: string) => this.queued.refresh(sessionId)
+  wakeQueuedMessages = this.queued.refresh
 
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination
@@ -318,7 +318,7 @@ export class StructuredAgentSessionHost {
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
-  subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
+  subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
   settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
