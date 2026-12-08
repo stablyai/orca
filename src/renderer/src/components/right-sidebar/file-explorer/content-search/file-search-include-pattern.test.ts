@@ -36,11 +36,11 @@ describe('selectedExplorerFolderIncludeGlob', () => {
     )
   })
 
-  it('ignores the hidden tree selection while the Host overlay is shown', () => {
+  it('claims the shortcut unscoped while the Host overlay is shown', () => {
     const shell = shellWith(
       '<button></button><div data-file-explorer-host-overlay=""><input /></div>'
     )
-    expect(selectedExplorerFolderIncludeGlob(shell.querySelector('input'))).toBeNull()
-    expect(selectedExplorerFolderIncludeGlob(shell.querySelector('button'))).toBeNull()
+    expect(selectedExplorerFolderIncludeGlob(shell.querySelector('input'))).toBe('')
+    expect(selectedExplorerFolderIncludeGlob(shell.querySelector('button'))).toBe('')
   })
 })
