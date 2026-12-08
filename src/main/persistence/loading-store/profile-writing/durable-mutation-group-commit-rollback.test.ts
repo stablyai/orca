@@ -195,8 +195,11 @@ describe('durable mutation group commit rollback and bounds', () => {
                 paneKey: 'corrupt-pane',
                 worktreeId: workspace,
                 agent: 'claude',
-                sessionId: 'must-not-save',
-                sleptAt: 1
+                providerSession: { key: 'session_id', id: 'must-not-save' },
+                prompt: '',
+                state: 'done',
+                capturedAt: 1,
+                updatedAt: 1
               }
             }
           },

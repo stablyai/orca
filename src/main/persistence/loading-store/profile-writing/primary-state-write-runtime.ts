@@ -29,6 +29,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
   | 'heldLayouts'
+  | 'ptyBindingGenerations'
 >
 
 export function markPrimaryStateWriteDurable(

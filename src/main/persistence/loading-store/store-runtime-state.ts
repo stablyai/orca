@@ -49,8 +49,10 @@ export type DurableProfileStateMutation<T> = {
 }
 
 export type DurableMutationOptions = {
-  /** Keep applied state on write failure (no rollback); starts a new batch if earlier items roll back. */
+  /** Keep applied state on write failure (no rollback); never shares a batch with rollbackable entries. */
   keepOnWriteFailure?: boolean
+  /** Commit alone as a batch barrier (for mutations with external side effects like onApplied). */
+  isolated?: boolean
 }
 
 export type StoreRuntimeOptions = {

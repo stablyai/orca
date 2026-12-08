@@ -71,6 +71,7 @@ export class PrimaryStateWriteOperations {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
     const keepOnWriteFailure = options?.keepOnWriteFailure === true
+    const isolated = options?.isolated === true
     let resolve!: (value: T) => void
     let reject!: (error: unknown) => void
     const write = new Promise<T>((accept, refuse) => {
@@ -90,19 +91,17 @@ export class PrimaryStateWriteOperations {
       reject
     }
     const openBatch = context.queuedMutationBatch
-    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
+    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure, isolated)) {
       openBatch.entries.push(entry)
       // Late joiners must still wait for snapshot file work staged after the batch opened.
       if (runtime.pendingSnapshotFileWork) {
         openBatch.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
       }
-      if (!keepOnWriteFailure) {
-        openBatch.hasRollbackable = true
-      }
     } else {
       const batch: QueuedDurableMutationBatch = {
         entries: [entry],
-        hasRollbackable: !keepOnWriteFailure,
+        keepOnWriteFailure,
+        isolated,
         pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
       }
       enqueuePrimaryStateOperation(this, () =>
@@ -112,7 +111,7 @@ export class PrimaryStateWriteOperations {
           writeAsync: () => writeToDiskAsync(this)
         })
       )
-      context.queuedMutationBatch = batch
+      context.queuedMutationBatch = isolated ? undefined : batch
     }
     noteRequestWrite(write)
     return write

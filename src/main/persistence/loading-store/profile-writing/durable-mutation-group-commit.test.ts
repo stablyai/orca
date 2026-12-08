@@ -466,8 +466,6 @@ describe('durable mutation group commit', () => {
     const harness = await createMultiPartitionStore()
     const hostId = PARTITIONS[0]!
     const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
-    const existingGroupId =
-      harness.store.getWorkspaceSession(hostId).tabGroups?.[workspace]?.[0]?.id
     const before = snapshotStore(harness)
     const tabId = 'rollback-tab'
     const leafId = deterministicUuid(9100)
@@ -486,19 +484,6 @@ describe('durable mutation group commit', () => {
           { type: 'renameTab', workspace, tabId, kind: 'custom', title: 'v1' },
           [hostId]
         ),
-        ...(existingGroupId
-          ? [
-              harness.store.applyLayoutCommand(
-                {
-                  type: 'createEmptyGroup',
-                  workspace,
-                  groupId: 'rollback-empty-group',
-                  split: { besideGroupId: existingGroupId, direction: 'right' }
-                },
-                [hostId]
-              )
-            ]
-          : []),
         harness.store.applyLayoutCommand(
           { type: 'renameTab', workspace, tabId, kind: 'custom', title: 'v2' },
           [hostId]

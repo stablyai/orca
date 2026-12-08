@@ -42,20 +42,28 @@ type AppliedBatchEntry = {
 
 export function canJoinDurableMutationBatch(
   batch: QueuedDurableMutationBatch | undefined,
-  keepOnWriteFailure: boolean
+  keepOnWriteFailure: boolean,
+  isolated: boolean
 ): batch is QueuedDurableMutationBatch {
   return (
     batch !== undefined &&
-    batch.entries.length < MAX_DURABLE_MUTATION_BATCH_SIZE &&
-    !(keepOnWriteFailure && batch.hasRollbackable)
+    !batch.isolated &&
+    !isolated &&
+    batch.keepOnWriteFailure === keepOnWriteFailure &&
+    batch.entries.length < MAX_DURABLE_MUTATION_BATCH_SIZE
   )
+}
+
+type CommitChunkFailure = {
+  error: unknown
+  replayEntries: readonly QueuedDurableMutationEntry[]
 }
 
 async function commitAppliedChunk(
   context: PrimaryStateWriteOperationsContext,
   applied: readonly AppliedBatchEntry[],
   runner: DurableMutationBatchRunner
-): Promise<void> {
+): Promise<CommitChunkFailure | null> {
   const { runtime } = context
   const requiredGeneration = runtime.writeGeneration
   try {
@@ -66,7 +74,8 @@ async function commitAppliedChunk(
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {
-    if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
+    const definiteFailure = profileStateWriterFailureOutcome(error) !== 'indeterminate'
+    if (definiteFailure) {
       const hasRollback = applied.some(({ mutation }) => mutation.rollback !== undefined)
       if (hasRollback) {
         try {
@@ -88,15 +97,26 @@ async function commitAppliedChunk(
           throw rollbackError
         }
       }
+      const replayEntries: QueuedDurableMutationEntry[] = []
+      for (const { entry, mutation } of applied) {
+        if (mutation.persist === false) {
+          // Re-admit non-persisting entries (refusals, view-only edits) against the rolled-back state.
+          replayEntries.push(entry)
+        } else {
+          entry.reject(error)
+        }
+      }
+      return { error, replayEntries }
     }
     for (const { entry } of applied) {
       entry.reject(error)
     }
-    throw error
+    return { error, replayEntries: [] }
   }
   for (const { mutation } of applied) {
     mutation.resolve()
   }
+  return null
 }
 
 /** Apply queued mutations in FIFO order in bounded chunks, persisting once per chunk. */
@@ -167,7 +187,12 @@ export async function executeDurableMutationBatch(
             runner.runAdmittedCallback('rollback', () => restorePartitionRefs(runtime, beforeRefs))
           }
           // Persist the clean prefix that applied before the throwing entry so those entries are not lost.
-          await commitAppliedChunk(context, applied, runner).catch(() => {})
+          const prefixFailure = await commitAppliedChunk(context, applied, runner).catch(() => null)
+          if (prefixFailure) {
+            for (const replayEntry of prefixFailure.replayEntries) {
+              replayEntry.reject(prefixFailure.error)
+            }
+          }
         }
         await stopAfterFailedPrimaryStateMutation(runtime, error)
         entry.reject(error)
@@ -212,12 +237,14 @@ export async function executeDurableMutationBatch(
     if (!needsWrite) {
       continue
     }
-    try {
-      await commitAppliedChunk(context, applied, runner)
-    } catch (error) {
+    const failure = await commitAppliedChunk(context, applied, runner)
+    if (failure) {
       if (!hasWriteError) {
         hasWriteError = true
-        firstWriteError = error
+        firstWriteError = failure.error
+      }
+      if (failure.replayEntries.length > 0) {
+        batch.entries.splice(cursor, 0, ...failure.replayEntries)
       }
     }
   }

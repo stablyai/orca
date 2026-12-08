@@ -18,7 +18,8 @@ export type QueuedDurableMutationEntry = {
 
 export type QueuedDurableMutationBatch = {
   entries: QueuedDurableMutationEntry[]
-  hasRollbackable: boolean
+  keepOnWriteFailure: boolean
+  isolated: boolean
   pendingSnapshotFileWork: Promise<void> | null
 }
 

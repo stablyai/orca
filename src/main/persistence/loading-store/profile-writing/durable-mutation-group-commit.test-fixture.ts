@@ -252,8 +252,11 @@ export function executeOp(store: Store, op: Op): Promise<unknown> {
             paneKey: op.paneKey,
             worktreeId: op.worktreeId,
             agent: 'claude',
-            sessionId: op.marker,
-            sleptAt: 1
+            providerSession: { key: 'session_id', id: op.marker },
+            prompt: '',
+            state: 'done',
+            capturedAt: 1,
+            updatedAt: 1
           }
         }
         store.setWorkspaceSession(next, op.hostId)
@@ -285,8 +288,11 @@ export function executeOp(store: Store, op: Op): Promise<unknown> {
                 paneKey: op.paneKey,
                 worktreeId: op.worktreeId,
                 agent: 'claude',
-                sessionId: op.marker,
-                sleptAt: 1
+                providerSession: { key: 'session_id', id: op.marker },
+                prompt: '',
+                state: 'done',
+                capturedAt: 1,
+                updatedAt: 1
               }
             }
           },

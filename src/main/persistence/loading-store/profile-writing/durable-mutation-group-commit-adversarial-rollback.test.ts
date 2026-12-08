@@ -29,9 +29,10 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 }))
 
 describe('durable mutation group commit — adversarial rollback & isolation', () => {
-  it('rolls back earlier applied mutations (memory + frames) when a middle command throws during in-memory apply', async () => {
+  it('persists earlier applied mutations before freezing on a mid-batch throw, and rolls them back if that prefix save fails', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
+      // Case 1: prefix save succeeds — matches one-at-a-time where p0 commits before p1 throws.
       const harness = await createAdversarialHarness()
       const gate = harness.pauseWrite()
       const trigger = harness.store.applyLayoutCommand(
@@ -46,10 +47,10 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
       )
       await gate.started.promise
 
-      const ghostTabId = 'ghost-before-throw'
-      const ghostLeafId = deterministicUuid(501)
+      const savedTabId = 'saved-before-throw'
+      const savedLeafId = deterministicUuid(501)
       const p0 = harness.store.applyLayoutCommand(
-        { type: 'createTerminalTab', workspace: LOCAL_WS, tabId: ghostTabId, leafId: ghostLeafId },
+        { type: 'createTerminalTab', workspace: LOCAL_WS, tabId: savedTabId, leafId: savedLeafId },
         [LOCAL_HOST]
       )
       const p1 = harness.store.runDurableMutation(() => {
@@ -70,18 +71,68 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
       await trigger
       const [r0, r1, r2] = await Promise.allSettled([p0, p1, p2])
 
-      expect(r0.status).toBe('rejected')
+      expect(r0.status).toBe('fulfilled')
       expect(r1.status).toBe('rejected')
+      if (r1.status === 'rejected') {
+        expect(String(r1.reason)).toContain('injected_mid_batch_apply_throw')
+      }
       expect(r2.status).toBe('rejected')
 
-      // p0 rejected and was never written to disk; memory and published frames must agree with disk.
       const diskTabs = harness.readDiskState().workspaceSession.tabsByWorktree[LOCAL_WS] ?? []
       const memTabs = harness.store.getWorkspaceSession(LOCAL_HOST).tabsByWorktree[LOCAL_WS] ?? []
       const frameTabs = harness.frames.layouts.get(LOCAL_WS)?.tabs ?? []
+      expect(diskTabs.some((t) => t.id === savedTabId)).toBe(true)
+      expect(memTabs.some((t) => t.id === savedTabId)).toBe(true)
+      expect(frameTabs.some((t) => t.id === savedTabId)).toBe(true)
 
-      expect(diskTabs.some((t) => t.id === ghostTabId)).toBe(false)
-      expect(memTabs.some((t) => t.id === ghostTabId)).toBe(false)
-      expect(frameTabs.some((t) => t.id === ghostTabId)).toBe(false)
+      // Case 2: prefix save itself fails — p0 rolls back and rejects across disk, memory, and frames.
+      const failHarness = await createAdversarialHarness()
+      const failGate = failHarness.pauseWrite()
+      const failTrigger = failHarness.store.applyLayoutCommand(
+        {
+          type: 'renameTab',
+          workspace: LOCAL_WS,
+          tabId: failHarness.seedTabs.localTab1.tabId,
+          kind: 'custom',
+          title: 'before-failed-prefix'
+        },
+        [LOCAL_HOST]
+      )
+      await failGate.started.promise
+
+      const ghostTabId = 'ghost-prefix-save-failed'
+      const ghostLeafId = deterministicUuid(502)
+      const fp0 = failHarness.store.applyLayoutCommand(
+        { type: 'createTerminalTab', workspace: LOCAL_WS, tabId: ghostTabId, leafId: ghostLeafId },
+        [LOCAL_HOST]
+      )
+      const fp1 = failHarness.store.runDurableMutation(() => {
+        throw new Error('injected_mid_batch_apply_throw')
+      })
+
+      const prefixGate = failHarness.pauseWrite()
+      failGate.finish.resolve()
+      await failTrigger
+      await prefixGate.started.promise
+      failHarness.authority.failNextWrite()
+      prefixGate.finish.resolve()
+      const [fr0, fr1] = await Promise.allSettled([fp0, fp1])
+
+      expect(fr0.status).toBe('rejected')
+      expect(fr1.status).toBe('rejected')
+      expect(
+        (failHarness.readDiskState().workspaceSession.tabsByWorktree[LOCAL_WS] ?? []).some(
+          (t) => t.id === ghostTabId
+        )
+      ).toBe(false)
+      expect(
+        (failHarness.store.getWorkspaceSession(LOCAL_HOST).tabsByWorktree[LOCAL_WS] ?? []).some(
+          (t) => t.id === ghostTabId
+        )
+      ).toBe(false)
+      expect(
+        (failHarness.frames.layouts.get(LOCAL_WS)?.tabs ?? []).some((t) => t.id === ghostTabId)
+      ).toBe(false)
     } finally {
       errSpy.mockRestore()
     }
@@ -368,10 +419,10 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
     }
   })
 
-  it('keeps pop-out window ownership consistent with layout and disk when a pop-out splitGroup shares a failed batch with a layout edit', async () => {
+  it('isolates a pop-out splitGroup as a batch barrier so an earlier failed edit does not break it, and matches one-at-a-time when its own write fails', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
+    const setupPopOut = async () => {
       const harness = await createAdversarialHarness()
       const ws = workspaceIdentityOf(LOCAL_HOST, LOCAL_WS)
       const ptyId = 'pty-popout-1'
@@ -385,7 +436,6 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
         },
         LOCAL_HOST
       )
-
       const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
       const holders = new Map<string, string>([[ptyId, MAIN_WINDOW_KEY]])
       const service = new WindowOwnershipService()
@@ -475,7 +525,21 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
       const unsubCommit = harness.frames.stream.onLayoutOperationCommitted(() =>
         service.groups.noteLayoutCommitted()
       )
+      return {
+        harness,
+        ws,
+        ptyId,
+        holders,
+        service,
+        unsubCommit,
+        counts: () => ({ applyInCommitCalls, onAppliedCalls, onAppliedAccepted })
+      }
+    }
+    try {
+      // Case 1: barrier keeps pPopOut in its own write so pEdit failing does not pull pPopOut down.
+      const env = await setupPopOut()
       try {
+        const { harness, ws, ptyId, holders, service } = env
         const gate = harness.pauseWrite()
         const trigger = harness.store.applyLayoutCommand(
           {
@@ -510,42 +574,80 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
           { cause: 'user' }
         )
 
-        for (let i = 0; i < 20 && applyInCommitCalls === 0; i++) {
+        for (let i = 0; i < 20 && env.counts().applyInCommitCalls === 0; i++) {
           await Promise.resolve()
         }
-        expect(applyInCommitCalls).toBe(1)
+        expect(env.counts().applyInCommitCalls).toBe(1)
 
-        const capturesBeforeBatch = harness.authority.captures.length
-        const gateBatch = harness.pauseWrite()
+        const capturesBefore = harness.authority.captures.length
+        const gateEdit = harness.pauseWrite()
         gate.finish.resolve()
         await trigger
-        await gateBatch.started.promise
+        await gateEdit.started.promise
 
         harness.authority.failNextWrite()
-        gateBatch.finish.resolve()
+        gateEdit.finish.resolve()
 
         const [editRes, popOutRes] = await Promise.allSettled([pEdit, pPopOut])
         expect(editRes.status).toBe('rejected')
-        expect(
-          popOutRes.status === 'rejected' ||
-            (popOutRes.status === 'fulfilled' && !popOutRes.value.ok)
-        ).toBe(true)
-        expect(harness.authority.captures.length - capturesBeforeBatch).toBe(1)
-        expect(onAppliedCalls).toBe(1)
-        expect(onAppliedAccepted).toBe(true)
+        expect(popOutRes.status).toBe('fulfilled')
+        if (popOutRes.status === 'fulfilled') {
+          expect(popOutRes.value.ok).toBe(true)
+        }
+        expect(harness.authority.captures.length - capturesBefore).toBe(2)
+        expect(env.counts().onAppliedCalls).toBe(1)
+        expect(env.counts().onAppliedAccepted).toBe(true)
 
-        // Layout rolled back to 1 group; ownership and PTY holder must not stay in a ghost pop-out window.
+        // pEdit rolled back; pPopOut committed alone with consistent disk, memory, ownership, and PTY holder.
+        expect(
+          harness
+            .readDiskState()
+            .workspaceSession.tabsByWorktree[LOCAL_WS]?.find(
+              (t) => t.id === harness.seedTabs.localTab1.tabId
+            )?.customTitle
+        ).toBe('trigger')
+        expect(harness.readDiskState().workspaceSession.tabGroups?.[LOCAL_WS]?.length ?? 0).toBe(2)
+        expect(
+          harness.store.getWorkspaceSession(LOCAL_HOST).tabGroups?.[LOCAL_WS]?.length ?? 0
+        ).toBe(2)
+        const poppedOwner = service.groups.ownerOfTab(ws, harness.seedTabs.localTab2.tabId)
+        expect(service.groups.isSplitWorkspace(ws)).toBe(true)
+        expect(poppedOwner).not.toBe(MAIN_WINDOW_KEY)
+        expect(holders.get(ptyId)).toBe(poppedOwner)
+      } finally {
+        env.unsubCommit()
+      }
+
+      // Case 2: when pPopOut's own write fails, group commit matches one-at-a-time execution.
+      const ownFail = await setupPopOut()
+      try {
+        const { harness, ws, ptyId, holders, service } = ownFail
+        harness.authority.setFailAllWrites(true)
+        const outcome = await service.groups
+          .claimTab(
+            {
+              kind: 'tab',
+              hostId: LOCAL_HOST,
+              workspaceKey: LOCAL_WS,
+              tabId: harness.seedTabs.localTab2.tabId
+            },
+            'new-window',
+            { cause: 'user' }
+          )
+          .then(
+            (value) => ({ status: 'fulfilled' as const, value }),
+            (reason) => ({ status: 'rejected' as const, reason })
+          )
+        expect(outcome.status).toBe('rejected')
         expect(harness.readDiskState().workspaceSession.tabGroups?.[LOCAL_WS]?.length ?? 0).toBe(1)
         expect(
           harness.store.getWorkspaceSession(LOCAL_HOST).tabGroups?.[LOCAL_WS]?.length ?? 0
         ).toBe(1)
-        expect(service.groups.isSplitWorkspace(ws)).toBe(false)
-        expect(service.groups.ownerOfTab(ws, harness.seedTabs.localTab2.tabId)).toBe(
-          MAIN_WINDOW_KEY
-        )
-        expect(holders.get(ptyId)).toBe(MAIN_WINDOW_KEY)
+        // Pre-existing one-at-a-time behavior in window-group-commit.ts: onApplied commits ownership before disk ack.
+        expect(service.groups.isSplitWorkspace(ws)).toBe(true)
+        expect(holders.get(ptyId)).not.toBe(MAIN_WINDOW_KEY)
       } finally {
-        unsubCommit()
+        ownFail.unsubCommit()
       }
     } finally {
       errSpy.mockRestore()

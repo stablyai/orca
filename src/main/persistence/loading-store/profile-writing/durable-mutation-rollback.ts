@@ -1,9 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import {
+  normalizeWorkspaceSessionPartitionId,
+  savedSessionPartitionIds,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../restoring-sessions/workspace-session-write-rollback'
+import { reboundLeafIds } from '../../terminal-topology/pane-ownership/layout-command-binding-generations'
+import { assignWorkspaceSessionPartition } from '../../terminal-topology/pane-ownership/terminal-topology-membership'
+import { setPtyBindingGeneration } from '../terminal-bindings/pty-binding-generations'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 
@@ -31,7 +38,10 @@ export function capturePartitionRefs(
   const remote = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
   const byHost = runtime.state.workspaceSessionsByHostId
   if (byHost) {
-    for (const hostId of Object.keys(byHost)) {
+    for (const hostId of savedSessionPartitionIds(byHost)) {
+      if (hostId === LOCAL_EXECUTION_HOST_ID) {
+        continue
+      }
       const session = byHost[hostId]
       if (session !== undefined) {
         remote.set(hostId, session)
@@ -49,17 +59,22 @@ export function restorePartitionRefs(
   runtime: PrimaryStateWriteOperationsRuntime,
   snapshot: PartitionRefSnapshot
 ): void {
-  runtime.state.workspaceSession = snapshot.local
-  if (snapshot.remote.size === 0) {
-    if (runtime.state.workspaceSessionsByHostId) {
-      runtime.state.workspaceSessionsByHostId = {}
+  assignWorkspaceSessionPartition(runtime.state, LOCAL_EXECUTION_HOST_ID, snapshot.local)
+  const currentRemoteIds = savedSessionPartitionIds(runtime.state.workspaceSessionsByHostId)
+  const allRemoteIds = new Set<WorkspaceSessionPartitionId>([
+    ...currentRemoteIds,
+    ...snapshot.remote.keys()
+  ])
+  for (const hostId of allRemoteIds) {
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      continue
     }
-  } else {
-    const restored: Record<string, WorkspaceSessionState> = {}
-    for (const [hostId, session] of snapshot.remote) {
-      restored[hostId] = session
+    const desired = snapshot.remote.get(hostId)
+    if (runtime.state.workspaceSessionsByHostId?.[hostId] !== desired) {
+      assignWorkspaceSessionPartition(runtime.state, hostId, desired, {
+        stampTeammateTabList: false
+      })
     }
-    runtime.state.workspaceSessionsByHostId = restored
   }
   runtime.heldLayouts.clear()
   for (const [hostId, views] of snapshot.held) {
@@ -116,25 +131,20 @@ function setPartitionSession(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState | undefined
 ): void {
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    if (session !== undefined) {
-      runtime.state.workspaceSession = session
-      runtime.dirtyProfileStateDomains?.add('workspaceSession')
-    }
+  if (hostId === LOCAL_EXECUTION_HOST_ID && session === undefined) {
     return
   }
-  const current = runtime.state.workspaceSessionsByHostId ?? {}
-  if (session === undefined) {
-    if (Object.hasOwn(current, hostId)) {
-      const next = { ...current }
-      delete next[hostId]
-      runtime.state.workspaceSessionsByHostId = next
-      runtime.dirtyProfileStateDomains?.add('workspaceSessionsByHostId')
-    }
+  if (
+    hostId !== LOCAL_EXECUTION_HOST_ID &&
+    session === undefined &&
+    !Object.hasOwn(runtime.state.workspaceSessionsByHostId ?? {}, hostId)
+  ) {
     return
   }
-  runtime.state.workspaceSessionsByHostId = { ...current, [hostId]: session }
-  runtime.dirtyProfileStateDomains?.add('workspaceSessionsByHostId')
+  const domain = assignWorkspaceSessionPartition(runtime.state, hostId, session, {
+    stampTeammateTabList: false
+  })
+  runtime.dirtyProfileStateDomains?.add(domain)
 }
 
 function setPartitionHeld(
@@ -163,6 +173,8 @@ export function rollbackBatchItemsInReverse(
   runtime: PrimaryStateWriteOperationsRuntime,
   items: readonly RollbackableBatchItem[]
 ): void {
+  const preRollbackSessions = capturePartitionRefs(runtime)
+  const gensBeforeRollback = new Map(runtime.ptyBindingGenerations)
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]!
     if (!item.rollback) {
@@ -215,6 +227,46 @@ export function rollbackBatchItemsInReverse(
       if (now !== before && isDeepStrictEqual(now, before)) {
         setPartitionHeld(runtime, hostId, before)
       }
+    }
+  }
+  reconcileRolledBackBindingGenerations(runtime, preRollbackSessions, gensBeforeRollback)
+}
+
+function reconcileRolledBackBindingGenerations(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  preRollback: PartitionRefSnapshot,
+  gensBeforeRollback: ReadonlyMap<string, number>
+): void {
+  const reboundByHost = new Map<WorkspaceSessionPartitionId, ReadonlySet<string>>()
+  const getRebound = (hostId: WorkspaceSessionPartitionId): ReadonlySet<string> => {
+    let cached = reboundByHost.get(hostId)
+    if (!cached) {
+      const before =
+        hostId === LOCAL_EXECUTION_HOST_ID ? preRollback.local : preRollback.remote.get(hostId)
+      const after = getPartitionSession(runtime, hostId)
+      cached = before && after ? new Set(reboundLeafIds(before, after)) : new Set<string>()
+      reboundByHost.set(hostId, cached)
+    }
+    return cached
+  }
+  for (const [key, afterGen] of runtime.ptyBindingGenerations) {
+    const beforeGen = gensBeforeRollback.get(key) ?? 0
+    if (afterGen <= beforeGen) {
+      continue
+    }
+    const sep = key.indexOf('\0')
+    if (sep <= 0) {
+      continue
+    }
+    const hostId = normalizeWorkspaceSessionPartitionId(key.slice(0, sep))
+    if (!hostId) {
+      continue
+    }
+    const leafId = key.slice(sep + 1)
+    // Collapse intermediate reverse-loop bumps into one atomic generation step only if the binding changed.
+    const targetGen = getRebound(hostId).has(leafId) ? beforeGen + 1 : beforeGen
+    if (afterGen !== targetGen) {
+      setPtyBindingGeneration(runtime, hostId, leafId, targetGen)
     }
   }
 }

@@ -246,101 +246,116 @@ describe('durable mutation group commit — adversarial ordering & boundaries', 
     expect(tabs.some((t) => t.id === 'queued-before-quit')).toBe(true)
   })
 
-  it('commits exactly MAX_DURABLE_MUTATION_BATCH_SIZE (256) queued commands in 1 write and splits 257 into 2 writes', async () => {
-    const harness = await createAdversarialHarness()
-    const { tabId } = harness.seedTabs.localTab1
+  it('commits exactly MAX_DURABLE_MUTATION_BATCH_SIZE queued commands in 1 write and splits MAX+1 into 2 writes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_700_000_000_000)
+    try {
+      const harness = await createAdversarialHarness()
+      const { tabId } = harness.seedTabs.localTab1
 
-    const gate0 = harness.pauseWrite()
-    const trigger0 = harness.store.applyLayoutCommand(
-      { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: 't0' },
-      [LOCAL_HOST]
-    )
-    await gate0.started.promise
-
-    const exact256: Promise<unknown>[] = []
-    let settled256 = 0
-    for (let i = 0; i < MAX_DURABLE_MUTATION_BATCH_SIZE; i++) {
-      exact256.push(
-        harness.store
-          .applyLayoutCommand(
-            { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: `exact-${i}` },
-            [LOCAL_HOST]
-          )
-          .then((res) => {
-            settled256++
-            return res
-          })
-      )
-    }
-
-    const capturesBefore256 = harness.authority.captures.length
-    const gate256 = harness.pauseWrite()
-    gate0.finish.resolve()
-    await trigger0
-    await gate256.started.promise
-
-    await Promise.resolve()
-    expect(settled256).toBe(0)
-
-    gate256.finish.resolve()
-    await Promise.all(exact256)
-    expect(harness.authority.captures.length - capturesBefore256).toBe(1)
-    expect(
-      harness.readDiskState().workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)
-        ?.customTitle
-    ).toBe(`exact-${MAX_DURABLE_MUTATION_BATCH_SIZE - 1}`)
-
-    const gateT = harness.pauseWrite()
-    const trigger1 = harness.store.applyLayoutCommand(
-      { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: 't1' },
-      [LOCAL_HOST]
-    )
-    await gateT.started.promise
-
-    const burst257: Promise<unknown>[] = []
-    let batch2Resolved = false
-    for (let i = 0; i < MAX_DURABLE_MUTATION_BATCH_SIZE + 1; i++) {
-      const p = harness.store.applyLayoutCommand(
-        { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: `spill-${i}` },
+      const gate0 = harness.pauseWrite()
+      const trigger0 = harness.store.applyLayoutCommand(
+        { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: 't0' },
         [LOCAL_HOST]
       )
-      if (i === MAX_DURABLE_MUTATION_BATCH_SIZE) {
-        burst257.push(
-          p.then((res) => {
-            batch2Resolved = true
-            return res
-          })
+      await gate0.started.promise
+
+      const exact256: Promise<unknown>[] = []
+      let settled256 = 0
+      for (let i = 0; i < MAX_DURABLE_MUTATION_BATCH_SIZE; i++) {
+        exact256.push(
+          harness.store
+            .applyLayoutCommand(
+              {
+                type: 'renameTab',
+                workspace: LOCAL_WS,
+                tabId,
+                kind: 'custom',
+                title: `exact-${i}`
+              },
+              [LOCAL_HOST]
+            )
+            .then((res) => {
+              settled256++
+              return res
+            })
         )
-      } else {
-        burst257.push(p)
       }
+
+      const capturesBefore256 = harness.authority.captures.length
+      const gate256 = harness.pauseWrite()
+      gate0.finish.resolve()
+      await trigger0
+      await gate256.started.promise
+
+      await Promise.resolve()
+      expect(settled256).toBe(0)
+
+      gate256.finish.resolve()
+      await Promise.all(exact256)
+      expect(harness.authority.captures.length - capturesBefore256).toBe(1)
+      expect(
+        harness
+          .readDiskState()
+          .workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)?.customTitle
+      ).toBe(`exact-${MAX_DURABLE_MUTATION_BATCH_SIZE - 1}`)
+
+      const gateT = harness.pauseWrite()
+      const trigger1 = harness.store.applyLayoutCommand(
+        { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: 't1' },
+        [LOCAL_HOST]
+      )
+      await gateT.started.promise
+
+      const burst257: Promise<unknown>[] = []
+      let batch2Resolved = false
+      for (let i = 0; i < MAX_DURABLE_MUTATION_BATCH_SIZE + 1; i++) {
+        const p = harness.store.applyLayoutCommand(
+          { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: `spill-${i}` },
+          [LOCAL_HOST]
+        )
+        if (i === MAX_DURABLE_MUTATION_BATCH_SIZE) {
+          burst257.push(
+            p.then((res) => {
+              batch2Resolved = true
+              return res
+            })
+          )
+        } else {
+          burst257.push(p)
+        }
+      }
+
+      const capturesBefore257 = harness.authority.captures.length
+      const gateB1 = harness.pauseWrite()
+      gateT.finish.resolve()
+      await trigger1
+      await gateB1.started.promise
+
+      const gateB2 = harness.pauseWrite()
+      gateB1.finish.resolve()
+      await gateB2.started.promise
+
+      await Promise.all(burst257.slice(0, MAX_DURABLE_MUTATION_BATCH_SIZE))
+      expect(batch2Resolved).toBe(false)
+      expect(
+        harness
+          .readDiskState()
+          .workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)?.customTitle
+      ).toBe(`spill-${MAX_DURABLE_MUTATION_BATCH_SIZE - 1}`)
+
+      gateB2.finish.resolve()
+      await burst257[MAX_DURABLE_MUTATION_BATCH_SIZE]
+      expect(batch2Resolved).toBe(true)
+      expect(harness.authority.captures.length - capturesBefore257).toBe(2)
+      expect(
+        harness
+          .readDiskState()
+          .workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)?.customTitle
+      ).toBe(`spill-${MAX_DURABLE_MUTATION_BATCH_SIZE}`)
+    } finally {
+      vi.useRealTimers()
     }
-
-    const capturesBefore257 = harness.authority.captures.length
-    const gateB1 = harness.pauseWrite()
-    gateT.finish.resolve()
-    await trigger1
-    await gateB1.started.promise
-
-    const gateB2 = harness.pauseWrite()
-    gateB1.finish.resolve()
-    await gateB2.started.promise
-
-    await Promise.all(burst257.slice(0, MAX_DURABLE_MUTATION_BATCH_SIZE))
-    expect(batch2Resolved).toBe(false)
-    expect(
-      harness.readDiskState().workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)
-        ?.customTitle
-    ).toBe(`spill-${MAX_DURABLE_MUTATION_BATCH_SIZE - 1}`)
-
-    gateB2.finish.resolve()
-    await burst257[MAX_DURABLE_MUTATION_BATCH_SIZE]
-    expect(batch2Resolved).toBe(true)
-    expect(harness.authority.captures.length - capturesBefore257).toBe(2)
-    expect(
-      harness.readDiskState().workspaceSession.tabsByWorktree[LOCAL_WS]?.find((t) => t.id === tabId)
-        ?.customTitle
-    ).toBe(`spill-${MAX_DURABLE_MUTATION_BATCH_SIZE}`)
   })
 
   it('preserves dirty non-layout profile domains across a failed layout batch and concurrent in-flight writes', async () => {
