@@ -2330,7 +2330,13 @@
           "disk": "disk",
           "warning": "warning",
           "tabs": "tabs",
-          "memory": "memory"
+          "memory": "memory",
+          "chat": "chat",
+          "history": "history"
+        },
+        "orcaChatHistory": {
+          "label": "Large chat history",
+          "description": "Suggest deleting Orca chats with their workspace when chat history grows large."
         }
       }
     },
@@ -25563,7 +25569,9 @@
           "legacyTitle": "Delete agent history when a workspace is deleted",
           "legacyDescription": "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered.",
           "legacyConfirmTitle": "Delete agent history from deleted workspaces?",
-          "legacyConfirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
+          "legacyConfirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
+          "orcaChatHistoryBadge": "Chat history: {{size}}",
+          "orcaChatHistoryTooltip": "Space Orca uses for its chat history on {{host}}, including chats from workspaces you still have."
         }
       },
       "notifications": {
@@ -33426,7 +33434,12 @@
       "description": "Find workspaces you no longer need in Settings > Workspace Cleanup.",
       "reviewOld": "Review old workspaces"
     },
-    "dontShowAgain": "Don't show again"
+    "dontShowAgain": "Don't show again",
+    "orcaChatHistory": {
+      "title": "Free up space from old chats",
+      "description": "Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.",
+      "review": "Review setting"
+    }
   },
   "ui": {
     "monthCalendar": {
