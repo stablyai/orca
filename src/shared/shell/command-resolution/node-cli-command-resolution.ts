@@ -45,7 +45,7 @@ function splitPath(
 
   return pathEnv
     .split(pathDelimiter)
-    .map((entry) => normalizePathEntry(platform, entry.trim()))
+    .map((entry) => normalizePathEntry(platform, entry))
     .filter(Boolean)
 }
 
