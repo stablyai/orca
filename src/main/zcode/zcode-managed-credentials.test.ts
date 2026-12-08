@@ -45,6 +45,49 @@ it('reads upstream enc:v2:env credentials from each managed secret source withou
   expect(await readZcodeV2PlanCredential(host)).toMatchObject(expected)
 })
 
+it.each(['selection', 'store'] as const)(
+  'refuses a credential snapshot when the %s changes during secret-file decryption',
+  async (changed) => {
+    const explicit = join(root, 'explicit-secret')
+    writeFileSync(explicit, fixture.provenance.secret)
+    host.env = { ZCODE_CREDENTIAL_SECRET_FILE: explicit }
+    const provider =
+      changed === 'selection'
+        ? 'account:bigmodel-individual-coding-plan'
+        : 'account:zai-individual-coding-plan'
+    const nextIdentity =
+      changed === 'selection'
+        ? 'synthetic-current-account'
+        : 'synthetic managed account/@with spaces'
+    const nextStore = {
+      ...fixture.credentials,
+      ...(changed === 'selection'
+        ? { [`account-provider:${provider}:identity`]: nextIdentity }
+        : {}),
+      [`account-provider:coding-plan:${provider}:account:${encodeURIComponent(nextIdentity)}:api-key`]:
+        'synthetic-current-key'
+    }
+    if (changed === 'selection') {
+      writeFileSync(join(directory, 'credentials.json'), JSON.stringify(nextStore))
+    }
+
+    const pending = readZcodeV2PlanCredential(host)
+    if (changed === 'selection') {
+      copyFileSync(
+        join(import.meta.dirname, 'fixtures/v2-upstream/bigmodel/provider_config.json'),
+        join(directory, 'provider_config.json')
+      )
+    } else {
+      writeFileSync(join(directory, 'credentials.json'), JSON.stringify(nextStore))
+    }
+    expect(await pending).toEqual({ status: 'unavailable' })
+    expect(await readZcodeV2PlanCredential(host)).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-current-key'
+    })
+  }
+)
+
 it('refuses wrong keys, unauthenticated values and incompatible secret sources', async () => {
   host.env = { ZCODE_CREDENTIAL_SECRET: 'different-managed-secret' }
   expect(await readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })

@@ -75,7 +75,8 @@ export async function readZcodeV2PlanCredential(
       return { status: 'unavailable' }
     }
     const credentialPath = join(base, '.zcode', 'v2', 'credentials.json')
-    const store = credentialSchema.parse(JSON.parse(readV2File(credentialPath)))
+    const rawStore = readV2File(credentialPath)
+    const store = credentialSchema.parse(JSON.parse(rawStore))
     const decrypt = createZcodeCredentialDecryptor(host, credentialPath, store)
     const rawIdentity = store[`account-provider:${selection.providerId}:identity`]
     if (!rawIdentity) {
@@ -95,6 +96,9 @@ export async function readZcodeV2PlanCredential(
     const apiKey = (await decrypt(rawKey)).trim()
     if (!apiKey || /[\r\n]/.test(apiKey)) {
       return { status: 'error' }
+    }
+    if (readV2File(configPath) !== rawConfig || readV2File(credentialPath) !== rawStore) {
+      return { status: 'unavailable' }
     }
     return {
       status: 'ok',
