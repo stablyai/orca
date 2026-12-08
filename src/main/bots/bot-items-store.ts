@@ -46,12 +46,14 @@ export class BotItemsStore extends BotItemsOwner {
         CREATE INDEX IF NOT EXISTS idx_item_events_owed_attachment_comments
         ON item_events(id) WHERE ${OWED_ATTACHMENT_COMMENTS};
         CREATE INDEX IF NOT EXISTS idx_item_events_status_at
-        ON item_events(item_uid, created_at) WHERE kind = 'status'`)
+        ON item_events(item_uid, created_at) WHERE kind = 'status';
+        CREATE INDEX IF NOT EXISTS idx_items_owner_chat
+        ON items(owner_bot_id, chat_id)`)
     }
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, access === 'read-only')
+    return new BotItemsStore(db, access === 'read-only', access === 'current')
   }
 
   /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */

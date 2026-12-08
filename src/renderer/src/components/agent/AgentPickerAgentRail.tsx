@@ -104,10 +104,13 @@ export type AgentPickerAgentRailProps = {
 export function useAgentPickerRailPane() {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
+  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null)
   return {
     paneRef: setSlot,
     searchRef: setSearchSlot,
     searchSlot,
+    sideRef: setSideSlot,
+    sideSlot,
     frame: (pane: ReactNode) => (slot ? createPortal(pane, slot) : null)
   }
 }
@@ -140,6 +143,7 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
 export function AgentPickerAgentRail({
   paneRef,
   searchRef,
+  sideRef,
   searching,
   listPx,
   variant = 'launch',
@@ -147,6 +151,8 @@ export function AgentPickerAgentRail({
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
+  /** A column docked right of the models (the effort levels); hidden while searching all agents. */
+  sideRef?: (node: HTMLElement | null) => void
   searching?: boolean
   /** The model list's exact height; the body then hugs it instead of holding one height. */
   listPx?: number
@@ -159,7 +165,11 @@ export function AgentPickerAgentRail({
         <div ref={searchRef} className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1.5'} />
       ) : null}
       <div
-        className={isSwitcher ? 'flex min-h-0 flex-1' : 'flex min-h-0 flex-1 px-2 pb-1.5'}
+        className={
+          isSwitcher
+            ? 'flex min-h-0 flex-1'
+            : cn('flex min-h-0 flex-1 pr-2 pb-1.5', searching && 'pl-2')
+        }
         style={
           listPx
             ? { height: isSwitcher ? `${listPx}px` : `calc(${listPx}px + 0.375rem)`, flex: 'none' }
@@ -169,7 +179,8 @@ export function AgentPickerAgentRail({
         <div
           className={cn(
             'relative shrink-0',
-            isSwitcher ? 'w-10' : cn('w-12', searching && 'hidden')
+            // 8px + 30px tab + 8px aligns launch rail tiles with search's px-2 inset and keeps equal gutters on both sides.
+            isSwitcher ? 'w-10' : cn('w-[46px]', searching && 'hidden')
           )}
         >
           <AgentPickerAgentList {...rail} variant={variant} />
@@ -190,6 +201,15 @@ export function AgentPickerAgentRail({
             className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
           />
         </div>
+        {sideRef ? (
+          <div
+            ref={sideRef}
+            className={cn(
+              'ml-1.5 flex w-44 shrink-0 flex-col overflow-hidden rounded-lg bg-muted/55 empty:hidden',
+              searching && 'hidden'
+            )}
+          />
+        ) : null}
       </div>
     </div>
   )
@@ -344,20 +364,13 @@ function AgentPickerRailTab({
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={cn(
-            'relative shrink-0 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            isSwitcher
-              ? cn(
-                  'mx-auto grid size-[30px] cursor-pointer place-items-center rounded-[8px] text-foreground',
-                  selected ? 'bg-foreground/8' : 'hover:bg-foreground/4'
-                )
-              : cn(
-                  'flex h-[30px] items-center justify-start pl-2',
-                  // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
-                  selected
-                    ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
-                    : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
-                  missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
-                ),
+            'relative mx-auto grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-[8px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            selected
+              ? 'bg-foreground/8 text-foreground'
+              : isSwitcher
+                ? 'text-foreground hover:bg-foreground/4'
+                : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
+            !isSwitcher && missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
             dimmed && 'opacity-25 hover:opacity-[.78]'
           )}
         >

@@ -57,7 +57,7 @@ export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1
       default: 'border-b border-border',
       framed: 'rounded-md border border-input',
       menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
-      pill: 'h-7 rounded-md border border-transparent bg-muted/70 px-2 py-0 transition-[background-color,border-color] focus-within:border-border focus-within:bg-background',
+      pill: 'h-9 rounded-md border border-transparent bg-muted/70 px-2.5 py-0 transition-[background-color,border-color] focus-within:border-border focus-within:bg-background',
       // 36px search over `picker` rows; px-2.5 puts the icon on the rows' check column.
       picker: 'h-9 border-b border-border px-2.5 py-0',
       palette:

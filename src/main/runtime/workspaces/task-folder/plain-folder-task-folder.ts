@@ -5,8 +5,7 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
-import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
   assertSafeGitArg,
   resolveTaskFolderMemberBaseRef,
@@ -65,15 +64,6 @@ async function pathExists(targetPath: string): Promise<boolean> {
     return true
   } catch {
     return false
-  }
-}
-
-async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string[] | undefined> {
-  try {
-    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.worktree?.include
-  } catch {
-    return undefined
   }
 }
 
@@ -196,6 +186,7 @@ export async function materializePlainFolderTaskFolder(args: {
         ? undefined
         : await resolveTaskFolderMemberBaseRef({
             repoPath: companion.sourcePath,
+            memberDisplayName: companion.displayName,
             memberOverrideBase: memberBaseBranches?.[companion.memberId],
             requestedBaseBranch: baseBranch,
             memberDefaultBase: companion.defaultBaseBranch,
@@ -222,8 +213,7 @@ export async function materializePlainFolderTaskFolder(args: {
         ...(!existingBranch ? { createdBranch: safeBranchName } : {})
       })
 
-      const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)
-      await copyWorktreeIncludedFiles(companion.sourcePath, checkoutPath, includePaths)
+      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
 
       const rawGitDir = (
         await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
