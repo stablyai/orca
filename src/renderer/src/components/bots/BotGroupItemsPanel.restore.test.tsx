@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type * as BotHostsModule from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItem } from '../../../../shared/bots/bot-items'
@@ -46,6 +47,11 @@ const FACES = { retain: () => () => {}, retryFailed: () => {} }
 const retry = (): void => {}
 
 vi.mock('@/lib/bot-catalog', () => ({ useBots: () => store.bots }))
+// An item no read holds is asked of each member's computer before it closes; none of them names an owner.
+vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotHostsModule>()),
+  callBotRpc: async () => null
+}))
 vi.mock('./items/use-bot-items', async () => {
   const { useSyncExternalStore } = await import('react')
   const { botRefKey: keyOf } = await import('@/lib/bot-hosts')
@@ -449,7 +455,7 @@ it('closes a neighbour whose activity moved it up before it was removed', () => 
   expect(pane()).toBeNull()
 })
 
-it('closes a reopened item whose member moved computers once every read lands, for good', () => {
+it('closes a reopened item whose member moved computers once every read lands, for good', async () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
   // The paired computer was replaced: the member is now another host's, which doesn't hold the item.
@@ -459,6 +465,8 @@ it('closes a reopened item whose member moved computers once every read lands, f
   mount(moved)
   expect(pane()).toBeNull()
   expect(listDisabled()).toBe(false)
+  // No member's computer names an owner either, so the walk closes.
+  await act(async () => {})
   cleanup()
   // Nothing is held or reopened on the next remount either.
   store.bots = [paired('env-1'), local]
