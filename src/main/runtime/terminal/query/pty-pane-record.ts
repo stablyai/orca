@@ -19,6 +19,9 @@ export function ptyRecordForPaneKey(
   },
   context?: TerminalIdentityReadContext
 ): RuntimePtyWorktreeRecord | null {
+  if (source.ptys.size === 0) {
+    return null
+  }
   const parsed = parsePaneKey(paneKey)
   let leafPty: RuntimePtyWorktreeRecord | null = null
   if (parsed) {

@@ -13,7 +13,11 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import { windowViewSaveForMain, type ReconnectFactsFor } from '../persistence/window-save-view'
+import {
+  windowViewSaveForMainWithScope,
+  type ReconnectFactsFor
+} from '../persistence/window-save-view'
+import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import {
   parseWindowViewRecord,
   type WindowViewRecord
@@ -176,10 +180,39 @@ function stagedSessionForMain(
   view: WindowViewRecord | undefined,
   quitResumeRecordsFor: QuitResumeRecordsFor,
   reconnectFactsFor: ReconnectFactsFor | undefined
-): WorkspaceSessionState {
+): { session: WorkspaceSessionState; written?: WrittenWorkspaceScope } {
   const session = store.getWorkspaceSession(hostId)
-  const stored = withQuitSleepRecords(hostId, session, quitResumeRecordsFor(session))
-  return windowViewSaveForMain(stored, state, hostId, view, reconnectFactsFor)
+  const quitRecords = quitResumeRecordsFor(session)
+  const stored =
+    quitRecords.length > 0 ? withQuitSleepRecords(hostId, session, quitRecords) : session
+  const result = windowViewSaveForMainWithScope(stored, state, hostId, view, reconnectFactsFor)
+  if (quitRecords.length > 0 && result.written) {
+    const workspaces = new Set(result.written.workspaces)
+    for (const record of quitRecords) {
+      workspaces.add(record.worktreeId)
+    }
+    return { session: result.session, written: { ...result.written, workspaces } }
+  }
+  return result
+}
+
+function sameShallowSession(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
+  if (left === right) {
+    return true
+  }
+  const leftRec: Record<string, unknown> = left
+  const rightRec: Record<string, unknown> = right
+  const leftKeys = Object.keys(leftRec)
+  const rightKeys = Object.keys(rightRec)
+  if (leftKeys.length !== rightKeys.length) {
+    return false
+  }
+  for (const key of leftKeys) {
+    if (!Object.hasOwn(rightRec, key) || leftRec[key] !== rightRec[key]) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Stages synchronously so beforeunload can answer; durability is joined separately. */
@@ -243,19 +276,19 @@ export function createRendererShutdownCheckpointService(
                   ownershipFence.shareOf
                 )
               : parsedView
-            store.stageWorkspaceSessionBeforeUnload(
-              ORCA_LAYOUT_OWNER_IS_MAIN
-                ? stagedSessionForMain(
-                    store,
-                    fencedState,
-                    hostId,
-                    fencedView,
-                    quitResumeRecordsFor,
-                    reconnectFactsFor
-                  )
-                : fencedState,
-              hostId
-            )
+            const staged = ORCA_LAYOUT_OWNER_IS_MAIN
+              ? stagedSessionForMain(
+                  store,
+                  fencedState,
+                  hostId,
+                  fencedView,
+                  quitResumeRecordsFor,
+                  reconnectFactsFor
+                )
+              : { session: fencedState }
+            if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sameShallowSession(stored, staged.session)) {
+              store.stageWorkspaceSessionBeforeUnload(staged.session, hostId, staged.written)
+            }
             recordSessionWriteTrace({
               op: 'shutdown-stage',
               hostId,
