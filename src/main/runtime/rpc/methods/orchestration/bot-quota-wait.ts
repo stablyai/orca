@@ -1,0 +1,130 @@
+import { BotQuotaWaitParams } from '../../../../../shared/rpc-contract/orchestration/bot-quota-wait-params'
+import { actsForOwner } from '../../../../../shared/bots/bot-acts-for'
+import { botOfAddress } from '../../../../../shared/bot-roster'
+
+import {
+  quotaWait,
+  registerQuotaWait
+} from '../../../orchestration/db/bot-requests/bot-quota-waits'
+import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  readBotQuotaSample,
+  usesGeminiQuota,
+  botCanTakeQuotaHandoff
+} from '../../../../bots/bot-quota-reading'
+import { readActingSender } from './messaging/bot-recipient'
+import { sendToBot } from './messaging/bot-request-send'
+import { defineOrchestrationMethod } from './access/orchestration-method-access'
+
+export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
+  name: 'orchestration.botQuotaWait',
+  access: { kind: 'localOnly', targets: {} },
+  permission: 'workspace',
+  share: 'not-shared',
+  params: BotQuotaWaitParams,
+  handler: async (params, context) => {
+    const { runtime } = context
+    const caller = sessionCallerOf(context.orchestrationCaller)
+    if (!caller || context.pairedDeviceId) {
+      throw new Error('Run quota-wait in the original local coordinator chat.')
+    }
+    runtime.bots.assertEnabled()
+    const db = runtime.getOrchestrationDb()
+    const acting = await readActingSender(runtime, db, caller.sessionId, { sender: caller }, null)
+    if (!acting || !actsForOwner(acting.turn.askers)) {
+      throw new Error('Only a chat acting for the owner can watch another bot.')
+    }
+    const waiting = 'resume' in params ? quotaWait(db, caller.address, params.resume) : undefined
+    if ('resume' in params && !waiting) {
+      throw new Error('No such wait from this chat.')
+    }
+    const bots = runtime.bots.list()
+    const bot =
+      'bot' in params
+        ? botOfAddress(bots, params.bot)
+        : bots.find((entry) => entry.id === waiting?.bot)
+    if (!bot || !(await usesGeminiQuota(runtime, bot))) {
+      throw new Error(
+        'Choose a local Antigravity bot using a known Gemini model on the current login.'
+      )
+    }
+    if (waiting?.phase === 'sent') {
+      return { id: waiting.id, state: 'sent' }
+    }
+    const sample = await readBotQuotaSample(runtime).catch(() => null)
+    if (!sample) {
+      return {
+        state: 'retryable',
+        reason: 'A fresh five-hour quota reading for the current login could not be verified.'
+      }
+    }
+    if ('prompt' in params) {
+      const saved = registerQuotaWait(db, caller.address, bot.id, params.prompt, sample, Date.now())
+      if (saved.account !== sample.account && saved.phase !== 'sent') {
+        return {
+          id: saved.id,
+          state: 'retryable',
+          reason: 'This chat already has that wait bound to a different login.'
+        }
+      }
+      return { id: saved.id, state: saved.phase }
+    }
+    if (
+      !waiting ||
+      waiting.phase !== 'ready' ||
+      sample.account !== waiting.account ||
+      !sample.available ||
+      sample.at < waiting.seen
+    ) {
+      return {
+        state: 'retryable',
+        reason: 'This wait has no confirmed recovery for the target now.'
+      }
+    }
+    const prior = db.db
+      .prepare(`SELECT 1 FROM bot_requests r JOIN messages m ON m.id=r.message_id
+      LEFT JOIN bot_request_outcomes o ON o.message_id=m.id
+      WHERE r.to_bot_id=? AND m.from_handle=? AND m.body=? AND r.purpose='handoff'
+        AND (o.outcome IS NULL OR o.outcome='unanswered'
+          OR (o.outcome!='dropped' AND unixepoch(o.recorded_at)*1000 >= ?))`)
+      .get(bot.id, caller.address, waiting.prompt, waiting.expires - 24 * 60 * 60_000 - 1000)
+    if (prior) {
+      db.db.prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=?").run(waiting.id)
+      return { id: waiting.id, state: 'already-handed-off' }
+    }
+    if (!(await botCanTakeQuotaHandoff(runtime, bot))) {
+      return {
+        state: 'retryable',
+        reason:
+          'The target chat is running or already scheduled to continue. Resume this wait after it settles.'
+      }
+    }
+    const sent = await sendToBot(context, {
+      sender: caller,
+      from: caller.address,
+      to: `bot:${bot.id}`,
+      routing: { run: undefined },
+      params: {
+        type: 'handoff',
+        subject: 'Continue pending work after Gemini quota recovery',
+        body: waiting.prompt
+      },
+      onAdmitted: () => {
+        const claim = db.db
+          .prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=? AND phase='ready'")
+          .run(waiting.id)
+        if (!claim.changes) {
+          throw new Error('This wait already handed off its work.')
+        }
+      }
+    })
+    if (!sent) {
+      throw new Error('The target bot could not take this handoff.')
+    }
+    return {
+      id: waiting.id,
+      state: quotaWait(db, caller.address, waiting.id)?.phase,
+      receipt: sent.receipt
+    }
+  }
+})

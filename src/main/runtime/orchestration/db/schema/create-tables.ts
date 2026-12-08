@@ -4,6 +4,7 @@ import { createGraphTablesSql } from './create-graph-tables-sql'
 import { DERIVED_DELIVERY_SCHEMA_SQL } from './migrate-v41'
 import { REMOVED_WORK_SCHEMA_SQL } from '../reset/removed-orchestration-work-store'
 import { BOT_REQUEST_SCHEMA_SQL } from '../bot-requests/bot-request-store'
+import { BOT_QUOTA_WAIT_SCHEMA } from '../bot-requests/bot-quota-waits'
 import { BOT_REQUEST_OUTCOME_SCHEMA_SQL } from '../bot-requests/bot-request-outcomes'
 import { BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL } from '../bot-requests/bot-request-pending-notices'
 import { BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL } from '../bot-requests/bot-conversation-acts-for-store'
@@ -80,6 +81,7 @@ export function createTables(this: OrchestrationDb): void {
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
+  this.db.exec(BOT_QUOTA_WAIT_SCHEMA)
 }
 
 export type CreateTablesMethods = {

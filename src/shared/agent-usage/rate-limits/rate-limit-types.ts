@@ -55,6 +55,8 @@ export type PrepaidAccountBalance = {
 export type RateLimitBucket = RateLimitWindow & {
   /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
   id?: string
+  /** Exact exhaustion when the provider reports a fraction and usedPercent rounds it. */
+  exhausted?: boolean
   name: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string

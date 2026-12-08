@@ -116,6 +116,7 @@ function parseBucket(
     group: groupName,
     ...(windowName ? { windowName } : {}),
     usedPercent,
+    ...(fraction >= 0 && fraction <= 1 ? { exhausted: fraction === 0 } : {}),
     // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
     windowMinutes: windowMinutesFor(readString(raw.window)) ?? 0,
     resetsAt: parseResetsAt(raw.reset_time),

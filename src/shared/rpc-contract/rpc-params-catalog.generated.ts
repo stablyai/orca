@@ -753,6 +753,7 @@ import {
   OrcaAccountSignInWaitParams,
   OrcaAccountUnsubscribeParams
 } from './orca-account-params'
+import { BotQuotaWaitParams } from './orchestration/bot-quota-wait-params'
 import { ApprovalAnswerParams } from './orchestration/orchestration-approval-answer-params'
 import {
   FederationDispatchParams,
@@ -2151,6 +2152,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
+  'orchestration.botQuotaWait': BotQuotaWaitParams,
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,

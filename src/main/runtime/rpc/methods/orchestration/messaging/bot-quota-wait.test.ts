@@ -1,0 +1,183 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import * as quota from '../../../../../bots/bot-quota-reading'
+import { tickBotQuotaWaits } from '../../../../../bots/bot-quota-wait-tick'
+import {
+  parseAntigravityUsageEnvelope,
+  projectAntigravityUsageLimits
+} from '../../../../../rate-limits/providers/antigravity/antigravity-usage-response'
+import { caller, DOCS_CHAT, setupBotMail } from './bot-recipient.test-fixture'
+import type * as Routing from './recipient-routing'
+import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+
+vi.mock(
+  '../../../../../bots/bot-session-tabs',
+  async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-session',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-mail-hold',
+  async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
+)
+vi.mock(
+  '../../../../../bots/bot-chat-status-line',
+  async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
+)
+vi.mock('./recipient-routing', async (original) =>
+  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
+    await original<typeof Routing>()
+  )
+)
+
+const harness = createOrchestrationRpcHarness()
+const dir = mkdtempSync(join(tmpdir(), 'quota-wait-'))
+afterEach(() => {
+  harness.cleanup()
+  vi.restoreAllMocks()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+it('wakes the registering chat after a matching recovery and admits its saved handoff once across reopen', async () => {
+  const mail = setupBotMail(harness, join(dir, 'mail.db'))
+  const target = mail.bots[1]!
+  target.agent = 'antigravity'
+  target.launch = { model: 'gemini-4-neon' }
+  const origin = caller('55555555-5555-4555-8555-555555555555')
+  const context = { runtime: mail.runtime, orchestrationCaller: origin }
+  const call = (params: Record<string, unknown>) =>
+    harness.call('orchestration.botQuotaWait', params, context)
+  let now = Date.UTC(2026, 11, 8)
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  let observationDelay = 0
+  let account = 'first'
+  let five = 1
+  let weekly = 1
+  const bucket = (id: string, window: string, remaining_fraction: number) => ({
+    id,
+    window,
+    remaining_fraction,
+    reset_time: new Date(now).toISOString()
+  })
+  vi.spyOn(quota, 'readBotQuotaSample').mockImplementation(async () => {
+    const parsed = parseAntigravityUsageEnvelope({
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [bucket('gemini-5h', '5h', five), bucket('gemini-weekly', 'weekly', weekly)]
+            },
+            { name: 'Third party', buckets: [bucket('3p-5h', '5h', 0)] }
+          ]
+        }
+      }
+    })!
+    return quota.geminiQuotaSample(
+      account,
+      projectAntigravityUsageLimits(parsed, now - observationDelay)
+    )
+  })
+  const prompt = 'Review the new parser.'
+  const result = await call({ bot: 'Docs', prompt })
+  expect(result).toMatchObject({ state: 'armed' })
+  if (!result || typeof result !== 'object' || !('id' in result) || typeof result.id !== 'string') {
+    throw new Error('Expected a saved wait id')
+  }
+  const id = result.id
+  expect(await call({ bot: target.id, prompt })).toEqual(result)
+  const tick = async () => {
+    now += 300_001
+    await tickBotQuotaWaits(mail.runtime, now)
+  }
+  five = 0.001
+  await tick()
+  five = 1
+  await tick()
+  expect(mail.db.getInbox(10)).toHaveLength(0)
+  five = 0
+  await tick()
+  let db = harness.reopenDatabase()
+  const turns: string[] = []
+  const delivered = Promise.withResolvers<void>()
+  const lane = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (mailbox) =>
+      mailbox === origin.address ? { sessionId: origin.sessionId, dispatchId: null } : null,
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Orca', agent: null }),
+    host: {
+      idle: async () => true,
+      currentFence: () => 1,
+      watchJournal: () => () => {},
+      wakeQueue: () => {},
+      withdraw: async () => ({ kind: 'absent' }),
+      observe: async () => ({ kind: turns.length ? 'accepted' : 'absent' }),
+      send: async (input) => {
+        expect(input.sessionId).toBe(origin.sessionId)
+        turns.push(
+          input.body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join(' ')
+        )
+        input.admitted?.()
+        return { kind: 'sent', state: 'accepted' }
+      }
+    }
+  })
+  account = 'other'
+  five = 1
+  await tick()
+  account = 'first'
+  target.launch.model = 'claude-opus'
+  await tick()
+  target.launch.model = 'gemini-4-neon'
+  weekly = 0
+  await tick()
+  expect(db.getInbox(10)).toHaveLength(0)
+  weekly = 1
+  observationDelay = 10 * 60 * 60_000
+  await tick()
+  observationDelay = 0
+  vi.mocked(quota.readBotQuotaSample).mockResolvedValueOnce(null)
+  await tick()
+  vi.spyOn(quota, 'botCanTakeQuotaHandoff').mockResolvedValueOnce(false)
+  await tick()
+  expect(db.getInbox(10)).toHaveLength(0)
+  await tick()
+  db = harness.reopenDatabase()
+  vi.mocked(mail.runtime.notifyMessageArrived).mockImplementation((mailbox) => {
+    if (mailbox === origin.address) {
+      lane.deliverForHandle(mailbox, undefined, delivered.resolve)
+    }
+  })
+  await tick()
+  expect(db.getInbox(10)).toMatchObject([
+    { to_handle: origin.address, type: 'handoff', body: expect.stringContaining(id) }
+  ])
+  await expect(
+    harness.call(
+      'orchestration.botQuotaWait',
+      { resume: id },
+      { ...context, orchestrationCaller: caller(DOCS_CHAT) }
+    )
+  ).rejects.toThrow()
+  await delivered.promise
+  await tick()
+  expect(turns).toEqual([expect.stringContaining(prompt)])
+  const resume = turns[0]?.match(/--resume ([a-f0-9-]+)/)?.[1]
+  expect(resume).toBe(id)
+  await expect(call({ resume })).resolves.toMatchObject({ state: 'sent' })
+  await expect(call({ resume: id })).resolves.toMatchObject({ state: 'sent' })
+  expect(
+    db
+      .listUnreadBotRequests(target.id)
+      .map(({ message }) => [message.from_handle, message.to_handle, message.body])
+  ).toEqual([[origin.address, `orca_session_id:${DOCS_CHAT}`, prompt]])
+})
