@@ -79,14 +79,19 @@ export function useAgentMenuLaunchFacts(workspace: AgentSessionLaunchRequest['wo
 
 export type AgentMenuLaunchFacts = ReturnType<typeof readAgentMenuLaunchFacts>
 
-/** Acquisition keys track reconnects; saved-draft context keys stay stable on the same runtime. */
+/** Acquisition keys track reconnects/restarts; saved-draft context keys stay stable on the same paired host. */
 export function agentMenuContextKeys(
   workspace: AgentSessionLaunchRequest['workspace'],
   launchCwd: string | null | undefined,
   facts: AgentMenuLaunchFacts
 ): { acquisitionKey: string; contextKey: string } {
   const { hostOnline: _hostOnline, ...acquisitionFacts } = facts
-  const { contact: _contact, checking: _checking, ...identityFacts } = acquisitionFacts
+  const {
+    runtimeId: _runtimeId,
+    contact: _contact,
+    checking: _checking,
+    ...identityFacts
+  } = acquisitionFacts
   return {
     acquisitionKey: JSON.stringify([workspace, launchCwd, acquisitionFacts]),
     contextKey: JSON.stringify([workspace, launchCwd, identityFacts])

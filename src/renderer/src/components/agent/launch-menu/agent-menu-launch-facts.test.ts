@@ -19,10 +19,11 @@ const baseFacts: AgentMenuLaunchFacts = {
 }
 
 describe('agentMenuContextKeys', () => {
-  it('keeps contextKey stable across reconnect/checking/online transitions while acquisitionKey tracks contact and checking', () => {
+  it('keeps contextKey stable across server restart/reconnect/checking/online transitions while acquisitionKey tracks restart, contact, and checking', () => {
     const initial = agentMenuContextKeys(baseWorkspace, '/repo', baseFacts)
-    const reconnected = agentMenuContextKeys(baseWorkspace, '/repo', {
+    const restarted = agentMenuContextKeys(baseWorkspace, '/repo', {
       ...baseFacts,
+      runtimeId: 'rt-2',
       contact: '2:4:false'
     })
     const checking = agentMenuContextKeys(baseWorkspace, '/repo', {
@@ -34,16 +35,16 @@ describe('agentMenuContextKeys', () => {
       hostOnline: false
     })
 
-    expect(reconnected.contextKey).toBe(initial.contextKey)
+    expect(restarted.contextKey).toBe(initial.contextKey)
     expect(checking.contextKey).toBe(initial.contextKey)
     expect(offline.contextKey).toBe(initial.contextKey)
 
-    expect(reconnected.acquisitionKey).not.toBe(initial.acquisitionKey)
+    expect(restarted.acquisitionKey).not.toBe(initial.acquisitionKey)
     expect(checking.acquisitionKey).not.toBe(initial.acquisitionKey)
     expect(offline.acquisitionKey).toBe(initial.acquisitionKey)
   })
 
-  it('invalidates contextKey when host, runtime, pairing, or capabilities change', () => {
+  it('invalidates contextKey when host, pairing, platform, or capabilities change', () => {
     const initial = agentMenuContextKeys(baseWorkspace, '/repo', baseFacts)
 
     expect(
@@ -56,14 +57,14 @@ describe('agentMenuContextKeys', () => {
     expect(
       agentMenuContextKeys(baseWorkspace, '/repo', {
         ...baseFacts,
-        runtimeId: 'rt-2'
+        pairingRevision: 4
       }).contextKey
     ).not.toBe(initial.contextKey)
 
     expect(
       agentMenuContextKeys(baseWorkspace, '/repo', {
         ...baseFacts,
-        pairingRevision: 4
+        hostPlatform: 'win32'
       }).contextKey
     ).not.toBe(initial.contextKey)
 
