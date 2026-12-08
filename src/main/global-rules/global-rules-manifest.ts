@@ -9,7 +9,14 @@ import {
 export type ManagedCopyRecord = {
   targetPath: string
   sha256: string
+  pendingSha256?: string
   updatedAtMs: number
+}
+
+export function isManagedCopyHashMatch(record: ManagedCopyRecord, hash: string): boolean {
+  return (
+    hash === record.sha256 || (record.pendingSha256 !== undefined && hash === record.pendingSha256)
+  )
 }
 
 export type GlobalRulesManifest = {
@@ -37,6 +44,7 @@ function parseCopyRecord(value: unknown): ManagedCopyRecord | null {
     return {
       targetPath: value.targetPath,
       sha256: value.sha256,
+      ...(typeof value.pendingSha256 === 'string' ? { pendingSha256: value.pendingSha256 } : {}),
       updatedAtMs: value.updatedAtMs
     }
   }

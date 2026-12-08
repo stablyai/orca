@@ -125,7 +125,7 @@ export type GlobalRulesTargetState = {
   targetPath: string
   displayPath: string
   status: GlobalRulesTargetStatus
-  linkMode?: 'symlink' | 'copy'
+  linkMode?: 'symlink' | 'copy' | 'canonical'
   conflictPreview?: string
   error?: string
 }

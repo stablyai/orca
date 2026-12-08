@@ -17,11 +17,12 @@ import {
   isMissingError,
   pathsReferToSameFile,
   readCanonicalInfo,
-  symlinkPointsToCanonical,
+  symlinkDirectlyTargetsCanonical,
   withGlobalRulesLock
 } from './global-rules-fs'
 import { inspectGlobalRulesTarget } from './global-rules-inspect'
 import {
+  isManagedCopyHashMatch,
   readGlobalRulesManifest,
   sha256Buffer,
   writeGlobalRulesManifest
@@ -52,7 +53,7 @@ function targetSpecFor(targetId: GlobalRulesTargetId): GlobalRulesTargetSpec {
   return spec
 }
 
-export async function readGlobalRulesState(
+async function readGlobalRulesStateUnlocked(
   deps: GlobalRulesServiceDeps = {}
 ): Promise<GlobalRulesState> {
   const homeDir = deps.homeDir ?? homedir()
@@ -94,11 +95,21 @@ export async function readGlobalRulesState(
   }
 }
 
+export async function readGlobalRulesState(
+  deps: GlobalRulesServiceDeps = {}
+): Promise<GlobalRulesState> {
+  const homeDir = deps.homeDir ?? homedir()
+  const platform = deps.platform ?? process.platform
+  const canonicalPath = resolveCanonicalGlobalRulesPath(homeDir, platform)
+  return withGlobalRulesLock(canonicalPath, platform, () => readGlobalRulesStateUnlocked(deps))
+}
+
 export async function saveGlobalRulesContent(
   content: string,
   deps: GlobalRulesServiceDeps = {}
 ): Promise<GlobalRulesState> {
   const homeDir = deps.homeDir ?? homedir()
+  const env = deps.env ?? process.env
   const platform = deps.platform ?? process.platform
   const canonicalPath = resolveCanonicalGlobalRulesPath(homeDir, platform)
   const manifestPath = resolveGlobalRulesManifestPath(homeDir, platform)
@@ -107,13 +118,15 @@ export async function saveGlobalRulesContent(
   return withGlobalRulesLock(canonicalPath, platform, async () => {
     await atomicWritePreservingSymlink(canonicalPath, content)
     await refreshManagedCopies({
+      homeDir,
+      env,
       platform,
       canonicalPath,
       canonicalContent: content,
       manifestPath,
       now
     })
-    return readGlobalRulesState(deps)
+    return readGlobalRulesStateUnlocked(deps)
   })
 }
 
@@ -137,7 +150,7 @@ export async function linkGlobalRulesTarget(
   return withGlobalRulesLock(canonicalPath, platform, async () => {
     if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
       await ensureCanonicalFileExists(canonicalPath)
-      return { state: await readGlobalRulesState(deps) }
+      return { state: await readGlobalRulesStateUnlocked(deps) }
     }
 
     const [canonical, manifest] = await Promise.all([
@@ -185,6 +198,8 @@ export async function linkGlobalRulesTarget(
 
     if (onConflict === 'import-and-replace') {
       await refreshManagedCopies({
+        homeDir,
+        env,
         platform,
         canonicalPath,
         canonicalContent: resolved.canonicalContent,
@@ -194,7 +209,7 @@ export async function linkGlobalRulesTarget(
     }
 
     return {
-      state: await readGlobalRulesState(deps),
+      state: await readGlobalRulesStateUnlocked(deps),
       ...(resolved.backupPath
         ? {
             backupPath: resolved.backupPath,
@@ -248,7 +263,7 @@ export async function unlinkGlobalRulesTarget(
 
     if (entry) {
       if (entry.isSymbolicLink()) {
-        if (!(await symlinkPointsToCanonical(targetPath, canonicalPath, platform))) {
+        if (!(await symlinkDirectlyTargetsCanonical(targetPath, canonicalPath, platform))) {
           throw new Error(`Refused to remove ${display}: it does not link to ~/.agents/AGENTS.md.`)
         }
         await unlink(targetPath)
@@ -257,7 +272,7 @@ export async function unlinkGlobalRulesTarget(
         const isOwnedCopy =
           record !== undefined &&
           pathsEqual(record.targetPath, targetPath, platform) &&
-          sha256Buffer(await readFile(targetPath)) === record.sha256
+          isManagedCopyHashMatch(record, sha256Buffer(await readFile(targetPath)))
         if (!isOwnedCopy) {
           throw new Error(`Refused to remove ${display}: file is not managed by Orca.`)
         }
@@ -272,6 +287,6 @@ export async function unlinkGlobalRulesTarget(
       await writeGlobalRulesManifest(manifestPath, manifest)
     }
 
-    return { state: await readGlobalRulesState(deps) }
+    return { state: await readGlobalRulesStateUnlocked(deps) }
   })
 }

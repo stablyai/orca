@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, readlink, rename, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readlink, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   GlobalRulesConflictResolution,
@@ -13,7 +13,11 @@ import {
   mergeImportedRules,
   symlinkPointsToCanonical
 } from './global-rules-fs'
-import { sha256Buffer, type GlobalRulesManifest } from './global-rules-manifest'
+import {
+  isManagedCopyHashMatch,
+  sha256Buffer,
+  type GlobalRulesManifest
+} from './global-rules-manifest'
 import { buildBackupFilePath, collapseHomeDisplayPath, pathsEqual } from './global-rules-paths'
 
 const BACKUP_WRITE_MAX_ATTEMPTS = 8
@@ -36,7 +40,7 @@ async function writeExclusiveBackup(
   for (let attempt = 0; attempt < BACKUP_WRITE_MAX_ATTEMPTS; attempt += 1) {
     const candidate = buildBackupFilePath(backupDir, targetId, now)
     try {
-      await writeFile(candidate, data, { flag: 'wx' })
+      await writeFile(candidate, data, { flag: 'wx', mode: 0o600 })
       return candidate
     } catch (error) {
       if (errorCode(error) === 'EEXIST') {
@@ -101,6 +105,12 @@ export async function resolveExistingTargetForLink(args: {
     }
     let existingText: string | null = null
     try {
+      const resolvedStat = await stat(targetPath)
+      if (!resolvedStat.isFile()) {
+        throw new Error(
+          `Cannot link ${spec.displayName}: ${display} does not point to a regular file.`
+        )
+      }
       existingText = await readFile(targetPath, 'utf8')
     } catch (error) {
       if (!isMissingError(error)) {
@@ -141,7 +151,7 @@ export async function resolveExistingTargetForLink(args: {
   const isOwnedCopy =
     record !== undefined &&
     pathsEqual(record.targetPath, targetPath, platform) &&
-    sha256Buffer(targetBuffer) === record.sha256
+    isManagedCopyHashMatch(record, sha256Buffer(targetBuffer))
 
   if (isOwnedCopy) {
     if (!canonicalExists) {

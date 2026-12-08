@@ -155,8 +155,8 @@ export function collapseHomeDisplayPath(
 ): string {
   const displayHome = normalizeDisplayPath(homeDir, platform)
   const displayPath = normalizeDisplayPath(filePath, platform)
-  const normalizedHome = normalizeComparablePath(displayHome, platform)
-  const normalizedPath = normalizeComparablePath(displayPath, platform)
+  const normalizedHome = platform === 'win32' ? displayHome.toLowerCase() : displayHome
+  const normalizedPath = platform === 'win32' ? displayPath.toLowerCase() : displayPath
   if (normalizedPath === normalizedHome) {
     return '~'
   }

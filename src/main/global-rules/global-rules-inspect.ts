@@ -8,9 +8,13 @@ import {
   isMissingError,
   pathsReferToSameFile,
   readPreview,
-  symlinkPointsToCanonical
+  symlinkDirectlyTargetsCanonical
 } from './global-rules-fs'
-import { sha256Buffer, type GlobalRulesManifest } from './global-rules-manifest'
+import {
+  isManagedCopyHashMatch,
+  sha256Buffer,
+  type GlobalRulesManifest
+} from './global-rules-manifest'
 import {
   collapseHomeDisplayPath,
   pathsEqual,
@@ -42,8 +46,8 @@ export async function inspectGlobalRulesTarget(args: {
     displayPath
   }
 
-  if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
-    return { ...base, status: 'linked', linkMode: 'symlink' }
+  if (pathsEqual(targetPath, canonicalPath, platform)) {
+    return { ...base, status: 'linked', linkMode: 'canonical' }
   }
 
   let entry
@@ -61,10 +65,16 @@ export async function inspectGlobalRulesTarget(args: {
   }
 
   if (entry.isSymbolicLink()) {
-    if (await symlinkPointsToCanonical(targetPath, canonicalPath, platform)) {
+    if (await symlinkDirectlyTargetsCanonical(targetPath, canonicalPath, platform)) {
       return { ...base, status: 'linked', linkMode: 'symlink' }
     }
+    if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
+      return { ...base, status: 'linked', linkMode: 'canonical' }
+    }
     return { ...base, status: 'conflict', conflictPreview: await readPreview(targetPath) }
+  }
+  if (await pathsReferToSameFile(targetPath, canonicalPath, platform)) {
+    return { ...base, status: 'linked', linkMode: 'canonical' }
   }
   if (entry.isDirectory()) {
     return { ...base, status: 'error', error: 'A directory already exists at this path.' }
@@ -77,7 +87,7 @@ export async function inspectGlobalRulesTarget(args: {
   if (record && pathsEqual(record.targetPath, targetPath, platform)) {
     try {
       const targetHash = sha256Buffer(await readFile(targetPath))
-      if (targetHash === record.sha256) {
+      if (isManagedCopyHashMatch(record, targetHash)) {
         return {
           ...base,
           status: canonicalHash !== null && targetHash === canonicalHash ? 'copied' : 'stale-copy',

@@ -52,12 +52,12 @@ export function GlobalRulesPane({
       const modifier = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (isDirty && !saving) {
+        if (isDirty && !saving && !loading) {
           void handleSave()
         }
       }
     },
-    [handleSave, isDirty, saving]
+    [handleSave, isDirty, loading, saving]
   )
 
   if (loading && !state) {
@@ -156,7 +156,7 @@ export function GlobalRulesPane({
             </Tooltip>
             <Button
               size="sm"
-              disabled={saving || (!isDirty && state.exists)}
+              disabled={loading || saving || (!isDirty && state.exists)}
               onClick={() => void handleSave()}
             >
               {saving ? (
@@ -189,7 +189,7 @@ export function GlobalRulesPane({
           <Textarea
             variant="code"
             value={draft}
-            disabled={saving || busyTargetId !== null}
+            disabled={loading || saving || busyTargetId !== null}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleEditorKeyDown}
             placeholder={t(

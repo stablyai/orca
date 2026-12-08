@@ -119,7 +119,7 @@ export function GlobalRulesTargetRow({
         ) : row.status === 'error' ? null : (
           <Switch
             checked={isSynced}
-            disabled={disabled}
+            disabled={disabled || row.linkMode === 'canonical'}
             aria-label={t('settings.globalRules.toggleAgent', 'Sync {{agent}}', {
               agent: row.displayName
             })}

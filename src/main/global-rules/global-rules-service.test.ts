@@ -105,6 +105,9 @@ describe('global-rules-paths', () => {
         'win32'
       )
     ).toBe('~/.codex/AGENTS.md')
+    expect(collapseHomeDisplayPath('C:\\.codex\\AGENTS.md', 'C:\\', 'win32')).toBe(
+      '~/.codex/AGENTS.md'
+    )
   })
 })
 
@@ -244,23 +247,63 @@ describe('global-rules-service', () => {
         expect(statSync(dotfilesFile).mode & 0o777).toBe(0o600)
       }
 
-      // CODEX_HOME pointing at the canonical symlink's referent must be recognized as already linked.
+      // CODEX_HOME pointing at the canonical symlink's referent must be recognized as a canonical alias.
       const aliasDeps = { homeDir, env: { CODEX_HOME: dotfilesDir } }
       const state = await readGlobalRulesState(aliasDeps)
-      expect(state.targets.find((t) => t.id === 'codex')?.status).toBe('linked')
+      const codexRow = state.targets.find((t) => t.id === 'codex')
+      expect(codexRow?.status).toBe('linked')
+      expect(codexRow?.linkMode).toBe('canonical')
       await linkGlobalRulesTarget('codex', 'backup-and-replace', aliasDeps)
       expect(lstatSync(dotfilesFile).isSymbolicLink()).toBe(false)
       expect(readFileSync(dotfilesFile, 'utf8')).toBe('updated via orca\n')
     }
   )
 
-  it('restores the existing target when replacement placement fails and does not drop substring imports', async () => {
-    const homeDir = makeHome()
-    const failingSymlink = async (): Promise<void> => {
-      const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
-      throw error
+  itWithSymlinks(
+    'preserves intermediate symlinks for multi-hop dangling canonical chains and refuses to unlink non-Orca symlink chains',
+    async () => {
+      const homeDir = makeHome()
+      const dotfilesDir = join(homeDir, 'dotfiles')
+      const profilesDir = join(dotfilesDir, 'profiles')
+      mkdirSync(profilesDir, { recursive: true })
+      const finalFile = join(profilesDir, 'work.md')
+      const intermediate = join(dotfilesDir, 'current.md')
+      symlinkSync(finalFile, intermediate)
+      mkdirSync(join(homeDir, '.agents'), { recursive: true })
+      const canonical = join(homeDir, '.agents', 'AGENTS.md')
+      symlinkSync(intermediate, canonical)
+
+      await saveGlobalRulesContent('chain rules\n', { homeDir, env: {} })
+      expect(lstatSync(intermediate).isSymbolicLink()).toBe(true)
+      expect(readFileSync(finalFile, 'utf8')).toBe('chain rules\n')
+
+      // If canonical -> codex -> dotfiles, unlinking codex must be refused so canonical is not left dangling.
+      const codexDir = join(homeDir, '.codex')
+      mkdirSync(codexDir, { recursive: true })
+      const codexLink = join(codexDir, 'AGENTS.md')
+      symlinkSync(finalFile, codexLink)
+      rmSync(canonical)
+      symlinkSync(codexLink, canonical)
+
+      const state = await readGlobalRulesState({ homeDir, env: {} })
+      expect(state.targets.find((t) => t.id === 'codex')?.linkMode).toBe('canonical')
+      await expect(unlinkGlobalRulesTarget('codex', { homeDir, env: {} })).rejects.toThrow(
+        /does not link to/i
+      )
+      expect(lstatSync(codexLink).isSymbolicLink()).toBe(true)
     }
-    const deps = { homeDir, env: {}, symlinkFn: failingSymlink }
+  )
+
+  it('restores the existing target when replacement placement fails and does not duplicate on retry', async () => {
+    const homeDir = makeHome()
+    let fail = true
+    const flakySymlink = async (): Promise<void> => {
+      if (fail) {
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      }
+      throw Object.assign(new Error('no symlink'), { code: 'EPERM' })
+    }
+    const deps = { homeDir, env: {}, symlinkFn: flakySymlink }
     await saveGlobalRulesContent('Do not run tests.\n', deps)
     mkdirSync(join(homeDir, '.claude'), { recursive: true })
     const claudeFile = join(homeDir, '.claude', 'CLAUDE.md')
@@ -270,8 +313,31 @@ describe('global-rules-service', () => {
       /disk full/
     )
     expect(readFileSync(claudeFile, 'utf8')).toBe('run tests.\n')
-    expect(readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')).toContain(
-      '<!-- Imported from ~/.claude/CLAUDE.md -->\nrun tests.'
-    )
+    const afterFirst = readFileSync(join(homeDir, '.agents', 'AGENTS.md'), 'utf8')
+    expect(afterFirst).toContain('<!-- Imported from ~/.claude/CLAUDE.md -->\nrun tests.')
+
+    fail = false
+    const retried = await linkGlobalRulesTarget('claude', 'import-and-replace', deps)
+    expect(retried.state.content).toBe(afterFirst)
+    if (process.platform !== 'win32') {
+      expect(statSync(retried.backupPath!).mode & 0o777).toBe(0o600)
+    }
+  })
+
+  it('skips refreshing managed copies when the target env path changes', async () => {
+    const homeDir = makeHome()
+    const epermSymlink = async (): Promise<void> => {
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+    }
+    const oldDeps = { homeDir, env: {}, symlinkFn: epermSymlink }
+    await saveGlobalRulesContent('v1\n', oldDeps)
+    await linkGlobalRulesTarget('codex', 'refuse', oldDeps)
+    const oldCodexFile = join(homeDir, '.codex', 'AGENTS.md')
+    expect(readFileSync(oldCodexFile, 'utf8')).toBe('v1\n')
+
+    const newCodexDir = join(homeDir, 'custom-codex')
+    const newDeps = { homeDir, env: { CODEX_HOME: newCodexDir }, symlinkFn: epermSymlink }
+    await saveGlobalRulesContent('v2\n', newDeps)
+    expect(readFileSync(oldCodexFile, 'utf8')).toBe('v1\n')
   })
 })
