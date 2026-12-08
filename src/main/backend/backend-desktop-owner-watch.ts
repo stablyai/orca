@@ -8,15 +8,8 @@ import type { BackendDesktopOwner } from '../../shared/backend/backend-service-c
 
 export const DESKTOP_OWNER_POLL_MS = 2_000
 
-export type DesktopOwnerWatchHandle = {
-  socketPath: string
-  close(): void
-}
+export type DesktopOwnerWatchHandle = { socketPath: string; close(): void }
 
-/**
- * Linux runtime role: opens a SOCK_CLOEXEC Unix socket so main's death delivers immediate EOF
- * to the backend with zero polling timers, even if a grandchild inherited Chromium's IPC fd.
- */
 export async function createDesktopOwnerWatchServer(): Promise<
   DesktopOwnerWatchHandle | undefined
 > {
@@ -26,26 +19,18 @@ export async function createDesktopOwnerWatchServer(): Promise<
   const socketPath = join(tmpdir(), `orca-owner-${randomUUID().slice(0, 12)}.sock`)
   const sockets = new Set<Socket>()
   let closed = false
-  let server: Server
-  try {
-    server = createServer((socket) => {
-      if (closed) {
-        socket.destroy()
-        return
-      }
+  const server: Server = createServer((socket) => {
+    if (closed) {
+      socket.destroy()
+    } else {
       socket.unref()
       sockets.add(socket)
       socket.once('close', () => sockets.delete(socket))
-      // Once the single backend connects, unlink the rendezvous path immediately.
       void unlink(socketPath).catch(() => {})
-    })
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(socketPath, () => {
-        server.off('error', reject)
-        resolve()
-      })
-    })
+    }
+  })
+  try {
+    await new Promise<void>((res, rej) => server.once('error', rej).listen(socketPath, () => res()))
     server.unref()
   } catch {
     void unlink(socketPath).catch(() => {})
@@ -54,18 +39,15 @@ export async function createDesktopOwnerWatchServer(): Promise<
   return {
     socketPath,
     close(): void {
-      if (closed) {
-        return
+      if (!closed) {
+        closed = true
+        sockets.forEach((s) => s.destroy())
+        sockets.clear()
+        try {
+          server.close()
+        } catch {}
+        void unlink(socketPath).catch(() => {})
       }
-      closed = true
-      for (const socket of sockets) {
-        socket.destroy()
-      }
-      sockets.clear()
-      try {
-        server.close()
-      } catch {}
-      void unlink(socketPath).catch(() => {})
     }
   }
 }
@@ -108,11 +90,8 @@ export async function watchDesktopOwner(
     onGone()
     return
   }
-  if (owner.socketPath) {
-    const connected = await watchDesktopOwnerSocket(owner.socketPath, onGone)
-    if (connected) {
-      return
-    }
+  if (owner.socketPath && (await watchDesktopOwnerSocket(owner.socketPath, onGone))) {
+    return
   }
   let checking = false
   const check = (): void => {
@@ -159,28 +138,24 @@ function watchDesktopOwnerSocket(socketPath: string, onGone: () => void): Promis
   return new Promise((resolve) => {
     let settled = false
     let triggered = false
-    const triggerGone = (): void => {
-      if (triggered) {
-        return
+    const trigger = (): void => {
+      if (!triggered) {
+        triggered = true
+        onGone()
       }
-      triggered = true
-      onGone()
     }
     const socket = createConnection(socketPath)
-    socket.once('connect', () => {
-      settled = true
-      socket.unref()
-      socket.once('end', triggerGone)
-      socket.once('close', triggerGone)
-      socket.once('error', triggerGone)
-      resolve(true)
-    })
-    socket.once('error', () => {
-      if (!settled) {
+      .once('connect', () => {
         settled = true
-        socket.destroy()
-        resolve(false)
-      }
-    })
+        socket.unref().once('end', trigger).once('close', trigger).once('error', trigger)
+        resolve(true)
+      })
+      .once('error', () => {
+        if (!settled) {
+          settled = true
+          socket.destroy()
+          resolve(false)
+        }
+      })
   })
 }

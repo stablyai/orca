@@ -49,30 +49,16 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
   return page === 'space.html' ? 'space' : page === 'popout.html' ? 'popout' : 'main'
 }
 
-export function listTrustedBackendWindows(): WebContents[] {
+export function listBackendWindows(trustedOnly: boolean): WebContents[] {
   if (typeof BrowserWindow.getAllWindows !== 'function') {
     return []
   }
-  const windows: WebContents[] = []
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && backendDocumentRole(win.webContents) !== null) {
-      windows.push(win.webContents)
-    }
-  }
-  return windows
-}
-
-export function listAllBackendWindowContents(): WebContents[] {
-  if (typeof BrowserWindow.getAllWindows !== 'function') {
-    return []
-  }
-  const windows: WebContents[] = []
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
-      windows.push(win.webContents)
-    }
-  }
-  return windows
+  return BrowserWindow.getAllWindows()
+    .map((win) => (win.isDestroyed() ? null : win.webContents))
+    .filter(
+      (c): c is WebContents =>
+        c !== null && !c.isDestroyed() && (!trustedOnly || backendDocumentRole(c) !== null)
+    )
 }
 
 export function createBackendDesktopCapabilities(
@@ -197,12 +183,11 @@ export function isBackendProcessAlive(pid: number): boolean {
 }
 
 export function forceKillBackendPid(pid: number): void {
-  if (process.platform === 'win32') {
-    return
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
   }
-  try {
-    process.kill(pid, 'SIGKILL')
-  } catch {}
 }
 
 export function terminateBackendChild(
@@ -238,13 +223,7 @@ export function isBackendReadyMessage(
 }
 
 export function isBackendStartupProgressMessage(
-  message: BackendChildMessage
-): message is BackendStartupProgressMessage {
-  return (
-    message.type === 'startup-progress' &&
-    typeof message.incarnation === 'string' &&
-    message.incarnation.length > 0 &&
-    typeof message.stage === 'string' &&
-    message.stage.length > 0
-  )
+  m: BackendChildMessage
+): m is BackendStartupProgressMessage {
+  return m.type === 'startup-progress' && Boolean(m.incarnation) && Boolean(m.stage)
 }

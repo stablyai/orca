@@ -13,19 +13,14 @@ import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop
 import {
   backendDocumentRole,
   BackendIdleStopTimer,
-  listAllBackendWindowContents,
-  listTrustedBackendWindows,
+  listBackendWindows,
   stopBackendUtilityChild,
   terminateBackendChild
 } from './backend-desktop-capabilities'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
-import { spawnBackendChild } from './backend-supervisor-child'
 import {
-  BackendConnectionStateTracker,
-  backendDisconnectedMessage,
-  backendStartFailedMessage,
-  computeDisconnectedConnectionState,
-  resolveSupervisorTimings,
+  backendRoleMessages,
+  createConnectionStateTracker,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
@@ -33,6 +28,7 @@ import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-wo
 export { captureBackendBootstrap } from './backend-bootstrap'
 export type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { capturedBootstrap } from './backend-bootstrap'
+import { spawnBackendChild } from './backend-supervisor-child'
 
 /** In-flight RPC stall timeout; no timer runs while the backend is idle. */
 export const BACKEND_RPC_STALL_TIMEOUT_MS = 30_000
@@ -49,10 +45,9 @@ export class BackendSupervisor {
   private readonly failures = new ManagedOrcadEventWindow(10 * 60_000, Date.now)
   private incarnation: string | undefined
   private readonly documents: BackendDocumentPortBroker
-  private readonly connectionTracker: BackendConnectionStateTracker
+  private readonly connectionTracker: ReturnType<typeof createConnectionStateTracker>
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<UtilityProcess>()
-  private readonly timings: ReturnType<typeof resolveSupervisorTimings>
   private activeControlCalls = 0
   private stopping?: Promise<void>
 
@@ -60,7 +55,11 @@ export class BackendSupervisor {
     this.documents.retireContents(contents.id)
 
   private readonly onStallReport = (event: IpcMainEvent): void => {
-    if (this.desiredRunning && backendDocumentRole(event.sender) !== null) {
+    if (
+      this.role === 'runtime' &&
+      this.desiredRunning &&
+      backendDocumentRole(event.sender) !== null
+    ) {
       this.control?.probeLiveness()
     }
   }
@@ -73,15 +72,6 @@ export class BackendSupervisor {
       throw new Error('Backend paths were not captured during preflight.')
     }
     this.role = options?.role ?? (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage')
-    this.timings = resolveSupervisorTimings(
-      options,
-      ORCAD_SHUTDOWN_DEADLINE_MS * 2,
-      ORCAD_SHUTDOWN_DEADLINE_MS
-    )
-    const trustedWindows =
-      this.role === 'runtime'
-        ? (options?.listTrustedWindows ?? listTrustedBackendWindows)
-        : undefined
     this.documents = new BackendDocumentPortBroker({
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
@@ -95,14 +85,17 @@ export class BackendSupervisor {
       }),
       getCurrentChild: () => this.child,
       getIncarnation: () => this.incarnation,
-      listBroadcastTargets: trustedWindows
+      listBroadcastTargets:
+        this.role === 'runtime'
+          ? (options?.listTrustedWindows ?? (() => listBackendWindows(true)))
+          : undefined
     })
-    this.connectionTracker = new BackendConnectionStateTracker(
+    this.connectionTracker = createConnectionStateTracker(
       this.role,
       () => this.desiredRunning,
       (connected, unavailable) => this.documents.notifyConnectionChanged(connected, unavailable),
       this.role === 'runtime'
-        ? (options?.listTrustedWindows ?? listAllBackendWindowContents)
+        ? (options?.listTrustedWindows ?? (() => listBackendWindows(false)))
         : undefined
     )
     app.on('render-process-gone', this.retireRenderer)
@@ -143,7 +136,7 @@ export class BackendSupervisor {
       const control = this.control
       await ready
       if (!this.desiredRunning || !control || this.control !== control) {
-        throw new Error(backendDisconnectedMessage(this.role))
+        throw new Error(backendRoleMessages(this.role).disconnected)
       }
       return await control.call(method, params, signal)
     } finally {
@@ -209,11 +202,11 @@ export class BackendSupervisor {
 
   private scheduleRestart(): void {
     const recentFailures = this.failures.recent('backend').length
-    const shouldKeepRunning = this.role === 'runtime' || this.documents.size > 0
+    const maxRestarts = this.options?.maxRestartsInWindow ?? 3
     if (
       !this.desiredRunning ||
-      !shouldKeepRunning ||
-      recentFailures >= this.timings.maxRestartsInWindow
+      (this.role !== 'runtime' && this.documents.size === 0) ||
+      recentFailures >= maxRestarts
     ) {
       return
     }
@@ -224,7 +217,7 @@ export class BackendSupervisor {
           void this.ensureReady(false).catch(() => {})
         }
       },
-      this.timings.restartBaseDelayMs * 2 ** recentFailures
+      (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
     )
     this.restartTimer = timer
   }
@@ -244,31 +237,20 @@ export class BackendSupervisor {
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
     }
-    if (this.failures.recent('backend').length >= this.timings.maxRestartsInWindow) {
-      throw new Error(backendStartFailedMessage(this.role))
-    }
-    const currentPhase = this.connectionTracker.current.phase
-    if (currentPhase === 'stopped' || currentPhase === 'unavailable') {
-      this.connectionTracker.update(
-        { connected: false, unavailable: false, phase: 'starting', incarnation: null },
-        currentPhase === 'unavailable'
-      )
+    if (this.failures.recent('backend').length >= (this.options?.maxRestartsInWindow ?? 3)) {
+      throw new Error(backendRoleMessages(this.role).startFailed)
     }
     const spawned = spawnBackendChild({
       role: this.role,
       store: this.store,
-      rpcLimits: this.options?.rpcLimits,
+      options: this.options,
       stallTimeoutMs: this.options?.stallTimeoutMs ?? BACKEND_RPC_STALL_TIMEOUT_MS,
-      probeTimeoutMs: this.options?.probeTimeoutMs,
-      startupTimeoutMs: this.timings.startupTimeoutMs,
-      killExitGraceMs: this.timings.killExitGraceMs,
-      killConfirmMs: this.options?.killConfirmMs,
-      isProcessAlive: this.options?.isProcessAlive,
-      forceKillPid: this.options?.forceKillPid,
-      isCurrentChild: (candidate) => this.child === candidate,
+      startupTimeoutMs: this.options?.startupProgressTimeoutMs ?? ORCAD_SHUTDOWN_DEADLINE_MS * 2,
+      killExitGraceMs: this.options?.killExitGraceMs ?? ORCAD_SHUTDOWN_DEADLINE_MS,
+      isCurrent: (candidate) => this.child === candidate,
       isDesiredRunning: () => this.desiredRunning,
       isIdleRetired: (candidate) => this.idleRetired.has(candidate),
-      onRegisterFailedStartupDisposer: (candidate, ready, dispose) => {
+      onDisposer: (candidate, ready, dispose) => {
         if (this.child === candidate && this.ready === ready) {
           this.disposeFailedStartup = () => (dispose() ? (this.clearChildState(), true) : false)
         }
@@ -282,12 +264,19 @@ export class BackendSupervisor {
           )
         }
       },
-      onChildExited: (candidate) => this.handleChildExit(candidate)
+      onExited: (candidate) => this.handleChildExit(candidate)
     })
     this.child = spawned.child
     this.control = spawned.control
     this.ready = spawned.ready
     this.exited = spawned.exited
+    const phase = this.connectionTracker.current.phase
+    if (phase === 'stopped' || phase === 'unavailable') {
+      this.connectionTracker.update(
+        { connected: false, unavailable: false, phase: 'starting', incarnation: null },
+        false
+      )
+    }
     return spawned.ready
   }
 
@@ -302,17 +291,17 @@ export class BackendSupervisor {
     }
     const unavailable =
       this.desiredRunning &&
-      this.failures.recent('backend').length >= this.timings.maxRestartsInWindow
+      this.failures.recent('backend').length >= (this.options?.maxRestartsInWindow ?? 3)
     const willRestart =
       this.desiredRunning && !unavailable && (this.role === 'runtime' || this.documents.size > 0)
-    this.connectionTracker.update(
-      computeDisconnectedConnectionState({
-        desiredRunning: this.desiredRunning,
-        unavailable,
-        willRestart
-      }),
-      true
-    )
+    const phase = !this.desiredRunning
+      ? 'stopped'
+      : unavailable
+        ? 'unavailable'
+        : willRestart
+          ? 'reconnecting'
+          : 'stopped'
+    this.connectionTracker.update({ connected: false, unavailable, phase, incarnation: null }, true)
     this.scheduleRestart()
   }
 }

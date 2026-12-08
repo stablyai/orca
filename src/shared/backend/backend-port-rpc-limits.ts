@@ -152,22 +152,17 @@ export class BackendRpcStallWatch {
       if (!isInFlight()) {
         return
       }
-      this.sendProbeNow(isInFlight)
+      this.probeNow(isInFlight)
     }, this.timeoutMs)
     unrefTimer(timer)
     this.timer = timer
   }
 
-  /** Sends one immediate liveness probe (e.g. after a renderer reports a hung document RPC). */
   probeNow(isActive: () => boolean): void {
     if (this.probing || !isActive()) {
       return
     }
     this.clear()
-    this.sendProbeNow(isActive)
-  }
-
-  private sendProbeNow(isActive: () => boolean): void {
     if (!this.sendProbe) {
       this.onStall?.()
       return
@@ -180,13 +175,12 @@ export class BackendRpcStallWatch {
     }
     this.probing = true
     const probeTimer = setTimeout(() => {
-      if (this.timer !== probeTimer) {
-        return
-      }
-      this.timer = undefined
-      this.probing = false
-      if (isActive()) {
-        this.onStall?.()
+      if (this.timer === probeTimer) {
+        this.timer = undefined
+        this.probing = false
+        if (isActive()) {
+          this.onStall?.()
+        }
       }
     }, this.probeTimeoutMs)
     unrefTimer(probeTimer)
@@ -199,7 +193,7 @@ export class BackendRpcStallWatch {
   }
 
   sync(isInFlight: () => boolean): void {
-    if (!isInFlight()) {
+    if (!this.probing && !isInFlight()) {
       this.clear()
     }
   }

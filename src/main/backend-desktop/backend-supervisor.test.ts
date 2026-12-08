@@ -350,6 +350,23 @@ describe('BackendSupervisor runtime role state machine', () => {
     ])
     expect(transitions.at(-1)?.phase).toBe('ready')
 
+    // Complete a control call to exercise scheduleIdleStopIfUnused(), then verify runtime never idle-stops.
+    const bootstrapPort = child.posted[0]?.ports[0]
+    if (isBootstrapPort(bootstrapPort)) {
+      bootstrapPort.on('message', (event: { data: { id?: string } }) => {
+        if (event.data?.id) {
+          bootstrapPort.postMessage({
+            id: event.data.id,
+            ok: true,
+            result: { ok: true },
+            _meta: { runtimeId: 'inc-rt-1' }
+          })
+        }
+      })
+    }
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).resolves.toEqual({
+      ok: true
+    })
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(child.kill).not.toHaveBeenCalled()
     expect(state.children).toHaveLength(1)
@@ -509,22 +526,37 @@ describe('BackendSupervisor runtime role state machine', () => {
   })
 
   it('does not stall-kill before readiness in runtime role, and kills after readiness', async () => {
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 30_000,
-      stallTimeoutMs: 1_000,
-      probeTimeoutMs: 500
-    })
-    const child = state.children[0]
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(child.kill).not.toHaveBeenCalled()
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
+    try {
+      const supervisor = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        startupProgressTimeoutMs: 30_000,
+        stallTimeoutMs: 1_000,
+        probeTimeoutMs: 500
+      })
+      const child = state.children[0]
+      // Trigger a liveness probe before readiness; it must expire without killing the child.
+      const trustedSender = {
+        id: 502,
+        isDestroyed: () => false,
+        getType: () => 'window',
+        getURL: () => 'http://127.0.0.1:5173/index.html'
+      }
+      for (const listener of state.ipcListeners.get(BACKEND_STALL_REPORT) ?? []) {
+        listener({ sender: trustedSender })
+      }
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(child.kill).not.toHaveBeenCalled()
 
-    emitRuntimeReady(child, 'inc-stall-check')
-    const wedgedCall = supervisor.callControl('claudeUsage:getSummary', {})
-    const rejection = expect(wedgedCall).rejects.toThrow(/disconnected/i)
-    await vi.advanceTimersByTimeAsync(1_500)
-    expect(child.kill).toHaveBeenCalledTimes(1)
-    await rejection
-    await supervisor.stop()
+      emitRuntimeReady(child, 'inc-stall-check')
+      const wedgedCall = supervisor.callControl('claudeUsage:getSummary', {})
+      const rejection = expect(wedgedCall).rejects.toThrow(/disconnected/i)
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(child.kill).toHaveBeenCalledTimes(1)
+      await rejection
+      await supervisor.stop()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

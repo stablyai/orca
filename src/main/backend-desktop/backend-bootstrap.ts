@@ -22,9 +22,7 @@ export function captureBackendBootstrap(): void {
     requiredCapabilities,
     services,
     build: app.getVersion(),
-    paths: {
-      userData: app.getPath('userData')
-    },
+    paths: { userData: app.getPath('userData') },
     appPath: app.getAppPath(),
     isPackaged: app.isPackaged
   }
@@ -39,11 +37,6 @@ export function sendBackendBootstrap(
 ): () => void {
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
-  const closeWatch = (): void => {
-    closed = true
-    ownerWatch?.close()
-    ownerWatch = undefined
-  }
   void Promise.all([
     readDesktopOwnerIdentity(),
     role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
@@ -54,22 +47,18 @@ export function sendBackendBootstrap(
       return
     }
     ownerWatch = watchHandle
-    const ownerWithSocket =
+    const owner =
       desktopOwner && watchHandle
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
-    const requirements = role ? backendBootstrapRequirements(role) : undefined
+    const req = role ? backendBootstrapRequirements(role) : undefined
     child.postMessage(
       {
         type: 'bootstrap',
-        config: capturedBootstrap && {
-          ...capturedBootstrap,
-          ...requirements,
-          desktopOwner: ownerWithSocket
-        }
+        config: capturedBootstrap && { ...capturedBootstrap, ...req, desktopOwner: owner }
       },
       [port]
     )
   })
-  return closeWatch
+  return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
 }
