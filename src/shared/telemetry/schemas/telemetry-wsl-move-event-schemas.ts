@@ -157,7 +157,9 @@ export const wslMoveUndoSchema = lazyZodSchema(() =>
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS),
       // The undone move's initiator and age. Optional, so older builds' payloads still validate.
       initiator: z.enum(WSL_MOVE_RECORDED_INITIATOR_VALUES).optional(),
-      since_move_bucket: z.enum(['none', ...WSL_MOVE_AGE_BUCKETS]).optional()
+      since_move_bucket: z.enum(['none', ...WSL_MOVE_AGE_BUCKETS]).optional(),
+      // One project's "use here again", or R38 Restore bringing a replaced distro's moves back.
+      undo_kind: z.enum(['use_here', 'restore']).optional()
     })
     .strict()
 )

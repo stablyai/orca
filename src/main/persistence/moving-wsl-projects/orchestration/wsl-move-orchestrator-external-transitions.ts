@@ -91,7 +91,8 @@ export function applyWslMoveUserAction(
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     appVersion,
-    answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null)
+    answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null),
+    userAsked: true
   })
 }
 

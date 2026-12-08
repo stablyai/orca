@@ -76,21 +76,22 @@ function latestCommittedWslMove(userDataPath: string, distro: string): WslMoveCu
   }
 }
 
-/** Once per run, beside the move orchestrator. */
+/** Once per run, beside the move orchestrator; hosts already failed or ready count at once. */
 export function followWslMovedHostHealth(userDataPath: string): () => void {
-  return onWslHostStatusesChanged(
-    createWslMovedHostHealthObserver({
-      statuses: () => getWslHostService()?.getStatuses() ?? [],
-      latestMove: (distro) => latestCommittedWslMove(userDataPath, distro),
-      now: Date.now,
-      enabled: isTelemetryEnabled,
-      track: (props) => {
-        try {
-          track('wsl_move_host_health', props)
-        } catch {
-          // Telemetry never costs a host.
-        }
+  const observe = createWslMovedHostHealthObserver({
+    statuses: () => getWslHostService()?.getStatuses() ?? [],
+    latestMove: (distro) => latestCommittedWslMove(userDataPath, distro),
+    now: Date.now,
+    enabled: isTelemetryEnabled,
+    track: (props) => {
+      try {
+        track('wsl_move_host_health', props)
+      } catch {
+        // Telemetry never costs a host.
       }
-    })
-  )
+    }
+  })
+  const stop = onWslHostStatusesChanged(observe)
+  observe()
+  return stop
 }

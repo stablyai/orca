@@ -57,22 +57,27 @@ describe('wsl_move_undo initiator and age', () => {
         noteMove({ startedAt: ago(3 * DAY), initiator: 'auto' })
         return { released: true, distro: 'Ubuntu', repoIds: ['r1'], folderWorkspaceIds: [] }
       },
-      () => NOW
+      { wallNow: () => NOW }
     )
     await runTrackedWslMoveUndo(
       () => 0,
       async () => ({ released: false, reason: 'not-moved' }),
-      () => NOW
+      { wallNow: () => NOW, kind: 'restore' }
     )
     const expected = {
       outcome: 'released',
       duration_bucket: 'lt_5s',
       initiator: 'auto',
-      since_move_bucket: '1d_7d'
+      since_move_bucket: '1d_7d',
+      undo_kind: 'use_here'
     }
     const [found, none] = rows('wsl_move_undo')
     expect(found).toEqual(expected)
-    expect(none).toMatchObject({ initiator: 'unknown', since_move_bucket: 'none' })
+    expect(none).toMatchObject({
+      initiator: 'unknown',
+      since_move_bucket: 'none',
+      undo_kind: 'restore'
+    })
     expect(wslMoveUndoSchema.safeParse(expected).success).toBe(true)
     expect(wslMoveUndoSchema.safeParse({ ...expected, since_move_bucket: ago(DAY) }).success).toBe(
       false

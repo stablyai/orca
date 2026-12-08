@@ -54,11 +54,15 @@ export type WslMoveUndoneMove = Pick<WslMoveCutover, 'startedAt' | 'initiator'>
 export async function runTrackedWslMoveUndo(
   now: () => number,
   run: (noteMove: (move: WslMoveUndoneMove) => void) => Promise<WslMoveUseLocallyResult>,
-  wallNow: () => number = Date.now
+  {
+    wallNow = Date.now,
+    kind = 'use_here'
+  }: { wallNow?: () => number; kind?: Props['undo_kind'] } = {}
 ): Promise<WslMoveUseLocallyResult> {
   const startedAt = now()
   let undone: WslMoveUndoneMove | null = null
-  const moveProps = (): Pick<Props, 'initiator' | 'since_move_bucket'> => ({
+  const moveProps = (): Pick<Props, 'initiator' | 'since_move_bucket' | 'undo_kind'> => ({
+    undo_kind: kind,
     initiator: undone?.initiator ?? 'unknown',
     since_move_bucket: undone ? wslMoveAgeBucket(wallNow() - Date.parse(undone.startedAt)) : 'none'
   })

@@ -35,6 +35,7 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { runTrackedWslMoveUndo } from '../../telemetry/wsl-move-undo-telemetry'
 import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
@@ -79,9 +80,7 @@ function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedM
     return null
   }
   const { distroGuid } = move.manifest.source
-  return distroGuid
-    ? { migrationId: move.migrationId, distroGuid }
-    : { migrationId: move.migrationId }
+  return { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) }
 }
 
 function isHostReady(distro: string): boolean {
@@ -135,6 +134,7 @@ function createOrchestrator(
 ): WslMoveOrchestrator {
   const userDataPath = app.getPath('userData')
   const sidecar = createWslMoveOrchestratorStore(userDataPath)
+  const undoPorts = () => createWslMoveUndoPorts(store, userDataPath)
   return new WslMoveOrchestrator({
     now: () => Date.now(),
     appVersion: app.getVersion(),
@@ -172,9 +172,11 @@ function createOrchestrator(
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
-    releaseFinishedMove: (distro, unsavedWorkspaceIds) =>
-      releaseWslMoveChainHere(userDataPath, distro, unsavedWorkspaceIds, () =>
-        createWslMoveUndoPorts(store, userDataPath)
+    releaseFinishedMove: (distro, unsaved) =>
+      runTrackedWslMoveUndo(
+        () => performance.now(),
+        (note) => releaseWslMoveChainHere(userDataPath, distro, unsaved, undoPorts, note),
+        { kind: 'restore' }
       ),
     load: sidecar.load,
     listKnownDistros: async () =>
