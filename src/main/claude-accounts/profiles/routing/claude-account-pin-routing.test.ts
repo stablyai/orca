@@ -12,7 +12,10 @@ import { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeRoutedHomeAsync } from './claude-profile-routed-home'
 import { preparePinnedClaudeLaunch } from './claude-profile-pinned-launch'
 import { installClaudeProfileRouter } from './claude-profile-installed-router'
-import { prepareClaudeLaunchAccount } from '../../../claude/structured/launch/claude-launch-account'
+import {
+  pinnedLaunchEnvToDelete,
+  prepareClaudeLaunchAccount
+} from '../../../claude/structured/launch/claude-launch-account'
 
 const NOW = 1_800_000_000_000
 let root: string
@@ -22,7 +25,7 @@ let router: ClaudeProfileRouter
 /** Saved accounts `work` and `personal`; the host selects `personal`. Only `signedIn` have a login. */
 async function setUp(
   signedIn: readonly string[],
-  refresh: 'hangs' | 'fails' = 'hangs'
+  refresh: 'hangs' | 'fails' | 'signsOutWork' = 'hangs'
 ): Promise<void> {
   settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = ['work', 'personal'].map((id) => ({
@@ -42,10 +45,15 @@ async function setUp(
     env: {},
     refreshWaitMs: 1,
     // A prepared folder only refreshes in the background; the refresh never needs to finish here.
-    runSetup: () =>
-      refresh === 'hangs'
-        ? new Promise<never>(() => {})
-        : Promise.reject(new Error('refresh is not under test'))
+    runSetup: async () => {
+      if (refresh === 'hangs') {
+        return new Promise<never>(() => {})
+      }
+      if (refresh === 'signsOutWork') {
+        await rm(claudeStateFile(router.accountHome('work'), root))
+      }
+      throw new Error('refresh is not under test')
+    }
   })
   for (const id of ['work', 'personal']) {
     const home = router.accountHome(id)
@@ -139,4 +147,56 @@ it('runs a pinned account covered by System default there, not in a folder the e
   const env: Record<string, string> = { CLAUDE_CONFIG_DIR: router.accountHome('personal') }
   const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
   expect(recipe.home).toBe(systemHome)
+  // System default here has no configured folder, so plan reads and the child use the default.
+  expect(recipe).toMatchObject({ route: 'system', configDir: null })
+  expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
+})
+
+it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
+  await setUp(['work', 'personal'], 'signsOutWork')
+  await expect(preparePinnedClaudeLaunch(router, 'work', 1)).rejects.toMatchObject({
+    reason: 'claudeBotAccountUnavailable'
+  })
+})
+
+it("waits for the login shell before refusing a pin that System default's folder covers", async () => {
+  const workHome = join(root, 'work-home')
+  const shellConfigDir = join(root, 'shell-claude')
+  await mkdir(workHome, { recursive: true })
+  const systemLogin = claudeStateFile(shellConfigDir, root)
+  await mkdir(dirname(systemLogin), { recursive: true })
+  await writeFile(systemLogin, JSON.stringify({ oauthAccount: { emailAddress: 'work@x.test' } }))
+  let shellResolved = false
+  let resolveShell = (): void => {}
+  const envReady = new Promise<void>((done) => {
+    resolveShell = () => {
+      shellResolved = true
+      done()
+    }
+  })
+  // Only the login shell names the folder System default is signed in to.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub carries every router member claudeRoutedHomeAsync reads.
+  const stub = {
+    selectedProfile: () => null,
+    describe: (accountId: string) => ({
+      version: 1 as const,
+      accountId,
+      target: { executionHostId: 'local', runtime: 'host' as const },
+      home: workHome
+    }),
+    accountHome: () => workHome,
+    savedAccount: () => ({ id: 'work', email: 'work@x.test' }),
+    userConfigDir: () => (shellResolved ? shellConfigDir : undefined),
+    userHome: root,
+    envReady
+  } as unknown as Parameters<typeof claudeRoutedHomeAsync>[0]
+  const read = claudeRoutedHomeAsync(stub, 'checked', 'work')
+  // The shell resolves after the read has checked the pinned folder's own login.
+  setTimeout(resolveShell, 50)
+  await expect(read).resolves.toBeNull()
+})
+
+it("deletes the inherited selection pointer from a pinned launch's child only", () => {
+  expect(pinnedLaunchEnvToDelete('work')).toEqual([CLAUDE_PROFILE_POINTER_ENV])
+  expect(pinnedLaunchEnvToDelete(null)).toEqual([])
 })
