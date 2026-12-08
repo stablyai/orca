@@ -818,7 +818,33 @@
       }
     },
     "import": {
-      "unavailableInWeb": "Browser data import is unavailable in the web client."
+      "unavailableInWeb": "Browser data import is unavailable in the web client.",
+      "localProfilesOnly": "Local profiles only",
+      "chromiumOnly": "Chromium browsers only",
+      "importing": "Importing…",
+      "status": {
+        "success": "Imported",
+        "warning": "Imported with warnings",
+        "error": "Failed"
+      },
+      "category": {
+        "passwords": "Saved passwords",
+        "cookies": "Cookies",
+        "history": "Browsing history",
+        "extensions": "Extensions"
+      },
+      "result": {
+        "passwordsCount": "{{count}} passwords added",
+        "cookiesCount": "{{count}} cookies imported",
+        "historyCount": "{{count}} pages imported",
+        "extensionsCount": "{{count}} installed",
+        "extensionsAlready": "{{count}} already installed"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session."
+      }
     }
   },
   "editor": {
