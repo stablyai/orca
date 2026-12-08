@@ -19,6 +19,7 @@ import {
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
@@ -82,7 +83,8 @@ export function useAgentLaunchPickerInventorySource(
     selectedRef.current = selected
   }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
-  const settings = context ? context.settings : store.getState().settings
+  const state = store.getState()
+  const settings = context ? context.settings : state.settings
   const pickerRoute = () =>
     buildRouteInputForStatuses(store.getState(), readRuntimeStatusesForView(store), {
       agent: 'claude',
@@ -102,12 +104,10 @@ export function useAgentLaunchPickerInventorySource(
         target?.kind === 'local' ? null : context?.runtimeId
       )
   )
-  const repo = context?.workspace.repoId
-    ? store.getState().repos.find((candidate) => candidate.id === context.workspace.repoId)
-    : undefined
+  const repoId = context?.workspace.repoId
+  const repo = repoId ? findRepoForHost(state.repos, repoId, { hostId: executionHostId }) : null
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
-  const state = store.getState()
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
@@ -121,7 +121,6 @@ export function useAgentLaunchPickerInventorySource(
       ),
     [workspaceId, hostId, worktrees, folders]
   )
-  const concreteWorkspace = !!selectedWorkspace
   const hostCapabilities =
     target?.kind === 'local'
       ? localCapabilities.state === 'known'
@@ -141,7 +140,7 @@ export function useAgentLaunchPickerInventorySource(
         context?.workspace.executionContext,
         executionHostId
       ]),
-      worktreeId: concreteWorkspace ? workspaceId : undefined,
+      worktreeId: selectedWorkspace ? workspaceId : undefined,
       repoId: repo?.id,
       executionHostId
     }),
@@ -154,7 +153,7 @@ export function useAgentLaunchPickerInventorySource(
       context?.launchCwd,
       context?.workspace.executionContext,
       executionHostId,
-      concreteWorkspace
+      selectedWorkspace
     ]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
