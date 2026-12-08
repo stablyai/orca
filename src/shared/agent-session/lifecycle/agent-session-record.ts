@@ -1,3 +1,4 @@
+import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import {
@@ -177,13 +178,10 @@ const MAX_ID_LENGTH = 512
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
-const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/
+export { isAgentSessionId }
 
 const isBoundedString = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
-
-export const isAgentSessionId = (value: unknown): value is string =>
-  typeof value === 'string' && SESSION_ID_PATTERN.test(value)
 
 /** NUL cannot occur in a host id, distro name, or workspace id, so no component can forge a join. */
 
@@ -266,7 +264,7 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
     isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
     isNonNegativeSafeInteger(observedAt) &&
     (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    (evidence.resumeByMail === undefined || evidence.resumeByMail === true) &&
+    [evidence.resumeByMail, evidence.evictedIdle].every((v) => v === undefined || v === true) &&
     (lastProvenAliveAt === undefined ||
       (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
     (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))

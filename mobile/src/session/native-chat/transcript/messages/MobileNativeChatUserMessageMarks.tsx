@@ -227,7 +227,7 @@ export function MobileNativeChatUserMessageNotes({
   return (
     <>
       <MobileSlackMirrorPostLine messageId={message.id} />
-      <MobileNativeChatMessageDelivery messageId={message.id} />
+      <MobileNativeChatMessageDelivery message={message} />
       {message.sentAs === 'goal' ? <MobileNativeChatSentAsGoal /> : null}
       {message.automationResultsCarried ? (
         <MobileNativeChatAutomationResultsCarried count={message.automationResultsCarried} />

@@ -10,7 +10,14 @@ import { nameNewHome } from './bot-home-chat-name'
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
-    'bots' | 'createChat' | 'showTab' | 'closeChat' | 'handOverRuns' | 'dropUnreadMail'
+    | 'bots'
+    | 'createChat'
+    | 'showTab'
+    | 'isTabActive'
+    | 'activateTab'
+    | 'closeChat'
+    | 'handOverRuns'
+    | 'dropUnreadMail'
   >
 ) {
   /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home. */
@@ -21,6 +28,9 @@ export function botHomeLifecycle(
     }
     const replaced = botHome(bot, of)
     const hadOld = Boolean(replaced && host.deps.store.getConversation(replaced))
+    // Read before the close, which makes another tab its workspace's active one.
+    const wasActive =
+      hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
     if (hadOld && replaced) {
       const closed = await deps.closeChat(replaced)
       if (!closed.stopped) {
@@ -35,9 +45,17 @@ export function botHomeLifecycle(
       saved = await deps.bots.setHome(bot.id, of, sessionId)
     } catch (error) {
       if (hadOld && replaced && of === 'owner') {
-        await deps.showTab(bot, replaced).catch(() => undefined)
+        const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
+        await restore(bot, replaced).catch(() => undefined)
       }
       throw error
+    }
+    if (wasActive) {
+      await deps
+        .activateTab?.(saved, sessionId)
+        .catch((error: unknown) =>
+          console.warn('[bots] the new Home tab was not brought to the front:', error)
+        )
     }
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId)

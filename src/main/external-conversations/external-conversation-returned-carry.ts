@@ -28,7 +28,8 @@ const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
   'claudeBackgroundSessionOwned',
-  'providerStartFailed'
+  'providerStartFailed',
+  'modelUnavailable'
 ])
 
 export type CarriedMessages = {

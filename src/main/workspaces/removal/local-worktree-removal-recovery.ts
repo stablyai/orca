@@ -18,6 +18,10 @@ import {
   deleteBranchOfUnregisteredWorktree,
   removeMissingWorktreeRegistration
 } from '../../git/worktrees/removal/worktree-removal'
+import {
+  MissingCheckoutReappearedError,
+  preserveStagedWorktreeDetachedHead
+} from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-worktree-filesystem'
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
@@ -59,7 +63,10 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'onTrashed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
->
+> & {
+  force?: boolean
+  requireMissingCheckout?: boolean
+}
 
 function preservedBranchResult(
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
@@ -129,19 +136,39 @@ export async function removeStaleLocalWorktreeRegistration(
     args.canonicalWorktreePath
   )
   if (!(await isWorktreePathMissing(args.canonicalWorktreePath, access.statPath))) {
+    if (args.requireMissingCheckout) {
+      return { replacementCheckoutAtPath: true }
+    }
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
 
   let result: RemoveWorktreeResult | undefined
+  let detachedResult: RemoveWorktreeResult | undefined
+  let sawStagedHead = false
   let removalError: unknown
-  try {
-    await removeMissingWorktreeRegistration(
+  const parkStagedDetachedHead = (stagedDir: string | null) =>
+    preserveStagedWorktreeDetachedHead(
+      stagedDir,
       args.repoPath,
       args.canonicalWorktreePath,
+      args.registeredWorktree,
       args.localWorktreeGitOptions
     )
+  try {
+    await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath, {
+      ...args.localWorktreeGitOptions,
+      ...(args.force === true ? { force: true } : {}),
+      // Park the staged admin entry's actual detached HEAD before disposal so a failure rolls back the rename.
+      beforeDisposeStaged: async (stagedDir) => {
+        sawStagedHead = true
+        detachedResult = await parkStagedDetachedHead(stagedDir)
+      }
+    })
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
+    if (args.requireMissingCheckout && error instanceof MissingCheckoutReappearedError) {
+      return { replacementCheckoutAtPath: true }
+    }
     removalError = error
   }
 
@@ -156,6 +183,15 @@ export async function removeStaleLocalWorktreeRegistration(
     throw removalError
       ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath)
       : verificationError
+  }
+  if (detachedResult) {
+    return detachedResult
+  }
+  if (!sawStagedHead) {
+    const fallbackDetached = await parkStagedDetachedHead(null)
+    if (fallbackDetached) {
+      return fallbackDetached
+    }
   }
   // Preserve the branch when Git may have detached the row before reporting a filesystem error.
   return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)

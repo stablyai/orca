@@ -15,7 +15,7 @@ import { AlertCircle, FileX, Hourglass, RotateCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
-import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
+import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgressRing'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
   retryNativeChatStagedUpload,
@@ -75,12 +75,21 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               ? Hourglass
               : getFileTypeIcon(path)
       }
+      avatar={
+        !unsaved && !uploadFailed && uploadProgress !== undefined ? (
+          <NativeChatUploadProgressRing state={uploadState} size="sm" label={label} />
+        ) : undefined
+      }
       label={label}
-      // A paste's own label ("Pasted text") already says what it is.
+      // A paste's own label ("Pasted text") already says what it is; include upload progress when active.
       spokenLabel={
-        pasted
-          ? undefined
-          : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
+        uploadProgress !== undefined
+          ? pasted
+            ? `${label} (${uploadProgress}%)`
+            : `${t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })} (${uploadProgress}%)`
+          : pasted
+            ? undefined
+            : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
       }
       selected={selected}
       title={
@@ -91,16 +100,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
             : uploadProgress !== undefined
               ? `${label} (${uploadProgress}%)`
               : path || undefined
-      }
-      className={uploadProgress !== undefined ? 'relative overflow-hidden' : undefined}
-      trailing={
-        uploadProgress !== undefined ? (
-          <NativeChatUploadProgressBar
-            progress={uploadProgress}
-            label={label}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 rounded-none"
-          />
-        ) : undefined
       }
       data-native-chat-file-reference={path}
     />
