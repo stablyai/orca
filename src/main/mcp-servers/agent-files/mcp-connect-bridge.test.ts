@@ -623,4 +623,190 @@ describe('HttpBridge reply routing', () => {
     await runPromise
     await clientSide.close()
   })
+
+  it('fails an in-flight request whose send resolves after its upstream session was replaced', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const replies = new Map<string | number, ReturnType<typeof deferred<JSONRPCMessage>>>([
+      [1, deferred<JSONRPCMessage>()],
+      [2, deferred<JSONRPCMessage>()],
+      [3, deferred<JSONRPCMessage>()]
+    ])
+    clientSide.onmessage = (message) => {
+      if ('id' in message && message.id !== undefined) {
+        replies.get(message.id)?.resolve(message)
+      }
+    }
+    await clientSide.start()
+
+    const slowSendStarted = deferred<void>()
+    const slowSend = deferred<void>()
+    let created = 0
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      (): UpstreamTransport => {
+        created += 1
+        if (created === 1) {
+          const first: UpstreamTransport = {
+            start: async () => {},
+            send: async (msg: JSONRPCMessage) => {
+              if (!('id' in msg) || !('method' in msg)) {
+                return
+              }
+              if (msg.method === 'initialize') {
+                first.onmessage?.({ jsonrpc: '2.0', id: msg.id, result: initResult })
+                return
+              }
+              if (msg.id === 2) {
+                slowSendStarted.resolve()
+                await slowSend.promise
+                return
+              }
+              throw new StreamableHTTPError(404, 'Session expired')
+            },
+            terminateSession: async () => {},
+            close: async () => {
+              first.onclose?.()
+            },
+            setProtocolVersion: () => {}
+          }
+          return first
+        }
+        const second: UpstreamTransport = {
+          start: async () => {},
+          send: async (msg: JSONRPCMessage) => {
+            if ('id' in msg && 'method' in msg) {
+              second.onmessage?.({
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: msg.method === 'initialize' ? initResult : { tools: [] }
+              })
+            }
+          },
+          terminateSession: async () => {},
+          close: async () => {},
+          setProtocolVersion: () => {}
+        }
+        return second
+      },
+      50
+    )
+
+    const shutdown = deferred<void>()
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await replies.get(1)!.promise
+
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/call' })
+    await slowSendStarted.promise
+    await clientSide.send({ jsonrpc: '2.0', id: 3, method: 'tools/list' })
+    await replies.get(3)!.promise
+
+    slowSend.resolve()
+    expect(await replies.get(2)!.promise).toEqual({
+      jsonrpc: '2.0',
+      id: 2,
+      error: { code: -32000, message: 'The MCP session was replaced.' }
+    })
+
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
+
+  it('does not send a duplicate error when an in-flight request was answered before replacement', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const answers = new Map<string | number, JSONRPCMessage[]>()
+    const initDone = deferred<void>()
+    const req3Done = deferred<void>()
+    clientSide.onmessage = (message) => {
+      if ('id' in message && message.id !== undefined) {
+        answers.set(message.id, [...(answers.get(message.id) ?? []), message])
+        if (message.id === 1) {
+          initDone.resolve()
+        }
+        if (message.id === 3) {
+          req3Done.resolve()
+        }
+      }
+    }
+    await clientSide.start()
+
+    const slowSendStarted = deferred<void>()
+    const slowSend = deferred<void>()
+    let created = 0
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      (): UpstreamTransport => {
+        created += 1
+        if (created === 1) {
+          const first: UpstreamTransport = {
+            start: async () => {},
+            send: async (msg: JSONRPCMessage) => {
+              if (!('id' in msg) || !('method' in msg)) {
+                return
+              }
+              if (msg.method === 'initialize') {
+                first.onmessage?.({ jsonrpc: '2.0', id: msg.id, result: initResult })
+                return
+              }
+              if (msg.id === 2) {
+                first.onmessage?.({ jsonrpc: '2.0', id: 2, result: { content: [] } })
+                slowSendStarted.resolve()
+                await slowSend.promise
+                return
+              }
+              throw new StreamableHTTPError(404, 'Session expired')
+            },
+            terminateSession: async () => {},
+            close: async () => {
+              first.onclose?.()
+            },
+            setProtocolVersion: () => {}
+          }
+          return first
+        }
+        const second: UpstreamTransport = {
+          start: async () => {},
+          send: async (msg: JSONRPCMessage) => {
+            if ('id' in msg && 'method' in msg) {
+              second.onmessage?.({
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: msg.method === 'initialize' ? initResult : { tools: [] }
+              })
+            }
+          },
+          terminateSession: async () => {},
+          close: async () => {},
+          setProtocolVersion: () => {}
+        }
+        return second
+      },
+      50
+    )
+
+    const shutdown = deferred<void>()
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await initDone.promise
+
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/call' })
+    await slowSendStarted.promise
+    await clientSide.send({ jsonrpc: '2.0', id: 3, method: 'tools/list' })
+    await req3Done.promise
+
+    slowSend.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(answers.get(2)).toEqual([{ jsonrpc: '2.0', id: 2, result: { content: [] } }])
+
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
 })

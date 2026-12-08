@@ -40,6 +40,7 @@ export class HttpBridge {
     { upstream: UpstreamTransport; normalize: boolean }
   >()
   private readonly sending = new Set<string | number>()
+  private readonly failedUpstreams = new WeakMap<UpstreamTransport, unknown>()
   private readonly replies = new Map<
     string | number,
     {
@@ -120,6 +121,9 @@ export class HttpBridge {
   }
 
   private failPendingFor(upstream: UpstreamTransport, error: unknown): void {
+    if (!this.failedUpstreams.has(upstream)) {
+      this.failedUpstreams.set(upstream, error)
+    }
     for (const [id, entry] of this.pending) {
       if (entry.upstream === upstream && !this.sending.has(id)) {
         this.pending.delete(id)
@@ -184,6 +188,11 @@ export class HttpBridge {
       throw error
     } finally {
       this.sending.delete(message.id)
+    }
+    const pending = this.pending.get(message.id)
+    if (pending?.upstream === upstream && this.failedUpstreams.has(upstream)) {
+      this.pending.delete(message.id)
+      this.sendError(message.id, this.failedUpstreams.get(upstream))
     }
   }
 
