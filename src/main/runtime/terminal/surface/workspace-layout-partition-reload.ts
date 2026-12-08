@@ -174,21 +174,13 @@ export function reloadWorkspaces(
   if (removedKeys.length > 0 || absentKeys.length > 0) {
     const emptyHeld = context.emptyGroupKeys?.()
     if (emptyHeld && emptyHeld.length > 0) {
-      for (const k of removedKeys) {
-        if (emptyHeld.includes(k)) {
-          return null
-        }
-      }
-      for (const k of absentKeys) {
-        if (emptyHeld.includes(k)) {
-          return null
-        }
-      }
-    }
-    for (const k of absentKeys) {
-      if (workspaceFromPartitionLoad(previous, k) !== undefined) {
+      const heldSet = new Set(emptyHeld)
+      if (removedKeys.some((k) => heldSet.has(k)) || absentKeys.some((k) => heldSet.has(k))) {
         return null
       }
+    }
+    if (absentKeys.some((k) => workspaceFromPartitionLoad(previous, k) !== undefined)) {
+      return null
     }
   }
   // A new workspace, or one whose map membership changed, can take another place in partition order.
@@ -298,12 +290,11 @@ function tiedWorkspaces(
   // Only surviving/added workspaces reload through loadWorkspaceLayoutParts; pure deletions are O(1) map drops.
   const isAbsent = (key: string): boolean => workspaceMembership(session, key) === 0
   let presentCount = 0
+  const countPresent = (key: string): boolean =>
+    isAbsent(key) || ++presentCount <= MAX_RELOADED_WORKSPACES
   for (const key of written) {
-    if (!isAbsent(key)) {
-      presentCount += 1
-      if (presentCount > MAX_RELOADED_WORKSPACES) {
-        return null
-      }
+    if (!countPresent(key)) {
+      return null
     }
   }
   const queued = new Set(written)
@@ -317,11 +308,8 @@ function tiedWorkspaces(
     for (const ref of [...stored.refs, ...(refs.byKey.get(key) ?? [])]) {
       for (const sharer of refs.byKey.keysFor(ref)) {
         if (!queued.has(sharer)) {
-          if (!isAbsent(sharer)) {
-            presentCount += 1
-            if (presentCount > MAX_RELOADED_WORKSPACES) {
-              return null
-            }
+          if (!countPresent(sharer)) {
+            return null
           }
           queued.add(sharer)
           queue.push(sharer)

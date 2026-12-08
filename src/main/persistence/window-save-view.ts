@@ -297,7 +297,7 @@ export function windowViewPatchForMain(
           record,
           narrowedInfo.record,
           written?.kept,
-          narrowedInfo.unkeptMaps
+          narrowedInfo.unkeptKeysByMap
         )
       : written?.kept && effectiveRecord
         ? unkeptViewRecordEntries(effectiveRecord, written.kept)
