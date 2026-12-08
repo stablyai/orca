@@ -250,9 +250,10 @@ export function AgentLaunchSetupSelectFooter({
         )
       : null
   const hasFooter =
-    (showOptions &&
-      ((!optionsDocked && optionRows.length > 0) || Boolean(entry.keptSetup?.permissions))) ||
-    (Boolean(children) && (installed || searching))
+    showOptions &&
+    ((!optionsDocked && optionRows.length > 0) ||
+      Boolean(entry.keptSetup?.permissions) ||
+      Boolean(children))
   if (!hasFooter) {
     return column
   }
@@ -277,7 +278,7 @@ export function AgentLaunchSetupSelectFooter({
           <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
         </>
       ) : null}
-      {installed || searching ? children : null}
+      {showOptions ? children : null}
       {column}
     </div>
   )
