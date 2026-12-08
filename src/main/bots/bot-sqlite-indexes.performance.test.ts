@@ -354,6 +354,7 @@ describe('bot SQLite partial/covering index query plans', () => {
       limit: 12
     })
     const ownerSql = String(prepare.mock.calls.at(-1)?.[0])
+    const beforeCursor = prepare.mock.calls.length
     store.list({
       botId: BOT.botId,
       statuses: ['planned'],
@@ -363,7 +364,7 @@ describe('bot SQLite partial/covering index query plans', () => {
       skipCounts: true,
       limit: 12
     })
-    const cursorSql = String(prepare.mock.calls.at(-1)?.[0])
+    const cursorSqls = prepare.mock.calls.slice(beforeCursor).map(([sql]) => String(sql))
     prepare.mockRestore()
 
     const db = new SyncDatabase(path)
@@ -380,16 +381,28 @@ describe('bot SQLite partial/covering index query plans', () => {
     ).toBe(true)
     expect(ownerPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
 
-    const cursorPlan = explainPlan(db, cursorSql, BOT.botId, 1_000, 500, 500, 500, 12, 12)
+    expect(cursorSqls).toHaveLength(2)
+    const sameAtPlan = explainPlan(db, cursorSqls[0]!, BOT.botId, 500, 12, 12)
     expect(
-      cursorPlan.some(
+      sameAtPlan.some(
+        (line) =>
+          line.includes('USING INDEX idx_items_planned_activity') &&
+          line.includes('<expr>=?') &&
+          line.includes('number>?')
+      )
+    ).toBe(true)
+    expect(sameAtPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+    const afterAtPlan = explainPlan(db, cursorSqls[1]!, BOT.botId, 500, 1_000, 12)
+    expect(
+      afterAtPlan.some(
         (line) =>
           line.includes('USING INDEX idx_items_planned_activity') &&
           line.includes('<expr>>?') &&
           line.includes('<expr><?')
       )
     ).toBe(true)
-    expect(cursorPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+    expect(afterAtPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 
   it('#59325: skips view hydration and extra recounts for quiet Planned backlog', async () => {
