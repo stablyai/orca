@@ -1,6 +1,7 @@
-import type {
-  WorkspaceSleepOutcome,
-  WorkspaceSleepRequest
+import {
+  workspaceSleepTargetKey,
+  type WorkspaceSleepOutcome,
+  type WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
@@ -15,9 +16,8 @@ export async function sleepWorkspaces(
   request: WorkspaceSleepRequest,
   admit?: WorkspaceChatStopAdmission
 ): Promise<WorkspaceSleepOutcome[]> {
-  // Why unique: both copies of a twin share one id, and sleeping it sleeps the whole workspace.
   const targets = [
-    ...new Map(request.targets.map((target) => [target.worktreeId, target])).values()
+    ...new Map(request.targets.map((target) => [workspaceSleepTargetKey(target), target])).values()
   ]
   const releases: (() => void)[] = []
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))

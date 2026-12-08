@@ -10,7 +10,10 @@ import {
   toWorktreeRemovalTarget,
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
-import { sleepWorktreesReportingFailures } from '../sleep/sleep-worktree-flow'
+import {
+  sleepWorktreeFailureKey,
+  sleepWorktreesReportingFailures
+} from '../sleep/sleep-worktree-flow'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 import { handoffFocusAfterSoftDelete, softDeleteIdentityKey } from './soft-delete-focus-handoff'
 import {
@@ -80,7 +83,7 @@ export async function softDeleteWorktrees(
       deletable.map((target) => ({ worktreeId: target.id, hostId: target.hostId })),
       { markChatsAsleep: true }
     )
-    const failedSleepIds = new Set(sleepOutcome.failedWorktreeIds)
+    const failedSleepKeys = new Set(sleepOutcome.failedWorktreeIds)
     if (sleepOutcome.errors.length > 0) {
       toast.error(
         translate(
@@ -91,7 +94,9 @@ export async function softDeleteWorktrees(
       )
     }
 
-    const ready = deletable.filter((target) => !failedSleepIds.has(target.id))
+    const ready = deletable.filter(
+      (target) => !failedSleepKeys.has(sleepWorktreeFailureKey(target.id, target.hostId))
+    )
     if (ready.length === 0) {
       return []
     }
@@ -190,7 +195,9 @@ export async function softDeleteFolderWorkspace(
       [{ worktreeId: workspaceKey, hostId: ownerHostId }],
       { markChatsAsleep: true }
     )
-    if (sleepOutcome.failedWorktreeIds.includes(workspaceKey)) {
+    if (
+      sleepOutcome.failedWorktreeIds.includes(sleepWorktreeFailureKey(workspaceKey, ownerHostId))
+    ) {
       toast.error(
         translate(
           'auto.components.sidebar.deletedWorkspaces.sleepBeforeDeleteFailed',

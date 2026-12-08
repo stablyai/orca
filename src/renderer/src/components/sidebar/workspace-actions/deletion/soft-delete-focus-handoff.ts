@@ -7,6 +7,7 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 
 export function softDeleteIdentityKey(id: string, hostId?: ExecutionHostId | null): string {
   return `${hostId ?? 'local'}|${id}`
@@ -34,13 +35,17 @@ function selectNextVisibleWorkspaceAfterSoftDelete(removedKeys: ReadonlySet<stri
     (w) =>
       !removedKeys.has(softDeleteIdentityKey(w.id, w.hostId)) &&
       !w.isArchived &&
+      !isWorktreeRetiredByRemoval(w) &&
       (!removedWorktree || w.repoId === removedWorktree.repoId)
   )
   if (candidates.length > 0) {
     return { id: candidates[0].id, hostId: candidates[0].hostId }
   }
   const anyVisible = allWorktrees.find(
-    (w) => !removedKeys.has(softDeleteIdentityKey(w.id, w.hostId)) && !w.isArchived
+    (w) =>
+      !removedKeys.has(softDeleteIdentityKey(w.id, w.hostId)) &&
+      !w.isArchived &&
+      !isWorktreeRetiredByRemoval(w)
   )
   if (anyVisible) {
     return { id: anyVisible.id, hostId: anyVisible.hostId }

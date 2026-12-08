@@ -205,4 +205,23 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
   })
+
+  it('preserves distinct host targets with the same worktreeId while deduplicating identical targets', async () => {
+    const { sleeps, log } = await coordinator()
+    const remoteTwin: WorkspaceSleepTarget = {
+      worktreeId: A,
+      terminalHost: { kind: 'environment', environmentId: 'env-1' },
+      chatHosts: [{ kind: 'environment', environmentId: 'env-1' }]
+    }
+    const localTwin: WorkspaceSleepTarget = {
+      worktreeId: A,
+      terminalHost: self,
+      chatHosts: [self]
+    }
+    load.resolve()
+    const outcomes = await sleeps.sleep({ targets: [remoteTwin, localTwin, localTwin] })
+    expect(outcomes).toHaveLength(2)
+    expect(log).toContain(`terminal.sleep ${ENV}`)
+    expect(log).toContain(`stop ${A}`)
+  })
 })

@@ -21,6 +21,16 @@ export type WorkspaceSleepTarget = {
   chatHosts: WorkspaceSleepHost[]
 }
 
+function sleepHostKey(host: WorkspaceSleepHost): string {
+  return host.kind === 'self' ? 'self' : `env:${host.environmentId}`
+}
+
+/** Deduplication key preserving distinct host-qualified targets that share a worktreeId. */
+export function workspaceSleepTargetKey(target: WorkspaceSleepTarget): string {
+  const chatKey = [...new Set(target.chatHosts.map(sleepHostKey))].sort().join(',')
+  return `${sleepHostKey(target.terminalHost)}|${chatKey}|${target.worktreeId}`
+}
+
 export type WorkspaceSleepRequest = {
   targets: WorkspaceSleepTarget[]
   /** A main-owned project move with a negotiated renderer persistence barrier. */

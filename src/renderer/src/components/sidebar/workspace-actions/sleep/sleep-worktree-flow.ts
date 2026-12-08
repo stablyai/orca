@@ -2,7 +2,11 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  workspaceSleepTargetKey,
+  type WorkspaceSleepOutcome,
+  type WorkspaceSleepTarget
+} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
@@ -132,6 +136,10 @@ export type SleepWorktreeRequest =
       hostId?: ExecutionHostId
     }
 
+export function sleepWorktreeFailureKey(worktreeId: string, hostId?: ExecutionHostId): string {
+  return hostId ? `${hostId}|${worktreeId}` : worktreeId
+}
+
 /** The sleep without the toast, for callers that report failures themselves. */
 export async function sleepWorktreesReportingFailures(
   requestedWorktrees: readonly SleepWorktreeRequest[],
@@ -140,17 +148,15 @@ export async function sleepWorktreesReportingFailures(
 ): Promise<WorktreeSleepOutcome> {
   // Unqualified host twins share one ID and sleep once; host-qualified requests dedupe per host.
   const seen = new Set<string>()
-  const requests: { worktreeId: string; hostId?: ExecutionHostId }[] = []
+  const requests: { worktreeId: string; hostId?: ExecutionHostId; key: string }[] = []
   for (const item of requestedWorktrees) {
     const normalized = typeof item === 'string' ? { worktreeId: item } : item
-    const key = normalized.hostId
-      ? `${normalized.hostId}|${normalized.worktreeId}`
-      : normalized.worktreeId
+    const key = sleepWorktreeFailureKey(normalized.worktreeId, normalized.hostId)
     if (seen.has(key)) {
       continue
     }
     seen.add(key)
-    requests.push(normalized)
+    requests.push({ ...normalized, key })
   }
   if (requests.length === 0) {
     return { failedWorktreeIds: [], errors: [], vmStillRunningIds: [], results: [] }
@@ -158,16 +164,25 @@ export async function sleepWorktreesReportingFailures(
   const state = useAppStore.getState()
   const errors: string[] = []
   const failedWorktreeIds = new Set<string>()
-  const targets = requests.flatMap(({ worktreeId, hostId }) => {
+  const targetGroupsByKey = new Map<string, { target: WorkspaceSleepTarget; keys: string[] }>()
+  for (const { worktreeId, hostId, key } of requests) {
     const target = workspaceSleepTarget(state, worktreeId, hostId)
     if ('refused' in target) {
       // The window cannot name the host that runs these terminals; nothing is asked to stop.
-      failedWorktreeIds.add(worktreeId)
+      failedWorktreeIds.add(key)
       errors.push(describeSleepFailure(target.refused))
-      return []
+      continue
     }
-    return [target]
-  })
+    const targetKey = workspaceSleepTargetKey(target)
+    const existing = targetGroupsByKey.get(targetKey)
+    if (existing) {
+      existing.keys.push(key)
+    } else {
+      targetGroupsByKey.set(targetKey, { target, keys: [key] })
+    }
+  }
+  const targetGroups = [...targetGroupsByKey.values()]
+  const targets = targetGroups.map((group) => group.target)
   const outcomes =
     targets.length > 0
       ? await window.api.worktrees
@@ -183,10 +198,19 @@ export async function sleepWorktreesReportingFailures(
       : []
   const results: WorkspaceSleepResult[] = []
   const vmStillRunningIds: string[] = []
-  for (const outcome of outcomes) {
+  for (let index = 0; index < outcomes.length; index += 1) {
+    const outcome = outcomes[index]
+    const keys = targetGroups[index]?.keys ?? [outcome.worktreeId]
     if (outcome.failure !== undefined) {
       console.error('[sleep-worktree] sleep failed', outcome)
-      failedWorktreeIds.add(outcome.worktreeId)
+      for (const key of keys) {
+        failedWorktreeIds.add(key)
+      }
+    }
+    if (outcome.chatFailed) {
+      for (const key of keys) {
+        failedWorktreeIds.add(key)
+      }
     }
     errors.push(...outcomeErrors(outcome))
     if (outcome.vmSuspendFailure !== undefined) {
@@ -203,12 +227,7 @@ export async function sleepWorktreesReportingFailures(
     )
   }
   return {
-    failedWorktreeIds: [
-      ...new Set([
-        ...failedWorktreeIds,
-        ...outcomes.flatMap((outcome) => (outcome.chatFailed ? [outcome.worktreeId] : []))
-      ])
-    ],
+    failedWorktreeIds: [...failedWorktreeIds],
     errors: [...new Set(errors)],
     vmStillRunningIds,
     results

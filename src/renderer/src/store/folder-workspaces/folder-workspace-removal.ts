@@ -136,6 +136,10 @@ export function createFolderWorkspaceDeleteAction(
           },
           onForceDelete: () => {},
           onDeleteAnyway: async () => {
+            if (options?.onDeleteAnyway) {
+              await options.onDeleteAnyway()
+              return
+            }
             const { deleteFolderWorkspaceUnlessUnsaved } =
               await import('@/components/sidebar/workspace-actions/deletion/folder-workspace-delete')
             await deleteFolderWorkspaceUnlessUnsaved(get, folderWorkspaceId, ownerHostId, {
