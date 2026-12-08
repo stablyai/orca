@@ -91,7 +91,6 @@ export function ClientHostedBrowserPageToolbar({
   return (
     <>
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId, browserPageId }}
         showTourAnchors
         controls={{
           canGoBack: browserTab.canGoBack,
