@@ -26,7 +26,12 @@ export type LocalWebhookRoutesDeps = {
   now?: () => number
 }
 
-export function localWebhookCalls(deps: LocalWebhookRoutesDeps): WebhookCloudCalls {
+/** Also hears how the host settled a call it never started, which then no longer waits here. */
+export type LocalWebhookCalls = WebhookCloudCalls & {
+  settled: (callId: string, state: LocalCall['state'], runId?: string) => Promise<void>
+}
+
+export function localWebhookCalls(deps: LocalWebhookRoutesDeps): LocalWebhookCalls {
   const { store } = deps
   const now = deps.now ?? Date.now
   const withHook = async <T>(
@@ -109,6 +114,7 @@ export function localWebhookCalls(deps: LocalWebhookRoutesDeps): WebhookCloudCal
       }
       return envelope ? answer(envelope) : refuse(404, 'not_found')
     },
+    settled: (callId, state, runId) => store.settle(callId, state, runId),
     start: async (callId, runId) => {
       const started = await store.start(callId, runId)
       if (started === 'another_run') {
@@ -124,8 +130,8 @@ export function localWebhookCalls(deps: LocalWebhookRoutesDeps): WebhookCloudCal
 /** The local routes while local webhooks are on, else the cloud's; picked on every call. */
 export function switchedWebhookCalls(
   cloud: WebhookCloudCalls,
-  local: () => WebhookCloudCalls | null
-): WebhookCloudCalls {
+  local: () => LocalWebhookCalls | null
+): LocalWebhookCalls {
   const pick = () => local() ?? cloud
   return {
     mint: (body) => pick().mint(body),
@@ -139,6 +145,8 @@ export function switchedWebhookCalls(
     sample: (hookId, operationId) => pick().sample(hookId, operationId),
     calls: (hookId) => pick().calls(hookId),
     envelope: (callId) => pick().envelope(callId),
-    start: (callId, runId) => pick().start(callId, runId)
+    start: (callId, runId) => pick().start(callId, runId),
+    // Orca Cloud keeps its own calls' states.
+    settled: async (callId, state, runId) => await local()?.settled(callId, state, runId)
   }
 }

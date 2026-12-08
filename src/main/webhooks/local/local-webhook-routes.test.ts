@@ -7,8 +7,11 @@ import {
   WEBHOOK_CALL_ID_PATTERN,
   WEBHOOK_HOOK_ID_PATTERN
 } from '../../../shared/connector-webhook-contract'
-import type { WebhookCloudCalls } from '../webhook-cloud-routes'
-import { localWebhookCalls, switchedWebhookCalls } from './local-webhook-routes'
+import {
+  localWebhookCalls,
+  switchedWebhookCalls,
+  type LocalWebhookCalls
+} from './local-webhook-routes'
 import { keyMatches } from './local-webhook-records'
 import { LocalWebhookStore, type LocalCall } from './local-webhook-store'
 
@@ -60,7 +63,7 @@ let now: number
 let store: LocalWebhookStore
 let baseUrl: string
 let delivered: LocalCall[]
-let routes: WebhookCloudCalls
+let routes: LocalWebhookCalls
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'local-webhook-routes-'))
@@ -377,6 +380,29 @@ describe('local webhook routes', () => {
     // The file stayed, but no call lists it any more.
     expect(await routes.envelope(callId)).toMatchObject({ ok: false, status: 404 })
   })
+  it('stops counting a call the host folded or refused, so it never fills the queue', async () => {
+    const hook = await mint()
+    const local = await store.hook(hook.hookId)
+    if (!local) {
+      throw new Error('no hook')
+    }
+    const calls = []
+    for (let i = 0; i < 50; i++) {
+      calls.push(await handedOver(local))
+    }
+    expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toBe('queue_full')
+    for (const [i, call] of calls.entries()) {
+      await routes.settled(call.callId, i % 2 ? 'folded' : 'refused', i % 2 ? 'run-1' : undefined)
+    }
+    // A waiting state is not an outcome: that call still waits for its start.
+    await routes.settled(calls[0]?.callId ?? '', 'waiting_capacity')
+    expect(await store.call(calls[1]?.callId ?? '')).toMatchObject({ state: 'folded' })
+    expect((await value(routes.get(hook.hookId))).pendingCalls).toBe(0)
+    expect(await store.admit(local, { receivedAt: now, state: 'queued' }, null)).toMatchObject({
+      state: 'queued'
+    })
+  })
+
   it('shows a change to readers only once it is saved', async () => {
     const hook = await mint()
     let save = (): void => {}
@@ -446,6 +472,8 @@ describe('local webhook routes', () => {
     ])
     expect(second.callId).toBe(first.callId)
     expect(delivered.map((call) => call.callId)).toEqual([first.callId])
+    // The repeats delivered the call the failed attempt admitted, not a second one.
+    expect((await store.history(hook.hookId)).filter((row) => row.kind === 'call')).toHaveLength(1)
   })
 
   it('cancels calls not yet started when the hook pauses', async () => {
@@ -488,7 +516,7 @@ describe('local webhook routes', () => {
   })
 
   it('switches between the cloud routes and the local ones on every call', async () => {
-    let local: WebhookCloudCalls | null = null
+    let local: LocalWebhookCalls | null = null
     const cloud = {
       ...routes,
       list: () => Promise.resolve({ ok: true as const, value: { hooks: [] } })

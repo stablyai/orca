@@ -138,6 +138,45 @@ export function historyRows(calls: LocalCall[], counters: LocalCounter[]): Webho
 export const PENDING: readonly WebhookCallState[] = ['queued', 'delivered']
 export const isPending = (call: LocalCall): boolean => PENDING.includes(call.state) && !call.runId
 
+/** Whether a rotated-out key still opens its hook: for a day, unless the rotation stopped it now. */
+export function previousKeyOpens(hook: LocalHook, key: string, now: number): boolean {
+  return (
+    hook.previousKey !== undefined &&
+    (hook.previousKeyExpiresAt ?? 0) > now &&
+    keyMatches(key, hook.previousKey)
+  )
+}
+
+/** How the host settles a call without starting it; after one, the call no longer waits here. */
+const SETTLED_UNSTARTED: readonly WebhookCallState[] = [
+  'folded',
+  'refused',
+  'missed',
+  'unavailable',
+  'unverifiable'
+]
+
+/** Records the host's outcome for a handed-over call it never started; others stay as they are. */
+export function settleUnstarted(
+  data: StoredLocalWebhooks,
+  callId: string,
+  state: WebhookCallState,
+  runId?: string
+): void {
+  const call = data.calls.find((entry) => entry.callId === callId)
+  if (call?.state !== 'delivered' || call.runId || !SETTLED_UNSTARTED.includes(state)) {
+    return
+  }
+  call.state = state
+  if (runId) {
+    call.runId = runId
+  }
+  const hook = data.hooks.find((entry) => entry.hookId === call.hookId)
+  if (hook?.lastCall?.callId === callId) {
+    hook.lastCall.state = state
+  }
+}
+
 /** A hook as every route answering one returns it; never its key. */
 export function hookView(
   hook: LocalHook,

@@ -16,8 +16,10 @@ import {
   newCallId,
   newHookId,
   newWebhookKey,
+  previousKeyOpens,
   pruneSettledCalls,
   queuedCalls,
+  settleUnstarted,
   writeOwnerOnlyFile,
   type LocalCall,
   type LocalCounterKind,
@@ -103,15 +105,7 @@ export class LocalWebhookStore {
     const hook = await this.hook(hookId)
     // An unknown hook still compares once, so its answer takes as long as a wrong key's.
     const current = keyMatches(key, hook?.key ?? newWebhookKey())
-    return hook && (current || this.previousKeyOpens(hook, key)) ? hook : null
-  }
-
-  private previousKeyOpens(hook: LocalHook, key: string): boolean {
-    return (
-      hook.previousKey !== undefined &&
-      (hook.previousKeyExpiresAt ?? 0) > this.now() &&
-      keyMatches(key, hook.previousKey)
-    )
+    return hook && (current || previousKeyOpens(hook, key, this.now())) ? hook : null
   }
 
   /** Whether a call with this sender delivery id was taken in the last day. */
@@ -261,7 +255,7 @@ export class LocalWebhookStore {
         key !== undefined &&
         current &&
         !keyMatches(key, current.key) &&
-        !this.previousKeyOpens(current, key)
+        !previousKeyOpens(current, key, this.now())
       if (!current || keyEnded) {
         return null
       }
@@ -310,6 +304,11 @@ export class LocalWebhookStore {
         hook.lastCall.state = call.state
       }
     })
+  }
+
+  /** The host settled a handed-over call without a start (folded, refused): it waits no longer. */
+  settle(callId: string, state: LocalCall['state'], runId?: string): Promise<void> {
+    return this.inTurn((data) => settleUnstarted(data, callId, state, runId))
   }
 
   /** The run start a call gets: once, for one run. */
