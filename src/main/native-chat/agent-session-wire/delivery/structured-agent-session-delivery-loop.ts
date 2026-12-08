@@ -37,6 +37,12 @@ type Prepared =
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
+/** Failure presented to the user when the circuit breaker opens after repeated startup races. */
+const CIRCUIT_OPEN_FAILURE: StartFailure = {
+  startKey: null,
+  cause: { failure: agentSessionFailureFact('startFailed') }
+}
+
 export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
@@ -193,6 +199,10 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     if (this.deps.startFlights?.get(sessionId)) {
+      const gated = await this.gateOnBackoff(sessionId, oldest.clientMessageId)
+      if (gated) {
+        return gated
+      }
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
     const failedStart = await startThatFailedWhileQueued(session, oldest)
@@ -202,6 +212,10 @@ export class StructuredAgentSessionDeliveryLoop {
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
+      const gated = await this.gateOnBackoff(sessionId, oldest.clientMessageId)
+      if (gated) {
+        return gated
+      }
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
     return {
@@ -295,6 +309,23 @@ export class StructuredAgentSessionDeliveryLoop {
       () => this.disposed
     )
     return pending ?? 'continue'
+  }
+
+  /** Gate claim() on startup backoff; returns a prepared result if parked/failed, undefined to proceed. */
+  private async gateOnBackoff(
+    sessionId: string,
+    clientMessageId: string
+  ): Promise<Prepared | undefined> {
+    const backoff = this.deps.startupAttempts?.backoffState(sessionId)
+    if (backoff?.circuitOpen) {
+      return this.fail(sessionId, CIRCUIT_OPEN_FAILURE, clientMessageId)
+    }
+    if (backoff && backoff.delayMs > 0) {
+      this.deps.deliveryOrder.parkSends(sessionId)
+      setTimeout(() => this.deps.wakeDelivery?.(sessionId), backoff.delayMs)
+      return this.stop(sessionId)
+    }
+    return undefined
   }
 
   private async fail(

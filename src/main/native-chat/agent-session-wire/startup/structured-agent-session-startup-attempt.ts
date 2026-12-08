@@ -36,6 +36,8 @@ export class StructuredAgentSessionStartupAttempts {
   private disposed = false
   private readonly limits: StructuredAgentSessionStartupLimits
   private readonly now: () => number
+  /** Consecutive startup failures per session, for backoff/circuit-break in delivery loop prepare(). */
+  private readonly consecutiveFailures = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -175,6 +177,7 @@ export class StructuredAgentSessionStartupAttempts {
   ready(sessionId: string, child: StructuredAgentSessionProviderChildIdentity): void {
     const tracked = this.open.get(sessionId)
     if (tracked?.child && sameProviderChild(tracked.child, child)) {
+      this.consecutiveFailures.delete(sessionId)
       this.settle(sessionId, tracked, 'ready')
     }
   }
@@ -196,6 +199,7 @@ export class StructuredAgentSessionStartupAttempts {
   ): void {
     const tracked = this.tracking(sessionId, child)
     if (ended.failure) {
+      this.consecutiveFailures.set(sessionId, (this.consecutiveFailures.get(sessionId) ?? 0) + 1)
       const cause = new Error(ended.reason ?? 'Orca stopped the agent while it started')
       this.failed(sessionId, child, new AgentSessionStartFailure(cause, 'never', ended.failure))
     } else if (tracked && (ended.byOrca || !this.ownsOpen(sessionId, child))) {
@@ -234,6 +238,25 @@ export class StructuredAgentSessionStartupAttempts {
     }
     this.open.clear()
     this.owners.clear()
+    this.consecutiveFailures.clear()
+  }
+
+  /** Consecutive startup failures for a session: 0 = clean, ≥5 = circuit open. */
+  backoffState(sessionId: string): { delayMs: number; circuitOpen: boolean } {
+    const n = this.consecutiveFailures.get(sessionId) ?? 0
+    if (n === 0) {
+      return { delayMs: 0, circuitOpen: false }
+    }
+    if (n >= 5) {
+      return { delayMs: 0, circuitOpen: true }
+    }
+    const delays = [250, 1000, 5000, 15000]
+    return { delayMs: delays[Math.min(n - 1, 3)], circuitOpen: false }
+  }
+
+  /** Clear the backoff counter so the next prepare() attempts a fresh start. */
+  resetBackoff(sessionId: string): void {
+    this.consecutiveFailures.delete(sessionId)
   }
 
   private tracking(

@@ -95,6 +95,8 @@ export class StructuredAgentSessionHost {
       startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
       deliveryOrder: this.runtimeState.deliveryOrder,
       startFlights: this.runtimeState.startFlights,
+      startupAttempts: this.runtimeState.startupAttempts,
+      wakeDelivery: (id) => this.conversationDelivery?.loop.wake(id),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery

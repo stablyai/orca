@@ -17,6 +17,7 @@ import type { StructuredAgentSessionTurnContext } from '../structured-agent-sess
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
+import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
@@ -77,6 +78,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   recordRanOptions?: StructuredAgentSessionRanRecorder
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  startupAttempts?: Pick<StructuredAgentSessionStartupAttempts, 'backoffState' | 'resetBackoff'>
+  wakeDelivery?: (sessionId: string) => void
 }
 
 export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'

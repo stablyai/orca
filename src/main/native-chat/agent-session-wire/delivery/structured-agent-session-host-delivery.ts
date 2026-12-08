@@ -79,6 +79,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   ) => Promise<StructuredAgentSessionStartClaim>
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   startFlights?: StructuredAgentSessionDeliveryLoopDeps['startFlights']
+  startupAttempts?: StructuredAgentSessionDeliveryLoopDeps['startupAttempts']
+  wakeDelivery?: (sessionId: string) => void
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -146,6 +148,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
     readiness: input.readiness,
     startFlights: input.startFlights,
+    ...(input.startupAttempts ? { startupAttempts: input.startupAttempts } : {}),
+    ...(input.wakeDelivery ? { wakeDelivery: input.wakeDelivery } : {}),
     deliveryOrder: input.deliveryOrder,
     conversationFence: (id) => structuredAgentSessionConversationFence(deps.store, id),
     closeWhatTheUserClosed: (sessionId) => closeWhatTheUserClosed(deps, sessions, sessionId),
