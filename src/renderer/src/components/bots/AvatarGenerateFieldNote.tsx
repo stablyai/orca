@@ -35,6 +35,7 @@ export function openAvatarAgentSignInSettings(agent: AvatarImageAgent): void {
     pane: 'accounts',
     repoId: null,
     hostScope: host,
+    intent: 'native-accounts',
     ...(sectionId ? { sectionId } : {})
   })
   openSettingsPage()
@@ -123,13 +124,13 @@ export function AvatarGenerateAgentMenu({
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="ghost-muted"
+          variant="ghost-muted-disclosure"
           size="xs"
           disabled={disabled}
           aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
             agent: label
           })}
-          className="min-w-0 shrink gap-1.5 px-1.5 font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground dark:data-[state=open]:bg-accent/50"
+          className="min-w-0 shrink"
         >
           <span
             aria-hidden
@@ -164,11 +165,11 @@ export function AvatarGenerateAgentMenu({
                   <Button
                     type="button"
                     variant="theme-accent-link"
-                    size="inlineText"
+                    size="xs"
                     aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
                       agent: entryLabel
                     })}
-                    className="shrink-0 cursor-pointer py-[5px] data-[highlighted]:underline"
+                    className="cursor-pointer"
                   >
                     {t('bots.avatar.generate.signIn', 'Sign in')}
                   </Button>
@@ -226,9 +227,8 @@ export function FieldNoteLine({
             {' '}
             <Button
               type="button"
-              variant="link"
+              variant="link-underlined"
               size="inlineText"
-              className="underline"
               onClick={() => onSignIn(signInAgent)}
             >
               {t('bots.avatar.generate.signIn', 'Sign in')}

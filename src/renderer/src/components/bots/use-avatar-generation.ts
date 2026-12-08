@@ -38,13 +38,6 @@ function rememberAgent(agent: AvatarImageAgent): void {
   }
 }
 
-function forgetSignedOutAgent(agent: AvatarImageAgent): void {
-  const { settings, updateSettings } = useAppStore.getState()
-  if (settings && settings.avatarGenerationAgent === agent) {
-    void updateSettings({ avatarGenerationAgent: undefined })
-  }
-}
-
 let draftCount = 0
 
 export type AvatarGenerationOptions = { owner?: () => AvatarRequestOwner; onFailed?: () => void }
@@ -162,7 +155,6 @@ export function useAvatarGeneration(
         if (ours()) {
           current.current = null
           if (failure === 'signed-out' && failedAgent) {
-            forgetSignedOutAgent(failedAgent)
             setChosen((now) => (now === failedAgent ? null : now))
           }
           setRun({ kind: 'error', failure, agent: failedAgent })
