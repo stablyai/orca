@@ -63,3 +63,58 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry'
 ] as const
+
+// Small Zod-using workers isolated from journal/markdown/CLI/daemon startup bundles.
+export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
+  'runtime-environment-store-worker-entry',
+  'bots-db-worker-entry'
+] as const
+
+export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
+
+export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
+    pattern: /\/src\/(?:main|shared)\/(?:bots|automations|orchestration|runtime\/orchestration)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
+    pattern: /\/src\/(?:main|shared)\/(?:browser|computer)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
+    pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
+    pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}remote`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:ipc|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+  }
+]
+
+// Larger Zod-using SQLite workers isolated from CLI/daemon startup bundles while sharing `node-zod`.
+export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
+  'foreign-sqlite-reader-entry',
+  'journal-sql-worker-entry',
+  'journal-sql-reader-entry'
+] as const
