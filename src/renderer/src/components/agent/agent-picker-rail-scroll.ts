@@ -1,3 +1,5 @@
+import { useEffect, useRef, type PointerEvent, type UIEvent } from 'react'
+
 // Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
 const markScrollEdges = (rail: HTMLElement) => {
   const above = rail.scrollTop > 1
@@ -77,6 +79,57 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
     rail.removeEventListener('scroll', onScroll)
     for (const type of userInput) {
       rail.removeEventListener(type, onUserScroll)
+    }
+  }
+}
+
+const SCROLLBAR_IDLE_MS = 800
+const USER_SCROLL_INTENT_MS = 400
+
+/** Keeps a `.scrollbar-sleek` thumb hidden at rest and reveals it only while user-scrolling. */
+export function useScrollRevealScrollbar() {
+  const state = useRef<{
+    intentUntil: number
+    timer: ReturnType<typeof setTimeout> | undefined
+    target: HTMLElement | null
+  }>({ intentUntil: 0, timer: undefined, target: null })
+
+  useEffect(() => {
+    const current = state.current
+    return () => {
+      clearTimeout(current.timer)
+      if (current.target) {
+        delete current.target.dataset.scrolling
+      }
+    }
+  }, [])
+
+  const markIntent = () => {
+    state.current.intentUntil = performance.now() + USER_SCROLL_INTENT_MS
+  }
+
+  return {
+    'data-scrollbar-on-scroll': '',
+    onWheel: markIntent,
+    onTouchMove: markIntent,
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      // Only a direct press on the scroll container (its scrollbar), not clicking a child row.
+      if (event.target === event.currentTarget) {
+        markIntent()
+      }
+    },
+    onScroll: (event: UIEvent<HTMLElement>) => {
+      const el = event.currentTarget
+      // Ignore programmatic scrolls (scrollIntoView on mount/catalog settle) unless user-initiated or mid-glide.
+      if (el.dataset.scrolling !== 'true' && performance.now() > state.current.intentUntil) {
+        return
+      }
+      state.current.target = el
+      el.dataset.scrolling = 'true'
+      clearTimeout(state.current.timer)
+      state.current.timer = setTimeout(() => {
+        delete el.dataset.scrolling
+      }, SCROLLBAR_IDLE_MS)
     }
   }
 }

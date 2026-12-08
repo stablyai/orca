@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
+import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -34,8 +35,8 @@ import {
 
 type Agent = AgentPickerEntry['agent']
 
-/** Height the effort column needs past the list cap: five levels, Fast and Ultracode without a scroll. */
-const EFFORT_COLUMN_EXTRA_PX = 52
+/** Height the effort column needs past the list cap: Default + levels, Ultracode and Fast without clipping. */
+const EFFORT_COLUMN_EXTRA_PX = 96
 
 export type AgentLaunchPickerDropdownPick = (
   agent: Agent,
@@ -94,6 +95,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       agent
     )
   })
+  // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
+  const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
   const railPane = useAgentPickerRailPane()
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
@@ -103,12 +106,27 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [switched, setSwitched] = useState(false)
   const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
+  const scrollReveal = useScrollRevealScrollbar()
+  const refocusSearch = useRef(false)
   const pane =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
-  const showPane = (next: Agent) => {
+  useEffect(() => {
+    if (!refocusSearch.current) {
+      return
+    }
+    refocusSearch.current = false
+    railPane.searchSlot
+      ?.querySelector<HTMLInputElement>('[cmdk-input]')
+      ?.focus({ preventScroll: true })
+  }, [pane?.agent, railPane.searchSlot])
+  const showPane = (next: Agent, focusSearch = false, picked?: AgentPickerDraft) => {
+    if (focusSearch && next !== pane.agent) {
+      refocusSearch.current = true
+    }
+    setSearchPick(picked)
     setPaneAgent(next)
     setSwitched(true)
     if (next !== pane.agent) {
@@ -164,6 +182,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const hasOpenAs = !props.selectAgentOnTab && entries.some((entry) => !entry.textGeneration)
   return (
     <div
+      {...scrollReveal}
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
@@ -221,7 +240,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           leadingChoices={leadingChoices}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
-          onShowAgent={showPane}
+          searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
+          onShowAgent={(next, picked) => showPane(next, true, picked)}
           onSearchQueryChange={(query) => setSearching(query.trim().length > 0)}
           onSearchMatches={setMatchingAgents}
           frame={railPane.frame}
@@ -254,14 +274,16 @@ function AgentLaunchPickerPane({
   onShowAgent,
   onSearchQueryChange,
   onSearchMatches,
+  searchPick,
   frame,
   searchSlot,
   effortSlot
 }: AgentLaunchPickerDropdownProps & {
   leadingChoices?: readonly AgentPickerChoice[]
   entry: AgentPickerEntry
+  searchPick?: AgentPickerDraft
   /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
-  onShowAgent: (agent: Agent) => void
+  onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
   onSearchQueryChange: (query: string) => void
   onSearchMatches: (agents: readonly string[]) => void
   frame: (search: ReactNode) => ReactNode
@@ -273,9 +295,9 @@ function AgentLaunchPickerPane({
   const setup = useAgentPickerSetup({
     entry,
     // Without a form source, the form's own value is what a kept setup must still derive from.
-    initial: source ?? selected,
-    seed: selected ?? source,
-    surface: selected?.surface,
+    initial: searchPick ?? source ?? selected,
+    seed: searchPick ?? selected ?? source,
+    surface: searchPick?.surface ?? selected?.surface,
     draftScope,
     mode: 'select',
     open: true
@@ -322,13 +344,12 @@ function AgentLaunchPickerPane({
       agentPickerDraft(other)
     const edited = applyAgentPickerEdit(other, base, edit)
     if (close) {
-      // Opens the way that agent was set to, as Enter does on its own pane.
       const surface = offeredSurface(other, base.surface)
       onPick(other.agent, { ...edited, surface }, other, surface)
       onClose()
     } else {
       onPick(other.agent, edited, other)
-      onShowAgent(other.agent)
+      onShowAgent(other.agent, edited)
     }
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
@@ -401,7 +422,7 @@ function AgentLaunchPickerPane({
           entry={entry}
           surface={openSurface}
           disabled={disabled}
-          onChoose={(surface) => commit(false, surface)}
+          onChoose={(surface) => commit(true, surface)}
         />
       )}
     </AgentLaunchSetupPanel>
