@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { updaterFailureText } from '../../../shared/updater/updater-failure-copy'
 import {
   applyEmergencyUpdateFloor,
   isTeamUpdatesDisabled,
@@ -8,6 +9,7 @@ import {
   requiredMinimumVersion,
   requiresTeamRelease,
   teamAllowsUpdate,
+  updatePolicyFailureCode,
   type TeamUpdateApproval
 } from './updater-release-policy'
 
@@ -185,6 +187,7 @@ it('merges machine update policy with team policy using strictest-wins per key',
   })
   expect(machineStricter).toEqual({
     orgIds: ['org_a'],
+    managedByMachine: true,
     updateChannel: 'stable',
     minimumVersion: '2.2.0',
     updateDelayDays: 14,
@@ -217,6 +220,7 @@ it('merges machine update policy with team policy using strictest-wins per key',
     )
   ).toEqual({
     orgIds: ['org_a'],
+    managedByMachine: true,
     updateChannel: 'stable',
     minimumVersion: '2.5.0',
     updateDelayDays: 21
@@ -227,8 +231,22 @@ it('merges machine update policy with team policy using strictest-wins per key',
     updateChannel: 'stable',
     updateDelayDays: 7
   })
-  expect(machineOnly).toEqual({ orgIds: [], updateChannel: 'stable', updateDelayDays: 7 })
+  expect(machineOnly).toEqual({
+    orgIds: [],
+    managedByMachine: true,
+    updateChannel: 'stable',
+    updateDelayDays: 7
+  })
   expect(managesUpdates(machineOnly)).toBe(true)
+
+  // Refusal copy follows the policy source: team-only keeps "team"; machine alone or with team uses "organization".
+  expect(updaterFailureText(updatePolicyFailureCode(team))).toBe('Your team manages Orca updates.')
+  expect(updaterFailureText(updatePolicyFailureCode(machineOnly))).toBe(
+    'Your organization manages Orca updates.'
+  )
+  expect(updaterFailureText(updatePolicyFailureCode(machineStricter))).toBe(
+    'Your organization manages Orca updates.'
+  )
 
   // Machine disableUpdates blocks the Orca emergency floor and team minimumVersion.
   const emergency = applyEmergencyUpdateFloor({ orgIds: ['org_a'] }, '2.0.0', '1.9.0')
@@ -254,6 +272,7 @@ it('merges machine update policy with team policy using strictest-wins per key',
   )
   expect(machineChannelOverEmergency).toEqual({
     orgIds: ['org_a'],
+    managedByMachine: true,
     updateChannel: 'stable',
     updateDelayDays: 0,
     minimumVersion: '2.1.0',
@@ -269,6 +288,7 @@ it('merges machine update policy with team policy using strictest-wins per key',
     )
   ).toEqual({
     orgIds: ['org_a'],
+    managedByMachine: true,
     disableUpdates: true,
     minimumVersion: '3.0.0'
   })
@@ -279,6 +299,7 @@ it('merges machine update policy with team policy using strictest-wins per key',
     })
   ).toEqual({
     orgIds: ['org_a'],
+    managedByMachine: true,
     updateChannel: 'stable',
     updateDelayDays: 0,
     disableUpdates: true,

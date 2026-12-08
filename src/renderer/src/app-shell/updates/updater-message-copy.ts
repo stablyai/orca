@@ -119,7 +119,12 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       UPDATER_FAILURE_COPY.linuxPackageMetadataUnusable
     ),
   teamUpdatePolicy: () =>
-    translate('updates.failure.teamUpdatePolicy', 'Your organization manages Orca updates.'),
+    translate('updates.failure.teamUpdatePolicy', 'Your team manages Orca updates.'),
+  organizationUpdatePolicy: () =>
+    translate(
+      'updates.failure.organizationUpdatePolicy',
+      'Your organization manages Orca updates.'
+    ),
   unknownReleaseChannel: (param) => {
     const channel = param('channel')
     return channel === null

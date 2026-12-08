@@ -24,6 +24,7 @@ export type TeamUpdatePolicy = Pick<
   orgIds: readonly string[]
   emergency?: true
   machineDelayFloorDays?: number
+  managedByMachine?: true
 }
 
 export type TeamUpdateApproval = {
@@ -67,7 +68,8 @@ export function sameTeamUpdatePolicy(
     left?.forceUsesMemberDelay === right?.forceUsesMemberDelay &&
     left?.restartDeadlineHours === right?.restartDeadlineHours &&
     left?.emergency === right?.emergency &&
-    left?.machineDelayFloorDays === right?.machineDelayFloorDays
+    left?.machineDelayFloorDays === right?.machineDelayFloorDays &&
+    left?.managedByMachine === right?.managedByMachine
   )
 }
 
@@ -129,6 +131,7 @@ export function mergeMachineUpdatePolicy(
 
   const merged: TeamUpdatePolicy = {
     ...(team ?? { orgIds: [] }),
+    managedByMachine: true,
     ...(disableUpdates ? { disableUpdates: true } : {}),
     ...(updateChannel !== undefined ? { updateChannel } : {}),
     ...(updateDelayDays !== undefined ? { updateDelayDays } : {})
@@ -148,6 +151,12 @@ export function mergeMachineUpdatePolicy(
     )
   }
   return merged
+}
+
+export function updatePolicyFailureCode(
+  policy: TeamUpdatePolicy | undefined
+): 'teamUpdatePolicy' | 'organizationUpdatePolicy' {
+  return policy?.managedByMachine ? 'organizationUpdatePolicy' : 'teamUpdatePolicy'
 }
 
 export function requiredMinimumVersion(
