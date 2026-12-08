@@ -4,6 +4,10 @@ export function withClaudeAccountIdArgs(args: readonly string[], accountId: stri
     if (arg.startsWith('--account=')) {
       return [`--account=${accountId}`]
     }
-    return index > 0 && args[index - 1] === '--account' ? [accountId] : [arg]
+    // As the parser reads it: a `--account` followed by another option takes no value, so that
+    // option stays, and the account the launch sent comes from a later `--account`.
+    return index > 0 && args[index - 1] === '--account' && !arg.startsWith('--')
+      ? [accountId]
+      : [arg]
   })
 }
