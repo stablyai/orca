@@ -29,6 +29,7 @@ const { deleteAiVaultSessionFile } = await import('../../deletion/session-delete
 const { aiVaultSessionLogFilePath } =
   await import('../../../../shared/ai-vault/session-display/ai-vault-session-log-resource')
 const { validateAiVaultSessionDeleteTarget } = await import('../../deletion/session-delete-target')
+const { GROK_AGENT_SOURCE } = await import('./session-scanner-grok-sources')
 const { LOCAL_EXECUTION_HOST_ID } = await import('../../../../shared/execution-host/execution-host')
 
 afterAll(async () => {
@@ -242,6 +243,16 @@ it('indexes Grok agent-host transcripts with their own metadata and keeps histor
       rootOptions: roots
     })
   ).toMatchObject({ allowed: false, reason: 'undiscoverable-path' })
+  expect(
+    GROK_AGENT_SOURCE.filePredicate?.(
+      'C:\\Users\\me\\.grok\\AGENT-HOST\\PROJECTS\\slug\\agent-transcripts\\summary.json'
+    )
+  ).toBe(false)
+  expect(
+    GROK_AGENT_SOURCE.filePredicate?.(
+      'C:\\Users\\me\\.grok\\Agent-Host-Daemon\\Projects\\summary.json'
+    )
+  ).toBe(false)
 })
 
 it('keeps readable transcripts visible while failed metadata is retried', async () => {

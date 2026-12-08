@@ -86,7 +86,7 @@ export async function enrichSessionFromSidecar(
     return enrichDroidSessionFromSettings(foldSession, candidate.file.path, signal)
   }
   if (candidate.agent === 'grok' && grokAgentHostMetadataPath(candidate.file.path)) {
-    return enrichGrokAgentHostSession(foldSession, platform, signal)
+    return enrichGrokAgentHostSession(foldSession, platform, signal, candidate.file.sidecar)
   }
   if (candidate.agent !== 'cursor' || !foldSession) {
     return { session: foldSession, refused: false }

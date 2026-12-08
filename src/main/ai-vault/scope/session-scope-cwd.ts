@@ -161,7 +161,7 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   grok: {
     kind: 'read',
     readCwd: ({ file }, signal) =>
-      settledRead(() => readGrokSessionScopeCwd(file.path, signal), signal)
+      settledRead(() => readGrokSessionScopeCwd(file.path, signal, file.sidecar), signal)
   },
   rovo: document((content) => {
     const metadata = jsonRecord(content)

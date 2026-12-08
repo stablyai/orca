@@ -10,6 +10,7 @@ import { normalizeTitleText } from '../../parsing/session-scanner-text-normaliza
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanContentRead } from '../../scan-lifecycle/ai-vault-scan-progress'
 import type { SidecarEnrichment } from '../../parse-cache/session-scanner-sidecar-enrichment'
+import type { SessionSidecarObservation } from '../../parse-cache/session-sidecar-stat'
 import { grokAgentHostMetadataPath } from './session-scanner-grok-agent-host-paths'
 import { grokSessionCwd } from './session-scanner-grok-parser'
 
@@ -59,8 +60,15 @@ export async function readGrokAgentHostMetadata(
 }
 
 /** Scope reads metadata only, including legacy summaries, without reading the conversation. */
-export async function readGrokSessionScopeCwd(filePath: string, signal?: AbortSignal) {
+export async function readGrokSessionScopeCwd(
+  filePath: string,
+  signal?: AbortSignal,
+  sidecar?: SessionSidecarObservation
+) {
   if (grokAgentHostMetadataPath(filePath)) {
+    if (sidecar === 'none') {
+      return { cwd: null }
+    }
     return { cwd: (await readGrokAgentHostMetadata(filePath, signal))?.cwd ?? null }
   }
   const summary = await readMetadata(filePath, signal)
@@ -70,9 +78,10 @@ export async function readGrokSessionScopeCwd(filePath: string, signal?: AbortSi
 export async function enrichGrokAgentHostSession(
   session: AiVaultSession | null,
   platform: NodeJS.Platform,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sidecar?: SessionSidecarObservation
 ): Promise<SidecarEnrichment> {
-  if (!session) {
+  if (!session || sidecar === 'none') {
     return { session, refused: false }
   }
   let meta: GrokAgentHostMetadata | null

@@ -9,7 +9,9 @@ const GROK_AGENT_HOST_DIRS = ['agent-host', 'agent-host-daemon']
 export function isInsideGrokAgentHostStore(filePath: string): boolean {
   const segments = pathSegments(filePath)
   return segments.some(
-    (segment, index) => GROK_AGENT_HOST_DIRS.includes(segment) && segments[index + 1] === 'projects'
+    (segment, index) =>
+      GROK_AGENT_HOST_DIRS.includes(segment.toLowerCase()) &&
+      segments[index + 1]?.toLowerCase() === 'projects'
   )
 }
 
