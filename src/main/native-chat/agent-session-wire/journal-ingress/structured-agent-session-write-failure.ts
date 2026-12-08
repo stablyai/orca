@@ -156,9 +156,18 @@ export class StructuredAgentSessionWriteWitness {
     return created
   }
 
-  begin(sessionId: string): Promise<void> {
+  async beginAttempt(
+    sessionId: string,
+    sink: DeferredStructuredAgentSessionEventSink,
+    current: () => boolean
+  ): Promise<(() => Promise<void>) | null> {
+    const generation = await this.begin(sessionId)
+    return generation === null ? null : () => this.end(sessionId, sink, current, generation)
+  }
+
+  begin(sessionId: string): Promise<number | null> {
     if (!isBotGroupMemberSession(sessionId)) {
-      return Promise.resolve()
+      return Promise.resolve(null)
     }
     let witness = this.sessions.get(sessionId)
     if (!witness) {
@@ -167,11 +176,14 @@ export class StructuredAgentSessionWriteWitness {
     }
     witness.generation++
     const current = witness
+    const generation = witness.generation
     return enqueue(this.directory, sessionId, async () => {
       if (!current.active) {
         current.owned = await createWitness(this.directory, sessionId)
         current.active = true
+        return current.owned ? generation : null
       }
+      return null
     }).catch((error: unknown) => {
       current.failed = true
       throw error
@@ -188,13 +200,14 @@ export class StructuredAgentSessionWriteWitness {
   async end(
     sessionId: string,
     sink: DeferredStructuredAgentSessionEventSink | undefined,
-    current: () => boolean
+    current: () => boolean,
+    expectedGeneration?: number
   ): Promise<void> {
     const witness = this.sessions.get(sessionId)
     if (!witness || !sink) {
       return
     }
-    const generation = witness.generation
+    const generation = expectedGeneration ?? witness.generation
     const written = await sink.sink.written?.()
     if (written?.ok) {
       await enqueue(this.directory, sessionId, async () => {
@@ -212,6 +225,8 @@ export class StructuredAgentSessionWriteWitness {
           }
         }
       })
+    } else {
+      witness.failed = true
     }
   }
 }

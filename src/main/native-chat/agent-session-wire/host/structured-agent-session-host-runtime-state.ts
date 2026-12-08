@@ -251,8 +251,8 @@ export class StructuredAgentSessionHostRuntimeState {
     return minted
   }
 
-  beginEventSinkWitness(sessionId: string): Promise<void> {
-    return this.writeWitness.begin(sessionId)
+  beginEventSinkWitness(sessionId: string, sink: DeferredStructuredAgentSessionEventSink) {
+    return this.writeWitness.beginAttempt(sessionId, sink, () => !this.eventSinks.has(sessionId))
   }
 
   adoptEventSink(sessionId: string, sink: DeferredStructuredAgentSessionEventSink): void {

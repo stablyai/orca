@@ -20,6 +20,12 @@ import { retireMembers } from './bot-group-membership'
 import { runRetirementAwareGroupOperation } from './bot-group-retiring'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { assertBotGroupSessionAgent } from './bot-group-session-access'
+import {
+  beginStructuredAgentSessionWriteWitness,
+  hasUnsettledStructuredAgentSessionWrites,
+  readStructuredAgentSessionWriteWitness,
+  recordStructuredAgentSessionWriteFailure
+} from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-write-failure'
 
 it('retries a failed stop and freezes rows produced while the old member stops', async () => {
   const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000002'
@@ -325,6 +331,94 @@ it('settles an attach failure when the write witness cannot be created', async (
     expect(rig.host.collaboratorsForTests().sessions.get(sessionId)?.child).toBeFalsy()
   } finally {
     await rig.dispose()
+  }
+})
+
+it('releases only a clean attempt-owned witness when recording an attach outcome fails', async () => {
+  for (const scenario of ['clean', 'existing', 'failure-marker', 'failed-write', 'success']) {
+    const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000013'
+    const rig = await createQueuedMessageTestRig({ sessionId, restartable: true })
+    try {
+      await rig.host.close(sessionId, 'evict')
+      if (scenario === 'existing' || scenario === 'failure-marker') {
+        await beginStructuredAgentSessionWriteWitness(rig.root, sessionId)
+      }
+      if (scenario === 'failure-marker') {
+        await recordStructuredAgentSessionWriteFailure(rig.root, sessionId)
+      }
+      const operationId = hostTestOperationId()
+      const fence = rig.store.getRecord(sessionId)!.lease.runtimeFence
+      const params = hostTestAttachParams(fence, {
+        envelope: {
+          sessionId,
+          clientOperationId: operationId,
+          expectedRuntimeFence: fence,
+          payloadFingerprint: ''
+        }
+      })
+      const recordOutcome = rig.store.recordOperationOutcome
+      let restoreJournal = () => {}
+      const outcome = vi
+        .spyOn(rig.store, 'recordOperationOutcome')
+        .mockImplementation(async (args) => {
+          await expect(hasUnsettledStructuredAgentSessionWrites(rig.root, sessionId)).resolves.toBe(
+            true
+          )
+          if (scenario === 'success') {
+            return recordOutcome(args)
+          }
+          if (scenario === 'failed-write') {
+            const journal = rig.host.collaboratorsForTests().sessions.get(sessionId)!.journal
+            const write = vi
+              .spyOn(journal, 'appendSteps')
+              .mockRejectedValue(new Error('journal write failed'))
+            restoreJournal = () => write.mockRestore()
+            const events = rig.providerEvents()
+            events.appendItem(
+              { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'failed', ordinal: 0 },
+              { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'lost' }] },
+              { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+            )
+            expect((await events.written?.())?.ok).toBe(false)
+          }
+          throw new Error('outcome failed')
+        })
+      const attached = rig.host.attach({ callerKey: 'client-1' }, params)
+      await (scenario === 'success'
+        ? expect(attached).resolves.toMatchObject({ ok: true })
+        : expect(attached).rejects.toThrow('outcome failed'))
+      expect(outcome).toHaveBeenCalledOnce()
+      await expect(hasUnsettledStructuredAgentSessionWrites(rig.root, sessionId)).resolves.toBe(
+        scenario !== 'clean'
+      )
+      await expect(readStructuredAgentSessionWriteWitness(rig.root, sessionId)).resolves.toBe(
+        scenario === 'clean' ? null : scenario === 'failure-marker' ? 'failed' : 'unsettled'
+      )
+      if (scenario === 'failed-write') {
+        outcome.mockRestore()
+        restoreJournal()
+        const nextFence = rig.store.getRecord(sessionId)!.lease.runtimeFence
+        const nextParams = hostTestAttachParams(nextFence, {
+          envelope: {
+            sessionId,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: nextFence,
+            payloadFingerprint: ''
+          }
+        })
+        await expect(rig.host.attach({ callerKey: 'client-1' }, nextParams)).resolves.toMatchObject(
+          {
+            ok: true
+          }
+        )
+        await rig.host.close(sessionId, 'evict')
+        await expect(hasUnsettledStructuredAgentSessionWrites(rig.root, sessionId)).resolves.toBe(
+          true
+        )
+      }
+    } finally {
+      await rig.dispose()
+    }
   }
 })
 

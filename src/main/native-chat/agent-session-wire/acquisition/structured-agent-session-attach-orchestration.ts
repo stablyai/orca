@@ -5,6 +5,7 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { prepareStructuredAgentSessionAttach } from './structured-agent-session-attach-preparation'
 import {
+  discardAttachAttempt,
   publishAttachedChild,
   readBoundChildRewind,
   type AttachAttempt
@@ -307,12 +308,6 @@ async function runAttachUnderAbort(
     })
     return stampFailedCreateOwnerVerdict(context.deps.store, callerKey, params.envelope, attached)
   } finally {
-    if (!attempt.committed) {
-      attempt.catalogSource?.release?.()
-      attemptSink.close()
-      if (attempt.startup) {
-        context.runtimeState.startupAttempts.abandon(sessionId, attempt.startup.attemptId)
-      }
-    }
+    await discardAttachAttempt(context, sessionId, attempt, attemptSink)
   }
 }
