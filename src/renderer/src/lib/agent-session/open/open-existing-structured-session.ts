@@ -37,6 +37,7 @@ import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recov
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
+import { withChatOpenPickFence } from './chat-open-still-wanted'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -179,7 +180,7 @@ export async function openDesktopStructuredSessionInteraction(
     intent?.stop()
     return pending.result
   }
-  const deps = options.deps ?? defaultDeps
+  const deps = withChatOpenPickFence(options.deps ?? defaultDeps, source)
   const current = () =>
     options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
   let initialized = true

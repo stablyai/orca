@@ -118,8 +118,9 @@ export function useBotSidebarSearch({
     (entry: BotSearchEntry): void => {
       const session = endSession()
       if (entry.kind === 'bot') {
-        void openBotFromSidebar(entry.bot, onOpenBot).then((opened) => {
-          if (opened && session === generation.current) {
+        openBotFromSidebar(entry.bot, () => {
+          if (session === generation.current) {
+            onOpenBot()
             complete(entry.id)
           }
         })
