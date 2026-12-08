@@ -12,6 +12,7 @@ import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/pers
 import { ownerKeyBelongsToRepo } from '../../../orca-profiles/project-transfer/profile-project-worktree-identity'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { REMOVE_PROJECT_NON_SESSION_DOMAINS } from '../../profile-save-domains'
+import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { scheduleSave, type WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 
@@ -45,7 +46,9 @@ function notifyRemovedRepoSession(
     return
   }
   const domain =
-    partitionId === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
+    partitionId === LOCAL_EXECUTION_HOST_ID
+      ? WORKSPACE_SESSION_DOMAINS[0]
+      : WORKSPACE_SESSION_DOMAINS[1]
   const cachedRefs = cachedSessionRefsForSession(prev, partitionId)
   if (!cachedRefs) {
     scheduleSave(scheduling, [domain], partitionId)
