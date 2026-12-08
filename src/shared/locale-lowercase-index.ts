@@ -4,12 +4,24 @@ export type LocaleLowercaseIndex = {
   originalEndByNormalizedOffset: number[] | null
 }
 
-export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
-  // Why: each substitution preserves its UTF-16 width, so the index still maps to the input.
-  const folded = text.replace(/([‘’‚‛′‵‹›＇])|[“”„‟″‶«»＂ς]/g, (char, singleQuote) =>
+// Each substitution keeps its UTF-16 width, so an index over the result still maps to the input.
+const foldSearchVariants = (text: string): string =>
+  text.replace(/([‘’‚‛′‵‹›＇])|[“”„‟″‶«»＂ς]/g, (char, singleQuote) =>
     singleQuote ? "'" : char === 'ς' ? 'σ' : '"'
   )
-  return buildLocaleLowercaseIndex(folded, trackOffsets)
+
+export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
+  return buildLocaleLowercaseIndex(foldSearchVariants(text), trackOffsets)
+}
+
+/** Find's folded text; variants fold only where both sides of a search agree to. */
+export function findFoldedText(text: string, searchVariants: boolean): string {
+  return (searchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex)(text, false).text
+}
+
+/** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
+export function foldSearchText(text: string): string {
+  return foldSearchVariants(text).toLocaleLowerCase().replaceAll('ς', 'σ')
 }
 
 export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { buildSearchFoldIndex } from '../../../../../../shared/locale-lowercase-index'
+import { foldSearchText } from '../../../../../../shared/locale-lowercase-index'
 
 /** What the chat's Find bar searches for while it's open; '' when closed. Rows that keep text out of
  *  the DOM while folded read it to open on a match, so find can see and step to that text. */
@@ -20,8 +20,5 @@ export function nativeChatFindQuery(query: string): string {
 /** Case-insensitive, as the Find bar matches. */
 export function nativeChatFindHits(text: string, query: string): boolean {
   const search = nativeChatFindQuery(query)
-  return (
-    search.length > 0 &&
-    buildSearchFoldIndex(text, false).text.includes(buildSearchFoldIndex(search, false).text)
-  )
+  return search.length > 0 && foldSearchText(text).includes(foldSearchText(search))
 }

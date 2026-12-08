@@ -76,11 +76,14 @@ it('counts equivalent quote and sigma forms across journal rows', async () => {
   journal = findJournal()
   journal.say(1, 'user', '“ΟΣ” and it’s')
   journal.say(2, 'assistant', `"οσ" and it's`)
-  const find = (query: string) => findInStructuredAgentSession(journal.reads, 'unicode', { query })
-  expect((await find('"ος"')).totalMatches).toBe(2)
-  expect((await find('“οσ”')).totalMatches).toBe(2)
-  expect((await find("it's")).totalMatches).toBe(2)
-  expect((await find('it’s')).totalMatches).toBe(2)
+  const find = (query: string, foldSearchVariants?: true) =>
+    findInStructuredAgentSession(journal.reads, 'unicode', { query, foldSearchVariants })
+  expect((await find('"ος"', true)).totalMatches).toBe(2)
+  expect((await find('“οσ”', true)).totalMatches).toBe(2)
+  expect((await find("it's", true)).totalMatches).toBe(2)
+  expect((await find('it’s', true)).totalMatches).toBe(2)
+  // An older client highlights without these folds, so its counts must not use them.
+  expect((await find("it's")).totalMatches).toBe(1)
 })
 
 it('cancels a first-hit scan during a single oversized row', async () => {
