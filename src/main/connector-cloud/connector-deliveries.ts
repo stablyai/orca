@@ -17,9 +17,9 @@ import { UNKNOWN_SHARE_REFUSAL } from '../../shared/connector-share-contract'
 import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
+import { connectorDeliveryReply } from '../external-conversations/connector-acknowledgement'
 import { deliveryNote } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
-import { connectorDeliveryReply } from './connector-directed-slack'
 
 export type DispatchedDelivery = {
   deliveryId: string

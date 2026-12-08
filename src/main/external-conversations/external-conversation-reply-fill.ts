@@ -2,6 +2,7 @@ import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycl
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorReplyFill,
+  type JournalConnectorReplyKey,
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
@@ -100,8 +101,15 @@ const LEGACY_QUIET_ENDING = /(?:^|\s)[`*_]*NO_REPLY[`*_.!]*\s*$/
  * conversations (external ids) those rows cover: their answer goes through the outbox, never the
  * legacy turn end.
  */
+type ReplyFillJournal = Omit<ConnectorReplyJournal, 'read'> & {
+  read(
+    sessionId?: string,
+    keys?: readonly JournalConnectorReplyKey[]
+  ): Promise<JournalConnectorReplyRow[]>
+}
+
 export function conversationReplyFill(
-  journal: () => ConnectorReplyJournal | null,
+  journal: () => ReplyFillJournal | null,
   filled: () => void,
   pause?: UsageLimitPause,
   askedByOwner?: AskedByOwner,
@@ -130,19 +138,21 @@ export function conversationReplyFill(
       return { covered: new Set(), paused: false }
     }
     const order = new Map<string, number>()
+    const keys: JournalConnectorReplyKey[] = []
     const ownerAsked = new Set<string>()
     for (const stamp of turn.stamps) {
       for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
         const key = keyOf(stamp.account, deliveryId)
         if (!order.has(key)) {
           order.set(key, order.size)
+          keys.push({ account: stamp.account, deliveryId })
         }
         if (stamp.ownerAsked) {
           ownerAsked.add(key)
         }
       }
     }
-    const rows = (await store.read(turn.sessionId))
+    const rows = (await store.read(turn.sessionId, keys))
       .filter((row) => order.has(keyOf(row.account, row.deliveryId)))
       .sort(
         (a, b) =>
@@ -191,7 +201,10 @@ export function conversationReplyFill(
       }
     }
     const owed = own.some((row) => directed.get(groupOf(row)) === false)
-    const acknowledgement = isQuietBotResult(turn.prose) && owed
+    const noAnswer =
+      isQuietBotResult(turn.prose) ||
+      (!turn.prose.trim() && (!turn.earlierProse?.trim() || isQuietBotResult(turn.earlierProse)))
+    const acknowledgement = noAnswer && owed
     const alreadyAcknowledged = own.some((row) => directed.get(groupOf(row)) === true)
     if (!alreadyAcknowledged && (await retry?.hold(turn, own, acknowledgement, owed))) {
       return { covered, paused: false }

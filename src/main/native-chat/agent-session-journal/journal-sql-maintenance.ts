@@ -55,7 +55,7 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
-import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-acknowledgement'
+import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,

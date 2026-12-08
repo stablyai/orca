@@ -86,7 +86,7 @@ function read(
     case 'connector-replies':
       return {
         kind: 'connector-replies',
-        rows: readJournalConnectorReplies(db, operation.sessionId)
+        rows: readJournalConnectorReplies(db, operation.sessionId, operation.keys)
       }
     case 'connector-reply-unsent':
       return {

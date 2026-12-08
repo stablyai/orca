@@ -20,11 +20,15 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
-  /** Rows not yet accepted: one chat's, or all of them. */
-  async read(sessionId?: string): Promise<JournalConnectorReplyRow[]> {
+  /** Rows not yet accepted: one chat's, specific keys, or all of them. */
+  async read(
+    sessionId?: string,
+    keys?: readonly JournalConnectorReplyKey[]
+  ): Promise<JournalConnectorReplyRow[]> {
     const result = await this.db.readers.database({
       kind: 'connector-replies',
-      ...(sessionId === undefined ? {} : { sessionId })
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(keys === undefined ? {} : { keys })
     })
     if (result.kind !== 'connector-replies') {
       throw new Error('journal reader returned no connector replies')

@@ -23,7 +23,10 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-acknowledgement'
+import {
+  readJournalConnectorReplies,
+  updateJournalConnectorAcknowledgement
+} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import {
   fillJournalConnectorReplies,
   repointJournalConnectorClaim
@@ -31,7 +34,7 @@ import {
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationSeam } from './external-conversation-seam'
-import type { EndedTurnReplies } from './external-conversation-reply-fill'
+import { conversationReplyFill, type EndedTurnReplies } from './external-conversation-reply-fill'
 import { emptyRetrySend } from './external-conversation-reply-empty-retry'
 import { retryAskerOf } from './external-conversation-turn-ends'
 import {
@@ -168,7 +171,9 @@ describe('directed human Slack requests', () => {
     [DM, 'member', {}, '', true],
     [DM_THREAD, 'owner', {}, '', true],
     [DM_THREAD, 'member', {}, 'NO_REPLY', false],
-    [DM, 'member', {}, 'NO_REPLY', false, '']
+    [DM, 'member', {}, 'NO_REPLY', false, ''],
+    [DM, 'member', {}, 'NO_REPLY', true, ''],
+    [CHANNEL, 'member', { mentioned: true }, '', true, '']
   ] as const)(
     'asks once for %s (%s, %j) and recovers one notice if the retry says %j',
     async (externalId, role, flags, retryProse, toolsRan, initialProse: string = 'NO_REPLY') => {
@@ -467,7 +472,7 @@ describe('directed human Slack requests', () => {
   )
 
   it.each([
-    ['stopped', 'no_answer', { replies: 1, mints: 1, posts: 0 }],
+    ['stopped', 'no_answer', { replies: 1, mints: 0, posts: 0 }],
     ['lost', 'quiet', { replies: 1, mints: 1, posts: 1 }],
     ['renewal-refused', 'no_answer', { replies: 1, mints: 3, posts: 2 }],
     ['renewal-failed', 'no_answer', { replies: 1, mints: 4, posts: 1 }]
@@ -616,6 +621,97 @@ describe('directed human Slack requests', () => {
       })
     }
   )
+
+  it.each([
+    ['Started a worker to check the build.', false],
+    ['NO_REPLY', true]
+  ] as const)(
+    'keeps pre-tool prose when an acting turn wrote words before its last tool, and retries when pre-tool prose was quiet (%j)',
+    async (earlierProse, retried) => {
+      let asks = 0
+      const p = start({
+        bot: true,
+        retry: {
+          send: async () => {
+            asks += 1
+            return 'accepted'
+          }
+        }
+      })
+      await ingress(p).send(request('ask', DM, 'member'))
+      p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', '')])
+      await liveEnd(p, 'ask', 'turn', { toolsRan: true, prose: '', earlierProse })
+      expect(asks).toBe(retried ? 1 : 0)
+      expect(p.outcomes()).toEqual(
+        retried
+          ? { ask: { outcome: null } }
+          : { ask: { outcome: 'answered', prose: earlierProse, head: 'ask' } }
+      )
+    }
+  )
+
+  it('reads only the stamped delivery keys during fill instead of unrelated unsent backlog prose', async () => {
+    const p = start({ bot: true })
+    const backlogProse = 'x'.repeat(16 * 1024)
+    const insert = p.db.prepare(`INSERT INTO journal_connector_replies
+      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,answer_delivery_id,prose,filled_at)
+      VALUES(?,?,'slack',?,?,?,?,'0','answered',?,?,?)`)
+    for (let i = 0; i < 100; i += 1) {
+      insert.run(
+        ACCOUNT,
+        `old-${i}`,
+        CHANNEL,
+        target.sessionId,
+        target.epoch,
+        `old-msg-${i}`,
+        `old-${i}`,
+        backlogProse,
+        NOW - 1000 + i
+      )
+    }
+    await ingress(p).send(request('ask', DM, 'member'))
+    p.show([p.message('ask'), ...p.turn('turn', 'ask', 'completed', 'Started working on it.')])
+    const reads: number[] = []
+    const fill = conversationReplyFill(
+      () => ({
+        ...p.journal,
+        read: async (sessionId, keys) => {
+          const rows = readJournalConnectorReplies(p.db, sessionId, keys)
+          reads.push(rows.length)
+          return rows
+        }
+      }),
+      () => {}
+    )
+    const opener = p.message('ask')
+    const stamps = connectorReplyTurnStamps({ items: p.items(), submissions: [] }, opener, 'turn')
+    await fill({
+      sessionId: target.sessionId,
+      openerItemId: opener.itemId,
+      turnItemId: 'turn',
+      stamps,
+      bot: true,
+      outcome: 'success',
+      prose: 'Started working on it.',
+      toolsRan: true,
+      links: [],
+      turnStartedAt: NOW,
+      live: true
+    })
+    expect(reads).toEqual([1])
+    expect(p.outcomes().ask).toEqual({
+      outcome: 'answered',
+      prose: 'Started working on it.',
+      head: 'ask'
+    })
+    const plan = p.db
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
+      )
+      .all(ACCOUNT, 'ask', target.sessionId)
+      .map((row) => String(row.detail))
+    expect(plan.some((line) => line.includes('PRIMARY KEY'))).toBe(true)
+  })
 
   it.each([
     ['plain reply', {}, {}],
