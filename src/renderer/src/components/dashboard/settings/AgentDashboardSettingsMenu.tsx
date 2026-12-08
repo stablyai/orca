@@ -118,7 +118,7 @@ export function AgentDashboardSettingsMenu({
             event.preventDefault()
             void updateSettings({ experimentalAgentDashboardShowIdle: !showIdle })
           }}
-          className="items-start justify-between gap-3 px-1.5 py-1.5"
+          className="-mx-1 items-start justify-between"
         >
           <span className="min-w-0 space-y-0.5">
             <span className="block text-[12px] font-medium leading-4 text-foreground">
@@ -131,7 +131,7 @@ export function AgentDashboardSettingsMenu({
               )}
             </span>
           </span>
-          <SwitchIndicator checked={showIdle} />
+          <SwitchIndicator checked={showIdle} className="ml-1" />
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
