@@ -14,6 +14,7 @@ import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
 import { NativeChatComposerDetails, useWorkspaceProps } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
+import { nativeChatStructuredFieldControls } from '../native-chat-composer-field-props'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
@@ -411,8 +412,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
-            harnessSwitch={structuredTransport?.harnessSwitch ?? null}
+            {...nativeChatStructuredFieldControls(structuredTransport)}
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
             {...fieldOverrides}
           />

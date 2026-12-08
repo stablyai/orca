@@ -1,6 +1,7 @@
 {
   "scoped": [
     "agentSession.accountUsage",
+    "agentSession.claudeAccount",
     "agentSession.acknowledgeAttention",
     "agentSession.adoptCodexThreadNames",
     "agentSession.agents",
@@ -840,6 +841,7 @@
     },
     "none": [
       "agentSession.accountUsage",
+      "agentSession.claudeAccount",
       "agentSession.acknowledgeAttention",
       "agentSession.adoptCodexThreadNames",
       "agentSession.agents",

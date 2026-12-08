@@ -149,6 +149,9 @@ export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
   'agent-session.thread-goal.phone.v1' as const
 // The host answers agentSession.mcp, from desktops and phones alike.
 export const AGENT_SESSION_MCP_RUNTIME_CAPABILITY = 'agent-session.mcp.v1' as const
+// The host answers agentSession.claudeAccount: which Claude account a chat runs on and holds its history.
+export const AGENT_SESSION_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY =
+  'agent-session.claude-account.v1' as const
 // Why: hosts before this report accountUsage in options but refuse agentSession.accountUsage from a phone.
 export const AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY =
   'agent-session.account-usage.phone.v1' as const
@@ -261,6 +264,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,

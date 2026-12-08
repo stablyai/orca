@@ -18,12 +18,14 @@ export async function resolveClaudeStructuredLaunchHome(
 }
 
 /** Where the chat last ran; launches follow the selection, so it can differ from the record's home. */
-export function claudeLastLaunchedHome(record: AgentSessionRecord): string | undefined {
+export function claudeLastLaunchedHome(
+  record: Pick<AgentSessionRecord, 'launchedAccount'>
+): string | undefined {
   const launched = record.launchedAccount?.accountHome
   return launched && isLegacyAgentSessionAccountHome(launched) ? launched.path : undefined
 }
 
-async function claudeTranscriptExists(input: {
+export async function claudeTranscriptExists(input: {
   providerSessionId: string
   claudeConfigDir: string
   cwd?: string
@@ -69,6 +71,32 @@ export async function claudeLaunchResumesTranscript(input: {
   if (!hasHistory && !input.followDesktopSelection) {
     return false
   }
+  if (await claudeTranscriptHomeElsewhere({ ...input, hasTranscript })) {
+    throw new AgentSessionPreSpawnError(
+      new Error('claude transcript is not in the selected account'),
+      { reason: 'historyInOtherAccount' }
+    )
+  }
+  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
+  return hasHistory && !input.ephemeral
+}
+
+/** The other account folder holding this chat's transcript, which a launch from `claudeConfigDir`
+ *  refuses as history in another account; null when none does. */
+export async function claudeTranscriptHomeElsewhere(input: {
+  router: Pick<ClaudeProfileRouter, 'accountHomes' | 'systemDefaultHome'> | undefined
+  providerSessionId: string
+  claudeConfigDir: string
+  recordHome: string
+  /** The home the chat last ran in, which may hold its transcript or rewind fork. */
+  launchedHome?: string
+  cwd?: string
+  cwdBucketOnly?: boolean
+  followDesktopSelection?: boolean
+  hasTranscript?: typeof claudeTranscriptExists
+}): Promise<string | null> {
+  const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
+  const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   const chatHomes = [input.recordHome, ...(input.launchedHome ? [input.launchedHome] : [])]
   const otherHomes = router
     ? [...chatHomes, ...router.accountHomes(), router.systemDefaultHome()]
@@ -86,12 +114,8 @@ export async function claudeLaunchResumesTranscript(input: {
     }
     searched.add(projects)
     if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd, cwdBucketOnly })) {
-      throw new AgentSessionPreSpawnError(
-        new Error('claude transcript is not in the selected account'),
-        { reason: 'historyInOtherAccount' }
-      )
+      return home
     }
   }
-  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return hasHistory && !input.ephemeral
+  return null
 }
