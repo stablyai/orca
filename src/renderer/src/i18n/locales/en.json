@@ -35562,7 +35562,9 @@
       "localCommand": "Command exists only on this computer",
       "localPath": "Uses files on this computer",
       "localUrl": "Runs on this computer’s localhost",
-      "unreachable": "Synced, but the sandbox can’t reach this server. Sync now to reopen its host."
+      "unreachable": "Synced, but the sandbox can’t reach this server. Sync now to reopen its host.",
+      "needsSecret": "Uses a secret header or variable, which stays on this computer",
+      "needsSignIn": "Uses Orca’s sign-in, which the sandbox can’t use yet"
     },
     "saveFailed": "Couldn’t save the change.",
     "startFailed": "Couldn’t start the sync.",
@@ -35815,6 +35817,9 @@
     "memoryPressure": {
       "critical": "Out of memory. Orca may stop the largest process to keep the workspace responsive.",
       "high": "Running low on memory"
+    },
+    "runOn": {
+      "multiRepoUnavailable": "Orca Cloud can’t run multi-repo projects yet"
     }
   },
   "runActions": {

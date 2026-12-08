@@ -6,6 +6,7 @@ import { createCloudBot } from './cloud-bot-create'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import { useCloudBotPlacement, type CloudBotPlacement } from './cloud-bot-placement'
 import { useCloudBotNewBotForm, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { useOrcaCloudProjectUnavailableReason } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 export type CloudBotNewBot = {
   /** Undefined where Orca Cloud isn't offered: a bot from a link, Hand to bot, a fixed computer list. */
@@ -25,14 +26,20 @@ export type CloudBotNewBot = {
   reset: () => void
 }
 
-export function useCloudBotNewBot(open: boolean, eligible: boolean): CloudBotNewBot {
+export function useCloudBotNewBot(
+  open: boolean,
+  eligible: boolean,
+  projectId?: string | null
+): CloudBotNewBot {
   const placement = useCloudBotPlacement()
+  // Shown but not pickable for a project Orca Cloud can't run yet (multi-repo).
+  const unavailableReason = useOrcaCloudProjectUnavailableReason(projectId)
   // Offered and picked together: if the account loses cloud.bots while picked, the computer comes back.
   const offered = eligible && placement.offered
-  const active = offered && placement.selected
+  const active = offered && placement.selected && !unavailableReason
   const form = useCloudBotNewBotForm(open && active)
   return {
-    placement: offered ? placement : undefined,
+    placement: offered ? { ...placement, unavailableReason } : undefined,
     active,
     form,
     canCreate: ({ busy, name, readingPicture }) =>

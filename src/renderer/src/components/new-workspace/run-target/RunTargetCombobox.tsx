@@ -61,6 +61,8 @@ type RunTargetComboboxProps = {
    * happens on a page after Start. Without it, a blocked account's pick runs the fix instead.
    */
   onSelectOrcaCloud?: () => void
+  /** Orca Cloud can't run this project (e.g. a multi-repo project): the row says why and can't be picked. */
+  orcaCloudUnavailableReason?: string | null
 }
 
 const ROOT_ATTRIBUTE = 'data-run-target-combobox-root'
@@ -87,7 +89,8 @@ export default function RunTargetCombobox({
   align = 'start',
   orcaCloudAccess: orcaCloudAccessOverride,
   orcaCloudAvailability = 'unavailable',
-  onSelectOrcaCloud
+  onSelectOrcaCloud,
+  orcaCloudUnavailableReason = null
 }: RunTargetComboboxProps): React.JSX.Element {
   const t = useTranslate()
 
@@ -180,6 +183,7 @@ export default function RunTargetCombobox({
     open,
     close,
     selectRecipe,
+    unavailable: Boolean(orcaCloudUnavailableReason),
     ...(onSelectOrcaCloud ? { onSelectOrcaCloud } : {})
   })
 
@@ -382,6 +386,7 @@ export default function RunTargetCombobox({
               onSelectOrcaCloud={orcaCloud.select}
               onOrcaCloudBlockedAction={orcaCloud.runBlockedAction}
               orcaCloudSetupAfterStart={Boolean(onSelectOrcaCloud)}
+              orcaCloudUnavailableReason={orcaCloudUnavailableReason}
             />
           </div>
           <HostListOverflowNote hiddenCount={hiddenHostCount} />

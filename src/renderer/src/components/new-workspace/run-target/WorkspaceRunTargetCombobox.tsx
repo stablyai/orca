@@ -49,6 +49,7 @@ export default function WorkspaceRunTargetCombobox({
    * happens on a page after Start. Without it, a blocked account's pick runs the fix instead.
    */
   onSelectOrcaCloud?: () => void
+  orcaCloudUnavailableReason?: string | null
   onAddWslDistro?: (distro: WslHostDistro) => void
   onManageHosts?: () => void
 }): React.JSX.Element {

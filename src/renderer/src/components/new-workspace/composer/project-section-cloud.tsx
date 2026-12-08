@@ -25,6 +25,8 @@ export type ProjectSectionCloudInput = {
   orcaCloudAvailability: RunTargetProps['orcaCloudAvailability']
   orcaCloudDropped: OrcaCloudDropReason | null
   orcaCloudAccess?: OrcaCloudRunTargetAccess
+  /** Orca Cloud can't run the selected project (multi-repo, for now). */
+  orcaCloudUnavailableReason?: string | null
 }
 
 /** Orca Cloud's additions to the composer's Project | Run on row; inert when cloud is not in play. */
@@ -98,11 +100,15 @@ export function projectSectionCloud(input: ProjectSectionCloudInput): {
       },
       orcaCloudAvailability: input.orcaCloudAvailability,
       ...(input.orcaCloudAccess ? { orcaCloudAccess: input.orcaCloudAccess } : {}),
+      orcaCloudUnavailableReason: input.orcaCloudUnavailableReason ?? null,
       // Setup happens after Start, on its own page: picking Orca Cloud just picks it.
       ...(cloudStart ? { onSelectOrcaCloud: cloudStart.onSelectOrcaCloud } : {})
     },
     runTargetLine: input.orcaCloudDropped ? (
       <OrcaCloudDroppedLine reason={input.orcaCloudDropped} />
+    ) : input.orcaCloudUnavailableReason &&
+      input.selectedEphemeralVmRecipeId === ORCA_CLOUD_RECIPE_ID ? (
+      <p className="text-[11px] text-muted-foreground">{input.orcaCloudUnavailableReason}</p>
     ) : null
   }
 }

@@ -113,9 +113,6 @@ export function NewBotDialog({
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
-  // Orca Cloud, a placement of its own, is offered for a plain new bot only. Picked, it draws its own
-  // Computer and Agent (in BotRunsOnPicker), and has no bound project, template parts or proposal fields yet.
-  const cloud = useCloudBotNewBot(open, !fromShare && !takingOver && !hosts && !proposal?.worktrees)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const trimmedName = name.trim()
@@ -145,6 +142,10 @@ export function NewBotDialog({
     offerAcceptance?.sourceHostId,
     nameRef
   )
+  // Orca Cloud, offered for a plain new bot only, draws its own Computer and Agent (BotRunsOnPicker) and has
+  // no bound project, template parts or proposal fields yet; a multi-repo project makes it unavailable.
+  const cloudEligible = !fromShare && !takingOver && !hosts && !proposal?.worktrees
+  const cloud = useCloudBotNewBot(open, cloudEligible, projectField.projectId)
 
   const hasUnsavedFormDraft = hasUnsavedNewBotDraft(
     {
