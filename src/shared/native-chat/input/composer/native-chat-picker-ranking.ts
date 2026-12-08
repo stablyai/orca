@@ -107,14 +107,14 @@ export function nativeChatPromptRank(matchKey: string, query: string): number | 
 }
 
 const COMBINING_MARKS = /\p{M}/gu
-// Letters with a stroke have no decomposition, so NFD leaves them whole.
-const STROKE_LETTERS: Readonly<Record<string, string>> = { ł: 'l', ø: 'o', đ: 'd' }
+// NFD and lowercasing leave these whole: stroke letters have no decomposition, and ß uppercases to SS.
+const FOLDED_LETTERS: Readonly<Record<string, string>> = { ł: 'l', ø: 'o', đ: 'd', ß: 'ss' }
 
 export function nativeChatPromptMatchKey(value: string): string {
   return value
     .normalize('NFD')
     .replace(COMBINING_MARKS, '')
     .toLowerCase()
-    .replace(/[łøđ]/g, (letter) => STROKE_LETTERS[letter] ?? letter)
+    .replace(/[łøđß]/g, (letter) => FOLDED_LETTERS[letter] ?? letter)
     .replace(/\s+/g, '')
 }
