@@ -8,6 +8,7 @@ import { handleForeignSqliteReaderRequest } from '../../../foreign-sqlite-reader
 import type { ForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
 import { healCodexIndexPendingRollouts } from '../shared-store/codex-account-history-index'
+import { _internals as wslHistoryInternals } from '../shared-store/wsl-codex-account-history'
 import { _internals as accountHealInternals } from './codex-account-session-index-heal'
 import {
   runCodexSessionIndexHeal,
@@ -345,5 +346,168 @@ describe('Codex session index heal filtering and batching', () => {
     expect(spawns).toBe(1)
     expect(healed).toEqual([idNeedsHeal])
     expect(new Set(cleared)).toEqual(new Set([nameIndexed, nameInternal, nameNeedsHeal]))
+  })
+
+  it('persists skipped outcomes so a later audit append only queries the new thread id', async () => {
+    const root = makeTempDir('orca-heal-skip-persist-')
+    const codexHome = join(root, 'codex')
+    const sessionsRoot = join(codexHome, 'sessions')
+    const stateDir = join(root, 'state')
+    mkdirSync(sessionsRoot, { recursive: true })
+    mkdirSync(stateDir, { recursive: true })
+
+    const oldIds = [makeThreadId(1), makeThreadId(2), makeThreadId(3)]
+    const auditLines = oldIds.map((id, i) =>
+      JSON.stringify({
+        action: 'hardlink',
+        target: join(
+          sessionsRoot,
+          '2026',
+          '01',
+          '01',
+          `rollout-2026-01-01T10-00-0${i}-${id}.jsonl`
+        ),
+        recordId: `r-${i}`
+      })
+    )
+    writeStateDb(codexHome, 'complete', oldIds)
+    const paths: CodexSessionIndexHealPaths = {
+      auditLogPath: join(stateDir, 'audit.jsonl'),
+      systemSessionsRoot: sessionsRoot,
+      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
+      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+    }
+    writeFileSync(paths.auditLogPath, `${auditLines.join('\n')}\n`)
+
+    const queriedBatches: string[][] = []
+    const options: CodexSessionIndexHealOptions = {
+      readIndexedThreads: async (home, ids) => {
+        queriedBatches.push([...ids])
+        return readCodexStateDbIndexedThreads(home, null, ids)
+      },
+      buildInvocation: (_home, timeoutMs) => ({
+        command: 'codex',
+        args: [],
+        cliPath: null,
+        timeoutMs
+      }),
+      runSession: async (_inv, body) => body({ request: async () => ({}), notify: () => undefined })
+    }
+
+    await runCodexSessionIndexHeal(paths, options)
+    expect(queriedBatches).toHaveLength(1)
+    expect(queriedBatches[0]).toHaveLength(3)
+
+    // Append 1 new session to audit.jsonl: the next pass must query ONLY the 1 new threadId.
+    const newId = makeThreadId(99)
+    const newTarget = join(
+      sessionsRoot,
+      '2026',
+      '01',
+      '02',
+      `rollout-2026-01-02T10-00-00-${newId}.jsonl`
+    )
+    writeRollout(newTarget, newId, 'cli')
+    writeFileSync(
+      paths.auditLogPath,
+      `${[...auditLines, JSON.stringify({ action: 'hardlink', target: newTarget, recordId: 'r-99' })].join('\n')}\n`
+    )
+
+    const summary = await runCodexSessionIndexHeal(paths, options)
+    expect(summary).toMatchObject({ outcome: 'completed', pendingThreads: 1, healedThreads: 1 })
+    expect(queriedBatches).toHaveLength(2)
+    expect(queriedBatches[1]).toEqual([newId])
+  })
+
+  it('caps 250-read batch session timeout at 115s and bounds individual thread/read calls', async () => {
+    const root = makeTempDir('orca-heal-timeout-')
+    const codexHome = join(root, 'codex')
+    const sessionsRoot = join(codexHome, 'sessions')
+    const stateDir = join(root, 'state')
+    mkdirSync(sessionsRoot, { recursive: true })
+    mkdirSync(stateDir, { recursive: true })
+
+    const auditLines = Array.from({ length: 250 }, (_, i) =>
+      JSON.stringify({
+        action: 'hardlink',
+        target: join(
+          sessionsRoot,
+          '2026',
+          '01',
+          '01',
+          `rollout-2026-01-01T10-00-00-${makeThreadId(i)}.jsonl`
+        ),
+        recordId: `r-${i}`
+      })
+    )
+    const paths: CodexSessionIndexHealPaths = {
+      auditLogPath: join(stateDir, 'audit.jsonl'),
+      systemSessionsRoot: sessionsRoot,
+      healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
+      healMarkerPath: join(stateDir, 'index-heal-complete.json')
+    }
+    writeFileSync(paths.auditLogPath, `${auditLines.join('\n')}\n`)
+
+    const batchTimeouts: number[] = []
+    const requestTimeouts: (number | null | undefined)[] = []
+    const summary = await runCodexSessionIndexHeal(paths, {
+      readIndexedThreads: async () => ({ kind: 'missing' }),
+      isInternalSourceRollout: async () => false,
+      buildInvocation: (_home, timeoutMs) => {
+        batchTimeouts.push(timeoutMs)
+        return { command: 'codex', args: [], cliPath: null, timeoutMs }
+      },
+      runSession: async (_inv, body) =>
+        body({
+          request: async (_method, _params, opts) => {
+            requestTimeouts.push(opts?.timeoutMs)
+            return {}
+          },
+          notify: () => undefined
+        })
+    })
+
+    expect(summary).toMatchObject({ outcome: 'completed', healedThreads: 250 })
+    expect(batchTimeouts).toEqual([115_000])
+    expect(requestTimeouts[0]).toBe(15_000)
+  })
+
+  it('falls back to unreadable when multiple state_*.sqlite versions coexist after a downgrade', () => {
+    const root = makeTempDir('orca-heal-downgrade-')
+    const codexHome = join(root, 'codex')
+    writeStateDb(codexHome, 'complete', [makeThreadId(1)])
+    const olderDb = new SyncDatabase(join(codexHome, 'state_4.sqlite'))
+    olderDb.exec('CREATE TABLE threads (id TEXT PRIMARY KEY)')
+    olderDb.close()
+
+    const result = readCodexStateDbIndexedThreads(codexHome, null, [makeThreadId(1)])
+    expect(result.kind).toBe('unreadable')
+  })
+
+  it('stops WSL marker cleanup between batches when the distro stops or cancellation trips', async () => {
+    const names = Array.from({ length: 250 }, (_, i) => `rollout-${i}.jsonl`)
+    let launched = 0
+    let running = true
+
+    await expect(
+      wslHistoryInternals.clearPendingMarkers(
+        'Ubuntu',
+        '/home/me/.codex/pending',
+        names,
+        async () => {
+          if (!running) {
+            throw new Error('distro stopped')
+          }
+        },
+        () => false,
+        async () => {
+          launched += 1
+          running = false
+          return { code: 0, stdout: '', stderr: '', timedOut: false, environmentResolved: false }
+        }
+      )
+    ).rejects.toThrow('distro stopped')
+
+    expect(launched).toBe(1)
   })
 })

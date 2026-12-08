@@ -23,25 +23,31 @@ export type CodexStateDbBackfillStatus =
   | { kind: 'not-tracked'; stateDbPath: string }
   | { kind: 'unreadable'; stateDbPath: string; error: string }
 
-function findNewestCodexStateDbPath(codexHomePath: string): string | null {
+function findCodexStateDbPaths(codexHomePath: string): { version: number; path: string }[] {
   let entries: string[]
   try {
     entries = readdirSync(codexHomePath)
   } catch {
-    return null
+    return []
   }
-  let newest: { version: number; name: string } | null = null
+  const found: { version: number; path: string }[] = []
   for (const name of entries) {
     const match = STATE_DB_FILE_PATTERN.exec(name)
-    if (!match) {
-      continue
-    }
-    const version = Number(match[1])
-    if (!newest || version > newest.version) {
-      newest = { version, name }
+    if (match) {
+      found.push({ version: Number(match[1]), path: join(codexHomePath, name) })
     }
   }
-  return newest ? join(codexHomePath, newest.name) : null
+  return found
+}
+
+function findNewestCodexStateDbPath(codexHomePath: string): string | null {
+  let newest: { version: number; path: string } | null = null
+  for (const entry of findCodexStateDbPaths(codexHomePath)) {
+    if (!newest || entry.version > newest.version) {
+      newest = entry
+    }
+  }
+  return newest ? newest.path : null
 }
 
 // Codex's own order: the home's config, then CODEX_SQLITE_HOME, then the home itself. A shared
@@ -166,12 +172,18 @@ export function readCodexStateDbIndexedThreads(
   sqliteHomeEnv: string | null,
   threadIds: readonly string[]
 ): CodexStateDbIndexedThreadsResult {
-  const stateDbPath = findNewestCodexStateDbPath(
-    resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
-  )
-  if (!stateDbPath) {
+  const stateDbPaths = findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
+  if (stateDbPaths.length === 0) {
     return { kind: 'missing' }
   }
+  if (stateDbPaths.length > 1) {
+    // After a CLI downgrade, an older schema DB may be active alongside a newer one; heal via CLI instead of false-skipping.
+    return {
+      kind: 'unreadable',
+      error: 'Multiple Codex state databases present; cannot determine active schema version'
+    }
+  }
+  const stateDbPath = stateDbPaths[0].path
   let db: SyncDatabase | null = null
   try {
     db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true, timeout: 250 })

@@ -1,6 +1,5 @@
 import { dirname, join } from 'node:path'
 import { resolveCodexCommand } from '../../../codex-cli/command'
-import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
@@ -16,6 +15,7 @@ import {
   collectPendingHealThreads,
   isHealMarkerCurrent,
   readAuditLogSize,
+  readCodexThreadForIndexHeal,
   writeHealMarker,
   type CodexSessionIndexHealPaths,
   type HealLedgerOutcome,
@@ -35,6 +35,9 @@ const HEAL_READS_PER_SERVER_SESSION = 250
 const HEAL_READ_CONCURRENCY = 2
 const HEAL_BATCH_TIMEOUT_BASE_MS = 15_000
 const HEAL_BATCH_TIMEOUT_PER_READ_MS = 2_000
+// Cap batch deadline at the prior 50-read ceiling so a stalled child cannot hang 515s.
+const HEAL_BATCH_TIMEOUT_MAX_MS = 115_000
+const HEAL_SINGLE_READ_TIMEOUT_MS = 15_000
 
 export type CodexSessionIndexHealSummary = {
   outcome: 'completed' | 'stopped' | 'unsupported' | 'aborted' | 'up-to-date'
@@ -138,6 +141,19 @@ export async function runCodexSessionIndexHeal(
     // Backfill in progress or stop requested: leave marker uncertified so a later pass checks again.
     return { ...summary, outcome: 'stopped' }
   }
+  if (
+    filtered.skipped.length > 0 &&
+    !(await appendHealLedgerRecords(
+      paths,
+      filtered.skipped.map(({ threadId, auditRecordId }) => ({
+        threadId,
+        outcome: 'healed',
+        auditRecordId
+      }))
+    ))
+  ) {
+    return { ...summary, outcome: 'aborted' }
+  }
   summary.pendingThreads = filtered.toHeal.length
   if (filtered.toHeal.length === 0) {
     writeHealMarker(paths, auditBytes, summary)
@@ -211,7 +227,10 @@ export async function readCodexThreadsForIndexHeal<T extends { threadId: string 
       }
     }
     const batch = threads.slice(offset, offset + readsPerServerSession)
-    const timeoutMs = HEAL_BATCH_TIMEOUT_BASE_MS + HEAL_BATCH_TIMEOUT_PER_READ_MS * batch.length
+    const timeoutMs = Math.min(
+      HEAL_BATCH_TIMEOUT_BASE_MS + HEAL_BATCH_TIMEOUT_PER_READ_MS * batch.length,
+      HEAL_BATCH_TIMEOUT_MAX_MS
+    )
     const settled: CodexSettledThreadRead[] = []
     const invocation = buildInvocation(codexHomePath, timeoutMs)
     try {
@@ -221,7 +240,11 @@ export async function readCodexThreadsForIndexHeal<T extends { threadId: string 
           while (nextIndex < batch.length && !shouldStop()) {
             const thread = batch[nextIndex]
             nextIndex += 1
-            const outcome = await readOneThread(rpc, thread.threadId)
+            const outcome = await readCodexThreadForIndexHeal(
+              rpc,
+              thread.threadId,
+              HEAL_SINGLE_READ_TIMEOUT_MS
+            )
             settled.push({ threadId: thread.threadId, outcome })
             onOutcome(thread, outcome)
           }
@@ -259,33 +282,6 @@ async function runAfterBatch(
     await afterBatch(settled)
   } catch (error) {
     console.warn('[codex-session-index-heal] Post-batch bookkeeping failed:', error)
-  }
-}
-
-async function readOneThread(
-  rpc: CodexAppServerRpc,
-  threadId: string
-): Promise<CodexThreadReadOutcome> {
-  try {
-    await rpc.request('thread/read', { threadId })
-    return 'healed'
-  } catch (error) {
-    if (isCodexAppServerUnsupportedError(error)) {
-      throw error
-    }
-    const message = error instanceof Error ? error.message : String(error)
-    if (!message.startsWith('codex app-server thread/read failed')) {
-      // Transport errors leave this read unreported for retry.
-      throw error
-    }
-    if (/no rollout found/i.test(message)) {
-      return 'missing'
-    }
-    if (isTransientSqliteContention(message)) {
-      // SQLite contention is temporary; leave this read unreported for retry.
-      throw error
-    }
-    return 'failed'
   }
 }
 

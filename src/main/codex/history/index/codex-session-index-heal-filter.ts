@@ -1,5 +1,8 @@
 import { join } from 'node:path'
-import { isCodexInternalSourceRollout } from '../rollouts/codex-rollout-session-meta'
+import {
+  checkCodexInternalSourceRollout,
+  type CodexRolloutInternalSourceCheck
+} from '../rollouts/codex-rollout-session-meta'
 import type { CodexStateDbIndexedThreadsResult } from './codex-state-db'
 import { readCodexStateDbIndexedThreadsOffMain } from './codex-state-db-off-main'
 
@@ -76,7 +79,11 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
     return { outcome: 'ready', toHeal: [], skipped }
   }
 
-  const isInternalSource = options.isInternalSourceRollout ?? isCodexInternalSourceRollout
+  const checkInternalSource: (filePath: string) => Promise<CodexRolloutInternalSourceCheck> =
+    options.isInternalSourceRollout
+      ? async (filePath) =>
+          (await options.isInternalSourceRollout!(filePath)) ? 'internal' : 'missing'
+      : checkCodexInternalSourceRollout
   const internalFlags = Array.from({ length: unindexed.length }, () => false)
   let nextIndex = 0
   const workerCount = Math.min(INTERNAL_SOURCE_CHECK_CONCURRENCY, unindexed.length)
@@ -92,8 +99,13 @@ export async function filterPendingCodexHealThreads<T extends PendingCodexHealCa
         if (shouldStop()) {
           return
         }
-        if (await isInternalSource(path)) {
+        const status = await checkInternalSource(path)
+        if (status === 'internal') {
           internalFlags[index] = true
+          break
+        }
+        if (status === 'other') {
+          // File exists and is non-internal; skip probing fallback paths like archived_sessions.
           break
         }
       }

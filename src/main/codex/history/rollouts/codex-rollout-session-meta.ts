@@ -72,25 +72,41 @@ export async function readCodexRolloutSessionMetaId(
   }
 }
 
+export type CodexRolloutInternalSourceCheck = 'internal' | 'other' | 'missing'
+
+/** Classifies a rollout head without forcing callers to probe fallback paths when the file exists. */
+export async function checkCodexInternalSourceRollout(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'scan'
+): Promise<CodexRolloutInternalSourceCheck> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
+  if (!firstLine) {
+    return 'missing'
+  }
+  if (!firstLine.includes('"internal"') && !firstLine.includes('\\u')) {
+    return 'other'
+  }
+  try {
+    const parsed: unknown = JSON.parse(firstLine)
+    const record = asRecord(parsed)
+    if (record?.type !== 'session_meta') {
+      return 'other'
+    }
+    const payload = asRecord(record.payload)
+    return payload !== null && readCodexNonUserOrigin(payload)?.source === 'internal'
+      ? 'internal'
+      : 'other'
+  } catch {
+    return 'other'
+  }
+}
+
 /** True only when the rollout's session_meta classifies its source as `internal`. */
 export async function isCodexInternalSourceRollout(
   filePath: string,
   signal?: AbortSignal,
   priority: WslTranscriptFsTaskPriority = 'scan'
 ): Promise<boolean> {
-  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
-  if (!firstLine || (!firstLine.includes('"internal"') && !firstLine.includes('\\u'))) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(firstLine)
-    const record = asRecord(parsed)
-    if (record?.type !== 'session_meta') {
-      return false
-    }
-    const payload = asRecord(record.payload)
-    return payload !== null && readCodexNonUserOrigin(payload)?.source === 'internal'
-  } catch {
-    return false
-  }
+  return (await checkCodexInternalSourceRollout(filePath, signal, priority)) === 'internal'
 }

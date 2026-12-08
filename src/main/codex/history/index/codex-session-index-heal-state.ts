@@ -6,6 +6,11 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
+import {
+  isCodexAppServerUnsupportedError,
+  type CodexAppServerRpc
+} from '../../app-server/codex-app-server-session'
 import {
   bufferSliceContains,
   forEachCodexSessionLedgerRecord
@@ -265,5 +270,27 @@ export function writeHealMarker(
     )
   } catch (error) {
     console.warn('[codex-session-index-heal] Failed to write heal marker:', error)
+  }
+}
+
+export async function readCodexThreadForIndexHeal(
+  rpc: CodexAppServerRpc,
+  threadId: string,
+  timeoutMs: number
+): Promise<HealLedgerOutcome> {
+  try {
+    await rpc.request('thread/read', { threadId }, { timeoutMs })
+    return 'healed'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    // Transport errors, unsupported RPC and SQLite contention leave this read unreported for retry.
+    if (
+      isCodexAppServerUnsupportedError(error) ||
+      !message.startsWith('codex app-server thread/read failed') ||
+      isTransientSqliteContention(message)
+    ) {
+      throw error
+    }
+    return /no rollout found/i.test(message) ? 'missing' : 'failed'
   }
 }
