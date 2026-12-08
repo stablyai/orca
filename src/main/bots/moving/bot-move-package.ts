@@ -132,7 +132,7 @@ export function parseBotMovePackageManifest(value: unknown): BotMovePackageManif
     }
     if (
       file.role === 'rows' &&
-      parsed.data.rowSchemas[botMovePackageRowStore(file.path)] === undefined
+      !Object.hasOwn(parsed.data.rowSchemas, botMovePackageRowStore(file.path))
     ) {
       throw new BotMovePackageError('bot-move-package-schema-mismatch')
     }
