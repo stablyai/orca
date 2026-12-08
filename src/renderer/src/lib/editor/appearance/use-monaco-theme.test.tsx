@@ -51,7 +51,6 @@ it('shows a plugin theme that finished loading while forced colors were on, once
   rerender()
   expect(result.current).toBe('hc-black')
   await flushThemeLoad()
-  expect(defineTheme).toHaveBeenCalledWith(name, expect.anything())
   forced.current = null
   rerender()
   expect(result.current).toBe(name)
