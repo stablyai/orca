@@ -103,10 +103,11 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'inbox'],
     summary: 'Show messages across (or for) recipients',
     usage:
-      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'full'],
+      'orca orchestration inbox [--report <message_id> | --limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'report', 'limit', 'terminal', 'run', 'full'],
     identityFlagRoles: { terminal: 'target' },
     notes: [
+      '--report <message_id> writes the captured file bytes to stdout. Redirect to a file, or use --json for base64, SHA-256, dispatch and original path.',
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
     ]

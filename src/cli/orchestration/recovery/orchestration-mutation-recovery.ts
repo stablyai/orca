@@ -37,9 +37,9 @@ export function orchestrationMutationRecoveryError(
     : undefined
   const safeData = { ...data }
   delete safeData.originalCommand
-  const retryCommand = originalCommand
-    ? [...originalCommand, '--retry-request', requestId]
-    : undefined
+  const fileReport = flags?.get('type') === 'worker_done' && flags.has('report-path')
+  const retryFlag = unsent && fileReport ? '--retry-unsent-report' : '--retry-request'
+  const retryCommand = originalCommand ? [...originalCommand, retryFlag, requestId] : undefined
   const executable = originalCommand?.[0] ?? resolveOrchestrationCliExecutable()
   // A command forwarded to a paired server keeps its receipt there; else ask the Orca it chose.
   const target = recoveryTargetArgs(flags)
@@ -67,10 +67,13 @@ export function orchestrationMutationRecoveryError(
     disposition: inProgress ? 'in_progress' : unsent ? 'not_sent' : 'outcome_unknown',
     workerDeathInferred: false
   }
+  const absentAdvice = fileReport
+    ? 'If the receipt is absent, inspect the Dispatch and its inbox. Submit without --retry-request only if a new report is still needed.'
+    : 'If request-show reports absent, inspect the affected state before deciding whether to retry; absence does not prove a retry is safe.'
   const retryStep = retryCommand
     ? dispatchId
       ? `After inspecting the Dispatch, if keyed recovery is still needed, run ${renderCommand(retryCommand)} from this same terminal. --retry-request reuses the same operation identity so Orca can replay, join, or safely recover it without starting a separate duplicate.`
-      : `If request-show reports completed or pending, run ${renderCommand(retryCommand)} from this same terminal. --retry-request reuses the same operation identity so Orca can replay, join, or safely recover it without starting a separate duplicate. If request-show reports absent, inspect the affected state before deciding whether to retry; absence does not prove a retry is safe.`
+      : `If request-show reports completed or pending, run ${renderCommand(retryCommand)} from this same terminal. --retry-request reuses the same operation identity so Orca can replay, join, or safely recover it without starting a separate duplicate. ${absentAdvice}`
     : 'Recovery is blocked until the exact original command is available; no retry command was emitted.'
   const readsStdin = retryCommand?.some(
     (arg, i) => arg === '-' && /^--[\w-]+-file$/.test(retryCommand[i - 1] ?? '')
@@ -82,7 +85,7 @@ export function orchestrationMutationRecoveryError(
         ]
       : unsent
         ? [
-            `Once Orca responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
+            `Once Orca responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with ${retryFlag} ${requestId}`} from this same terminal. ${fileReport ? 'Keep the original report file unchanged and use this request ID.' : '--retry-request keeps the same operation identity, so the rerun cannot apply it twice.'}`
           ]
         : [
             queryCommand

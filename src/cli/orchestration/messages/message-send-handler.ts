@@ -22,8 +22,9 @@ import {
   type SendInterruptStatus
 } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
+import { reportReplay, workerReportCallOptions } from './worker-report-file'
 import { getOptionalStructuredMessagePayload } from './message-payload'
-import { callOrchestrationMutation } from '../recovery/mutation-request'
+import { callOrchestrationMutation, orchestrationRetryWindow } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
 import {
@@ -108,6 +109,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const captureReport = type === 'worker_done' && flags.has('report-path')
+    const retryAfterOutage =
+      type === 'worker_done' ? orchestrationRetryWindow(WORKER_DONE_RETRY_MS) : undefined
+    const originalReport = captureReport
+      ? await reportReplay(client, flags, retryAfterOutage)
+      : undefined
     const sendParams = {
       from,
       to,
@@ -123,7 +130,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId: getOptionalStringFlag(flags, 'thread-id'),
-      payload: getOptionalStructuredMessagePayload(flags),
+      payload: await getOptionalStructuredMessagePayload(flags, cwd, originalReport),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
@@ -153,13 +160,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       flags,
       'orchestration.send',
       sendParams,
-      sendOptions,
+      captureReport
+        ? workerReportCallOptions(sendParams, originalReport, sendOptions)
+        : sendOptions,
       // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
       // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
       // timeout (110 s, refreshed by keepalives) plus connection setup, so the whole send can run past
       // 120 s. After a timeout, a possibly delivered report gets exactly one replay, never a fresh send.
-      type === 'worker_done' ? WORKER_DONE_RETRY_MS : 0
+      retryAfterOutage
     )
     const result: typeof response =
       interrupt && !response.result.interrupt
