@@ -4,6 +4,8 @@ import type { AgentSessionConversationCommand } from '../conversation-context/ag
 import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
 import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
+import type { SessionOptionDescriptor } from '../../native-chat/input/native-chat-session-options'
+import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
   isStructuredAgentSessionComposerCommand,
@@ -144,5 +146,75 @@ describe('/new alias for clear', () => {
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])
+  })
+})
+
+describe('interaction mode commands', () => {
+  const INTERACTION_PILL: SessionOptionDescriptor = {
+    id: 'interactionMode',
+    label: 'Mode',
+    category: 'mode',
+    kind: { type: 'select', choices: [] },
+    valueSource: 'dispatched',
+    transport: 'agent-session',
+    settable: true
+  }
+
+  it('classifies /default for codex and OpenCode sessions only', () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      expect(agentSessionInteractionCommand(agent, '/default')).toBe('default')
+      expect(agentSessionInteractionCommand(agent, '/default  ')).toBe('default')
+    }
+    expect(agentSessionInteractionCommand('claude', '/default')).toBeNull()
+    expect(agentSessionInteractionCommand('claude', '/plan')).toBe('plan')
+  })
+
+  it('lists Plan and Build mode rows where the pill exists and typing /default is classified', () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      const commands = structuredSessionSlashCommands(agent, ['clear'], undefined, undefined, true)
+      expect(commands.filter((entry) => entry.name === 'plan' || entry.name === 'default')).toEqual(
+        [
+          { name: 'plan', description: 'Switch to Plan mode', orcaOwned: true },
+          { name: 'default', description: 'Switch to Build mode', orcaOwned: true }
+        ]
+      )
+      expect(
+        structuredSessionSlashCommands(agent, ['clear'], undefined).some(
+          (entry) => entry.name === 'plan' || entry.name === 'default'
+        )
+      ).toBe(false)
+    }
+    // Without the classifier gate the row would not answer a typed /default.
+    expect(
+      structuredSessionSlashCommands('claude', ['clear'], undefined, undefined, true).some(
+        (entry) => entry.name === 'default'
+      )
+    ).toBe(false)
+  })
+
+  it('dispatches a typed /default to the mode option on codex and OpenCode sessions', async () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      const picked: string[] = []
+      const { controller, ran } = makeController({
+        agent,
+        snapshot: [INTERACTION_PILL],
+        setOption: async (id, value) => {
+          picked.push(`${id}=${String(value)}`)
+          return true
+        }
+      })
+      expect(await dispatchStructuredAgentSessionComposerCommand('/default', controller)).toEqual({
+        handled: true,
+        accepted: true,
+        error: null
+      })
+      expect(picked).toEqual(['interactionMode=default'])
+      expect(ran).toEqual([])
+    }
+
+    const claude = makeController({ agent: 'claude', snapshot: [INTERACTION_PILL] })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/default', claude.controller)
+    ).toEqual({ handled: false, accepted: false, error: null })
   })
 })

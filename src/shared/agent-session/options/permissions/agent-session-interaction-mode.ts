@@ -37,6 +37,13 @@ export function structuredAgentSessionInteractionDescriptor(
   }
 }
 
+/** Agents whose chat classifies a typed /default as a host mode command. */
+export const INTERACTION_MODE_COMMAND_AGENTS: ReadonlySet<string> = new Set([
+  'codex',
+  'opencode',
+  'opencode2'
+])
+
 /** Exact commands only; skill picks and unsupported hosts are classified by the caller. */
 export function agentSessionInteractionCommand(
   agent: string,
@@ -46,5 +53,5 @@ export function agentSessionInteractionCommand(
   if (draft === '/plan') {
     return 'plan'
   }
-  return draft === '/default' && agent === 'codex' ? 'default' : null
+  return draft === '/default' && INTERACTION_MODE_COMMAND_AGENTS.has(agent) ? 'default' : null
 }
