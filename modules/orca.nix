@@ -6,12 +6,6 @@
 # --refuse-public, --mobile-pairing, --grant-desktop-control, --project-root,
 # and --supervise, which is explicitly "for service managers (launchd,
 # systemd)".
-#
-# The option tree follows opencode-nix, which this was written next to: one
-# service per named server instance, `defaultOptions` for the install-wide
-# defaults, forced directives stated once, and `serviceConfig` as the escape
-# hatch. Where it differs, the differences come from orca rather than from
-# taste, and they are marked.
 {
   config,
   lib,
@@ -85,13 +79,11 @@ let
       brakeFile = "${stateDir}/profile/serve-supervisor-brake.json";
     };
 
-  # opencode takes the port from --port and reads the address from --bind, so
-  # neither is in the environment. What has to be there is the profile: the
-  # orcad runtime materialises its per-platform daemon builds under
-  # $ORCA_USER_DATA_PATH/orcad-artifacts and verifies them by sha256 on upload,
-  # so an instance whose profile wandered outside the state directory would
-  # both lose them on reboot and hand the service user a directory it may not
-  # own.
+  # What has to be there is the profile: the orcad runtime materialises its
+  # per-platform daemon builds under $ORCA_USER_DATA_PATH/orcad-artifacts and
+  # verifies them by sha256 on upload, so an instance whose profile wandered
+  # outside the state directory would both lose them on reboot and hand the
+  # service user a directory it may not own.
   #
   # HOME and the remaining XDG directories are pinned for the same reason: the
   # default for each of them is under a home directory a system user does not

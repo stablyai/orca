@@ -1,9 +1,8 @@
 # Nix packaging and NixOS module
 
-This fork carries a flake that packages Orca and runs its headless runtime
-server as a NixOS service. Everything Nix lives in `flake.nix`,
-`packages/orca/`, `modules/`, `nixos/` and `nixos/tests/`; the upstream tree
-is otherwise untouched.
+This flake packages Orca and runs its headless runtime server as a NixOS
+service. Everything Nix lives in `flake.nix`, `packages/orca/`, `modules/`,
+`nixos/` and `nixos/tests/`; the rest of the tree is otherwise untouched.
 
 ```
 flake.nix                  → packages, nixosModules, overlays, checks,
@@ -23,7 +22,7 @@ nixos/tests/orca.nix       → the VM test (runs on demand)
 
 ```nix
 {
-  inputs.orca.url = "github:gerrydoro/orca-nix";
+  inputs.orca.url = "github:stablyai/orca";
 
   # Required: it provides `pkgs.orca-ide`, which the module's `package` option
   # defaults to. Without it evaluation fails with "orca-ide cannot be found in
@@ -48,8 +47,7 @@ nixos/tests/orca.nix       → the VM test (runs on demand)
 CLI's `orca serve`, which is the documented headless mode:
 
 ```
-opencode serve [--port] [--hostname] [--cors]              # opencode
-orca    serve [--port] [--bind] [--pairing-address] ...    # orca
+orca serve [--port] [--bind] [--pairing-address] ...
 ```
 
 ## What the module manages
@@ -190,8 +188,7 @@ would then fail at evaluation instead of activation. The theory does not hold:
 value typing validates values, not keys, so `Restartt = "no"` still passes
 evaluation. Catching directive-name typos would need an enum of systemd's
 directive surface, which has no stable type in nixpkgs, and a partial enum
-breaks the escape hatch for the long tail. The module also deliberately
-follows opencode-nix's option tree, whose `serviceConfig` is freeform.
+breaks the escape hatch for the long tail.
 
 Decision: keep `types.attrs`. Consequence: the forced-directive list above is
 the contract that keeps the escape hatch safe — keep it accurate when
