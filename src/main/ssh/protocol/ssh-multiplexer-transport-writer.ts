@@ -204,7 +204,7 @@ export class SshMultiplexerTransportWriter {
         if (!drainObserved) {
           this.setSaturated(true)
         }
-        if (this.transport.supportsWriteSettlement !== true && this.saturated) {
+        if (this.transport.supportsWriteSettlement !== true && !drainObserved) {
           this.settleOnDrain.add(entry)
         } else if (this.transport.supportsWriteSettlement !== true) {
           this.release(entry, ACCEPTED)
