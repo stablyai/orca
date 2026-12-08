@@ -68,7 +68,7 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-const USER_ACTIONS: readonly WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore']
+const USER_ACTIONS: WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore', 'decline']
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
@@ -121,10 +121,10 @@ function prepareHost(
   )
 }
 
-function publish(records: WslMoveOrchestratorRecord[]): void {
+function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): void {
   const window = getTrustedUIRendererWindow()
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records)
+    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
   }
 }
 
@@ -201,10 +201,11 @@ export function registerWslMoveOrchestrator(
   const isMainWindow = (sender: WebContents | undefined): boolean =>
     !!sender && getTrustedUIRendererWebContents()?.id === sender.id
   // Not setting-gated: a move already in flight when the setting turns off stays visible.
-  // Null before construction: the first publish is then the window's snapshot, not a change.
-  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null =>
-    wslHostsGateOpen() ? (currentWslMoveOrchestrator()?.list() ?? null) : []
-  )
+  // Null before construction or while the sidecar is unread: the first full publish is the snapshot.
+  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null => {
+    const orchestrator = currentWslMoveOrchestrator()
+    return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
+  })
   // T2: the window opened a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
@@ -271,7 +272,7 @@ export function registerWslMoveOrchestrator(
     () => createOrchestrator(store, driverDeps),
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
-      publish(created.list())
+      publish(created.list(), created.choicesLoaded)
       onWslMoveReleasedByUser(
         async (distro) => await created.releasedByUser(distro, 'released-here')
       )

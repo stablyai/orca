@@ -39,7 +39,7 @@ export type AcpSessionStoreLaunchFields = {
 
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
-  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+  'antigravityChatAuth' | 'mcpServers' | 'orcaMcpServerNames' | 'botScopedMcp'
 >
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
@@ -52,6 +52,7 @@ export type AcpConversationBackend = {
     reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
   withModel?(cursor: string | undefined, model: string | undefined): string | undefined
+  recordedModel?(cursor: string | undefined, effort?: string): string | undefined
   movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
   replacementReasonBeforeResume?(
     cursor: string | undefined,
@@ -247,9 +248,10 @@ export type AcpLaunchSpec = {
   }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
-   *  the agent loads its own. */
+  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+  directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string

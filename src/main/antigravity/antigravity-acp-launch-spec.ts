@@ -39,6 +39,7 @@ import {
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
@@ -68,6 +69,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
@@ -106,9 +108,12 @@ function scrubAgyHostEnvironment(
 // method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
-  command: 'agy',
+  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.command,
   ignoreAgentCommandSetting: true,
-  args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
+  args: ({ fullAccess }) => [
+    ...ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.args,
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])
+  ],
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
@@ -186,6 +191,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
+  ownMcpServers: readAntigravityOwnHttpMcpServers,
+  directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,

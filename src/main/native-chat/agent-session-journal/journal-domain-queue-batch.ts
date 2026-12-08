@@ -156,7 +156,7 @@ export function admitJournalQueueBatch(
     new JournalSqlScope(db, target.sessionId, target.epoch),
     facts.send
   )
-  if (work.blocked || !work.record || work.record.pendingProviderSwitch) {
+  if (work.blocked || !work.record) {
     refuseBatch('unavailable')
   }
   if (work.prompts.length) {

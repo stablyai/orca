@@ -14,6 +14,12 @@ import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-
 import * as acceptanceQueue from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
+import { loadWorktreeRemovalRecords } from '../../../workspaces/removal/worktree-background-removal'
+import {
+  closeWorktreeRemovalRecords,
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
 
 installRealWorkerThreadChildProcesses()
 
@@ -225,6 +231,119 @@ it('refuses deletion when the project registration changes after target resoluti
     ).rejects.toThrow('Project registration changed during worktree deletion')
     expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
   } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', async () => {
+  const { scratch, repoPath, canonicalPath, repo, git } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      removeWorktreeMeta: () => {}
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
+    const rpc = new RpcDispatcher({ runtime, methods: [...WORKTREE_METHODS] })
+
+    // deleteBranch: false -> skipped
+    const skippedReply = await rpc.dispatch({
+      id: 'rm-skip',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${canonicalPath}`,
+        deleteBranch: false,
+        allowUnverifiedPtyStop: true,
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(skippedReply.ok, JSON.stringify(skippedReply)).toBe(true)
+    expect(skippedReply).toMatchObject({
+      ok: true,
+      result: { removed: true, branchDeleted: false, branchDeleteOutcome: 'skipped' }
+    })
+
+    // deleteBranch: true on merged branch -> deleted
+    const mergedPath = join(scratch, 'merged-checkout')
+    await git(['worktree', 'add', '-q', mergedPath, 'feature'])
+    const deletedReply = await rpc.dispatch({
+      id: 'rm-delete',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${mergedPath}`,
+        deleteBranch: true,
+        allowUnverifiedPtyStop: true,
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(deletedReply).toMatchObject({
+      ok: true,
+      result: { removed: true, branchDeleted: true, branchDeleteOutcome: 'deleted' }
+    })
+
+    // deleteBranch: true on pushed-to-upstream-only branch -> preserved
+    const originPath = join(scratch, 'origin.git')
+    await git(['init', '-q', '--bare', originPath])
+    await git(['remote', 'add', 'origin', originPath])
+    await git(['push', '-q', '-u', 'origin', 'main'])
+    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'])
+    const unmergedPath = join(scratch, 'unmerged-checkout')
+    await git(['worktree', 'add', '-qb', 'unmerged', unmergedPath])
+    await writeFile(join(unmergedPath, 'work.txt'), 'unmerged\n')
+    const gitInUnmerged = async (args: string[]) => {
+      const res = await runProcess({ program: 'git', args, cwd: unmergedPath })
+      expect(res.code, res.stderr).toBe(0)
+      return res.stdout.trim()
+    }
+    await gitInUnmerged(['add', 'work.txt'])
+    await gitInUnmerged([
+      '-c',
+      'user.name=Orca',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-qm',
+      'wip'
+    ])
+    await gitInUnmerged(['push', '-q', '-u', 'origin', 'unmerged'])
+    const head = await gitInUnmerged(['rev-parse', 'HEAD'])
+
+    const preservedReply = await rpc.dispatch({
+      id: 'rm-preserve',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${unmergedPath}`,
+        deleteBranch: true,
+        allowUnverifiedPtyStop: true,
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(preservedReply).toMatchObject({
+      ok: true,
+      result: {
+        removed: true,
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
+        preservedBranch: { branchName: 'unmerged', head }
+      }
+    })
+    const remainingHead = await runProcess({
+      program: 'git',
+      args: ['rev-parse', 'refs/heads/unmerged'],
+      cwd: repoPath
+    })
+    expect(remainingHead.stdout.trim()).toBe(head)
+  } finally {
+    pendingWorktreeRemovals.clear()
+    failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }
 })

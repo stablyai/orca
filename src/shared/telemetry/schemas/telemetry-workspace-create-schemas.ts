@@ -91,6 +91,11 @@ const preparedCheckoutProperties = {
   )
 }
 
+// `repeat_created`: a second workspace created from one card, which only "Create more" keeps open.
+export const workspaceCreateMoreSchema = lazyZodSchema(() =>
+  z.object({ action: z.enum(['shown', 'enabled', 'repeat_created']) }).strict()
+)
+
 export const workspaceCreatedTimingProperties = {
   total_ms: durationMsSchema,
   /** Wall-clock time no timed phase covers. */

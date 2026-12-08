@@ -9,11 +9,13 @@ import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
+import { offeredSurface } from './AgentLaunchOpenIn'
 import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerSearchResults,
   choiceMatches,
+  focusSetupSearch,
   setupRowKey,
   useReportAgentSearchMatches,
   type AgentLaunchSetupSearch
@@ -70,6 +72,8 @@ export type AgentLaunchSetupPanelProps = {
   frame?: (pane: ReactNode) => ReactNode
   /** Optional portal slot above the rail + model pane for full-width cross-agent search. */
   searchSlot?: HTMLElement | null
+  /** Select mode: a column right of the models that takes effort and speed out of the footer. */
+  effortSlot?: HTMLElement | null
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
 }
@@ -95,6 +99,7 @@ export function AgentLaunchSetupPanel({
   children,
   frame = unframed,
   searchSlot,
+  effortSlot,
   density = 'model'
 }: AgentLaunchSetupPanelProps) {
   const isSwitcher = density === 'switcher'
@@ -177,6 +182,8 @@ export function AgentLaunchSetupPanel({
   }
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
+  // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
+  const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current = model.unlisted || (currentModel === model.id && !modelInArguments)
     return (
@@ -191,13 +198,6 @@ export function AgentLaunchSetupPanel({
       />
     )
   }
-  const focusSearch = () =>
-    (
-      modelList.current?.querySelector<HTMLElement>('[cmdk-input]') ??
-      modelList.current
-        ?.closest('[data-agent-launch-picker]')
-        ?.querySelector<HTMLElement>('[cmdk-input]')
-    )?.focus({ preventScroll: true })
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
@@ -225,7 +225,7 @@ export function AgentLaunchSetupPanel({
         if (isScreenSubmitShortcut(event)) {
           event.preventDefault()
           event.stopPropagation()
-          const alternate = entry.surfaces.find((surface) => surface !== entry.defaultSurface)
+          const alternate = entry.surfaces.find((surface) => surface !== enterSurface)
           if (alternate && !disabled && !event.repeat) {
             use(alternate)
           }
@@ -241,7 +241,7 @@ export function AgentLaunchSetupPanel({
           (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         ) {
           event.preventDefault()
-          use(entry.defaultSurface)
+          use(enterSurface)
         }
       }}
     >
@@ -270,7 +270,7 @@ export function AgentLaunchSetupPanel({
             ) {
               event.preventDefault()
               event.stopPropagation()
-              use(entry.defaultSurface)
+              use(enterSurface)
             }
           }}
           onKeyDown={(event) => {
@@ -366,6 +366,7 @@ export function AgentLaunchSetupPanel({
         <>
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
+            effortSlot={isSwitcher ? null : effortSlot}
             density={density}
             onEdit={editDraft}
           >
@@ -375,7 +376,7 @@ export function AgentLaunchSetupPanel({
             <AgentPickerChoiceRows
               ref={choiceList}
               {...{ choices, disabled }}
-              onLeaveUp={focusSearch}
+              onLeaveUp={() => focusSetupSearch(modelList.current)}
             />
           ) : null}
         </>

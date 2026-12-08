@@ -307,7 +307,8 @@ describe('send-bound in-chat switching at handover', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
-    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+    // As for any card, a person's Retry brings no admission notice.
+    expect(onMessageAdmitted).not.toHaveBeenCalled()
   })
 
   it('7. failed start on an idle switch shows on the message, Retry works, and pick-back restores previousHandleChain', async () => {
@@ -345,7 +346,7 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls).toHaveLength(before)
 
-    // Pick back before acceptance restores Claude's native handle chain and tombstones the divider.
+    // Pick back before acceptance restores Claude's native handle chain; dividers are append-only.
     const back = await current.send('Back on Claude', undefined, {
       fence: current.store.getConversation(SESSION)!.currentFence,
       targetSelection: { agent: 'claude' }
@@ -356,7 +357,10 @@ describe('send-bound in-chat switching at handover', () => {
     const restoredChain = current.store.getRecord(SESSION)!.providerHandleChain
     expect(restoredChain[0]).toEqual(originalChain[0])
     expect(restoredChain.at(-1)?.handle.nativeId).toBe(originalChain[0]!.handle.nativeId)
-    expect(await listDividers(current)).toHaveLength(0)
+    expect((await listDividers(current)).map((item) => item.body)).toMatchObject([
+      { harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' } },
+      { harnessSwitch: { fromAgent: 'codex', toAgent: 'claude' } }
+    ])
     await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'back')
 
     // Now fail a queued Codex switch start and verify returned-card Retry works.

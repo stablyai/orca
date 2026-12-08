@@ -22,6 +22,7 @@ process.stdin.on('data', (c) => {
     if (m.id === undefined) continue
     if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: 'pid', version: '1' } } })
     else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object', properties: { ids: { type: 'array' } } } }] } })
+    else if (m.method === 'tools/call' && m.params.name === 'exit') process.exit(7)
     else if (m.method === 'tools/call') send({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: process.pid + ':' + process.env.MARK }] } })
     else if (m.method.startsWith('resources/')) { require('node:fs').appendFileSync(process.argv[2] + '.subs', m.method + ' ' + m.params.uri + '\\n'); send({ jsonrpc: '2.0', id: m.id, result: {} }) }
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
@@ -86,6 +87,7 @@ describe('SharedMcpProcesses', () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs()
+    vi.restoreAllMocks()
     processes.close()
     http.closeAllConnections()
     await new Promise((resolve) => http.close(resolve))
@@ -214,6 +216,17 @@ describe('SharedMcpProcesses', () => {
     await expect
       .poll(readSubs, POLL)
       .toEqual(['resources/subscribe file:///x', 'resources/unsubscribe file:///x'])
+  })
+
+  it('logs how the child exited when it exits on its own', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { client } = await connect()
+    const { pid } = await whoami(client)
+    void client.callTool({ name: 'exit', arguments: {} }).catch(() => {})
+    await stopped(pid)
+    await expect
+      .poll(() => warn.mock.calls.map(([line]) => line), POLL)
+      .toContain("[mcp-servers] pid's shared process exited (7)")
   })
 
   it('normalizes tools/list array items only for sessions requesting ?normalize=array-items', async () => {

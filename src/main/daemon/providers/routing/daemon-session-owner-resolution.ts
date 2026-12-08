@@ -191,6 +191,19 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     return this.routeIncarnations.has(sessionId) ? this.routes.get(sessionId) : undefined
   }
 
+  hasProvenWslPty(sessionId: string, expectedIncarnationId?: string): boolean {
+    const incarnation = this.getRouteIncarnation(sessionId)
+    return (
+      (expectedIncarnationId === undefined ||
+        incarnation === undefined ||
+        expectedIncarnationId === incarnation) &&
+      this.getVerifiedRoute(sessionId)?.hasProvenWslPty?.(
+        sessionId,
+        expectedIncarnationId ?? incarnation
+      ) === true
+    )
+  }
+
   private setRoute(sessionId: string, provider: T, incarnationId?: string): void {
     this.routes.set(sessionId, provider)
     this.routeIncarnations.set(sessionId, incarnationId)
