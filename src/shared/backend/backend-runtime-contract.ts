@@ -58,10 +58,7 @@ export type BackendRuntimeSubscribeParams = z.infer<typeof BackendRuntimeSubscri
 
 export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
   z
-    .object({
-      subscriptionId: z.string().min(1).max(256),
-      response: RuntimeRpcEnvelopeSchema
-    })
+    .object({ subscriptionId: z.string().min(1).max(256), response: RuntimeRpcEnvelopeSchema })
     .strip()
 )
 export type BackendRuntimeStreamEventParams = {
@@ -70,24 +67,14 @@ export type BackendRuntimeStreamEventParams = {
 }
 
 export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      connectionId: z.string().min(1).max(256)
-    })
-    .strip()
+  z.object({ connectionId: z.string().min(1).max(256) }).strip()
 )
-export type BackendRuntimeCleanupConnectionParams = z.infer<
-  typeof BackendRuntimeCleanupConnectionParamsSchema
->
 
 export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
   return {
     id,
     ok: false,
-    error: {
-      code: BACKEND_RUNTIME_UNAVAILABLE_CODE,
-      message
-    },
+    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
     _meta: { runtimeId: null }
   }
 }
