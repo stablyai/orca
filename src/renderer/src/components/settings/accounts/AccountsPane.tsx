@@ -1,3 +1,4 @@
+import { ColabAccountsSection } from './ColabAccountsSection'
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
@@ -12,6 +13,7 @@ import {
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
   getAccountsLocationSearchEntries,
+  getColabSearchEntries,
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
@@ -348,6 +350,9 @@ export function AccountsPane({
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key={devinKey} provider="devin" target={accountOwner} />
+    ) : null,
+    !wslHostDistro && matches(getColabSearchEntries()) ? (
+      <ColabAccountsSection key={`colab:${accountOwnerKey}`} owner={accountOwner} />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,
