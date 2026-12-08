@@ -1,11 +1,6 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
-import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
-import {
-  AGENT_ACCOUNT_NOT_MOVED_COPY,
-  AGENT_ACCOUNT_SWITCH_COPY
-} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -39,6 +34,7 @@ import { typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -247,21 +243,7 @@ export function MobileNativeChatNoticeRow({
     case 'account-switch':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {'reason' in look
-            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-                to: look.to,
-                reason:
-                  look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                    ? t(
-                        'chat.notice.antigravityNativeAccountChanged',
-                        ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                      )
-                    : look.reason
-              })
-            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-                from: look.from,
-                to: look.to
-              })}
+          {nativeChatAccountSwitchNoticeText(look, t)}
         </Text>
       )
     case 'permission-next-message':

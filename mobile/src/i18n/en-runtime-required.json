@@ -589,7 +589,11 @@
     },
     "notice": {
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+      "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+      "accountSwitchBothUnknown": "Finishing this turn on the previous account. Your next message uses the selected account.",
+      "accountSwitchFromUnknown": "Finishing this turn on the previous account. Your next message uses {{to}}.",
+      "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
       "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
