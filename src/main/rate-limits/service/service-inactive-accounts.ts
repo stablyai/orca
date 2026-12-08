@@ -1,11 +1,6 @@
 import { RateLimitServicePolling } from './service-polling'
-import {
-  INACTIVE_FETCH_DEBOUNCE_MS,
-  type InactiveCodexAccountInfo,
-  type InactiveCodexHome
-} from './service-types'
+import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { fetchCodexRateLimits as FetchCodexRateLimitsFn } from '../providers/codex/codex-fetcher'
 
 /** Max concurrent inactive Codex/Claude account reads so cold opens finish in ~2 waves instead of 1-by-1. */
 export const INACTIVE_ACCOUNT_FETCH_CONCURRENCY = 3
@@ -179,14 +174,15 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             if (home.kind === 'skip' || !this.isCurrentInactiveCodexAccount(account.id)) {
               return
             }
-            const fresh = await this.readInactiveCodexAccount(
-              account,
-              home,
-              fetchCodexRateLimits,
-              isCancelled,
+            // Read the managed home directly; do not materialize credentials in the shared runtime.
+            const fresh = await fetchCodexRateLimits({
+              codexHomePath: home.managedHomePath,
+              readingAccount: account.readingAccount,
+              backendUsageOnly: home.backendUsageOnly,
+              networkProxySettings: this.networkProxySettingsResolver?.(),
               signal
-            )
-            if (fresh) {
+            })
+            if (!isCancelled() && this.isCurrentInactiveCodexAccount(account.id)) {
               batchResults.set(account.id, fresh)
             }
           } catch {
@@ -216,27 +212,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       this.pushToRenderer()
       this.finishFetchCycle(controller)
     }
-  }
-
-  private async readInactiveCodexAccount(
-    account: InactiveCodexAccountInfo,
-    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
-    fetchCodexRateLimits: typeof FetchCodexRateLimitsFn,
-    isCancelled: () => boolean,
-    signal: AbortSignal
-  ): Promise<ProviderRateLimits | null> {
-    // Read the managed home directly; do not materialize credentials in the shared runtime.
-    const fresh = await fetchCodexRateLimits({
-      codexHomePath: home.managedHomePath,
-      readingAccount: account.readingAccount,
-      backendUsageOnly: home.backendUsageOnly,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal
-    })
-    if (isCancelled() || !this.isCurrentInactiveCodexAccount(account.id)) {
-      return null
-    }
-    return fresh
   }
 
   evictInactiveClaudeCache(accountId: string): void {
