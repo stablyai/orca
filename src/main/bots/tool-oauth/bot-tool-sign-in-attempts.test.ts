@@ -7,7 +7,7 @@ import {
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
 import { botToolCredentialsTransaction, useBotToolCredentialsRoot } from '../bot-tool-credentials'
-import type { BotToolOAuthKey } from './bot-tool-oauth'
+import { now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type * as OAuthSignIn from './bot-tool-oauth-sign-in'
 import { createBotToolSignIn, type BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import { signOutBotTool } from './bot-tool-oauth-revoke'
@@ -46,7 +46,7 @@ beforeEach(async () => {
         authorizationUrl: 'https://app.example/authorize',
         redirectUri,
         issuer: 'https://app.example',
-        expiresAt: Date.now() + 600_000,
+        expiresAt: now() + 600_000,
         cancel: vi.fn(),
         complete: vi.fn(),
         owns: () => false,
