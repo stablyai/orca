@@ -22,8 +22,7 @@ export function sshTargetRemotePlatform(
   return connectionState?.remotePlatform ?? null
 }
 
-/** Last-verified OS of a paired server; outages keep it (ssh-execution-boundary.md). A relayed WSL
- *  host has no status entry, so its OS comes from its id. */
+/** Last-verified OS of a paired server, kept across outages; a relayed WSL host's id implies Linux. */
 export function runtimeHostPlatform(
   statuses: RuntimeStatuses,
   runtimeEnvironmentId: string
