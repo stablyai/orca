@@ -61,7 +61,11 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'main-thread-hang-watchdog-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
-  'codex-project-trust-worker-entry'
+  'codex-project-trust-worker-entry',
+  'codex-history-disk-usage-worker-entry',
+  'parcel-watcher-process-entry',
+  'wsl-transcript-fs-process-entry',
+  'stt-worker'
 ] as const
 
 // Small Zod-using workers isolated from journal/markdown/CLI/daemon startup bundles.
@@ -129,6 +133,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`, priority: 60.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
