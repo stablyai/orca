@@ -15,7 +15,7 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart } from './wsl-move-orchestrator-park'
-import { wslMoveOrchestratorAnswerOf } from './wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** Delay after failed automatic attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [

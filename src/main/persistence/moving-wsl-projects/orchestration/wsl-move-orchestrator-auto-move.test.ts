@@ -149,4 +149,15 @@ describe('Stage 2 automatic moves', () => {
     expect(ports.start).toHaveBeenCalledTimes(1)
     expect(orchestrator.list()[0]?.answer).toBeUndefined()
   })
+
+  // The Add dialog promises a move exactly here: a decline the Add takes back, with no answer.
+  it.each(['removed', 'released-here'] as const)(
+    'moves after a %s decline the user takes back with Add, when never answered',
+    async (cause) => {
+      await orchestrator.releasedByUser('Ubuntu', cause)
+      orchestrator.hostAddedByUser('Ubuntu')
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(ports.start).toHaveBeenCalledTimes(1)
+    }
+  )
 })

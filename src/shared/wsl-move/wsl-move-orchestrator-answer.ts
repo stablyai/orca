@@ -6,7 +6,7 @@ import type {
   WslMoveOrchestratorAnswer,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from './wsl-move-orchestrator-types'
 
 /** The stored answer, or the one a record from before the field shows in its parked state. */
 export function wslMoveOrchestratorAnswerOf(

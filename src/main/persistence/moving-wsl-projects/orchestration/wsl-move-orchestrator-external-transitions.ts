@@ -17,7 +17,7 @@ import {
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
-} from './wsl-move-orchestrator-answer'
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** The record in a new state, carrying the user's prompt answer (also one only its state held). */
 function keepingAnswer(

@@ -31,4 +31,13 @@ describe('the Add WSL distro auto-move copy', () => {
     expect(wslAddHostSaysAutoMove({ ...on, optedIn: false, record: undefined })).toBe(false)
     expect(wslAddHostSaysAutoMove({ ...on, choicesLoaded: false, record: undefined })).toBe(false)
   })
+
+  it("shows for a Remove's or release's decline the Add takes back, but not once answered", () => {
+    for (const cause of ['removed', 'released-here'] as const) {
+      const declined = record({ kind: 'parked', reason: 'declined', cause })
+      expect(wslAddHostSaysAutoMove({ ...on, record: declined })).toBe(true)
+      const answered = { ...declined, answer: { choice: 'not-now' as const, until: 1 } }
+      expect(wslAddHostSaysAutoMove({ ...on, record: answered })).toBe(false)
+    }
+  })
 })

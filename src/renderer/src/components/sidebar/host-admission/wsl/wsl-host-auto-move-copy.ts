@@ -1,8 +1,25 @@
 /**
- * Whether the Add WSL distro dialog may say the distro's projects move on their own. Only when
- * Stage 2 is on, the user opted in, and main says the distro never answered no.
+ * Whether the Add WSL distro dialog may say the distro's projects move on their own: only when an
+ * automatic start would really follow the Add. Stage 2 must be on, the user opted in, and the
+ * distro must never have answered the move prompt (Not now or Don't ask again).
  */
 import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+
+/** Mirrors main: the Add takes back a Remove's or a release's decline, never an answer. */
+function freeAfterAdd(record: WslMoveOrchestratorRecord | undefined): boolean {
+  if (!record) {
+    return true
+  }
+  if (wslMoveOrchestratorAnswerOf(record)) {
+    return false
+  }
+  const { state } = record
+  if (state.kind === 'parked') {
+    return state.reason === 'declined' && state.cause !== 'not-asked'
+  }
+  return state.kind !== 'distro-gone' && state.kind !== 'restore-offered'
+}
 
 export function wslAddHostSaysAutoMove(input: {
   autoMovesBridgeProjects: boolean
@@ -12,15 +29,10 @@ export function wslAddHostSaysAutoMove(input: {
   choicesLoaded: boolean
   record: WslMoveOrchestratorRecord | undefined
 }): boolean {
-  if (
-    !input.autoMovesBridgeProjects ||
-    !input.optedIn ||
-    !input.choicesLoaded ||
-    input.record?.answer
-  ) {
-    return false
-  }
-  const kind = input.record?.state.kind
-  // Parked (Not now, Don't ask again and the rest), gone, or offering a restore: nothing moves alone.
-  return kind !== 'parked' && kind !== 'distro-gone' && kind !== 'restore-offered'
+  return (
+    input.autoMovesBridgeProjects &&
+    input.optedIn &&
+    input.choicesLoaded &&
+    freeAfterAdd(input.record)
+  )
 }
