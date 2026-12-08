@@ -164,11 +164,18 @@ export function withoutUnrecordedAntigravitySteers(
 ): readonly AntigravityJournalTurn[] {
   const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
     turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
+  const steers = journalTurns.filter((turn) => turn.unansweredSteer)
   let kept = journalTurns
-  for (const steer of journalTurns.filter((turn) => turn.unansweredSteer)) {
+  let keptRewound = steers.length > 0 ? rewound(kept) : 0
+  for (const steer of steers) {
+    if (keptRewound === 0) {
+      return kept
+    }
     const without = kept.filter((turn) => turn !== steer)
-    if (rewound(without) < rewound(kept)) {
+    const withoutRewound = rewound(without)
+    if (withoutRewound < keptRewound) {
       kept = without
+      keptRewound = withoutRewound
     }
   }
   return kept
