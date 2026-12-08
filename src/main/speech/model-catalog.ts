@@ -24,6 +24,35 @@ const qwenLanguages =
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
+    id: 'cohere-transcribe-2.0-nano',
+    label: 'Cohere Transcribe 2 Nano',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0-nano'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0-nano'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false,
+    recommended: true
+  },
+  {
+    id: 'cohere-transcribe-2.0',
+    label: 'Cohere Transcribe 2',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     id: 'parakeet-tdt-0.6b-v3-int8',
     label: 'Parakeet TDT v3',
     type: 'transducer',
@@ -35,8 +64,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     ...getSpeechModelErrorRates('parakeet-tdt-0.6b-v3-int8'),
     licence: 'CC-BY-4.0',
     sampleRate: 16000,
-    streaming: false,
-    recommended: true
+    streaming: false
   },
   {
     id: 'parakeet-unified-en-0.6b',
@@ -214,34 +242,6 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     licence: 'OpenMDW-1.1',
     sampleRate: 16000,
     streaming: true
-  },
-  {
-    id: 'cohere-transcribe-2.0',
-    label: 'Cohere Transcribe 2',
-    type: 'cohere',
-    provider: 'local',
-    language: 'multilingual',
-    ...getGgufSpeechModelDownload('cohere-transcribe-2.0'),
-    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
-    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
-    ...getSpeechModelErrorRates('cohere-transcribe-2.0'),
-    licence: 'Apache-2.0',
-    sampleRate: 16000,
-    streaming: false
-  },
-  {
-    id: 'cohere-transcribe-2.0-nano',
-    label: 'Cohere Transcribe 2 Nano',
-    type: 'cohere',
-    provider: 'local',
-    language: 'multilingual',
-    ...getGgufSpeechModelDownload('cohere-transcribe-2.0-nano'),
-    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
-    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
-    ...getSpeechModelErrorRates('cohere-transcribe-2.0-nano'),
-    licence: 'Apache-2.0',
-    sampleRate: 16000,
-    streaming: false
   },
   {
     id: 'openai-gpt-transcribe',

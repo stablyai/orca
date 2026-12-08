@@ -48,10 +48,13 @@ export function suggestSpeechModel(
   const covers = (model: SpeechModelManifest) =>
     languages.every((code) => model.languages.includes(code))
   const turbo = find('whisper-large-v3-turbo')
+  const parakeetV3 = find('parakeet-tdt-0.6b-v3-int8')
   const mixed = ['zh', 'yue', 'ja', 'ko', 'th', 'id', 'ms', 'vi', 'tr', 'hi']
   const choices = [
     find('parakeet-unified-en-0.6b'),
-    find('parakeet-tdt-0.6b-v3-int8'),
+    // Nano replaces only Parakeet v3; languages v3 lacks keep their own picks below.
+    parakeetV3 && covers(parakeetV3) ? find('cohere-transcribe-2.0-nano') : undefined,
+    parakeetV3,
     !gpu && languages.includes('ar') ? find('nemotron-3.5-asr-streaming-0.6b') : undefined,
     !languages.includes('ar') && languages.some((code) => mixed.includes(code))
       ? find('qwen3-asr-0.6b')
@@ -61,7 +64,8 @@ export function suggestSpeechModel(
   return (
     choices.find((model) => model && covers(model)) ??
     candidates.find(covers) ??
-    candidates.find((model) => model.languages.includes(languages[0])) ??
+    // Cohere leads the catalog, but is only suggested when it covers every language.
+    candidates.find((model) => model.type !== 'cohere' && model.languages.includes(languages[0])) ??
     turbo
   )
 }
