@@ -1,8 +1,9 @@
 import { expiredAttachmentsSentence } from '../../../../../src/shared/agent-session/failures/agent-session-attachment-failure-words'
 import { agentSessionFailureSentence } from '../../../../../src/shared/agent-session/failures/agent-session-failure-words'
-import type {
-  AgentSessionWriteNoticePart,
-  AgentSessionWriteNoticeSentence
+import {
+  AGENT_SESSION_WRITE_NOTICE_COPY,
+  type AgentSessionWriteNoticePart,
+  type AgentSessionWriteNoticeSentence
 } from '../../../../../src/shared/agent-session/failures/agent-session-write-notice-copy'
 import { joinSentences, sentenceStop } from '../../../../../src/shared/text/sentence-joining'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -234,6 +235,8 @@ function baseWriteNoticeSentences(
         'session.writeNotice.pickDropsApprovals',
         "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent."
       ),
+    pickUnavailable: () =>
+      t('session.writeNotice.pickUnavailable', AGENT_SESSION_WRITE_NOTICE_COPY.pickUnavailable),
     goalsUnsupported: () =>
       t('session.writeNotice.goalsUnsupported', "This agent doesn't support goals."),
     goalsDisabled: () =>
