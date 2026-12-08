@@ -3,7 +3,10 @@ import { useRef } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { keepFocusOnMiddlePressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import {
+  isFocusKeepingPress,
+  keepFocusOnMiddlePressProps
+} from '@/lib/overlay-interaction/focus-keeping-press'
 import { useRegularTerminalInputFocus } from '../../terminal-pane/input/focus/use-regular-terminal-input-focus'
 import { SplitPaneLanding } from '../../tab-group/landing/SplitPaneLanding'
 import { EditorFileTabCloseButton } from '../editor-tabs/EditorFileTabCloseButton'
@@ -26,10 +29,17 @@ function FocusedTerminal() {
   )
 }
 
-// Mirrors TabGroupPanel, which focuses its pane on pointerdown and on focus entering it.
+// Mirrors TabGroupPanel, which focuses its pane on a press that doesn't keep focus and on focus entering it.
 function Pane({ onFocusPane, children }: { onFocusPane: () => void; children: React.ReactNode }) {
   return (
-    <div onPointerDown={onFocusPane} onFocusCapture={onFocusPane}>
+    <div
+      onPointerDown={(event) => {
+        if (!isFocusKeepingPress(event)) {
+          onFocusPane()
+        }
+      }}
+      onFocusCapture={onFocusPane}
+    >
       {children}
     </div>
   )
@@ -110,11 +120,16 @@ it('middle-clicking a tab keeps focus in the other pane; a left press still focu
     </Pane>
   )
   const tab = screen.getByTestId('tab')
+  const documentPointerDown = vi.fn()
+  document.addEventListener('pointerdown', documentPointerDown)
 
   fireEvent.pointerDown(tab, { button: 1 })
   expect(fireEvent.mouseDown(tab, { button: 1 })).toBe(false)
   expect(onFocusPane).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(terminalInput)
+  // Why: outside-press dismissers (popovers, the copy menu) still see the press.
+  expect(documentPointerDown).toHaveBeenCalledOnce()
+  document.removeEventListener('pointerdown', documentPointerDown)
 
   fireEvent.pointerDown(tab, { button: 0 })
   expect(onFocusPane).toHaveBeenCalledOnce()

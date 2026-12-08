@@ -34,10 +34,6 @@ export function useTabStripPointerActivation({
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent, dragListener?: (event: React.PointerEvent<Element>) => void) => {
-      if (event.button === 1) {
-        // Why: middle-click closes the tab, so the press must not focus its pane first.
-        event.stopPropagation()
-      }
       if (disabled || event.button !== 0) {
         return
       }
