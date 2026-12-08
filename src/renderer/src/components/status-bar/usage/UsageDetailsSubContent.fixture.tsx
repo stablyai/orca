@@ -320,13 +320,13 @@ function buildSeededReadings(): UsageReadingsSnapshot {
       [24, 79],
       [4, 87]
     ]),
-    mk('claude', 'alex', 'session', 300, NOW + 155 * MIN, [
+    mk('claude', 'mia', 'session', 300, NOW + 155 * MIN, [
       [2.4, 4],
       [1.8, 14],
       [1.2, 23],
       [0.5, 33]
     ]),
-    mk('claude', 'alex', 'weekly', 10_080, NOW + 96 * hour, [
+    mk('claude', 'mia', 'weekly', 10_080, NOW + 96 * hour, [
       [70, 5],
       [48, 18],
       [24, 34],

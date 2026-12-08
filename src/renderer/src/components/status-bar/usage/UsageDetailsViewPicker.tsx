@@ -108,7 +108,7 @@ export function UsageDetailsViewPicker({
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" data-usage-view-picker className="w-[96px] min-w-[96px]">
+      <DropdownMenuContent align="end" data-usage-view-picker className="min-w-[132px]">
         <DropdownMenuRadioGroup
           value={view}
           onValueChange={(next) => {

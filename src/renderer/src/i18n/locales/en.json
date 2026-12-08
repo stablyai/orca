@@ -7129,6 +7129,11 @@
             "readingUsage": "Reading usage…",
             "notSignedIn": "Not signed in",
             "partialAccounts": "{{count}} of {{total}}",
+            "viewRing": "Ring",
+            "viewTrend": "Trend",
+            "viewPace": "Pace",
+            "viewPickerAria": "Chart view",
+            "nextRefill": "↻ +{{percent}}% in {{time}}",
             "leftSuffix": "left",
             "usedSuffix": "used",
             "axisNow": "Now",
@@ -7137,7 +7142,10 @@
             "notRecordedSince": "Not recorded · recording since {{time}}",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
-            "evenPaceLabel": "Even pace"
+            "evenPaceLabel": "Even pace",
+            "upcomingBucket": "Upcoming",
+            "pooledBurnLabel": "Pooled burn",
+            "burnLabel": "Burn"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7495,7 +7503,8 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
-          "trackingSince": "Tracking since {{value0}}"
+          "trackingSince": "Tracking since {{value0}}",
+          "limitReadingsNote": "Rate-limit readings are saved locally on this device for 14 days to power Usage details trend and pace charts."
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Providers",
