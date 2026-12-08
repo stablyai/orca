@@ -1,38 +1,26 @@
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
+  createChatWatch,
+  handleChatCommandElapsed,
+  nextChatOpenTurnAction,
+  recordRunningChatTool,
+  trackChatBgTasks,
+  type ChatWatch as Watch
+} from './chat-worker-command-deadline'
+import {
   clearChatWorkerModelWaitStalls,
   reportChatWorkerModelWait,
-  type ChatWorkerModelWaitDeps,
-  type ChatWorkerModelWaitReportState
+  type ChatWorkerModelWaitDeps
 } from './chat-worker-model-wait-report'
-import { WORKER_MODEL_WAIT_MS, WORKER_QUIET_TOOL_WAIT_MS } from './worker-model-wait-report'
+import { WORKER_MODEL_WAIT_MS } from './worker-model-wait-report'
 
 export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
-type RunningTool = { name: string; waitingFor?: string[] }
-type Watch = ChatWorkerModelWaitReportState & {
-  turnKey: string
-  turnItemId?: string
-  activityAt: number
-  tools: Map<string, RunningTool>
-  paused: Set<string>
-  pausedAt?: number
-  attention: boolean
-  seeding: boolean
-  lastRetry?: string
-  retried: boolean
-  quietReported: boolean
-  cancelTimer?: () => void
-  unsubscribe: () => void
-}
-
 type Timer = (run: () => void, delayMs: number) => () => void
-
 const unrefTimer: Timer = (run, delayMs) => {
   const timer = setTimeout(run, delayMs)
   timer.unref?.()
@@ -79,21 +67,7 @@ export class ChatWorkerModelWait {
     if (!db || chatWorkerDispatches(sessionId, db).length === 0) {
       return
     }
-    const startedAt = this.now()
-    const watch: Watch = {
-      turnKey: `${sessionId}:${startedAt}`,
-      activityAt: startedAt,
-      tools: new Map(),
-      paused: new Set(),
-      attention: false,
-      seeding: false,
-      retried: false,
-      quietReported: false,
-      stopSuppressed: false,
-      clearStalls: new Set(),
-      end: () => this.end(sessionId),
-      unsubscribe: () => {}
-    }
+    const watch = createChatWatch(this.deps, sessionId, this.now(), () => this.end(sessionId))
     this.watches.set(sessionId, watch)
     const unsubscribe = this.journal.observe(
       sessionId,
@@ -152,13 +126,12 @@ export class ChatWorkerModelWait {
     const hadTools = watch.tools.size > 0
     if (!items) {
       watch.seeding = true
-      watch.turnItemId = undefined
+      watch.turnItemId = watch.pausedAt = watch.commandStretch = undefined
       watch.turnKey = `${sessionId}:${this.now()}`
+      watch.retried = watch.stopSuppressed = false
       watch.tools.clear()
+      watch.bgTasks.clear()
       watch.paused.clear()
-      watch.pausedAt = undefined
-      watch.retried = false
-      watch.stopSuppressed = false
       this.recordActivity(watch)
     } else {
       for (const item of items) {
@@ -170,6 +143,7 @@ export class ChatWorkerModelWait {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
           watch.tools.clear()
+          watch.commandStretch = undefined
           watch.retried = false
           watch.stopSuppressed = false
           this.recordActivity(watch)
@@ -179,9 +153,7 @@ export class ChatWorkerModelWait {
           this.recordActivity(watch)
         }
       }
-      for (const item of items) {
-        this.classify(sessionId, watch, item)
-      }
+      items.forEach((item) => this.classify(sessionId, watch, item))
       for (const id of removed ?? []) {
         watch.paused.delete(id)
         if (id === watch.turnItemId) {
@@ -194,8 +166,7 @@ export class ChatWorkerModelWait {
       }
     }
     if (hadTools && watch.tools.size === 0) {
-      watch.cancelTimer?.()
-      watch.cancelTimer = undefined
+      this.cancelTimer(watch)
     }
     this.schedule(sessionId, watch)
   }
@@ -233,6 +204,7 @@ export class ChatWorkerModelWait {
       }
       return
     }
+    trackChatBgTasks(watch, item, this.now())
     if (!inTurn) {
       return
     }
@@ -246,20 +218,17 @@ export class ChatWorkerModelWait {
       return
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
-      if (body.name === 'wait_agent') {
-        watch.tools.set(itemId, {
-          name: body.name,
-          waitingFor: codexCollabRowAgentIds(body.input)
-        })
-      } else if (watch.tools.get(itemId)?.name !== body.name) {
-        watch.tools.set(itemId, { name: body.name })
-      }
+      recordRunningChatTool(watch, item, this.now())
+      this.recordActivity(watch, true)
+      return
     }
-    this.recordActivity(
-      watch,
-      (body.kind === 'message' && body.role === 'assistant') ||
-        (body.kind === 'tool-call' && body.state === 'running')
-    )
+    this.recordActivity(watch, body.kind === 'message' && body.role === 'assistant')
+  }
+
+  private cancelTimer(watch: Watch): void {
+    watch.cancelTimer?.()
+    watch.cancelTimer = undefined
+    watch.armedKey = undefined
   }
 
   private schedule(sessionId: string, watch: Watch): void {
@@ -272,17 +241,18 @@ export class ChatWorkerModelWait {
       watch.activityAt += this.now() - Math.max(watch.pausedAt, watch.activityAt)
       watch.pausedAt = undefined
     }
-    if (watch.seeding || watch.pausedAt !== undefined) {
-      watch.cancelTimer?.()
-      watch.cancelTimer = undefined
-    } else if (!watch.cancelTimer && !watch.quietReported && !watch.stopSuppressed) {
-      const waited = this.now() - watch.activityAt
-      this.arm(sessionId, watch, Math.max(0, this.waitLimit(watch) - waited))
+    const action = nextChatOpenTurnAction(watch, this.now())
+    if (watch.armedKey && watch.armedKey !== action?.key) {
+      this.cancelTimer(watch)
     }
-  }
-
-  private waitLimit(watch: Watch): number {
-    return watch.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
+    if (watch.seeding || watch.pausedAt !== undefined || !action) {
+      this.cancelTimer(watch)
+      return
+    }
+    if (!watch.cancelTimer) {
+      watch.armedKey = action.key
+      this.arm(sessionId, watch, action.delayMs)
+    }
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
@@ -297,24 +267,44 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const waited = this.now() - watch.activityAt
-    const remaining = this.waitLimit(watch) - waited
-    if (remaining > 0) {
-      this.arm(sessionId, watch, remaining)
+    const now = this.now()
+    const action = nextChatOpenTurnAction(watch, now)
+    if (!action) {
       return
     }
-    const tool = watch.tools.values().next().value
+    if (action.delayMs > 0) {
+      this.arm(sessionId, watch, action.delayMs)
+      return
+    }
+    if (action.kind === 'command') {
+      handleChatCommandElapsed(
+        this.deps,
+        sessionId,
+        watch,
+        action.command,
+        now,
+        () => this.watches.get(sessionId) === watch,
+        (delayMs) => this.arm(sessionId, watch, delayMs)
+      )
+      return
+    }
     clearChatWorkerModelWaitStalls(watch)
     const sent = reportChatWorkerModelWait(this.deps, sessionId, watch, {
-      kind: tool ? 'tool-quiet' : 'waiting',
+      kind: action.kind === 'tool-quiet' ? 'tool-quiet' : 'waiting',
       stretchKey: `${watch.turnKey}:${watch.activityAt}`,
-      waitedMs: waited,
-      ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
+      waitedMs: now - watch.activityAt,
+      ...(action.kind === 'tool-quiet'
+        ? { toolName: action.toolName }
+        : { lastSeen: watch.lastRetry }),
       onStallRecorded: (clear) => watch.clearStalls.add(clear)
     })
-    watch.quietReported = !!tool && sent
-    if (this.watches.get(sessionId) === watch && !watch.quietReported && !watch.stopSuppressed) {
-      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+    watch.quietReported = action.kind === 'tool-quiet' && sent
+    if (this.watches.get(sessionId) === watch && !watch.stopSuppressed) {
+      if (watch.quietReported) {
+        this.schedule(sessionId, watch)
+      } else {
+        this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+      }
     }
   }
 }

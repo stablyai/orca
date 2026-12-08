@@ -66,7 +66,8 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   ownershipReads.mockClear()
   await vi.advanceTimersByTimeAsync(120 * MINUTE)
-  expect(ownershipReads).not.toHaveBeenCalled()
+  // 55-min and 110-min command-deadline wakes only; never per-chunk or 10-min quiet polling.
+  expect(ownershipReads).toHaveBeenCalledTimes(2)
   ownershipReads.mockRestore()
 
   // The latest revision still lands: the tool's end restarts the stopwatch.

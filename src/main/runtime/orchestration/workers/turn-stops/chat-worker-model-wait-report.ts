@@ -4,6 +4,7 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
   isWaitingForQuestion?: (dispatchId: string) => boolean
+  readChatAgent?: (sessionId: string) => string | undefined
 }
 
 export type ChatWorkerModelWaitReportState = {
