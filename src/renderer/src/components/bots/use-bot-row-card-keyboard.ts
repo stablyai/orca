@@ -1,7 +1,6 @@
 // Radix keeps a hover card's controls out of the Tab order. Where a row's card has some (an item's PR
 // and issue chips), Tab from the row goes into them, and Tab or Shift+Tab past either end comes back.
 import { useRef } from 'react'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { plainTab } from './items/bot-item-row-tab-stops'
 import type { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
@@ -14,7 +13,8 @@ export function useBotRowCardKeyboard({
   trigger,
   content
 }: ReturnType<typeof useBotRowCardPlacement>) {
-  const escaped = useRef(false)
+  // The act closing the card, when it is one; a pointer merely leaving is not.
+  const dismissal = useRef<'escape' | 'press' | null>(null)
   const returning = useRef(false)
   const inCard = (node: EventTarget | null): boolean =>
     node instanceof Node && Boolean(nodes.card.current?.contains(node))
@@ -30,20 +30,28 @@ export function useBotRowCardKeyboard({
     root: {
       open: root.open,
       onOpenChange: (next: boolean): void => {
-        const byEscape = escaped.current
-        escaped.current = false
+        const by = dismissal.current
+        dismissal.current = null
         if (!next && inCard(document.activeElement)) {
-          // A drifting pointer must not take the card from under keyboard focus; Escape still closes it.
-          if (!byEscape && isKeyboardOrVirtualFocus()) {
+          // Focus in the card, from keys or a click, holds it open; Escape or a press elsewhere closes it.
+          if (!by) {
             return
           }
-          toRow()
+          if (by === 'escape') {
+            toRow()
+          }
         }
         root.onOpenChange(next)
       }
     },
     trigger: {
       ...trigger,
+      onPointerDown: (): void => {
+        dismissal.current = 'press'
+      },
+      onContextMenu: (): void => {
+        dismissal.current = 'press'
+      },
       onKeyDown: (event: React.KeyboardEvent<HTMLElement>): void => {
         const first = root.open && plainTab(event) && !event.shiftKey ? controls()[0] : undefined
         if (first) {
@@ -68,8 +76,12 @@ export function useBotRowCardKeyboard({
     content: {
       ...content,
       onEscapeKeyDown: (): void => {
-        escaped.current = true
+        dismissal.current = 'escape'
         content.onEscapeKeyDown()
+      },
+      onPointerDownOutside: (): void => {
+        dismissal.current = 'press'
+        content.onPointerDownOutside()
       },
       // The card is portaled, so React would hand its keys and focus on to the row's list.
       onKeyDown: (event: React.KeyboardEvent<HTMLElement>): void => {
