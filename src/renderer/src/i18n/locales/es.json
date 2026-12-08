@@ -14701,7 +14701,9 @@
           "usingEnvOnHostHelp": "Orca lee DEEPSEEK_API_KEY del entorno del host «{{host}}». Guarda una clave a continuación para usarla en su lugar.",
           "keyStoredOnHostHelpNoName": "La clave se guarda en el servidor remoto y desde allí se envía únicamente a api.deepseek.com para consultar el saldo. Tiene prioridad sobre DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lee DEEPSEEK_API_KEY del entorno del servidor remoto. Guarda una clave a continuación para usarla en su lugar.",
-          "notConfiguredOnHostHelpNoName": "Guarda una clave de API de DeepSeek a continuación o configura DEEPSEEK_API_KEY en el servidor remoto."
+          "notConfiguredOnHostHelpNoName": "Guarda una clave de API de DeepSeek a continuación o configura DEEPSEEK_API_KEY en el servidor remoto.",
+          "keyPlaceholder": "Pega tu clave API de DeepSeek (sk-...)",
+          "usingEnv": "Se usa la variable de entorno DEEPSEEK_API_KEY"
         }
       },
       "right": {

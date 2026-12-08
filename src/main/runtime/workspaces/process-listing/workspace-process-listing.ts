@@ -4,7 +4,7 @@ import {
   closeFinishedBotChatsOnStart,
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
-} from '../../../bots/bot-finished-chat-close'
+} from '../../../bots/bot-finished-chat-sweeps'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
