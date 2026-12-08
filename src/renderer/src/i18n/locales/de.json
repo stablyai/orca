@@ -27322,6 +27322,32 @@
       "worktreeFolder": "Neue Arbeitsbereiche für dieses Projekt werden innerhalb von WSL angelegt. Wähle zuerst in den Einstellungen dieses Projekts einen Ordner auf einem Windows-Laufwerk."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
+    "notNow": "Nicht jetzt",
+    "global": {
+      "title": "Windows als Standard-Laufzeit festlegen",
+      "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
+      "useWindows": "Windows verwenden",
+      "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
+      "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
+    },
+    "project": {
+      "title": "{{name}} unter Windows ausführen",
+      "why": "{{name}} liegt auf einem Windows-Laufwerk, läuft aber in {{distro}}. Orca beendet die Unterstützung dafür, führe es daher stattdessen unter Windows aus (empfohlen). Agenten müssen sich unter Windows eventuell neu anmelden.",
+      "cloneOffer": "Um weiter in {{distro}} zu arbeiten, klone das Repository stattdessen dorthin. Nicht committete Änderungen werden nicht übernommen.",
+      "cloneLater": "Um weiter in {{distro}} zu arbeiten, füge es in den Einstellungen als WSL-Host hinzu und klone das Repository dort. Nicht committete Änderungen werden nicht übernommen.",
+      "review": "Neue Terminals und Agenten in {{name}} starten unter Windows. Tabs und Arbeitsbereiche bleiben, aber in WSL begonnene Chats lassen sich unter Windows nicht fortsetzen.",
+      "runOnWindows": "Unter Windows ausführen",
+      "clone": "In {{distro}} klonen",
+      "confirm": "Unter Windows ausführen",
+      "lineEndings": "Außerdem core.autocrlf=true in diesem Repository speichern, damit Git in einer WSL-Shell bei Zeilenenden mit Git für Windows übereinstimmt.",
+      "lineEndingsFailed": "Orca konnte core.autocrlf in diesem Repository nicht setzen.",
+      "otherDistro": "Ein Arbeitsbereich von {{name}} liegt in {{otherDistro}}. Seine Terminals starten weiter in {{otherDistro}}, egal was du wählst.",
+      "wslFolder": "Ein Teil von {{name}} liegt in {{distro}}, daher kann das Projekt nicht als Ganzes zu Windows wechseln. Klone sein Repository vom Windows-Laufwerk nach {{distro}} oder entferne zuerst den WSL-Ordner aus dem Projekt.",
+      "repairOneWay": "Reparieren lässt sich nicht rückgängig machen: Diese Arbeitsbereiche funktionieren danach nur noch mit Git für Windows."
+    }
+  },
   "wslDriveUnc": {
     "label": "Speicherort",
     "description": "Orca öffnet dieses Projekt über WSL. Öffne es stattdessen unter {{drivePath}}: Git läuft dann unter Windows, was hier deutlich schneller ist, und Terminals und Agenten bleiben in {{distro}}.",
