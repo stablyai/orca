@@ -53,6 +53,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
+      repos: [...args.repoMap.values()],
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
       projectOrderBy: 'manual',
@@ -83,12 +84,10 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
     root = ancestor.row
     ancestor = ancestor.parent
   }
-  // Only Group by Host draws host sections; a nested row sits in its lineage root's.
-  if (args.groupBy === 'host') {
-    keys.push(
-      `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
-    )
-  }
+  // Both Group by Host and explicit multi-host filters draw host sections in Slice 1.
+  keys.push(
+    `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
+  )
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
     keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)

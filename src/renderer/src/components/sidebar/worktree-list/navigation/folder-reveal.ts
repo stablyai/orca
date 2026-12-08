@@ -149,7 +149,7 @@ export function getFolderWorkspaceRevealGroupKeys(
         : laneKey
     )
   }
-  if (owningGroup && options?.defaultHostId && options.groupBy === 'host') {
+  if (owningGroup && options?.defaultHostId) {
     keys.push(
       `host:${getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)}`
     )

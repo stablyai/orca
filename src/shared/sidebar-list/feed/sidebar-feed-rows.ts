@@ -31,7 +31,8 @@ import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
+  getVisibleSidebarHostIdSet,
+  mayDrawHostSections
 } from '../hosts/host-filtering'
 import {
   deferHostSectionCollapse,
@@ -198,6 +199,7 @@ export function planSidebarFeedRows(
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
     repoMap,
+    repos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
       prGroupOfReviewFact(domains.review.get(getWorktreeHostIdentity(worktree))),
@@ -244,18 +246,18 @@ export function renderSidebarFeedRows(
   planned: Pick<SidebarFeedPlan, 'plan' | 'orderedHostOptions' | 'hostScoped'>,
   view: Pick<
     SidebarFeedView,
-    | 'groupBy'
-    | 'workspaceHostScope'
-    | 'visibleWorkspaceHostIds'
-    | 'defaultHostId'
-    | 'localHostLabel'
-  >,
+    'workspaceHostScope' | 'visibleWorkspaceHostIds' | 'defaultHostId' | 'localHostLabel'
+  > &
+    Partial<Pick<SidebarFeedView, 'groupBy'>>,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   const collapsed = new Set(collapsedGroups)
+  const groupByHost = view.groupBy === 'host'
+  const sectionsMayDraw =
+    groupByHost || mayDrawHostSections({ ...view, hostOptions: planned.orderedHostOptions })
   const rowCollapsed = planned.hostScoped
-    ? deferHostSectionCollapse(collapsed, view.groupBy === 'host')
+    ? deferHostSectionCollapse(collapsed, sectionsMayDraw)
     : collapsed
   const rows = planned.plan.render(rowCollapsed)
   const sectioned = addHostSectionRows({
@@ -267,9 +269,10 @@ export function renderSidebarFeedRows(
     localHostLabel: view.localHostLabel,
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
-    groupByHost: view.groupBy === 'host',
-    hostWorkspaceCounts:
-      view.groupBy === 'host' ? planned.plan.hostWorkspaceCounts(rowCollapsed) : undefined
+    preferProjectGrouping: true,
+    getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
+    groupByHost,
+    hostWorkspaceCounts: groupByHost ? planned.plan.hostWorkspaceCounts(rowCollapsed) : undefined
   })
   const sectionRows = planned.hostScoped
     ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
