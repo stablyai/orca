@@ -144,11 +144,40 @@ export function buildPullRequestFieldsPrompt(
   ].join('\n')
 }
 
+const REASONING_TAGS = [
+  { open: '<think>', close: '</think>' },
+  { open: '◁think▷', close: '◁/think▷' }
+] as const
+
+function stripLeadingReasoningBlocks(text: string): string {
+  let current = text
+  for (;;) {
+    let stripped = false
+    for (const { open, close } of REASONING_TAGS) {
+      if (!current.startsWith(open)) {
+        continue
+      }
+      const closeIndex = current.indexOf(close, open.length)
+      if (closeIndex !== -1) {
+        current = current.slice(closeIndex + close.length).trimStart()
+        stripped = true
+        break
+      }
+    }
+    if (!stripped) {
+      return current
+    }
+  }
+}
+
 function stripJsonFence(raw: string): string {
-  let text = raw.trim()
+  let text = stripLeadingReasoningBlocks(raw.trim())
   const fencedBody = getJsonFenceBody(text)
   if (fencedBody !== null) {
     text = fencedBody.trim()
+  }
+  if (text.startsWith('[')) {
+    return text
   }
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
@@ -159,6 +188,9 @@ function stripJsonFence(raw: string): string {
 }
 
 function getJsonFenceBody(text: string): string | null {
+  if (!text.startsWith('```')) {
+    return null
+  }
   let bodyStart = getLineBreakEnd(text, 3)
   if (bodyStart === null && startsWithAsciiIgnoreCase(text, '```json', 0)) {
     bodyStart = getLineBreakEnd(text, 7)
@@ -169,7 +201,7 @@ function getJsonFenceBody(text: string): string | null {
 
   const closeStart = text.length - 3
   const bodyEnd = getBodyEndBeforeClosingFence(text, closeStart)
-  return bodyEnd === null ? null : text.slice(bodyStart, bodyEnd)
+  return bodyEnd === null || bodyEnd < bodyStart ? null : text.slice(bodyStart, bodyEnd)
 }
 
 function getLineBreakEnd(text: string, index: number): number | null {
@@ -215,7 +247,7 @@ export function parseGeneratedPullRequestFields(
   const content = stripJsonFence(raw)
   assertJsonTextStructureWithinLimits(content, GENERATED_PULL_REQUEST_JSON_STRUCTURE_LIMITS)
   const parsed = JSON.parse(content) as unknown
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Expected a JSON object.')
   }
   const record = parsed as Record<string, unknown>
