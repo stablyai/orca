@@ -47,16 +47,18 @@ export function TabGroupStripActions({
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       {/* Why: drop an action whole once it cannot fit beside the tab floor. */}
-      <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>
-        <TabBarQuickCommandsButton
-          worktreeId={worktreeId}
-          groupId={groupId}
-          isFocused={isFocused}
-          overflowMenuOpen={paneActionsOpen}
-          onOverflowMenuOpenChange={setPaneActionsOpen}
-          singleSlotOverflow={!hasSplitGroups}
-        />
-      </div>
+      {repoCandidate !== null ? (
+        <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>
+          <TabBarQuickCommandsButton
+            worktreeId={worktreeId}
+            groupId={groupId}
+            isFocused={isFocused}
+            overflowMenuOpen={paneActionsOpen}
+            onOverflowMenuOpenChange={setPaneActionsOpen}
+            singleSlotOverflow={!hasSplitGroups}
+          />
+        </div>
+      ) : null}
       {hasSplitGroups || hasQuickCommandsTarget ? (
         <div className="contents @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden">
           <div className={hasSplitGroups ? 'contents' : PANE_ACTIONS_SINGLE_SLOT_CLASS}>
