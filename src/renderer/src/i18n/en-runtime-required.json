@@ -3986,6 +3986,10 @@
         "refreshAdded_other": "Added {{count}} repositories from folder"
       }
     },
+    "projects": {
+      "checkoutsOnServers_one": "{{count}} on a server",
+      "checkoutsOnServers_other": "{{count}} on servers"
+    },
     "repository": {
       "iconPickErrors": {
         "notPng": "Repo icons must be PNG files.",

@@ -55,7 +55,11 @@ function getCheckoutHostCounts(setups: ProjectHostSetup[], t: Translate) {
     local: (count) =>
       t('settings.projects.checkoutsOnThisComputer', '{{count}} on this computer', { count }),
     ssh: (count) => t('settings.projects.checkoutsOverSsh', '{{count}} over SSH', { count }),
-    runtime: (count) => t('settings.projects.checkoutsOnServers', '{{count}} on servers', { count })
+    runtime: (count) =>
+      t('settings.projects.checkoutsOnServers', '{{count}} on servers', {
+        count,
+        defaultValue_one: '{{count}} on a server'
+      })
   }
   const counts = (['local', 'ssh', 'runtime'] as const)
     .map((kind) => ({ kind, count: kinds.filter((k) => k === kind).length }))
