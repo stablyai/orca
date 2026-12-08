@@ -2002,7 +2002,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Akış destekli HTTP · localhost bu botun çalıştığı bilgisayarı ifade eder.",
           "headers": "Üstbilgiler",
-          "authHint": "Sunucu tarayıcıda oturum açmanızı gerektiriyorsa, yerel kontrolün ardından “Oturum aç” düğmesi görünür.",
+          "authHint": "Sunucu tarayıcıda oturum açmanızı gerektiriyorsa, Orca sunucuyu kontrol ettikten sonra “Oturum aç” düğmesi görünür.",
           "executable": "Çalıştırılabilir dosya",
           "commandPlaceholder": "npx",
           "args": "Bağımsız değişkenler",
@@ -2022,7 +2022,7 @@
           "disclosure": "Ayrıntıları düzenle",
           "nameTaken": "{{name}} adlı bir araç zaten var. Başka bir ad seçin.",
           "useName": "{{name}} öğesini kullan",
-          "commandWarning": "Komut, bu bilgisayarda botun kendi klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde yerel kontrol sırasında komut çalıştırılabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
+          "commandWarning": "Komut, bu bilgisayarda botun kendi klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde Orca, sunucuyu kontrol etmek için komutu çalıştırabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
           "cancel": "İptal",
           "saving": "Kaydediliyor…",
           "save": "Değişiklikleri kaydet",
@@ -2041,7 +2041,7 @@
           "unconfirmed": "Onaylanmadı",
           "checkAgain": "Yeniden kontrol et",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Komut, {{host}} üzerinde bu botun ana klasöründe çalışır. Eklemek veya kaydetmek, yerel kontrol sırasında onu başlatabilir. Yalnızca güvendiğiniz yazılımları ekleyin."
+          "commandWarningOnHost": "Komut, {{host}} üzerinde bu botun ana klasöründe çalışır. Eklediğinizde veya kaydettiğinizde Orca, sunucuyu kontrol etmek için onu başlatabilir. Yalnızca güvendiğiniz yazılımları ekleyin."
         },
         "hostMcpNone": "Bu ana makinede henüz yok",
         "hostMcp": "MCP sunucularınız",
