@@ -32888,8 +32888,6 @@
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
-        "back": "Back",
-        "cancel": "Cancel",
         "addToDiscord": "Add to Discord",
         "linkButton": "Link Discord"
       },
@@ -32936,6 +32934,11 @@
         "serverDefaultLabel": "Your default in {{server}}",
         "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
         "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
+      },
+      "signOut": {
+        "title": "Sign out of Discord as @{{username}}?",
+        "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
+        "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
     }
   },
