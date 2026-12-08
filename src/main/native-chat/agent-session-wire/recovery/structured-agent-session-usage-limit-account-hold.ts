@@ -74,15 +74,16 @@ export class UsageLimitAccountHolds {
   async attribute(
     id: string,
     host: AttributionHost,
-    limited: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'turnEndedAt' | 'fence'> &
-      SwitchReset,
+    limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
   ): Promise<void> {
     const record = host.store.getRecord(id)
-    const cutLaunch = usageLimitCutLaunch(record?.launchedAccount, limited.fence)
+    const cutLaunch = usageLimitCutLaunch(
+      record?.launchedAccount,
+      limited.signedOut?.fence ?? limited.fence
+    )
     const hit = { cut: switchFreeIdentity(limited), ...cutLaunch }
     const auto = host.usageLimitAutoContinue
-    const read = auto?.accountUsage
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
       launchFence: record?.launchedAccount?.fence,
@@ -97,7 +98,7 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (record) {
+    if (record && !limited.signedOut) {
       this.savedAccounts.note(
         record.provider,
         normalizedHitAccountId,
@@ -142,9 +143,9 @@ export class UsageLimitAccountHolds {
         }
         relaunchedOn = hit.relaunched ? home : null
         const path = agentSessionAccountHomePath(home)
-        if (read && home && path) {
+        if (auto?.accountUsage && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])
-          const reading = this.readings.get(key) ?? read(record.provider, home)
+          const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
           this.readings.set(key, reading)
           scope = await reading
         }

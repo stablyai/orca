@@ -55,6 +55,7 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -165,6 +166,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       after: () => automaticAccountSwitchAfter(settings(), provider),
       idle: () => this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => stateKey(provider, now),
+      ...onwardAdapterMethods(provider, settings),
       switch: async (input) => {
         const selection = this.accounts.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
@@ -220,7 +222,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       after: () => (agyHost ? automaticAccountSwitchAfter(settings(), 'antigravity') : Infinity),
       idle: () => true,
       stateKey: (now) => stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
-      holdsAcquire: true,
+      ...onwardAdapterMethods('antigravity', settings, accountSources.launchAccountId),
       switch: async (input) => {
         const store = this.requireStore()
         if (!agyHost || !store.flushPendingOrThrowAsync || !store.updateSettings) {
