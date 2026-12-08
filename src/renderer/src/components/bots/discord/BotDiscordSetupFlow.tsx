@@ -297,6 +297,7 @@ export function BotDiscordSetupFlow({
               )
             : `@${step.account.username}`
         }
+        disabled={ui.joiningGuildId !== null}
         onNotYou={
           step.state.accounts.length > 1
             ? null
