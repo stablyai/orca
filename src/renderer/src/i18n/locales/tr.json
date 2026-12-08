@@ -28053,7 +28053,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL dağıtımı {{distro}} durdurulduğu için Orca bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin.",
-    "terminalUnverifiable": "Orca, WSL dağıtımı {{distro}} öğesinin çalışıp çalışmadığını denetleyemediği için bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin."
+    "terminalUnverifiable": "Orca, WSL dağıtımı {{distro}} öğesinin çalışıp çalışmadığını denetleyemediği için bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin.",
+    "terminalDistroMissing": "WSL dağıtımı \"{{distro}}\" artık yüklü olmadığı için Orca bu proje için terminal açamıyor. Dağıtımı yeniden yükleyin veya içe aktarın ya da projeyi Orca'dan kaldırın.",
+    "terminalDistroMissingUnnamed": "Bu projenin WSL dağıtımı artık yüklü olmadığı için Orca bunun için terminal açamıyor. Dağıtımı yeniden yükleyin veya içe aktarın ya da projeyi Orca'dan kaldırın."
   },
   "bots": {
     "activity": {

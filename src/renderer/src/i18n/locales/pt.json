@@ -28559,7 +28559,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "A distribuição WSL {{distro}} está parada, então o Orca não iniciou este terminal. Inicie a distribuição e tente novamente.",
-    "terminalUnverifiable": "O Orca não conseguiu verificar se a distribuição WSL {{distro}} está em execução, então não iniciou este terminal. Inicie a distribuição e tente novamente."
+    "terminalUnverifiable": "O Orca não conseguiu verificar se a distribuição WSL {{distro}} está em execução, então não iniciou este terminal. Inicie a distribuição e tente novamente.",
+    "terminalDistroMissing": "A distribuição WSL \"{{distro}}\" não está mais instalada, então o Orca não pode abrir um terminal para este projeto. Reinstale ou importe a distribuição, ou remova o projeto do Orca.",
+    "terminalDistroMissingUnnamed": "A distribuição WSL deste projeto não está mais instalada, então o Orca não pode abrir um terminal para ele. Reinstale ou importe a distribuição, ou remova o projeto do Orca."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} está controlando uma aba do navegador",

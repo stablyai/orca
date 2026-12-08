@@ -27758,7 +27758,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL 发行版 {{distro}} 已停止，因此 Orca 没有启动此终端。请启动该发行版后重试",
-    "terminalUnverifiable": "Orca 无法确认 WSL 发行版 {{distro}} 是否正在运行，因此没有启动此终端。请启动该发行版后重试"
+    "terminalUnverifiable": "Orca 无法确认 WSL 发行版 {{distro}} 是否正在运行，因此没有启动此终端。请启动该发行版后重试",
+    "terminalDistroMissing": "WSL 发行版“{{distro}}”已不再安装，因此 Orca 无法为此项目打开终端。请重新安装或导入该发行版，或从 Orca 中移除此项目。",
+    "terminalDistroMissingUnnamed": "此项目的 WSL 发行版已不再安装，因此 Orca 无法为其打开终端。请重新安装或导入该发行版，或从 Orca 中移除此项目。"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一个浏览器标签页",

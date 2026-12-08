@@ -29426,7 +29426,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "The WSL distro {{distro}} is stopped, so Orca didn't start this terminal. Start the distro, then try again.",
-    "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
+    "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again.",
+    "terminalDistroMissing": "The WSL distro \"{{distro}}\" is no longer installed, so Orca can't open a terminal for this project. Reinstall or import the distro, or remove the project from Orca.",
+    "terminalDistroMissingUnnamed": "This project's WSL distro is no longer installed, so Orca can't open a terminal for it. Reinstall or import the distro, or remove the project from Orca."
   },
   "bots": {
     "connectorBrowser": {

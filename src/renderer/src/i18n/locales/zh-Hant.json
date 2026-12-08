@@ -27688,7 +27688,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL 發行版 {{distro}} 已停止，因此 Orca 沒有啟動此終端機。請啟動該發行版後重試。",
-    "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
+    "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。",
+    "terminalDistroMissing": "WSL 發行版「{{distro}}」已不再安裝，因此 Orca 無法為此專案開啟終端機。請重新安裝或匯入該發行版，或從 Orca 移除此專案。",
+    "terminalDistroMissingUnnamed": "此專案的 WSL 發行版已不再安裝，因此 Orca 無法為其開啟終端機。請重新安裝或匯入該發行版，或從 Orca 移除此專案。"
   },
   "bots": {
     "whoCanAsk": {

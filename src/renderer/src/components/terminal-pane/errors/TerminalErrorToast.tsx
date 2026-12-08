@@ -19,6 +19,7 @@ import {
   withoutTerminalSpawnIssueRequest
 } from './terminal-spawn-error-display'
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
+import { isWslDistroMissingText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -67,7 +68,8 @@ export function TerminalErrorToast({
     !isAgentLaunchOnlyError(error) &&
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
-    !isWslDistroHoldText(error)
+    !isWslDistroHoldText(error) &&
+    !isWslDistroMissingText(error)
   const humanizedError = humanizeTerminalError(error, agentId, t)
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink

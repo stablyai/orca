@@ -28602,7 +28602,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "La distribución WSL {{distro}} está detenida, así que Orca no inició esta terminal. Inicia la distribución y vuelve a intentarlo.",
-    "terminalUnverifiable": "Orca no pudo comprobar si la distribución WSL {{distro}} está en ejecución, así que no inició esta terminal. Inicia la distribución y vuelve a intentarlo."
+    "terminalUnverifiable": "Orca no pudo comprobar si la distribución WSL {{distro}} está en ejecución, así que no inició esta terminal. Inicia la distribución y vuelve a intentarlo.",
+    "terminalDistroMissing": "La distribución WSL \"{{distro}}\" ya no está instalada, así que Orca no puede abrir una terminal para este proyecto. Vuelve a instalar o importa la distribución, o quita el proyecto de Orca.",
+    "terminalDistroMissingUnnamed": "La distribución WSL de este proyecto ya no está instalada, así que Orca no puede abrir una terminal para él. Vuelve a instalar o importa la distribución, o quita el proyecto de Orca."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} está controlando una pestaña del navegador",

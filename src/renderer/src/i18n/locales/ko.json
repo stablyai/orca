@@ -28082,7 +28082,9 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL 배포판 {{distro}}이(가) 중지되어 Orca가 이 터미널을 시작하지 않았습니다. 배포판을 시작한 후 다시 시도하세요.",
-    "terminalUnverifiable": "WSL 배포판 {{distro}}이(가) 실행 중인지 확인할 수 없어 Orca가 이 터미널을 시작하지 않았습니다. 배포판을 시작한 후 다시 시도하세요."
+    "terminalUnverifiable": "WSL 배포판 {{distro}}이(가) 실행 중인지 확인할 수 없어 Orca가 이 터미널을 시작하지 않았습니다. 배포판을 시작한 후 다시 시도하세요.",
+    "terminalDistroMissing": "WSL 배포판 \"{{distro}}\"이(가) 더 이상 설치되어 있지 않아 Orca가 이 프로젝트의 터미널을 열 수 없습니다. 배포판을 다시 설치하거나 가져오거나, Orca에서 프로젝트를 제거하세요.",
+    "terminalDistroMissingUnnamed": "이 프로젝트의 WSL 배포판이 더 이상 설치되어 있지 않아 Orca가 터미널을 열 수 없습니다. 배포판을 다시 설치하거나 가져오거나, Orca에서 프로젝트를 제거하세요."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}}에서 브라우저 탭을 제어하고 있습니다",
