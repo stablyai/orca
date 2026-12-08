@@ -11,7 +11,8 @@ export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
   configured: AgentModelCatalogConfiguredDefault | null,
-  modelSpecificEfforts = false
+  modelSpecificEfforts = false,
+  configuredEffortDeclares = false
 ): AgentSessionModelOption[] {
   const liveIsNewer = live !== null && (discovered === null || live.at >= discovered.at)
   const newer = liveIsNewer ? live : discovered
@@ -50,9 +51,12 @@ export function mergedAgentModelCatalogModels(
     const defaultEffort = [configuredEffort, listed?.defaultEffort, reported?.defaultEffort].find(
       (effort) => effort !== undefined && efforts.some((choice) => choice.value === effort)
     )
-    const observation = [model, olderModel].find(
-      (row) => row?.declaredDefaultEffort !== undefined
-    )?.declaredDefaultEffort
+    const declared = [model, olderModel].find((row) => row?.declaredDefaultEffort !== undefined)
+    const observation = declared
+      ? declared.declaredDefaultEffort
+      : configuredEffortDeclares && effortsKnown !== false
+        ? configuredEffort
+        : undefined
     const {
       defaultEffort: _own,
       declaredDefaultEffort: _declaration,

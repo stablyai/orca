@@ -448,6 +448,43 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
   }
 })
 
+it('keeps a chat-learned default effort declared across warm restart and later chat listings', async () => {
+  const dir = await createTempStateDir()
+  const clock = { now: 1_000_000 }
+  const harness = () =>
+    createHarness({
+      agent: 'antigravity',
+      now: () => clock.now,
+      inputStamp: () => 'agy-stamp-1',
+      withEfforts: true
+    })
+  const chatListing = {
+    origin: 'live-session',
+    models: models(['model-a', 'model-b'], true)
+  } as const
+  const shownDefault = async (catalog: ReturnType<typeof harness>) => {
+    const read = await catalog.service.read({ agent: 'antigravity', waitForListing: true })
+    const row = read.origin === 'unknown' ? undefined : read.models.find((m) => m.isDefault)
+    return row && { id: row.id, declaredDefaultEffort: row.declaredDefaultEffort }
+  }
+
+  const first = harness()
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await first.service.prewarm()
+  first.store.recordSuccess(first.fingerprint, 'antigravity', chatListing, 'live')
+  first.store.recordConfiguredDefault(first.fingerprint, { modelId: 'model-b', effort: 'high' })
+  expect(await shownDefault(first)).toEqual({ id: 'model-b', declaredDefaultEffort: 'high' })
+  clock.now += 1_000
+  first.store.recordSuccess(first.fingerprint, 'antigravity', chatListing, 'live')
+  expect(await shownDefault(first)).toEqual({ id: 'model-b', declaredDefaultEffort: 'high' })
+  await first.store.flushPersistence()
+
+  clock.now += 60_000
+  const second = harness()
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(await shownDefault(second)).toEqual({ id: 'model-b', declaredDefaultEffort: 'high' })
+})
+
 it('renews persisted verification after half the TTL despite frequent unchanged discovery', async () => {
   const dir = await createTempStateDir()
   const clock = { now: 1_000_000 }

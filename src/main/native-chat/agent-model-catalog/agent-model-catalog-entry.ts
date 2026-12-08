@@ -139,7 +139,8 @@ export function agentModelCatalogEntry(
       discovered,
       live,
       configured,
-      modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
+      modelCatalogOwnership.usesModelSpecificAcpEfforts(agent),
+      modelCatalogOwnership.showsChatLearnedDefaultEffort(agent)
     ).map((model) =>
       modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
         ? { ...model, isDefault: false }

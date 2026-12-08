@@ -18,6 +18,12 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+/** Its listings cannot name the configured default, so the effort learned from a chat stands in for
+ *  the declaration that a restart or another chat's listing drops, like the model it runs with. */
+export function showsChatLearnedDefaultEffort(agent: string): boolean {
+  return agent === 'antigravity'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||
