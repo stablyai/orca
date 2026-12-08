@@ -177,22 +177,22 @@ describe('chat_history_cleanup_run telemetry', () => {
           executionHostId: 'local'
         },
         {
-          agent: 'gemini',
-          filePath: join(root, 'g1.json'),
+          agent: 'kimi',
+          filePath: join(root, 'k1.jsonl'),
           cwd: goneWs,
           modifiedAt: OLD_ISO,
           executionHostId: 'local'
         },
         {
-          agent: 'pi',
-          filePath: join(root, 'p1.jsonl'),
+          agent: 'kiro',
+          filePath: join(root, 'k2.json'),
           cwd: goneWs,
           modifiedAt: OLD_ISO,
           executionHostId: 'local'
         },
         {
-          agent: 'gemini',
-          filePath: join(root, 'g-live.json'),
+          agent: 'kimi',
+          filePath: join(root, 'k-live.jsonl'),
           cwd: liveWs,
           modifiedAt: OLD_ISO,
           executionHostId: 'local'
@@ -343,8 +343,8 @@ describe('chat_history_cleanup_run telemetry', () => {
           executionHostId: 'local'
         },
         {
-          agent: 'gemini',
-          filePath: join(root, 'g.json'),
+          agent: 'kimi',
+          filePath: join(root, 'k.jsonl'),
           cwd: join(workspaces, 'app', 'gone-g'),
           modifiedAt: OLD_ISO,
           executionHostId: 'local'
@@ -364,8 +364,8 @@ describe('chat_history_cleanup_run telemetry', () => {
       isEnabled: () => true,
       listSessions: async () => [
         {
-          agent: 'gemini',
-          filePath: join(root, 'g.json'),
+          agent: 'kimi',
+          filePath: join(root, 'k.jsonl'),
           cwd: join(workspaces, 'app', 'gone-g'),
           modifiedAt: OLD_ISO,
           executionHostId: 'local'

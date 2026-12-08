@@ -159,11 +159,11 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
       }
       confirmTitle={t(
         'components.settings.agents.deleteHistoryWithWorkspace.cliConfirmTitle',
-        'Delete Claude Code and Codex history from deleted workspaces?'
+        'Delete agent chat history from deleted workspaces?'
       )}
       confirmDescription={t(
         'components.settings.agents.deleteHistoryWithWorkspace.cliConfirmDescription',
-        "Orca will delete Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
+        "Orca will delete chats from deleted workspaces for every agent it can show in Agent History. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
       )}
     />
   )

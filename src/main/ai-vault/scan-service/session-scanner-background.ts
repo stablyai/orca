@@ -8,9 +8,14 @@ import type {
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
+import type {
+  DeleteSessionsIfUnchangedRequest,
+  DeleteSessionsIfUnchangedResult
+} from '../deletion/session-delete-if-unchanged'
 
 import {
   clearAiVaultServiceRestartCircuit,
+  deleteAiVaultSessionsIfUnchangedInService,
   invalidateAiVaultServiceCache,
   listAiVaultSubagentSessionsInService,
   readAiVaultFirstUserPromptInService,
@@ -51,15 +56,37 @@ export function listAiVaultSubagentSessionsInBackground(
   return listAiVaultSubagentSessionsInService(request)
 }
 
-export async function readAiVaultFirstUserPromptInBackground(
+export function readAiVaultFirstUserPromptInBackground(
   request: ReadAiVaultFirstUserPromptArgs
 ): Promise<ReadAiVaultFirstUserPromptResult> {
   if (process.platform === 'win32' && isWslUncPath(request.filePath)) {
-    const { localAiVaultScanRoots } = await import('../discovery/ai-vault-scan-roots')
-    const roots = await localAiVaultScanRoots()
-    request = { ...request, wslOpenCodeReaders: roots.wslOpenCodeReaders ?? [] }
+    return import('../discovery/ai-vault-scan-roots').then(async ({ localAiVaultScanRoots }) => {
+      const roots = await localAiVaultScanRoots()
+      return readAiVaultFirstUserPromptInService({
+        ...request,
+        wslOpenCodeReaders: roots.wslOpenCodeReaders ?? []
+      })
+    })
   }
   return readAiVaultFirstUserPromptInService(request)
+}
+
+export async function deleteAiVaultSessionsIfUnchangedInBackground(
+  request: DeleteSessionsIfUnchangedRequest,
+  signal?: AbortSignal
+): Promise<DeleteSessionsIfUnchangedResult> {
+  const rootOptions =
+    request.rootOptions ??
+    (await import('../discovery/ai-vault-scan-roots').then(({ localAiVaultScanRoots }) =>
+      localAiVaultScanRoots().then(
+        ({ antigravityChatBrainDir, devinAccountCliDirs, opencodeAccountDataDirs }) => ({
+          antigravityChatBrainDir,
+          devinAccountCliDirs,
+          opencodeAccountDataDirs
+        })
+      )
+    ))
+  return deleteAiVaultSessionsIfUnchangedInService({ ...request, rootOptions }, signal)
 }
 
 export function invalidateAiVaultBackgroundCache(paths: string[]): Promise<void> {

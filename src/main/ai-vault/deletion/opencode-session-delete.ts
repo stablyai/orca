@@ -28,6 +28,7 @@ export type OpenCodeHostSessionDeleteArgs = {
   sessionId?: string
   executionHostId?: ExecutionHostId
   wslHomeDirs: readonly string[]
+  extraDataDirs?: readonly string[]
 }
 
 /** Delete one OpenCode row through `opencode session delete`, pointing it at this row's store. */
@@ -44,7 +45,11 @@ export async function deleteHostOpenCodeSession(
     return { outcome: 'rejected', agent, reason: 'invalid-path' }
   }
 
-  const target = await resolveOpenCodeDeleteTarget(targetRow.dbPath, args.wslHomeDirs)
+  const target = await resolveOpenCodeDeleteTarget(
+    targetRow.dbPath,
+    args.wslHomeDirs,
+    args.extraDataDirs
+  )
   if (!target) {
     return { outcome: 'rejected', agent, reason: 'path-outside-known-roots' }
   }
@@ -111,7 +116,8 @@ type OpenCodeDeleteTarget =
 
 async function resolveOpenCodeDeleteTarget(
   dbPath: string,
-  wslHomeDirs: readonly string[]
+  wslHomeDirs: readonly string[],
+  extraDataDirs?: readonly string[]
 ): Promise<OpenCodeDeleteTarget | null> {
   const wsl = parseWslUncPath(dbPath)
   if (wsl) {
@@ -133,7 +139,7 @@ async function resolveOpenCodeDeleteTarget(
   }
 
   const resolvedDbPath = resolve(dbPath)
-  const roots = nativeDatabaseRoots()
+  const roots = nativeDatabaseRoots(extraDataDirs)
   if (!roots.some((root) => isPathInsideOrEqual(root, resolvedDbPath))) {
     return null
   }
@@ -144,12 +150,13 @@ async function resolveOpenCodeDeleteTarget(
   return containment === 'missing' ? { missing: true } : { dbPath: resolvedDbPath }
 }
 
-function nativeDatabaseRoots(): string[] {
+function nativeDatabaseRoots(extraDataDirs?: readonly string[]): string[] {
   const override = resolveOpenCodeDatabasePath()
   const roots = new Set<string>([
     resolveOpenCodeDataDirectory(),
     ...(override ? [dirname(override)] : []),
-    ...managedOpenCodeAccountDataDirs()
+    ...managedOpenCodeAccountDataDirs(),
+    ...(extraDataDirs ?? [])
   ])
   return [...roots].filter((root) => isAbsolute(root))
 }

@@ -1,0 +1,237 @@
+import {
+  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  aiVaultHistoryAgents,
+  isAiVaultAgent,
+  type AiVaultAgent,
+  type AiVaultSession
+} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
+import type {
+  DeleteSessionIfUnchangedAgent,
+  DeleteSessionIfUnchangedTarget,
+  DeleteSessionsIfUnchangedRequest,
+  DeleteSessionsIfUnchangedResult
+} from '../../../ai-vault/deletion/session-delete-if-unchanged'
+import { deleteAiVaultSessionsIfUnchangedInBackground } from '../../../ai-vault/scan-service/session-scanner-background'
+import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { resolveConsent } from '../../../telemetry/consent'
+import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
+import {
+  goneFolderKey,
+  goneFolderOf,
+  type GoneFolder,
+  type ListedFolders
+} from './deleted-workspace-folders'
+import type {
+  ChatHistorySweepResult,
+  GoneFolderGroupKeptCounts
+} from './gone-workspace-folder-groups'
+import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
+
+export type SweptSession = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
+> & { sessionId?: string }
+export type OtherAgentTarget = Pick<AiVaultSession, 'agent' | 'filePath'> & {
+  sessionId?: string
+  modifiedAt?: string
+}
+
+export const isOtherDeletableAgent = (
+  agent: AiVaultAgent
+): agent is DeleteSessionIfUnchangedAgent =>
+  agent !== 'claude' && agent !== 'codex' && isAiVaultDeletableAgent(agent)
+
+export async function listSessionsInScope(
+  listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<SweptSession[]>,
+  scopePaths: string[],
+  signal?: AbortSignal
+): Promise<SweptSession[]> {
+  const sessions = new Map<string, SweptSession>()
+  for (let i = 0; i < scopePaths.length; i += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
+    signal?.throwIfAborted()
+    for (const s of await listSessions(
+      scopePaths.slice(i, i + AI_VAULT_SCOPE_PATHS_MAX_COUNT),
+      signal
+    )) {
+      sessions.set(s.filePath, s)
+    }
+  }
+  return [...sessions.values()]
+}
+
+function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
+  const claims = new Set<string>()
+  const sleeping =
+    store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey
+  if (!sleeping) {
+    return claims
+  }
+  const listedIds = new Set<string>([
+    ...Object.keys(store.getAllWorktreeMeta()),
+    ...Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)),
+    ...(store.getFolderWorkspaces?.() ?? []).map((fw) => fw.id)
+  ])
+  const listedRepoPaths = new Set(store.getRepos().map((repo) => repo.path))
+  for (const record of Object.values(sleeping)) {
+    const wtPath = splitWorktreeId(record.worktreeId)?.worktreePath
+    if (
+      !listedIds.has(record.worktreeId) &&
+      (wtPath === undefined || !listedRepoPaths.has(wtPath))
+    ) {
+      continue
+    }
+    const id = record.providerSession.id.trim()
+    if (id && isAiVaultAgent(record.agent)) {
+      for (const h of aiVaultHistoryAgents(record.agent)) {
+        claims.add(`id:${h}\0${id}`)
+      }
+    }
+    if (record.providerSession.transcriptPath) {
+      claims.add(`path:${normalizeRuntimePathForComparison(record.providerSession.transcriptPath)}`)
+    }
+  }
+  return claims
+}
+
+export async function deleteOtherAgentsInGoneFolder(args: {
+  store: RuntimeStore
+  folderKey: string
+  targets: readonly OtherAgentTarget[]
+  removedAt: number | undefined
+  stillGone: () => Promise<boolean>
+  groupKept: GoneFolderGroupKeptCounts
+  kept: { idleGrace: number; resumedElsewhere: number; unreadable: number; changedMidCheck: number }
+  deleteOtherAgentSessions?: (
+    request: DeleteSessionsIfUnchangedRequest,
+    signal?: AbortSignal
+  ) => Promise<DeleteSessionsIfUnchangedResult>
+  signal?: AbortSignal
+}): Promise<ChatHistorySweepResult> {
+  const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
+  if (args.targets.length === 0 || args.removedAt === undefined) {
+    return result
+  }
+  const claims = readLiveSleepingClaims(args.store)
+  const batch: DeleteSessionIfUnchangedTarget[] = []
+  for (const t of args.targets) {
+    if (!isOtherDeletableAgent(t.agent)) {
+      continue
+    }
+    const modMs = t.modifiedAt ? Date.parse(t.modifiedAt) : Number.NaN
+    if (Number.isFinite(modMs) && modMs > args.removedAt) {
+      args.kept.idleGrace += 1
+      continue
+    }
+    const id = t.sessionId?.trim()
+    if (
+      claims.has(`path:${normalizeRuntimePathForComparison(t.filePath)}`) ||
+      (id && claims.has(`id:${t.agent}\0${id}`))
+    ) {
+      args.kept.resumedElsewhere += 1
+      continue
+    }
+    batch.push({
+      agent: t.agent,
+      filePath: t.filePath,
+      sessionId: t.sessionId ?? '',
+      listedModifiedAt: t.modifiedAt ?? '',
+      folderKey: args.folderKey,
+      removedAt: args.removedAt
+    })
+  }
+  if (batch.length === 0 || !(await args.stillGone())) {
+    if (batch.length > 0) {
+      args.groupKept.stillAllowedFalse += batch.length
+    }
+    return result
+  }
+  const deleteOther = args.deleteOtherAgentSessions ?? deleteAiVaultSessionsIfUnchangedInBackground
+  try {
+    const r = await deleteOther({ targets: batch, now: Date.now() }, args.signal)
+    Object.assign(result, { deleted: r.deleted, failed: r.failed, freedBytes: r.freedBytes })
+    for (const k of ['idleGrace', 'resumedElsewhere', 'changedMidCheck', 'unreadable'] as const) {
+      args.kept[k] += r.kept[k]
+    }
+  } catch (error) {
+    if (args.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      throw error
+    }
+    console.warn('[workspace-cleanup] Off-main chat history delete failed:', error)
+    result.failed = batch.length
+  }
+  return result
+}
+
+export async function deleteHostOtherAgentSessions(
+  request: DeleteSessionsIfUnchangedRequest,
+  signal?: AbortSignal
+): Promise<DeleteSessionsIfUnchangedResult> {
+  const r = await deleteAiVaultSessionsIfUnchangedInBackground(request, signal)
+  if (r.deletedPaths.length > 0) {
+    await invalidateDeletedAiVaultSessionPaths(r.deletedPaths)
+  }
+  return r
+}
+
+export async function isLegacyTargetEligible(
+  target: OtherAgentTarget,
+  folderKey: string,
+  stillGone: () => Promise<boolean>,
+  kept: { idleGrace: number; resumedElsewhere: number; unreadable: number },
+  groupKept: GoneFolderGroupKeptCounts
+): Promise<boolean> {
+  const verdict =
+    target.agent === 'codex'
+      ? await checkCodexRolloutStillIdleInGoneFolder(target.filePath, folderKey, Date.now())
+      : (await isChatStillIdleInGoneFolder(target.filePath, folderKey, Date.now()))
+        ? 'eligible'
+        : 'resumedElsewhere'
+  if (verdict !== 'eligible') {
+    kept[verdict] += 1
+    return false
+  }
+  if (!(await stillGone())) {
+    groupKept.stillAllowedFalse += 1
+    return false
+  }
+  return true
+}
+
+export async function countOtherAgentsInGoneFolders(
+  cwds: readonly string[],
+  parentIds: ReadonlySet<string>,
+  listed: ListedFolders,
+  settings: Pick<GlobalSettings, 'telemetry'>,
+  resumed: boolean,
+  signal?: AbortSignal
+): Promise<number> {
+  if (
+    cwds.length === 0 ||
+    resumed ||
+    signal?.aborted ||
+    resolveConsent(settings).effective !== 'enabled'
+  ) {
+    return 0
+  }
+  let count = 0
+  const goneByPath = new Map<string, Promise<GoneFolder | null>>()
+  for (const cwd of cwds) {
+    if (signal?.aborted) {
+      break
+    }
+    const pending = goneByPath.get(cwd) ?? goneFolderOf(cwd)
+    goneByPath.set(cwd, pending)
+    const folder = await pending
+    if (folder && parentIds.has(folder.ancestorId) && !listed.claims.has(goneFolderKey(folder))) {
+      count += 1
+    }
+  }
+  return count
+}

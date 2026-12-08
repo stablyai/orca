@@ -14,6 +14,7 @@ import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 
 export const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
+const AI_VAULT_SERVICE_DELETE_TIMEOUT_MS = 60_000
 
 // The pages of each scan answer in flight; a retried send starts over.
 const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]>()
@@ -46,7 +47,10 @@ function armAiVaultServiceRequestDeadline(
   if (call.request.operation === 'scan') {
     return
   }
-  const timeoutMs = AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS
+  const timeoutMs =
+    call.request.operation === 'deleteSessionsIfUnchanged'
+      ? AI_VAULT_SERVICE_DELETE_TIMEOUT_MS
+      : AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS
   if (call.timer) {
     clearTimeout(call.timer)
   }

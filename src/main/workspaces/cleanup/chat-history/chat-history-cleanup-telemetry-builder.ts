@@ -4,19 +4,14 @@ import type {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import { resolveConsent } from '../../../telemetry/consent'
-import { classifySession, type SweptSession } from './swept-transcript-eligibility'
+import { classifySession } from './swept-transcript-eligibility'
+import type { SweptSession } from './deleted-workspace-other-agents'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   ChatHistoryCleanupAgentTotals,
   ChatHistoryCleanupKeptReason,
   ChatHistoryCleanupTelemetry
 } from '../../../telemetry/deleted-chats-telemetry'
-import {
-  goneFolderKey,
-  goneFolderOf,
-  type GoneFolder,
-  type ListedFolders
-} from './deleted-workspace-folders'
 import type {
   ChatHistorySweepResult,
   GoneFolderGroupKeptCounts
@@ -93,43 +88,49 @@ export function addAgentTotals(
   target.failed += source.failed
 }
 
+type AgentBuckets = {
+  claude: ChatHistoryCleanupAgentTotals
+  codex: ChatHistoryCleanupAgentTotals
+  otherAgents: ChatHistoryCleanupAgentTotals
+}
+
 export function agentTotalsFor(
-  agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals },
+  agents: AgentBuckets,
   agent: AiVaultAgent
-): ChatHistoryCleanupAgentTotals | null {
-  return agent === 'claude' ? agents.claude : agent === 'codex' ? agents.codex : null
+): ChatHistoryCleanupAgentTotals {
+  return agent === 'claude' ? agents.claude : agent === 'codex' ? agents.codex : agents.otherAgents
 }
 
 export function recordTranscriptRemovalTotals(
-  agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals },
+  agents: AgentBuckets,
   targets: readonly { agent: AiVaultAgent }[],
   removed: {
     deleted: number
     failed: number
     freedBytes: number
-    byAgent?: Partial<Record<'claude' | 'codex', ChatHistoryCleanupAgentTotals>>
+    byAgent?: Partial<Record<'claude' | 'codex' | 'otherAgents', ChatHistoryCleanupAgentTotals>>
   }
 ): void {
   if (removed.byAgent) {
-    if (removed.byAgent.claude) {
-      addAgentTotals(agents.claude, removed.byAgent.claude)
-    }
-    if (removed.byAgent.codex) {
-      addAgentTotals(agents.codex, removed.byAgent.codex)
+    for (const key of ['claude', 'codex', 'otherAgents'] as const) {
+      if (removed.byAgent[key]) {
+        addAgentTotals(agents[key], removed.byAgent[key])
+      }
     }
     return
   }
   if (targets.length === 0) {
     return
   }
-  const singleAgent = targets.every((t) => t.agent === 'codex')
-    ? 'codex'
+  const bucket = targets.every((t) => t.agent === 'codex')
+    ? agents.codex
     : targets.every((t) => t.agent === 'claude')
-      ? 'claude'
-      : null
-  const totals = singleAgent ? agentTotalsFor(agents, singleAgent) : null
-  if (totals) {
-    addAgentTotals(totals, {
+      ? agents.claude
+      : targets.every((t) => t.agent !== 'claude' && t.agent !== 'codex')
+        ? agents.otherAgents
+        : null
+  if (bucket) {
+    addAgentTotals(bucket, {
       deleted: removed.deleted,
       bytes: removed.freedBytes,
       failed: removed.failed,
@@ -138,17 +139,22 @@ export function recordTranscriptRemovalTotals(
   }
 }
 
+type SweptTarget = Pick<AiVaultSession, 'agent' | 'filePath'> & {
+  sessionId?: string
+  modifiedAt?: string
+}
+
 export function partitionSessionsForSweep(
   sessions: readonly SweptSession[],
   now: number,
-  agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals }
+  agents: AgentBuckets
 ): {
-  candidates: { path: string; chat: Pick<AiVaultSession, 'agent' | 'filePath'> }[]
+  candidates: { path: string; chat: SweptTarget }[]
   otherAgentCwds: string[]
   idleGrace: number
   outOfScope: number
 } {
-  const candidates: { path: string; chat: Pick<AiVaultSession, 'agent' | 'filePath'> }[] = []
+  const candidates: { path: string; chat: SweptTarget }[] = []
   const otherAgentCwds: string[] = []
   let idleGrace = 0
   let outOfScope = 0
@@ -167,15 +173,17 @@ export function partitionSessionsForSweep(
     }
     if (status === 'idleGrace') {
       idleGrace += 1
-      const totals = agentTotalsFor(agents, session.agent)
-      if (totals) {
-        totals.kept += 1
-      }
+      agentTotalsFor(agents, session.agent).kept += 1
       continue
     }
     candidates.push({
       path: session.cwd,
-      chat: { agent: session.agent, filePath: session.filePath }
+      chat: {
+        agent: session.agent,
+        filePath: session.filePath,
+        ...(session.sessionId ? { sessionId: session.sessionId } : {}),
+        modifiedAt: session.modifiedAt
+      }
     })
   }
   return { candidates, otherAgentCwds, idleGrace, outOfScope }
@@ -213,42 +221,6 @@ export function emptyGroupKeptCounts(): GoneFolderGroupKeptCounts {
   return { stillExists: 0, notInParent: 0, listedClaim: 0, stillAllowedFalse: 0 }
 }
 
-/** Counts local non-swept agent sessions in gone nested folders when telemetry is enabled. */
-export async function countOtherAgentsInGoneFolders(
-  cwds: readonly string[],
-  parentIds: ReadonlySet<string>,
-  listed: ListedFolders,
-  settings: Pick<GlobalSettings, 'telemetry'>,
-  resumed: boolean,
-  signal?: AbortSignal
-): Promise<number> {
-  if (
-    cwds.length === 0 ||
-    resumed ||
-    signal?.aborted ||
-    resolveConsent(settings).effective !== 'enabled'
-  ) {
-    return 0
-  }
-  let count = 0
-  const goneByPath = new Map<string, Promise<GoneFolder | null>>()
-  for (const cwd of cwds) {
-    if (signal?.aborted) {
-      break
-    }
-    let pending = goneByPath.get(cwd)
-    if (!pending) {
-      pending = goneFolderOf(cwd)
-      goneByPath.set(cwd, pending)
-    }
-    const folder = await pending
-    if (folder && parentIds.has(folder.ancestorId) && !listed.claims.has(goneFolderKey(folder))) {
-      count += 1
-    }
-  }
-  return count
-}
-
 export function buildCleanupTelemetry(input: {
   outcome: ChatHistoryCleanupTelemetry['outcome']
   nestedParents: number
@@ -256,7 +228,13 @@ export function buildCleanupTelemetry(input: {
   agents: ChatHistoryCleanupTelemetry['agents']
   groupKept: GoneFolderGroupKeptCounts
   nativeGroupKept: GoneFolderGroupKeptCounts
-  kept: { idleGrace: number; resumedElsewhere: number; unreadable: number }
+  kept: {
+    idleGrace: number
+    resumedElsewhere: number
+    unreadable: number
+    changedMidCheck?: number
+    unsupportedAgent?: number
+  }
   nativeKept: { idleGrace: number; activeOrOpen: number; uncopied: number }
   codexKept?: CodexRolloutDeleteKeptCounts
 }): ChatHistoryCleanupTelemetry {
@@ -267,7 +245,7 @@ export function buildCleanupTelemetry(input: {
     outOfScope: input.outOfScope,
     agents: input.agents,
     topKeptReason: pickTopKeptReason({
-      unsupported_agent: input.agents.otherAgents.kept,
+      unsupported_agent: kept.unsupportedAgent ?? input.agents.otherAgents.kept,
       no_writer_locks: codexKept?.noWriterLocks ?? 0,
       open_in_codex: codexKept?.openInCodex ?? 0,
       idle_grace: kept.idleGrace + nativeKept.idleGrace,
@@ -281,7 +259,7 @@ export function buildCleanupTelemetry(input: {
       empty_plain_with_compressed_sibling: codexKept?.emptyPlainWithCompressedSibling ?? 0,
       archive_restored_during_scan: codexKept?.archiveRestoredDuringScan ?? 0,
       protected_root: codexKept?.protectedRoot ?? 0,
-      changed_mid_check: codexKept?.changedMidCheck ?? 0,
+      changed_mid_check: (kept.changedMidCheck ?? 0) + (codexKept?.changedMidCheck ?? 0),
       unreadable: kept.unreadable + (codexKept?.unreadable ?? 0),
       invalid_stem: codexKept?.invalidStem ?? 0,
       codex_reconciliation_skipped: codexKept?.codexReconciliationSkipped ?? 0,

@@ -75,7 +75,7 @@ export async function deleteHostAiVaultSession(
           )
 
   if (result.outcome === 'deleted') {
-    const cachePaths = deletedCachePaths(agent, filePath, args?.sessionId)
+    const cachePaths = deletedAiVaultCachePaths(agent, filePath, args?.sessionId)
     // Invalidate desktop, shared runtime/mobile and raw-path parse caches to prevent resurrection.
     deps.invalidateMultiHostListCache?.()
     invalidateAiVaultSessionListCache()
@@ -92,7 +92,7 @@ export async function deleteHostAiVaultSession(
 }
 
 /** Bytes a removal frees; symlinks count as themselves, never their targets. */
-async function measurePathBytes(path: string): Promise<number> {
+export async function measureAiVaultRemovalBytes(path: string): Promise<number> {
   const stats = await lstat(path).catch(() => null)
   if (!stats?.isDirectory()) {
     return stats?.size ?? 0
@@ -100,18 +100,19 @@ async function measurePathBytes(path: string): Promise<number> {
   const entries = await readdir(path).catch(() => [])
   let total = 0
   for (const entry of entries) {
-    total += await measurePathBytes(join(path, entry))
+    total += await measureAiVaultRemovalBytes(join(path, entry))
   }
   return total
 }
 
 /** Cleanup deletes for good: the Trash would keep the space it is meant to free. Caches clear once. */
 export async function deleteHostAiVaultSessionsPermanently(
-  targets: readonly { agent: AiVaultAgent; filePath: string }[],
+  targets: readonly { agent: AiVaultAgent; filePath: string; sessionId?: string }[],
   /** Asked right before each removal; false keeps that session (neither deleted nor failed). */
   shouldDelete: (target: {
     agent: AiVaultAgent
     filePath: string
+    sessionId?: string
   }) => Promise<boolean> = async () => true,
   signal?: AbortSignal
 ): Promise<{ deleted: number; failed: number; freedBytes: number }> {
@@ -123,7 +124,7 @@ export async function deleteHostAiVaultSessionsPermanently(
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
   const removeAndMeasure: AiVaultSessionPathRemover = async (removal) => {
     signal?.throwIfAborted()
-    const sizeBytes = await measurePathBytes(removal.path)
+    const sizeBytes = await measureAiVaultRemovalBytes(removal.path)
     signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
@@ -136,13 +137,23 @@ export async function deleteHostAiVaultSessionsPermanently(
       if (!(await shouldDelete(target))) {
         continue
       }
-      const result = await deleteAiVaultSessionFile(
-        { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-        removeAndMeasure
-      )
+      const result = isAiVaultDatabaseRowAgent(target.agent)
+        ? await deleteHostOpenCodeSession({
+            agent: target.agent,
+            filePath: target.filePath,
+            sessionId: target.sessionId,
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            wslHomeDirs
+          })
+        : await deleteAiVaultSessionFile(
+            { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
+            removeAndMeasure
+          )
       if (result.outcome === 'deleted') {
         deleted += 1
-        deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
+        deletedPaths.push(
+          ...deletedAiVaultCachePaths(target.agent, target.filePath, target.sessionId)
+        )
       } else {
         failed += 1
       }
@@ -153,7 +164,7 @@ export async function deleteHostAiVaultSessionsPermanently(
   return { deleted, failed, freedBytes }
 }
 
-function deletedCachePaths(
+export function deletedAiVaultCachePaths(
   agent: AiVaultAgent | undefined,
   filePath: string,
   sessionId?: string

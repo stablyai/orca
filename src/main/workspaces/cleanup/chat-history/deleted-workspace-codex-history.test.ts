@@ -21,8 +21,7 @@ import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-va
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   createCodexRolloutDeleteKeptCounts,
-  deleteCodexRolloutsPermanently,
-  deleteWorkspaceCodexRollouts
+  deleteCodexRolloutsPermanently
 } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { createCodexRolloutHistoryReferences } from '../../../codex/history/cleanup/codex-rollout-history-references'
 import {
@@ -462,6 +461,7 @@ describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-loc
         const result = await sweepDeletedWorkspaceChatHistory({
           store,
           now: NOW,
+          maxDeletes: Number.POSITIVE_INFINITY,
           codexKept,
           prepareTargets: (targets) =>
             prepareCodexRolloutWriterLocks(writerLocks, targets, async () => ({ homes: [home] })),
@@ -656,14 +656,15 @@ describe('fork parents (backfill and per-workspace callers)', () => {
     )
 
     const kept = createCodexRolloutDeleteKeptCounts()
-    const result = await deleteWorkspaceCodexRollouts(
+    const result = await deleteCodexRolloutsPermanently(
       [keptLocalParent, keptLocalChild, eligibleParent, eligibleChild, legacyRollout].map(
         (filePath) => ({ agent: 'codex', filePath })
       ),
       async ({ filePath }) => filePath !== keptLocalChild,
       async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
       async () => true,
-      { kept }
+      { referenceScope: 'workspace', kept }
     )
 
     expect(

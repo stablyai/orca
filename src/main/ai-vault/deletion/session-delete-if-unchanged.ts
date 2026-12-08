@@ -1,0 +1,257 @@
+import { dirname, join } from 'node:path'
+import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import {
+  goneFolderKey,
+  goneFolderOf
+} from '../../workspaces/cleanup/chat-history/deleted-workspace-folders'
+import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
+import {
+  createAntigravityWorkspaceResolver,
+  readLocalAntigravityHistory,
+  type AntigravityWorkspaceResolver
+} from '../scanners/antigravity/session-scanner-antigravity-history'
+import { antigravityConversationDirFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { readCursorDesktopProjectCwd } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
+import type { AiVaultScanOptions } from '../session-scanner-types'
+import { removeAiVaultSessionPathPermanently } from './ai-vault-remote-delete-registry'
+import { deletedAiVaultCachePaths, measureAiVaultRemovalBytes } from './host-session-delete'
+import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
+import { deleteAiVaultSessionFile } from './session-delete'
+import {
+  validateAiVaultSessionDeleteTarget,
+  type ValidateAiVaultSessionDeleteTargetArgs
+} from './session-delete-target'
+import { snapshotRemovals, snapsEqual, statFileBigInt } from './session-delete-unchanged-snapshot'
+
+export type DeleteSessionIfUnchangedAgent = Exclude<AiVaultDeletableAgent, 'claude' | 'codex'>
+export type DeleteSessionIfUnchangedTarget = {
+  agent: DeleteSessionIfUnchangedAgent
+  filePath: string
+  sessionId: string
+  listedModifiedAt: string
+  folderKey: string
+  removedAt?: number
+}
+export type DeleteSessionsIfUnchangedRequest = {
+  targets: DeleteSessionIfUnchangedTarget[]
+  now: number
+  rootOptions?: Omit<AiVaultScanOptions, 'signal'>
+}
+type KeptReason = 'idleGrace' | 'resumedElsewhere' | 'changedMidCheck' | 'unreadable'
+export type DeleteSessionsIfUnchangedResult = {
+  deleted: number
+  failed: number
+  freedBytes: number
+  kept: Record<KeptReason, number>
+  deletedPaths: string[]
+}
+
+const mtimeMs = (ns: bigint): number => Number(ns / 1_000_000n)
+const isIdleBeforeRemoved = (ms: number, now: number, removedAt?: number): boolean =>
+  now - ms >= WORKSPACE_CLEANUP_RULE_GRACE_MS && (removedAt === undefined || ms <= removedAt)
+const inGoneFolder = async (
+  cwd: string | null | undefined,
+  folderKey: string
+): Promise<boolean> => {
+  const folder = cwd ? await goneFolderOf(cwd) : null
+  return folder !== null && goneFolderKey(folder) === folderKey
+}
+const timeGuardFailure = (
+  ms: number,
+  target: DeleteSessionIfUnchangedTarget,
+  now: number
+): KeptReason | null => {
+  const listedMs = Date.parse(target.listedModifiedAt)
+  return Number.isFinite(listedMs) && Math.abs(ms - listedMs) > 1
+    ? 'changedMidCheck'
+    : isIdleBeforeRemoved(ms, now, target.removedAt)
+      ? null
+      : 'idleGrace'
+}
+
+type TargetOutcome =
+  | { outcome: 'deleted'; bytes: number }
+  | { outcome: 'failed' }
+  | { outcome: 'kept'; reason: KeptReason }
+
+async function deleteOpenCodeIfUnchanged(
+  target: DeleteSessionIfUnchangedTarget,
+  request: DeleteSessionsIfUnchangedRequest,
+  signal?: AbortSignal
+): Promise<TargetOutcome> {
+  const row = resolveOpenCodeSessionRow(target.filePath, target.sessionId)
+  if (!row) {
+    return { outcome: 'kept', reason: 'unreadable' }
+  }
+  const parsed = await parseAgentSessionFile(
+    {
+      agent: 'opencode2',
+      codexHome: null,
+      file: {
+        path: buildOpenCodeSqliteCandidatePath(row.dbPath, row.sessionId),
+        mtimeMs: 0,
+        modifiedAt: target.listedModifiedAt
+      }
+    },
+    process.platform,
+    undefined,
+    signal
+  ).catch(() => null)
+  const parsedMs = parsed ? Date.parse(parsed.modifiedAt) : Number.NaN
+  if (!parsed?.cwd || !Number.isFinite(parsedMs)) {
+    return { outcome: 'kept', reason: 'unreadable' }
+  }
+  const timeIssue = timeGuardFailure(parsedMs, target, request.now)
+  if (timeIssue) {
+    return { outcome: 'kept', reason: timeIssue }
+  }
+  if (!(await inGoneFolder(parsed.cwd, target.folderKey))) {
+    return { outcome: 'kept', reason: 'resumedElsewhere' }
+  }
+  const res = await deleteHostOpenCodeSession({
+    agent: 'opencode2',
+    filePath: target.filePath,
+    sessionId: target.sessionId,
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslHomeDirs: [],
+    extraDataDirs: request.rootOptions?.opencodeAccountDataDirs
+  })
+  return res.outcome === 'deleted' ? { outcome: 'deleted', bytes: 0 } : { outcome: 'failed' }
+}
+
+async function deleteFileTargetIfUnchanged(
+  target: DeleteSessionIfUnchangedTarget,
+  request: DeleteSessionsIfUnchangedRequest,
+  getAgyResolver: () => AntigravityWorkspaceResolver,
+  signal?: AbortSignal
+): Promise<TargetOutcome> {
+  const mainBefore = await statFileBigInt(target.filePath)
+  if (mainBefore === null || mainBefore === 'missing') {
+    return { outcome: 'kept', reason: 'unreadable' }
+  }
+  const mainMs = mtimeMs(mainBefore.mtimeNs)
+  const timeIssue = timeGuardFailure(mainMs, target, request.now)
+  if (timeIssue) {
+    return { outcome: 'kept', reason: timeIssue }
+  }
+  const deleteArgs: ValidateAiVaultSessionDeleteTargetArgs = {
+    agent: target.agent,
+    sessionId: target.sessionId,
+    filePath: target.filePath,
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslHomeDirs: [],
+    rootOptions: request.rootOptions
+  }
+  const validation = validateAiVaultSessionDeleteTarget(deleteArgs)
+  if (!validation.allowed) {
+    return { outcome: 'failed' }
+  }
+  const beforeSnap = await snapshotRemovals(validation.removals, signal)
+  if (!beforeSnap) {
+    return { outcome: 'kept', reason: 'unreadable' }
+  }
+  if (
+    ![...beforeSnap.values()].every((s) =>
+      isIdleBeforeRemoved(mtimeMs(s.mtimeNs), request.now, target.removedAt)
+    )
+  ) {
+    return { outcome: 'kept', reason: 'idleGrace' }
+  }
+  const parsed = await parseAgentSessionFile(
+    {
+      agent: target.agent,
+      codexHome: null,
+      file: { path: target.filePath, mtimeMs: mainMs, modifiedAt: new Date(mainMs).toISOString() }
+    },
+    process.platform,
+    undefined,
+    signal
+  ).catch(() => null)
+  let cwd = parsed?.cwd ?? null
+  if (target.agent === 'antigravity' && parsed && cwd === null) {
+    const convDir = antigravityConversationDirFromTranscriptPath(target.filePath)
+    const agyHome = convDir ? dirname(dirname(convDir)) : null
+    if (agyHome) {
+      cwd = (
+        await getAgyResolver()
+          .enrich(parsed, join(agyHome, 'history.jsonl'))
+          .catch(() => parsed)
+      ).cwd
+    }
+  } else if (target.agent === 'cursor' && cwd === null) {
+    cwd = await readCursorDesktopProjectCwd(target.filePath, signal).catch(() => null)
+  }
+  if (!cwd || !(await inGoneFolder(cwd, target.folderKey))) {
+    return { outcome: 'kept', reason: cwd ? 'resumedElsewhere' : 'unreadable' }
+  }
+  const [mainAfter, afterSnap] = await Promise.all([
+    statFileBigInt(target.filePath),
+    snapshotRemovals(validation.removals, signal)
+  ])
+  if (
+    mainAfter === null ||
+    mainAfter === 'missing' ||
+    mainAfter.size !== mainBefore.size ||
+    mainAfter.mtimeNs !== mainBefore.mtimeNs ||
+    !afterSnap ||
+    !snapsEqual(beforeSnap, afterSnap)
+  ) {
+    return { outcome: 'kept', reason: 'changedMidCheck' }
+  }
+  let bytes = 0
+  const res = await deleteAiVaultSessionFile(deleteArgs, async (removal) => {
+    signal?.throwIfAborted()
+    const sizeBytes = await measureAiVaultRemovalBytes(removal.path)
+    signal?.throwIfAborted()
+    await removeAiVaultSessionPathPermanently(removal)
+    bytes += sizeBytes
+  })
+  return res.outcome === 'deleted' ? { outcome: 'deleted', bytes } : { outcome: 'failed' }
+}
+
+/** Rechecks non-Claude/Codex sessions off Electron main and permanently deletes unchanged ones. */
+export async function deleteAiVaultSessionsIfUnchanged(
+  request: DeleteSessionsIfUnchangedRequest,
+  signal?: AbortSignal
+): Promise<DeleteSessionsIfUnchangedResult> {
+  const kept: Record<KeptReason, number> = {
+    idleGrace: 0,
+    resumedElsewhere: 0,
+    changedMidCheck: 0,
+    unreadable: 0
+  }
+  const deletedPaths: string[] = []
+  let [deleted, failed, freedBytes] = [0, 0, 0]
+  let agyResolver: AntigravityWorkspaceResolver | null = null
+  const getAgyResolver = (): AntigravityWorkspaceResolver =>
+    (agyResolver ??= createAntigravityWorkspaceResolver((h, onErr) =>
+      readLocalAntigravityHistory(h, signal, onErr)
+    ))
+
+  for (const target of request.targets) {
+    if (signal?.aborted) {
+      break
+    }
+    const result = isAiVaultDatabaseRowAgent(target.agent)
+      ? await deleteOpenCodeIfUnchanged(target, request, signal)
+      : await deleteFileTargetIfUnchanged(target, request, getAgyResolver, signal)
+    if (result.outcome === 'deleted') {
+      deleted += 1
+      freedBytes += result.bytes
+      for (const p of deletedAiVaultCachePaths(target.agent, target.filePath, target.sessionId)) {
+        invalidateSessionParseCacheEntry(p)
+        deletedPaths.push(p)
+      }
+    } else if (result.outcome === 'failed') {
+      failed += 1
+    } else {
+      kept[result.reason] += 1
+    }
+  }
+  return { deleted, failed, freedBytes, kept, deletedPaths }
+}
