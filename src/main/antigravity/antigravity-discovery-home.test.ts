@@ -289,9 +289,11 @@ it('drops a settings.json model removed since the last listing from the configur
   })
   const identity = { agent: 'antigravity', fingerprint: 'agy' }
   const home = antigravityHostAccountHome(host.root)
+  let probedAt = 1_800_000_000_000
   const list = async (previous?: AgentModelCatalogEntry) => {
     const success = await probe(home)
-    return agentModelCatalogEntryWithSuccess(previous, identity, success, 'discovery', Date.now())!
+    probedAt += 60_000
+    return agentModelCatalogEntryWithSuccess(previous, identity, success, 'discovery', probedAt)!
   }
 
   writeFileSync(settings, '{"model":"pro-model"}')
