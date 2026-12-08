@@ -82,8 +82,10 @@ export function createPluginGitChangedForwarder(input: {
 }
 
 /**
- * Subscribes this process's client events, so a local repository's moves and a paired server's own
- * `gitStatusChanged` (replayed through `runtime.clientEvents.subscribe`) arrive the same way.
+ * Subscribes this process's local client events, so this machine's repository moves reach plugins.
+ * A paired server's own `gitStatusChanged` does not arrive here: the paired observer classifies
+ * only catalog/agent events today, so a paired workspace stays unrefreshed until a follow-up
+ * bridges that subscription (the event's checkout ids also need server → identity mapping).
  */
 export function watchPluginGitChanged(input: {
   runtime: { onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void }

@@ -299,8 +299,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
   })
-  // A local watcher's moves and a paired server's own `gitStatusChanged` reach this process the
-  // same way, so one forwarder covers local and remote workspaces (REQ-009).
+  // A local watcher's moves reach this forwarder. A paired server's `gitStatusChanged` does not
+  // yet cross the relay's event subscription; paired workspaces get no `workspace.gitChanged`
+  // until a follow-up bridges it with identity mapping (REQ-009 stays local-only for now).
   watchPluginGitChanged({
     runtime,
     events: pluginService,
