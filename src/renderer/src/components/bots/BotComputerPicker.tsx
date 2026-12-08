@@ -10,7 +10,8 @@ import type { Translate } from '@/i18n/use-translate'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { botCreateHostRows, type BotCreateHostAction } from './bot-create-host-rows'
-import { useServerUpdatable, type BotCreateHostChoice } from './bot-create-hosts'
+import type { BotCreateHostChoice } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import {
@@ -39,12 +40,14 @@ export function BotComputerPicker({
   hostChoice,
   onAddHost,
   onManageHosts = openManageHostsSettings,
-  errorId
+  errorId,
+  disabled = false
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
   errorId?: string
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, hosts } = hostChoice
@@ -165,6 +168,7 @@ export function BotComputerPicker({
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
       onManageHosts={onManageHosts}
       truncateMiddle
+      disabled={disabled}
     />
   )
 }

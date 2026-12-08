@@ -91,14 +91,14 @@ it.each<Scenario>([
     expected: { model: 'gpt-6.2-sol', permissionMode: 'full-access' }
   },
   {
-    name: 'Codex --model Sol uses Sol saved valuesByModel entry instead of Terra',
+    name: 'Codex --model Sol ignores remembered Sol valuesByModel picks from prior chats',
     agent: 'codex',
     model: 'gpt-6.2-sol',
     settings: {
       nativeChatPermissionMode: 'full-access',
       nativeChatSessionOptions: TERRA_AND_SOL_SAVED
     },
-    expected: { model: 'gpt-6.2-sol', effort: 'high', permissionMode: 'full-access' }
+    expected: { model: 'gpt-6.2-sol', permissionMode: 'full-access' }
   },
   {
     name: 'Codex --model Sol with explicit --effort overrides saved Sol entry and Settings > Agents',
@@ -165,18 +165,30 @@ it.each<Scenario>([
     expected: { model: 'gpt-6.2-sol', permissionMode: 'ask' }
   },
   {
-    name: 'Codex without --model keeps the new-chat seed unchanged',
+    name: 'Codex without --model seeds from Settings > Agents and ignores remembered chat picks',
+    agent: 'codex',
+    settings: {
+      nativeChatPermissionMode: 'full-access',
+      nativeChatSessionOptions: TERRA_AND_SOL_SAVED,
+      agentLaunchChoices: {
+        codex: { model: 'gpt-6.2-sol', options: { effort: 'xhigh', serviceTier: 'fast' } }
+      }
+    },
+    expected: {
+      model: 'gpt-6.2-sol',
+      effort: 'xhigh',
+      serviceTier: 'fast',
+      permissionMode: 'full-access'
+    }
+  },
+  {
+    name: 'Codex without --model or Settings > Agents default ignores remembered chat picks',
     agent: 'codex',
     settings: {
       nativeChatPermissionMode: 'full-access',
       nativeChatSessionOptions: TERRA_SAVED
     },
-    expected: {
-      model: 'gpt-6.2-terra',
-      effort: 'medium',
-      serviceTier: 'fast',
-      permissionMode: 'full-access'
-    }
+    expected: { permissionMode: 'full-access' }
   },
   {
     name: 'Claude --model Opus with no saved Opus entry drops Sonnet effort',
@@ -189,32 +201,38 @@ it.each<Scenario>([
     expected: { model: 'claude-opus-5-5[1m]', permissionMode: 'full-access' }
   },
   {
-    name: 'Claude --model Opus uses Opus saved valuesByModel entry instead of Sonnet',
+    name: 'Claude --model Opus ignores remembered Opus valuesByModel picks from prior chats',
     agent: 'claude',
     model: 'claude-opus-5-5[1m]',
     settings: {
       nativeChatPermissionMode: 'full-access',
       nativeChatSessionOptions: CLAUDE_BOTH_SAVED
     },
-    expected: { model: 'claude-opus-5-5[1m]', effort: 'high', permissionMode: 'full-access' }
+    expected: { model: 'claude-opus-5-5[1m]', permissionMode: 'full-access' }
   },
   {
-    name: 'Claude --model Opus with explicit --effort overrides saved Opus entry',
+    name: 'Claude --model Opus with explicit --effort overrides Settings > Agents',
     agent: 'claude',
     model: 'claude-opus-5-5[1m]',
     effort: 'low',
     settings: {
       nativeChatPermissionMode: 'full-access',
-      nativeChatSessionOptions: CLAUDE_BOTH_SAVED
+      nativeChatSessionOptions: CLAUDE_BOTH_SAVED,
+      agentLaunchChoices: {
+        claude: { model: 'claude-opus-5-5[1m]', options: { effort: 'high' } }
+      }
     },
     expected: { model: 'claude-opus-5-5[1m]', effort: 'low', permissionMode: 'full-access' }
   },
   {
-    name: 'Claude without --model keeps the new-chat seed unchanged',
+    name: 'Claude without --model seeds from Settings > Agents and ignores remembered chat picks',
     agent: 'claude',
     settings: {
       nativeChatPermissionMode: 'full-access',
-      nativeChatSessionOptions: CLAUDE_SAVED
+      nativeChatSessionOptions: CLAUDE_BOTH_SAVED,
+      agentLaunchChoices: {
+        claude: { model: 'claude-sonnet-4-6', options: { effort: 'medium' } }
+      }
     },
     expected: { model: 'claude-sonnet-4-6', effort: 'medium', permissionMode: 'full-access' }
   },
@@ -245,23 +263,9 @@ it.each<Scenario>([
     }
   },
   {
-    name: 'Antigravity worker asks under a Claude coordinator in Auto',
+    // Its start, not its seed, finds out whether the account offers Auto (#56673).
+    name: 'Antigravity worker keeps a Claude coordinator in Auto',
     agent: 'antigravity',
-    coordinatorAgent: 'claude',
-    coordinatorPermission: 'auto',
-    settings: {},
-    expected: { permissionMode: 'ask' }
-  },
-  {
-    name: 'Antigravity worker keeps Auto from an Antigravity coordinator in Auto',
-    agent: 'antigravity',
-    coordinatorPermission: 'auto',
-    settings: {},
-    expected: { permissionMode: 'auto' }
-  },
-  {
-    name: 'Codex worker keeps a Claude coordinator in Auto',
-    agent: 'codex',
     coordinatorAgent: 'claude',
     coordinatorPermission: 'auto',
     settings: {},

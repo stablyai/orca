@@ -35,7 +35,6 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   focus: '--focus                Reveal the created terminal session in Orca',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
-  for: '--for exit|tui-idle    Wait condition to satisfy',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',

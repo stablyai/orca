@@ -78,6 +78,13 @@ export type ReaderGesture =
 const KEYS_AWAY_FROM_END = new Set(['PageUp', 'Home', 'ArrowUp'])
 const KEYS_TOWARD_END = new Set(['PageDown', 'End', 'ArrowDown'])
 
+/** Modified chords belong to app and platform shortcuts; Shift+Space is the one modified page key. */
+export function isModifiedScrollKey(
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
+}
+
 /** The direction a gesture scrolls: -1 up, 1 down, 0 when it does not scroll. */
 export function readerGestureDirection(gesture: ReaderGesture): -1 | 0 | 1 {
   if (gesture.kind === 'wheel') {

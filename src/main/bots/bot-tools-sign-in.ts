@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceTailAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '../../shared/bot-tools'
 import { codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
@@ -238,7 +239,7 @@ async function claudeLogin(
   })
   let output = ''
   child.onData((data) => {
-    output = `${output}${data}`.slice(-4000)
+    output = sliceTailAtCodeUnitLimit(`${output}${data}`, 4000)
   })
   const exited = new Promise<number>((resolve) => child.onExit(({ exitCode }) => resolve(exitCode)))
   const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS)

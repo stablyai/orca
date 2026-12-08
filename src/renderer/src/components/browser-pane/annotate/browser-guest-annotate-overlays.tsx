@@ -200,7 +200,8 @@ export function BrowserGuestAnnotateOverlays({
         hasPendingAnnotation: pendingAnnotationPayload !== null,
         selectedElementsCount: selectedPayloads.length,
         browserAnnotationsLength: browserAnnotations.length,
-        drawWaitingForPage: toolSwitch?.drawWaitingForPage ?? false
+        drawWaitingForPage: toolSwitch?.drawWaitingForPage ?? false,
+        canNavigateDom: Boolean(grabAnnotations.handleNavigateGrabSelection)
       })
     : null
 

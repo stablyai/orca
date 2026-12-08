@@ -62,13 +62,13 @@ afterEach(async () => {
   await stopStructuredAgentSessionRuntime()
   await closeTestStores()
   await closeTestJournalHostDatabases()
-  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI).
+  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI); a late writer is retried below.
   for (const runtime of runtimes) {
     runtime.closeOrchestrationDb()
   }
   runtimes.clear()
   vi.restoreAllMocks()
-  await rm(root, { recursive: true, force: true })
+  await rm(root, { recursive: true, force: true, maxRetries: 5 })
 })
 
 export class AuthorityRuntime extends OrcaRuntimeService {

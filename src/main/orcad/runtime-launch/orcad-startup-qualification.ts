@@ -20,12 +20,14 @@ import { detectNativeHostAbi } from '../native-runtime/native-host-abi'
 export const ORCAD_STARTUP_QUALIFIED_FILENAME = '.orcad-startup-qualified'
 const ARTIFACT_STAT_CONCURRENCY = 16
 
-// Launch environment that changes how Node, its native modules or the probe's temp files behave.
+// Launch environment that changes how Node, its native modules, PTY host selection, or temp files behave.
 const ORCAD_STARTUP_QUALIFICATION_ENV = [
   'NODE_OPTIONS',
   'LD_PRELOAD',
   'LD_LIBRARY_PATH',
-  'TMPDIR'
+  'TMPDIR',
+  'ORCA_USE_RUST_PTY_HOST',
+  'ORCA_TERMINAL_HOST_BIN'
 ] as const
 
 /**
