@@ -187,6 +187,22 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         /edited in place/
       )
 
+      // Depth-3 remoteLayoutSnapshots also catches in-place mutation under container reuse.
+      const remoteSnapshots: Record<
+        string,
+        { workspaces: Record<string, { tabs: { id: string; title: string }[] }> }
+      > = {
+        env1: { workspaces: { wt1: { tabs: [{ id: 't1', title: 'one' }] } } }
+      }
+      const remoteBaseline = new WorkspaceSessionSaveBaseline()
+      remoteBaseline.acknowledge([
+        remoteBaseline.capture('remoteLayoutSnapshots', remoteSnapshots, 'whole').candidate
+      ])
+      remoteSnapshots.env1!.workspaces.wt2 = { tabs: [{ id: 't2', title: 'two' }] }
+      expect(() =>
+        remoteBaseline.capture('remoteLayoutSnapshots', remoteSnapshots, 'patch')
+      ).toThrow(/edited in place/)
+
       // Multi-host repo removal leaves untouched remote host partitions identical by reference.
       const hostSessions: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {}
       for (const hostId of JINJING_HOST_IDS) {
