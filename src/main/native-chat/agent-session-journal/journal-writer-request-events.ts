@@ -94,7 +94,11 @@ export function beforeJournalRequestWrite(
       target,
       kind,
       id,
-      before: new JournalDomainRequestFailure(db, target, capture.stopSettle).request(kind, id)
+      before: new JournalDomainRequestFailure(db, target, capture.stopSettle).request(
+        kind,
+        id,
+        true
+      )
     })
   }
 }
@@ -109,29 +113,43 @@ export function appendJournalRequestEvent(
     return
   }
   const view = new JournalDomainRequestFailure(db, target, capture.stopSettle)
+  const startedTurns: string[] = []
   const outcomes: JournalRequestOutcome[] = []
   for (const [key, pending] of capture.pending) {
     if (pending.target.epoch === target.epoch) {
       const before = outcome(pending.before)
-      const after = outcome(view.request(pending.kind, pending.id))
+      const mark = view.request(pending.kind, pending.id, true)
+      if (
+        mark?.kind === 'turn' &&
+        mark.turnState === 'running' &&
+        pending.before?.turnState !== 'running'
+      ) {
+        startedTurns.push(mark.id)
+      }
+      const after = outcome(mark)
       if (after && !(before && before.kind === after.kind && before.id === after.id)) {
         outcomes.push(after)
       }
       capture.pending.delete(key)
     }
   }
-  if (outcomes.length || view.floor === sequence) {
+  if (startedTurns.length || outcomes.length || view.floor === sequence) {
     capture.events.push({
       epoch: target.epoch,
       sequence,
       cleared: view.floor === sequence,
+      startedTurns,
       outcomes
     })
   }
 }
 
 function outcome(request: JournalRequestMark | null): JournalRequestOutcome | null {
-  if (!request || (request.mark !== 'failure' && request.mark !== 'interruption')) {
+  if (
+    !request ||
+    request.commandTurn ||
+    (request.mark !== 'failure' && request.mark !== 'interruption')
+  ) {
     return null
   }
   const { mark, linked, ...identity } = request
