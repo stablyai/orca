@@ -1552,7 +1552,6 @@
     "googleCookieClear": {
       "signInKeyword": "entrar",
       "unavailable": "Indisponível para este perfil no host selecionado.",
-      "explanation": "O Google vincula seus logins ao navegador em que foram feitos, portanto, o Orca não importa cookies do Google de outros navegadores. Se o Google estiver preso na conta errada ou continuar desconectando você, limpe os cookies do Google do perfil ativo e faça login no Google novamente no Orca. Outros sites permanecem conectados.",
       "action": "Limpar cookies do Google…",
       "confirmTitle": "Limpar cookies do Google de {{profile}}?",
       "confirmDescription": "Você será desconectado do Google no navegador do Orca para este perfil. Outros sites permanecem conectados.",
@@ -8803,15 +8802,11 @@
           "af8c83ed61": "Importe cookies do Chrome, Edge ou outros navegadores para que os agentes possam reutilizar seus logins.",
           "68ea76eb71": "Instale a skill Browser Use para que os agentes possam operar o navegador do Orca.",
           "96b91c6349": "Permita que agentes de código controlem este navegador com seus logins.",
-          "2ea4617e3a": "{{value0}} cookies importados de {{value1}}{{value2}}.",
           "2ccfc9cff8": "Importar",
           "0462565413": "Reimportar",
-          "8f2675c2f3": "{{value0}} cookies importados do arquivo.",
-          "5301857d88": "De {{value0}}",
           "finishSteps": "Permita que agentes de programação controlem este navegador com suas contas conectadas. Conclua as etapas abaixo.",
           "b3e79d1c51": "Importar Cookies do Navegador",
           "507fdae102": "Uso do Navegador por Agente",
-          "4ab048c0b8": "De um Arquivo…",
           "4451b3c0a6": "Instalar Skill Browser Use"
         },
         "MobilePane": {
@@ -9622,12 +9617,6 @@
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
           "796d846483": "Nenhum cookie importado",
           "c29648fe5b": "Ativo",
-          "b4c167764d": "{{value0}} cookies importados do arquivo para {{value1}}.",
-          "a3f8c2d1e0b4": "{{value0}} cookies importados de {{value1}} ({{value2}}) para {{value3}}.",
-          "b4e9d3f2a1c5": "{{value0}} cookies importados de {{value1}} para {{value2}}.",
-          "c5a273a809": "De {{value0}}",
-          "80bffd32bf": "Importar Cookies",
-          "bd7d68f138": "De um Arquivo…",
           "removeProfile": "Remover perfil",
           "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },
@@ -19590,14 +19579,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Ocultar Dica",
-            "77351d22f5": "Configurações do Navegador",
-            "e0e125e074": "De Arquivo…",
-            "0c6d254eca": "De {{value0}}",
-            "244266c122": "Importar…",
-            "e52a955e6f": "Você sempre pode encontrar isso em Configurações > Navegador.",
-            "4f5ffaa6a1": "Importar dados do navegador",
-            "02e89014c5": "{{value0}} cookies importados de {{value1}}{{value2}}.",
-            "d40d584769": "{{value0}} cookies importados do arquivo."
+            "4f5ffaa6a1": "Importar dados do navegador"
           },
           "annotate": {
             "use": {

@@ -321,7 +321,6 @@
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil kullanılamıyor.",
-      "explanation": "Google oturum açma bilgilerini, girişin yapıldığı tarayıcıya bağlar; bu nedenle Orca diğer tarayıcılardan Google çerezlerini içe aktarmaz. Google yanlış hesapta takılı kalıyorsa veya sizi sürekli oturumdan çıkarıyorsa, etkin profilden Google çerezlerini temizleyin ve ardından Orca’da Google’a yeniden giriş yapın. Diğer siteler oturum açmış durumda kalır.",
       "action": "Google çerezlerini temizle…",
       "confirmTitle": "{{profile}} profilinden Google çerezleri temizlensin mi?",
       "confirmDescription": "Bu profilde Orca tarayıcısında Google oturumunuz kapatılacak. Diğer siteler oturum açmış durumda kalır.",
@@ -9447,12 +9446,6 @@
           "8e636cae25": "\"{{value0}}\" profili kaldırıldı.",
           "796d846483": "Çerez içe aktarılmadı",
           "c29648fe5b": "Etkin",
-          "b4c167764d": "Dosyadan {{value0}} çerez, {{value1}} içine aktarıldı.",
-          "a3f8c2d1e0b4": "{{value1}} ({{value2}}) kaynağından {{value0}} çerez, {{value3}} içine aktarıldı.",
-          "b4e9d3f2a1c5": "{{value1}} kaynağından {{value0}} çerez, {{value2}} içine aktarıldı.",
-          "c5a273a809": "{{value0}} kaynağından",
-          "80bffd32bf": "Çerezleri İçe Aktar",
-          "bd7d68f138": "Dosyadan…",
           "removeProfile": "Profili kaldır",
           "removeFailed": "\"{{value0}}\" profili kaldırılamadı."
         },
@@ -9481,15 +9474,11 @@
           "af8c83ed61": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
           "68ea76eb71": "Ajanların Orca'nın tarayıcısını kullanabilmesi için Browser Use becerisini yükleyin.",
           "96b91c6349": "Kodlama ajanlarının bu tarayıcıyı sizin girişlerinizle kullanmasına izin verin.",
-          "2ea4617e3a": "{{value1}}{{value2}} kaynağından {{value0}} çerez içe aktarıldı.",
           "2ccfc9cff8": "İçe Aktar",
           "0462565413": "Yeniden içe aktar",
-          "8f2675c2f3": "Dosyadan {{value0}} çerez içe aktarıldı.",
-          "5301857d88": "{{value0}} kaynağından",
           "finishSteps": "Kodlama ajanlarının oturum açtığınız hesaplarla bu tarayıcıyı kullanmasına izin verin. Aşağıdaki adımları tamamlayın.",
           "b3e79d1c51": "Tarayıcı Çerezlerini İçe Aktar",
           "507fdae102": "Ajan Tarayıcı Kullanımı",
-          "4ab048c0b8": "Dosyadan…",
           "4451b3c0a6": "Browser Use Becerisini Yükle"
         },
         "BrowserUseSkillStep": {
@@ -19236,14 +19225,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "İpucunu Gizle",
-            "77351d22f5": "Tarayıcı Ayarları",
-            "e0e125e074": "Dosyadan…",
-            "0c6d254eca": "{{value0}}'den",
-            "244266c122": "İçe Aktar…",
-            "e52a955e6f": "Bunu her zaman Ayarlar > Tarayıcı bölümünde bulabilirsiniz.",
-            "4f5ffaa6a1": "Tarayıcı verilerini içe aktar",
-            "02e89014c5": "{{value1}}{{value2}} konumundan {{value0}} çerez içe aktarıldı.",
-            "d40d584769": "Dosyadan {{value0}} çerez içe aktarıldı."
+            "4f5ffaa6a1": "Tarayıcı verilerini içe aktar"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Geri al",
