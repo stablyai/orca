@@ -16,6 +16,8 @@ export type BotChatRow = {
   homeOf?: BotHomeOf
   /** The chat asking for the list. */
   self: boolean
+  /** The selected tab in this bot's workspace on the local host; absent if unknown or remote. */
+  active?: boolean
   /** Takes no mail now: the delivery check refuses it (closed, run elsewhere, or not checkable). */
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */

@@ -17,7 +17,10 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
-import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  createCanonicalOrcaSessionResolver,
+  createChatOrcaSessionIdResolver
+} from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -65,9 +68,18 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    const chats = await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+    const selected =
+      context.caller?.kind === 'local-cli'
+        ? runtime.hostSelectedChatSessionId(folderWorkspaceKey(bot.folderWorkspaceId))
+        : undefined
+    if (selected === undefined) {
+      return { bot: bot.name, chats }
+    }
+    const activeId = selected === null ? null : createChatOrcaSessionIdResolver()(selected)
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: chats.map((chat) => ({ ...chat, active: chat.id === activeId }))
     }
   }
 })

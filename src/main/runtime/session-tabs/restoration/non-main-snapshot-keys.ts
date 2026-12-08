@@ -22,6 +22,7 @@ export function buildAcceptedRendererMobileSnapshot(args: {
     rendererGeneration,
     publishedSnapshot
   )
+  const active = publishedSnapshot?.tabs.find((tab) => tab.id === publishedSnapshot.activeTabId)
   return {
     publicationEpoch: snapshot.publicationEpoch,
     rendererVersion: snapshot.snapshotVersion,
@@ -35,7 +36,17 @@ export function buildAcceptedRendererMobileSnapshot(args: {
     ...(snapshot.browserPageInventory !== undefined
       ? { browserPageInventory: snapshot.browserPageInventory }
       : {}),
-    ...(titlePublisher ? { titlePublisher } : {})
+    ...(titlePublisher ? { titlePublisher } : {}),
+    ...(titlePublisher && active
+      ? {
+          hostSelection: {
+            windowId: titlePublisher.windowId,
+            rendererGeneration: titlePublisher.rendererGeneration,
+            tabId: active.id,
+            chatSessionId: active.type === 'agent-session' ? active.sessionId : null
+          }
+        }
+      : {})
   }
 }
 
