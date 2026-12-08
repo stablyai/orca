@@ -111,6 +111,12 @@ async function acquireServiceLock(userDataPath: string) {
   throw abort.signal.reason
 }
 
+function reportStartupProgress(stage: string): void {
+  if (!stopping) {
+    parent!.postMessage({ type: 'startup-progress', incarnation, stage })
+  }
+}
+
 async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   if (booting) {
     port.close()
@@ -126,6 +132,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   ) {
     throw new Error('Backend contract is unsupported.')
   }
+  reportStartupProgress('bootstrap')
   await watchDesktopOwner(config.desktopOwner, () => {
     console.error(`[backend ${incarnation}] Desktop process is gone; stopping.`)
     void stop()
@@ -156,6 +163,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
       void stop()
     }
   )
+  reportStartupProgress('service-lock')
   const lock = await acquireServiceLock(config.paths.userData)
   // Release only after services and their worker writers have retired.
   lifetime.add(({ failed }) => {
@@ -165,6 +173,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   })
   abort.signal.throwIfAborted()
   lifetime.add(() => host.runQuitHandlers())
+  reportStartupProgress('activate')
   await activateBackendServices({
     supervised: true,
     registerCleanup: (cleanup) => lifetime.add(cleanup),

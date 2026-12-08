@@ -23,7 +23,8 @@ import {
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import type {
   BackendConnectionPurpose,
-  BackendDocumentRole
+  BackendDocumentRole,
+  BackendStartupProgressMessage
 } from '../../shared/backend/backend-service-contract'
 
 /** The trusted renderer page this document is, or null when it may not hold a backend port. */
@@ -46,6 +47,19 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
   }
   const page = new URL(url).pathname.split('/').at(-1)
   return page === 'space.html' ? 'space' : page === 'popout.html' ? 'popout' : 'main'
+}
+
+export function listTrustedBackendWindows(): WebContents[] {
+  if (typeof BrowserWindow.getAllWindows !== 'function') {
+    return []
+  }
+  const windows: WebContents[] = []
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && backendDocumentRole(win.webContents) !== null) {
+      windows.push(win.webContents)
+    }
+  }
+  return windows
 }
 
 export function createBackendDesktopCapabilities(
@@ -170,15 +184,31 @@ export type BackendChildMessage = {
   protocol?: number
   capabilities?: string[]
   incarnation?: string
+  stage?: string
 }
 
 export function isBackendReadyMessage(
-  message: BackendChildMessage
+  message: BackendChildMessage,
+  requiredCapabilities: readonly string[] = ['usage']
 ): message is BackendChildMessage & { incarnation: string } {
   return (
     message.type === 'ready' &&
     message.protocol === 1 &&
-    Boolean(message.capabilities?.includes('usage')) &&
+    requiredCapabilities.every((capability) =>
+      Boolean(message.capabilities?.includes(capability))
+    ) &&
     typeof message.incarnation === 'string'
+  )
+}
+
+export function isBackendStartupProgressMessage(
+  message: BackendChildMessage
+): message is BackendStartupProgressMessage {
+  return (
+    message.type === 'startup-progress' &&
+    typeof message.incarnation === 'string' &&
+    message.incarnation.length > 0 &&
+    typeof message.stage === 'string' &&
+    message.stage.length > 0
   )
 }
