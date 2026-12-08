@@ -161,7 +161,7 @@ export function createAiVaultServicePendingCall(
   return call
 }
 
-function armAiVaultServiceCancellationTimeout(
+export function armAiVaultServiceCancellationTimeout(
   call: AiVaultServicePendingCall,
   onExpired: () => void
 ): void {

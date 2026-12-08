@@ -1,89 +1,86 @@
-import { useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
 import {
-  PanResponder,
-  type GestureResponderEvent,
-  type PanResponderGestureState
-} from 'react-native'
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  createPinchGesture,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  updatePinchZoom,
-  type PinchGesture
-} from '../screencast/mobile-browser-frame-state'
-import {
-  clampBrowserZoomState,
-  readLocalTouchPoint,
-  type BrowserFrameGeometry,
-  type BrowserTouchLayout,
-  type BrowserZoomState
+import type {
+  BrowserFrameGeometry,
+  BrowserPoint,
+  BrowserTouchLayout,
+  BrowserZoomState
 } from './browser-touch-geometry'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
-
+import {
+  createBrowserPointerController,
+  type BrowserPointerController
+} from './browser-pointer-controller'
 import { useMobileBrowserCommands } from './use-mobile-browser-commands'
-const TAP_SLOP = 16
-const SCROLL_START_SLOP = 14
-const LONG_PRESS_MS = 550
-const WHEEL_INTERVAL_MS = 24
 
-type PanGesture = { x: number; y: number; offsetX: number; offsetY: number }
+const WHEEL_LINE_HEIGHT_PX = 16
+
 type SendBrowserRequest = (
   send: BrowserPageCommandSend,
   options?: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number }
 ) => Promise<unknown | null>
 
 type MobileBrowserInteractionArgs = {
-  clearLongPressTimer: () => void
   client: RpcClient | null
   /** True while a dialog or prompt card covers the page, so touches never reach the page under it. */
   pageCoveredRef: { current: boolean }
-  /** Set when a card covered the page mid-touch; the rest of that touch never reaches the page. */
-  gestureCancelledRef: { current: boolean }
   frameGeometry: BrowserFrameGeometry | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
   layoutRef: { current: BrowserTouchLayout | null }
-  longPressTimerRef: { current: ReturnType<typeof setTimeout> | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
-  panRef: { current: PanGesture | null }
-  pinchRef: { current: PinchGesture | null }
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
-  scrollingRef: { current: boolean }
-  startPointRef: { current: { x: number; y: number; t: number } | null }
   setZoom: Dispatch<SetStateAction<BrowserZoomState>>
   zoomRef: { current: BrowserZoomState }
 }
 
+function readLocalEventPoint(surface: HTMLElement, event: MouseEvent): BrowserPoint | null {
+  const rect = surface.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+}
+
+function wheelDeltaInPixels(event: WheelEvent, surfaceHeight: number): { dx: number; dy: number } {
+  const scale =
+    event.deltaMode === 1
+      ? WHEEL_LINE_HEIGHT_PX
+      : event.deltaMode === 2
+        ? Math.max(surfaceHeight, 1)
+        : 1
+  return {
+    dx: Number.isFinite(event.deltaX) ? event.deltaX * scale : 0,
+    dy: Number.isFinite(event.deltaY) ? event.deltaY * scale : 0
+  }
+}
+
 export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs) {
   const {
-    clearLongPressTimer,
     client,
     pageCoveredRef,
-    gestureCancelledRef,
     frameGeometry,
     frameMetadataRef,
     layoutRef,
-    longPressTimerRef,
     onToast,
     pageParams,
-    panRef,
-    pinchRef,
-    scrollingRef,
     sendBrowserRequest,
     setDialog,
     setError,
     setZoom,
-    startPointRef,
     zoomRef
   } = args
-  const rightClickSentRef = useRef(false)
-  const lastWheelRef = useRef({ dx: 0, dy: 0, at: 0 })
-  const wheelGestureIdRef = useRef(0)
+  const [surfaceNode, setSurfaceNode] = useState<HTMLDivElement | null>(null)
   const { mapTouchPoint, pageInput, sendDialogCommand, sendPointerClick, sendWheel } =
     useMobileBrowserCommands({
       client,
@@ -97,183 +94,174 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       zoomRef
     })
 
-  const handleResponderGrant = useCallback(
-    (event: GestureResponderEvent) => {
-      gestureCancelledRef.current = false
-      const pinch = createPinchGesture(event, frameGeometry, zoomRef.current)
-      if (pinch) {
-        clearLongPressTimer()
-        pinchRef.current = pinch
-        panRef.current = null
-        startPointRef.current = null
-        return
-      }
-      const startPoint = readLocalTouchPoint(event.nativeEvent)
-      if (!startPoint) {
-        return
-      }
-      startPointRef.current = { x: startPoint.x, y: startPoint.y, t: Date.now() }
-      rightClickSentRef.current = false
-      scrollingRef.current = false
-      wheelGestureIdRef.current += 1
-      lastWheelRef.current = { dx: 0, dy: 0, at: 0 }
-      panRef.current =
-        zoomRef.current.scale > MIN_ZOOM
-          ? {
-              x: startPoint.x,
-              y: startPoint.y,
-              offsetX: zoomRef.current.offsetX,
-              offsetY: zoomRef.current.offsetY
-            }
-          : null
-      clearLongPressTimer()
-      longPressTimerRef.current = setTimeout(() => {
-        const start = startPointRef.current
-        if (!start) {
-          return
+  const latestRef = useRef({
+    frameGeometry,
+    mapTouchPoint,
+    onToast,
+    sendPointerClick,
+    sendWheel,
+    setZoom
+  })
+  useLayoutEffect(() => {
+    latestRef.current = {
+      frameGeometry,
+      mapTouchPoint,
+      onToast,
+      sendPointerClick,
+      sendWheel,
+      setZoom
+    }
+  }, [frameGeometry, mapTouchPoint, onToast, sendPointerClick, sendWheel, setZoom])
+
+  const [controller] = useState<BrowserPointerController>(() =>
+    createBrowserPointerController({
+      getGeometry: () => latestRef.current.frameGeometry,
+      getZoom: () => zoomRef.current,
+      isPageCovered: () => pageCoveredRef.current,
+      onZoom: (next) => {
+        zoomRef.current = next
+        latestRef.current.setZoom(next)
+      },
+      onClick: (local, button) => {
+        const point = latestRef.current.mapTouchPoint(local.x, local.y)
+        if (point) {
+          void latestRef.current.sendPointerClick(point, button)
         }
-        const point = mapTouchPoint(start.x, start.y)
+      },
+      onLongPress: (local) => {
+        const point = latestRef.current.mapTouchPoint(local.x, local.y)
         if (!point) {
           return
         }
-        rightClickSentRef.current = true
-        void sendPointerClick(point, 'right')
-        onToast('Right click')
-      }, LONG_PRESS_MS)
-    },
-    [clearLongPressTimer, frameGeometry, mapTouchPoint, onToast, sendPointerClick]
+        void latestRef.current.sendPointerClick(point, 'right')
+        latestRef.current.onToast('Right click')
+      },
+      onWheel: (local, screenDx, screenDy, gestureId) => {
+        // Clamp wheel anchor to the frame so captured drags keep scrolling past letterbox edges.
+        const point = latestRef.current.mapTouchPoint(local.x, local.y, { clampToFrame: true })
+        if (point) {
+          latestRef.current.sendWheel(point, screenDx, screenDy, gestureId)
+        }
+      }
+    })
   )
 
-  const handleResponderMove = useCallback(
-    (event: GestureResponderEvent, gesture: PanResponderGestureState) => {
-      if (gestureCancelledRef.current) {
-        return
-      }
-      const startedPinch = pinchRef.current
-        ? null
-        : createPinchGesture(event, frameGeometry, zoomRef.current)
-      if (startedPinch) {
-        clearLongPressTimer()
-        pinchRef.current = startedPinch
-        panRef.current = null
-        startPointRef.current = null
-      }
-      const activePinch = pinchRef.current
-      const nextPinch = activePinch ? updatePinchZoom(event, frameGeometry, activePinch) : null
-      if (nextPinch) {
-        clearLongPressTimer()
-        zoomRef.current = nextPinch
-        setZoom(nextPinch)
-        return
-      }
-      if (activePinch) {
-        pinchRef.current = null
-      }
-      const moved = Math.hypot(gesture.dx, gesture.dy)
-      if (moved > TAP_SLOP) {
-        clearLongPressTimer()
-      }
-      const activePan = panRef.current
-      if (activePan && frameGeometry) {
-        const currentPoint = readLocalTouchPoint(event.nativeEvent)
-        if (!currentPoint) {
-          return
-        }
-        if (!scrollingRef.current && moved <= TAP_SLOP) {
-          return
-        }
-        scrollingRef.current = true
-        startPointRef.current = null
-        const nextZoom = clampBrowserZoomState(
-          {
-            scale: zoomRef.current.scale,
-            offsetX: activePan.offsetX + currentPoint.x - activePan.x,
-            offsetY: activePan.offsetY + currentPoint.y - activePan.y
-          },
-          frameGeometry,
-          MIN_ZOOM,
-          MAX_ZOOM
-        )
-        zoomRef.current = nextZoom
-        setZoom(nextZoom)
-        return
-      }
-      if (!scrollingRef.current) {
-        if (moved <= SCROLL_START_SLOP) {
-          return
-        }
-        scrollingRef.current = true
-        startPointRef.current = null
-      }
-      const now = Date.now()
-      if (now - lastWheelRef.current.at < WHEEL_INTERVAL_MS) {
-        return
-      }
-      const deltaX = gesture.dx - lastWheelRef.current.dx
-      const deltaY = gesture.dy - lastWheelRef.current.dy
-      if (Math.abs(deltaX) + Math.abs(deltaY) < 8) {
-        return
-      }
-      const currentPoint = readLocalTouchPoint(event.nativeEvent)
-      if (!currentPoint) {
-        return
-      }
-      const point = mapTouchPoint(currentPoint.x, currentPoint.y)
+  useEffect(() => {
+    const surface = surfaceNode
+    if (!surface) {
+      return
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const point = readLocalEventPoint(surface, event)
       if (!point) {
         return
       }
-      lastWheelRef.current = { dx: gesture.dx, dy: gesture.dy, at: now }
-      sendWheel(point, deltaX, deltaY, wheelGestureIdRef.current)
-    },
-    [clearLongPressTimer, frameGeometry, mapTouchPoint, sendWheel]
-  )
-
-  const handleResponderRelease = useCallback(
-    (event: GestureResponderEvent, gesture: PanResponderGestureState) => {
-      clearLongPressTimer()
-      pinchRef.current = null
-      panRef.current = null
-      const start = startPointRef.current
-      startPointRef.current = null
-      const wasScrolling = scrollingRef.current
-      scrollingRef.current = false
-      if (!start || rightClickSentRef.current || wasScrolling) {
+      const accepted = controller.pointerDown({
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        button: event.button,
+        isPrimary: event.isPrimary,
+        x: point.x,
+        y: point.y,
+        now: Date.now()
+      })
+      if (accepted) {
+        try {
+          surface.setPointerCapture(event.pointerId)
+        } catch {}
+      }
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        controller.pointerCancel(event.pointerId)
         return
       }
-      const moved = Math.hypot(gesture.dx, gesture.dy)
-      if (moved <= TAP_SLOP && Date.now() - start.t < LONG_PRESS_MS) {
-        // Resolve native taps at touch-up; touch-down makes finger drift feel like click lands off target.
-        const release = readLocalTouchPoint(event.nativeEvent) ?? start
-        const point = mapTouchPoint(release.x, release.y)
-        if (point) {
-          void sendPointerClick(point, 'left')
-        }
+      const point = readLocalEventPoint(surface, event)
+      if (!point) {
+        return
       }
-    },
-    [clearLongPressTimer, mapTouchPoint, sendPointerClick]
-  )
+      controller.pointerMove({
+        pointerId: event.pointerId,
+        x: point.x,
+        y: point.y,
+        now: Date.now()
+      })
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      const point = readLocalEventPoint(surface, event)
+      if (!point) {
+        controller.pointerCancel(event.pointerId)
+        return
+      }
+      controller.pointerUp({
+        pointerId: event.pointerId,
+        x: point.x,
+        y: point.y,
+        now: Date.now()
+      })
+    }
+    const onPointerCancel = (event: PointerEvent) => {
+      controller.pointerCancel(event.pointerId)
+    }
+    const onWindowBlur = () => {
+      controller.cancel()
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (pageCoveredRef.current) {
+        return
+      }
+      // Prevent Safari/iPadOS trackpad pinch-zoom from scaling the host WebView shell.
+      if (event.ctrlKey) {
+        event.preventDefault()
+        return
+      }
+      const point = readLocalEventPoint(surface, event)
+      if (!point) {
+        return
+      }
+      event.preventDefault()
+      const { dx, dy } = wheelDeltaInPixels(
+        event,
+        layoutRef.current?.height ?? surface.clientHeight
+      )
+      controller.wheel({
+        x: point.x,
+        y: point.y,
+        deltaX: dx,
+        deltaY: dy,
+        ctrlKey: event.ctrlKey,
+        now: Date.now()
+      })
+    }
+    // Suppress WebKit's native long-press callout and local context menu so remote right-click owns it.
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault()
+    }
+    surface.addEventListener('pointerdown', onPointerDown)
+    surface.addEventListener('pointermove', onPointerMove)
+    surface.addEventListener('pointerup', onPointerUp)
+    surface.addEventListener('pointercancel', onPointerCancel)
+    surface.addEventListener('lostpointercapture', onPointerCancel)
+    surface.addEventListener('wheel', onWheel, { passive: false })
+    surface.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      controller.cancel()
+      surface.removeEventListener('pointerdown', onPointerDown)
+      surface.removeEventListener('pointermove', onPointerMove)
+      surface.removeEventListener('pointerup', onPointerUp)
+      surface.removeEventListener('pointercancel', onPointerCancel)
+      surface.removeEventListener('lostpointercapture', onPointerCancel)
+      surface.removeEventListener('wheel', onWheel)
+      surface.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [controller, layoutRef, pageCoveredRef, surfaceNode])
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !pageCoveredRef.current,
-        onMoveShouldSetPanResponder: () => !pageCoveredRef.current,
-        onPanResponderGrant: handleResponderGrant,
-        onPanResponderMove: handleResponderMove,
-        onPanResponderRelease: handleResponderRelease,
-        onPanResponderTerminate: () => {
-          clearLongPressTimer()
-          pinchRef.current = null
-          panRef.current = null
-          scrollingRef.current = false
-          startPointRef.current = null
-        },
-        // The long-press right-click outlives the WebView's own long-press contextmenu at ~500 ms.
-        onPanResponderTerminationRequest: (event) =>
-          !('type' in event.nativeEvent) || event.nativeEvent.type !== 'contextmenu'
-      }),
-    [clearLongPressTimer, handleResponderGrant, handleResponderMove, handleResponderRelease]
-  )
-
-  return { panResponder, pageInput, sendDialogCommand }
+  return {
+    setViewportSurfaceNode: setSurfaceNode,
+    cancelGesture: controller.cancel,
+    pageInput,
+    sendDialogCommand
+  }
 }
