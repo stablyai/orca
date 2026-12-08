@@ -11,6 +11,7 @@ import {
   type WslDriveLegacyGitSetting
 } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import { wslMoveCatalogCandidates, wslMoveDistroOfPath } from './wsl-move-scope-rows'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
@@ -47,6 +48,11 @@ export function wslBridgeChoiceRecorded(
 
 /** Only a distro with no move state, or whose "Not now" lapsed, is asked. */
 function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: number): boolean {
+  // The answer outlives the state (a Restore leaves it pending): honour it first.
+  const answer = record ? wslMoveOrchestratorAnswerOf(record) : undefined
+  if (answer && (answer.choice === 'not-asked' || now < answer.until)) {
+    return false
+  }
   const state = record?.state
   if (!state || state.kind === 'idle' || state.kind === 'pending') {
     return true
