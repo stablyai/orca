@@ -330,6 +330,7 @@
       "clearNotes": "Effacer les notes",
       "resetZoom": "Réinitialiser le zoom",
       "resetViewport": "Réinitialiser la taille de la zone d'affichage",
+      "stopFitWidth": "Ne plus ajuster à la largeur",
       "findOnPage": "Rechercher dans la page",
       "profile": "Profil",
       "annotateModeWithShortcut": "Annoter, capturer ou dessiner ({{value0}})",

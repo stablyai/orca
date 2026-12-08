@@ -1,34 +1,32 @@
 import {
-  acquireElectronDebugger,
-  type ElectronDebuggerLease
-} from '../../cdp/debugger/electron-debugger-lease'
+  applyGuestColorScheme,
+  releaseGuestColorSchemeLease,
+  type GuestColorSchemeLease
+} from './browser-site-color-scheme-lease'
 import { getBrowserSiteDisplay, updateBrowserSiteDisplay } from './browser-site-display-store'
-import { fitGuestPageWidth, watchGuestPdfViewerFit } from './browser-page-fit-width-script'
+import { fitGuestPageWidth } from './browser-page-fit-width-script'
 import {
   browserSiteDisplayKey,
   type BrowserPageSiteDisplay,
-  type BrowserSiteColorScheme
+  type BrowserSiteColorScheme,
+  type BrowserSiteDisplay
 } from '../../../../shared/browser/site-settings/browser-site-display'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
-  nextBrowserPageZoomWithFitStop,
+  nextBrowserPageZoomLevel,
   normalizeBrowserPageZoomLevel,
   type BrowserPageZoomDirection
 } from '../../../../shared/browser/site-settings/browser-page-zoom'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
 
 type TrackedGuest = {
   guest: Electron.WebContents
   profileId: string | null
   fallbackColorScheme?: BrowserSiteColorScheme
+  /** Sticky once fitted so BFcache restores after toggling fit off still clean up. */
+  fitWidthUsed: boolean
   stopWatchingDomReady: () => void
-  colorScheme: {
-    lease: ElectronDebuggerLease
-    stopWatchingDetach: () => void
-    /** An active site override must be cleared when leaving the site. */
-    standing: boolean
-  } | null
+  colorScheme: GuestColorSchemeLease | null
 }
 
 const ZOOM_EPSILON = 1e-6
@@ -64,22 +62,14 @@ export class BrowserSiteDisplayController {
     // dom-ready follows Electron's post-commit copy of the embedder zoom.
     const onDomReady = (): void => {
       this.applyZoom(guest.id)
-      if (this.getPageDisplay(guest.id)?.fitWidth) {
-        this.applyFitWidth(guest.id, true)
-      }
+      this.applySavedFitWidth(guest.id)
     }
     guest.on('dom-ready', onDomReady)
-    const stopWatchingPdfFit = watchGuestPdfViewerFit(
-      guest,
-      () => this.getPageDisplay(guest.id)?.fitWidth === true
-    )
     this.guests.set(guest.id, {
       guest,
       profileId: previous?.fallbackColorScheme ? previous.profileId : (profileId ?? 'default'),
-      stopWatchingDomReady: () => {
-        guest.off('dom-ready', onDomReady)
-        stopWatchingPdfFit()
-      },
+      fitWidthUsed: previous?.fitWidthUsed ?? false,
+      stopWatchingDomReady: () => guest.off('dom-ready', onDomReady),
       colorScheme: previous?.colorScheme ?? null,
       fallbackColorScheme: previous?.fallbackColorScheme
     })
@@ -87,6 +77,8 @@ export class BrowserSiteDisplayController {
       this.applyColorScheme(guest.id)
     }
     this.applyZoom(guest.id)
+    // The dom-ready registration fallback runs after the event this would otherwise wait for.
+    this.applySavedFitWidth(guest.id)
   }
 
   /** Each admitted document needs its effective media before authored scripts, even on reload. */
@@ -102,6 +94,7 @@ export class BrowserSiteDisplayController {
       tracked = {
         guest,
         profileId: null,
+        fitWidthUsed: false,
         stopWatchingDomReady: () => {},
         colorScheme: null
       }
@@ -140,6 +133,20 @@ export class BrowserSiteDisplayController {
   onMainFrameNavigationCommitted(guestId: number): void {
     this.applyColorScheme(guestId)
     this.applyZoom(guestId)
+    const tracked = this.guests.get(guestId)
+    if (!tracked || tracked.guest.isDestroyed()) {
+      return
+    }
+    const fitWidth = this.getPageDisplay(guestId)?.fitWidth === true
+    if (tracked.guest.isLoadingMainFrame()) {
+      // Normal navigations apply on dom-ready; only BFcache restores commit with a loaded frame.
+      return
+    }
+    if (fitWidth) {
+      this.applyFitWidth(guestId, true)
+    } else if (tracked.fitWidthUsed) {
+      this.applyFitWidth(guestId, false)
+    }
   }
 
   private reapplyZoom(): void {
@@ -164,28 +171,38 @@ export class BrowserSiteDisplayController {
     }
   }
 
-  /** fitLevel: zoom level at which the page fits its width, a stop between presets. */
-  zoomPage(
-    guestId: number,
-    direction: BrowserPageZoomDirection,
-    fitLevel: number | null = null
-  ): BrowserPageSiteDisplay | null {
+  /** A zoom step is an explicit scale, so it turns fit-width off. */
+  zoomPage(guestId: number, direction: BrowserPageZoomDirection): BrowserPageSiteDisplay | null {
     const display = this.getPageDisplay(guestId)
     const profileId = this.guests.get(guestId)?.profileId
     if (!display?.site || !profileId) {
       return display
     }
     // Step from saved zoom; Electron may have overwritten the live level with Orca UI zoom.
-    const step =
-      direction === 'reset'
-        ? { zoomLevel: this.defaultZoomLevel, fitWidth: false }
-        : nextBrowserPageZoomWithFitStop(display, direction, fitLevel)
-    const zoomLevel = step.zoomLevel === this.defaultZoomLevel ? undefined : step.zoomLevel
-    if (zoomLevel !== (display.siteHasZoom ? display.zoomLevel : undefined)) {
-      updateBrowserSiteDisplay(profileId, display.site, { zoomLevel })
-      this.forEachSiteGuest(profileId, display.site, (siteGuestId) => this.applyZoom(siteGuestId))
+    const next = nextBrowserPageZoomLevel(display.zoomLevel, direction, this.defaultZoomLevel)
+    const zoomLevel = next === this.defaultZoomLevel ? undefined : next
+    const zoomChanged = zoomLevel !== (display.siteHasZoom ? display.zoomLevel : undefined)
+    const fitChanged = display.fitWidth
+    if (!zoomChanged && !fitChanged) {
+      return display
     }
-    return this.setFitWidth(guestId, step.fitWidth)
+    const patch: Partial<BrowserSiteDisplay> = {}
+    if (zoomChanged) {
+      patch.zoomLevel = zoomLevel
+    }
+    if (fitChanged) {
+      patch.fitWidth = undefined
+    }
+    updateBrowserSiteDisplay(profileId, display.site, patch)
+    this.forEachSiteGuest(profileId, display.site, (siteGuestId) => {
+      if (zoomChanged) {
+        this.applyZoom(siteGuestId)
+      }
+      if (fitChanged) {
+        this.applyFitWidth(siteGuestId, false)
+      }
+    })
+    return this.getPageDisplay(guestId)
   }
 
   setColorScheme(
@@ -217,10 +234,19 @@ export class BrowserSiteDisplayController {
     return this.getPageDisplay(guestId)
   }
 
+  private applySavedFitWidth(guestId: number): void {
+    if (this.getPageDisplay(guestId)?.fitWidth) {
+      this.applyFitWidth(guestId, true)
+    }
+  }
+
   private applyFitWidth(guestId: number, fitWidth: boolean): void {
-    const guest = this.guests.get(guestId)?.guest
-    if (guest && !guest.isDestroyed()) {
-      fitGuestPageWidth(guest, fitWidth)
+    const tracked = this.guests.get(guestId)
+    if (tracked && !tracked.guest.isDestroyed()) {
+      if (fitWidth) {
+        tracked.fitWidthUsed = true
+      }
+      fitGuestPageWidth(tracked.guest, fitWidth)
     }
   }
 
@@ -258,70 +284,28 @@ export class BrowserSiteDisplayController {
     }
     const colorScheme =
       this.getPageDisplay(guestId, documentUrl)?.colorScheme ?? tracked.fallbackColorScheme
-    if (!colorScheme && !tracked.colorScheme?.standing) {
-      return
-    }
-    const state = tracked.colorScheme ?? this.acquireColorScheme(tracked)
-    if (!state) {
-      return
-    }
-    state.standing = colorScheme !== undefined
-    // Reapply on navigation because an agent's setEmulatedMedia replaces all emulated features.
-    tracked.guest.debugger
-      .sendCommand('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-color-scheme', value: colorScheme ?? '' }]
-      })
-      .catch((error: unknown) => {
-        console.warn('[browser-site-display] failed to set the page color scheme', {
-          guestWebContentsId: guestId,
-          error: errorMessage(error)
-        })
-      })
-  }
-
-  // Keep a lifetime lease so an agent releasing its earlier lease cannot clear the scheme.
-  private acquireColorScheme(tracked: TrackedGuest): TrackedGuest['colorScheme'] {
-    const { guest } = tracked
-    let lease: ElectronDebuggerLease
-    try {
-      lease = acquireElectronDebugger(guest)
-    } catch (error) {
-      // DevTools can prevent attachment; retry on the next navigation.
-      console.warn('[browser-site-display] could not attach to set the page color scheme', {
-        guestWebContentsId: guest.id,
-        error: errorMessage(error)
-      })
-      return null
-    }
-    // DevTools detachment clears emulation; reacquire the lease on the next navigation.
-    const onDetach = (): void => this.releaseColorScheme(guest.id)
-    guest.debugger.on('detach', onDetach)
-    tracked.colorScheme = {
-      lease,
-      stopWatchingDetach: () => guest.debugger.off('detach', onDetach),
-      standing: false
-    }
-    return tracked.colorScheme
+    applyGuestColorScheme({
+      guest: tracked.guest,
+      colorScheme,
+      current: tracked.colorScheme,
+      // Look up by guestId so a re-registration's replacement record receives detach cleanup.
+      setLease: (next) => {
+        const live = this.guests.get(guestId)
+        if (live) {
+          live.colorScheme = next
+        }
+      }
+    })
   }
 
   private releaseColorScheme(guestId: number): void {
     const tracked = this.guests.get(guestId)
-    const state = tracked?.colorScheme
-    if (!tracked || !state) {
+    if (!tracked?.colorScheme) {
       return
     }
+    const state = tracked.colorScheme
     tracked.colorScheme = null
-    try {
-      state.stopWatchingDetach()
-    } catch {
-      // The guest may already be destroyed.
-    } finally {
-      try {
-        state.lease.release()
-      } catch {
-        // The guest may already be destroyed.
-      }
-    }
+    releaseGuestColorSchemeLease(state)
   }
 }
 

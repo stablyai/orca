@@ -11,7 +11,6 @@ import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
 import { BrowserPasswordSaveButton } from '../passwords/BrowserPasswordSaveButton'
 import { BrowserReloadControl } from './toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from './toolbar/BrowserToolbarMenu'
-import { BrowserFitWidthButton } from './toolbar/browser-fit-width-button'
 import {
   BrowserExtensionToolbar,
   BrowserExtensionsMenuSub
@@ -200,12 +199,6 @@ export function BrowserPageToolbar({
                 url={currentBrowserUrl}
                 viewportPresetId={viewportPresetId}
                 onApplyViewportPreset={applyViewportPreset}
-                isActive={isActive}
-              />
-              <BrowserFitWidthButton
-                browserPageId={browserPageId}
-                siteDisplaySource={siteDisplaySource}
-                url={currentBrowserUrl}
                 isActive={isActive}
               />
               {openSourceFile ? <BrowserOpenSourceFileButton onOpen={openSourceFile} /> : null}

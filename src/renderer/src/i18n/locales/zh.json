@@ -24139,6 +24139,7 @@
       "clearNotes": "清除注释",
       "resetZoom": "重置缩放",
       "resetViewport": "重置视口尺寸",
+      "stopFitWidth": "停止适应宽度",
       "findOnPage": "在页面中查找",
       "profile": "配置文件",
       "annotateModeWithShortcut": "注释、抓取或绘制（{{value0}}）",

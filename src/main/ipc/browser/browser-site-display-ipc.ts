@@ -1,4 +1,4 @@
-import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { isBrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
 import {
   isBrowserSiteColorScheme,
@@ -37,11 +37,7 @@ export function registerBrowserSiteDisplayHandlers(
       if (guestId === null || !isBrowserPageZoomDirection(direction)) {
         return null
       }
-      const guest = direction === 'reset' ? undefined : webContents.fromId(guestId)
-      const { measureBrowserPageFitLevel } =
-        await import('../../browser/site-settings/display/browser-page-fit-width-script')
-      const fitLevel = guest ? await measureBrowserPageFitLevel(guest) : null
-      return (await loadController()).zoomPage(guestId, direction, fitLevel)
+      return (await loadController()).zoomPage(guestId, direction)
     }
   )
 
