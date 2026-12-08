@@ -1,7 +1,7 @@
 import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner-qoder-parser'
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
-import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
+import { createSnapshottableCodexResumeState } from '../scanners/codex/session-scanner-codex-resume-restore'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
 import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
@@ -30,7 +30,7 @@ export function resumableStateFactoryFor(
       return (messages) => createCodebuddySessionResumeState(candidate.file, messages)
     case 'codex':
       return (messages) =>
-        createCodexSessionResumeState(candidate.file, candidate.codexHome, messages)
+        createSnapshottableCodexResumeState(candidate.file, candidate.codexHome, messages)
     case 'cursor':
       return isCursorAcpSessionStorePath(candidate.file.path)
         ? null
