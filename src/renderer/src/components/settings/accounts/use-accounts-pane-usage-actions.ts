@@ -178,25 +178,14 @@ export function useAccountsPaneUsageActions(
     })
   }
 
-  const { claudeReset, codexReset, claudeResetDialogProps, codexResetDialogProps } =
-    useAccountsPaneResetActions(model, {
-      scopeEnvironmentId,
-      refreshScopeKey,
-      wslHostDistro,
-      claudeSectionShown,
-      codexSectionShown,
-      roster
-    })
-  const lastResetDialogProviderRef = useRef<'claude' | 'codex'>('codex')
-  if (claudeResetDialogProps?.open) {
-    lastResetDialogProviderRef.current = 'claude'
-  } else if (codexResetDialogProps.open) {
-    lastResetDialogProviderRef.current = 'codex'
-  }
-  const resetDialogProps =
-    lastResetDialogProviderRef.current === 'claude' && claudeResetDialogProps
-      ? claudeResetDialogProps
-      : codexResetDialogProps
+  const { claudeReset, codexReset, resetDialogProps } = useAccountsPaneResetActions(model, {
+    scopeEnvironmentId,
+    refreshScopeKey,
+    wslHostDistro,
+    claudeSectionShown,
+    codexSectionShown,
+    roster
+  })
 
   return {
     usageActions: {

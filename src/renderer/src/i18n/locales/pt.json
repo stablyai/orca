@@ -5217,9 +5217,6 @@
             "hoursAgo": "há {{hours}} h",
             "updatedAgo": "Atualizado {{time}}",
             "notYetUpdated": "Ainda não atualizado",
-            "rateLimitResetsAvailable_one": "{{count}} redefinição de limite de taxa disponível",
-            "rateLimitResetsAvailable_other": "{{count}} redefinições de limite de taxa disponíveis",
-            "rateLimitResetsAvailable_many": "{{count}} redefinições de limite de taxa disponíveis",
             "unsupportedOwner": "Uso indisponível para {{server}}"
           },
           "SshTargetStatusRow": {

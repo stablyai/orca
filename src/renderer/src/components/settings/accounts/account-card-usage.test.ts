@@ -237,7 +237,7 @@ describe('canOfferAccountReset', () => {
     ).toBe(false)
 
     // Claude with a matching grant at a hit limit (including 99.6% rounding to 100%) offers reset on active host cards
-    const futureReset = Date.now() + HOUR
+    const futureReset = Date.UTC(2099, 0, 1)
     const claudeWithGrant = reading({
       provider: 'claude',
       session: {

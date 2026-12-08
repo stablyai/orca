@@ -6397,7 +6397,6 @@
             "hoursAgo": "{{hours}} 小時前",
             "updatedAgo": "更新於 {{time}}",
             "notYetUpdated": "尚未更新",
-            "rateLimitResetsAvailable_other": "可重設速率限制 {{count}} 次",
             "unsupportedOwner": "{{server}} 無法取得用量"
           },
           "SshTargetStatusRow": {

@@ -88,12 +88,12 @@ export function useCodexResetAction(
   }, [])
 
   useLayoutEffect(() => {
-    if (resetBlocked) {
+    if (resetBlocked || !offerAvailable) {
       resetConfirmationRevision.current += 1
       setResetConfirmOpen(false)
       setSkipFutureResetConfirm(false)
     }
-  }, [resetBlocked])
+  }, [resetBlocked, offerAvailable])
 
   // Why: handlers and the post-write recheck run after commit, so they read the committed offer.
   useLayoutEffect(() => {
@@ -129,7 +129,7 @@ export function useCodexResetAction(
 
   const canRedeemCurrentReset = (): boolean =>
     enabled &&
-    offerAvailableRef.current &&
+    (offerAvailableRef.current || resetFailed) &&
     mountedRef.current &&
     (hostEnvironmentId !== null || useAppStore.getState().rateLimits.codexTarget.runtime === 'host')
 

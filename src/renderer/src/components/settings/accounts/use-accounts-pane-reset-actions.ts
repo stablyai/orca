@@ -50,8 +50,7 @@ export function useAccountsPaneResetActions(
 ): {
   claudeReset: AccountsPaneCodexResetAction
   codexReset: AccountsPaneCodexResetAction
-  claudeResetDialogProps: ComponentProps<typeof CodexResetConfirmation> | null
-  codexResetDialogProps: ComponentProps<typeof CodexResetConfirmation>
+  resetDialogProps: ComponentProps<typeof CodexResetConfirmation>
 } {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -96,6 +95,9 @@ export function useAccountsPaneResetActions(
     scopeKey: string
     accountId: string
   } | null>(null)
+  const [lastResetDialogProvider, setLastResetDialogProvider] = useState<'claude' | 'codex'>(
+    'codex'
+  )
 
   const activeClaudeAccountId = getProviderAccountActiveIdForView(claudeAccounts, accountRuntime)
   const remoteRateLimits =
@@ -199,6 +201,27 @@ export function useAccountsPaneResetActions(
     }
   })
 
+  const codexResetDialogProps: ComponentProps<typeof CodexResetConfirmation> = {
+    open: codexReset.resetConfirmOpen,
+    onOpenChange: codexReset.setResetConfirmOpen,
+    skipFutureResetConfirm: codexReset.skipFutureResetConfirm,
+    onSkipChange: codexReset.setSkipFutureResetConfirm,
+    isRedeemingReset: codexReset.isRedeemingReset,
+    onConfirm: () => {
+      if (
+        !isRemoteAccountScope &&
+        activeResetAccountId &&
+        !matchesLiveLocalSelection('codex', activeResetAccountId)
+      ) {
+        codexReset.setResetConfirmOpen(false)
+        return
+      }
+      return codexReset.handleConfirmReset()
+    },
+    accountLabel: resetAccount ? getManagedAccountPrimaryLabel(resetAccount) : undefined,
+    hostLabel: isRemoteAccountScope ? accountRuntimeSentenceLabel : undefined
+  }
+
   return {
     claudeReset: {
       canRedeem: claudeReset.canRedeemReset,
@@ -211,6 +234,7 @@ export function useAccountsPaneResetActions(
         if (!isRemoteAccountScope && !matchesLiveLocalSelection('claude', accountId)) {
           return
         }
+        setLastResetDialogProvider('claude')
         setActiveClaudeResetTarget({ scopeKey: refreshScopeKey, accountId })
         claudeReset.handleResetMenuSelect()
       }
@@ -225,30 +249,14 @@ export function useAccountsPaneResetActions(
         if (!isRemoteAccountScope && !matchesLiveLocalSelection('codex', accountId)) {
           return
         }
+        setLastResetDialogProvider('codex')
         setActiveResetTarget({ scopeKey: refreshScopeKey, accountId })
         codexReset.handleResetMenuSelect()
       }
     },
-    claudeResetDialogProps,
-    codexResetDialogProps: {
-      open: codexReset.resetConfirmOpen,
-      onOpenChange: codexReset.setResetConfirmOpen,
-      skipFutureResetConfirm: codexReset.skipFutureResetConfirm,
-      onSkipChange: codexReset.setSkipFutureResetConfirm,
-      isRedeemingReset: codexReset.isRedeemingReset,
-      onConfirm: () => {
-        if (
-          !isRemoteAccountScope &&
-          activeResetAccountId &&
-          !matchesLiveLocalSelection('codex', activeResetAccountId)
-        ) {
-          codexReset.setResetConfirmOpen(false)
-          return
-        }
-        return codexReset.handleConfirmReset()
-      },
-      accountLabel: resetAccount ? getManagedAccountPrimaryLabel(resetAccount) : undefined,
-      hostLabel: isRemoteAccountScope ? accountRuntimeSentenceLabel : undefined
-    }
+    resetDialogProps:
+      lastResetDialogProvider === 'claude' && claudeResetDialogProps
+        ? claudeResetDialogProps
+        : codexResetDialogProps
   }
 }

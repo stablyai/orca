@@ -6474,8 +6474,6 @@
             "hoursAgo": "vor {{hours}} Std.",
             "updatedAgo": "Aktualisiert {{time}}",
             "notYetUpdated": "Noch nicht aktualisiert",
-            "rateLimitResetsAvailable_one": "{{count}} Ratenlimit-Zurücksetzung verfügbar",
-            "rateLimitResetsAvailable_other": "{{count}} Ratenlimit-Zurücksetzungen verfügbar",
             "unsupportedOwner": "Nutzung für {{server}} nicht verfügbar",
             "fbc80d8be2": "Zen-Guthaben",
             "c03c61f53f": "Guthaben",

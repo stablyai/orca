@@ -6809,12 +6809,7 @@
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
             "resetClaudeLimitTitle": "Reset Claude limit?",
-            "claudeRetryResetTooltip": "Reset didn't finish. Retry won't use a second reset",
             "claudeUseSingleKindTooltip": "Uses 1 of {{count}} {{kind}}",
-            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
-            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
-            "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available",
             "claudeResetKindSessionTitle": "5-hour reset",
             "claudeResetKindWeeklyTitle": "Weekly reset",
             "claudeResetKindFableTitle": "Fable reset",
@@ -7075,8 +7070,6 @@
             "hoursAgo": "{{hours}}h ago",
             "updatedAgo": "Updated {{time}}",
             "notYetUpdated": "Not yet updated",
-            "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available",
             "unsupportedOwner": "Usage unavailable for {{server}}",
             "deepseek": {
               "expired": {

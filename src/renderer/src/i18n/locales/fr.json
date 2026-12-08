@@ -6182,9 +6182,6 @@
             "hoursAgo": "il y a {{hours}} h",
             "updatedAgo": "Mis à jour {{time}}",
             "notYetUpdated": "Pas encore mis à jour",
-            "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
-            "rateLimitResetsAvailable_other": "{{count}} réinitialisations de limite de débit disponibles",
-            "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles",
             "unsupportedOwner": "Utilisation indisponible pour {{server}}"
           },
           "SshTargetStatusRow": {

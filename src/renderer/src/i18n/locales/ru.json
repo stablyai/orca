@@ -7040,10 +7040,6 @@
             "hoursAgo": "{{hours}} ч назад",
             "updatedAgo": "Обновлено {{time}}",
             "notYetUpdated": "Ещё не обновлено",
-            "rateLimitResetsAvailable_one": "Доступен {{count}} сброс лимита",
-            "rateLimitResetsAvailable_other": "Доступно {{count}} сброса лимита",
-            "rateLimitResetsAvailable_few": "Доступно {{count}} сброса лимита",
-            "rateLimitResetsAvailable_many": "Доступно {{count}} сброса лимита",
             "unsupportedOwner": "Использование недоступно для {{server}}",
             "deepseek": {
               "expired": {

@@ -175,16 +175,15 @@ function ChatUsageReset({
   if (!busy && (!count || count <= 0)) {
     return null
   }
-  const resetRateLimits =
-    credits || !result.reset
-      ? result.rateLimits
-      : {
-          ...result.rateLimits,
-          rateLimitResetCredits: {
-            availableCount: result.reset.available,
-            nextExpiresAt: result.reset.expiresAt
-          }
+  const resetRateLimits = result.reset
+    ? {
+        ...result.rateLimits,
+        rateLimitResetCredits: {
+          availableCount: result.reset.available,
+          nextExpiresAt: result.reset.expiresAt
         }
+      }
+    : result.rateLimits
   const redeem = async (): Promise<void> => {
     if (readBusy() || !result.reset) {
       return

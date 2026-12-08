@@ -5626,7 +5626,6 @@
             "hoursAgo": "{{hours}} 小时前",
             "updatedAgo": "更新于 {{time}}",
             "notYetUpdated": "尚未更新",
-            "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "unsupportedOwner": "{{server}} 的使用量不可用",
             "deepseek": {
               "expired": {

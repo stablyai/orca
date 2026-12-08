@@ -6491,8 +6491,6 @@
             "hoursAgo": "{{hours}} sa önce",
             "updatedAgo": "{{time}} güncellendi",
             "notYetUpdated": "Henüz güncellenmedi",
-            "rateLimitResetsAvailable_other": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
-            "rateLimitResetsAvailable_one": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
             "unsupportedOwner": "{{server}} için kullanım bilgisi alınamıyor"
           },
           "SshTargetStatusRow": {
