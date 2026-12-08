@@ -137,6 +137,18 @@ describe('predictive-echo row model and RTT gate', () => {
     ).toBe(0)
     expect(reads).toBe(0)
 
+    // Net-zero op sequences (insert + backspace) must not self-confirm on an unchanged silent row.
+    const pwBase = captureRowBaseline(makeGrid(20, 'Password: ', 10))!
+    const pwUnchanged = makeGrid(20, 'Password: ', 10).getLine(0)!
+    expect(
+      findFirstMatchingOpPrefix(pwBase, [op('insert', 's'), op('backspace')], pwUnchanged, 10)
+    ).toBe(0)
+
+    // Cross-prompt rewrite ('> ' -> 'PW ') must not false-confirm a space at col 2.
+    const promptBase = captureRowBaseline(makeGrid(20, '> ', 2))!
+    const rewrittenPrompt = makeGrid(20, 'PW ', 3).getLine(0)!
+    expect(findFirstMatchingOpPrefix(promptBase, [op('insert', ' ')], rewrittenPrompt, 3)).toBe(0)
+
     // Cursor-only ops still verify row content so a server redraw to "Error!" does not falsely match.
     const helloBase = captureRowBaseline(makeGrid(20, '$ hello', 7))!
     const leftOps = [op('cursor-left')]

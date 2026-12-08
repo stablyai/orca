@@ -76,10 +76,22 @@ function canOpsReachCursor(
   return false
 }
 
+function isSimNetZeroFromBaseline(baseline: RowBaseline, state: RowSimState): boolean {
+  if (state.cursorCol !== baseline.cursorX) {
+    return false
+  }
+  for (const [col, ch] of state.edits) {
+    if (ch !== baseline.chars[col]) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
- * Return the earliest prefix length (1..ops.length) whose simulated row and cursor match `liveLine`,
- * or 0 when no prefix matches. Always selects the earliest ambiguous match rather than assuming
- * transport-level input acknowledgements imply output delivery.
+ * Return the earliest non-trivial prefix length (1..ops.length) whose simulated row and cursor
+ * match `liveLine`, or 0 when none matches. Skips net-zero prefixes (indistinguishable from no
+ * echo) and validates the full row prefix `0..maxCol` so prompt rewrites cannot false-confirm.
  */
 export function findFirstMatchingOpPrefix(
   baseline: RowBaseline,
@@ -106,19 +118,23 @@ export function findFirstMatchingOpPrefix(
     if (!applyRowOp(state, ops[i]!, baseline.cols)) {
       return 0
     }
-    if (state.cursorCol !== liveCursorX) {
+    if (state.cursorCol !== liveCursorX || isSimNetZeroFromBaseline(baseline, state)) {
       continue
     }
     const minCol = Math.min(state.dirtyMin, state.visitedMin)
     const maxCol = Math.max(state.dirtyMax, state.visitedMax)
-    if (matchesLiveRangeFromSim(liveLine, state, liveCursorX, minCol, maxCol, scratch)) {
+    if (
+      matchesLiveRangeFromSim(liveLine, state, liveCursorX, minCol, maxCol, scratch) &&
+      (minCol === 0 ||
+        matchesLiveRangeFromSim(liveLine, state, liveCursorX, 0, minCol - 1, scratch))
+    ) {
       return i + 1
     }
   }
   return 0
 }
 
-/** True when the live row still matches `baseline` across the pending edit and cursor span. */
+/** True when the live row still matches `baseline` across `0..maxCol` (prompt prefix + edit span). */
 export function isLiveRowUnchangedFromBaseline(
   baseline: RowBaseline,
   sim: Pick<RowSimState, 'dirtyMin' | 'dirtyMax' | 'visitedMin' | 'visitedMax'>,
@@ -128,17 +144,9 @@ export function isLiveRowUnchangedFromBaseline(
   if (liveCursorX !== baseline.cursorX) {
     return false
   }
-  const minCol = Math.min(sim.dirtyMin, sim.visitedMin)
   const maxCol = Math.max(sim.dirtyMax, sim.visitedMax)
   const scratch: MutableGridCell = { char: ' ', width: 1, dim: false }
-  return matchesLiveRangeFromBaseline(
-    liveLine,
-    baseline.chars,
-    liveCursorX,
-    minCol,
-    maxCol,
-    scratch
-  )
+  return matchesLiveRangeFromBaseline(liveLine, baseline.chars, liveCursorX, 0, maxCol, scratch)
 }
 
 export function buildPredictedCells(
