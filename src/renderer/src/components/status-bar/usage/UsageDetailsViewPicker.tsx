@@ -248,6 +248,7 @@ export function UsageDetailsWindowCell({
           trend={trend}
           display={display}
           wide={isSingleWindow}
+          accountRowIds={section.accounts.map((a) => a.id)}
           highlightedAccountId={highlightedAccountId}
           ariaLabel={`${section.name} ${wp.label}`}
         />
