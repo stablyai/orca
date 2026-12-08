@@ -47,6 +47,9 @@ export async function initializeMainProcessReady(
     // Startup now exits after failure; reopening would use a closing profile writer.
     markHostShuttingDown()
     state.desktopActivationGate = null
+    // Stop any started runtime backend before releasing profile admission.
+    await state.backend?.stop().catch(() => {})
+    state.backend = null
     const { closeDesktopCoreAfterStartupFailure } =
       await import('../core-desktop/desktop-core-startup-failure')
     await closeDesktopCoreAfterStartupFailure(state.core, {

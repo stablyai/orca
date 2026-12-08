@@ -111,6 +111,11 @@ export async function initializeBackendOwnedMainProcessReady(
   forwarder.register()
   app.once('will-quit', () => forwarder.dispose())
   app.on('activate', options.handleMacAppActivation)
+  if (process.platform === 'linux') {
+    const { refuseRealtimeSchedulingUnderZeroRtTime } =
+      await import('./linux-runtime/linux-realtime-scheduling-guard')
+    await refuseRealtimeSchedulingUnderZeroRtTime()
+  }
 
   const i18nAndMenuReady = initializeMainProcessI18nAndMenu()
   state.mainProcessI18nReady = i18nAndMenuReady.catch(() => {})

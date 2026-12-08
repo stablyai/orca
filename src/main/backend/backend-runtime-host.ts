@@ -22,6 +22,7 @@ import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
+import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -49,6 +50,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
+  // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
+  const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
+  registerCleanup(() => profileAdmission.release())
   registerCleanup(async () => {
     const closing = closeObservability()
     closeObservability = () => Promise.resolve()
