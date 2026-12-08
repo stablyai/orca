@@ -172,7 +172,7 @@ export async function notifyWatch(prompt, delivered) {
       }
     } else if (isTransientPushFailure(result.status)) {
       retry = true
-    } else {
+    } else if (result.status >= 200 && result.status < 300) {
       delivered.add(device.deviceToken)
     }
   }
