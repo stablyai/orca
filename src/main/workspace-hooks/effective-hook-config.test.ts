@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { getDefaultRepoHookSettings } from '../../shared/workspace-setup/repo-hook-settings-defaults'
 import { resolveUnattendedSetupDecision } from './effective-hook-config'
 
-function makeRepo(hookSettings?: WorkspaceHookOwner['hookSettings']): WorkspaceHookOwner {
+function makeRepo(
+  hookSettings?: Partial<NonNullable<WorkspaceHookOwner['hookSettings']>>
+): WorkspaceHookOwner {
   return {
     id: 'repo-1',
     path: '/tmp/repo',
     displayName: 'repo',
-    ...(hookSettings ? { hookSettings } : {})
+    ...(hookSettings ? { hookSettings: { ...getDefaultRepoHookSettings(), ...hookSettings } } : {})
   }
 }
 
@@ -19,8 +22,8 @@ describe('resolveUnattendedSetupDecision', () => {
       resolveUnattendedSetupDecision(
         makeRepo({
           setupRunPolicy: 'run-by-default',
-          commandSourcePolicy: 'repo-preferred',
-          scripts: {}
+          commandSourcePolicy: 'shared-only',
+          scripts: { setup: '', archive: '' }
         })
       )
     ).toBe('skip')
@@ -28,8 +31,8 @@ describe('resolveUnattendedSetupDecision', () => {
       resolveUnattendedSetupDecision(
         makeRepo({
           setupRunPolicy: 'ask',
-          commandSourcePolicy: 'repo-preferred',
-          scripts: {}
+          commandSourcePolicy: 'shared-only',
+          scripts: { setup: '', archive: '' }
         })
       )
     ).toBe('skip')
@@ -39,7 +42,7 @@ describe('resolveUnattendedSetupDecision', () => {
     const localOnlyRepo = makeRepo({
       setupRunPolicy: 'run-by-default',
       commandSourcePolicy: 'local-only',
-      scripts: { setup: 'pnpm install' }
+      scripts: { setup: 'pnpm install', archive: '' }
     })
     expect(resolveUnattendedSetupDecision(localOnlyRepo)).toBe('run')
     expect(resolveUnattendedSetupDecision(localOnlyRepo, 'skip')).toBe('skip')
@@ -48,7 +51,7 @@ describe('resolveUnattendedSetupDecision', () => {
         makeRepo({
           setupRunPolicy: 'ask',
           commandSourcePolicy: 'local-only',
-          scripts: { setup: 'pnpm install' }
+          scripts: { setup: 'pnpm install', archive: '' }
         })
       )
     ).toBe('skip')
