@@ -26,7 +26,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
@@ -136,6 +136,10 @@ export function sendQueuedStructuredAgentMessage(
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
+      }
+      const limited = await usageLimitRefusal(context, ctx)
+      if (limited) {
+        return limited
       }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
@@ -305,12 +309,13 @@ export function resumeStructuredAgentQueue(
       binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
-    run: async (ctx) => ({
-      ok: true,
-      value: {
-        resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-      }
-    }),
+    run: async (ctx) =>
+      (await usageLimitRefusal(context, ctx)) ?? {
+        ok: true,
+        value: {
+          resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
+        }
+      },
     // Replay must not lift a newer pause.
     replay: () => ({ resumed: false })
   }

@@ -14,7 +14,10 @@ import {
   queuedMessageCardSendNow
 } from './NativeChatQueuedMessageSendNow'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
-import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import {
+  useUsageLimitHoldsQueue,
+  type StructuredAgentSessionQueuedMessagesController
+} from './use-structured-agent-session-queued-messages'
 
 /** Other agents' waiting mail and what a person can do with it before the agent takes it. */
 export type NativeChatWaitingAgentMail = Pick<
@@ -48,6 +51,7 @@ export function NativeChatWaitingAgentMailActions({
   const t = useTranslate()
   const actions = useContext(NativeChatWaitingAgentMailContext)
   const ref = useRef<HTMLSpanElement>(null)
+  const limitHeld = useUsageLimitHoldsQueue()
   const store = actions?.editable ?? NOT_EDITABLE
   const readEditable = (): boolean => store.has(queuedMessageId)
   const editable = useSyncExternalStore(store.subscribe, readEditable, readEditable)
@@ -78,7 +82,7 @@ export function NativeChatWaitingAgentMailActions({
             variant="ghost"
             size="xs"
             className="min-h-[24px] min-w-[24px]"
-            disabled={actions.steerHeld || busy}
+            disabled={actions.steerHeld || limitHeld || busy}
             onClick={() => refocusAfter(actions.steer(queuedMessageId))}
           >
             <NativeChatPendingIcon pending={pending === 'send'} className="size-3">

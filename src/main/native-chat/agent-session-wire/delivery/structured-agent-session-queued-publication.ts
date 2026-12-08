@@ -10,6 +10,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
+  failureHoldsMail,
   queueBatchRevision,
   queuePauseLiftOnItsWay,
   visibleResumableQueuePause,
@@ -256,7 +257,13 @@ export async function readQueuePublication(
     const memo = await publishedQueueRows(journal)
     const { rows: cardRows, pauses } = memo
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
-    const resumable = visibleResumableQueuePause(pauses, cardRows)
+    // Clients show a usage limit as its own wait, not a pause; a person's Stop still shows over it.
+    const limited =
+      cardRows.length > 0 &&
+      pauses.some(failureHoldsMail) &&
+      (await journal.reads.usageLimitCut()) !== null
+    const shown = limited ? pauses.filter((pause) => !failureHoldsMail(pause)) : pauses
+    const resumable = visibleResumableQueuePause(shown, cardRows)
     // The input order indexes pending sends, so a held queue never rescans history.
     const input = await gate(journal, cardRows)
     if (!input) {

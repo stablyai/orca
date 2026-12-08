@@ -11,6 +11,7 @@ import type { StructuredAgentSessionCaller } from '../host/structured-agent-sess
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { journalRowReceiptResult } from '../operations/structured-agent-session-mutation-plans'
+import { usageLimitRefusal } from './structured-agent-session-queued-gate'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -43,6 +44,10 @@ export function sendAllQueuedStructuredAgentMessages(
       }
       if (!context.sessions.get(ctx.sessionId)?.child && (await keptAgentPending(ctx.sessionId))) {
         return invalid('Wait for the agent to finish before sending the queue.')
+      }
+      const limited = await usageLimitRefusal(context, ctx)
+      if (limited) {
+        return limited
       }
       await ctx.journal.appendQueueBatch(
         batch,
