@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
 import { openProfileStateDatabase } from '../database/profile-state-database'
@@ -287,5 +287,32 @@ describe('persistent profile state write worker', () => {
     expect(readState(committed.path, committed.profileId)).toEqual({
       settings: { interrupted: true }
     })
+  })
+
+  it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
+    const f = fixture()
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeStarted = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        closeStarted.resolve()
+        return closing
+      })
+    try {
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath,
+        writerIdleStopMs: 0
+      })
+      await authority.ready
+      await closeStarted.promise
+      expect(() => authority.assertWritable()).not.toThrow()
+      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"reopened":true}' }])
+      await authority.close()
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
+    } finally {
+      closeSpy.mockRestore()
+    }
   })
 })

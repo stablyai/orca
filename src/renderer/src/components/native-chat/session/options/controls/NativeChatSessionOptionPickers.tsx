@@ -136,6 +136,7 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
@@ -156,7 +157,13 @@ function SessionOptionPopover(props: {
         'Switches to {{agent}} for your next message',
         { agent: structuredAgentLabel(pendingSwitch.agent) }
       )
-    : null
+    : queuedSwitch
+      ? t(
+          'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
+          'Queued message switches to {{agent}}',
+          { agent: structuredAgentLabel(queuedSwitch.agent) }
+        )
+      : null
   const {
     accessibleName,
     tooltipLabel: baseTooltipLabel,
@@ -207,7 +214,7 @@ function SessionOptionPopover(props: {
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
-      {harnessSwitch && !harnessSwitch.entries ? (
+      {harnessSwitch && !harnessSwitch.entries && !harnessSwitch.unavailable ? (
         <HarnessSwitcherWarmUp harnessSwitch={harnessSwitch} />
       ) : null}
       <NativeChatSessionOptionPickerTrigger
@@ -226,7 +233,7 @@ function SessionOptionPopover(props: {
             options.some(sessionOptionDispatchUnconfirmed))
         }
         triggerRef={focusReturn.triggerRef}
-        onWarm={harnessSwitch ? requestHarnessWarmUp : undefined}
+        onWarm={harnessSwitch && !harnessSwitch.unavailable ? requestHarnessWarmUp : undefined}
         // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && canOpen) {

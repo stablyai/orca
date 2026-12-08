@@ -2162,7 +2162,16 @@
     "worktree.setupTrust.branchDiffersBody",
     "worktree.setupTrust.branchDiffersTitle",
     "worktree.setupTrust.branchSetupScript",
-    "worktree.setupTrust.runOnce"
+    "worktree.setupTrust.runOnce",
+    "wslMove.orchestrator.addOnHost",
+    "wslMove.orchestrator.cancel",
+    "wslMove.orchestrator.notAddedMany",
+    "wslMove.orchestrator.notAddedOne",
+    "wslMove.orchestrator.notFoundMany",
+    "wslMove.orchestrator.notFoundOne",
+    "wslMove.orchestrator.removeNotFound",
+    "wslMove.orchestrator.removeNotFoundBody",
+    "wslMove.orchestrator.removeNotFoundTitle"
   ],
   "prefixes": [
     "bots.access."

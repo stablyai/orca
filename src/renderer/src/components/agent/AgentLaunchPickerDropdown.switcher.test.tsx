@@ -42,7 +42,13 @@ const entry = (
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
 const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
-function renderDropdown(props: { variant?: 'launch' | 'switcher'; entries?: AgentPickerEntry[] }) {
+function renderDropdown(props: {
+  variant?: 'launch' | 'switcher'
+  entries?: AgentPickerEntry[]
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
+  onPaneChange?: (agent: AgentPickerEntry['agent']) => void
+  onPick?: (...args: unknown[]) => void
+}) {
   render(
     <TooltipProvider>
       <AgentLaunchPickerDropdown
@@ -51,8 +57,9 @@ function renderDropdown(props: { variant?: 'launch' | 'switcher'; entries?: Agen
         draftScope={{}}
         variant={props.variant}
         selectAgentOnTab={props.variant === 'switcher'}
-        onPaneChange={vi.fn()}
-        onPick={vi.fn()}
+        agentDisabledReason={props.agentDisabledReason}
+        onPaneChange={props.onPaneChange ?? vi.fn()}
+        onPick={props.onPick ?? vi.fn()}
         onClose={vi.fn()}
       />
     </TooltipProvider>
@@ -176,4 +183,35 @@ it('shows agent icon and model label on search rows without repeating the agent 
   const codexModelRow = screen.getByRole('option', { name: /GPT-6\.2-Sol/ })
   expect(codexModelRow.querySelector('svg, img')).not.toBeNull()
   expect(codexModelRow.textContent).toBe('GPT-6.2-Sol')
+})
+
+it('disables locked rail agents with aria-disabled, blocks switching, and scopes search to enabled agents', async () => {
+  const onPaneChange = vi.fn()
+  const onPick = vi.fn()
+  const reason = (item: AgentPickerEntry) =>
+    item.agent === 'claude' ? null : `Update Orca on Prod Box to switch to ${item.label}`
+  renderDropdown({
+    variant: 'switcher',
+    agentDisabledReason: reason,
+    onPaneChange,
+    onPick
+  })
+
+  const activeTab = screen.getByRole('tab', { name: 'Claude' })
+  const lockedTab = screen.getByRole('tab', { name: 'Update Orca on Prod Box to switch to Codex' })
+  expect(activeTab.getAttribute('aria-disabled')).toBeNull()
+  expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
+  expect(lockedTab.hasAttribute('disabled')).toBe(false)
+
+  await act(async () => fireEvent.click(lockedTab))
+  expect(onPaneChange).not.toHaveBeenCalled()
+  expect(onPick).not.toHaveBeenCalled()
+  expect(activeTab.getAttribute('aria-selected')).toBe('true')
+
+  const input = search()
+  expect(input.getAttribute('placeholder')).toBe('Search models…')
+  await act(async () => fireEvent.change(input, { target: { value: 'GPT' } }))
+  expect(screen.queryByRole('option', { name: /GPT-6\.2-Sol/ })).toBeNull()
+  await act(async () => fireEvent.change(input, { target: { value: 'Opus' } }))
+  expect(screen.getByRole('option', { name: /Opus 5\.5/ })).toBeTruthy()
 })

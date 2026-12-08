@@ -38,9 +38,11 @@ export function structuredAgentSessionDeliveryNotices(args: {
   for (const entry of args.pending) {
     if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
       const id = agentJournalSubmissionKey(entry.clientMessageId)
+      const targetAgent = entry.targetSelection?.agent
       if (entry.uploadState === 'uploading') {
         notices.set(id, {
           sending: true,
+          ...(targetAgent ? { targetAgent } : {}),
           waiting: true,
           text: translate(
             'components.native-chat.composer.waitingForUpload',
@@ -51,6 +53,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
       } else if (entry.uploadState === 'failed') {
         notices.set(id, {
           sending: true,
+          ...(targetAgent ? { targetAgent } : {}),
           text:
             entry.uploadFailureReason === 'stalled'
               ? translate(
@@ -62,7 +65,10 @@ export function structuredAgentSessionDeliveryNotices(args: {
           onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
         })
       } else {
-        notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
+        notices.set(
+          id,
+          targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
+        )
       }
     }
   }
@@ -73,7 +79,11 @@ export function structuredAgentSessionDeliveryNotices(args: {
   for (const submission of submissions) {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
     if (submission.dispatchState === 'pending') {
-      notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
+      const targetAgent = submission.targetSelection?.agent
+      notices.set(
+        id,
+        targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
+      )
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
