@@ -145,6 +145,29 @@ export async function windowsGitWorktreeVerdict(
   return 'ok'
 }
 
+/**
+ * The Windows links of the repo's worktree records, live or stale, for the Repair action; read the
+ * same way as the verdict. 'windows-git-dir' when the repo's own `.git` file names a Windows path.
+ */
+export async function windowsGitWorktreeLinks(
+  repoPath: string,
+  distro: string
+): Promise<string[] | 'windows-git-dir'> {
+  const found = await commonDirOf(repoPath, distro, undefined)
+  if (found === null || found === 'windows-git-dir') {
+    return found ?? []
+  }
+  const admin = join(found.commonDir, 'worktrees')
+  const entries = await readdir(admin).catch((error: unknown) => {
+    if (isMissing(error)) {
+      return []
+    }
+    throw error
+  })
+  const links = await Promise.all(entries.map((entry) => recordLink(join(admin, entry), undefined)))
+  return links.filter((link): link is string => link !== null && isWindowsLink(link))
+}
+
 /** Stops waiting at the timeout, and aborts the reads that support it; a hung stat is left. */
 async function verdictWithin(
   check: (signal: AbortSignal) => Promise<WslMoveWindowsGitVerdict>,
