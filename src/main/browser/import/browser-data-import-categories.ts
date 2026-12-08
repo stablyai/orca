@@ -48,20 +48,35 @@ export async function importCookiesCategory(
   profileId: string,
   sshTargetId: string | undefined,
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
-  getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined
+  getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
+  signal?: AbortSignal
 ): Promise<BrowserCookiesImportCategoryResult> {
+  if (signal?.aborted) {
+    return { status: 'error', importedCookies: 0, skippedCookies: 0, error: 'Import was canceled.' }
+  }
   const cookieImportOptions = {
     canReportPartitionSkippedCookies: true,
-    ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {})
+    ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {}),
+    ...(signal ? { signal } : {})
   }
   let result: BrowserCookieImportResult
   if (sshTargetId) {
-    const { importCookiesIntoSshRoutePartition } =
-      await import('../cookies/route-partition/browser-ssh-route-cookie-import')
+    const [{ importCookiesIntoSshRoutePartition }, targetRegistered] = await Promise.all([
+      import('../cookies/route-partition/browser-ssh-route-cookie-import'),
+      isRegisteredSshTarget(sshTargetId)
+    ])
+    if (signal?.aborted) {
+      return {
+        status: 'error',
+        importedCookies: 0,
+        skippedCookies: 0,
+        error: 'Import was canceled.'
+      }
+    }
     result = await importCookiesIntoSshRoutePartition({
       sshTargetId,
       browserProfileId: profileId,
-      targetRegistered: await isRegisteredSshTarget(sshTargetId),
+      targetRegistered,
       browserFamily: browser.family,
       browserProfile: browser.selectedProfile,
       detectedBrowser: browser,
@@ -78,6 +93,14 @@ export async function importCookiesCategory(
       }
     }
     const { importCookiesFromBrowser } = await import('../cookies/browser-cookie-import')
+    if (signal?.aborted) {
+      return {
+        status: 'error',
+        importedCookies: 0,
+        skippedCookies: 0,
+        error: 'Import was canceled.'
+      }
+    }
     const raw = await importCookiesFromBrowser(browser, profile.partition, cookieImportOptions)
     if (raw.ok) {
       const profileName =
@@ -128,9 +151,13 @@ export async function importCookiesCategory(
 export async function importPasswordsCategory(
   browser: DetectedBrowser,
   profileId: string,
-  getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined
+  getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
+  signal?: AbortSignal
 ): Promise<BrowserPasswordsImportCategoryResult> {
   const emptyCounts = { imported: 0, duplicates: 0, conflicts: 0, invalid: 0, undecryptable: 0 }
+  if (signal?.aborted) {
+    return { status: 'error', ...emptyCounts, error: 'Import was canceled.' }
+  }
   const chromiumDef = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
   if (!chromiumDef) {
     return {
@@ -143,6 +170,9 @@ export async function importPasswordsCategory(
     import('../../browser-passwords/browser-password-vault-access'),
     import('../../browser-passwords/browser-password-chromium-import')
   ])
+  if (signal?.aborted) {
+    return { status: 'error', ...emptyCounts, error: 'Import was canceled.' }
+  }
   const vault = browserPasswordVaultFor(profileId)
   const availability = vault.availability()
   if (!availability.available) {
@@ -158,6 +188,9 @@ export async function importPasswordsCategory(
     profileDirectory: browser.selectedProfile,
     ...(getSharedKey ? { getKey: getSharedKey } : {})
   })
+  if (signal?.aborted) {
+    return { status: 'error', ...emptyCounts, error: 'Import was canceled.' }
+  }
   if (!read.ok) {
     return {
       status: 'error',
@@ -196,10 +229,20 @@ export async function importPasswordsCategory(
 }
 
 export async function importHistoryCategory(
-  browser: DetectedBrowser
+  browser: DetectedBrowser,
+  signal?: AbortSignal
 ): Promise<BrowserHistoryImportCategoryResult> {
+  if (signal?.aborted) {
+    return { status: 'error', importedCount: 0, skippedCount: 0, error: 'Import was canceled.' }
+  }
   const { readBrowserHistory } = await import('./browser-history-import')
+  if (signal?.aborted) {
+    return { status: 'error', importedCount: 0, skippedCount: 0, error: 'Import was canceled.' }
+  }
   const history = await readBrowserHistory(browser)
+  if (signal?.aborted) {
+    return { status: 'error', importedCount: 0, skippedCount: 0, error: 'Import was canceled.' }
+  }
   return history.ok
     ? {
         status: 'success',

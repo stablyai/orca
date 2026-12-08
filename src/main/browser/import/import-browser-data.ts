@@ -69,6 +69,10 @@ export async function importBrowserDataFromBrowser(
       browser = reselected
     }
 
+    if (deps.signal?.aborted) {
+      return { ok: false, reason: 'Import was canceled.' }
+    }
+
     const profileLabel =
       browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
       browser.selectedProfile
@@ -91,7 +95,7 @@ export async function importBrowserDataFromBrowser(
     const passwordsAndCookies = (async () => {
       if (passwords) {
         categories.passwords = await runIsolated(
-          () => importPasswordsCategory(browser, request.profileId, getSharedKey),
+          () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
           (error) => ({
             status: 'error',
             imported: 0,
@@ -111,7 +115,8 @@ export async function importBrowserDataFromBrowser(
               request.profileId,
               request.sshTargetId,
               deps.isRegisteredSshTarget,
-              getSharedKey
+              getSharedKey,
+              deps.signal
             ),
           (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
         )
@@ -120,7 +125,7 @@ export async function importBrowserDataFromBrowser(
 
     const historyTask = history
       ? runIsolated(
-          () => importHistoryCategory(browser),
+          () => importHistoryCategory(browser, deps.signal),
           (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
         ).then((result) => {
           categories.history = result

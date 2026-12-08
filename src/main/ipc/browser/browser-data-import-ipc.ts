@@ -44,11 +44,20 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         return { ok: false, reason: 'Invalid SSH target.' }
       }
 
+      const rawCategories = args.categories
+      if (
+        typeof rawCategories.passwords !== 'boolean' ||
+        typeof rawCategories.cookies !== 'boolean' ||
+        typeof rawCategories.history !== 'boolean' ||
+        typeof rawCategories.extensions !== 'boolean'
+      ) {
+        return { ok: false, reason: 'Invalid browser import request.' }
+      }
       const categories = {
-        passwords: Boolean(args.categories.passwords),
-        cookies: Boolean(args.categories.cookies),
-        history: Boolean(args.categories.history),
-        extensions: Boolean(args.categories.extensions)
+        passwords: rawCategories.passwords,
+        cookies: rawCategories.cookies,
+        history: rawCategories.history,
+        extensions: rawCategories.extensions
       }
       if (
         !categories.passwords &&

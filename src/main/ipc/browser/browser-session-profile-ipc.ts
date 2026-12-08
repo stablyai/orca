@@ -271,7 +271,10 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const source = await browserCookieImportSource(args)
+      const source = await browserCookieImportSource({
+        browserFamily: args.browserFamily,
+        browserProfile: args.browserProfile
+      })
       if ('reason' in source) {
         return source
       }
