@@ -10,6 +10,7 @@ import {
   buildFillThenCatCommand,
   buildStormOutputCommand,
   measureTypingLatency,
+  medianMainLag,
   startFrameMonitor,
   startMainEventLoopMonitor,
   stopFrameMonitor,
@@ -25,7 +26,7 @@ import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window
 // - Whole-app increment per window <= 300 MB
 // - Warm pop-out reopen median (3 samples) <= 2000 ms CI guard (~1.3x measured CI medians of 1381-1513 ms)
 // - Typing echo-parsed p95 <= 16 ms and drawn p95 <= 25 ms (60 Hz frame + 8 ms) while primary streams 1 MB/s
-// - Main event-loop lag p95 with 3 windows <= single-window p95 + 5 ms
+// - Main event-loop lag p95 with 3 settled windows <= single-window p95 + 5 ms (4 s settle after popoutC open; window-open lag is covered by the boot-lag p99 guard below)
 // - Main event-loop boot lag p99 median (3 warm reopens) <= 85 ms CI guard (~1.4x measured CI medians of 57-61 ms)
 // - 0 long frames (> 50 ms) in a pop-out while the primary streams 1 MB/s
 // - Tab pop-out warm open median <= 2000 ms CI guard (1.0 s desktop target) and boot lag p99 <= 85 ms CI guard
@@ -40,6 +41,8 @@ const MAIN_BOOT_LAG_P99_CI_GUARD_MS = 85
 const LONG_FRAMES_BUDGET = 0
 
 const WARM_REOPEN_SAMPLES = 3
+const STREAM_LAG_WINDOWS = 3
+const STREAM_LAG_WINDOW_MS = 3_000
 const STREAM_BYTES_PER_SECOND = 1_000_000
 const SCROLLBACK_ROWS = 5000
 const TYPING_KEY_COUNT = 60
@@ -531,23 +534,28 @@ test.beforeAll(
       const warmOpenMedianMs = median(warmOpenSamplesMs)
       const bootLagP99MedianMs = median(bootLagSamples.map((sample) => sample.p99))
 
-      // 4) Open a 3rd window (ws-c) so the streaming responsiveness phase runs with 3 live windows.
+      // 4) Open a 3rd window (ws-c) and let its post-first-paint hydration settle before measuring steady-state lag.
       const popoutC = await openPopoutAndMeasure(app, mainPage, wsCClaim)
+      await pauseMeasurementWindow(4_000)
 
-      // 5) 3 windows with primary streaming 1 MB/s: main lag p95, pop-out 0 long frames, and typing p95.
+      // 5) 3 windows with primary streaming 1 MB/s: median main lag p95 over 3 windows, pop-out 0 long frames, and typing p95.
       const storm3PidFile = path.join(wsRoot, 'storm-3w.pid')
       await mainPage.evaluate(
         ({ id, cmd }) => {
           window.api.pty.write(id, `${cmd}\r`, 'driving')
         },
-        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 30, storm3PidFile) }
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 45, storm3PidFile) }
       )
       await pauseMeasurementWindow(2_000)
-      await startMainEventLoopMonitor(app)
       await startFrameMonitor(popoutB.page)
-      await pauseMeasurementWindow(6_000)
+      const multiWindowLagSamples: MainLagSummary[] = []
+      for (let w = 0; w < STREAM_LAG_WINDOWS; w += 1) {
+        await startMainEventLoopMonitor(app)
+        await pauseMeasurementWindow(STREAM_LAG_WINDOW_MS)
+        multiWindowLagSamples.push(await stopMainEventLoopMonitor(app))
+      }
       const popoutFrames = await stopFrameMonitor(popoutB.page)
-      const multiWindowLag = await stopMainEventLoopMonitor(app)
+      const multiWindowLag = medianMainLag(multiWindowLagSamples)
 
       const typing = await measureTypingLatency(
         app,
@@ -560,7 +568,7 @@ test.beforeAll(
         window.api.pty.write(id, '\x03', 'driving')
       }, ptyA)
 
-      // 6) Close pop-outs and measure 1-window streaming baseline main-loop lag.
+      // 6) Close pop-outs and measure 1-window streaming baseline main-loop lag across the same window count.
       await closeWindowByKey(app, popoutC.windowKey)
       await closeWindowByKey(app, popoutB.windowKey)
       await pauseMeasurementWindow(1_500)
@@ -570,12 +578,16 @@ test.beforeAll(
         ({ id, cmd }) => {
           window.api.pty.write(id, `${cmd}\r`, 'driving')
         },
-        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 15, storm1PidFile) }
+        { id: ptyA, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 25, storm1PidFile) }
       )
       await pauseMeasurementWindow(2_000)
-      await startMainEventLoopMonitor(app)
-      await pauseMeasurementWindow(6_000)
-      const singleWindowLag = await stopMainEventLoopMonitor(app)
+      const singleWindowLagSamples: MainLagSummary[] = []
+      for (let w = 0; w < STREAM_LAG_WINDOWS; w += 1) {
+        await startMainEventLoopMonitor(app)
+        await pauseMeasurementWindow(STREAM_LAG_WINDOW_MS)
+        singleWindowLagSamples.push(await stopMainEventLoopMonitor(app))
+      }
+      const singleWindowLag = medianMainLag(singleWindowLagSamples)
       stopStormProcess(storm1PidFile)
       await mainPage.evaluate((id) => {
         window.api.pty.write(id, '\x03', 'driving')
@@ -694,9 +706,11 @@ test.beforeAll(
           tabBootLagSamples: measured.tabBootLagSamples,
           tabBootLagP99MedianMs: measured.tabBootLagP99MedianMs,
           singleWindowLag: measured.singleWindowLag,
+          singleWindowLagSamples,
           bootLagSamples: measured.bootLagSamples,
           bootLagP99MedianMs: measured.bootLagP99MedianMs,
           multiWindowLag: measured.multiWindowLag,
+          multiWindowLagSamples,
           popoutFrames: measured.popoutFrames,
           typing: measured.typing
         })}`
@@ -752,7 +766,7 @@ test(`typing echo-parsed p95 <= ${TYPING_PARSED_P95_BUDGET_MS} ms and drawn p95 
     type: 'multi-window-budget',
     description: `typing n=${measured!.typing.count} parsedP95=${measured!.typing.echoParsedP95} ms p50=${measured!.typing.p50} ms drawnP95=${measured!.typing.p95} ms p99=${measured!.typing.p99} ms @ ${Math.round(1000 / Math.max(framePeriodMs, 1))} Hz`
   })
-  expect(measured!.typing.count).toBeGreaterThanOrEqual(40)
+  expect(measured!.typing.count).toBeGreaterThanOrEqual(120)
   expect(measured!.typing.echoParsedP95).toBeLessThanOrEqual(TYPING_PARSED_P95_BUDGET_MS)
   expect(measured!.typing.p50).toBeLessThanOrEqual(TYPING_PARSED_P95_BUDGET_MS)
   expect(measured!.typing.p95).toBeLessThanOrEqual(TYPING_DRAWN_P95_60HZ_BUDGET_MS)

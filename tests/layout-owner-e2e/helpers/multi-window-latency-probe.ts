@@ -1,11 +1,15 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import {
+  medianMainLag,
+  percentile,
+  sendSyntheticKeyBurst,
+  summarizePooledTypingSamples,
+  type MainLagSummary,
+  type TypingLatencyRepeat,
+  type TypingLatencySummary
+} from './multi-window-typing-stats'
 
-export type MainLagSummary = {
-  readonly p50: number
-  readonly p95: number
-  readonly p99: number
-  readonly max: number
-}
+export { medianMainLag, type MainLagSummary, type TypingLatencyRepeat, type TypingLatencySummary }
 
 export type FrameMonitorSummary = {
   readonly frames: number
@@ -15,15 +19,6 @@ export type FrameMonitorSummary = {
   readonly longFrames50: number
   readonly longTasks: number
   readonly longTaskMs: number
-}
-
-export type TypingLatencySummary = {
-  readonly count: number
-  readonly p50: number
-  readonly p95: number
-  readonly p99: number
-  readonly max: number
-  readonly echoParsedP95: number
 }
 
 type FrameMonitorState = {
@@ -58,17 +53,6 @@ declare global {
     __mwFirstTerminalFrame?: number
     __mwBootMarks?: Record<string, number>
   }
-}
-
-const round1 = (value: number): number => Math.round(value * 10) / 10
-
-function percentile(values: readonly number[], q: number): number {
-  if (values.length === 0) {
-    return 0
-  }
-  const sorted = [...values].sort((a, b) => a - b)
-  const index = Math.min(sorted.length - 1, Math.floor(q * sorted.length))
-  return round1(sorted[index]!)
 }
 
 export async function startMainEventLoopMonitor(app: ElectronApplication): Promise<void> {
@@ -160,8 +144,12 @@ export async function measureTypingLatency(
   page: Page,
   windowKey: string,
   keys: number,
-  gapMs = 55
+  gapMs = 55,
+  options: { readonly repeats?: number; readonly warmupKeys?: number } = {}
 ): Promise<TypingLatencySummary> {
+  const repeatCount = Math.max(1, options.repeats ?? 3)
+  const warmupKeys = Math.max(0, options.warmupKeys ?? 8)
+
   await page.evaluate(() => {
     const store = window.__store?.getState()
     const managers = window.__paneManagers
@@ -172,113 +160,95 @@ export async function measureTypingLatency(
     if (!pane) {
       throw new Error('No active terminal pane available for typing probe')
     }
-    const terminal = pane.terminal
-    terminal.focus()
-    const probe: TypingProbeState = { samples: [], pending: null, cleanup: () => {} }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key.length !== 1) {
-        return
-      }
-      // ast-grep-ignore: test-no-wall-clock -- Measures real keydown-to-xterm-render latency against the 16 ms budget.
-      const now = performance.now()
-      const age = Math.max(0, now - event.timeStamp)
-      probe.pending = {
-        t: now - age,
-        cx: terminal.buffer.active.cursorX,
-        cy: terminal.buffer.active.cursorY
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    const writeSub = terminal.onWriteParsed(() => {
-      const pending = probe.pending
-      if (!pending || pending.parsedAt !== undefined) {
-        return
-      }
-      const buffer = terminal.buffer.active
-      if (buffer.cursorX !== pending.cx || buffer.cursorY !== pending.cy) {
-        // ast-grep-ignore: test-no-wall-clock -- Stamps xterm parse completion for echo latency breakdown.
-        pending.parsedAt = performance.now()
-      }
-    })
-    const renderSub = terminal.onRender(() => {
-      const pending = probe.pending
-      if (!pending) {
-        return
-      }
-      const buffer = terminal.buffer.active
-      if (buffer.cursorX !== pending.cx || buffer.cursorY !== pending.cy) {
-        // ast-grep-ignore: test-no-wall-clock -- Stamps xterm render completion for echo latency budget.
-        const drawnAt = performance.now()
-        probe.samples.push([drawnAt - pending.t, (pending.parsedAt ?? drawnAt) - pending.t])
-        probe.pending = null
-      }
-    })
-    probe.cleanup = () => {
-      document.removeEventListener('keydown', onKeyDown, true)
-      writeSub.dispose()
-      renderSub.dispose()
-    }
-    window.__mwBudgetTyping = probe
+    pane.terminal.focus()
   })
 
-  await app.evaluate(
-    async ({ BrowserWindow }, params) => {
-      const all = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed())
-      let target: Electron.BrowserWindow | null = null
-      for (const win of all) {
-        const key = await win.webContents
-          .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
-          .catch(() => null)
-        if (key === params.windowKey) {
-          target = win
-          break
-        }
-      }
-      if (!target) {
-        throw new Error(`No BrowserWindow found for windowKey=${params.windowKey}`)
-      }
-      const wc = target.webContents
-      const letters = 'abcdefghijklmnopqrstuvwxyz'
-      const pause = (ms: number): Promise<void> =>
-        // ast-grep-ignore: test-no-real-time-wait -- Paces synthetic keystrokes to measure realistic typing cadence.
-        new Promise((resolve) => setTimeout(resolve, ms))
-      for (let i = 0; i < params.keys; i += 1) {
-        const ch = letters[i % letters.length]!
-        wc.sendInputEvent({ type: 'keyDown', keyCode: ch })
-        wc.sendInputEvent({ type: 'char', keyCode: ch })
-        wc.sendInputEvent({ type: 'keyUp', keyCode: ch })
-        if ((i + 1) % 40 === 0) {
-          await pause(params.gapMs)
-          wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' })
-          wc.sendInputEvent({ type: 'char', keyCode: '\r' })
-          wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' })
-        }
-        await pause(params.gapMs)
-      }
-      await pause(300)
-    },
-    { windowKey, keys, gapMs }
-  )
-
-  const samples = await page.evaluate(() => {
-    const probe = window.__mwBudgetTyping
-    if (!probe) {
-      throw new Error('Typing probe was not installed')
-    }
-    probe.cleanup()
-    delete window.__mwBudgetTyping
-    return probe.samples
-  })
-  const drawn = samples.map((entry) => entry[0])
-  const parsed = samples.map((entry) => entry[1])
-  return {
-    count: samples.length,
-    p50: percentile(drawn, 0.5),
-    p95: percentile(drawn, 0.95),
-    p99: percentile(drawn, 0.99),
-    max: percentile(drawn, 1),
-    echoParsedP95: percentile(parsed, 0.95)
+  // Unmeasured warm-up primes JIT, PTY input queues, and xterm render state before sampling.
+  if (warmupKeys > 0) {
+    await sendSyntheticKeyBurst(app, { windowKey, keys: warmupKeys, gapMs, flushLineAtEnd: true })
   }
+
+  const burstSamples: [number, number][][] = []
+  for (let repeat = 0; repeat < repeatCount; repeat += 1) {
+    await page.evaluate(() => {
+      const store = window.__store?.getState()
+      const managers = window.__paneManagers
+      const manager =
+        (store?.activeTabId ? managers?.get(store.activeTabId) : undefined) ??
+        (managers ? [...managers.values()][0] : undefined)
+      const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0]
+      if (!pane) {
+        throw new Error('No active terminal pane available for typing probe')
+      }
+      const terminal = pane.terminal
+      terminal.focus()
+      const probe: TypingProbeState = { samples: [], pending: null, cleanup: () => {} }
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.key.length !== 1) {
+          return
+        }
+        // ast-grep-ignore: test-no-wall-clock -- Measures real keydown-to-xterm-render latency against the 16 ms budget.
+        const now = performance.now()
+        const age = Math.max(0, now - event.timeStamp)
+        probe.pending = {
+          t: now - age,
+          cx: terminal.buffer.active.cursorX,
+          cy: terminal.buffer.active.cursorY
+        }
+      }
+      document.addEventListener('keydown', onKeyDown, true)
+      const writeSub = terminal.onWriteParsed(() => {
+        const pending = probe.pending
+        if (!pending || pending.parsedAt !== undefined) {
+          return
+        }
+        const buffer = terminal.buffer.active
+        if (buffer.cursorX !== pending.cx || buffer.cursorY !== pending.cy) {
+          // ast-grep-ignore: test-no-wall-clock -- Stamps xterm parse completion for echo latency breakdown.
+          pending.parsedAt = performance.now()
+        }
+      })
+      const renderSub = terminal.onRender(() => {
+        const pending = probe.pending
+        if (!pending) {
+          return
+        }
+        const buffer = terminal.buffer.active
+        if (buffer.cursorX !== pending.cx || buffer.cursorY !== pending.cy) {
+          // ast-grep-ignore: test-no-wall-clock -- Stamps xterm render completion for echo latency budget.
+          const drawnAt = performance.now()
+          probe.samples.push([drawnAt - pending.t, (pending.parsedAt ?? drawnAt) - pending.t])
+          probe.pending = null
+        }
+      })
+      probe.cleanup = () => {
+        document.removeEventListener('keydown', onKeyDown, true)
+        writeSub.dispose()
+        renderSub.dispose()
+      }
+      window.__mwBudgetTyping = probe
+    })
+
+    await sendSyntheticKeyBurst(app, {
+      windowKey,
+      keys,
+      gapMs,
+      returnEvery: 40,
+      flushLineAtEnd: repeat < repeatCount - 1
+    })
+
+    const samples = await page.evaluate(() => {
+      const probe = window.__mwBudgetTyping
+      if (!probe) {
+        throw new Error('Typing probe was not installed')
+      }
+      probe.cleanup()
+      delete window.__mwBudgetTyping
+      return probe.samples
+    })
+    burstSamples.push(samples)
+  }
+  return summarizePooledTypingSamples(burstSamples)
 }
 
 export function buildFillThenCatCommand(rows: number): string {
