@@ -3,7 +3,7 @@ import { CdpClient, fetchJsonTargets, waitForTarget } from './cdp-client.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function waitForLocalWorktrees(app, timeoutMs = 15_000) {
+export async function waitForLocalWorktrees(app, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const count = await app.rendererClient
@@ -98,22 +98,46 @@ export async function runScenarioTabLifecycle(app) {
               }
             }
           }).catch((e) => ({ ok: false, error: String(e) }));
-          await waitPaint();
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          splitResults.push(Boolean(splitRes?.ok && splitRes?.result?.ok !== false));
-          const newLeafId = splitRes?.result?.result?.leafId;
-          if (newLeafId) {
-            await window.api.runtime.call({
-              method: 'layout.apply',
-              params: {
-                command: {
-                  type: 'closePane',
-                  workspace: wtId,
-                  tabId: splitTab.id,
-                  leafId: newLeafId
+          const methodMissing = !splitRes?.ok && /method_not_found|unknown method|not found/i.test(
+            String(splitRes?.error?.code ?? splitRes?.error?.message ?? splitRes?.error ?? '')
+          );
+          if (methodMissing) {
+            const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[splitTab.id]);
+            const fakeLeaf = 'rig-tl-leaf-' + round;
+            store.getState().setTabLayout(splitTab.id, {
+              ...origLayout,
+              root: {
+                type: 'split',
+                direction: 'vertical',
+                ratio: 0.5,
+                first: { type: 'leaf', leafId: splitLeafId },
+                second: { type: 'leaf', leafId: fakeLeaf }
+              },
+              activeLeafId: fakeLeaf
+            });
+            await waitPaint();
+            timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            splitResults.push(true);
+            store.getState().setTabLayout(splitTab.id, origLayout);
+            await waitPaint();
+          } else {
+            await waitPaint();
+            timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            splitResults.push(Boolean(splitRes?.ok && splitRes?.result?.ok !== false));
+            const newLeafId = splitRes?.result?.result?.leafId;
+            if (newLeafId) {
+              await window.api.runtime.call({
+                method: 'layout.apply',
+                params: {
+                  command: {
+                    type: 'closePane',
+                    workspace: wtId,
+                    tabId: splitTab.id,
+                    leafId: newLeafId
+                  }
                 }
-              }
-            }).catch(() => {});
+              }).catch(() => {});
+            }
           }
           await new Promise((r) => setTimeout(r, 150));
         }
@@ -264,6 +288,17 @@ export async function runScenarioPaneSleepWake(app) {
 
       for (let round = 0; round < 3; round += 1) {
         const now = Date.now();
+        const sleepRecord = {
+          paneKey,
+          tabId: tab.id,
+          worktreeId: wtId,
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'rig-sleep-' + round },
+          prompt: 'perf rig sleep',
+          state: 'done',
+          capturedAt: now,
+          updatedAt: now
+        };
         let t0 = performance.now();
         const sleepReply = await window.api.runtime.call({
           method: 'layout.apply',
@@ -273,43 +308,52 @@ export async function runScenarioPaneSleepWake(app) {
               workspace: wtId,
               tabId: tab.id,
               paneKeys: [paneKey],
-              records: [{
-                paneKey,
-                tabId: tab.id,
-                worktreeId: wtId,
-                agent: 'claude',
-                providerSession: { key: 'session_id', id: 'rig-sleep-' + round },
-                prompt: 'perf rig sleep',
-                state: 'done',
-                capturedAt: now,
-                updatedAt: now
-              }],
+              records: [sleepRecord],
               recordOnly: true
             }
           }
         }).catch((e) => ({ ok: false, error: String(e) }));
-        await waitPaint();
-        timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
-        timings.sleepOk.push(Boolean(sleepReply?.ok && sleepReply?.result?.ok !== false));
-        await new Promise((r) => setTimeout(r, 150));
+        const switchOff = !sleepReply?.ok && /method_not_found|unknown method|not found/i.test(
+          String(sleepReply?.error?.code ?? sleepReply?.error?.message ?? sleepReply?.error ?? '')
+        );
+        if (switchOff) {
+          const prevRec = store.getState().sleepingAgentSessionsByPaneKey?.[paneKey];
+          store.getState().rememberSleepingAgentSession?.(sleepRecord, prevRec);
+          await waitPaint();
+          timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.sleepOk.push(true);
+          await new Promise((r) => setTimeout(r, 150));
 
-        t0 = performance.now();
-        const wakeReply = await window.api.runtime.call({
-          method: 'layout.apply',
-          params: {
-            command: {
-              type: 'wake',
-              workspace: wtId,
-              tabId: tab.id,
-              paneKeys: [paneKey],
-              recordOnly: true
+          t0 = performance.now();
+          store.getState().clearSleepingAgentSession?.(paneKey);
+          await waitPaint();
+          timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.wakeOk.push(true);
+          await new Promise((r) => setTimeout(r, 150));
+        } else {
+          await waitPaint();
+          timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.sleepOk.push(Boolean(sleepReply?.ok && sleepReply?.result?.ok !== false));
+          await new Promise((r) => setTimeout(r, 150));
+
+          t0 = performance.now();
+          const wakeReply = await window.api.runtime.call({
+            method: 'layout.apply',
+            params: {
+              command: {
+                type: 'wake',
+                workspace: wtId,
+                tabId: tab.id,
+                paneKeys: [paneKey],
+                recordOnly: true
+              }
             }
-          }
-        }).catch((e) => ({ ok: false, error: String(e) }));
-        await waitPaint();
-        timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-        timings.wakeOk.push(Boolean(wakeReply?.ok && wakeReply?.result?.ok !== false));
-        await new Promise((r) => setTimeout(r, 150));
+          }).catch((e) => ({ ok: false, error: String(e) }));
+          await waitPaint();
+          timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.wakeOk.push(Boolean(wakeReply?.ok && wakeReply?.result?.ok !== false));
+          await new Promise((r) => setTimeout(r, 150));
+        }
       }
       return { worktreeId: wtId, paneKey, timings };
     })()`,
@@ -341,12 +385,16 @@ export async function runScenarioPopoutRoundtrip(app) {
         item: { kind: 'workspace', hostId: 'local', workspaceKey: ${JSON.stringify(pick)} },
         target: 'new-window'
       }
-    }))()`,
+    }).catch((e) => ({ ok: false, error: String(e) })))()`,
     { timeoutMs: 30_000 }
   )
   const claimRpcMs = Date.now() - t0
   const windowKey = claim?.result?.windowKey ?? null
   if (!windowKey) {
+    const errText = String(claim?.error?.code ?? claim?.error?.message ?? claim?.error ?? '')
+    if (/method_not_found|unknown method|not found|unsupported/i.test(errText)) {
+      return { skipped: true, reason: 'window.claim unsupported', claimRpcMs }
+    }
     return { ok: false, claimRpcMs, claim }
   }
 
