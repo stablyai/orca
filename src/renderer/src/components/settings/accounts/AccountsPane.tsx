@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { useEffect, useRef, useState } from 'react'
 import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStore } from '../../../store/index'
@@ -52,6 +51,7 @@ import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSecti
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
 import { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import { useAccountsPaneDisplayNames } from './use-accounts-pane-display-names'
 import { useAccountsPaneUsageActions } from './use-accounts-pane-usage-actions'
 import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import {
@@ -160,15 +160,9 @@ export function AccountsPane({
     claudeShown: claudeSectionShown,
     codexShown: codexSectionShown
   })
-  // This desktop's names change with its settings, e.g. a rename in another window.
-  const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
-  const codexAccounts = useMemo(
-    () => withManagedAccountDisplayNames(roster.ownerCodexAccounts, localNames, 'codex'),
-    [roster.ownerCodexAccounts, localNames]
-  )
-  const claudeAccounts = useMemo(
-    () => withManagedAccountDisplayNames(roster.ownerClaudeAccounts, localNames, 'claude'),
-    [roster.ownerClaudeAccounts, localNames]
+  const { codexAccounts, claudeAccounts } = useAccountsPaneDisplayNames(
+    roster,
+    isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
   )
   // Capture runtime slots at dialog opening; roster updates could remove the slot needed for restart diffs.
   const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
