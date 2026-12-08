@@ -91,6 +91,20 @@ describe('wslBridgeMovePrompts', () => {
     expect(wslBridgeMovePrompts(input({ records, now: NOW + 1 }))).toHaveLength(1)
   })
 
+  // A Restore leaves the record pending with the user's answer kept on it.
+  it("keeps the answer after a Restore: never after Don't ask again, Not now only once lapsed", () => {
+    const restored = (answer: WslMoveOrchestratorRecord['answer']) => ({
+      ubuntu: { ...parked('Ubuntu', { kind: 'pending' }), answer }
+    })
+    const declined = restored({ choice: 'not-asked' })
+    expect(
+      wslBridgeMovePrompts(input({ records: declined, now: Number.MAX_SAFE_INTEGER }))
+    ).toEqual([])
+    const notNow = restored({ choice: 'not-now', until: NOW + 1 })
+    expect(wslBridgeMovePrompts(input({ records: notNow }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ records: notNow, now: NOW + 1 }))).toHaveLength(1)
+  })
+
   it("stays hidden after Don't ask again", () => {
     const records = {
       ubuntu: parked('Ubuntu', { kind: 'parked', reason: 'declined', cause: 'not-asked' })
