@@ -12,7 +12,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { sendAgentTurn } from '../../../orchestration/turn-delivery/send-agent-turn'
 import { structuredPointerCallerKey } from '../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import type { DispatchContextRow } from '../../../orchestration/db/orchestration-records'
-import { preambleDispatchState } from './structured-workers/orchestration-structured-worker-session'
+import { preambleDispatchState } from './structured-workers/orchestration-structured-worker-preamble-verdict'
 
 /** Handed over in every case: started, still starting its agent, or held as a card. */
 export type ChatTaskDelivery = 'accepted' | 'pending' | 'queued'

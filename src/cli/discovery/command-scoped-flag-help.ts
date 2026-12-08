@@ -117,6 +117,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     host: '--host <host>          Host for --project or --project-host-setup when it is set up on more than one host',
     'project-host-setup':
       '--project-host-setup <id> Create on this project host setup (see orca project setups)',
+    account:
+      '--account <id|email|label> Start the --agent claude chat on this saved Claude account',
     'run-hooks':
       '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
   },

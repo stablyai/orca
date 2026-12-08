@@ -36,7 +36,9 @@ it('never marks the host account signed out for a batch with a chat pinned since
       deps
     )
 
-  installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-acct' : null))
+  installClaudeAccountPins({
+    bot: (ws) => (ws === record.location.workspaceId ? 'bot-acct' : null)
+  })
   expect(await mark()).toBeNull()
   expect(marked).toEqual([])
 
