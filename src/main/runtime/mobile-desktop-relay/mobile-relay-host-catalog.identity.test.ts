@@ -49,7 +49,7 @@ function listingAtPairingRevision(pairingRevision: number): MobileDesktopRelayLi
 
 function catalogWithRefresh(
   rows: MobileRelayServerWorktreeRow[],
-  refresh: () => Promise<void>
+  refresh: () => Promise<unknown>
 ): MobileRelayHostCatalog {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only these hooks.
   const hosts = {
@@ -83,7 +83,7 @@ function catalogWith(rows: MobileRelayServerWorktreeRow[]): MobileRelayHostCatal
     sync: async () => {},
     // These tests drive the paired identity path, not the relayed-row reuse window.
     sentAt: () => null,
-    refresh: async () => undefined,
+    refresh: async () => null,
     rows: (environment) => (environment === environmentId ? rows : null)
   }
   return new MobileRelayHostCatalog({
@@ -124,7 +124,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
   })
 
   it('TC-002-4 正常：插件反查先由本次刷新确认服务器行，再返回原始 worktreeId', async () => {
-    const refresh = vi.fn(async () => undefined)
+    const refresh = vi.fn(async () => null)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
     await catalog.workspaceContext(runtimeHostId, app.worktreeId)
     // Held rows alone never route: the answer must come from rows this call's refresh confirmed.
@@ -142,7 +142,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
   })
 
   it('TC-002-6 正常：冷索引的插件调用同样先刷新确认，再解析原始 id', async () => {
-    const refresh = vi.fn(async () => undefined)
+    const refresh = vi.fn(async () => null)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
     // No workspaceContext ran: the index is cold, exactly what a plugin call can meet.
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-9')).resolves.toEqual({
@@ -153,7 +153,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
   })
 
   it('TC-002-7 异常：服务器确实没有该实例时回答 null，并在一段时间内不再刷新', async () => {
-    const refresh = vi.fn(async () => undefined)
+    const refresh = vi.fn(async () => null)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
 
     await expect(catalog.pairedWorktreeIdResolved(runtimeHostId, 'inst-other')).resolves.toBeNull()
@@ -163,7 +163,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
   })
 
   it('TC-002-8 边界：非 runtime 主机不刷新也不回答', async () => {
-    const refresh = vi.fn(async () => undefined)
+    const refresh = vi.fn(async () => null)
     const catalog = catalogWithRefresh([{ ...app, worktreeInstanceId: 'inst-9' }], refresh)
 
     await expect(catalog.pairedWorktreeIdResolved('local', 'inst-9')).resolves.toBeNull()
@@ -180,7 +180,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
       sync: async () => {},
       // These tests drive the paired identity path, not the relayed-row reuse window.
       sentAt: () => null,
-      refresh: async () => undefined,
+      refresh: async () => null,
       // Only the old pairing ever listed rows for this server.
       rows: (environment, fence) =>
         environment === environmentId && fence === oldFence ? rows : null
@@ -201,7 +201,7 @@ describe('MobileRelayHostCatalog 配对工作区 identity', () => {
 
   it('TC-002-10 边界：限流窗口内不重复刷新，未经本次确认的行不参与解析', async () => {
     let rows: MobileRelayServerWorktreeRow[] | null = null
-    const refresh = vi.fn(async () => undefined)
+    const refresh = vi.fn(async () => null)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only this hook.
     const hosts = { list: async () => listing() } as unknown as MobileDesktopRelayHosts
     const serverRows: ServerWorktreeRows = {

@@ -1,7 +1,8 @@
 import type { MobileRelayServerWorktreeRow } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   MobileDesktopRelayHostListing,
-  MobileDesktopRelayHostWatch
+  MobileDesktopRelayHostWatch,
+  MobileDesktopRelayListing
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 export type ServerEntry = {
@@ -23,7 +24,7 @@ export type ServerEntry = {
   catalogStale: boolean
   watch: MobileDesktopRelayHostWatch | null
   watchSetup: object | null
-  refreshing: Promise<void> | null
+  refreshing: Promise<MobileDesktopRelayListing | null> | null
   refreshAgain: boolean
 }
 

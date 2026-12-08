@@ -65,34 +65,42 @@ export async function resolvePairedWorktreeId(
   if (host.health !== 'available') {
     return null
   }
-  const now = (deps.now ?? Date.now)()
   const missKey = `paired-worktree\0${environmentId}\0${fence}\0${instanceId}`
+  const now = (deps.now ?? Date.now)()
   const lastFetch = deps.missFetchedAt.get(missKey)
   if (lastFetch !== undefined && now - lastFetch < PAIRED_WORKTREE_LOOKUP_MISS_REFETCH_MS) {
-    // This window found no such instance and no refresh runs this call, so nothing may answer.
+    // A confirmed miss inside the window: a refresh just ran and the server did not list it.
     return null
   }
   if (deps.missFetchedAt.size >= 64) {
     deps.missFetchedAt.clear()
   }
-  deps.missFetchedAt.set(missKey, now)
+  // Throttle only what the refresh settled as failed or missing. Recording the attempt before it
+  // runs would make a concurrent second call (git.status and git.history arrive together) read
+  // an in-flight resolution as a miss and answer `unavailable` although the refresh succeeds.
+  const recordMiss = (): void => {
+    deps.missFetchedAt.set(missKey, (deps.now ?? Date.now)())
+  }
   const refreshed = await withinFetchBound(
-    deps.serverRows.refresh(environmentId, host).catch(() => undefined),
+    deps.serverRows.refresh(environmentId, host).catch(() => null),
     PAIRED_WORKTREE_LOOKUP_FETCH_TIMEOUT_MS
   )
   // A failed or timed-out refresh leaves the last successful rows in place; those may name a
   // checkout the server has already replaced, so a call this one did not confirm cannot answer.
-  if (refreshed === undefined) {
+  if (!refreshed) {
+    recordMiss()
     return null
   }
   const current = refreshed.environments.find((environment) => environment.id === environmentId)
   // The request belongs to the pairing that admitted its fetch.
   if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
+    recordMiss()
     return null
   }
   const currentFence = relayHostFence(current)
   const rows = deps.serverRows.rows(environmentId, currentFence)
   if (!rows) {
+    recordMiss()
     return null
   }
   deps.worktreeIndex.note(environmentId, currentFence, rows)
@@ -100,10 +108,12 @@ export async function resolvePairedWorktreeId(
   const found =
     deps.worktreeIndex.find(environmentId, currentFence, instanceId) ??
     worktreeIdByInstance(rows, instanceId)
-  if (found !== null) {
-    deps.missFetchedAt.delete(missKey)
+  if (found === null) {
+    recordMiss()
+    return null
   }
-  return found === null ? null : resolved(found)
+  deps.missFetchedAt.delete(missKey)
+  return resolved(found)
 }
 
 /** The worktree id of the confirmed row naming this instance, beyond what the bounded index holds. */
