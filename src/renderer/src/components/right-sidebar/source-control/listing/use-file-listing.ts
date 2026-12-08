@@ -9,7 +9,10 @@ import type { SourceControlPanelViewState } from '../panel/use-panel-view-state'
 import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
-import { useSourceControlRowOpening } from './use-row-opening'
+import { useActiveOpenFileSignature, useSourceControlRowOpening } from './use-row-opening'
+import { getActiveOpenFilePath } from './active-open-file-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
 import {
   changeScopeKey,
@@ -88,6 +91,11 @@ export function useSourceControlFileListing({
       activeRepoTarget,
       entries
     })
+  const hideTestFiles = useAppStoreKey(
+    'settings',
+    (settings) => settings?.sourceControlHideTestFiles === true
+  )
+  const activeOpenFileSignature = useActiveOpenFileSignature(activeWorktreeId, branchSummary)
   const {
     grouped,
     fileFilterState,
@@ -96,6 +104,7 @@ export function useSourceControlFileListing({
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
+    hiddenBranchTestCount,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
@@ -111,6 +120,8 @@ export function useSourceControlFileListing({
         ? commitScopeFiles.entries
         : null,
     filterQuery,
+    hideTestFiles,
+    keepVisiblePath: hideTestFiles ? getActiveOpenFilePath(activeOpenFileSignature) : null,
     sourceControlGroupOrder,
     activeWorktreeId,
     worktreePath,
@@ -121,6 +132,12 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
+  const hasTestFiles = useMemo(
+    () =>
+      entries.some((entry) => isHideableTestPath(entry.path)) ||
+      branchEntries.some((entry) => isHideableTestPath(entry.path)),
+    [entries, branchEntries]
+  )
   const { gitHistoryContextKey, gitHistoryState, refreshGitHistory, refreshGitHistoryRef } =
     useSourceControlGitHistory({
       activeRepoTarget,
@@ -183,7 +200,8 @@ export function useSourceControlFileListing({
       worktreePath,
       flatEntriesByKey,
       visibleBranchPaths,
-      branchSummary
+      branchSummary,
+      activeOpenFileSignature
     })
 
   const shouldOpenAsSplit = useSplitModifier(isMac)
@@ -265,6 +283,8 @@ export function useSourceControlFileListing({
     expandedSubmoduleKeys,
     fileFilterState,
     filteredBranchEntries,
+    hiddenBranchTestCount,
+    hasTestFiles,
     flatEntriesByKey,
     gitHistoryContextKey,
     gitHistoryState,

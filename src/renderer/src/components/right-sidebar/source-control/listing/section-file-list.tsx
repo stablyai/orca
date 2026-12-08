@@ -25,7 +25,7 @@ export function SourceControlSectionFileList({
   treeRows,
   listRows,
   fileListScrollElement,
-  normalizedFilter,
+  hideBulkActions,
   isExecutingBulk,
   collapsedTreeDirs,
   toggleTreeDir,
@@ -54,7 +54,7 @@ export function SourceControlSectionFileList({
   treeRows: RenderableSourceControlNode[]
   listRows: RenderableSubmoduleListItem[]
   fileListScrollElement: HTMLDivElement | null
-  normalizedFilter: string
+  hideBulkActions: boolean
   isExecutingBulk: boolean
   collapsedTreeDirs: Set<string>
   toggleTreeDir: (key: string) => void
@@ -101,7 +101,7 @@ export function SourceControlSectionFileList({
               key={node.key}
               node={node}
               actionPaths={getSourceControlDirectoryActionPaths(node)}
-              hideBulkActions={Boolean(normalizedFilter)}
+              hideBulkActions={hideBulkActions}
               isExecutingBulk={isExecutingBulk}
               isCollapsed={collapsedTreeDirs.has(node.key)}
               onToggleDirectory={toggleTreeDir}

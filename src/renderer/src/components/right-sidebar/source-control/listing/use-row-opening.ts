@@ -52,13 +52,43 @@ function useActiveOpenRowKeys(
   )
 }
 
+export function useActiveOpenFileSignature(
+  activeWorktreeId: string | null,
+  branchSummary: GitBranchCompareSummary | null
+): string | null {
+  const placementId = useSourceControlScope()?.placementWorkspaceId ?? activeWorktreeId
+  // Use a primitive signature so unrelated store writes do not rerender; return null for non-editor tabs.
+  return useSourceControlState((s) => {
+    if (
+      !activeWorktreeId ||
+      s.activeTabTypeByWorktree?.[placementId ?? activeWorktreeId] !== 'editor'
+    ) {
+      return null
+    }
+    const activeFileId = s.activeFileIdByWorktree?.[placementId ?? activeWorktreeId]
+    if (!activeFileId) {
+      return null
+    }
+    const activeFile = openFileIndex(s.openFiles).get(activeFileId)
+    return activeFile?.worktreeId === activeWorktreeId
+      ? buildActiveOpenFileSignature(
+          activeFile.diffSource,
+          activeFile.relativePath,
+          activeFile.branchCompare,
+          branchSummary
+        )
+      : null
+  })
+}
+
 export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
   worktreePath,
   flatEntriesByKey,
   visibleBranchPaths,
-  branchSummary
+  branchSummary,
+  activeOpenFileSignature
 }: {
   isMac: boolean
   activeWorktreeId: string | null
@@ -66,6 +96,7 @@ export function useSourceControlRowOpening({
   flatEntriesByKey: ReadonlyMap<string, FlatEntry>
   visibleBranchPaths: ReadonlySet<string>
   branchSummary: GitBranchCompareSummary | null
+  activeOpenFileSignature: string | null
 }) {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
@@ -94,28 +125,6 @@ export function useSourceControlRowOpening({
     [placementId, activeWorktreeId, isMac]
   )
 
-  // Use a primitive signature so unrelated store writes do not rerender; return null for non-editor tabs.
-  const activeOpenFileSignature = useSourceControlState((s) => {
-    if (
-      !activeWorktreeId ||
-      s.activeTabTypeByWorktree?.[placementId ?? activeWorktreeId] !== 'editor'
-    ) {
-      return null
-    }
-    const activeFileId = s.activeFileIdByWorktree?.[placementId ?? activeWorktreeId]
-    if (!activeFileId) {
-      return null
-    }
-    const activeFile = openFileIndex(s.openFiles).get(activeFileId)
-    return activeFile?.worktreeId === activeWorktreeId
-      ? buildActiveOpenFileSignature(
-          activeFile.diffSource,
-          activeFile.relativePath,
-          activeFile.branchCompare,
-          branchSummary
-        )
-      : null
-  })
   const activeOpenRowKeys = useActiveOpenRowKeys(
     activeOpenFileSignature,
     flatEntriesByKey,
