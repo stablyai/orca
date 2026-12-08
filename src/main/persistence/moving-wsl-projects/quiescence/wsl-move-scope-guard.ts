@@ -72,6 +72,11 @@ export function isWslMoveFenceLoaded(): boolean {
   return loaded !== null
 }
 
+/** False before the load or while the journal is unreadable: no row's move state is known then. */
+export function isWslMoveFenceReadable(): boolean {
+  return loaded?.view.readable === true
+}
+
 /** Monotonic version incremented on every WSL move fence load or journal change. */
 export function wslMoveFenceVersion(): number {
   return fenceVersion

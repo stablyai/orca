@@ -7,6 +7,7 @@ import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
+import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -59,6 +60,19 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
 )
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
+
+const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
+export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
+export const BotDiscordPeople = lazyZodSchema(() =>
+  z.object({ guildId: DiscordSnowflake, query: Query })
+)
+export const BotDiscordDefaultBot = lazyZodSchema(() =>
+  z.object({
+    botId: Id.nullable(),
+    guildId: DiscordSnowflake.optional(),
+    userId: DiscordSnowflake.optional()
+  })
+)
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):

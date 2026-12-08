@@ -144,6 +144,7 @@ export type BrowserSessionProfileSource = {
   browserFamily:
     | 'chrome'
     | 'chromium'
+    | 'brave'
     | 'arc'
     | 'edge'
     | 'firefox'
@@ -172,6 +173,7 @@ export type BrowserCookieImportSummary = {
   totalCookies: number
   importedCookies: number
   skippedCookies: number
+  writeRejectedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number
