@@ -4,6 +4,7 @@ import { getDefaultPersistedState } from '../../../../shared/orca-profiles/const
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getNewProfileWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -24,8 +25,16 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
-  orcaChatHistoryNoticeEligible: false
+  orcaChatHistoryNoticeEligible: false,
+  workspaceCleanupPolicy: getNewProfileWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
+
+/** Keybinding seed rollouts frozen on first load. */
+export const KEYBINDING_SEED_KEYS = [
+  'tabSwitchKeybindingSeed',
+  'searchKeybindingSeed',
+  'nonMacSearchKeybindingSeed'
+] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
 export const EXISTING_PROFILE_ON_COHORT_KEYS = [
@@ -84,6 +93,13 @@ function readTelemetryOnlyProfileConsent(profile: unknown): Record<string, unkno
   return settings.telemetry
 }
 
+export function withNewProfileWorkspaceCleanupPolicy(state: PersistedState): PersistedState {
+  return {
+    ...state,
+    settings: { ...state.settings, workspaceCleanupPolicy: getNewProfileWorkspaceCleanupRules() }
+  }
+}
+
 export function newProfileSeededState(): PersistedState {
   const defaults = getDefaultPersistedState(homedir())
   return {
@@ -91,6 +107,7 @@ export function newProfileSeededState(): PersistedState {
     settings: {
       ...defaults.settings,
       ...NEW_PROFILE_COHORT_SEEDS,
+      workspaceCleanupPolicy: getNewProfileWorkspaceCleanupRules(),
       ...ONE_SHOT_MIGRATION_MARKERS.settings
     },
     ui: {

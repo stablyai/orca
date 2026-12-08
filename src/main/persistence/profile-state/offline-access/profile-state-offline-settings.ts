@@ -146,6 +146,8 @@ export function updateAgentHookSettingsInProfileState(
       experimentalActivityCenter: _experimentalActivityCenter,
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+      // Keep missing workspaceCleanupPolicy absent on existing profiles so load normalization keeps 'any-local-files'.
+      workspaceCleanupPolicy: _workspaceCleanupPolicy,
       ...settingsDefaults
     } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the

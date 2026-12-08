@@ -17,9 +17,11 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   EXISTING_PROFILE_ON_COHORT_KEYS,
   isTelemetryOnlyProfile,
+  KEYBINDING_SEED_KEYS,
   NEW_PROFILE_COHORT_SEEDS,
   NEW_PROFILE_WORKTREE_CARD_NOTICES,
-  ONE_SHOT_MIGRATION_MARKERS
+  ONE_SHOT_MIGRATION_MARKERS,
+  withNewProfileWorkspaceCleanupPolicy
 } from './new-profile-cohort-seeds'
 
 const APP_RAIL_ROLLOUT_KEYS = ['experimentalAppRail', 'experimentalActivityCenter'] as const
@@ -32,11 +34,7 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
-    for (const key of [
-      'tabSwitchKeybindingSeed',
-      'searchKeybindingSeed',
-      'nonMacSearchKeybindingSeed'
-    ] as const) {
+    for (const key of KEYBINDING_SEED_KEYS) {
       const existing = state.settings?.[key]
       if (existing === 'legacy' || existing === 'done') {
         continue
@@ -61,6 +59,10 @@ export class LoadedCohortMigrationOperations {
           settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
         }
       }
+    }
+    if (!existingProfile && state.settings?.workspaceCleanupPolicy?.keepWhen !== 'uncommitted') {
+      this.runtime.loadNeedsSave = true
+      state = withNewProfileWorkspaceCleanupPolicy(state)
     }
     if (!fileExistedOnLoad) {
       state = {
