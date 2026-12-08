@@ -10603,7 +10603,9 @@
           "resets": "Redefinição: {{when}}",
           "usageDescription": "A barra de status mostra os créditos de IA restantes. Chat e Completions aparecem nos detalhes de uso.",
           "usageLabel": "Uso",
-          "usageTitle": "Créditos de IA"
+          "usageTitle": "Créditos de IA",
+          "ghMismatch": "O GitHub CLI está conectado como @{{ghLogin}}. O cache do Copilot CLI de @{{copilotLogin}} está sendo usado.",
+          "staleUsage": "Último uso conhecido. A atualização mais recente falhou ({{reason}})"
         },
         "CursorAccountsSection": {
           "source": {
@@ -11686,7 +11688,8 @@
           "notConfiguredOnHostHelpNoName": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no servidor remoto.",
           "keyPlaceholder": "Cole sua chave de API do DeepSeek (sk-...)",
           "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
-          "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente."
+          "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente.",
+          "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
         }
       },
       "right": {

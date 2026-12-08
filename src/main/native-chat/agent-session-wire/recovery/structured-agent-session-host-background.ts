@@ -63,10 +63,10 @@ function createAccountSwitchController(
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = verdicts.active
+    const fallback = () =>
+      verdicts.hasPending() ? { collect: () => {}, apply: verdicts.releasePending } : undefined
     if (!auto?.automaticSwitchAdapters?.size || !active()) {
-      return verdicts.hasPending()
-        ? { collect: () => {}, apply: verdicts.releasePending }
-        : undefined
+      return fallback()
     }
     const adapters = auto.automaticSwitchAdapters
     const after = new Map<AutomaticSwitchProvider, number>()
@@ -77,9 +77,7 @@ function createAccountSwitchController(
       }
     }
     if (!after.size) {
-      return verdicts.hasPending()
-        ? { collect: () => {}, apply: verdicts.releasePending }
-        : undefined
+      return fallback()
     }
     const pendingAtStart = verdicts.snapshotPending()
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
@@ -125,12 +123,9 @@ function createAccountSwitchController(
           after
         )
         if (entry && isCurrent(entry)) {
-          const list = cuts.get(entry.record.provider)
-          if (list) {
-            list.push(entry)
-          } else {
-            cuts.set(entry.record.provider, [entry])
-          }
+          const list = cuts.get(entry.record.provider) ?? []
+          list.push(entry)
+          cuts.set(entry.record.provider, list)
         }
       },
       apply: async () => {
@@ -149,7 +144,11 @@ function createAccountSwitchController(
           }
           const candidateKeys = candidates.map((c) => automaticSwitchCutIdentity(c.id, c.cut))
           const now = context.now()
-          const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidateKeys.join(',')}`
+          const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
+            .map((c, i) =>
+              c.onward ? `${candidateKeys[i]}:onward:${c.onward.accountId}` : candidateKeys[i]
+            )
+            .join(',')}`
           const prior = skipped.get(provider)
           if (prior && prior.stamp === stamp && now < prior.until) {
             verdicts.recordCandidates(
@@ -174,8 +173,11 @@ function createAccountSwitchController(
                 if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
                   return undefined
                 }
+                const sameSignedOut = trigger.onward
+                  ? read.signedOut?.at === trigger.onward.signedOutAt
+                  : !read.signedOut
                 const currentCut =
-                  !read.signedOut &&
+                  sameSignedOut &&
                   read.chain === 0 &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)

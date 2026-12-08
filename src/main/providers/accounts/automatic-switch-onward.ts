@@ -22,11 +22,50 @@ import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automati
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
 
+const stripBusinessPrefix = (id: string | undefined): string | undefined =>
+  id?.startsWith(BUSINESS_PREFIX) ? id.slice(BUSINESS_PREFIX.length) : id
+
 export const automaticSwitchOutMarker = (cutId: string, accountId: string): string =>
   `${cutId}:out:${accountId}`
 
+export const automaticSwitchStopMarker = (cutId: string): string => `${cutId}:stop`
+
 export const countAutomaticSwitchOutMarkers = (handled: ReadonlySet<string>, cutId: string) =>
   [...handled].filter((entry) => entry.startsWith(`${cutId}:out:`)).length
+
+export function isOnwardSwitchCutEligible(
+  handled: ReadonlySet<string>,
+  cutId: string,
+  accountId: string,
+  accountCount?: number
+): boolean {
+  const maxHops = accountCount === undefined ? 3 : Math.min(3, Math.max(0, accountCount - 1))
+  return (
+    handled.has(cutId) &&
+    !handled.has(automaticSwitchStopMarker(cutId)) &&
+    !handled.has(automaticSwitchOutMarker(cutId, accountId)) &&
+    countAutomaticSwitchOutMarkers(handled, cutId) < maxHops
+  )
+}
+
+export const resolveOnwardHostAccount = (
+  settings: AutomaticAccountSwitchSettings,
+  provider: AutomaticAccountSwitchProvider,
+  selectedId: string | null | undefined,
+  cutId: string,
+  failedAccountId: string | undefined,
+  accountCount?: number
+): string | undefined =>
+  selectedId &&
+  (failedAccountId === undefined || failedAccountId === selectedId) &&
+  isOnwardSwitchCutEligible(
+    readAutomaticAccountSwitchHandledCuts(settings, provider),
+    cutId,
+    selectedId,
+    accountCount
+  )
+    ? selectedId
+    : undefined
 
 export function isSignedOutContinueBlockedOnHost(
   settings: AutomaticAccountSwitchSettings,
@@ -51,6 +90,7 @@ export function isSignedOutContinueBlockedOnHost(
     !(
       selectedId &&
       countAutomaticSwitchOutMarkers(handled, cutId) > 0 &&
+      !handled.has(automaticSwitchStopMarker(cutId)) &&
       !handled.has(automaticSwitchOutMarker(cutId, selectedId))
     )
   )
@@ -60,43 +100,49 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Pick<AutomaticSwitchAdapter, 'holdsAcquire' | 'isSignedOutContinueBlocked'> {
-  if (provider === 'antigravity') {
-    return {
-      holdsAcquire: true,
-      isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
-        const selectedId = launchAccountId?.(record)
-        const rawSelectedId = selectedId?.startsWith(BUSINESS_PREFIX)
-          ? selectedId.slice(BUSINESS_PREFIX.length)
-          : selectedId
-        const authAt =
-          (rawSelectedId ? AGY_HOST_SELECTION.updatedAt(rawSelectedId) : undefined) ?? 0
-        return isSignedOutContinueBlockedOnHost(
-          settings(),
-          'antigravity',
-          selectedId !== undefined ? normalizeAntigravityHitAccountId(selectedId) : undefined,
-          authAt,
-          signedOutAt,
-          failedId !== undefined ? normalizeAntigravityHitAccountId(failedId) : undefined,
-          cutId
-        )
+): Pick<AutomaticSwitchAdapter, 'holdsAcquire' | 'onwardAccount' | 'isSignedOutContinueBlocked'> {
+  const readSelected = (s: AccountSwitchSettings, record: AgentSessionRecord) => {
+    if (provider === 'antigravity') {
+      const selectedId = launchAccountId?.(record)
+      const rawId = stripBusinessPrefix(selectedId)
+      return {
+        id: selectedId !== undefined ? normalizeAntigravityHitAccountId(selectedId) : undefined,
+        authAt: (rawId ? AGY_HOST_SELECTION.updatedAt(rawId) : undefined) ?? 0
       }
     }
+    const id = hostSelectionId(provider, s)
+    const accounts = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    return {
+      id,
+      authAt: accounts?.find((a) => a.id === id)?.lastAuthenticatedAt ?? 0,
+      count: accounts?.length ?? 0
+    }
   }
-  const list = (s: AccountSwitchSettings) =>
-    provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
   return {
-    isSignedOutContinueBlocked: (_record, signedOutAt, failedId, cutId) => {
+    ...(provider === 'antigravity' ? { holdsAcquire: true } : {}),
+    onwardAccount: (cutId, record, failedId) => {
       const s = settings()
-      const selectedId = hostSelectionId(provider, s)
-      const authAt = list(s)?.find((a) => a.id === selectedId)?.lastAuthenticatedAt ?? 0
+      const target =
+        provider === 'antigravity'
+          ? { id: AGY_HOST_SELECTION.target(), count: undefined }
+          : readSelected(s, record)
+      const normalizedFailed = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
+      return resolveOnwardHostAccount(s, provider, target.id, cutId, normalizedFailed, target.count)
+    },
+    isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
+      const s = settings()
+      const { id, authAt } = readSelected(s, record)
+      const normalizedFailed =
+        provider === 'antigravity' && failedId !== undefined
+          ? normalizeAntigravityHitAccountId(failedId)
+          : failedId
       return isSignedOutContinueBlockedOnHost(
         s,
         provider,
-        selectedId,
+        id,
         authAt,
         signedOutAt,
-        failedId,
+        normalizedFailed,
         cutId
       )
     }
@@ -146,14 +192,16 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedAccountId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
+  const failedId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (adapter?.isSignedOutContinueBlocked) {
-    const cutId = `${id}:${usageLimitContinueIdentity(cut)}`
-    return !adapter.isSignedOutContinueBlocked(record, cut.signedOut.at, failedAccountId, cutId)
+    return !adapter.isSignedOutContinueBlocked(
+      record,
+      cut.signedOut.at,
+      failedId,
+      `${id}:${usageLimitContinueIdentity(cut)}`
+    )
   }
   const selectedId = host.usageLimitAutoContinue?.launchAccountId?.(record)
-  return (
-    failedAccountId === undefined || (selectedId !== undefined && selectedId !== failedAccountId)
-  )
+  return failedId === undefined || (selectedId !== undefined && selectedId !== failedId)
 }

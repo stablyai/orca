@@ -13496,7 +13496,9 @@
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
           "usageLabel": "사용량",
-          "usageTitle": "AI 크레딧"
+          "usageTitle": "AI 크레딧",
+          "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
@@ -14508,7 +14510,8 @@
           "notConfiguredOnHostHelpNoName": "아래에서 DeepSeek API 키를 저장하거나 원격 서버에서 DEEPSEEK_API_KEY를 설정하세요.",
           "keyPlaceholder": "DeepSeek API 키 붙여넣기 (sk-...)",
           "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중",
-          "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요."
+          "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요.",
+          "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다."
         }
       },
       "right": {

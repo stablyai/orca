@@ -2869,6 +2869,7 @@
         "botCount_other": "{{count}} bots",
         "fileCount_one": "{{count}} file",
         "fileCount_other": "{{count}} files",
+        "pasteSaving": "Saving pasted text…",
         "placeholder": "Ask anything, @ to mention files, / for commands"
       },
       "composerErrors": {

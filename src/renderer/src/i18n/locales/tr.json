@@ -14242,7 +14242,9 @@
           "resets": "Sıfırlanma: {{when}}",
           "usageDescription": "Durum çubuğu kalan yapay zekâ kredilerinizi gösterir. Chat ve Completions, kullanım ayrıntılarında görünür.",
           "usageLabel": "Kullanım",
-          "usageTitle": "Yapay zekâ kredileri"
+          "usageTitle": "Yapay zekâ kredileri",
+          "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
         },
         "CursorAccountsSection": {
           "source": {
@@ -15306,7 +15308,8 @@
           "notConfiguredOnHostHelpNoName": "Aşağıda bir DeepSeek API anahtarı kaydedin veya uzak sunucuda DEEPSEEK_API_KEY değişkenini ayarlayın.",
           "keyPlaceholder": "DeepSeek API anahtarınızı yapıştırın (sk-...)",
           "usingEnv": "Ortamdan DEEPSEEK_API_KEY kullanılıyor",
-          "notConfiguredHelp": "Aşağıda bir DeepSeek API anahtarı kaydedin veya ortamınızda DEEPSEEK_API_KEY değişkenini ayarlayın."
+          "notConfiguredHelp": "Aşağıda bir DeepSeek API anahtarı kaydedin veya ortamınızda DEEPSEEK_API_KEY değişkenini ayarlayın.",
+          "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz."
         }
       },
       "right": {

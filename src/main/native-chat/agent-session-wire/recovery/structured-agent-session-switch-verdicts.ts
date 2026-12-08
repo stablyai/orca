@@ -7,6 +7,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
+import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -44,7 +45,6 @@ export function eligibleAccountSwitchCut(
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
   if (
-    cut.signedOut ||
     cut.chain !== 0 ||
     turnEndedAt === undefined ||
     cut.fence === undefined ||
@@ -54,15 +54,34 @@ export function eligibleAccountSwitchCut(
   ) {
     return null
   }
-  const floor = afterByProvider
-    ? afterByProvider.get(record.provider)
-    : auto.automaticSwitchAdapters.get(record.provider)?.after()
+  const adapter = auto.automaticSwitchAdapters.get(record.provider)
+  const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
   if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
     return null
   }
-  const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
+  let entry: AutomaticAccountSwitchCut | undefined
+  if (cut.signedOut) {
+    entry = buildOnwardSwitchCut(
+      id,
+      record,
+      { ...cut, turnEndedAt },
+      automaticSwitchCutIdentity(id, cut),
+      adapter
+    )
+  } else {
+    const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
+    if (home) {
+      entry = {
+        id,
+        record,
+        cut: { ...cut, turnEndedAt },
+        home,
+        ...(accountId !== undefined ? { launchedAccountId: accountId } : {})
+      }
+    }
+  }
   if (
-    !home ||
+    !entry ||
     cancelling(id, cut) ||
     !isUsageLimitChatOpen(store, id) ||
     cancelsCut(record.usageLimitContinueCancel, cut) ||
@@ -70,13 +89,7 @@ export function eligibleAccountSwitchCut(
   ) {
     return null
   }
-  return {
-    id,
-    record,
-    cut: { ...cut, turnEndedAt },
-    home,
-    ...(accountId !== undefined ? { launchedAccountId: accountId } : {})
-  }
+  return entry
 }
 
 const turnKey = (sessionId: string, turnItemId: string) => `${sessionId}\0${turnItemId}`
@@ -178,9 +191,7 @@ export function createAccountSwitchVerdicts(
   }
 
   const notifyReleased = async (released: ReadonlySet<string>) => {
-    if (released.size > 0) {
-      await Promise.all([...released].map((id) => reobserveTurnEnd(id).catch(warn)))
-    }
+    await Promise.all([...released].map((id) => reobserveTurnEnd(id).catch(warn)))
   }
 
   const wait = (entry: SwitchVerdictEntry): Promise<AccountSwitchVerdict> =>
@@ -235,27 +246,17 @@ export function createAccountSwitchVerdicts(
     processedKeys: Set<string>,
     released: Set<string>
   ) => {
-    const movedKeys = new Set(
-      moved
-        ? (moved.handled?.length ? moved.handled : [moved]).map((c) =>
-            automaticSwitchCutIdentity(c.id, c.cut)
-          )
-        : []
-    )
+    const movedList = moved ? (moved.handled?.length ? moved.handled : [moved]) : []
+    const movedKeys = new Set(movedList.map((c) => automaticSwitchCutIdentity(c.id, c.cut)))
     for (const c of candidates) {
       const key = automaticSwitchCutIdentity(c.id, c.cut)
       processedKeys.add(key)
-      record(
-        key,
-        c.id,
-        c.cut.turnItemId,
-        movedKeys.has(key) || isMovedBySwitch(c.id, c.cut) ? 'moved' : 'stays',
-        released
-      )
+      const verdict: AccountSwitchVerdict =
+        movedKeys.has(key) || isMovedBySwitch(c.id, c.cut) ? 'moved' : 'stays'
+      record(key, c.id, c.cut.turnItemId, verdict, released)
     }
   }
 
-  // Only reconcile keys already pending when this pass began; mid-pass holds wait for rerun.
   const reconcilePass = async (
     pendingAtStart: ReadonlySet<string>,
     processedKeys: ReadonlySet<string>,
@@ -280,15 +281,14 @@ export function createAccountSwitchVerdicts(
 
   const retain = (shown: ReadonlySet<string>) => {
     for (const [sessionId, keys] of bySession) {
-      if (shown.has(sessionId)) {
-        continue
-      }
-      for (const key of keys) {
-        const entry = entries.get(key)
-        if (entry && entry.verdict === undefined) {
-          resolveWaiters(entry, 'stays')
+      if (!shown.has(sessionId)) {
+        for (const key of keys) {
+          const entry = entries.get(key)
+          if (entry && entry.verdict === undefined) {
+            resolveWaiters(entry, 'stays')
+          }
+          remove(key)
         }
-        remove(key)
       }
     }
   }
@@ -300,9 +300,7 @@ export function createAccountSwitchVerdicts(
         resolveWaiters(entry, 'stays')
       }
     }
-    for (const c of [entries, bySession, settledBySession, byTurn, pending]) {
-      c.clear()
-    }
+    ;[entries, bySession, settledBySession, byTurn, pending].forEach((c) => c.clear())
   }
 
   return {

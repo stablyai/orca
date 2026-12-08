@@ -22758,7 +22758,13 @@
         "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
         "uploadingLabel": "Uploading",
-        "waitingForUpload": "Waiting for upload to finish…"
+        "waitingForUpload": "Waiting for upload to finish…",
+        "pasteSaving": "Saving pasted text…",
+        "mentionUnavailable": "Can't send to this chat",
+        "mentionChecking": "Checking the bot's chat…",
+        "clearingHold": "Clearing this chat…",
+        "sendingPreviousMessage": "Sending your previous message…",
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -27070,7 +27076,9 @@
       "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
-      "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one."
+      "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+      "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
+      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
