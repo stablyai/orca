@@ -125,15 +125,21 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       let owns = this.captureMainOwnership()
       for (const leaf of lifecycleLeaves) {
         if (leaf.ptyId) {
-          if (leaf.parked) {
-            this.orchestrationMailboxPointerDelivery.markPtyColdParked(leaf.ptyId)
-          } else {
-            this.orchestrationMailboxPointerDelivery.clearPtyColdParked(leaf.ptyId)
-          }
+          const delivery = this.orchestrationMailboxPointerDelivery
+          void (leaf.parked
+            ? delivery.markPtyColdParked(leaf.ptyId)
+            : delivery.clearPtyColdParked(leaf.ptyId))
         }
         const leafKey = this.leafRecordReuse.keyOf(leaf, this.getLeafKey)
         const existing = this.leaves.get(leafKey)
-        // Why: status rows are keyed by UUID leaf ids; older or mirrored leaves can't carry one.
+        const fastDelta =
+          graph !== rendererGraph
+            ? this.leafRecordReuse.tryCopyUnchangedUnbound(leafKey, existing, leaf, nextLeaves)
+            : -1
+        if (fastDelta >= 0) {
+          reusedOldLeafCount += fastDelta
+          continue
+        }
         if (
           graph === rendererGraph &&
           isTerminalLeafId(leaf.leafId) &&
@@ -142,21 +148,14 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           rendererBindings.set(makePaneKey(leaf.tabId, leaf.leafId), leaf.ptyId)
           boundStatusWorktrees.add(leaf.worktreeId)
         }
-        const ptyId =
-          leaf.ptyId === null &&
-          existing?.ptyId &&
-          (preserveLivePtysDuringReload ||
-            this.isLeafRemountingLivePty(existing.ptyId, getIncomingPtyIds()))
-            ? existing.ptyId
-            : leaf.ptyId
-        const ptyGeneration =
-          existing && existing.ptyId !== ptyId
-            ? existing.ptyGeneration + 1
-            : (existing?.ptyGeneration ?? 0)
+        const { ptyId, ptyGeneration } = windowGraphLeaves.resolveIncomingLeafPty(
+          leaf,
+          existing,
+          preserveLivePtysDuringReload,
+          (id) => this.isLeafRemountingLivePty(id, getIncomingPtyIds())
+        )
         const existingPty = ptyId ? this.ptysById.get(ptyId) : undefined
-        // Retained history stays addressable; whether the terminal runs is graphLeafConnected's call.
         const connected = this.graphLeafConnected(ptyId, leaf.worktreeId, owns(leaf.worktreeId))
-        const writable = this.graphStatus === 'ready' && connected
         const nextLeaf = this.leafRecordReuse.record(leafKey, {
           leaf,
           existing,
@@ -164,30 +163,23 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           ptyId,
           ptyGeneration,
           connected,
-          writable,
+          writable: this.graphStatus === 'ready' && connected,
           graphSyncedAt
         })
-        if (existing !== undefined && !nextLeaves.has(leafKey)) {
-          reusedOldLeafCount += 1
-        }
+        reusedOldLeafCount += existing !== undefined && !nextLeaves.has(leafKey) ? 1 : 0
         nextLeaves.set(leafKey, nextLeaf)
         if (nextLeaf.ptyId) {
           nextPtyIds.add(nextLeaf.ptyId)
         }
-
-        // Main-owned pane presence does not prove its terminal is connected.
         if (leaf.ptyId && connected && !owns(leaf.worktreeId)) {
-          this.recordPtyWorktree(
-            leaf.ptyId,
-            leaf.worktreeId,
-            windowGraphLeaves.buildNonMainLeafPtyRecordUpdate({
-              leaf,
-              existing,
-              existingPty,
-              paneKey: this.makeRuntimePaneKey(leaf),
-              graphSequence: this.graphSequence
-            })
-          )
+          const update = windowGraphLeaves.buildNonMainLeafPtyRecordUpdate({
+            leaf,
+            existing,
+            existingPty,
+            paneKey: this.makeRuntimePaneKey(leaf),
+            graphSequence: this.graphSequence
+          })
+          this.recordPtyWorktree(leaf.ptyId, leaf.worktreeId, update)
           trackedMainOwned = windowGraphLeaves.trackMainOwnershipShift(
             scopedTitleAuthority,
             trackedMainOwned,
@@ -195,23 +187,24 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
               ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
               : null
           )
-          owns = this.captureMainOwnership() // The record can move its workspace's partition.
+          owns = this.captureMainOwnership()
         }
-
-        if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-          if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
-            this.invalidateLeafHandle(leafKey)
-          }
+        if (
+          existing &&
+          (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration) &&
+          !this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
+        ) {
+          this.invalidateLeafHandle(leafKey)
         }
       }
       if (reusedOldLeafCount < this.leaves.size) {
+        const delivery = this.orchestrationMailboxPointerDelivery
         windowGraphLeaves.reconcileStaleWindowGraphLeaves({
           previousLeaves: this.leaves,
           nextLeaves,
           nextPtyIds,
           preserveLivePtysDuringReload,
-          markPtyColdParked: (ptyId) =>
-            this.orchestrationMailboxPointerDelivery.markPtyColdParked(ptyId),
+          markPtyColdParked: (ptyId) => delivery.markPtyColdParked(ptyId),
           getIncarnationHandle: (ptyId) => this.handleByPtyIncarnation.get(ptyId),
           getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
           getHandleByPtyId: (ptyId) => this.handleByPtyId.get(ptyId),
@@ -222,14 +215,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
         })
       }
-
       keepDetachedPreAllocatedLeaves(
         this.detachedPreAllocatedLeaves,
         { leaves: nextLeaves, ptyIds: nextPtyIds },
         (ptyId) => this.handleByPtyId.has(ptyId),
         (leaf) => this.getLeafKey(leaf.tabId, leaf.leafId)
       )
-
       this.terminalIdentity.replaceLeaves(nextLeaves, this.leafRecordReuse.takeProcesslessChanges())
       const leavesChanged = this.leaves !== previousLeaves
       this.leafRecordReuse.settle(nextLeaves, this.leaves)
@@ -239,7 +230,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       }
       this.followExportedPaneKeys()
       this.reconcilePtyIncarnationHandles()
-      // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
       if (this.tabs !== previousTabs || leavesChanged) {
         windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
           this.collectMobileVisibleGraphChangedWorktrees(previousTabs, previousLeaves),
@@ -299,12 +289,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         issueHandle: (leaf) => this.issueHandle(leaf),
         deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
       })
-
-      // createTerminal waits for graph sync; drain callbacks only after updating leaves.
       for (const cb of Array.from(this.graphSyncCallbacks)) {
         cb()
       }
-
       if (
         !graphWasReady ||
         (leavesChanged && haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves))
@@ -315,8 +302,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.leafRecordReuse.takeProcesslessChanges()
       this.activeScopedTitleAuthority = previousActiveScoped
     }
-
-    // Main reinstalling its own panes under the same publisher does not supersede that publisher's graph.
     return this.buildWindowGraphSyncReply({
       windowId,
       graph,

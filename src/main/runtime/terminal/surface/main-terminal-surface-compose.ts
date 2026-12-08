@@ -19,6 +19,8 @@ const composedLeaves = new WeakMap<
   { holds: boolean; shown: MountedLeaf | undefined; leaf: ComposedLeaf }
 >()
 
+const parkedUnboundLeaves = new WeakMap<BoundLeaf, ComposedLeaf>()
+
 const nonMainTabsCache = new WeakMap<
   readonly RuntimeSyncWindowGraph['tabs'][number][],
   { worktreeIds: ReadonlySet<string>; filtered: RuntimeSyncWindowGraph['tabs'] }
@@ -99,6 +101,13 @@ export function composeMainTerminalSurfaces(
     }
     mounted = built
   }
+  let mountedTabIds: Set<string> | null = null
+  if (mounted !== null && mounted.size > 0) {
+    mountedTabIds = new Set<string>()
+    for (const leaf of mounted.values()) {
+      mountedTabIds.add(leaf.tabId)
+    }
+  }
   const nonMainTabs = filterNonMainTabs(graph.tabs, main.worktreeIds)
   const nonMainLeaves = filterNonMainLeaves(graph.leaves, main.worktreeIds)
   const verifyOracle =
@@ -106,6 +115,24 @@ export function composeMainTerminalSurfaces(
     main.leaves.length <= 256 &&
     isMainLayoutCacheOracleEnabled()
   const mainComposedLeaves = main.leaves.map((bound) => {
+    // Fast path for >99% of fleet leaves: unbound and unmounted (no template string or map lookup).
+    if (bound.ptyId === null && (mountedTabIds === null || !mountedTabIds.has(bound.tabId))) {
+      let cached = parkedUnboundLeaves.get(bound)
+      if (!cached) {
+        cached = composedLeaf(bound, false, undefined)
+        parkedUnboundLeaves.set(bound, cached)
+      } else if (
+        verifyOracle &&
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')
+      ) {
+        verifyComposedLeafCache(
+          cached,
+          composedLeaf(bound, false, undefined),
+          `${bound.tabId}::${bound.leafId}`
+        )
+      }
+      return cached
+    }
     let holds = false
     if (bound.ptyId !== null && !exited(bound.ptyId)) {
       if (pairedRuntimeHostOfBinding(bound.ptyId) !== null) {
@@ -121,7 +148,10 @@ export function composeMainTerminalSurfaces(
         }
       }
     }
-    const shown = mounted !== null ? mounted.get(`${bound.tabId}::${bound.leafId}`) : undefined
+    const shown =
+      mountedTabIds !== null && mountedTabIds.has(bound.tabId)
+        ? mounted!.get(`${bound.tabId}::${bound.leafId}`)
+        : undefined
     // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
     const kept = composedLeaves.get(bound)
     if (kept && kept.holds === holds && kept.shown === shown) {

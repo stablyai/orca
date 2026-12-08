@@ -42,6 +42,7 @@ import {
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { resolveHostId } from './session-host-partition-reads'
 
@@ -229,6 +230,19 @@ export function removeWorkspaceSessionOwnersInPartition(
   ]
   const forgot = forgetHeldWorktrees(runtime, resolved, ownerKeys)
   const current = owner.getWorkspaceSession(resolved)
+  const cachedRefs = ORCA_LAYOUT_OWNER_IS_MAIN ? cachedSessionRefsForSession(current) : null
+  const writtenScope: WrittenWorkspaceScope | undefined = (() => {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !cachedRefs) {
+      return undefined
+    }
+    const refs = new Set<string>()
+    for (const key of ownerKeys) {
+      for (const ref of cachedRefs.refs.get(key) ?? []) {
+        refs.add(ref)
+      }
+    }
+    return { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
+  })()
   const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
   const session = removeWorkspaceSessionOwners(current, ownerKeys, {
     advanceTerminalTopologyRevision
@@ -236,7 +250,9 @@ export function removeWorkspaceSessionOwnersInPartition(
   noteRuntimeTopologyChangesForOwners(runtime, resolved, ownerKeys, advanceTerminalTopologyRevision)
   if (!session) {
     // A lone chooser has no saved record: the save still tells the layout its workspace went.
-    return forgot ? scheduleSave(scheduling, domains, resolved) : undefined
+    return forgot
+      ? scheduleSave(scheduling, domains, resolved, { workspaces: ownerKeys })
+      : undefined
   }
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     noteSlicedSessionPatch(current, session, [...ownerKeys])
@@ -249,7 +265,7 @@ export function removeWorkspaceSessionOwnersInPartition(
     // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
     storePartitionSession(runtime.state, resolved, session, { stampTeammateTabList: false })
   }
-  scheduleSave(scheduling, domains, resolved)
+  scheduleSave(scheduling, domains, resolved, writtenScope)
 }
 
 export function setHostWorkspaceSession(
