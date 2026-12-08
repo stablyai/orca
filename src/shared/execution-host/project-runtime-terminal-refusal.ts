@@ -30,5 +30,9 @@ export function findMissingWslDistroTerminalRefusal(
   if (!match) {
     return null
   }
-  return { distro: match[1] ?? null, source: (match[2] as RepairSource | undefined) ?? null }
+  return { distro: match[1] ?? null, source: repairSource(match[2]) }
+}
+
+function repairSource(value: string | undefined): RepairSource | null {
+  return value === 'project-override' || value === 'global-default' ? value : null
 }
