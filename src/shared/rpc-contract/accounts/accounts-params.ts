@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  CLAUDE_RESET_GRANT_ID_REGEX,
+  CLAUDE_RESET_REQUEST_ID_REGEX
+} from '../../agent-usage/rate-limits/claude-reset-grants'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -102,6 +106,16 @@ export const ConsumeCodexResetCreditParams = lazyZodSchema(() =>
       // Retries share a host-ledger attempt so the same offer/account never spends a credit twice.
       idempotencyKey: z.uuid('Invalid idempotencyKey'),
       expectedScope: CodexResetExpectedScope
+    })
+    .strict()
+)
+
+export const UseClaudeResetGrantParams = lazyZodSchema(() =>
+  z
+    .object({
+      accountId: z.string().min(1).max(512).nullable(),
+      grantId: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX, 'Invalid grantId'),
+      requestId: z.string().regex(CLAUDE_RESET_REQUEST_ID_REGEX, 'Invalid requestId')
     })
     .strict()
 )

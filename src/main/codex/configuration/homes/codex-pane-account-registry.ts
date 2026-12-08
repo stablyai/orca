@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'
@@ -13,6 +14,7 @@ import type {
 
 let cachedRegistry: CodexPaneAccountRegistryFile | null = null
 let cachedRegistryIsAuthoritative = true
+let registryReadInFlight: Promise<void> | null = null
 
 function getRegistryPath(): string {
   return join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
@@ -33,6 +35,10 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
     cachedRegistry = parseRegistry(null)
     return cachedRegistry
   }
+  return cacheRegistryJson(rawRegistry)
+}
+
+function cacheRegistryJson(rawRegistry: string): CodexPaneAccountRegistryFile {
   // Cache salvaged/corrupt parse results; rereading unchanged bytes cannot recover more state.
   const parsedRegistry = parseRegistryJson(rawRegistry)
   cachedRegistryIsAuthoritative = isAuthoritativeRegistry(parsedRegistry)
@@ -180,6 +186,39 @@ export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nul
   return readRegistry().panes[ptyId] ?? null
 }
 
+export async function readCodexPaneAccount(
+  ptyId: string
+): Promise<CodexPaneAccountRecord | undefined> {
+  if (!cachedRegistry && mutations.getPendingRecord(ptyId) === undefined) {
+    await (registryReadInFlight ??= warmRegistryAsync())
+  }
+  // A spawn or teardown may have changed attribution during the read.
+  const pending = mutations.getPendingRecord(ptyId)
+  return pending === undefined ? cachedRegistry?.panes[ptyId] : (pending ?? undefined)
+}
+
+function warmRegistryAsync(): Promise<void> {
+  const read = readFile(getRegistryPath(), 'utf-8')
+    .then(
+      (rawRegistry) => {
+        if (registryReadInFlight === read && !cachedRegistry) {
+          cacheRegistryJson(rawRegistry)
+        }
+      },
+      (error: unknown) => {
+        if (registryReadInFlight === read && !cachedRegistry && isDefinitiveAbsence(error)) {
+          cachedRegistry = parseRegistry(null)
+        }
+      }
+    )
+    .finally(() => {
+      if (registryReadInFlight === read) {
+        registryReadInFlight = null
+      }
+    })
+  return read
+}
+
 export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
   route: CodexPaneHomeRoute | undefined
 ): boolean {
@@ -295,6 +334,7 @@ export const _internals = {
   resetCache: (): void => {
     cachedRegistry = null
     cachedRegistryIsAuthoritative = true
+    registryReadInFlight = null
     mutations.reset()
   }
 }

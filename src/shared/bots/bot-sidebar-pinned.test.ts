@@ -13,11 +13,11 @@ type Entry =
   | { kind: 'group'; id: string; group: { name: string; pinnedAt?: number } }
 
 const ACTIVITY: Record<string, BotSidebarEntryActivity> = {
-  zed: { needsYou: false, activityAt: 30, asleep: false },
-  pinned: { needsYou: false, activityAt: 10, asleep: true },
-  crew: { needsYou: false, activityAt: 50, asleep: false },
-  alpha: { needsYou: true, activityAt: 20, asleep: true },
-  mid: { needsYou: false, activityAt: 40, asleep: false }
+  zed: { signal: null, activityAt: 30, asleep: false },
+  pinned: { signal: null, activityAt: 10, asleep: true },
+  crew: { signal: null, activityAt: 50, asleep: false },
+  alpha: { signal: 'attention', activityAt: 20, asleep: true },
+  mid: { signal: null, activityAt: 40, asleep: false }
 }
 
 // Saved (Manual) order; `pinned` is a paused, asleep bot and `mid` a pinned group.

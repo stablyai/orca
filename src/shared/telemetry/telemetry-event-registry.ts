@@ -50,6 +50,7 @@ import {
 } from './schemas/telemetry-daemon-event-schemas'
 import {
   codexServerLaunchedSchema,
+  codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
@@ -196,6 +197,7 @@ export const eventSchemas = {
 
   codex_trust_grant: codexTrustGrantSchema,
   codex_server_launched: codexServerLaunchedSchema,
+  codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,

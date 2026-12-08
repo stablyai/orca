@@ -1,4 +1,12 @@
-import { Circle, CircleCheck, CircleDot, ChevronRight, ListChecks } from 'lucide-react'
+import {
+  Circle,
+  CircleCheck,
+  CircleDot,
+  CircleMinus,
+  CircleX,
+  ChevronRight,
+  ListChecks
+} from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -21,6 +29,12 @@ function statusLabel(task: NativeChatTask, t: Translate = translate): string {
   if (task.status === 'in_progress') {
     return t('components.native-chat.taskList.inProgress', 'In progress')
   }
+  if (task.status === 'skipped') {
+    return t('components.native-chat.taskList.skipped', 'Skipped')
+  }
+  if (task.status === 'failed') {
+    return t('components.native-chat.taskList.failed', 'Failed')
+  }
   return t('components.native-chat.taskList.pending', 'Pending')
 }
 
@@ -35,6 +49,10 @@ function changeLabel(change: NativeChatTaskChange, t: Translate = translate): st
       return t('components.native-chat.taskList.started', 'Started {{task}}', { task })
     case 'finished':
       return t('components.native-chat.taskList.finished', 'Completed {{task}}', { task })
+    case 'skippedTask':
+      return t('components.native-chat.taskList.skippedTask', 'Skipped {{task}}', { task })
+    case 'failedTask':
+      return t('components.native-chat.taskList.failedTask', 'Failed {{task}}', { task })
     case 'reset':
       return t('components.native-chat.taskList.reset', 'Marked pending: {{task}}', {
         task
@@ -44,10 +62,17 @@ function changeLabel(change: NativeChatTaskChange, t: Translate = translate): st
   }
 }
 
+const TASK_ICONS = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  skipped: CircleMinus,
+  failed: CircleX,
+  pending: Circle
+} as const
+
 function TaskRow({ task, label }: { task: NativeChatTask; label?: string }): React.JSX.Element {
   const t = useTranslate()
-  const Icon =
-    task.status === 'completed' ? CircleCheck : task.status === 'in_progress' ? CircleDot : Circle
+  const Icon = TASK_ICONS[task.status]
   return (
     <li
       className={cn(
@@ -55,12 +80,15 @@ function TaskRow({ task, label }: { task: NativeChatTask; label?: string }): Rea
         task.status === 'in_progress' && 'font-medium text-chat-foreground-strong'
       )}
     >
-      <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <Icon
+        aria-hidden
+        className={cn('mt-0.5 size-3.5 shrink-0', task.status === 'failed' && 'text-destructive')}
+      />
       <span className="sr-only">{statusLabel(task, t)}: </span>
       <span
         className={cn(
           'min-w-0 whitespace-pre-wrap break-words',
-          !label && task.status === 'completed' && 'line-through'
+          !label && (task.status === 'completed' || task.status === 'skipped') && 'line-through'
         )}
       >
         {label ?? nativeChatTaskLabel(task)}

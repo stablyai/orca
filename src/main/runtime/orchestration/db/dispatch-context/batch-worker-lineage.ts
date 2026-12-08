@@ -19,6 +19,7 @@ import {
 } from '../row-column-lists'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
+import { DISPATCH_WORKER_RESULT_SQL } from './dispatch-worker-result'
 
 const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
 const TASK_STATE_COLUMN_LIST = TASK_COLUMNS.map((col) =>
@@ -86,7 +87,9 @@ const LATEST_RESOURCES_BY_HANDLE_SQL = `SELECT ${selectColumns(
      LIMIT 1
   )`
 
-const TASK_RESULTS_BY_ID_SQL = `SELECT id, result FROM tasks WHERE id IN (SELECT value FROM json_each(?))`
+const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} AS result
+  FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+  WHERE d.id IN (SELECT value FROM json_each(?))`
 
 /**
  * Batch-resolves worker lineages for many Dispatches using a recursive CTE for follow-up chains
@@ -268,17 +271,17 @@ export function batchReadDispatchWorkerRows(
   return { dispatches, tasks, workerDispatches, federatedDispatches, resourcesByHandle }
 }
 
-export function batchReadTaskResults(
+export function batchReadDispatchResults(
   connection: OrchestrationDbConnection,
-  taskIds: readonly string[]
+  dispatchIds: readonly string[]
 ): Map<string, string | null> {
-  const unique = [...new Set(taskIds)]
+  const unique = [...new Set(dispatchIds)]
   const results = new Map<string, string | null>()
   if (unique.length === 0) {
     return results
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tasks.id is TEXT NOT NULL and tasks.result is TEXT | NULL.
-  const rows = connection.db.prepare(TASK_RESULTS_BY_ID_SQL).all(JSON.stringify(unique)) as {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: id and both result source columns are TEXT.
+  const rows = connection.db.prepare(DISPATCH_RESULTS_BY_ID_SQL).all(JSON.stringify(unique)) as {
     id: string
     result: string | null
   }[]

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpDown, Bot as BotIcon, Users } from 'lucide-react-native'
+import { ArrowUpDown, Bot as BotIcon, Users, X } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -71,12 +71,13 @@ export function botPinMenuAction(input: {
 export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
+  closeThread?: () => void
   /** The list row's menu only: the room has no list to lead. */
   pin?: { pinned: boolean; onPress: () => void } | null
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, newThread, pin, onDelete } = input
+  const { t, newThread, closeThread, pin, onDelete } = input
   return [
     ...(newThread
       ? [
@@ -84,6 +85,15 @@ export function botGroupMenuActions(input: {
             label: t('bots.groups.newThreadTab', 'New thread'),
             status: t('bots.groups.newThreadHint', 'starts fresh'),
             ...newThread
+          }
+        ]
+      : []),
+    ...(closeThread
+      ? [
+          {
+            label: t('bots.groups.closeThread', 'Close thread'),
+            icon: X,
+            onPress: closeThread
           }
         ]
       : []),

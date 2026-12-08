@@ -309,10 +309,9 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 
 - **Discord:** Join the community on **[Discord](https://discord.gg/fzjDKHxv8Q)**.
 - **Twitter / X:** Follow **[@orca_build](https://x.com/orca_build)** for updates and announcements.
-- **WeChat:** Scan to join Orca community WeChat Group 22 or Group 23.
+- **WeChat:** Scan to join Orca community WeChat Group 24.
 
-  <img src="docs/assets/wechat-qr.jpg" alt="WeChat QR code for Orca community Group 22" width="160" />
-  <img src="docs/assets/wechat-qr-23.jpg" alt="WeChat QR code for Orca community Group 23" width="160" />
+  <img src="docs/assets/wechat-qr.jpg" alt="WeChat QR code for Orca community Group 24" width="160" />
 
 - **Feedback &amp; Ideas:** We ship fast. Missing something? [Request a new feature](https://github.com/stablyai/orca/issues).
 - **Privacy:** See the [privacy &amp; telemetry docs](https://orca.dev/docs/telemetry) for what anonymous usage data Orca collects and how to opt out.
