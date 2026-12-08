@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import Constants from 'expo-constants'
+import { installedAppVersion } from '../native-app-version'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
 import { connectionLogStore } from './connection/persisted-connection-log-store'
@@ -53,7 +53,7 @@ export function createNativeDiagnosticsOperations(
     host && context.getState(host.id) === 'connected' ? context.getLastConnectedAt(host.id) : null
   return {
     async report() {
-      const appVersion = Constants.expoConfig?.version ?? 'unknown'
+      const appVersion = installedAppVersion ?? 'unknown'
       const platform = `${Platform.OS} ${Platform.Version ?? ''}`.trim()
       const appEntries = await readHydratedConnectionLog(connectionLogStore, NATIVE_APP_LOG_ID)
       if (!host) {

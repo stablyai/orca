@@ -1,4 +1,5 @@
 import Constants from 'expo-constants'
+import { installedAppVersion } from '../native-app-version'
 import * as Linking from 'expo-linking'
 import { useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
@@ -16,9 +17,6 @@ import {
   createGithubReleaseUpdateSource,
   RETIRED_ANDROID_RELEASE_TAG_PREFIX
 } from './github-release-update-source'
-
-// expoConfig is embedded binary manifest because app does not use expo-updates; SDK 55 removed nativeAppVersion. Revisit version source if adopting OTA updates.
-export const installedAppVersion: string | null = Constants.expoConfig?.version ?? null
 
 /** The GitHub APK's package. Orca moved to Google Play as dev.orca.app, so this app gets no more updates. */
 export const isRetiredGithubAndroidApp =

@@ -2,7 +2,8 @@ import { Linking } from 'react-native'
 import { useRouter } from 'expo-router'
 import SettingsMenuScreen from '../src/settings/settings-menu-screen'
 import { PendingCredentialCleanupCard } from '../src/settings/pending-credential-cleanup-card'
-import { installedAppVersion, useAppUpdateState } from '../src/app-update/app-update-runtime'
+import { useAppUpdateState } from '../src/app-update/app-update-runtime'
+import { installedAppVersion } from '../src/native-app-version'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 
 export default function NativeSettingsRoute() {
