@@ -53,8 +53,19 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
     messagesSince: async (sessionId, since) =>
       (await window(sessionId, { observedSince: since })).items,
     turnItems: async (sessionId, turns, signal) => {
+      if (turns.length === 0) {
+        return new Map()
+      }
       const read = indexBotGroupJournal(
-        await window(sessionId, { operationIds: turns.map((turn) => turn.operationId) }, signal)
+        await window(
+          sessionId,
+          {
+            operationIds: turns.map((turn) => turn.operationId),
+            throughAnchoredTurns: true,
+            anchorsOnly: true
+          },
+          signal
+        )
       )
       return new Map(
         turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])

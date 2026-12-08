@@ -14,6 +14,7 @@ import { completedGroupReplies } from './bot-group-completed-replies'
 import { readBotGroup } from './bot-group-delivery'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { readBotGroupReplies } from './bot-group-transcript-read'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -276,12 +277,12 @@ describe('ended group turn persistence and bounded room reads', () => {
     })
 
     const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.turnRows')!
-    const call = (params: Record<string, unknown>, signal?: AbortSignal) =>
+    const call = async (params: Record<string, unknown>, signal?: AbortSignal) =>
       rpc.handler(rpc.params.parse(params), {
         runtime: groups.runtime,
         caller: { kind: 'desktop' },
         signal
-      }) as Promise<{ items: AgentJournalRenderItem[] }>
+      })
 
     // Returns frozenItems without touching the journal.
     await expect(call({ groupId: 'room-1', operationId: 'op-frozen' })).resolves.toEqual({
@@ -298,15 +299,25 @@ describe('ended group turn persistence and bounded room reads', () => {
     })
     expect(journal).not.toHaveBeenCalled()
 
-    // Reads matching thread turn through botChatReads.turnItems with the RPC abort signal.
+    // Reads matching thread turn through bounded operationWindow (throughAnchoredTurns + anchorsOnly).
     const snap = turnSnapshot('op-thread', { outcome: 'success', durationMs: 3_000 }, say('Done'))
     journal.mockResolvedValueOnce({ snapshot: snap })
-    const result = await call({
-      groupId: 'room-1',
-      threadId: 'thread-1',
-      operationId: 'op-thread'
-    })
-    expect(result.items).toEqual(snap.items)
+    await expect(
+      call({
+        groupId: 'room-1',
+        threadId: 'thread-1',
+        operationId: 'op-thread'
+      })
+    ).resolves.toEqual({ items: snap.items })
+    expect(journal).toHaveBeenCalledWith(
+      {
+        operationIds: ['op-thread'],
+        throughAnchoredTurns: true,
+        anchorsOnly: true,
+        withoutToolOutput: true
+      },
+      { signal: undefined }
+    )
 
     // Pre-aborted RPC signal fails before reading the journal.
     journal.mockClear()
@@ -316,5 +327,40 @@ describe('ended group turn persistence and bounded room reads', () => {
       call({ groupId: 'room-1', threadId: 'thread-1', operationId: 'op-thread' }, aborted.signal)
     ).rejects.toThrow()
     expect(journal).not.toHaveBeenCalled()
+  })
+
+  it('persists outcome and durationMs onto detached reply excerpts for records exceeding 32 KiB', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const wake = groups.store.append({
+      id: 'mail:large-follow-up',
+      groupId: 'room-1',
+      author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+      text: 'x'.repeat(36_000),
+      createdAt: 10,
+      mailFollowUp: true,
+      turns: [{ ...TURN, operationId: 'op-detached', mailbox: true }]
+    })
+    journal.mockResolvedValueOnce({
+      snapshot: turnSnapshot(
+        'op-detached',
+        { outcome: 'success', durationMs: 45_000 },
+        say('Finished follow-up')
+      )
+    })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-detached')
+
+    const cursor = groups.store.roomReplies.latestBotGroupReplyId('room-1', undefined)
+    const detached = readBotGroupReplies(groups, 'room-1', undefined, {
+      first: wake.sequence,
+      last: wake.sequence,
+      throughId: cursor
+    })
+    expect(detached.replies?.[0]?.turn).toMatchObject({
+      operationId: 'op-detached',
+      reply: 'Finished follow-up',
+      outcome: 'success',
+      durationMs: 45_000
+    })
   })
 })

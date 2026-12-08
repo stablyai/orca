@@ -219,26 +219,27 @@ async function settleReply(
       const promoted = { ...intent, after: place.after, endedAt: at }
       groups.store.reserveReplyIntent(promoted, ended.turnId)
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text)) {
-      return
-    }
     const nextTurn = {
       ...currentTurn,
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
     }
+    const updated = {
+      ...source,
+      turns: source.turns.map((candidate) =>
+        candidate.operationId === operationId ? nextTurn : candidate
+      )
+    }
+    if (place && !groups.store.roomReplies.postBotGroupReply(updated, place, finished?.text)) {
+      return
+    }
     if (
       currentTurn.reply !== nextTurn.reply ||
       currentTurn.outcome !== nextTurn.outcome ||
       currentTurn.durationMs !== nextTurn.durationMs
     ) {
-      groups.store.update({
-        ...source,
-        turns: source.turns.map((candidate) =>
-          candidate.operationId === operationId ? nextTurn : candidate
-        )
-      })
+      groups.store.update(updated)
       changed = true
     }
     if (finished) {
