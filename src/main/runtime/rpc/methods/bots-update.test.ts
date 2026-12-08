@@ -238,9 +238,19 @@ describe('updateBot launch propagation', () => {
       folderWorkspaceId: 'home-mlb',
       launch: { model: 'claude-sonnet' }
     })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const chatBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({ sessionId: 'home-chat', runtimeFence: 2, claimStatus: 'live' })
+    )
+    const homeChat: AgentSessionRecord = {
+      ...chatBase,
+      provider: 'claude',
+      options: { model: 'claude-sonnet' },
+      location: { ...chatBase.location, workspaceId: home, workspaceKind: 'folder' }
+    }
     const { context, listWorkspaceStructuredSessions, openAgentSessionRecordStore } = makeHarness(
       bot,
-      []
+      [homeChat]
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -256,12 +266,19 @@ describe('updateBot launch propagation', () => {
       )
     ).resolves.toBeDefined()
     expect(relinkBotSkills).toHaveBeenCalledTimes(1)
+    expect(openAgentSessionRecordStore).not.toHaveBeenCalled()
 
     // 2. Opening the record store fails: the second await inside the propagation must not escape either.
+    // The seeded home chat keeps the session list nonempty, so the store open is actually reached.
     openAgentSessionRecordStore.mockRejectedValueOnce(new Error('store open failed'))
     await expect(
       updateBot({ botId: bot.id, updates: { launch: { model: 'claude-haiku' } } }, context)
     ).resolves.toBeDefined()
+    expect(openAgentSessionRecordStore).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      '[bots] could not propagate the bot launch change to its sessions',
+      expect.objectContaining({ botId: bot.id })
+    )
 
     warn.mockRestore()
   })
