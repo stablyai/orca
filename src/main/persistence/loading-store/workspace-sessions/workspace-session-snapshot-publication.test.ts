@@ -33,7 +33,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       store.setWorkspaceSession(seed)
       const initial = store.getWorkspaceSession()
       // Seed cachedSessionRefs on the stored local session.
-      expect(cachedSessionRefsForSession(initial)).not.toBeNull()
+      expect(cachedSessionRefsForSession(initial, 'local')).not.toBeNull()
 
       const leafA = leaf(3)
       const leafB = leaf(901)
@@ -61,7 +61,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       )
       const afterLocal = store.getWorkspaceSession()
       expect(hasPendingSessionPatchDeltaFor(afterLocal)).toBe(true)
-      const cached = cachedSessionRefsForSession(afterLocal)
+      const cached = cachedSessionRefsForSession(afterLocal, 'local')
       const fresh = buildFreshSessionRefsForSession(afterLocal)
       expect(cached).not.toBeNull()
       expect(fresh).not.toBeNull()
@@ -71,7 +71,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       const remoteHost = 'ssh:host-1'
       store.setWorkspaceSession(seed, remoteHost)
       const remoteInitial = store.getWorkspaceSession(remoteHost)
-      expect(cachedSessionRefsForSession(remoteInitial)).not.toBeNull()
+      expect(cachedSessionRefsForSession(remoteInitial, remoteHost)).not.toBeNull()
 
       store.patchWorkspaceSession(
         {
@@ -89,7 +89,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       )
       const afterRemote = store.getWorkspaceSession(remoteHost)
       expect(hasPendingSessionPatchDeltaFor(afterRemote)).toBe(true)
-      const remoteCached = cachedSessionRefsForSession(afterRemote)
+      const remoteCached = cachedSessionRefsForSession(afterRemote, remoteHost)
       const remoteFresh = buildFreshSessionRefsForSession(afterRemote)
       expect(remoteCached).not.toBeNull()
       expect(remoteFresh).not.toBeNull()

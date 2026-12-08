@@ -711,7 +711,7 @@ describe('session-refs lineage and reboundLeafIds invariants', () => {
     mode.main = true
     mode.slice = true
     const before = fleet()
-    expect(cachedSessionRefsForSession(before)).not.toBeNull()
+    expect(cachedSessionRefsForSession(before, LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
 
     const after = applyPtyBinding(
       {
@@ -727,7 +727,7 @@ describe('session-refs lineage and reboundLeafIds invariants', () => {
     ).session
     expect(hasPendingSessionPatchDeltaFor(after)).toBe(true)
 
-    const cached = cachedSessionRefsForSession(after)
+    const cached = cachedSessionRefsForSession(after, LOCAL_EXECUTION_HOST_ID)
     const fresh = buildFreshSessionRefsForSession(after)
     expect(cached).not.toBeNull()
     expect(fresh).not.toBeNull()
@@ -742,7 +742,7 @@ describe('session-refs lineage and reboundLeafIds invariants', () => {
     mode.slice = true
     let session = fleet()
     const checkParity = (label: string): void => {
-      const cached = cachedSessionRefsForSession(session)
+      const cached = cachedSessionRefsForSession(session, LOCAL_EXECUTION_HOST_ID)
       const fresh = buildFreshSessionRefsForSession(session)
       expect(cached, `${label}: cached`).not.toBeNull()
       expect(fresh, `${label}: fresh`).not.toBeNull()

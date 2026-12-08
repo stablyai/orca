@@ -27,8 +27,6 @@ export const MAX_SLICED_WORKSPACES = 64
 /** Enough hot partition slots for multi-host fleets (local + SSH + runtime + teammate homes) without unbounded growth. */
 export const MAX_CACHED_SESSION_SLOTS = 16
 
-const DEFAULT_PARTITION_SLOT = '__default__'
-
 type SessionRefsSlot = {
   session: WorkspaceSessionState
   keys: string[] | null
@@ -122,7 +120,7 @@ function touchSlot(slotKey: string, slot: SessionRefsSlot): CachedSessionRefs {
 export function cachedSessionRefs(
   session: WorkspaceSessionState,
   refsOf: WorkspaceRefsOf,
-  partitionId?: WorkspaceSessionPartitionId
+  partitionId: WorkspaceSessionPartitionId
 ): CachedSessionRefs | null {
   if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
     return null
@@ -132,7 +130,7 @@ export function cachedSessionRefs(
     const fresh = buildFreshSessionRefs(session, order, refsOf)
     return fresh ? { refs: fresh, keys: () => order } : null
   }
-  const slotKey = partitionId ?? DEFAULT_PARTITION_SLOT
+  const slotKey: string = partitionId
   const existing = cachedSlots.get(slotKey) ?? null
   if (existing && existing.session === session) {
     consumeLatestDeltaSession(session)
