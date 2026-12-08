@@ -3,9 +3,11 @@ import {
   fetchHostDirectoryListing,
   filterHostEntries,
   getHostBrowseSource,
+  hasDesktopHostBrowseApi,
   planHostFileOpen,
   resolveHostEntry
 } from './file-explorer-host-mode'
+import { withFallback } from '@/web/preload-api/web-fallback-api'
 
 const { browseRuntimeDir, callRuntimeRpc, hostAbsentRefusal } = vi.hoisted(() => ({
   browseRuntimeDir: vi.fn(),
@@ -49,6 +51,20 @@ const runtime = {
 const file = { name: 'notes.txt', isDirectory: false, isSymlink: false }
 const link = { name: 'link', isDirectory: false, isSymlink: true }
 const dir = { name: 'src', isDirectory: true, isSymlink: false }
+
+describe('hasDesktopHostBrowseApi', () => {
+  it('finds the desktop preload methods', () => {
+    expect(hasDesktopHostBrowseApi()).toBe(true)
+  })
+
+  it('is false in the web client, whose fallback api answers any member with a function', () => {
+    const api = withFallback({ fs: { listFiles } }, [])
+    vi.stubGlobal('window', { __ORCA_WEB_CLIENT__: true, api })
+    expect(typeof api.fs.browseHostDir, 'the fallback proxy itself is callable').toBe('function')
+    expect(hasDesktopHostBrowseApi()).toBe(false)
+    expect(getHostBrowseSource({ kind: 'local' }, hasDesktopHostBrowseApi())).toBeNull()
+  })
+})
 
 describe('getHostBrowseSource', () => {
   it('browses local workspaces on the desktop client and runtime-owned ones anywhere', () => {

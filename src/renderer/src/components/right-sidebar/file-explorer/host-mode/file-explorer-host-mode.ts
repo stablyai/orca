@@ -1,4 +1,5 @@
 import { joinPath } from '@/lib/path'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
 import { filterEntries } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
@@ -38,7 +39,9 @@ export function getHostBrowseSource(
 }
 
 export function hasDesktopHostBrowseApi(): boolean {
+  // Why: the web client's window.api answers every missing member with a callable fallback.
   return (
+    !isWebClientLocation() &&
     typeof window.api.fs.browseHostDir === 'function' &&
     typeof window.api.fs.resolveHostBrowseEntry === 'function'
   )
