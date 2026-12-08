@@ -142,8 +142,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
 
-  const renderPetOverlay = shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible })
-
   return (
     <>
       {floatingWorkspace.shouldMountPanel ? (
@@ -284,7 +282,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       )}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
-      {renderPetOverlay ? (
+      {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
             <PetOverlay />
@@ -344,12 +342,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
       </ModalBoundary>
-      <RecoverableRenderErrorBoundary
+      <ModalBoundary
         boundaryId="modal.crash-report"
-        surface="modal"
         reportAsCrash={false}
         resetKey={activeModal}
-        compact
         title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
         description={t(
           'auto.App.acd66311dc',
@@ -357,7 +353,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         )}
       >
         <CrashReportDialog />
-      </RecoverableRenderErrorBoundary>
+      </ModalBoundary>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>
