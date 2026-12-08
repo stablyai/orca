@@ -169,7 +169,10 @@ async function readAnchors(
   return head && tail ? { head, tail } : null
 }
 
-/** True only when the open handle still holds the checkpoint's bytes and grew by appends alone. */
+/**
+ * True when the open handle matches the checkpoint's identity, is not smaller than the checkpoint
+ * offset, and matches the 4 KiB head and tail windows (middle bytes are not compared on growth).
+ */
 export async function isCheckpointCurrentOnHandle(
   guard: TranscriptHandleGuard,
   info: FileIdentityStats,

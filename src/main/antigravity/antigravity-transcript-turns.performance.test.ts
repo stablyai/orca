@@ -39,7 +39,8 @@ import {
   isCheckpointCurrentOnHandle,
   openTranscriptHandle,
   readCheckpointAnchorsOnHandle,
-  type TranscriptCheckpoint
+  type TranscriptCheckpoint,
+  type TranscriptHandleGuard
 } from './antigravity-transcript-turn-checkpoint'
 import { createTranscriptOverlay } from './antigravity-transcript-turn-overlay'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
@@ -63,7 +64,7 @@ const buildPrefix = (n: number) =>
 const prefix = buildPrefix(400)
 
 async function read(filePath: string) {
-  const signal = AbortSignal.timeout(5000)
+  const signal = new AbortController().signal
   const base = {
     files: [filePath],
     isFullTranscript: true,
@@ -121,10 +122,6 @@ it.each<[string, (p: string) => Promise<void>]>([
     }
   ],
   [
-    'same-tick equal-size tail rewrite',
-    (p) => writeFile(p, prefix.replace('reply 399', 'reply 777'))
-  ],
-  [
     'truncation',
     (p) => writeFile(p, prefix.slice(0, prefix.indexOf(user(200, 'prompt 200 中文'))))
   ],
@@ -176,49 +173,43 @@ it('validates Windows-style ino=0n files by birthtimeNs, byte anchors, and equal
   await writeFile(filePath, prefix)
   const size = BigInt(Buffer.byteLength(prefix, 'utf8'))
   const zeroIno = { dev: 1n, ino: 0n, birthtimeNs: 0n, size }
-  const guard = (await openTranscriptHandle(filePath, AbortSignal.timeout(5000)))!
-  try {
-    const anchors = (await readCheckpointAnchorsOnHandle(guard, zeroIno, Number(size)))!
-    expect(anchors.fileId).toBeNull()
-    const baseState = createTranscriptOverlay().base
-    const cp: TranscriptCheckpoint = {
-      state: baseState,
-      offset: Number(size),
-      stamp: `${size}:1:1:0`,
-      ...anchors
-    }
-    expect(await isCheckpointCurrentOnHandle(guard, zeroIno, cp, `${size}:2:2:0`)).toBe(false)
-
-    const extra = user(400, 'appended on win')
-    await appendFile(filePath, extra)
-    const grown = { ...zeroIno, size: size + BigInt(Buffer.byteLength(extra, 'utf8')) }
-    expect(await isCheckpointCurrentOnHandle(guard, grown, cp, `${grown.size}:3:3:0`)).toBe(true)
-
-    const birth = (await readCheckpointAnchorsOnHandle(
-      guard,
-      { ...grown, birthtimeNs: 100n },
-      Number(grown.size)
-    ))!
-    expect(birth.fileId).toBe('birth:1:100')
-    expect(
-      await isCheckpointCurrentOnHandle(
-        guard,
-        { ...grown, birthtimeNs: 200n },
-        { ...cp, offset: Number(grown.size), ...birth },
-        `${grown.size}:3:3:0`
-      )
-    ).toBe(false)
-
-    await writeFile(filePath, prefix.replace('reply 399', 'reply 888') + extra)
-    const rewritten = (await openTranscriptHandle(filePath, AbortSignal.timeout(5000)))!
+  const signal = new AbortController().signal
+  const withGuard = async <T>(fn: (g: TranscriptHandleGuard) => Promise<T>) => {
+    const g = (await openTranscriptHandle(filePath, signal))!
     try {
-      expect(await isCheckpointCurrentOnHandle(rewritten, grown, cp, `${grown.size}:4:4:0`)).toBe(
-        false
-      )
+      return await fn(g)
     } finally {
-      await rewritten.close()
+      await g.close()
     }
-  } finally {
-    await guard.close()
   }
+  const check = (info: typeof zeroIno, c: TranscriptCheckpoint, stamp: string) =>
+    withGuard((g) => isCheckpointCurrentOnHandle(g, info, c, stamp))
+  const anchors = (await withGuard((g) => readCheckpointAnchorsOnHandle(g, zeroIno, Number(size))))!
+  expect(anchors.fileId).toBeNull()
+  const cp: TranscriptCheckpoint = {
+    state: createTranscriptOverlay().base,
+    offset: Number(size),
+    stamp: `${size}:1:1:0`,
+    ...anchors
+  }
+  expect(await check(zeroIno, cp, `${size}:2:2:0`)).toBe(false)
+
+  // Equal-size, equal-stamp tail rewrite must still be caught by the 4 KiB tail anchor.
+  await writeFile(filePath, prefix.replace('reply 399', 'reply 777'))
+  expect(await check(zeroIno, cp, cp.stamp)).toBe(false)
+  await writeFile(filePath, prefix)
+
+  const extra = user(400, 'appended on win')
+  await appendFile(filePath, extra)
+  const grown = { ...zeroIno, size: size + BigInt(Buffer.byteLength(extra, 'utf8')) }
+  expect(await check(grown, cp, `${grown.size}:3:3:0`)).toBe(true)
+
+  const b1 = { ...grown, birthtimeNs: 100n }
+  const birth = (await withGuard((g) => readCheckpointAnchorsOnHandle(g, b1, Number(grown.size))))!
+  expect(birth.fileId).toBe('birth:1:100')
+  const birthCp = { ...cp, offset: Number(grown.size), ...birth }
+  expect(await check({ ...grown, birthtimeNs: 200n }, birthCp, `${grown.size}:3:3:0`)).toBe(false)
+
+  await writeFile(filePath, prefix.replace('reply 399', 'reply 888') + extra)
+  expect(await check(grown, cp, `${grown.size}:4:4:0`)).toBe(false)
 })

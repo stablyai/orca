@@ -181,36 +181,45 @@ async function readMonolithicTranscript(
     if (!info.isFile() || formatAntigravityFileStamp(info) !== input.source.stamp) {
       return { ok: false, reason: 'file-changed' }
     }
-    let checkpoint =
+    if (
       restorable &&
-      (await turnCheckpoint.isCheckpointCurrentOnHandle(
+      !(await turnCheckpoint.isCheckpointCurrentOnHandle(
         guard,
         info,
         restorable,
         input.source.stamp
       ))
-        ? restorable
-        : undefined
-    if (!checkpoint) {
+    ) {
       restorable = undefined
     }
+    let checkpoint = restorable
     checkAbort()
     while (true) {
       const overlay = turnOverlay.createTranscriptOverlay(checkpoint?.state)
-      const streamed = await streamHandle(
-        guard,
-        checkpoint?.offset ?? 0,
-        overlay,
-        input.yieldTurn,
-        checkAbort
-      )
+      let streamed: Awaited<ReturnType<typeof streamHandle>>
+      try {
+        streamed = await streamHandle(
+          guard,
+          checkpoint?.offset ?? 0,
+          overlay,
+          input.yieldTurn,
+          checkAbort
+        )
+      } catch (error) {
+        if (!checkpoint || input.signal.aborted) {
+          throw error
+        }
+        // Let caller check() errors propagate; otherwise fall back from the resumed offset to byte 0.
+        input.check()
+        restorable = checkpoint = undefined
+        continue
+      }
       if (!streamed.ok) {
         if (!checkpoint) {
           return streamed.failure
         }
         // Misplaced resume offset or unexpected failure: discard checkpoint and retry from byte 0.
-        restorable = undefined
-        checkpoint = undefined
+        restorable = checkpoint = undefined
         continue
       }
       // Read anchors from the same handle before revalidating so they describe the exact bytes parsed.
@@ -225,9 +234,9 @@ async function readMonolithicTranscript(
           : null
       const [afterStamp, afterInfo] = await Promise.all([
         revalidateAntigravitySourceStamp(input.source, input.signal),
-        guard.stat().catch((error) => {
+        guard.stat().catch((err) => {
           if (input.signal.aborted) {
-            throw error
+            throw err
           }
           return null
         })
