@@ -2,6 +2,21 @@ import React, { useEffect, useState } from 'react'
 
 type QrMatrix = { size: number; path: string }
 
+async function createQrMatrix(value: string): Promise<QrMatrix> {
+  const mod = await import('qrcode')
+  const qr = mod.default.create(value, { errorCorrectionLevel: 'M' })
+  const size = qr.modules.size
+  const commands: string[] = []
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (qr.modules.get(row, col)) {
+        commands.push(`M${col} ${row}h1v1h-1z`)
+      }
+    }
+  }
+  return { size, path: commands.join('') }
+}
+
 /** Crisp 136x136 QR code on a fixed white quiet zone; lazy-loads qrcode so startup pays zero cost. */
 export function BotLarkQrFrame({
   value,
@@ -14,21 +29,10 @@ export function BotLarkQrFrame({
 
   useEffect(() => {
     let active = true
-    void import('qrcode').then((mod) => {
-      if (!active) {
-        return
+    void createQrMatrix(value).then((next) => {
+      if (active) {
+        setMatrix(next)
       }
-      const qr = mod.default.create(value, { errorCorrectionLevel: 'M' })
-      const size = qr.modules.size
-      const commands: string[] = []
-      for (let row = 0; row < size; row += 1) {
-        for (let col = 0; col < size; col += 1) {
-          if (qr.modules.get(row, col)) {
-            commands.push(`M${col} ${row}h1v1h-1z`)
-          }
-        }
-      }
-      setMatrix({ size, path: commands.join('') })
     })
     return () => {
       active = false
