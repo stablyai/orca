@@ -35,7 +35,10 @@ it('refuses a create of an id an --account launch is still creating, while no ch
     }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal comes before the handler reads the context; the host install is mocked.
-  const ctx = { caller: { kind: 'desktop' }, runtime: {} } as unknown as RpcContext
+  const ctx = {
+    caller: { kind: 'desktop' },
+    runtime: { getExistingOrchestrationDb: () => null }
+  } as unknown as RpcContext
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree create's fields; the refusal reads only the envelope.
   const params = {
     envelope: {
@@ -54,4 +57,32 @@ it('refuses a create of an id an --account launch is still creating, while no ch
   finish()
   await expect(launch).resolves.toEqual({ ok: true })
   expect(recorded).toEqual(['session-1=work'])
+})
+
+it('clears a binding a crash left for the id of a new Claude chat before creating it', async () => {
+  const deleted: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding step reads only the store; the create after it is not under test.
+  const ctx = {
+    caller: { kind: 'desktop' },
+    runtime: {
+      getExistingOrchestrationDb: () => ({
+        recordLaunchClaudeAccount: () => {},
+        deleteLaunchClaudeAccount: (sessionId: string) => deleted.push(sessionId)
+      })
+    }
+  } as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree create's fields; the binding step reads only the envelope.
+  const params = {
+    envelope: {
+      sessionId: 'session-2',
+      clientOperationId: 'operation-2',
+      expectedRuntimeFence: null,
+      payloadFingerprint: ''
+    },
+    worktree: 'id:worktree-1',
+    agent: 'claude'
+  } as unknown as CreateParams
+  // The create itself fails on the stub runtime; the binding was cleared before it ran.
+  await handleStructuredAgentSessionCreate(params, ctx).catch(() => undefined)
+  expect(deleted).toEqual(['session-2'])
 })
