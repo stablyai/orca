@@ -16,20 +16,24 @@ export function getDiscardAllPaths(
         !entry.submoduleRoot &&
         (area === 'staged' || !isWorktreeUndiscardableGitlink(entry))
     )
-    .flatMap((entry) =>
-      area === 'staged' && entry.status === 'renamed' && entry.oldPath
-        ? [entry.path, entry.oldPath]
-        : [entry.path]
-    )
+    .flatMap(getEntryMutationPaths)
+}
+
+/** A rename is one row but two paths: Git only records or undoes the move when it sees both. */
+export function getEntryMutationPaths(entry: GitStatusEntry): string[] {
+  // A modified row of a staged rename also carries oldPath; only a rename row owns it.
+  return entry.status === 'renamed' && entry.oldPath ? [entry.path, entry.oldPath] : [entry.path]
 }
 
 export type StageAllArea = 'unstaged' | 'untracked'
 
 /** Exclude unresolved conflicts before git add clears u records; include local resolutions so staging can finish them. */
 export function getStageAllPaths(entries: readonly GitStatusEntry[], area: StageAllArea): string[] {
-  return entries
-    .filter((entry) => entry.area === area && isStageableStatusEntry(entry))
-    .map((entry) => entry.path)
+  return getStageablePaths(entries.filter((entry) => entry.area === area))
+}
+
+export function getStageablePaths(entries: readonly GitStatusEntry[]): string[] {
+  return entries.filter(isStageableStatusEntry).flatMap(getEntryMutationPaths)
 }
 
 export function isStageableStatusEntry(entry: GitStatusEntry): boolean {
@@ -57,9 +61,7 @@ export function isSubmoduleWorktreeOnlyChange(entry: GitStatusEntry): boolean {
 export function getUnstageAllPaths(entries: readonly GitStatusEntry[]): string[] {
   return entries
     .filter((entry) => entry.area === 'staged' && !entry.submoduleRoot)
-    .flatMap((entry) =>
-      entry.status === 'renamed' && entry.oldPath ? [entry.path, entry.oldPath] : [entry.path]
-    )
+    .flatMap(getEntryMutationPaths)
 }
 
 export type DiscardAllDeps = {

@@ -7,8 +7,8 @@ import type { ConflictResolution } from '../../../../../../shared/source-control
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   getDiscardAllPaths,
+  getStageablePaths,
   getUnstageAllPaths,
-  isStageableStatusEntry,
   type DiscardAllArea
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { ActionButton } from './action-button'
@@ -100,7 +100,7 @@ export function SourceControlUncommittedSections(props: {
         // Bulk actions use unfiltered groups; hide them while filtering and share execution eligibility to avoid empty actions.
         const actionSection = props.unfilteredDisplaySectionsById.get(id) ?? section
         const actionItems = actionSection.items
-        const stageAllPaths = actionItems.filter(isStageableStatusEntry).map((entry) => entry.path)
+        const stageAllPaths = getStageablePaths(actionItems)
         const unstageAllPaths = getUnstageAllPaths(actionItems)
         const discardAllPaths = getDiscardAllPaths(actionItems, area)
         const canStageAll = !props.normalizedFilter && stageAllPaths.length > 0

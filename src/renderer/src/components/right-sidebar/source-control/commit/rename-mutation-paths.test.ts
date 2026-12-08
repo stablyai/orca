@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
+  getStageAllPaths,
+  getStageablePaths,
   getUnstageAllPaths
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 
@@ -31,9 +33,22 @@ describe('rename mutation selection', () => {
     expect(getUnstageAllPaths([{ ...rename, submoduleRoot: 'new' }])).toEqual([])
   })
 
-  it('does not add a stale old path to an unstaged discard', () => {
-    expect(getDiscardAllPaths([{ ...rename, area: 'unstaged' }], 'unstaged')).toEqual([
-      'new/file.txt'
-    ])
+  it.each([
+    ['an intent-to-add rename', { ...rename, area: 'unstaged' as const }, true],
+    [
+      'the modified row of a staged rename',
+      { ...rename, area: 'unstaged' as const, status: 'modified' as const },
+      false
+    ],
+    [
+      'a plain modified row',
+      { path: 'new/file.txt', status: 'modified' as const, area: 'unstaged' as const },
+      false
+    ]
+  ])('stages and discards %s with the paths it owns', (_name, entry, pairs) => {
+    const expected = pairs ? ['new/file.txt', 'old/file.txt'] : ['new/file.txt']
+    expect(getStageAllPaths([entry], 'unstaged')).toEqual(expected)
+    expect(getStageablePaths([entry])).toEqual(expected)
+    expect(getDiscardAllPaths([entry], 'unstaged')).toEqual(expected)
   })
 })
