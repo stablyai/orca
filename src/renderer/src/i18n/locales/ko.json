@@ -2146,11 +2146,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "새 브라우저 탭"
-            }
-          },
           "availability": {
             "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다."
           }
@@ -4016,7 +4011,6 @@
         "0037b21794": "저장하지 않음",
         "21295c6b8c": "저장되지 않은 변경사항",
         "5c1d2a32bb": "편집기 로드 중...",
-        "f0600556b3": "제목 없는 markdown 파일을 생성하지 못했습니다.",
         "37da0d736f": "새 브라우저 탭",
         "a2a279b32a": "저장 시간이 초과되었거나 실패했습니다. 닫기 전에 오류를 수정하세요.",
         "46e08bc5c8": "이 파일에는 저장되지 않은 변경사항이 있습니다.",
@@ -8321,8 +8315,6 @@
           "0c7f915b01": "Gemini CLI 자격 증명 사용",
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
-          "db209ee572": "제거",
-          "8a0f870153": "재인증",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
           "589eba1eee": "재인증 필요",
           "e74831fb6b": "활성",
@@ -16650,8 +16642,7 @@
             "bbc177f98f": "활성화",
             "adc281394d": "닫기",
             "8cf80db43b": "에이전트가 Orca를 통해 조정할 수 있도록 Orca CLI 및 에이전트 스킬을 설정합니다.",
-            "2a3c5ddf5e": "오케스트레이션 활성화",
-            "8b14ba6c17": "새 브라우저 탭"
+            "2a3c5ddf5e": "오케스트레이션 활성화"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "플로팅 워크스페이스 표시",
@@ -23860,7 +23851,6 @@
       "filesDropFailed": "파일을 놓지 못했습니다.",
       "filesUploadFailed": "파일을 업로드하지 못했습니다.",
       "filesResolveDroppedFailed": "놓은 파일을 확인하지 못했습니다.",
-      "markdownCreateFailed": "제목 없는 markdown 파일을 생성하지 못했습니다.",
       "markdownOpenFailed": "Markdown 파일을 열지 못했습니다.",
       "fileDuplicateFailed": "'{{name}}'을(를) 복제하지 못했습니다.",
       "fileCreateFailed": "'{{name}}'을(를) 만들지 못했습니다.",
@@ -25862,12 +25852,6 @@
     },
     "rename": {
       "action": "이름 바꾸기",
-      "title": "계정 이름 변경",
-      "description": "Orca에 표시되는 이름만 바뀝니다. 비워 두면 {{email}}이(가) 표시됩니다.",
-      "label": "표시 이름",
-      "reset": "기본값으로 재설정",
-      "cancel": "취소",
-      "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",

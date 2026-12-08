@@ -4034,11 +4034,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nova Aba do Navegador"
-            }
-          },
           "availability": {
             "desktopOnly": "Somente no app para desktop."
           }
@@ -5919,8 +5914,6 @@
           "0c7f915b01": "Usar credenciais da Gemini CLI",
           "973741a871": "Configure as opções do provedor Gemini.",
           "0c64dc2a64": "Gemini",
-          "db209ee572": "Remover",
-          "8a0f870153": "Reautenticar",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
           "e74831fb6b": "Ativo",
@@ -20746,8 +20739,7 @@
             "bbc177f98f": "Ativar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
-            "2a3c5ddf5e": "Ativar orquestração",
-            "8b14ba6c17": "Nova Aba do Navegador"
+            "2a3c5ddf5e": "Ativar orquestração"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espaço de trabalho flutuante",
@@ -21191,7 +21183,6 @@
         "0037b21794": "Não Salvar",
         "21295c6b8c": "Alterações Não Salvas",
         "5c1d2a32bb": "Carregando editor...",
-        "f0600556b3": "Falha ao criar o arquivo markdown sem título.",
         "37da0d736f": "Nova Aba do Navegador",
         "a2a279b32a": "O salvamento expirou ou falhou. Corrija os erros antes de fechar.",
         "46e08bc5c8": "Este arquivo tem alterações não salvas.",
@@ -25853,7 +25844,6 @@
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
-      "markdownCreateFailed": "Falha ao criar o arquivo markdown sem título.",
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
@@ -26527,12 +26517,6 @@
     },
     "rename": {
       "action": "Renomear",
-      "title": "Renomear conta",
-      "description": "Só muda o nome que o Orca mostra. Deixe em branco para mostrar {{email}}.",
-      "label": "Nome de exibição",
-      "reset": "Restaurar padrão",
-      "cancel": "Cancelar",
-      "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
     },
     "lastSignedInTooltip": "Último login: {{value0}}",

@@ -12,10 +12,9 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import {
-  getSectionGroupBy,
-  type PinnedWorktreeDisplayPolicy,
-  type WorktreeGroupBy
+import type {
+  PinnedWorktreeDisplayPolicy,
+  WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -49,10 +48,12 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
-      groupBy: getSectionGroupBy(args.groupBy),
+      groupBy: args.groupBy,
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
+      // Only the occurrence plan is read, so no row needs every host's registration.
+      repos: [...args.repoMap.values()],
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
       projectOrderBy: 'manual',
@@ -75,19 +76,11 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
-  const keys: string[] = []
-  let root = args.worktree
+  const keys = [`host:${hostId}`]
   let ancestor = occurrence.parent
   while (ancestor) {
     keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    root = ancestor.row
     ancestor = ancestor.parent
-  }
-  // Only Group by Host draws host sections; a nested row sits in its lineage root's.
-  if (args.groupBy === 'host') {
-    keys.push(
-      `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
-    )
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
