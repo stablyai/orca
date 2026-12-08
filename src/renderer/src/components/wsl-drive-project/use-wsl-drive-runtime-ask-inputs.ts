@@ -1,0 +1,86 @@
+// The ask's inputs: a clock refreshed on focus, drive answers for WSL projects only, and the account-hold release.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { DriveShares } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import { releaseAccountHold } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+
+const NO_SHARES: DriveShares = {}
+
+/** Now, read at mount and again on every window focus, so a lapsed "Not now" returns without polling. */
+export function useFocusClock(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const refresh = (): void => setNow(Date.now())
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
+  return now
+}
+
+/** Answers for `letters` (comma-joined); none asked, so nothing spawns, when no WSL project sits off C:. */
+export function useDriveShares(letters: string, now: number): DriveShares | null {
+  const [fetched, setFetched] = useState<{ letters: string; shares: DriveShares } | null>(null)
+  useEffect(() => {
+    if (!letters) {
+      return
+    }
+    let live = true
+    // Main caches its answers for the session, so a focus refresh doesn't spawn again.
+    void window.api.wslDriveProject
+      .mappedDrives(letters.split(','))
+      .then((answers) => {
+        if (live) {
+          setFetched({
+            letters,
+            shares: Object.fromEntries(answers.map((a) => [a.letter.toUpperCase(), a.share]))
+          })
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [letters, now])
+  if (!letters) {
+    return NO_SHARES
+  }
+  return fetched?.letters === letters ? fetched.shares : null
+}
+
+export function useWorktreePathsByRepo(): Readonly<Record<string, readonly string[]>> {
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(worktreesByRepo).map(([id, list]) => [id, list.map((w) => w.path)])
+      ),
+    [worktreesByRepo]
+  )
+}
+
+/** Releases a held account target whenever projects or settings change, wherever the last WSL project left. */
+export function useReleaseAccountHold(
+  worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
+): void {
+  const projects = useAppStore((s) => s.projects)
+  const repos = useAppStore((s) => s.repos)
+  const settings = useAppStore((s) => s.settings)
+  const saving = useRef(false)
+  useEffect(() => {
+    const release = releaseAccountHold({ projects, repos, settings, worktreePathsByRepo })
+    if (!release || saving.current) {
+      return
+    }
+    saving.current = true
+    void useAppStore
+      .getState()
+      .updateSettingsOrThrow(release)
+      .catch((error: unknown) =>
+        console.warn('[wsl-drive-runtime-ask] Releasing the hold failed', error)
+      )
+      .finally(() => {
+        saving.current = false
+      })
+  }, [projects, repos, settings, worktreePathsByRepo])
+}

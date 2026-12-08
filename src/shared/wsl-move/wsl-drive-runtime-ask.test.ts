@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { LocalWindowsRuntimePreference } from '../execution-host/project-runtime-preference'
 import {
+  blockingGlobalConflicts,
+  markWslDriveRuntimeAskAnswered,
   snoozeWslDriveRuntimeAsk,
   WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS,
   wslDriveRuntimeAskProjects,
@@ -202,6 +204,19 @@ describe('planGlobalSwitchToWindows', () => {
   it('offers nothing for a default without a distro', () => {
     expect(plan('auto', null)).toBeNull()
   })
+
+  it('lets the global ask show once a conflict card is answered, or when the conflict has no card', () => {
+    const conflicts = plan('auto')?.conflicts ?? []
+    const card = { projectId: 'worktree-other', displayName: 'w', distro: 'Ubuntu' }
+    const askable = [{ ...card, cloneUrl: null, hasWslFolder: false, otherDistro: 'Debian' }]
+    expect(blockingGlobalConflicts(conflicts, askable, WSL_DEFAULT)).toEqual(['worktree-other'])
+    const answered = markWslDriveRuntimeAskAnswered({ notNowUntil: 5 }, 'worktree-other')
+    expect(answered).toEqual({ notNowUntil: 5, answeredProjectIds: ['worktree-other'] })
+    const settings = { ...WSL_DEFAULT, wslDriveRuntimeAsk: answered }
+    expect(blockingGlobalConflicts(conflicts, askable, settings)).toEqual([])
+    // On a drive not yet known it has no card, so it can't hold the global ask forever.
+    expect(blockingGlobalConflicts(conflicts, [], WSL_DEFAULT)).toEqual([])
+  })
 })
 
 describe('releaseAccountHold', () => {
@@ -228,6 +243,16 @@ describe('releaseAccountHold', () => {
       localAccountRuntime: 'auto',
       localAccountWslDistro: 'Old'
     })
+  })
+
+  it('releases once the last WSL project is removed, but not while one runs in WSL by its UNC path', () => {
+    const windowsOnly = [project('b', { kind: 'windows-host' })]
+    expect(releaseAccountHold({ projects: windowsOnly, repos, settings })).toMatchObject({
+      localAccountRuntime: 'auto'
+    })
+    const inferred = [...windowsOnly, project('u')]
+    const uncRepos = [...repos, repo('u', '\\\\wsl.localhost\\Debian\\home\\me\\u')]
+    expect(releaseAccountHold({ projects: inferred, repos: uncRepos, settings })).toBeNull()
   })
 
   it('leaves a target the user changed since, and one it never held', () => {

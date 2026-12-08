@@ -26709,6 +26709,7 @@
       "confirm": "Windows で実行",
       "lineEndings": "このリポジトリに core.autocrlf=true も保存し、WSL シェルの Git が改行コードについて Git for Windows と一致するようにします。",
       "lineEndingsFailed": "このリポジトリに core.autocrlf を設定できませんでした。",
+      "otherDistro": "{{name}} のワークスペースの 1 つは {{otherDistro}} 内にあります。{{name}} を Windows で実行すると、そのワークスペースも Windows で実行されます。",
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
       "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }

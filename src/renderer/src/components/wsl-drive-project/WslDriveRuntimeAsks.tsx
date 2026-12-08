@@ -1,20 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { MonitorCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import {
+  blockingGlobalConflicts,
+  wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
-  type AskRepo,
-  type DriveShares
+  type WslDriveRuntimeAskProject
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import { planGlobalSwitchToWindows } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  useDriveShares,
+  useFocusClock,
+  useReleaseAccountHold,
+  useWorktreePathsByRepo
+} from './use-wsl-drive-runtime-ask-inputs'
 import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {
@@ -24,47 +26,6 @@ import {
   WSL_DRIVE_ASK_CARD_CLASS
 } from './wsl-drive-runtime-ask-actions'
 import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
-
-/** The clock and the drive answers for `letters`, read at mount and again on every window focus. */
-function useAskClockAndDrives(letters: string): { now: number; driveShares: DriveShares | null } {
-  const [now, setNow] = useState(() => Date.now())
-  const [driveShares, setDriveShares] = useState<DriveShares | null>(null)
-  useEffect(() => {
-    let live = true
-    const refresh = (): void => {
-      setNow(Date.now())
-      void window.api.wslDriveProject
-        .mappedDrives(letters ? letters.split(',') : [])
-        .then((answers) => {
-          if (live) {
-            setDriveShares(
-              Object.fromEntries(answers.map((a) => [a.letter.toUpperCase(), a.share]))
-            )
-          }
-        })
-        .catch(() => undefined)
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      live = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [letters])
-  return { now, driveShares }
-}
-
-/** Drive letters (not C:) of local repos, as one stable string so the effect re-runs only when they change. */
-function localDriveLetters(repos: readonly AskRepo[]): string {
-  const letters = new Set<string>()
-  for (const repo of repos) {
-    const letter = /^([A-Za-z]):[\\/]/.exec(repo.path)?.[1]?.toUpperCase()
-    if (letter && letter !== 'C' && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
-      letters.add(letter)
-    }
-  }
-  return [...letters].sort().join(',')
-}
 
 function GlobalDefaultAsk(): React.JSX.Element {
   const t = useTranslate()
@@ -116,30 +77,23 @@ function GlobalDefaultAsk(): React.JSX.Element {
   )
 }
 
-/** One card at a time: the global WSL default first, then each Windows-drive WSL project. */
+/** One card at a time: an open review first, then the global WSL default, then each Windows-drive WSL project. */
 export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
   const projects = useAppStore((s) => s.projects)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
-  const letters = useMemo(() => localDriveLetters(repos), [repos])
-  const { now, driveShares } = useAskClockAndDrives(letters)
-  const askGlobal = useMemo(() => {
-    if (!wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
-      return false
-    }
-    // A project no single runtime keeps as it is gets its own ask first.
-    const plan = planGlobalSwitchToWindows({
-      projects,
-      repos,
-      settings,
-      worktreePathsByRepo: Object.fromEntries(
-        Object.entries(worktreesByRepo).map(([id, list]) => [id, list.map((w) => w.path)])
-      )
-    })
-    return plan !== null && plan.conflicts.length === 0
-  }, [projects, repos, settings, worktreesByRepo, now])
-  const project = useMemo(
+  const worktreePathsByRepo = useWorktreePathsByRepo()
+  useReleaseAccountHold(worktreePathsByRepo)
+  const now = useFocusClock()
+  const letters = useMemo(
+    () =>
+      wslDriveRuntimeAskDriveLetters({ isWindows: true, projects, repos, settings, now }).join(','),
+    [projects, repos, settings, now]
+  )
+  const driveShares = useDriveShares(letters, now)
+  // The card under review stays put, so a focus refresh or the global ask can't swap it out.
+  const [reviewing, setReviewing] = useState<WslDriveRuntimeAskProject | null>(null)
+  const asks = useMemo(
     () =>
       driveShares
         ? wslDriveRuntimeAskProjects({
@@ -148,17 +102,38 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
             repos,
             driveShares,
             settings,
-            now
-          })[0]
-        : undefined,
-    [projects, repos, driveShares, settings, now]
+            now,
+            worktreePathsByRepo
+          })
+        : null,
+    [projects, repos, driveShares, settings, now, worktreePathsByRepo]
   )
-  const myTurn = useWslSidebarAskTurn('wsl-drive-runtime', askGlobal || project !== undefined)
+  const askGlobal = useMemo(() => {
+    // Wait for the drive answers, so a project card that must come first isn't overtaken.
+    if (!asks || !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
+      return false
+    }
+    const plan = planGlobalSwitchToWindows({ projects, repos, settings, worktreePathsByRepo })
+    return plan !== null && blockingGlobalConflicts(plan.conflicts, asks, settings).length === 0
+  }, [asks, projects, repos, settings, now, worktreePathsByRepo])
+  const pinned =
+    reviewing && projects.some((project) => project.id === reviewing.projectId) ? reviewing : null
+  const project = pinned ?? (askGlobal ? undefined : asks?.[0])
+  const myTurn = useWslSidebarAskTurn(
+    'wsl-drive-runtime',
+    pinned !== null || askGlobal || project !== undefined
+  )
   if (!myTurn) {
     return null
   }
-  if (askGlobal) {
-    return <GlobalDefaultAsk />
+  if (project) {
+    return (
+      <WslDriveRuntimeProjectAsk
+        key={project.projectId}
+        ask={project}
+        onReviewing={(open) => setReviewing(open ? project : null)}
+      />
+    )
   }
-  return project ? <WslDriveRuntimeProjectAsk key={project.projectId} ask={project} /> : null
+  return askGlobal ? <GlobalDefaultAsk /> : null
 }

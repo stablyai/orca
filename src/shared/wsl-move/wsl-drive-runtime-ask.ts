@@ -17,6 +17,8 @@ export type WslDriveRuntimeAskState = {
   notNowUntil?: number
   /** Set when the global switch held an 'auto' account target in WSL, so only we release it. */
   accountHold?: { distro: string; previousWslDistro: string | null }
+  /** Projects whose own card was answered (Not now, Clone), so they no longer hold the global ask back. */
+  answeredProjectIds?: string[]
 }
 
 export type WslDriveRuntimeAskSetting = {
@@ -37,6 +39,8 @@ export type WslDriveRuntimeAskProject = {
   cloneUrl: string | null
   /** A folder lives in WSL too, which the Windows runtime would break: only Clone is offered. */
   hasWslFolder: boolean
+  /** Another distro one of its workspaces runs in, by its `\\wsl.localhost` path; null when none. */
+  otherDistro: string | null
 }
 
 export type AskProject = Pick<
@@ -110,6 +114,7 @@ export function wslDriveRuntimeAskProjects(input: {
   driveShares: DriveShares
   settings: WslDriveRuntimeAskSettings | null | undefined
   now: number
+  worktreePathsByRepo?: Readonly<Record<string, readonly string[]>>
 }): WslDriveRuntimeAskProject[] {
   if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
     return []
@@ -138,11 +143,84 @@ export function wslDriveRuntimeAskProjects(input: {
         displayName: project.displayName,
         distro,
         cloneUrl: remote?.remoteUrl ?? null,
-        hasWslFolder: inWsl.length > 0
+        hasWslFolder: inWsl.length > 0,
+        otherDistro: otherInferredDistro(local, input.worktreePathsByRepo ?? {}, distro)
       })
     }
   }
   return asks
+}
+
+function otherInferredDistro(
+  repos: readonly AskRepo[],
+  worktreePathsByRepo: Readonly<Record<string, readonly string[]>>,
+  distro: string | null
+): string | null {
+  for (const repo of repos) {
+    for (const path of [repo.path, ...(worktreePathsByRepo[repo.id] ?? [])]) {
+      const inferred = parseWslUncPath(path)?.distro
+      if (inferred && inferred.toLowerCase() !== distro?.toLowerCase()) {
+        return inferred
+      }
+    }
+  }
+  return null
+}
+
+/** Non-C: letters worth classifying: only local repos of projects that run in WSL, and none while "Not now" holds. */
+export function wslDriveRuntimeAskDriveLetters(input: {
+  isWindows: boolean
+  projects: readonly AskProject[]
+  repos: readonly AskRepo[]
+  settings: WslDriveRuntimeAskSettings | null | undefined
+  now: number
+}): string[] {
+  if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
+    return []
+  }
+  const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
+  const letters = new Set<string>()
+  for (const project of input.projects) {
+    if (wslDistroOf(project, input.settings.localWindowsRuntimeDefault) === undefined) {
+      continue
+    }
+    for (const id of project.sourceRepoIds) {
+      const repo = reposById.get(id)
+      const letter = repo ? DRIVE_PATH.exec(repo.path)?.[1]?.toUpperCase() : undefined
+      if (
+        repo &&
+        letter &&
+        letter !== 'C' &&
+        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      ) {
+        letters.add(letter)
+      }
+    }
+  }
+  return [...letters].sort()
+}
+
+/** Conflicts that still hold the global ask back: only ones with a card of their own, not yet answered. */
+export function blockingGlobalConflicts(
+  conflicts: readonly string[],
+  askable: readonly WslDriveRuntimeAskProject[],
+  settings: WslDriveRuntimeAskSettings | null | undefined
+): string[] {
+  const answered = settings?.wslDriveRuntimeAsk?.answeredProjectIds ?? []
+  return conflicts.filter(
+    (id) => !answered.includes(id) && askable.some((ask) => ask.projectId === id)
+  )
+}
+
+/** Records an answer to a project's card; the rest of the state is kept. */
+export function markWslDriveRuntimeAskAnswered(
+  state: WslDriveRuntimeAskState | undefined,
+  projectId: string
+): WslDriveRuntimeAskState {
+  const answered = state?.answeredProjectIds ?? []
+  return answered.includes(projectId)
+    ? { ...state }
+    : { ...state, answeredProjectIds: [...answered, projectId] }
 }
 
 /** Whether to ask about a WSL global default; one without a distro has nothing to switch from. */

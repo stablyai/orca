@@ -82,7 +82,7 @@ export async function saveWindowsRuntime(deps: AskWriteDeps, projectId: string):
     try {
       await deps.updateSettingsOrThrow(followUp)
     } catch (error) {
-      // Harmless left behind: the router ignores a Windows project's entry, and the hold is released next time.
+      // Harmless left behind: the router ignores a Windows project's entry, and the hold is retried on the next projects or settings change.
       deps.warn('[wsl-drive-runtime-ask] Follow-up settings save failed', error)
     }
   }

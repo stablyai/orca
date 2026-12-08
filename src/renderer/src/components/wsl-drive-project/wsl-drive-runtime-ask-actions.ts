@@ -2,7 +2,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { snoozeWslDriveRuntimeAsk } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import {
+  markWslDriveRuntimeAskAnswered,
+  snoozeWslDriveRuntimeAsk
+} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import type { AskWriteDeps } from './wsl-drive-runtime-ask-writes'
 
 export const WSL_DRIVE_ASK_CARD_CLASS =
@@ -27,11 +30,19 @@ export function storeAskWriteDeps(): AskWriteDeps {
   }
 }
 
-/** "Not now" writes only the snooze, which holds every one of these asks back. */
-export async function notNowWslDriveRuntimeAsk(): Promise<void> {
+/** "Not now" writes only the snooze, which holds every one of these asks back; a project's card also counts as answered. */
+export async function notNowWslDriveRuntimeAsk(projectId?: string): Promise<void> {
+  const { settings, updateSettingsOrThrow } = useAppStore.getState()
+  const state = snoozeWslDriveRuntimeAsk(settings?.wslDriveRuntimeAsk, Date.now())
+  await updateSettingsOrThrow({
+    wslDriveRuntimeAsk: projectId ? markWslDriveRuntimeAskAnswered(state, projectId) : state
+  })
+}
+
+export async function answerWslDriveRuntimeAsk(projectId: string): Promise<void> {
   const { settings, updateSettingsOrThrow } = useAppStore.getState()
   await updateSettingsOrThrow({
-    wslDriveRuntimeAsk: snoozeWslDriveRuntimeAsk(settings?.wslDriveRuntimeAsk, Date.now())
+    wslDriveRuntimeAsk: markWslDriveRuntimeAskAnswered(settings?.wslDriveRuntimeAsk, projectId)
   })
 }
 

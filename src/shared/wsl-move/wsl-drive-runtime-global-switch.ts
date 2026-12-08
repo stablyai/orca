@@ -106,19 +106,32 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
 
 /** Once no local project runs in WSL, a target this switch held returns to 'auto' (unless the user changed it since). */
 export function releaseAccountHold(
-  input: Omit<SwitchInput, 'worktreePathsByRepo'> & { windowsProjectId?: string }
+  input: Omit<SwitchInput, 'worktreePathsByRepo'> & {
+    worktreePathsByRepo?: SwitchInput['worktreePathsByRepo']
+    windowsProjectId?: string
+  }
 ): Partial<AccountSettings> | null {
   const hold = input.settings?.wslDriveRuntimeAsk?.accountHold
   if (!hold) {
     return null
   }
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
-  const stillWsl = input.projects.some(
-    (project) =>
-      project.id !== input.windowsProjectId &&
-      localRepos(project, reposById).length > 0 &&
-      wslDistroOf(project, input.settings?.localWindowsRuntimeDefault) !== undefined
-  )
+  const worktrees = input.worktreePathsByRepo ?? {}
+  const stillWsl = input.projects.some((project) => {
+    const local = localRepos(project, reposById)
+    if (project.id === input.windowsProjectId || local.length === 0) {
+      return false
+    }
+    // With no saved runtime, a `\\wsl.localhost` path still runs in its own distro.
+    const infersWsl =
+      project.localWindowsRuntimePreference === undefined &&
+      local.some((repo) =>
+        [repo.path, ...(worktrees[repo.id] ?? [])].some((path) => parseWslUncPath(path) !== null)
+      )
+    return (
+      infersWsl || wslDistroOf(project, input.settings?.localWindowsRuntimeDefault) !== undefined
+    )
+  })
   if (stillWsl) {
     return null
   }

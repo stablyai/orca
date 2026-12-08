@@ -27543,6 +27543,7 @@
       "confirm": "Ejecutar en Windows",
       "lineEndings": "Guardar también core.autocrlf=true en este repositorio, para que Git en un shell de WSL coincida con Git para Windows en los finales de línea.",
       "lineEndingsFailed": "Orca no pudo establecer core.autocrlf en este repositorio.",
+      "otherDistro": "Un espacio de trabajo de {{name}} está en {{otherDistro}}. Si ejecutas {{name}} en Windows, ese espacio de trabajo también se ejecutará en Windows.",
       "wslFolder": "Parte de {{name}} está dentro de {{distro}}, así que no puede pasar a Windows por completo. Clona su repositorio de la unidad de Windows en {{distro}} o quita primero la carpeta de WSL del proyecto.",
       "repairOneWay": "Reparar no se puede deshacer: después, esos espacios de trabajo solo funcionan con Git para Windows."
     }

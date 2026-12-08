@@ -27051,6 +27051,7 @@
       "confirm": "Windows에서 실행",
       "lineEndings": "이 저장소에 core.autocrlf=true도 저장하여 WSL 셸의 Git이 줄 끝 처리에서 Git for Windows와 일치하도록 합니다.",
       "lineEndingsFailed": "이 저장소에 core.autocrlf를 설정하지 못했습니다.",
+      "otherDistro": "{{name}}의 작업 공간 하나가 {{otherDistro}} 안에 있습니다. {{name}}을(를) Windows에서 실행하면 그 작업 공간도 Windows에서 실행됩니다.",
       "wslFolder": "{{name}}의 일부가 {{distro}} 안에 있어 프로젝트 전체를 Windows로 전환할 수 없습니다. Windows 드라이브의 저장소를 {{distro}}에 클론하거나, 먼저 프로젝트에서 WSL 폴더를 제거하세요.",
       "repairOneWay": "복구는 되돌릴 수 없습니다. 이후 해당 작업 공간은 Git for Windows에서만 작동합니다."
     }

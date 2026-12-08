@@ -31828,6 +31828,7 @@
       "confirm": "Windows'da çalıştır",
       "lineEndings": "Bu depoya core.autocrlf=true da kaydedilsin; böylece WSL kabuğundaki Git satır sonlarında Windows için Git ile uyuşur.",
       "lineEndingsFailed": "Orca bu depoda core.autocrlf ayarlayamadı.",
+      "otherDistro": "{{name}} projesinin bir çalışma alanı {{otherDistro}} içinde. {{name}} projesini Windows üzerinde çalıştırırsanız bu çalışma alanı da Windows üzerinde çalışır.",
       "wslFolder": "{{name}} projesinin bir kısmı {{distro}} içinde, bu yüzden proje bütün olarak Windows'a geçemez. Windows sürücüsündeki deposunu {{distro}} içine klonlayın veya önce WSL klasörünü projeden kaldırın.",
       "repairOneWay": "Onarım geri alınamaz: bu çalışma alanları sonrasında yalnızca Windows için Git ile çalışır."
     }

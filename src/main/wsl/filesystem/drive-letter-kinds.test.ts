@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { wslDriveRuntimeAskProjects } from '../../../shared/wsl-move/wsl-drive-runtime-ask'
+import {
+  wslDriveRuntimeAskDriveLetters,
+  wslDriveRuntimeAskProjects
+} from '../../../shared/wsl-move/wsl-drive-runtime-ask'
 import { classifyDriveLetters, clearDriveLetterKindsForTest } from './drive-letter-kinds'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
 
-const OUTPUT = ['D|Fixed|', 'E|Network|\\\\wsl.localhost\\Ubuntu', 'F|Network|', 'G|CDRom|'].join(
-  '\r\n'
-)
+const OUTPUT = ['D|Fixed|', 'E||\\\\wsl.localhost\\Ubuntu', 'F|Network|', 'G|CDRom|'].join('\r\n')
 
 function askFor(letter: string, shares: Record<string, string | null>): string[] {
   return wslDriveRuntimeAskProjects({
@@ -54,6 +55,66 @@ describe('classifyDriveLetters', () => {
     const run = vi.fn(async (_script: string) => OUTPUT)
     await classifyDriveLetters(['D'], { run, now: () => 0 })
     await classifyDriveLetters(['D'], { run, now: () => 1000 })
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the device type only for a letter with no saved mapping', async () => {
+    const run = vi.fn(async (_script: string) => OUTPUT)
+    await classifyDriveLetters(['D'], { run, now: () => 0 })
+    const script = String(run.mock.calls[0]?.[0])
+    expect(script).toContain('if ($r) { "$l||$r" } else {')
+    expect(script.indexOf('DriveType')).toBeGreaterThan(script.indexOf('else'))
+  })
+
+  it('spawns nothing for a user whose D: repos run on Windows, or while Not now holds', async () => {
+    const run = vi.fn(async (_script: string) => OUTPUT)
+    const input = {
+      isWindows: true,
+      now: 0,
+      projects: [
+        {
+          id: 'p',
+          displayName: 'p',
+          sourceRepoIds: ['r'],
+          localWindowsRuntimePreference: undefined
+        }
+      ],
+      repos: [{ id: 'r', path: 'D:\\src\\app', connectionId: null }]
+    }
+    const windows = { localWindowsRuntimeDefault: { kind: 'windows-host' as const } }
+    const snoozed = {
+      localWindowsRuntimeDefault: { kind: 'wsl' as const, distro: 'Ubuntu' },
+      wslDriveRuntimeAsk: { notNowUntil: 1000 }
+    }
+    for (const settings of [windows, snoozed]) {
+      const letters = wslDriveRuntimeAskDriveLetters({ ...input, settings })
+      expect(letters).toEqual([])
+      expect(await classifyDriveLetters(letters, { run, now: () => 0 })).toEqual([])
+    }
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('remembers a failed run and backs off before trying again', async () => {
+    const run = vi.fn(async (_script: string): Promise<string | null> => null)
+    expect(await classifyDriveLetters(['D'], { run, now: () => 0 })).toEqual([])
+    await classifyDriveLetters(['D'], { run, now: () => 59_000 })
+    expect(run).toHaveBeenCalledTimes(1)
+    await classifyDriveLetters(['D'], { run, now: () => 61_000 })
+    expect(run).toHaveBeenCalledTimes(2)
+    // The second failure doubles the wait.
+    await classifyDriveLetters(['D'], { run, now: () => 61_000 + 119_000 })
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares one run between concurrent calls', async () => {
+    let finish: (output: string) => void = () => undefined
+    const run = vi.fn(
+      (_script: string) => new Promise<string | null>((resolve) => (finish = resolve))
+    )
+    const first = classifyDriveLetters(['D'], { run, now: () => 0 })
+    const second = classifyDriveLetters(['D'], { run, now: () => 0 })
+    finish(OUTPUT)
+    await Promise.all([first, second])
     expect(run).toHaveBeenCalledTimes(1)
   })
 })

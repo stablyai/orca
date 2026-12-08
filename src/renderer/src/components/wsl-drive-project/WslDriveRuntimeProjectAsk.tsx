@@ -26,12 +26,14 @@ import {
   reportWslWorktreeRepairThrew
 } from '../wsl-move/wsl-worktree-repair-feedback'
 import {
+  answerWslDriveRuntimeAsk,
   askSaveFailedToast,
   notNowWslDriveRuntimeAsk,
   storeAskWriteDeps,
   WSL_DRIVE_ASK_CARD_CLASS
 } from './wsl-drive-runtime-ask-actions'
 import { saveWindowsRuntime } from './wsl-drive-runtime-ask-writes'
+import { WslDriveRuntimeAskNotes } from './WslDriveRuntimeAskNotes'
 
 type Step =
   | { kind: 'ask' }
@@ -65,18 +67,24 @@ function useSessionCount(
 }
 
 export function WslDriveRuntimeProjectAsk({
-  ask
+  ask,
+  onReviewing
 }: {
   ask: WslDriveRuntimeAskProject
+  onReviewing: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [step, setStep] = useState<Step>({ kind: 'ask' })
+  const [step, setStepState] = useState<Step>({ kind: 'ask' })
+  const setStep = (next: Step): void => {
+    setStepState(next)
+    onReviewing(next.kind !== 'ask')
+  }
   // Off by default: once on Windows, only a WSL shell in this repo would read the setting.
   const [alignLineEndings, setAlignLineEndings] = useState(false)
   // An open review keeps the sidebar slot, so a newly eligible card can't unmount it mid-decision.
   useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
-  const { projectId, displayName: name, cloneUrl, hasWslFolder } = ask
+  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro } = ask
   const repoIds = useAppStore(
     (s) => s.projects.find((project) => project.id === projectId)?.sourceRepoIds
   )
@@ -108,12 +116,13 @@ export function WslDriveRuntimeProjectAsk({
         setStep({ kind: 'review', preview: { ...preview, blockers: result.blockers } })
         return
       }
-      // Success unmounts this card: the project no longer runs in WSL.
       if (!(await saveWindowsRuntime(storeAskWriteDeps(), projectId))) {
         setStep({ kind: 'review', preview })
         askSaveFailedToast()
         return
       }
+      // Unpinned, the card goes: the project no longer runs in WSL.
+      setStep({ kind: 'ask' })
       if (alignLineEndings) {
         // Only now, so a failed runtime save never leaves the repo's config changed.
         await window.api.wslDriveProject.alignLineEndings(projectId).catch(() => {
@@ -147,6 +156,8 @@ export function WslDriveRuntimeProjectAsk({
   }
   const clone = (): void => {
     if (hostId) {
+      // Choosing Clone answers this card, so a global ask it held back may show.
+      void answerWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)
       useAppStore.getState().openModal('add-repo', {
         entryRequest: {
           id: allocateEntryRequestId(),
@@ -180,30 +191,13 @@ export function WslDriveRuntimeProjectAsk({
               { name, distro }
             )}
           </p>
-          {hasWslFolder ? (
-            <p className="text-muted-foreground">
-              {t(
-                'wslDriveRuntimeAsk.project.wslFolder',
-                'Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.',
-                { name, distro }
-              )}
-            </p>
-          ) : null}
-          {preview === null ? (
-            <p className="text-muted-foreground">
-              {hostId
-                ? t(
-                    'wslDriveRuntimeAsk.project.cloneOffer',
-                    'To keep working in {{distro}}, clone the repository into it instead. Uncommitted work is not copied over.',
-                    { distro }
-                  )
-                : t(
-                    'wslDriveRuntimeAsk.project.cloneLater',
-                    'To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there. Uncommitted work is not copied over.',
-                    { distro }
-                  )}
-            </p>
-          ) : null}
+          <WslDriveRuntimeAskNotes
+            name={name}
+            distro={distro}
+            otherDistro={otherDistro}
+            hasWslFolder={hasWslFolder}
+            cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
+          />
           {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (
             <p className="text-muted-foreground">
               {t(
@@ -265,7 +259,7 @@ export function WslDriveRuntimeProjectAsk({
                   size="xs"
                   variant="ghost"
                   disabled={step.kind === 'checking'}
-                  onClick={() => void notNowWslDriveRuntimeAsk().catch(askSaveFailedToast)}
+                  onClick={() => void notNowWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)}
                 >
                   {t('wslDriveRuntimeAsk.notNow', 'Not now')}
                 </Button>
