@@ -1,6 +1,7 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   parseAntigravityNativeCredential,
+  readAgyCredentialEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { keychainAccessIsBrief, type AntigravityKeychainRevision } from './native-macos-credentials'
@@ -289,7 +290,9 @@ export class AntigravityLoginReader {
   view(vault: AntigravityAccountVault, current: AntigravityNativeCredential): AntigravityLoginView {
     const active = vault.accounts.find((entry) => this.matches(entry, current))
     return {
-      email: current.identity ? current.identity.email : (active?.email ?? null),
+      email: current.identity
+        ? (current.identity.email ?? readAgyCredentialEmail(current.contents))
+        : (active?.email ?? readAgyCredentialEmail(current.contents)),
       subject: current.identity?.subject ?? active?.subject ?? null,
       authMethod: current.authMethod,
       accountId: active?.id ?? null,
@@ -315,8 +318,11 @@ export function antigravityAccountState(
       : null
   return {
     accounts: vault.accounts.map((account) => {
-      const { credentials: _credentials, usage: _usage, ...summary } = account
-      return summary
+      const { credentials, usage: _usage, ...summary } = account
+      return {
+        ...summary,
+        email: summary.email ?? readAgyCredentialEmail(credentials)
+      }
     }),
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
