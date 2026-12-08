@@ -348,3 +348,81 @@ it('skips queuedMessageSend with no error toast when an armed sending row settle
   expect(toastError).not.toHaveBeenCalled()
   expect(view.result.current.pending(queuedEntry.clientMessageId)).toBeNull()
 })
+
+it('completes armed Send now and Delete after pane switch and reports unconfirmed issued Delete', async () => {
+  const sessionId = 'session-pane-switch-and-unconfirmed-delete'
+  const calls: { method: string; messageId: unknown }[] = []
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+    calls.push({ method, messageId: fields.messageId })
+    return null
+  }
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+
+  let current = true
+  const capturePresentation = () => () => current
+  const admit: Args['admit'] = () =>
+    current ? { target: { kind: 'local' }, write: dropped, mutate: mutateSpy } : null
+
+  // Armed Delete survives pane switch (isCurrent becomes false before host ack).
+  const deleteEntry = startPendingQueuedSend(sessionId, 'delete-across-switch', true)
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: {
+      ...pendingQueueArgs(sessionId, mutateSpy),
+      admit,
+      capturePresentation
+    }
+  })
+  await act(async () => {
+    void view.result.current.remove(deleteEntry.clientMessageId)
+  })
+  current = false
+  await act(async () => {
+    settleRecorded(deleteEntry, null, 'reply')
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([
+    { method: 'agentSession.queuedMessageDelete', messageId: deleteEntry.clientMessageId }
+  ])
+  expect(toastError).not.toHaveBeenCalled()
+
+  // Armed Send now also survives pane switch.
+  current = true
+  const steerEntry = startPendingQueuedSend(sessionId, 'steer-across-switch', true)
+  view.rerender({
+    ...pendingQueueArgs(sessionId, mutateSpy),
+    admit,
+    capturePresentation
+  })
+  await act(async () => {
+    void view.result.current.steer(steerEntry.clientMessageId)
+  })
+  current = false
+  await act(async () => {
+    settleRecorded(steerEntry, null, 'reply')
+    await Promise.resolve()
+  })
+  expect(calls).toEqual([
+    { method: 'agentSession.queuedMessageDelete', messageId: deleteEntry.clientMessageId },
+    { method: 'agentSession.queuedMessageSend', messageId: steerEntry.clientMessageId }
+  ])
+  expect(toastError).not.toHaveBeenCalled()
+
+  // Issued Delete settling as unconfirmed while still current reports an error toast.
+  current = true
+  const unconfirmedDelete = startPendingQueuedSend(sessionId, 'unconfirmed-delete', true)
+  view.rerender({
+    ...pendingQueueArgs(sessionId, mutateSpy),
+    admit,
+    capturePresentation
+  })
+  await act(async () => {
+    void view.result.current.remove(unconfirmedDelete.clientMessageId)
+  })
+  await act(async () => {
+    retainUnconfirmed(unconfirmedDelete)
+    await Promise.resolve()
+  })
+  expect(calls).toHaveLength(2)
+  expect(toastError).toHaveBeenCalledTimes(1)
+  expect(view.result.current.pending(unconfirmedDelete.clientMessageId)).toBeNull()
+})

@@ -1,6 +1,9 @@
 import { toast } from 'sonner'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type {
+  AgentSessionQueuedMessage,
+  AgentSessionQueuedMessageDeleteResult
+} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
 import {
@@ -11,7 +14,6 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionSendResult } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionQueuedMessageDeleteResult } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { agentSessionWriteFailureText } from '../messages/notices/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
@@ -121,17 +123,17 @@ async function awaitSendingQueuedCardRecorded(args: {
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
-  notifyUnconfirmed: boolean
+  unconfirmedKind: 'send' | 'command'
 }): Promise<SendingQueuedCardDisposition> {
-  const { cards, isCurrent, messageId, notifyUnconfirmed, queuedMessages, sessionId } = args
+  const { cards, isCurrent, messageId, queuedMessages, sessionId, unconfirmedKind } = args
   const pendingSettlement = pendingStructuredAgentSessionSendSettlement(messageId)
   if (pendingSettlement) {
     const { disposition, outcome } = await pendingSettlement
-    if (!isCurrent()) {
+    if (outcome === 'unconfirmed') {
+      if (isCurrent()) {
+        toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, unconfirmedKind))
+      }
       return 'none'
-    }
-    if (outcome === 'unconfirmed' && notifyUnconfirmed) {
-      toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, 'send'))
     }
     if (outcome !== 'recorded') {
       return 'none'
@@ -143,8 +145,8 @@ async function awaitSendingQueuedCardRecorded(args: {
   }
   const settled = findStructuredAgentSessionPendingSend(sessionId, messageId)
   if (settled?.phase === 'unconfirmed') {
-    if (notifyUnconfirmed && isCurrent()) {
-      toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, 'send'))
+    if (isCurrent()) {
+      toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, unconfirmedKind))
     }
     return 'none'
   }
@@ -166,10 +168,10 @@ export async function sendQueuedMessageCard(args: {
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
-  mutate: StructuredAgentSessionMutate
+  mutate: StructuredAgentSessionMutate | null
 }): Promise<void> {
-  if ((await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: true })) === 'queued') {
-    await args.mutate<AgentSessionSendResult>(
+  if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
+    await args.mutate?.<AgentSessionSendResult>(
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageSend',
       { messageId: args.messageId }
@@ -183,12 +185,12 @@ export async function deleteQueuedMessageCard(args: {
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
-  mutate: StructuredAgentSessionMutate
+  mutate: StructuredAgentSessionMutate | null
 }): Promise<void> {
   if (stopStructuredAgentSessionPendingSend(args.sessionId, args.messageId)) {
     return
   }
-  const state = await awaitSendingQueuedCardRecorded({ ...args, notifyUnconfirmed: false })
+  const state = await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'command' })
   if (state === 'dispatched') {
     if (args.isCurrent()) {
       alreadySentQueuedMessageNotice()
@@ -198,7 +200,7 @@ export async function deleteQueuedMessageCard(args: {
   if (state !== 'queued') {
     return
   }
-  const result = await args.mutate<AgentSessionQueuedMessageDeleteResult>(
+  const result = await args.mutate?.<AgentSessionQueuedMessageDeleteResult>(
     'agentSession.queuedMessageDelete',
     'agentSession.queuedMessageDelete',
     { messageId: args.messageId }

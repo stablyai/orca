@@ -170,9 +170,9 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       cards: heldRef.current,
       queuedMessages: queuedMessagesRef.current,
       isCurrent,
-      mutate
+      mutate: admit()?.mutate ?? null
     }),
-    [mutate, sessionId]
+    [admit, sessionId]
   )
   const steer = useCallback(
     async (messageId: string): Promise<void> => {
