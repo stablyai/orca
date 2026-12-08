@@ -35,7 +35,8 @@ export function useBrowserPageSiteDisplay(
       }
     }
     const read = (): void => {
-      const requestSeq = ++seq
+      seq = seq + 1
+      const requestSeq = seq
       void source.read().then(
         (next) => {
           if (requestSeq === seq) {
@@ -50,7 +51,7 @@ export function useBrowserPageSiteDisplay(
     const removeListener = addBrowserPageSiteDisplayListener(
       browserPageId,
       (next) => {
-        seq += 1
+        seq = seq + 1
         show(next)
       },
       (other) => {
