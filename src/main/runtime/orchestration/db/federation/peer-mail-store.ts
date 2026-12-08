@@ -20,6 +20,8 @@ export type PeerMailMessageRow = {
   conversation_id: string
   sender_label: string
   remote_party: string | null
+  recipient_dispatch_id: string | null
+  recipient_payload_hash: string | null
 }
 
 /** The conversation this Orca opened for one local agent with one paired server's current pairing; reused for every send. */

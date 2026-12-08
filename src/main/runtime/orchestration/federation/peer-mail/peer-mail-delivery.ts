@@ -22,6 +22,12 @@ import type { PeerMailConversationRow } from '../../db/federation/peer-mail-stor
 import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteRunLink,
+  remoteRunLinkPinMatches,
+  remoteServerPin
+} from '../../db/remote-owned/remote-run-links'
 
 export type PeerMailRuntime = Pick<
   OrcaRuntimeService,
@@ -42,7 +48,10 @@ const RuntimeStatusCapabilities = lazyZodSchema(() =>
 const DELIVER_TIMEOUT_MS = 15_000
 // An older server returns none; one this Orca cannot read is dropped, since the mail is already stored.
 const PeerMailDeliverResult = lazyZodSchema(() =>
-  z.object({ warnings: z.array(z.unknown()).max(8).optional() })
+  z.object({
+    warnings: z.array(z.unknown()).max(8).optional(),
+    workerDispatchId: z.string().min(1).max(200).optional().catch(undefined)
+  })
 )
 const PeerMailDeliveryHeld = lazyZodSchema(() =>
   z.object({
@@ -189,7 +198,7 @@ export async function deliverPeerMail(
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
   }
-): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
+): Promise<{ warnings: z.infer<typeof PeerMailDeliveryHeld>[]; workerDispatchId?: string }> {
   const result = await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.peerMailDeliver',
@@ -215,8 +224,34 @@ export async function deliverPeerMail(
     undefined,
     { expectedEnvironmentPairingRevision: server.pairingRevision }
   )
-  const warnings = PeerMailDeliverResult.safeParse(result).data?.warnings ?? []
-  return warnings.flatMap((warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? [])
+  const answer = PeerMailDeliverResult.safeParse(result).data
+  const warnings = (answer?.warnings ?? []).flatMap(
+    (warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? []
+  )
+  const workerDispatchId = trustedPeerWorker(runtime, server, answer?.workerDispatchId)
+  return { warnings, ...(workerDispatchId ? { workerDispatchId } : {}) }
+}
+
+function trustedPeerWorker(
+  runtime: PeerMailRuntime,
+  server: OrchestrationWorkerServer,
+  dispatchId: string | undefined
+): string | undefined {
+  if (!dispatchId) {
+    return undefined
+  }
+  try {
+    const db = runtime.getOrchestrationDb()
+    const dispatch = getRemoteDispatch(db, dispatchId)
+    const link = dispatch && getRemoteRunLink(db, dispatch.conversation_id)
+    return dispatch?.asker_proven === 1 &&
+      link?.state === 'open' &&
+      remoteRunLinkPinMatches(link, remoteServerPin(server))
+      ? dispatch.dispatch_id
+      : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Queues one reply on a conversation a paired Orca opened here, for it to pull. It names the

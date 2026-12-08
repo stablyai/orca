@@ -251,16 +251,7 @@ export class RpcDispatcher {
       context
     )
     if (remote.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        remote.result,
-        undefined,
-        request.params
-      )
-      return workerMailReceipt
-        ? workerMailReceipt(remote.result).then(() => remote.result)
-        : remote.result
+      return this.orchestrationRouting.finishWorkerMail(request, workerMailReceipt, remote.result)
     }
     const result = await this.orchestrationRouting.runWithMutationReceipt(
       request,
@@ -310,8 +301,7 @@ export class RpcDispatcher {
         })
       })
     }
-    recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
-    return workerMailReceipt ? workerMailReceipt(result).then(() => result) : result
+    return this.orchestrationRouting.finishWorkerMail(request, workerMailReceipt, result)
   }
 
   private meta(): RpcEnvelopeMeta {

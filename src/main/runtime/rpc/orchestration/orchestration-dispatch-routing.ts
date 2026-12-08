@@ -12,6 +12,8 @@ import type {
   LegacyCoordinatorInvocation,
   OrchestrationLegacyCompatibility
 } from './compatibility/orchestration-legacy-compatibility'
+import { stripPeerWorkerMailEvidence } from './peer-worker-mail-evidence'
+import { recordRuntimeFeatureInteraction } from '../dispatch/runtime-feature-interaction'
 
 type RemoteOwnedRouteResult = { handled: false } | { handled: true; result: unknown }
 
@@ -43,6 +45,22 @@ export class OrchestrationDispatchRouting {
         console.warn('[orchestration] preparing worker mail in its sender chat failed', error)
         return null
       })
+  }
+
+  finishWorkerMail(
+    request: RpcRequest,
+    publish: ((result: unknown) => Promise<void>) | null,
+    result: unknown
+  ): unknown {
+    const visible = stripPeerWorkerMailEvidence(result)
+    recordRuntimeFeatureInteraction(
+      this.runtime,
+      request.method,
+      visible,
+      undefined,
+      request.params
+    )
+    return publish ? publish(result).then(() => visible) : visible
   }
 
   async resolveLegacy(

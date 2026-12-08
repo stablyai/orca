@@ -33,6 +33,7 @@ import {
   forgetPeerQuestionOut,
   recordPeerQuestionOut
 } from '../../../../orchestration/federation/peer-mail/peer-questions-out'
+import { peerWorkerMailEvidence } from '../../../orchestration/peer-worker-mail-evidence'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -116,8 +117,9 @@ export async function sendPeerMail(args: {
       threadId: params.threadId
     })
   }
+  let workerDispatchId: string | undefined
   try {
-    const held = await deliverPeerMail(runtime, server, conversation, {
+    const delivered = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
       senderLabel: peerMailSenderLabel(runtime, caller.address),
@@ -132,7 +134,8 @@ export async function sendPeerMail(args: {
       sender: peerMailSender(runtime, caller.address),
       ...(askers ? { askers } : {})
     })
-    warnings.push(...held)
+    warnings.push(...delivered.warnings)
+    workerDispatchId = delivered.workerDispatchId
   } catch (error) {
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)
@@ -144,6 +147,7 @@ export async function sendPeerMail(args: {
     {
       message: { id, to },
       server: server.name,
+      ...peerWorkerMailEvidence(workerDispatchId),
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },

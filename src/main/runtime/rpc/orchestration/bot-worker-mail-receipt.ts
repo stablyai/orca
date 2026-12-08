@@ -29,6 +29,7 @@ import {
   workerIdentityName
 } from '../../orchestration/workers/identity/worker-identity'
 import { workerMailDestination } from './bot-worker-mail-destination'
+import { readPeerWorkerMailEvidence } from './peer-worker-mail-evidence'
 
 type RecordValue = Record<string, unknown>
 
@@ -158,22 +159,35 @@ export function prepareBotWorkerMailReceipt(
       return !creatorRecord || actsForOwner(creatorRecord.actsFor)
     }
     const explicit = string(values.to)
+    const originalId = method === 'orchestration.reply' ? string(values.id) : undefined
+    const peerMail = Boolean(
+      (method === 'orchestration.send' &&
+        explicit &&
+        !explicit.startsWith('dispatch:') &&
+        values.on &&
+        !values.onClient) ||
+      (originalId && db.getPeerMailMessage(originalId))
+    )
     let target: string | undefined
     if (method === 'orchestration.reply') {
-      const originalId = string(values.id)
       if (originalId) {
         target =
           db.getQuestion(originalId)?.dispatch_id ??
           getRemoteOwnedQuestion(db, originalId)?.dispatch_id ??
           readMessageSenderDispatch(db, originalId)?.dispatchId
       }
-    } else if (explicit && !explicit.startsWith('@') && !values.on && !values.onClient) {
+    } else if (
+      explicit &&
+      !explicit.startsWith('@') &&
+      !values.onClient &&
+      (!values.on || explicit.startsWith('dispatch:'))
+    ) {
       target = dispatchForAddress(runtime, db, explicit)
     }
     if (target && !isOwnWorker(target)) {
       target = undefined
     }
-    if (!target && !(method === 'orchestration.send' && explicit?.startsWith('@'))) {
+    if (!target && !peerMail && !(method === 'orchestration.send' && explicit?.startsWith('@'))) {
       return null
     }
     const destination = host.captureAgentStartDestination(session.sessionId)
@@ -183,10 +197,11 @@ export function prepareBotWorkerMailReceipt(
     const captured = destination.catch(() => null)
     return async (result) => {
       try {
+        const peerRecipient = peerMail ? readPeerWorkerMailEvidence(result) : undefined
         const rows = acceptedRows(result).flatMap((row) => {
           const address = string(row.to_handle)
           const resolved = address ? dispatchForAddress(runtime, db, address) : undefined
-          const recipient = resolved ?? target
+          const recipient = peerMail ? peerRecipient : (resolved ?? target)
           return recipient && isOwnWorker(recipient) ? [{ row, recipient }] : []
         })
         if (!rows.length) {
