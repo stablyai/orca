@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
@@ -18,6 +18,7 @@ export function NativeChatSurface({
   working,
   children,
   className,
+  announcementRef,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
@@ -25,6 +26,7 @@ export function NativeChatSurface({
   children: ReactNode
   /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
   className?: string
+  announcementRef?: RefObject<HTMLSpanElement | null>
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
     rootRef,
@@ -54,6 +56,15 @@ export function NativeChatSurface({
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
     >
+      {announcementRef ? (
+        <span
+          ref={announcementRef}
+          className="sr-only"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        />
+      ) : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
           <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>

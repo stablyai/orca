@@ -19,6 +19,7 @@ import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
+  queuedMessageCardOffersRetry,
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -270,9 +271,8 @@ export function NativeChatQueuedMessageCard({
           {caption ? (
             <p
               className={cn(
-                'truncate text-xs',
-                returned ? 'text-destructive' : 'text-muted-foreground',
-                retries && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                returned ? 'line-clamp-2 text-destructive' : 'truncate text-muted-foreground',
+                retries && !returned && !card.waitsForAgent ? PAUSED_FAILURE_CAPTION : 'text-xs'
               )}
             >
               {attention && drag?.grip ? (
@@ -343,6 +343,7 @@ export function NativeChatQueuedMessageCard({
                 <Button
                   type="button"
                   variant={showsSteerShortcut ? 'queued-head-steer' : 'ghost'}
+                  data-native-chat-retry
                   size="xs"
                   className="min-h-[24px] min-w-[24px]"
                   data-queued-message-send
@@ -356,7 +357,7 @@ export function NativeChatQueuedMessageCard({
                       <QueuedMessageSendNowIcon action={sendNow.action} className={STEER_GLYPH} />
                     )}
                   </NativeChatPendingIcon>
-                  {retries
+                  {retries && queuedMessageCardOffersRetry(card)
                     ? t('components.native-chat.queuedMessages.retry', 'Retry')
                     : sendNow.label}
                 </Button>
@@ -379,4 +380,6 @@ export function NativeChatQueuedMessageCard({
 
 // Steer's glyphs start with their own blank edge: pulled in to the icon buttons' inset (from the
 // button's 6px), the gap before them matches the row's other gaps.
+// A paused card's failure caption gives way at narrow widths; a returned card's stays.
+const PAUSED_FAILURE_CAPTION = 'text-xs can-hover:pointer-fine:@max-[400px]:sr-only'
 const STEER_GLYPH = 'size-3 ml-[calc(var(--queued-row-inset)-var(--spacing)*1.5)]'

@@ -64,6 +64,8 @@ export type MobileNativeChatRowLookups = {
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
   unsentHostUpdates: ReadonlySet<string>
+  /** The notice under a send this phone kept but cannot confirm reached the chat. */
+  deliveryUnconfirmed: string
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -76,7 +78,11 @@ export function resolveMobileNativeChatRowProps(
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
   const { opensTurn, ...turn } = lookups.resolveTurnRow(index, message)
-  const unsentNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
+  const unsentNotice = message.retainedSendId
+    ? lookups.deliveryUnconfirmed
+    : message.unsent
+      ? lookups.unsentNotices.get(message.id)
+      : undefined
   // The phone nests no subagent sections; the chat's eligible ids still exclude other chats' rows.
   const rewindable = nativeChatRowOffersRewind(
     message,

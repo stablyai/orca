@@ -16,6 +16,10 @@ import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agen
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../shared/agent-session/failures/agent-session-failure'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -37,6 +41,7 @@ export type BotTurnEnd =
       error?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
+      instructionRecovery?: AgentSessionFailureFact['instructionRecovery']
     }
   | { unavailable: BotRunUnavailable }
 
@@ -96,7 +101,8 @@ async function readRunTurn(
       return {
         outcome: 'failure',
         message: '',
-        ...(placed.rejection ? { refusal: placed.rejection } : {})
+        ...(placed.rejection ? { refusal: placed.rejection } : {}),
+        instructionRecovery: readAgentSessionFailureFact(placed.rejection)?.instructionRecovery
       }
     case 'none':
       return unavailable('unattributed')

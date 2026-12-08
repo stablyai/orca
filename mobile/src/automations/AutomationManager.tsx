@@ -357,6 +357,7 @@ export function AutomationManager(props: {
         {notes(false)}
         <AutomationDetail
           row={row}
+          lastRun={history.runs.find((run) => run.automationId === row.automation.id)}
           client={props.client}
           disabled={disabled}
           projectName={projectName(row.automation)}

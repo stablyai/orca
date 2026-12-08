@@ -10,6 +10,7 @@ import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
 } from '../conversation-naming/agent-session-conversation-name'
+import type { AgentSessionInstructionPolicyField } from '../agent-session-instruction-policy'
 import {
   isPersistedAgentSessionHandoffStage,
   isPersistedAgentSessionRuntimeKind,
@@ -122,7 +123,8 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
+export type AgentSessionRecord = AgentSessionProviderSwitchFields &
+  AgentSessionInstructionPolicyField & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation

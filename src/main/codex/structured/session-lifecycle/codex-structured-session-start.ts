@@ -23,6 +23,7 @@ import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-ech
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
+import { openBotInstructions, botThreadLaunch } from '../threads/codex-bot-instruction-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
@@ -93,7 +94,7 @@ export async function openCodexStructuredSession(
     assertCodexConnectionOpen(connection, sessionId)
   }
   current()
-  await waitForPromiseWithSignal(
+  const initialized = await waitForPromiseWithSignal(
     initializeCodexAppServerConnection(connection, null),
     openInput.signal
   )
@@ -119,7 +120,7 @@ export async function openCodexStructuredSession(
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
-      { ...threadLaunch, commandEnv },
+      botThreadLaunch(launch, { ...threadLaunch, commandEnv }),
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
       openInput.signal
@@ -128,6 +129,17 @@ export async function openCodexStructuredSession(
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
+  const installInstructions = openBotInstructions(start, openInput, opened, initialized)
+  const link = codexProviderHandleLink({
+    threadId: opened.threadId,
+    ...(opened.supersededThreadId
+      ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
+      : { resumed: launch.resumeThreadId !== null }),
+    fence: input.fence,
+    linkId: deps.mintLinkId?.(),
+    observedAt: deps.now?.() ?? Date.now()
+  })
+  current()
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   // A kept app-server's output since the last ack is replayed in order instead of history catch-up.
@@ -144,6 +156,7 @@ export async function openCodexStructuredSession(
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
     ...(deps.logger ? { logger: deps.logger } : {})
   })
+  let historyUnchanged = false
   if (
     !keptRunning &&
     translator &&
@@ -165,7 +178,10 @@ export async function openCodexStructuredSession(
             }
           : {}),
         onReceipt: (clientMessageId, providerIdentity) =>
-          deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity })
+          deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity }),
+        onHistoryUnchanged: () => {
+          historyUnchanged = true
+        }
       }),
       openInput.signal
     )
@@ -207,6 +223,8 @@ export async function openCodexStructuredSession(
       : { turns: [], spawns: [] }
   current()
   const keptTurns = kept.turns
+  const instructions = await installInstructions(link.linkId, historyUnchanged, current, keptTurns)
+  current()
   const serviceTier = await waitForPromiseWithSignal(
     openedCodexServiceTier(opened, () =>
       readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
@@ -293,15 +311,8 @@ export async function openCodexStructuredSession(
   })
   session.skillReport.refresh()
   return {
-    link: codexProviderHandleLink({
-      threadId: opened.threadId,
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
-      fence: input.fence,
-      linkId: deps.mintLinkId?.(),
-      observedAt: deps.now?.() ?? Date.now()
-    }),
+    link,
+    ...instructions,
     reportedOptions: reportedCodexSessionOptions(session)
   }
 }

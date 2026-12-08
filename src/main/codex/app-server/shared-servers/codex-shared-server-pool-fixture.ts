@@ -50,6 +50,8 @@ export function fakeCodex(
     windowsJob?: () => CodexSharedServerWindowsJob
     /** Replaces the host sweep, so a test can hold a chat's release inside it. */
     sweep?: CodexSharedServerProcessSweep
+    /** What the server's initialize names as its build; absent: none. */
+    userAgent?: string
   } = {}
 ) {
   const servers: FakeServer[] = []
@@ -217,7 +219,9 @@ export function fakeCodex(
           materializedThreads.add(threadId)
         }
         let result: unknown = {}
-        if (method === 'thread/start') {
+        if (method === 'initialize' && codex.userAgent !== undefined) {
+          result = { userAgent: codex.userAgent }
+        } else if (method === 'thread/start') {
           const id = `thread-${nextThread++}`
           loadedThreads.add(id)
           if (params?.ephemeral === true) {

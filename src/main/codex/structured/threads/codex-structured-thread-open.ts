@@ -121,7 +121,6 @@ export async function openCodexThread(
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
         ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
           ? { developerInstructions: launch.developerInstructions }
           : {})
@@ -137,7 +136,10 @@ export async function openCodexThread(
     // Omitting model preserves the resumed thread's model, provider and effort.
     const resumeParams = {
       threadId: resumeThreadId,
-      ...threadSettings
+      ...threadSettings,
+      ...(launch.developerInstructions
+        ? { developerInstructions: launch.developerInstructions }
+        : {})
     }
     const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)

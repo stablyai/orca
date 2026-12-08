@@ -105,11 +105,10 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const linked = useMemo(
+  const { approvalPrompt, questionPrompt, navigation, promptIdentity } = useMemo(
     () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
     [state, args.itemLink, sessionId]
   )
-  const { approvalPrompt, questionPrompt } = linked
 
   const sends = useMobileStructuredSends({
     ...stateArgs,
@@ -117,7 +116,8 @@ export function useMobileStructuredAgentSession(
     submissions: state.submissions,
     queuedMessages,
     onSendError,
-    confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
+    confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport),
+    draftScope: args.composerScopeKey
   })
   const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
@@ -263,7 +263,7 @@ export function useMobileStructuredAgentSession(
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     submissions: state.submissions,
     session: {
-      itemNavigation: savedAt === null ? linked.navigation : null,
+      itemNavigation: savedAt === null ? navigation : null,
       messages,
       status: state.status,
       // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
@@ -286,7 +286,7 @@ export function useMobileStructuredAgentSession(
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? linked.promptIdentity),
+      requestCancel(prompt ?? promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
     permission: projectStructuredPermission(approvalPrompt, args.appendComposerText && agent),

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** A submission's answered turn as published. `via` is a string, as `dispatchState` is: a newer

@@ -26,6 +26,15 @@ import {
 } from '../operations/structured-agent-session-provider-handoff'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { recordStructuredAgentSessionDeliveryFailure } from '../startup/structured-agent-session-start-failure-row'
+import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
+import { instructionRecoveryOutcomeUnknown } from '../startup/structured-agent-session-instruction-recovery'
+import {
+  holdUnsettledStart,
+  retryUnsettledStarts
+} from './structured-agent-session-input-selection'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -45,6 +54,7 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
+  retryOfClientMessageId?: string
 }
 
 export type StructuredSendHostParams = Pick<
@@ -151,7 +161,23 @@ export async function admitStructuredAgentSessionSend(
       ? AGENT_MESSAGE_SOURCE
       : undefined
   let refused: { error: unknown } | undefined
+  const settlementFailed = (error: unknown) =>
+    ctx.logger.warn('recording an instruction recovery failure did not finish', {
+      scope: 'send-admission',
+      sessionId: ctx.sessionId,
+      error
+    })
   try {
+    const id = params.envelope.clientOperationId
+    const instructionWriterUnresolved =
+      !queueOnly &&
+      record?.instructionPolicy?.state === 'pending' &&
+      !context.startFlights.get(ctx.sessionId) &&
+      Boolean((await ctx.journal.reads.input({ kind: 'first-queued' })).submission) &&
+      !(await ctx.journal.reads.submission(id))
+    if (fromPerson && !queueOnly) {
+      await retryUnsettledStarts(ctx.journal, settlementFailed)
+    }
     const commit = await ctx.journal.write(
       {
         kind: 'send-admission',
@@ -161,6 +187,9 @@ export async function admitStructuredAgentSessionSend(
           payloadFingerprint: agentSessionSendBodyFingerprint(ctx.sessionId, params.body),
           fence: ctx.fence,
           handoverRecorded: true,
+          ...(params.retryOfClientMessageId
+            ? { retryOfClientMessageId: params.retryOfClientMessageId }
+            : {}),
           origin: params.userSend ? 'client' : 'host',
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
@@ -176,6 +205,7 @@ export async function admitStructuredAgentSessionSend(
         ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
           ? { owesWork: true as const }
           : {}),
+        ...(instructionWriterUnresolved ? { instructionWriterUnresolved: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
@@ -226,6 +256,40 @@ export async function admitStructuredAgentSessionSend(
     }
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
+    }
+    if (
+      instructionWriterUnresolved &&
+      'submission' in result.value &&
+      isQueuedAgentJournalSubmission(result.value.submission)
+    ) {
+      const settle = holdUnsettledStart(ctx.journal, id, async () => {
+        await recordStructuredAgentSessionDeliveryFailure(
+          ctx,
+          {
+            startKey: id,
+            cause: {
+              failure: agentSessionFailureFact('startFailed', {
+                instructionRecovery: 'pending',
+                neverReachedAgent: true
+              })
+            }
+          },
+          structuredAgentSessionFailureWordsContext(record),
+          id
+        )
+        return (await ctx.journal.reads.submission(id))?.dispatchState === 'rejected'
+      })
+      try {
+        if (await settle()) {
+          const submission = await ctx.journal.reads.submission(id)
+          if (submission) {
+            return { ok: true as const, value: { clientMessageId: id, submission } }
+          }
+        }
+      } catch (error) {
+        settlementFailed(error)
+      }
+      return instructionRecoveryOutcomeUnknown()
     }
     return { ok: true as const, value: result.value }
   } catch (error) {

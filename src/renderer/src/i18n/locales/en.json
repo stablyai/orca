@@ -22350,7 +22350,12 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "instructionNotSent": "Your message was not sent.",
+        "instructionPending": "Your message was not sent. The previous agent in this chat may still be running. Start a new chat to continue.",
+        "instructionCommit": "Orca couldn't save this to the chat's history. Your message was not sent.",
+        "instructionUpdate": "Your message was not sent. Update {{agent}} on the computer running this chat, then send it again.",
+        "instructionUnknown": "Your message was not sent. Orca couldn't prepare {{agent}} to start on the computer running this chat."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -28963,7 +28968,12 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "instructionPending": "The previous agent in this chat may still be running.",
+      "instructionCommit": "Orca couldn't save this to the chat's history.",
+      "instructionUnsupported": "Update Codex on the computer running this chat.",
+      "instructionUnknown": "Orca couldn't prepare Codex to start on the computer running this chat.",
+      "instructionTimeout": "{{message}}."
     },
     "extraAgentArgs": {
       "errors": {

@@ -63,7 +63,10 @@ export async function catchUpCodexThread(input: {
     clientMessageId: string,
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
+  /** Codex's history matched what the chat had: every turn known and settled, nothing rewound. */
+  onHistoryUnchanged?: () => void
 }): Promise<boolean> {
+  let unchanged = false
   let restoreHelpers: (() => void) | undefined
   let discardHelpers: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
@@ -194,6 +197,10 @@ export async function catchUpCodexThread(input: {
           }
       const turnIds = input.helper ? [...new Set([...view.known, ...missing.order])] : missing.order
       input.onTurnIds?.(turnIds, missing.starts)
+      unchanged =
+        !missing.rewound &&
+        !view.unresolvedOrigin &&
+        missing.order.every((id) => view.known.has(id) && view.terminal?.has(id))
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,
@@ -273,6 +280,9 @@ export async function catchUpCodexThread(input: {
     }
   } finally {
     discardHelpers?.()
+  }
+  if (unchanged && outcome !== 'skipped') {
+    input.onHistoryUnchanged?.()
   }
   return outcome !== 'skipped'
 }

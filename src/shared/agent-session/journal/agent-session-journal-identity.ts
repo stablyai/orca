@@ -37,3 +37,11 @@ export type AgentJournalItemIdentity =
   | { provider: 'orca'; clientMessageId: string }
   /** Bridge-era transcript record with no provider-stable identity. */
   | { provider: 'legacy'; agent: AgentType; sessionId: string; recordId: string }
+
+/** Every cursor-resume failure forces a clean client snapshot reload. */
+export type AgentJournalResetReason =
+  | 'epoch_changed'
+  | 'cursor_ahead'
+  | 'cursor_compacted'
+  | 'journal_gap'
+  | 'schema_unreadable'

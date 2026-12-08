@@ -35,7 +35,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    startedFor: string,
+    retireInstructionBinding?: true
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
@@ -60,6 +61,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
   launchToolsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  instructionBindingNeedsAcquisition?: (sessionId: string) => boolean
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -160,3 +162,15 @@ export async function awaitToolsRefresh(
   }
   return answer
 }
+
+export type StructuredAgentSessionDeliveryStep =
+  | 'stop'
+  | 'continue'
+  | { start: StructuredAgentSessionStartClaim }
+  | {
+      ok: true
+      awaited: StructuredAgentSessionProviderChildIdentity
+      clientMessageId: string
+      readiness: StructuredAgentSessionStartReadiness | null
+      before: Promise<void>
+    }

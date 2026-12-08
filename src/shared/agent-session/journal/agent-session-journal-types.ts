@@ -20,6 +20,14 @@ import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import type { AgentJournalOrcaCardItem } from '../../agent-journal-orca-card-items'
+import type {
+  AgentJournalDispatchState,
+  AgentJournalRetryLineage
+} from './agent-session-journal-dispatch'
+export type {
+  AgentJournalAcceptanceReceipt,
+  AgentJournalDispatchState
+} from './agent-session-journal-dispatch'
 export type {
   AgentJournalAgentHandoffItem,
   AgentJournalAgentStartItem
@@ -360,12 +368,12 @@ export type AgentJournalAnsweredTurnIdentity = {
   via: AgentJournalTurnJoin
 }
 
-export const AGENT_JOURNAL_DISPATCH_STATES = ['pending', 'accepted', 'rejected', 'unknown'] as const
-export type AgentJournalDispatchState = (typeof AGENT_JOURNAL_DISPATCH_STATES)[number]
-
 /** The write-ahead submission row, projected. `unknown` is a displayed state:
  *  the turn reads as delivery unconfirmed, never as sent and never as failed. */
 export type AgentJournalSubmission = {
+  /** The newest relevant explicit retry, even when its row is outside this journal page. */
+  retryLineage?: AgentJournalRetryLineage
+  retryOfClientMessageId?: string
   clientMessageId: string
   /** Execution fence of the latest dispatch attempt or recovery. */
   fence: number
@@ -426,14 +434,7 @@ export type AgentJournalSubmission = {
   /** Target agent pick captured on acceptance and applied at handover; absent on older builds. */
   targetSelection?: StructuredAgentSessionTargetSelection
 }
-/** Durable answer to "did my send land?", keyed by client message id. Only an
- *  `accepted` dispatch mints one, and it outlives the journal tail. */
-export type AgentJournalAcceptanceReceipt = {
-  clientMessageId: string
-  providerItemId: string
-  cursor: AgentJournalCursor
-  acceptedAt: number
-}
+
 // ─── Snapshots and cursor resume ────────────────────────────────────────────
 
 export type AgentJournalSnapshot = {
@@ -443,10 +444,4 @@ export type AgentJournalSnapshot = {
   submissions: AgentJournalSubmission[]
 }
 
-/** Every cursor-resume failure forces a clean client snapshot reload. */
-export type AgentJournalResetReason =
-  | 'epoch_changed'
-  | 'cursor_ahead'
-  | 'cursor_compacted'
-  | 'journal_gap'
-  | 'schema_unreadable'
+export type { AgentJournalResetReason } from './agent-session-journal-identity'

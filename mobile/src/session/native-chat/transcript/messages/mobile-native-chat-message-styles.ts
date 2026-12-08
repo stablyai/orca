@@ -112,13 +112,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     marginRight: -spacing.sm
   },
-  unsentNotice: {
+  deliveryBody: {
     maxWidth: '88%',
+    alignItems: 'flex-start'
+  },
+  deliveryBubble: {
+    maxWidth: '100%'
+  },
+  unsentNotice: {
     marginTop: spacing.xs,
     color: colors.statusRed,
     fontSize: typography.metaSize
   },
-  automationResultsCarried: {
+  mutedNotice: {
     marginTop: spacing.xs,
     color: colors.textMuted,
     fontSize: typography.metaSize

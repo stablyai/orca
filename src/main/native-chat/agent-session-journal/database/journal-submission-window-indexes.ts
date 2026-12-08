@@ -18,6 +18,8 @@ export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) T
 export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
+/** The original send a retry repeats, so retry admission and history read one lineage. */
+export const SEND_RETRY_ROOT_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.retryOfClientMessageId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
 export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
 
@@ -26,6 +28,14 @@ export const JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX = `CREATE INDEX IF NOT
 
 export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
+
+export const JOURNAL_SUBMISSION_RETRY_LINEAGE_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_retry_lineage
+  ON journal_submission_attempts(session_id, epoch, ${SEND_RETRY_ROOT_SQL}, ordinal DESC)
+  WHERE current=1 AND ${SEND_RETRY_ROOT_SQL} IS NOT NULL;`
+
+export const JOURNAL_SUBMISSION_LIVE_RETRY_LINEAGE_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_live_retry_lineage
+  ON journal_submission_attempts(session_id, epoch, ${SEND_RETRY_ROOT_SQL}, ordinal DESC)
+  WHERE current=1 AND ${SEND_RETRY_ROOT_SQL} IS NOT NULL AND dispatch_state<>'rejected';`
 
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
@@ -44,6 +54,8 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
 ${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
+${JOURNAL_SUBMISSION_RETRY_LINEAGE_INDEX}
+${JOURNAL_SUBMISSION_LIVE_RETRY_LINEAGE_INDEX}
 ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)

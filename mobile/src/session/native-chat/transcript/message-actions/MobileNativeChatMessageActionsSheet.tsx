@@ -31,6 +31,7 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import { settleMobileNativeChatInFlightSend } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 
 const NO_SUBSCRIBE = () => () => {}
 
@@ -132,6 +133,7 @@ export function MobileNativeChatMessageActionsSheet({
           onPress: () => fork.startNewChatWithMessage(message, copyText)
         }
       : null
+  const retainedSendId = message.retainedSendId
 
   return (
     <>
@@ -169,12 +171,19 @@ export function MobileNativeChatMessageActionsSheet({
               onPress: () => copyText(text)
             },
             {
-              id: 'selectText',
-              label: t('chat.messageActionsSheet.selectText', 'Select text'),
-              icon: TextSelect,
-              disabled: text.length === 0,
+              id: retainedSendId ? 'removeUnconfirmed' : 'selectText',
+              label: retainedSendId
+                ? t('common.remove', 'Remove')
+                : t('chat.messageActionsSheet.selectText', 'Select text'),
+              icon: retainedSendId ? Trash2 : TextSelect,
+              destructive: Boolean(retainedSendId),
+              disabled: !retainedSendId && !text,
               onPress: () => {
-                afterCloseAction.current = 'select'
+                if (retainedSendId) {
+                  settleMobileNativeChatInFlightSend(retainedSendId)
+                } else {
+                  afterCloseAction.current = 'select'
+                }
               }
             },
             ...(fork && forkListed
