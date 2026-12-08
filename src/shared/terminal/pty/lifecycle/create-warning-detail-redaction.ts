@@ -16,9 +16,10 @@ export const HIDDEN_HOST_PATHS_DETAIL =
   "The error may name this host's files, so its details are hidden."
 
 const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
-// What makes unknown text unsafe to show: a path start (absolute, home, drive, or any backslash),
-// or a quote, backtick or bracket that could delimit one. An apostrophe inside a word is not a quote.
-const UNSAFE_FREE_TEXT = /(?:^|[^\w./])\/\S|~[\\/]|[A-Za-z]:[\\/]|\\|["`([{]|(?:^|\W)'|'(?:\W|$)/
+// What makes unknown text unsafe to show: a path start (a slash outside a word such as "and/or",
+// home, drive, or any backslash), or a quote, backtick or bracket that could delimit one. An
+// apostrophe inside a word is not a quote.
+const UNSAFE_FREE_TEXT = /(?:^|[^\w./])\/|~[\\/]|[A-Za-z]:[\\/]|\\|["`([{]|(?:^|\W)'|'(?:\W|$)/
 // The redactor's own markers, such as [redacted:github-token], delimit no path.
 const REDACTED_MARKER = /\[redacted:[\w-]+\]/g
 
@@ -201,6 +202,23 @@ function withoutTrailingSeparators(path: string): string {
   return path.slice(0, end)
 }
 
+// Where the worktree root's last segment ends: not before more of a sibling's name.
+const SEGMENT_END = /^(?:$|[/\\\s"'`,;:)\]}]|\.(?:$|\s))/
+
+/** The worktree root as its folder name, wherever its last segment ends; siblings stay absolute. */
+function withWorktreeFolder(line: string, root: string, base: string): string {
+  let out = ''
+  let from = 0
+  for (let at = line.indexOf(root); at !== -1; at = line.indexOf(root, at + 1)) {
+    const end = at + root.length
+    if (at >= from && SEGMENT_END.test(line.slice(end, end + 2))) {
+      out += `${line.slice(from, at)}${base}`
+      from = end
+    }
+  }
+  return out + line.slice(from)
+}
+
 function lastPathSegment(path: string): string {
   return path.split(/[\\/]/).findLast((part) => part !== '') ?? ''
 }
@@ -213,7 +231,7 @@ function lastPathSegment(path: string): string {
 export function sanitizeCreateWarningDetail(text: string, worktreePath: string): string {
   const root = withoutTrailingSeparators(worktreePath)
   const base = lastPathSegment(root)
-  // Literal split/join: the path may hold regex metacharacters.
+  // Matched literally: the path may hold regex metacharacters.
   const forms = base === '' ? [] : [...new Set([root, root.replaceAll('\\', '/')])]
   const lines = redactString(text)
     .split(/\r?\n/)
@@ -222,7 +240,7 @@ export function sanitizeCreateWarningDetail(text: string, worktreePath: string):
     .map((line) =>
       maskedLine(
         forms.reduce(
-          (current, form) => (form.length >= 2 ? current.split(form).join(base) : current),
+          (current, form) => (form.length >= 2 ? withWorktreeFolder(current, form, base) : current),
           line.trim()
         )
       )

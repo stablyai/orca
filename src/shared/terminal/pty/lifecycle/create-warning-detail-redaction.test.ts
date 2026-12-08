@@ -30,7 +30,7 @@ describe('sanitizeCreateWarningDetail', () => {
     for (const safe of ['Permission denied', 'Terminal exited with code 1', "Can't open the pty"]) {
       expect(sanitized(safe)).toBe(safe)
     }
-    expect(sanitized('ratio 1 / 2 and/or 3/4')).toBe('ratio 1 / 2 and/or 3/4')
+    expect(sanitized('ratio and/or 3/4')).toBe('ratio and/or 3/4')
     expect(
       sanitizeCreateWarningDetail(
         'C:\\Users\\u\\ws\\x failed; C:/Users/u/ws/x too',
@@ -52,6 +52,9 @@ describe('sanitizeCreateWarningDetail', () => {
     for (const text of [
       'cannot open /Users/alice/a, retrying',
       'cannot open ~/secret',
+      // A path may start at the root with a space after its slash.
+      'cannot open / Private Folder',
+      'ratio 1 / 2',
       'cannot open ~\\secret',
       'cannot open C:\\Users\\alice\\project',
       'cannot open \\\\server\\share',
@@ -65,6 +68,20 @@ describe('sanitizeCreateWarningDetail', () => {
     ]) {
       expect(sanitized(text)).toBe(HIDDEN_HOST_PATHS_DETAIL)
     }
+  })
+
+  it('names the worktree by its folder only where its last segment ends', () => {
+    expect(sanitized('cannot open /home/u/ws/feature/src/a.ts')).toBe(
+      'cannot open feature/src/a.ts'
+    )
+    expect(sanitized('cd /home/u/ws/feature.')).toBe('cd feature.')
+    // A sibling sharing the root's name as a prefix stays a host path.
+    expect(sanitized('cannot open /home/u/ws/feature-old/secret.txt')).toBe(
+      HIDDEN_HOST_PATHS_DETAIL
+    )
+    expect(sanitized('Working directory "/home/u/ws/feature-old" is not a directory.')).toBe(
+      'Working directory "…" is not a directory.'
+    )
   })
 
   it('judges each line on its own and joins them only after', () => {

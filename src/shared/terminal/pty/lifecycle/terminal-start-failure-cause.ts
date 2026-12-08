@@ -54,13 +54,17 @@ function hostCapCause(inUse: unknown, limit: unknown): CreateWarningTerminalCaus
 }
 
 /**
- * Where a claim may start on a line: right after nothing, an Error's own name, or a spawn wrapper
- * closed at its first terminator; -1 when a wrapper never closes. Hosts put hints nowhere else.
+ * Where a claim may start on the line text[start, end): right after nothing, an Error's own name,
+ * or a spawn wrapper that closes on this line; -1 when a wrapper's end is ambiguous across the
+ * whole message, since a raw path may hold newlines. Hosts put hints nowhere else.
  */
-function claimStart(line: string): number {
-  const lead = line.startsWith(ERROR_PREFIX) ? ERROR_PREFIX.length : 0
-  const wrapper = readSpawnWrapper(line, lead)
-  return wrapper === undefined ? lead : wrapper === null ? -1 : wrapper.end
+function claimStart(text: string, start: number, end: number): number {
+  const lead = text.startsWith(ERROR_PREFIX, start) ? start + ERROR_PREFIX.length : start
+  const wrapper = readSpawnWrapper(text, lead)
+  if (wrapper === undefined) {
+    return lead - start
+  }
+  return wrapper === null || wrapper.end > end ? -1 : wrapper.end - start
 }
 
 function endsAtBoundary(text: string, end: number): boolean {
@@ -87,12 +91,14 @@ function wslHold(distro: string, state: 'stopped' | 'unverifiable'): Claim {
   return CREATE_WARNING_DISTRO.test(distro) ? { kind: 'wsl_distro_hold', distro, state } : null
 }
 
-/** The claims on one line, text[start, end), read only at its claim start. */
+/** The claims on one line, text[start, end), read only at its claim start; [null] when ambiguous. */
 function lineClaims(text: string, start: number, end: number): Claim[] {
+  const offset = claimStart(text, start, end)
+  if (offset === -1) {
+    return [null]
+  }
   const line = text.slice(start, end)
-  const offset = claimStart(line)
-  const at = (marker: string): number =>
-    offset !== -1 && line.startsWith(marker, offset) ? start + offset : -1
+  const at = (marker: string): number => (line.startsWith(marker, offset) ? start + offset : -1)
   const claims: Claim[] = []
   for (const [hint, cause] of HINT_CLAIMS) {
     // A multi-line legacy hint starts on this line and runs on into the text.
@@ -149,7 +155,12 @@ function untypedCause(text: string): CreateWarningTerminalCause {
     const newline = text.indexOf('\n', start)
     const lineEnd = newline === -1 ? text.length : newline
     const end = lineEnd > start && text[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
-    claims.push(...lineClaims(text, start, end))
+    const found = lineClaims(text, start, end)
+    // One ambiguous claim settles the message, so a raw path is rescanned at most once more.
+    if (found.includes(null)) {
+      return { kind: 'unknown' }
+    }
+    claims.push(...found)
     if (newline === -1) {
       break
     }
