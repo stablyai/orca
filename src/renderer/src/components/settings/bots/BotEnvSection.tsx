@@ -68,6 +68,9 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const { id: botId, hostId } = bot
+  // A failed read may be transient, so Clear is offered only once a retry of this bot's read fails too.
+  const [retry, setRetry] = useState({ of: botId, count: 0 })
+  const retries = retry.of === botId ? retry.count : 0
 
   // Keyed on the bot's identity: a relisted bot is a new object, and reloading would drop drafts.
   useEffect(() => {
@@ -84,7 +87,12 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
     return () => {
       live = false
     }
-  }, [botId, hostId])
+  }, [botId, hostId, retries])
+
+  const reload = (): void => {
+    setLoadError(null)
+    setRetry({ of: botId, count: retries + 1 })
+  }
 
   const rows = rowsToSave(drafts, saved ?? [])
   const parsed = BotEnvRowsSchema.safeParse(rows)
@@ -129,13 +137,13 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
       .finally(() => setSaving(false))
   }
 
-  // Values that no longer open can't be kept, only replaced; an empty save replaces them without reading.
+  // Values that still don't open after a retry can't be kept, only replaced; an empty save replaces them without reading.
   const clear = (): void => {
     void confirm({
       title: t('settings.bots.env.clearTitle', 'Clear this bot’s variables?'),
       description: t(
         'settings.bots.env.clearDescription',
-        'Orca can’t open the saved values, so they can’t be recovered. Clearing removes them so you can enter them again.'
+        'Orca still can’t open the saved values on this computer. Clearing deletes them for good so you can enter them again.'
       ),
       confirmLabel: t('settings.bots.env.clear', 'Clear variables'),
       confirmVariant: 'destructive'
@@ -155,9 +163,16 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
         {loadError ? (
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">{loadError}</p>
-            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={clear}>
-              {t('settings.bots.env.clear', 'Clear variables')}
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {retries > 0 ? (
+                <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={clear}>
+                  {t('settings.bots.env.clear', 'Clear variables')}
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" disabled={saving} onClick={reload}>
+                {t('settings.bots.env.retry', 'Try again')}
+              </Button>
+            </div>
           </div>
         ) : saved === null ? null : (
           <>

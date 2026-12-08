@@ -2083,7 +2083,8 @@
         "leaveDescription": "Your changes to these variables aren’t saved. Leaving discards them.",
         "clear": "Clear variables",
         "clearTitle": "Clear this bot’s variables?",
-        "clearDescription": "Orca can’t open the saved values, so they can’t be recovered. Clearing removes them so you can enter them again."
+        "clearDescription": "Orca still can’t open the saved values on this computer. Clearing deletes them for good so you can enter them again.",
+        "retry": "Try again"
       },
       "discordStatus": {
         "checking": "Checking",
