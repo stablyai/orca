@@ -48,7 +48,7 @@ function documentVersionOf(scope: EditorRowScope, entityId: string): string {
 }
 
 function untitledOf(scope: EditorRowScope, entityId: string): { isUntitled?: true } {
-  // The saved session never records untitled; a phone save must not make its file.
+  // Main's layout record never keeps untitled; only the window's live report says it.
   return scope.reportedEditorFiles?.[entityId]?.isUntitled ? { isUntitled: true } : {}
 }
 
