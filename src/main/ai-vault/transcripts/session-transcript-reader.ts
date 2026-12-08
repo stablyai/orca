@@ -207,6 +207,11 @@ export async function readResumableTranscript(
       }
       const committed = await state.finalize(args.platform, { signal: args.signal })
       if (committed) {
+        // The parse cache records its displayed session through this callback; the channel stays incomplete.
+        if (args.sessionForConsumers) {
+          await waitForAiVaultScan(args.sessionForConsumers(committed), args.signal)
+          throwIfAiVaultScanCancelled(args.signal)
+        }
         return {
           session: committed,
           resume: {
