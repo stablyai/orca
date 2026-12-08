@@ -16,11 +16,18 @@ export function enforceOrchestrationPeerMailGuard(input: {
   type?: string
   subject?: string
   body?: string
+  payload?: string
 }): void | Promise<void> {
   if (input.type === 'worker_done' || input.type === 'heartbeat') {
     return
   }
-  const combined = [input.subject?.trim(), input.body?.trim()].filter(Boolean).join('\n')
+  const combined = [
+    input.subject?.trim(),
+    input.body?.trim(),
+    ...extractPayloadStrings(input.payload)
+  ]
+    .filter(Boolean)
+    .join('\n')
   if (!combined) {
     return
   }
@@ -64,6 +71,20 @@ export function enforceOrchestrationPeerMailGuard(input: {
 }
 
 const SETTLEMENT_CORE_KEYS = new Set(['taskId', 'dispatchId', 'outcome', '_orcaLifecycleRejection'])
+
+function extractPayloadStrings(payload: string | undefined): string[] {
+  const trimmed = payload?.trim()
+  if (!trimmed) {
+    return []
+  }
+  try {
+    const strings: string[] = []
+    collectStrings(JSON.parse(trimmed), strings)
+    return strings
+  } catch {
+    return [trimmed]
+  }
+}
 
 function collectStrings(value: unknown, out: string[]): void {
   if (typeof value === 'string') {

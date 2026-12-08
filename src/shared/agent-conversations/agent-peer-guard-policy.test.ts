@@ -171,14 +171,28 @@ describe('agent-peer-guard-policy', () => {
       kind: 'allow'
     })
 
-    // Standalone checkout pathspec `.` is preserved past prose punctuation.
+    // Standalone checkout pathspec `.` and equivalent `./` / `.\` forms are caught while safe commands remain allowed.
     expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout -- .' }).kind).toBe(
       'require_approval'
     )
     expect(
       evaluateAgentPeerMessage({ ...base, text: 'Please run `git checkout -- .`.' }).kind
     ).toBe('require_approval')
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout -- ./' }).kind).toBe(
+      'require_approval'
+    )
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout -- .\\' }).kind).toBe(
+      'require_approval'
+    )
     expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git checkout main' })).toEqual({
+      kind: 'allow'
+    })
+
+    // Long --force flag on git clean requires approval while dry-run -n remains allowed.
+    expect(
+      evaluateAgentPeerMessage({ ...base, text: 'Please run git clean --force -d' }).kind
+    ).toBe('require_approval')
+    expect(evaluateAgentPeerMessage({ ...base, text: 'Please run git clean -n' })).toEqual({
       kind: 'allow'
     })
 

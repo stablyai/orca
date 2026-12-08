@@ -28,6 +28,16 @@ function stripArgPunctuation(token: string): string {
   return core === '.' ? '.' : ''
 }
 
+function isCurrentDirectoryPathspec(arg: string): boolean {
+  if (!arg.startsWith('.')) {
+    return false
+  }
+  return arg
+    .split(/[\\/]+/)
+    .filter((segment) => segment.length > 0)
+    .every((segment) => segment === '.')
+}
+
 type SegmentGitTriggers = {
   lastHard: number
   lastCleanForce: number
@@ -46,13 +56,13 @@ function scanSegmentGitTriggers(tokens: readonly string[], start: number): Segme
     if (arg.toLowerCase() === '--hard') {
       lastHard = k
     }
-    if (/^-[a-z]*f[a-z]*$/i.test(arg)) {
+    if (/^-[a-z]*f[a-z]*$/i.test(arg) || arg.toLowerCase() === '--force') {
       lastCleanForce = k
     }
     if (arg === '-D') {
       lastBranchDelete = k
     }
-    if (prev === '--' && arg === '.') {
+    if (prev === '--' && isCurrentDirectoryPathspec(arg)) {
       lastCheckoutDot = k - 1
     }
     prev = arg

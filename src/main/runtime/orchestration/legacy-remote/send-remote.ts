@@ -74,21 +74,22 @@ export async function sendRemoteMessage(args: {
   }
 
   const targetAddress = params.to ?? `run:${remoteAttachment.home_run_id}`
-  const peerMailGuard = enforceOrchestrationPeerMailGuard({
-    from,
-    to: targetAddress,
-    type,
-    subject: params.subject,
-    body: params.body
-  })
-  if (peerMailGuard instanceof Promise) {
-    await peerMailGuard
-  }
   const boundPayload = bindCoordinatorMutationPayload(
     type,
     params.payload,
     remoteAttachment.dispatch_id
   )
+  const peerMailGuard = enforceOrchestrationPeerMailGuard({
+    from,
+    to: targetAddress,
+    type,
+    subject: params.subject,
+    body: params.body,
+    payload: boundPayload
+  })
+  if (peerMailGuard instanceof Promise) {
+    await peerMailGuard
+  }
   const relayContent =
     type === 'worker_done'
       ? sanitizeWorkerDoneReportProse({
