@@ -20,7 +20,10 @@ vi.mock('../sidebar/host-admission/wsl/add-wsl-host-distro', () => ({
 }))
 vi.mock('./wsl-move-entry', () => ({ openWslMoveDialogFor: mocks.openWslMoveDialogFor }))
 
-const { moveWslBridgeDistro } = await import('./wsl-bridge-move-distro')
+const { moveWslBridgeDistro, shortWslFailureReason } = await import('./wsl-bridge-move-distro')
+
+const RAW =
+  'Command "sed -n \'s/.*"publicKeyB64".*/\\1/p\' < "$HOME/.orca/orca-e2ee-keypair.json"" failed (exit 4294967295): Catastrophic failure\r\nError code: Wsl/Service/E_UNEXPECTED'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -36,6 +39,7 @@ describe('moveWslBridgeDistro', () => {
     await expect(moveWslBridgeDistro('orca-qa-s3a')).resolves.toBeUndefined()
     expect(mocks.openWslMoveDialogFor).not.toHaveBeenCalled()
     expect(mocks.toastError).toHaveBeenCalledWith("Couldn't set up the orca-qa-s3a host.", {
+      id: 'wsl-bridge-move-failed:orca-qa-s3a',
       description: 'Catastrophic failure E_UNEXPECTED'
     })
   })
@@ -47,8 +51,24 @@ describe('moveWslBridgeDistro', () => {
     })
     await moveWslBridgeDistro('Ubuntu')
     expect(mocks.toastError).toHaveBeenCalledWith("Couldn't set up the Ubuntu host.", {
+      id: 'wsl-bridge-move-failed:ubuntu',
       description: 'dialog failed'
     })
+  })
+
+  it("shows a refusal's short WSL reason, never the command, once per distro", async () => {
+    mocks.runWslDistroAsHost.mockResolvedValue({ ok: false, kind: 'failed', message: RAW })
+    await moveWslBridgeDistro('orca-qa-s3a')
+    await moveWslBridgeDistro('orca-qa-s3a')
+    const expected = [
+      "Couldn't set up the orca-qa-s3a host.",
+      {
+        id: 'wsl-bridge-move-failed:orca-qa-s3a',
+        description: 'Catastrophic failure (Wsl/Service/E_UNEXPECTED)'
+      }
+    ]
+    // Same id both times, so sonner replaces the toast instead of stacking a second one.
+    expect(mocks.toastError.mock.calls).toEqual([expected, expected])
   })
 
   it('opens the move dialog once the host is added', async () => {
@@ -57,5 +77,14 @@ describe('moveWslBridgeDistro', () => {
     await moveWslBridgeDistro('Ubuntu')
     expect(mocks.openWslMoveDialogFor).toHaveBeenCalledWith('Ubuntu')
     expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+})
+
+describe('shortWslFailureReason', () => {
+  it("keeps WSL's reason and code, and drops a bare command line", () => {
+    expect(shortWslFailureReason(RAW)).toBe('Catastrophic failure (Wsl/Service/E_UNEXPECTED)')
+    expect(shortWslFailureReason('Command "cat ~/.orca/x" failed (exit 1): ')).toBeNull()
+    expect(shortWslFailureReason('Command "cat ~/.orca/x" timed out')).toBeNull()
+    expect(shortWslFailureReason('The distro is busy.')).toBe('The distro is busy.')
   })
 })
