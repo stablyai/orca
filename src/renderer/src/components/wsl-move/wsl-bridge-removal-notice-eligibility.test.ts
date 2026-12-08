@@ -199,14 +199,15 @@ describe('withWslBridgeRemovalDismissal', () => {
 })
 
 describe('wslBridgeCardRereadsOnFocus', () => {
-  it('re-reads on focus only while a WSL 1 card shows', () => {
+  it('re-reads on focus while any bridge card shows, and not once none does', () => {
     expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('wsl1') })).toBe(true)
-    // Dismissed, or a prompt or other notice in its place: no reg.exe or wsl.exe per focus.
-    expect(wslBridgeCardRereadsOnFocus(null)).toBe(false)
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('declined') })).toBe(false)
+    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('declined') })).toBe(true)
+    // An unregistered distro's move prompt must go away without a restart.
     expect(
       wslBridgeCardRereadsOnFocus({ kind: 'prompt', prompt: { distro: 'Ubuntu', projects: 1 } })
-    ).toBe(false)
+    ).toBe(true)
+    // Dismissed or hidden: no reg.exe or wsl.exe per focus.
+    expect(wslBridgeCardRereadsOnFocus(null)).toBe(false)
   })
 })
 

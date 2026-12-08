@@ -132,9 +132,9 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
-/** Only a shown WSL 1 card waits on a conversion done outside Orca; nothing else re-reads on focus. */
+/** A shown card re-reads on focus: a WSL 1 conversion or an unregistered distro must update it. */
 export function wslBridgeCardRereadsOnFocus(card: WslBridgeCard | null): boolean {
-  return card?.kind === 'notice' && card.notice.cohort === 'wsl1'
+  return card !== null
 }
 
 /**

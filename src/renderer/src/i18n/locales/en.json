@@ -28260,7 +28260,8 @@
       "notNow": "Not now",
       "dontAskAgain": "Don't ask again",
       "choiceFailed": "Couldn't save your choice. Try again.",
-      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment."
+      "choiceBusy": "Couldn't save that choice while {{distro}} is busy. Try again in a moment.",
+      "moveFailed": "Couldn't set up the {{distro}} host."
     },
     "removalNotice": {
       "label": "WSL projects opened from Windows in {{distro}}",

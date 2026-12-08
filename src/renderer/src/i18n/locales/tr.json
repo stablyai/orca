@@ -27518,7 +27518,8 @@
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
       "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
-      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin.",
+      "moveFailed": "{{distro}} ana bilgisayarı kurulamadı."
     },
     "removalNotice": {
       "label": "{{distro}} içinde Windows'tan açılan WSL projeleri",

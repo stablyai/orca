@@ -27581,7 +27581,8 @@
       "notNow": "나중에",
       "dontAskAgain": "다시 묻지 않기",
       "choiceFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
-      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
+      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요.",
+      "moveFailed": "{{distro}} 호스트를 설정하지 못했습니다."
     },
     "removalNotice": {
       "label": "{{distro}}에서 Windows로 연 WSL 프로젝트",

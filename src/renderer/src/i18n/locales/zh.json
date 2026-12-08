@@ -27221,7 +27221,8 @@
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
       "choiceFailed": "无法保存你的选择。请重试。",
-      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。",
+      "moveFailed": "无法设置 {{distro}} 主机。"
     },
     "removalNotice": {
       "label": "{{distro}} 中从 Windows 打开的 WSL 项目",

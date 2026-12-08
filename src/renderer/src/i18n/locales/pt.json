@@ -28014,7 +28014,8 @@
       "notNow": "Agora não",
       "dontAskAgain": "Não perguntar novamente",
       "choiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
-      "choiceBusy": "Não foi possível salvar essa escolha enquanto {{distro}} está ocupado. Tente novamente em instantes."
+      "choiceBusy": "Não foi possível salvar essa escolha enquanto {{distro}} está ocupado. Tente novamente em instantes.",
+      "moveFailed": "Não foi possível configurar o host {{distro}}."
     },
     "removalNotice": {
       "label": "Projetos do WSL abertos pelo Windows em {{distro}}",

@@ -28083,7 +28083,8 @@
       "notNow": "Ahora no",
       "dontAskAgain": "No volver a preguntar",
       "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
-      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento."
+      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento.",
+      "moveFailed": "No se pudo configurar el host {{distro}}."
     },
     "removalNotice": {
       "label": "Proyectos de WSL abiertos desde Windows en {{distro}}",

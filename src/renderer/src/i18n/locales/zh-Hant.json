@@ -27182,7 +27182,8 @@
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
       "choiceFailed": "無法儲存你的選擇。請再試一次。",
-      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。"
+      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。",
+      "moveFailed": "無法設定 {{distro}} 主機。"
     },
     "removalNotice": {
       "label": "{{distro}} 中從 Windows 開啟的 WSL 專案",

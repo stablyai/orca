@@ -26897,7 +26897,8 @@
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
       "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
-      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal.",
+      "moveFailed": "Der Host {{distro}} konnte nicht eingerichtet werden."
     },
     "removalNotice": {
       "label": "Von Windows aus geöffnete WSL-Projekte in {{distro}}",

@@ -27238,7 +27238,8 @@
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
       "choiceFailed": "選択を保存できませんでした。もう一度お試しください。",
-      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。"
+      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。",
+      "moveFailed": "{{distro}} ホストを設定できませんでした。"
     },
     "removalNotice": {
       "label": "{{distro}} で Windows から開いている WSL プロジェクト",
