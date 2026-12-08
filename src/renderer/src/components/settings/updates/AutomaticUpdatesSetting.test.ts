@@ -100,6 +100,15 @@ describe('resolveAutomaticUpdatesSettingState', () => {
       effectiveMode: 'notify'
     })
 
+    // When both machine and team disable updates, organization attribution wins (consistent with delay ties).
+    expect(
+      resolveEffectiveUpdatePolicyLocks(
+        { disableUpdates: true },
+        { disableUpdates: true },
+        '1.4.286'
+      ).disabledBy
+    ).toBe('organization')
+
     // Effective delay lock attributes to organization when machine delay wins or ties, and to team when team delay is stricter.
     expect(
       resolveEffectiveUpdatePolicyLocks(undefined, { updateDelayDays: 14 }, '1.4.286').delayLock

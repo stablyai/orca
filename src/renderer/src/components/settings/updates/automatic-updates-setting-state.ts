@@ -1,6 +1,5 @@
 import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
 import {
-  teamDisablesUpdatesFor,
   teamRequiresMinimumUpdateFor,
   type OrcaCloudTeamPolicy
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -36,6 +35,8 @@ export function resolveEffectiveUpdatePolicyLocks(
   appVersion: string | null
 ): EffectiveUpdatePolicyLocks {
   const machineDisables = machinePolicy?.disableUpdates === true
+  // Mirror mergeMachineUpdatePolicy: machine disable without its own minimum blocks team minimums;
+  // when machine sets its own minimum, keep the stricter of team and machine minimums.
   const teamMinimum =
     machineDisables && !machinePolicy?.minimumVersion ? undefined : teamPolicy?.minimumVersion
   const effectiveMinimum =
@@ -51,9 +52,9 @@ export function resolveEffectiveUpdatePolicyLocks(
   const disabled = (teamPolicy?.disableUpdates === true || machineDisables) && !minimumRequired
   const disabledBy: UpdatePolicyLockSource | null = !disabled
     ? null
-    : teamDisablesUpdatesFor(teamPolicy, appVersion)
-      ? 'team'
-      : 'organization'
+    : machineDisables
+      ? 'organization'
+      : 'team'
   const teamForced = !disabled && teamPolicy?.forceUpdates === true
 
   const teamDelay =
