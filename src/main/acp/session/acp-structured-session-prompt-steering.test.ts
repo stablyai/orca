@@ -1,10 +1,16 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
@@ -181,6 +187,36 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL)
+  const ask = (id: number) =>
+    agent.request(id, 'session/request_permission', {
+      sessionId: SESSION,
+      toolCall: { toolCallId: `call-${id}`, title: 'Run ls' },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
+      ]
+    })
+  const pendingCard = () =>
+    vi.waitFor(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      const card = history.ok
+        ? history.page.items.find(
+            ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
+          )
+        : undefined
+      expect(card).toBeDefined()
+      return card!
+    })
+  const answerCard = async () => {
+    const { itemId, revision } = await pendingCard()
+    const fields = { itemId, expectedRevision: revision, optionId: 'allow' }
+    const answer = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
+      envelope: rig.envelope(fields, 'agentSession.respondTo:approval', hostTestOperationId()),
+      kind: 'approval',
+      ...fields
+    })
+    expect(answer).toMatchObject({ ok: true })
+  }
   /** The chat's text as a client draws it from the saved journal, with unread steers marked. */
   const drawn = async () => {
     const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
@@ -210,7 +246,10 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     mail,
     submissions,
     methods,
-    drawn
+    drawn,
+    ask,
+    pendingCard,
+    answerCard
   }
 }
 
@@ -252,6 +291,33 @@ describe('ACP concurrent session/prompt steering', () => {
         'Third.',
         'Third reply.'
       ])
+    )
+  })
+
+  it('keeps a message unread and its turn open while a permission card waits, until answered or stopped', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    const unread = ['Keep working.', 'Second. (unread)', 'First reply.']
+
+    const answered = chat.ask(1)
+    await chat.answerCard()
+    expect(await answered).toMatchObject({ result: { outcome: { optionId: 'allow' } } })
+    expect(await chat.drawn()).toEqual(unread)
+
+    const stopped = chat.ask(2)
+    await chat.pendingCard()
+    expect(await chat.drawn()).toEqual(unread)
+    const stop = chat.rig.stop()
+    expect(await stopped).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
+    await chat.request(CANCEL)
+    chat.agent.reply(second, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second.', 'First reply.'])
     )
   })
 
