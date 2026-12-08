@@ -132,6 +132,38 @@ describe('buildUsageTrendAccountLines', () => {
       ['ada', 'stroke-chart-2', 'bg-chart-2'],
       ['cy', 'stroke-chart-3', 'bg-chart-3']
     ])
+
+    const partialTrend = buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'weekly',
+      windowMinutes: 10_080,
+      display: 'remaining',
+      nowMs: NOW,
+      accounts: [
+        {
+          id: 'missing',
+          label: 'missing@example.test',
+          usedPercent: null,
+          resetsAt: null,
+          updatedAt: 0,
+          stale: false
+        },
+        {
+          id: 'ada',
+          label: 'ada@example.test',
+          usedPercent: 40,
+          resetsAt: NOW + 48 * HOUR,
+          updatedAt: NOW - 2 * MIN,
+          stale: false
+        }
+      ],
+      readings: makeReadings([{ accountId: 'ada', points: [[110, 10]] }])
+    })
+    const partialLines = buildUsageTrendAccountLines(partialTrend, ['missing', 'ada'])
+    expect(partialLines.map((l) => [l.id, l.strokeClass, l.dotClass])).toEqual([
+      ['ada', 'stroke-chart-2', 'bg-chart-2']
+    ])
   })
 
   it('includes dotted origin points on day one and omits per-account lines for single-account trends', () => {

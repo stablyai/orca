@@ -371,7 +371,7 @@ export function UsageTrendChart({
                   {hovered.pooled}% {unit}
                 </span>
               </div>
-              {trend.accountOrder.length > 1 &&
+              {accountLines.length > 0 &&
                 hovered.perAccount.map((item, idx) => {
                   const dotClass =
                     USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(item.id, resolvedRowIds, idx)]

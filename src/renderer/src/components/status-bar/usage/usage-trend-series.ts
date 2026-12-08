@@ -49,7 +49,11 @@ export function buildUsageTrendAccountLines(
   trend: UsageWindowTrend,
   accountRowIds: readonly string[] = trend.accountOrder.map((a) => a.id)
 ): UsageTrendAccountLine[] {
-  if (trend.accountOrder.length <= 1 || trend.samples.length === 0) {
+  if (
+    (accountRowIds.length <= 1 && trend.accountOrder.length <= 1) ||
+    trend.accountOrder.length === 0 ||
+    trend.samples.length === 0
+  ) {
     return []
   }
   const firstSolid = trend.samples[0]
