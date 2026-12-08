@@ -8,9 +8,9 @@ import {
   type HostStructuredAgentsStatuses
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 
-const BUILT_IN_CHAT_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
+export const BUILT_IN_CHAT_AGENTS: readonly TuiAgent[] = ['claude', 'codex', 'pi']
 
-/** Claude and Codex, which every chat host runs, then the other agents a host registered for chat. */
+/** Claude, Codex, and Pi, which every chat host runs, then the other agents a host registered for chat. */
 export function chatProviderAgents(
   executionHostId: string,
   statuses: HostStructuredAgentsStatuses

@@ -22,7 +22,10 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 import { useAgentMenuDetection } from './use-agent-menu-detection'
 import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
 import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
+import {
+  BUILT_IN_CHAT_AGENTS,
+  useHostStructuredAgentsVersion
+} from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   readHostStructuredAgents,
@@ -129,19 +132,13 @@ export function useAgentMenuObservation(
     viewActive && published && !plain && !unresolvedTarget ? { ...facts, hold: false } : null
   )
   const roster = availability?.state === 'received' ? [...availability.byAgent.keys()] : undefined
-  const localCatalog =
-    local && roster
-      ? roster
-      : readHostStructuredAgents(ExecutionHost.LOCAL_EXECUTION_HOST_ID, hostStatuses)?.map(
-          ({ agent }) => agent
-        )
-  const hostCatalog =
-    roster ??
-    readHostStructuredAgents(facts.executionHostId, hostStatuses)?.map(({ agent }) => agent)
+  const readCatalog = (id: string) =>
+    readHostStructuredAgents(id, hostStatuses)?.map(({ agent }) => agent)
+  const localCatalog = local && roster ? roster : readCatalog(ExecutionHost.LOCAL_EXECUTION_HOST_ID)
+  const hostCatalog = roster ?? readCatalog(facts.executionHostId)
   const chatAgents = [
     ...new Set([
-      'claude',
-      'codex',
+      ...BUILT_IN_CHAT_AGENTS,
       ...(localCatalog ?? []),
       ...(hostCatalog ?? []),
       ...Object.keys(settings?.nativeChatProviders ?? {})
