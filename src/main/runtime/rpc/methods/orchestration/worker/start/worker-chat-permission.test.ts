@@ -45,7 +45,7 @@ type Case = {
   requiresAcquisition?: boolean
   global: 'ask' | 'full-access'
   expected: AgentChatPermissionChoice | undefined
-  coordinator?: 'claude' | 'unsupported'
+  coordinator?: 'claude' | 'pi' | 'aug' | 'unlisted'
   worker?: 'claude' | 'codex' | 'pi'
   /** A paired Orca's start: fresh, claiming a chat lineage, or a retry or follow-up of a lineage
    *  worker that does not repeat the claim. */
@@ -55,6 +55,8 @@ type Case = {
   /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
   input?: Input
+  /** Typed Agent Permissions settings, over the legacy global mode. */
+  agentPermissions?: Record<string, unknown>
 }
 
 const OWNER_RECORD: BotRequestAsker[] = [{ kind: 'owner' }]
@@ -404,8 +406,75 @@ it.each<Case>([
     caller: 'missing-record'
   },
   {
-    name: 'a coordinator chat whose agent has no permission modes',
-    coordinator: 'unsupported',
+    name: "a pi coordinator chat in the owner's turn",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    expected: 'full-access'
+  },
+  {
+    name: "a pi coordinator chat in the owner's turn under a global Ask default",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'ask',
+    input: OWNER_TYPED,
+    expected: 'ask'
+  },
+  {
+    name: "a pi coordinator chat outside the owner's turn",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['teammate-asked'] },
+    expected: 'ask'
+  },
+  {
+    name: "a pi coordinator chat in the owner's turn with a Codex Auto override",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'full-access',
+    agentPermissions: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    input: OWNER_TYPED,
+    expected: 'auto'
+  },
+  {
+    name: "a pi coordinator chat outside the owner's turn with a Codex Auto override",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'full-access',
+    agentPermissions: {
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'auto' }
+    },
+    actsFor: OWNER_RECORD,
+    input: { accepted: ['teammate-asked'] },
+    expected: 'ask'
+  },
+  {
+    name: "a paired Orca's chat-lineage start from a pi coordinator in the owner's turn",
+    coordinator: 'pi',
+    worker: 'codex',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    caller: 'peer-lineage',
+    expected: 'ask'
+  },
+  {
+    name: "an aug coordinator chat in the owner's turn",
+    coordinator: 'aug',
+    worker: 'codex',
+    global: 'full-access',
+    input: OWNER_TYPED,
+    expected: 'full-access'
+  },
+  {
+    name: "a coordinator chat whose agent is not in the permission table in the owner's turn",
+    coordinator: 'unlisted',
     saved: 'own',
     worker: 'codex',
     global: 'full-access',
@@ -441,7 +510,9 @@ it.each<Case>([
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
     provider:
-      scenario.coordinator === 'unsupported' ? 'pi' : (scenario.coordinator ?? 'antigravity'),
+      scenario.coordinator === 'unlisted'
+        ? 'mystery-agent'
+        : (scenario.coordinator ?? 'antigravity'),
     permissionMode: scenario.saved
   }
   const caller: OrchestrationSessionCaller = {
@@ -464,7 +535,8 @@ it.each<Case>([
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
-      nativeChatProviders: { [agent]: true }
+      nativeChatProviders: { [agent]: true },
+      ...scenario.agentPermissions
     })
   } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
@@ -579,7 +651,11 @@ it.each<Case>([
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
       // The policy the Codex thread opens with: Full access only for the owner's exact turn.
       expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
-        scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
+        scenario.expected === 'full-access'
+          ? 'danger-full-access'
+          : scenario.expected === 'auto'
+            ? 'workspace-write'
+            : 'read-only'
       )
     }
     if (

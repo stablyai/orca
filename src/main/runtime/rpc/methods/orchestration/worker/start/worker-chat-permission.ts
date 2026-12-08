@@ -1,6 +1,7 @@
 import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   agentChatPermissionModes,
+  chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -25,11 +26,13 @@ const ASK: CoordinatorChatPermission = { mode: 'ask' }
 
 /**
  * What a chat worker started on this host inherits from its coordinator chat. Enforced here: a
- * fresh structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask);
+ * fresh structured start from a coordinator chat (an unreadable or unrecognized chat reads as Ask);
  * a paired Orca's start is decided by `receivingSidePermission` once its lineage is resolved. A
- * terminal coordinator keeps the new-chat default. Not enforced: a follow-up into a retained or
- * reopened worker chat keeps that chat's own saved mode, and a paired server too old to read this
- * applies its own default.
+ * terminal coordinator keeps the new-chat default, and so does a coordinator whose agent asks no
+ * approvals, but only on a turn Orca verifies acts for the owner: such a chat has no mode to
+ * inherit, yet another person's or an automation's turn must not widen the worker. Not enforced: a
+ * follow-up into a retained or reopened worker chat keeps that chat's own saved mode, and a paired
+ * server too old to read this applies its own default.
  */
 export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
@@ -43,9 +46,17 @@ export async function snapshotCoordinatorChatPermission(
   const host = getStructuredAgentSessionHost()
   const { sessionId } = session
   const record = host?.deps.store.getRecord(sessionId)
-  const support = record && agentChatPermissionModes(record.provider)
-  if (!host || !record || !support) {
+  if (!host || !record) {
     return ASK
+  }
+  const support = agentChatPermissionModes(record.provider)
+  if (!support) {
+    // A chat that asks no approvals has no mode to inherit: the owner's turn keeps the child's
+    // configured default. An unrecognized agent, or anyone else's turn, still reads as Ask.
+    return chatAsksNoApprovals(record.provider) &&
+      (await acceptedInputActsForOwner(runtime, host, sessionId))
+      ? undefined
+      : ASK
   }
   const saved = savedChatPermissionMode(support, record.permissionMode)
   const { adapter } = host.deps
