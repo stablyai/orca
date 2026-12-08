@@ -89,10 +89,11 @@ describe('Home WSL host agents', () => {
     const sleeping = { ...row('runtime:wsl', 'idle'), agents: [], status: 'inactive' as const }
     const archived = { ...row('runtime:wsl', 'old'), isArchived: true }
     const busy = { ...row('runtime:wsl', 'busy'), status: 'working' as const }
+    const bot = { ...busy, worktreeId: 'bot', botHome: true as const }
     const info = withWslHostAgents(
       { desk: desktop([]) },
       [{ desktopHostId: 'desk', host: wsl }],
-      [[busy, sleeping, archived]]
+      [[busy, sleeping, archived, bot]]
     )
     expect(info.desk).toMatchObject({ totalWorktrees: 3, activeCount: 2 })
     // An offline desktop's card keeps what it last counted.
