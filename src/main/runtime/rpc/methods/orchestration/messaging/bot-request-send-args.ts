@@ -31,6 +31,8 @@ export type SendBotRequestArgs = ActingMail & {
   images?: readonly string[]
   /** Nudges the sender runs later instead of now. */
   held?: (() => void)[]
+  /** Returns the prior message ID to skip a send, inside the write before its mail is inserted. */
+  beforeAdmission?: () => string | undefined
   /** Commits with the request's admission, before anyone is woken for it. */
   onAdmitted?: () => void
   /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */

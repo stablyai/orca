@@ -9,7 +9,7 @@ import {
   parseAntigravityUsageEnvelope,
   projectAntigravityUsageLimits
 } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-response'
-import { caller, DOCS_CHAT, setupBotMail } from './bot-recipient.test-fixture'
+import { caller, DOCS_CHAT, setupBotMail, withChat } from './bot-recipient.test-fixture'
 import type * as Routing from './recipient-routing'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { mailboxLayoutStore } from '../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
@@ -297,10 +297,13 @@ it('suppresses an unanswered handoff sent after registration in the same second'
 })
 
 it.each([
-  { replyTo: 'matching handoff', state: 'already-handed-off', count: 1 },
-  { replyTo: 'unrelated handoff', state: 'sent', count: 2 },
-  { replyTo: 'neither handoff', state: 'sent', count: 2 }
-])('resumes a wait after a late reply to $replyTo', async ({ replyTo, state, count }) => {
+  { when: 'before resume', replyTo: 'matching handoff', state: 'already-handed-off' },
+  { when: 'before resume', replyTo: 'unrelated handoff', state: 'sent' },
+  { when: 'during admission', replyTo: 'matching handoff', state: 'already-handed-off' },
+  { when: 'during admission', replyTo: 'unrelated handoff', state: 'sent' },
+  { when: 'during admission', replyTo: 'neither handoff', state: 'sent' },
+  { when: 'during legacy admission', replyTo: 'matching handoff', state: 'already-handed-off' }
+])('resumes a wait with a late reply to $replyTo $when', async ({ when, replyTo, state }) => {
   const mail = setupBotMail(harness)
   const target = mail.bots[1]!
   target.agent = 'antigravity'
@@ -325,6 +328,7 @@ it.each([
     mail.db.db
       .prepare('UPDATE bot_request_outcomes SET recorded_at=? WHERE message_id=?')
       .run(initialOutcomeAt, id)
+    mail.db.db.prepare('UPDATE messages SET created_at=? WHERE id=?').run(initialOutcomeAt, id)
   }
   if (replyTo === 'unrelated handoff') {
     await mail.reply(DOCS_CHAT, { id: handoff.message.id, body: 'Previous work is complete.' })
@@ -342,24 +346,85 @@ it.each([
   if (!wait || typeof wait !== 'object' || !('id' in wait) || typeof wait.id !== 'string') {
     throw new Error('Expected a saved wait id')
   }
+  const id = wait.id
+  if (when === 'during legacy admission') {
+    mail.db.db
+      .prepare('UPDATE bot_quota_waits SET registered_after_sequence=NULL WHERE id=?')
+      .run(id)
+  }
 
-  if (replyTo !== 'neither handoff') {
+  const reply = async () => {
+    if (replyTo === 'neither handoff') {
+      return
+    }
     const answered = replyTo === 'matching handoff' ? handoff : other
     await mail.reply(DOCS_CHAT, { id: answered.message.id, body: 'The work is complete.' })
+    mail.db.db
+      .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch') WHERE reply_to=?")
+      .run(Math.floor(now / 1000), answered.message.id)
     expect(
       mail.db.db
         .prepare('SELECT outcome, recorded_at FROM bot_request_outcomes WHERE message_id=?')
         .get(answered.message.id)
     ).toEqual({ outcome: 'answered', recorded_at: initialOutcomeAt })
   }
+  if (when === 'before resume') {
+    await reply()
+  }
   now += 300_001
   reading.mockResolvedValue({ account: 'same-login', at: now, spent: false, available: true })
   await tickBotQuotaWaits(mail.runtime, now)
 
-  await expect(
-    harness.call('orchestration.botQuotaWait', { resume: wait.id }, context)
-  ).resolves.toMatchObject({ id: wait.id, state })
-  expect(
-    mail.db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`).filter((m) => m.body === prompt)
-  ).toHaveLength(count)
+  const resume = () => harness.call('orchestration.botQuotaWait', { resume: id }, context)
+  const docsAddress = `orca_session_id:${DOCS_CHAT}`
+  const handoffs = () =>
+    mail.db.getAllMessagesForHandle(docsAddress).filter((message) => message.body === prompt)
+  const requestCount = () =>
+    mail.db.db.prepare('SELECT COUNT(*) AS count FROM bot_requests').get()?.count
+  const requestsBefore = requestCount()
+  const notify = vi.mocked(mail.runtime.notifyMessageArrived)
+  notify.mockClear()
+
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  if (when !== 'before resume') {
+    withChat.mockImplementationOnce(async (_bot, _owner, work) => {
+      entered.resolve()
+      await release.promise
+      return work(DOCS_CHAT)
+    })
+  }
+  const pending = resume()
+  if (when !== 'before resume') {
+    try {
+      await Promise.race([
+        entered.promise,
+        pending.then(() => {
+          throw new Error('Resume finished before reaching admission')
+        })
+      ])
+      await reply()
+    } finally {
+      release.resolve()
+    }
+  }
+  const result = await pending
+  const sent = state === 'sent' ? 1 : 0
+  const delivery = () => ({
+    messages: handoffs().length,
+    requests: requestCount(),
+    notifications: notify.mock.calls.filter(([to]) => to === docsAddress).length
+  })
+  expect({ result, ...delivery() }).toMatchObject({
+    result: { id, state },
+    messages: 1 + sent,
+    requests: Number(requestsBefore) + sent,
+    notifications: sent
+  })
+  await expect(resume()).resolves.toEqual({ id, state: 'sent' })
+  expect(delivery()).toEqual({
+    messages: 1 + sent,
+    requests: Number(requestsBefore) + sent,
+    notifications: sent
+  })
 })

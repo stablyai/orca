@@ -85,8 +85,8 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
     // Existing waits lack a sequence marker and keep their timestamp allowance.
     const since = waiting.expires - QUOTA_WAIT_DURATION_MS - 1000
     // recorded_at belongs to the first outcome, so a late answer is dated by its reply.
-    const prior = db.db
-      .prepare(`SELECT 1 FROM bot_requests r JOIN messages m ON m.id=r.message_id
+    const priorHandoff = db.db
+      .prepare(`SELECT m.id FROM bot_requests r JOIN messages m ON m.id=r.message_id
       LEFT JOIN bot_request_outcomes o ON o.message_id=m.id
       LEFT JOIN messages a ON o.outcome='answered' AND a.sequence=(
         SELECT reply.sequence FROM messages reply
@@ -100,7 +100,11 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
           OR (o.outcome='unanswered' AND COALESCE(m.sequence > ?, unixepoch(m.created_at)*1000 >= ?))
           OR (o.outcome IN ('answered','posted')
             AND COALESCE(a.sequence > ?, unixepoch(COALESCE(a.created_at,o.recorded_at))*1000 >= ?)))`)
-      .get(
+    const markSent = db.db.prepare(
+      "UPDATE bot_quota_waits SET phase='sent' WHERE id=? AND phase='ready'"
+    )
+    const finishPriorHandoff = () => {
+      const prior = priorHandoff.get(
         bot.id,
         caller.address,
         waiting.prompt,
@@ -109,8 +113,13 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
         waiting.registered_after_sequence,
         since
       )
-    if (prior) {
-      db.db.prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=?").run(waiting.id)
+      if (typeof prior?.id === 'string') {
+        markSent.run(waiting.id)
+        return prior.id
+      }
+      return undefined
+    }
+    if (finishPriorHandoff()) {
       return { id: waiting.id, state: 'already-handed-off' }
     }
     if (!(await botCanTakeQuotaHandoff(runtime, bot))) {
@@ -120,6 +129,7 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
           'The target chat is running or already scheduled to continue. Resume this wait after it settles.'
       }
     }
+    let alreadyHandedOff = false
     const sent = await sendToBot(context, {
       sender: caller,
       from: caller.address,
@@ -130,15 +140,21 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
         subject: 'Continue pending work after Gemini quota recovery',
         body: waiting.prompt
       },
+      beforeAdmission: () => {
+        const prior = finishPriorHandoff()
+        alreadyHandedOff = prior !== undefined
+        return prior
+      },
       onAdmitted: () => {
-        const claim = db.db
-          .prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=? AND phase='ready'")
-          .run(waiting.id)
+        const claim = markSent.run(waiting.id)
         if (!claim.changes) {
           throw new Error('This wait already handed off its work.')
         }
       }
     })
+    if (alreadyHandedOff) {
+      return { id: waiting.id, state: 'already-handed-off' }
+    }
     if (!sent) {
       throw new Error('The target bot could not take this handoff.')
     }
