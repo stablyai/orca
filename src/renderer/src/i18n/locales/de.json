@@ -27320,6 +27320,25 @@
       "worktreeFolder": "Neue Arbeitsbereiche für dieses Projekt werden innerhalb von WSL angelegt. Wähle zuerst in den Einstellungen dieses Projekts einen Ordner auf einem Windows-Laufwerk."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
+    "notNow": "Nicht jetzt",
+    "global": {
+      "title": "Windows als Standard-Laufzeit festlegen",
+      "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen. Projekte, die jetzt WSL nutzen, behalten es, bis du für jedes einzeln entscheidest.",
+      "useWindows": "Windows verwenden"
+    },
+    "project": {
+      "title": "{{name}} unter Windows ausführen",
+      "why": "{{name}} liegt auf einem Windows-Laufwerk, läuft aber in {{distro}}. Orca beendet die Unterstützung dafür, führe es daher stattdessen unter Windows aus (empfohlen). Agenten müssen sich unter Windows eventuell neu anmelden.",
+      "cloneOffer": "Um weiter in {{distro}} zu arbeiten, klone das Repository stattdessen dorthin.",
+      "cloneLater": "Um weiter in {{distro}} zu arbeiten, füge es in den Einstellungen als WSL-Host hinzu und klone das Repository dort.",
+      "review": "Neue Terminals und Agenten in {{name}} starten unter Windows. Tabs, Chats und Arbeitsbereiche bleiben; laufende Terminals laufen weiter, bis du sie schließt.",
+      "runOnWindows": "Unter Windows ausführen",
+      "clone": "In {{distro}} klonen",
+      "confirm": "Unter Windows ausführen"
+    }
+  },
   "wslDriveUnc": {
     "label": "Speicherort",
     "description": "Orca öffnet dieses Projekt über WSL. Öffne es stattdessen unter {{drivePath}}: Git läuft dann unter Windows, was hier deutlich schneller ist, und Terminals und Agenten bleiben in {{distro}}.",

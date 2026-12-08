@@ -27032,6 +27032,25 @@
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+    "notNow": "나중에",
+    "global": {
+      "title": "Windows를 기본 런타임으로 설정",
+      "why": "새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca는 Windows 드라이브의 프로젝트에서 WSL로 에이전트를 실행하는 지원을 종료하므로, 새 프로젝트는 Windows에서 실행해야 합니다. 지금 WSL을 쓰는 프로젝트는 각각 선택할 때까지 그대로 유지됩니다.",
+      "useWindows": "Windows 사용"
+    },
+    "project": {
+      "title": "{{name}}을(를) Windows에서 실행",
+      "why": "{{name}}은(는) Windows 드라이브에 있지만 {{distro}}에서 실행됩니다. Orca는 이 지원을 종료하므로 Windows에서 실행하세요(권장). 에이전트는 Windows에서 다시 로그인해야 할 수 있습니다.",
+      "cloneOffer": "{{distro}}에서 계속 작업하려면 대신 저장소를 그곳에 클론하세요.",
+      "cloneLater": "{{distro}}에서 계속 작업하려면 설정에서 WSL 호스트로 추가하고 그곳에 저장소를 클론하세요.",
+      "review": "{{name}}의 새 터미널과 에이전트는 Windows에서 시작됩니다. 탭, 채팅, 작업 공간은 그대로이며 실행 중인 터미널은 닫을 때까지 계속 실행됩니다.",
+      "runOnWindows": "Windows에서 실행",
+      "clone": "{{distro}}에 클론",
+      "confirm": "Windows에서 실행"
+    }
+  },
   "wslDriveUnc": {
     "label": "위치",
     "description": "Orca가 이 프로젝트를 WSL을 통해 엽니다. 대신 {{drivePath}}에서 여세요. Git이 Windows에서 실행되어 훨씬 빠르고, 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",

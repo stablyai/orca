@@ -31174,6 +31174,25 @@
       "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹"
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "无法保存你的选择，请重试。",
+    "notNow": "以后再说",
+    "global": {
+      "title": "将 Windows 设为默认运行环境",
+      "why": "新项目默认在 WSL 中运行。Orca 将停止支持在 WSL 中为 Windows 驱动器上的项目运行智能体，因此新项目应在 Windows 上运行。当前使用 WSL 的项目会保持不变，直到你逐个做出选择。",
+      "useWindows": "使用 Windows"
+    },
+    "project": {
+      "title": "在 Windows 上运行 {{name}}",
+      "why": "{{name}} 位于 Windows 驱动器上，却在 {{distro}} 中运行。Orca 将停止支持这种方式，请改为在 Windows 上运行（推荐）。智能体可能需要你在 Windows 上重新登录。",
+      "cloneOffer": "若要继续在 {{distro}} 中工作，请改为将仓库克隆到其中。",
+      "cloneLater": "若要继续在 {{distro}} 中工作，请在设置中将其添加为 WSL 主机，然后把仓库克隆到那里。",
+      "review": "{{name}} 中新的终端和智能体将在 Windows 上启动。其标签页、聊天和工作区保持不变；正在运行的终端会一直运行到你关闭为止。",
+      "runOnWindows": "在 Windows 上运行",
+      "clone": "克隆到 {{distro}}",
+      "confirm": "在 Windows 上运行"
+    }
+  },
   "wslDriveUnc": {
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",

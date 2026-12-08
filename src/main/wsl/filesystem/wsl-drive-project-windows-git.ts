@@ -1,7 +1,8 @@
 /**
  * Converts a WSL-runtime project on a Windows drive (`C:\…`) to Windows Git, keeping its terminals
- * and agents in WSL. Paths, worktree ids, chats and live terminals are untouched; only where Orca
- * runs Git changes. Refused when Windows Git couldn't safely own the repo's worktrees.
+ * and agents in WSL (`windows-git`), or to the Windows runtime outright (`windows`). Paths, worktree
+ * ids, chats and live terminals are untouched. Refused when Windows Git couldn't safely own the
+ * repo's worktrees.
  */
 import { win32 } from 'node:path'
 import {
@@ -10,13 +11,15 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
+import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import type {
   WslDriveProjectConversionResult,
-  WslDriveProjectPreview
+  WslDriveProjectPreview,
+  WslDriveProjectTarget
 } from '../../../shared/wsl-move/wsl-drive-project-types'
 
 /** Windows Git only: the runner never routes through WSL. */
@@ -33,7 +36,8 @@ export type WslDriveProjectDeps = {
 
 export async function previewWslDriveProjectWindowsGit(
   deps: WslDriveProjectDeps,
-  projectId: string
+  projectId: string,
+  target: WslDriveProjectTarget = 'windows-git'
 ): Promise<WslDriveProjectPreview> {
   const project = deps.getProjects().find((entry) => entry.id === projectId)
   if (!project) {
@@ -42,14 +46,21 @@ export async function previewWslDriveProjectWindowsGit(
   const preview: WslDriveProjectPreview = { projectId, distro: null, repos: [], blockers: [] }
   const runtime = deps.resolveRuntime(project)
   if (runtime.status === 'repair-required') {
-    preview.blockers.push({ kind: 'runtime-needs-repair' })
-    return preview
-  }
-  if (runtime.runtime.kind !== 'wsl' || runtime.runtime.git === 'windows-host') {
+    // Leaving WSL needs no working distro, so only the WSL Git route waits for a repair.
+    if (target === 'windows-git') {
+      preview.blockers.push({ kind: 'runtime-needs-repair' })
+      return preview
+    }
+    preview.distro = runtime.repair.preferredRuntime.distro
+  } else if (
+    runtime.runtime.kind !== 'wsl' ||
+    (target === 'windows-git' && runtime.runtime.git === 'windows-host')
+  ) {
     preview.blockers.push({ kind: 'not-wsl-runtime' })
     return preview
+  } else {
+    preview.distro = runtime.runtime.distro
   }
-  preview.distro = runtime.runtime.distro
   // Folder repos run no Git, so the Git choice never reaches them.
   const repos = deps
     .getRepos()
@@ -96,10 +107,22 @@ export async function previewWslDriveProjectWindowsGit(
 export async function convertWslDriveProjectToWindowsGit(
   deps: WslDriveProjectDeps,
   projectId: string,
-  options: { alignLineEndings: boolean }
+  options: { alignLineEndings: boolean; target?: WslDriveProjectTarget }
 ): Promise<WslDriveProjectConversionResult> {
-  const preview = await previewWslDriveProjectWindowsGit(deps, projectId)
-  if (preview.blockers.length > 0 || !preview.distro) {
+  const target = options.target ?? 'windows-git'
+  const preview = await previewWslDriveProjectWindowsGit(deps, projectId, target)
+  if (target === 'windows' && isAlreadyWindows(preview)) {
+    // A repeated click (or a second window) finds it done; nothing is written again.
+    return { ok: true, preference: { kind: 'windows-host' }, alignedLineEndingRepoIds: [] }
+  }
+  // Explicit, not inherit-global: a global WSL default would otherwise pull the project back.
+  const preference: LocalWindowsRuntimePreference | null =
+    target === 'windows'
+      ? { kind: 'windows-host' }
+      : preview.distro
+        ? { kind: 'wsl', distro: preview.distro, git: 'windows-host' }
+        : null
+  if (preview.blockers.length > 0 || !preference) {
     return { ok: false, blockers: preview.blockers }
   }
   const alignedLineEndingRepoIds: string[] = []
@@ -111,11 +134,11 @@ export async function convertWslDriveProjectToWindowsGit(
       }
     }
   }
-  return {
-    ok: true,
-    preference: { kind: 'wsl', distro: preview.distro, git: 'windows-host' },
-    alignedLineEndingRepoIds
-  }
+  return { ok: true, preference, alignedLineEndingRepoIds }
+}
+
+function isAlreadyWindows(preview: WslDriveProjectPreview): boolean {
+  return preview.blockers.length === 1 && preview.blockers[0]?.kind === 'not-wsl-runtime'
 }
 
 function isWindowsDrivePath(path: string): boolean {

@@ -31996,6 +31996,25 @@
       "worktreeFolder": "Novos espaços de trabalho para este projeto estão definidos para entrar no WSL. Escolha primeiro uma pasta em uma unidade do Windows nas configurações deste projeto."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+    "notNow": "Agora não",
+    "global": {
+      "title": "Tornar o Windows o ambiente padrão",
+      "why": "Novos projetos são executados no WSL por padrão. O Orca vai encerrar o suporte a agentes no WSL para projetos em unidades do Windows, então novos projetos devem ser executados no Windows. Projetos que usam WSL agora continuam assim até você escolher para cada um.",
+      "useWindows": "Usar Windows"
+    },
+    "project": {
+      "title": "Executar {{name}} no Windows",
+      "why": "{{name}} está em uma unidade do Windows, mas é executado em {{distro}}. O Orca vai encerrar esse suporte, então execute-o no Windows (recomendado). Os agentes podem precisar que você entre novamente no Windows.",
+      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela.",
+      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá.",
+      "review": "Novos terminais e agentes em {{name}} iniciam no Windows. Abas, chats e espaços de trabalho permanecem; terminais em execução continuam até você fechá-los.",
+      "runOnWindows": "Executar no Windows",
+      "clone": "Clonar em {{distro}}",
+      "confirm": "Executar no Windows"
+    }
+  },
   "wslDriveUnc": {
     "label": "Localização",
     "description": "Orca abre este projeto através da WSL. Em vez disso, abra-o em {{drivePath}}: o Git é executado no Windows, que é muito mais rápido aqui, e os terminais e agentes permanecem na {{distro}}.",

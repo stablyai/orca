@@ -27514,6 +27514,25 @@
       "worktreeFolder": "Les nouveaux espaces de travail de ce projet sont configurés pour être créés dans WSL. Choisissez d'abord un dossier sur un lecteur Windows dans les paramètres de ce projet."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Impossible d’enregistrer votre choix. Réessayez.",
+    "notNow": "Pas maintenant",
+    "global": {
+      "title": "Faire de Windows l’environnement par défaut",
+      "why": "Les nouveaux projets s’exécutent dans WSL par défaut. Orca arrête la prise en charge des agents dans WSL pour les projets sur des lecteurs Windows ; les nouveaux projets devraient donc s’exécuter sous Windows. Les projets qui utilisent WSL le gardent jusqu’à ce que vous choisissiez pour chacun.",
+      "useWindows": "Utiliser Windows"
+    },
+    "project": {
+      "title": "Exécuter {{name}} sous Windows",
+      "why": "{{name}} se trouve sur un lecteur Windows mais s’exécute dans {{distro}}. Orca arrête cette prise en charge ; exécutez-le plutôt sous Windows (recommandé). Les agents devront peut-être se reconnecter sous Windows.",
+      "cloneOffer": "Pour continuer à travailler dans {{distro}}, clonez plutôt le dépôt dedans.",
+      "cloneLater": "Pour continuer à travailler dans {{distro}}, ajoutez-la comme hôte WSL dans les Paramètres et clonez-y le dépôt.",
+      "review": "Les nouveaux terminaux et agents de {{name}} démarrent sous Windows. Ses onglets, discussions et espaces de travail restent ; les terminaux en cours continuent jusqu’à leur fermeture.",
+      "runOnWindows": "Exécuter sous Windows",
+      "clone": "Cloner dans {{distro}}",
+      "confirm": "Exécuter sous Windows"
+    }
+  },
   "wslDriveUnc": {
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",

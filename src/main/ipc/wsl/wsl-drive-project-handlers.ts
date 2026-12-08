@@ -1,6 +1,7 @@
 /**
- * IPC for converting a WSL-runtime project on a Windows drive to Windows Git (D1c). Refused while
- * the internal WSL hosts gate is closed or off Windows, before anything is read.
+ * IPC for converting a WSL-runtime project on a Windows drive to Windows Git (D1c) or to the Windows
+ * runtime. Refused off Windows, and for Windows Git while the WSL hosts gate is closed, before
+ * anything is read.
  */
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -10,6 +11,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
+import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
   convertWslDriveProjectToWindowsGit,
   previewWslDriveProjectWindowsGit,
@@ -28,16 +30,22 @@ export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRunti
     ipcMain.removeHandler(channel)
   }
   registerWslDriveUncConversionHandlers(store, runtime)
-  ipcMain.handle('wslDriveProject:preview', async (_event, projectId: unknown) =>
-    previewWslDriveProjectWindowsGit(gatedDeps(store), requireId(projectId))
-  )
+  ipcMain.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
+    const parsedTarget = readTarget(target)
+    return previewWslDriveProjectWindowsGit(
+      gatedDeps(store, parsedTarget),
+      requireId(projectId),
+      parsedTarget
+    )
+  })
   ipcMain.handle('wslDriveProject:convert', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const alignLineEndings = 'alignLineEndings' in request && request.alignLineEndings === true
+    const target = readTarget('target' in request ? request.target : undefined)
     return convertWslDriveProjectToWindowsGit(
-      gatedDeps(store),
+      gatedDeps(store, target),
       requireId('projectId' in request ? request.projectId : undefined),
-      { alignLineEndings }
+      { alignLineEndings, target }
     )
   })
   // A user's click only; Git for Windows rewrites just the named worktrees' links.
@@ -57,9 +65,16 @@ function requireId(value: unknown): string {
   return value
 }
 
-function gatedDeps(store: Store): WslDriveProjectDeps {
-  // Opt-in, so the setting off or a block learned this run stops a conversion before it starts.
-  if (process.platform !== 'win32' || !wslHostsOptedIn(store.getSettings())) {
+function readTarget(value: unknown): WslDriveProjectTarget {
+  return value === 'windows' ? 'windows' : 'windows-git'
+}
+
+function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProjectDeps {
+  if (process.platform !== 'win32') {
+    throw new Error('wsl_drive_project_unavailable')
+  }
+  // Windows Git under WSL agents is a WSL-hosts feature; leaving WSL for Windows needs no host.
+  if (target === 'windows-git' && !wslHostsOptedIn(store.getSettings())) {
     throw new Error('wsl_drive_project_unavailable')
   }
   return {

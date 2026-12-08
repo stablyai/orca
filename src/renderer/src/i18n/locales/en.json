@@ -28710,6 +28710,25 @@
       "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Couldn't save your choice. Try again.",
+    "notNow": "Not now",
+    "global": {
+      "title": "Make Windows the default runtime",
+      "why": "New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows. Projects that use WSL now keep it until you choose for each one.",
+      "useWindows": "Use Windows"
+    },
+    "project": {
+      "title": "Run {{name}} on Windows",
+      "why": "{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.",
+      "cloneOffer": "To keep working in {{distro}}, clone the repository into it instead.",
+      "cloneLater": "To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there.",
+      "review": "New terminals and agents in {{name}} start on Windows. Its tabs, chats and workspaces stay; running terminals keep going until you close them.",
+      "runOnWindows": "Run on Windows",
+      "clone": "Clone into {{distro}}",
+      "confirm": "Run on Windows"
+    }
+  },
   "wslDriveUnc": {
     "label": "Location",
     "description": "Orca opens this project through WSL. Open it at {{drivePath}} instead: Git runs on Windows, which is much faster here, and terminals and agents stay in {{distro}}.",

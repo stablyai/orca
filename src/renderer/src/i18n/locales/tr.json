@@ -31809,6 +31809,25 @@
       "worktreeFolder": "Bu projenin yeni çalışma alanları WSL içinde oluşturulacak şekilde ayarlanmış. Önce proje ayarlarından bir Windows sürücüsündeki klasörü seçin."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
+    "notNow": "Şimdi değil",
+    "global": {
+      "title": "Windows'u varsayılan çalışma ortamı yap",
+      "why": "Yeni projeler varsayılan olarak WSL'de çalışır. Orca, Windows sürücülerindeki projeler için ajanları WSL'de çalıştırma desteğini sonlandırıyor; bu yüzden yeni projeler Windows'da çalışmalı. Şu anda WSL kullanan projeler, her biri için seçim yapana kadar öyle kalır.",
+      "useWindows": "Windows kullan"
+    },
+    "project": {
+      "title": "{{name}} projesini Windows'da çalıştır",
+      "why": "{{name}} bir Windows sürücüsünde ama {{distro}} içinde çalışıyor. Orca bu desteği sonlandırıyor; bunun yerine Windows'da çalıştırın (önerilir). Ajanlar için Windows'da yeniden oturum açmanız gerekebilir.",
+      "cloneOffer": "{{distro}} içinde çalışmaya devam etmek için depoyu oraya klonlayın.",
+      "cloneLater": "{{distro}} içinde çalışmaya devam etmek için Ayarlar'da WSL ana bilgisayarı olarak ekleyin ve depoyu oraya klonlayın.",
+      "review": "{{name}} içindeki yeni terminaller ve ajanlar Windows'da başlar. Sekmeleri, sohbetleri ve çalışma alanları kalır; çalışan terminaller siz kapatana kadar devam eder.",
+      "runOnWindows": "Windows'da çalıştır",
+      "clone": "{{distro}} içine klonla",
+      "confirm": "Windows'da çalıştır"
+    }
+  },
   "wslDriveUnc": {
     "label": "Konum",
     "description": "Orca bu projeyi WSL üzerinden açıyor. Bunun yerine {{drivePath}} konumundan açın. Böylece Git bu konumda çok daha hızlı olan Windows üzerinde çalışır; terminaller ve ajanlar {{distro}} içinde kalır.",

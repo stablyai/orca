@@ -26690,6 +26690,25 @@
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。"
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
+    "notNow": "後で",
+    "global": {
+      "title": "Windows を既定のランタイムにする",
+      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL のAgentを実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。現在 WSL を使っているプロジェクトは、個別に選ぶまでそのままです。",
+      "useWindows": "Windows を使う"
+    },
+    "project": {
+      "title": "{{name}} を Windows で実行",
+      "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agentは Windows で再度サインインが必要になる場合があります。",
+      "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。",
+      "cloneLater": "{{distro}} で作業を続けるには、設定で WSL ホストとして追加し、そこにリポジトリをクローンしてください。",
+      "review": "{{name}} の新規ターミナルとAgentは Windows で起動します。タブ、チャット、ワークスペースはそのままで、実行中のターミナルは閉じるまで動き続けます。",
+      "runOnWindows": "Windows で実行",
+      "clone": "{{distro}} にクローン",
+      "confirm": "Windows で実行"
+    }
+  },
   "wslDriveUnc": {
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
