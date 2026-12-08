@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -8,7 +9,7 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
-  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent'
+  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'switchBlockedEnvironmentId'
 >
 
 /** The switcher's agents and their models, read as the launch picker reads them. */
@@ -32,21 +33,54 @@ export function useHarnessSwitcherEntries(
     worktreeTarget ?? fallbackTarget,
     { wakeOnOpen: true }
   )
-  // Terminal-only agents are dropped before inventory so they start no catalog reads.
+  const blocked = Boolean(harnessSwitch.switchBlockedEnvironmentId)
+  // Terminal-only agents (and locked-out agents when blocked) are dropped before inventory so they start no catalog reads.
   const chatModel = useMemo(
     () =>
       observation.model.state === 'settled'
         ? {
             ...observation.model,
-            rows: observation.model.rows.filter(
-              (row) =>
-                agentMenuRowSupportsChat(row) ||
-                row.agent === harnessSwitch.selectedAgent ||
-                row.agent === harnessSwitch.activeAgent
+            rows: observation.model.rows.filter((row) =>
+              blocked
+                ? row.agent === harnessSwitch.activeAgent
+                : agentMenuRowSupportsChat(row) ||
+                  row.agent === harnessSwitch.selectedAgent ||
+                  row.agent === harnessSwitch.activeAgent
             )
           }
         : observation.model,
-    [observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
+    [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
-  return useAgentLaunchPickerInventory(harnessSwitch.worktreeId, chatModel, true, paneAgent)
+  const entries = useAgentLaunchPickerInventory(
+    harnessSwitch.worktreeId,
+    chatModel,
+    true,
+    paneAgent
+  )
+  return useMemo(() => {
+    if (!blocked || observation.model.state !== 'settled') {
+      return entries
+    }
+    const seen = new Set<string>(entries.map((entry) => entry.agent))
+    seen.add(harnessSwitch.activeAgent)
+    const stubs: AgentPickerEntry[] = []
+    for (const row of observation.model.rows) {
+      if (!agentMenuRowSupportsChat(row) || seen.has(row.agent)) {
+        continue
+      }
+      seen.add(row.agent)
+      stubs.push({
+        agent: row.agent,
+        label: structuredAgentLabel(row.agent),
+        rows: [],
+        surfaces: ['chat'],
+        defaultSurface: 'chat',
+        terminal: {},
+        structured: {},
+        catalog: { origin: 'unknown' },
+        catalogRead: 'settled'
+      })
+    }
+    return stubs.length > 0 ? [...entries, ...stubs] : entries
+  }, [blocked, entries, harnessSwitch.activeAgent, observation.model])
 }

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
+import { AgentLaunchOpenAs } from './AgentLaunchSetupFooter'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -17,14 +17,12 @@ import {
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
-import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
-  agentPickerButtonOrder,
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
@@ -68,6 +66,8 @@ type AgentLaunchPickerDropdownProps = {
   blankTerminal?: AgentPickerChoice
   /** Visual variant; `switcher` matches the in-chat switcher mock with a fixed whole-row list. */
   variant?: AgentPickerRailVariant
+  /** Returns why a rail agent is locked out, or null when selectable. */
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   /** A row under the setup. */
   footer?: ReactNode
 }
@@ -128,7 +128,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
     matchingAgents: isSwitcher && searching ? matchingAgents : undefined,
+    agentDisabledReason: props.agentDisabledReason,
     onSelect: (next) => {
+      const nextEntry = entries.find((entry) => entry.agent === next)
+      if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
+        return
+      }
       setTerminalPane(false)
       showPane(next)
       if (props.selectAgentOnTab && next !== agent) {
@@ -227,6 +232,7 @@ function AgentLaunchPickerPane({
   leadingChoices,
   blankTerminal,
   variant,
+  agentDisabledReason,
   onPick,
   onClose,
   onShowAgent,
@@ -244,6 +250,7 @@ function AgentLaunchPickerPane({
   frame: (search: ReactNode) => ReactNode
   searchSlot: HTMLElement | null
 }) {
+  const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
   const setup = useAgentPickerSetup({
@@ -327,6 +334,12 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  const searchEntries = agentDisabledReason
+    ? entries.filter((candidate) => !agentDisabledReason(candidate))
+    : entries
+  const searchPlaceholder = agentDisabledReason
+    ? t('components.native-chat.composer.searchModels', 'Search models…')
+    : undefined
   return (
     <AgentLaunchSetupPanel
       entry={entry}
@@ -337,12 +350,13 @@ function AgentLaunchPickerPane({
       autoFocus={false}
       initialQuery={initialQuery}
       searchInputRef={searchInputRef}
+      searchPlaceholder={searchPlaceholder}
       onSearchQueryChange={onSearchQueryChange}
       frame={frame}
       searchSlot={searchSlot}
       density={variant === 'switcher' ? 'switcher' : 'model'}
       search={{
-        entries,
+        entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
@@ -375,57 +389,5 @@ function AgentLaunchPickerPane({
         />
       )}
     </AgentLaunchSetupPanel>
-  )
-}
-
-/** Open as chat or terminal: each takes the pane's setup and closes, like the launch buttons. */
-function AgentLaunchOpenAs({
-  entry,
-  disabled,
-  onChoose
-}: {
-  entry: AgentPickerEntry
-  disabled?: boolean
-  onChoose: (surface: AgentPickerSurface) => void
-}) {
-  const t = useTranslate()
-  const order = agentPickerButtonOrder(entry)
-  if (!order.length) {
-    return null
-  }
-  const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
-  // Why this place refuses a chat the agent has; a disabled button can't show it on hover.
-  const chatRefused =
-    !entry.surfaces.includes('chat') && unavailable?.kind === 'chat-unavailable'
-      ? chatUnavailableLabel(unavailable.reason, t)
-      : undefined
-  const reasons: Partial<Record<AgentPickerSurface, string>> = {
-    chat: entry.surfaces.includes('chat')
-      ? undefined
-      : (chatRefused ?? t('agentPicker.noChat', 'No chat for {{agent}}', { agent: entry.label })),
-    terminal: entry.surfaces.includes('terminal')
-      ? undefined
-      : t('agentPicker.noTerminal', 'No terminal for {{agent}}', { agent: entry.label })
-  }
-  // A surface the agent lacks stays as a disabled button that says why.
-  const missing = (['chat', 'terminal'] as const).filter((surface) => !order.includes(surface))
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center">
-        <AgentLaunchSurfaceButtons
-          entry={entry}
-          surfaces={[...missing, ...order]}
-          verb="open"
-          disabled={disabled}
-          unavailable={reasons}
-          primary={entry.defaultSurface}
-          onSelect={onChoose}
-        />
-        {entrySetupLabel(entry, t) ? (
-          <span className="ml-auto text-xs text-muted-foreground">{entrySetupLabel(entry, t)}</span>
-        ) : null}
-      </div>
-      {chatRefused ? <p className="text-xs text-muted-foreground">{chatRefused}</p> : null}
-    </div>
   )
 }

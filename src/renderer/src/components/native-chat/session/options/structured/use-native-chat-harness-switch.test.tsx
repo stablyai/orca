@@ -21,7 +21,10 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
 
-const { released } = vi.hoisted(() => ({ released: vi.fn(() => true) }))
+const { released, remoteCapability } = vi.hoisted(() => ({
+  released: vi.fn(() => true),
+  remoteCapability: vi.fn<() => 'supported' | 'unsupported' | 'unknown'>(() => 'unknown')
+}))
 
 vi.mock(
   '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -29,6 +32,10 @@ vi.mock(
     isAgentSessionProviderSwitchReleased: released
   })
 )
+
+vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
+  useStructuredAgentSessionHostCapabilityState: remoteCapability
+}))
 
 const args = {
   sessionId: 'session',
@@ -51,6 +58,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   released.mockReturnValue(true)
+  remoteCapability.mockReturnValue('unknown')
   clearDraftMemoryForTests()
   resetNativeChatComposerDraftPersistenceForTests()
   setNativeChatComposerDraftStorageForTests(null)
@@ -196,4 +204,39 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
   await persistence.nativeChatComposerDraftWritesSettled()
   expect(restarted.drafts.has(scope)).toBe(false)
+})
+
+const remoteArgs = {
+  ...args,
+  target: { kind: 'environment' as const, environmentId: 'env-old' }
+}
+
+it('returns a blocked control with no targetSelection or draft writes on an unsupported remote host', async () => {
+  remoteCapability.mockReturnValue('unsupported')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  const control = hook.result.current
+  expect(control?.switchBlockedEnvironmentId).toBe('env-old')
+  expect(control?.selectedAgent).toBe('claude')
+  expect(control?.pendingSwitch).toBeNull()
+  expect(control?.targetSelection).toBeUndefined()
+  expect(control?.pickedTargetSelection).toBeUndefined()
+  await act(async () => {
+    expect(await control?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(false)
+    expect(await control?.switchTo('claude', { model: 'opus' })).toBe(true)
+  })
+  await nativeChatComposerDraftWritesSettled()
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+  expect(disk.drafts.has(scope)).toBe(false)
+})
+
+it('returns null on a remote host when capability is unknown or the release flag is off', () => {
+  remoteCapability.mockReturnValue('unknown')
+  const loading = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  expect(loading.result.current).toBeNull()
+  loading.unmount()
+
+  remoteCapability.mockReturnValue('unsupported')
+  released.mockReturnValue(false)
+  const gated = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  expect(gated.result.current).toBeNull()
 })
