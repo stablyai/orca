@@ -52,6 +52,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     worktree: z.string().min(1, 'Missing worktree selector').optional(),
     // Keep provider open: clients echo a newer host’s eligibility token; the handler refuses unsupported providers.
     provider: z.string(),
+    repositoryRoute: z.object({ source: z.string().min(1), target: z.string().min(1) }).optional(),
     base: requiredString('Missing base branch'),
     head: z.string().optional(),
     title: requiredString('Missing title'),

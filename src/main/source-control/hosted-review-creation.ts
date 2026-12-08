@@ -7,7 +7,10 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { isTerminalGitCodeReview } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  isCrossRepositoryReview,
+  normalizeHostedReviewBaseRef
+} from '../../shared/source-control/hosted-review/hosted-review-refs'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
@@ -34,7 +37,7 @@ import {
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
-  getHostedReviewLocalGitOptions,
+  hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
 
@@ -85,7 +88,11 @@ async function prepareHostedReviewBase(
       baseProbe
     )
     // Recheck stale renderer eligibility in main before submission.
-    const blocked = blockedEligibilityToCreateResult(eligibility, submittedBase)
+    const blocked = blockedEligibilityToCreateResult(
+      eligibility,
+      submittedBase,
+      input.repositoryRoute
+    )
     // Missing auth is the actionable root cause; retrying an unauthenticated lookup never succeeds.
     if (blocked && !blocked.ok && blocked.code === 'auth_required') {
       return blocked
@@ -129,13 +136,10 @@ export async function getHostedReviewCreationEligibility(
     : null
   const candidateBase = baseProbe?.ref ?? null
   const candidateBaseOnRemote = baseProbe?.onRemote === true
-  let defaultBaseRef: string | null
-  if (candidateBase && candidateBaseOnRemote) {
-    defaultBaseRef = candidateBase
-  } else {
-    const repoDefaultBaseRef = await getDefaultBaseRef(args.repoPath, args.executionHostId, args)
-    defaultBaseRef = repoDefaultBaseRef ?? candidateBase
-  }
+  const defaultBaseRef =
+    candidateBase && candidateBaseOnRemote
+      ? candidateBase
+      : ((await getDefaultBaseRef(args.repoPath, args.executionHostId, args)) ?? candidateBase)
   const baseBranch = defaultBaseRef ? normalizeHostedReviewBaseRef(defaultBaseRef) : null
   let review: Awaited<ReturnType<typeof getHostedReviewForBranch>> = null
   // Preserve lookup uncertainty separately from authoritative absence.
@@ -227,8 +231,7 @@ export async function getHostedReviewCreationEligibility(
       nextAction: null
     }
   }
-  const sameRepo = !repositoryRoute || repositoryRoute.source === repositoryRoute.target
-  if (sameRepo && branch === baseBranch) {
+  if (branch === baseBranch && !isCrossRepositoryReview(repositoryRoute)) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
   if (args.hasUncommittedChanges) {
@@ -300,11 +303,9 @@ export async function createHostedReview(
     return base
   }
   const resolvedInput = { ...input, base }
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const result =
-    Object.keys(localGitOptions).length > 0
-      ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
-      : await provider.createReview(repoPath, resolvedInput, executionHostId)
+  const result = hasHostedReviewLocalGitOptions(options)
+    ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
+    : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)

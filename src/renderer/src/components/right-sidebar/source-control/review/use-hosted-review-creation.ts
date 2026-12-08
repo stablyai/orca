@@ -152,6 +152,7 @@ export function useSourceControlHostedReviewCreation({
       try {
         const createInput = {
           repoId: activeRepo.id,
+          repositoryRoute: hostedReviewCreation.repositoryRoute,
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branchName),

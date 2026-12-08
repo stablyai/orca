@@ -40,7 +40,7 @@ export function IntegrationsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  useIntegrationProviderStatusRefresh(hostScope)
+  const preflightHost = useIntegrationProviderStatusRefresh(hostScope)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -65,7 +65,7 @@ export function IntegrationsPane({
             <AzureDevOpsIntegrationCard />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitcode}>
-            <GitCodeIntegrationCard />
+            <GitCodeIntegrationCard host={preflightHost} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard />

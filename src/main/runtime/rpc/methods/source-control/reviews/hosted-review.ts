@@ -92,6 +92,7 @@ export const HOSTED_REVIEW_METHODS = [
       return runtime.createHostedReview({
         repoSelector: params.repo,
         worktreeSelector: params.worktree,
+        repositoryRoute: params.repositoryRoute,
         provider: params.provider,
         base: params.base,
         head: params.head,

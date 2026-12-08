@@ -122,7 +122,10 @@ export type HostedReviewSummary = {
   url: string
 }
 
+export type HostedReviewRepositoryRoute = { source: string; target: string }
+
 export type CreateHostedReviewInput = {
+  repositoryRoute?: HostedReviewRepositoryRoute
   provider: HostedReviewProvider
   base: string
   head?: string
@@ -249,7 +252,7 @@ export type GitCodeConnectionStatus = {
 }
 
 export type HostedReviewCreationEligibility = {
-  repositoryRoute?: { source: string; target: string }
+  repositoryRoute?: HostedReviewRepositoryRoute
   gitCodeAccessFailure?: GitCodeConnectionStatus['access']
   provider: HostedReviewProvider
   review: (HostedReviewSummary & { checks?: Pick<HostedReviewInfo, 'status' | 'mergeable'> }) | null

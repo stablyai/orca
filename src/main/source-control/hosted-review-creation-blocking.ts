@@ -2,6 +2,7 @@ import type {
   CreateHostedReviewResult,
   HostedReviewCreationBlockedReason,
   HostedReviewCreationEligibility,
+  HostedReviewRepositoryRoute,
   HostedReviewProvider
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { reviewCopy } from './hosted-review-creation-provider'
@@ -89,10 +90,30 @@ function blockedCreateResultForReason(
   return blockedCreateResultByReason[reason] ?? null
 }
 
+export function changedHostedReviewRouteResult(
+  expected?: HostedReviewRepositoryRoute,
+  current?: HostedReviewRepositoryRoute
+): CreateHostedReviewResult | null {
+  if (expected && (expected.source !== current?.source || expected.target !== current?.target)) {
+    return {
+      ok: false,
+      code: 'validation',
+      reason: 'branch_status_unverified',
+      error: 'The review repository changed. Refresh the preview before creating the PR.'
+    }
+  }
+  return null
+}
+
 export function blockedEligibilityToCreateResult(
   eligibility: HostedReviewCreationEligibility,
-  submittedBase?: string | null
+  submittedBase?: string | null,
+  expectedRoute?: HostedReviewRepositoryRoute
 ): CreateHostedReviewResult | null {
+  const routeChanged = changedHostedReviewRouteResult(expectedRoute, eligibility.repositoryRoute)
+  if (routeChanged) {
+    return routeChanged
+  }
   if (eligibility.canCreate) {
     return null
   }

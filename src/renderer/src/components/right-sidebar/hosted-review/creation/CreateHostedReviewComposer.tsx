@@ -25,7 +25,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import {
   hostedReviewProviderSupportsDraft,
-  type HostedReviewProvider
+  type HostedReviewProvider,
+  type HostedReviewRepositoryRoute
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewBaseLabel,
@@ -67,7 +68,7 @@ export type CreateHostedReviewComposerProps = {
   setBody: (value: string) => void
   draft: boolean
   setDraft: (value: boolean) => void
-  repositoryRoute?: { source: string; target: string }
+  repositoryRoute?: HostedReviewRepositoryRoute
   stackedCreationSupported: boolean
   stackParentReview: HostedReviewStackParent | null
   baseQuery: string

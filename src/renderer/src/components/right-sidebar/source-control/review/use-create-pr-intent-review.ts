@@ -211,6 +211,7 @@ export function useSourceControlCreatePrIntentReview({
           try {
             const result = await createHostedReview(activeRepo.path, {
               repoId: activeRepo.id,
+              repositoryRoute: eligibility.repositoryRoute,
               provider: eligibility.provider,
               base: fields.base,
               head: normalizeHostedReviewHeadRef(token.branch),

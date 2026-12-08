@@ -1,3 +1,7 @@
+import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
+import { normalizeGitRemoteUrl } from '../../shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
+import { changedHostedReviewRouteResult } from '../source-control/hosted-review-creation-blocking'
 import { readRemoteUrl } from '../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../git/remotes/stable-missing-git-remote-error'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
@@ -31,6 +35,14 @@ function resolveGitCodeRepository(context: ForgeProviderRepositoryContext) {
   )
 }
 
+function isExternalMirror(remote: string): boolean {
+  const host = normalizeGitRemoteUrl(remote)?.split('/')[0]
+  if (!host || getPublicForgeProviderForHost(host) === 'gitcode') {
+    return false
+  }
+  return /^https?:\/\//i.test(remote.trim()) || !isUnresolvedSshHostAlias(host)
+}
+
 export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryContext) {
   requireReachableGitRoute(context.executionHostId)
   const source = await resolveGitCodeRepository(context)
@@ -43,10 +55,13 @@ export async function gitCodeRepositoryPair(context: ForgeProviderRepositoryCont
       'upstream'
     )
     const target = gitCodeSlug(remote)
-    if (!target) {
-      throw new Error('The upstream remote is not a GitCode repository.')
+    if (target) {
+      return { source, target }
     }
-    return { source, target }
+    if (remote && isExternalMirror(remote)) {
+      return { source, target: source }
+    }
+    throw new Error('Could not identify the upstream repository.')
   } catch (error) {
     if (isStableMissingGitRemoteError(error)) {
       return { source, target: source }
@@ -91,6 +106,10 @@ export const gitCodeForgeProvider = {
         reason: 'branch_status_unverified',
         error: 'Could not verify the GitCode target repository.'
       }
+    }
+    const routeChanged = changedHostedReviewRouteResult(input.repositoryRoute, pair)
+    if (routeChanged) {
+      return routeChanged
     }
     const body =
       input.useTemplate && !input.body?.trim()

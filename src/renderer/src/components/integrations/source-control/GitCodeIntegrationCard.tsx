@@ -16,15 +16,18 @@ import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace
 import { useAppStore } from '@/store'
 import { gitCodeAccessLabel } from './gitcode-access-label'
 
-export function GitCodeIntegrationCard(): React.JSX.Element {
-  const host = useAppStore((s) => s.preflightStatusHost)
+export function GitCodeIntegrationCard({
+  host
+}: {
+  host: PreflightStatusHost | null
+}): React.JSX.Element {
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
   const repo = useAppStore((state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId))
   const repoId =
     repo &&
     host &&
-    (getRepoExecutionHostId(repo) === getRuntimeTargetHostId(host.target) ||
-      (repo.connectionId && host.target.kind === 'local'))
+    !repo.connectionId &&
+    getRepoExecutionHostId(repo) === getRuntimeTargetHostId(host.target)
       ? repo.id
       : undefined
   return (

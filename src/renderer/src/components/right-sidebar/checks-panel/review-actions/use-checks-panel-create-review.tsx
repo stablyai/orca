@@ -172,6 +172,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         }
         const createInput = {
           repoId: repo.id,
+          repositoryRoute: hostedReviewCreation?.repositoryRoute,
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branch),

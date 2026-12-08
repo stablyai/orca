@@ -1,5 +1,6 @@
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { matchWorkspaceReferenceReview } from '@/components/sidebar/workspace-card/review/workspace-reference-details'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import {
   getWorktreeCardPrDisplay,
@@ -29,8 +30,13 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
   if (hasLinkedReview(worktree)) {
     return linkedReviewNumber === review.number
   }
-  if ((entry.linkedReviewHintKey ?? '') !== '') {
-    return false
+  if (entry.linkedReviewHintKey) {
+    return (
+      review.provider === 'gitcode' &&
+      worktree.linkedItems?.some(
+        (item) => !!item.url && matchWorkspaceReferenceReview(item, review)
+      ) === true
+    )
   }
   const display = getWorktreeCardPrDisplay(
     review,
