@@ -45,9 +45,12 @@ function createService(): StarNagServiceInstance {
   const store = { getUI: () => ui, updateUI }
   const stats = { getTotalAgentsSpawned: () => 10, onAgentStarted: () => () => undefined }
   const service = new StarNagService(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake store implements only getUI and updateUI, which StarNagService reads.
     store as unknown as ConstructorParameters<typeof StarNagService>[0],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake stats implements only the two counters StarNagService reads.
     stats as unknown as ConstructorParameters<typeof StarNagService>[1]
   )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake ipcMain records handlers; the service only calls handle.
   service.registerIpcHandlers({
     handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => {
       handlers.set(channel, handler)

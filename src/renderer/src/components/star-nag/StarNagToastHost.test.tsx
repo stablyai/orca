@@ -38,6 +38,7 @@ const later = vi.fn(async () => undefined)
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the shell and starNag calls the toast host reads.
   window.api = {
     shell: { openUrl: vi.fn() },
     starNag: {

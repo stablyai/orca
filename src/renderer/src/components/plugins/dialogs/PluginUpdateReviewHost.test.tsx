@@ -57,6 +57,7 @@ const settle = vi.fn(async (_settled: PluginUpdateReviewSettlement) => undefined
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the updater and plugins calls the review host reads.
   window.api = {
     updater: { getVersion: async () => '1.0.0' },
     plugins: {
