@@ -71,8 +71,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       const targetPtyIds = collectWorktreePtyIds(
         // Switch point: main's bound terminals too, registered or not.
         ORCA_LAYOUT_OWNER_IS_MAIN
-          ? withMainBoundLeaves(this, this.leaves.values())
-          : this.leaves.values(),
+          ? withMainBoundLeaves(this, this.iterBoundLeaves())
+          : this.iterBoundLeaves(),
         this.ptysById,
         worktree.id,
         hostFence,
@@ -168,6 +168,14 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     }
   }
 
+  private *iterBoundLeaves(): Iterable<{ worktreeId: string; ptyId: string | null }> {
+    for (const group of this.leavesByPtyId.values()) {
+      for (const leaf of group) {
+        yield leaf
+      }
+    }
+  }
+
   async stopTerminalsForWorktree(
     worktreeSelector: string,
     options: WorktreeTerminalStopOptions
@@ -193,8 +201,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     const ptyIds = collectWorktreePtyIds(
       // Switch point: main's bound terminals too, registered or not.
       ORCA_LAYOUT_OWNER_IS_MAIN
-        ? withMainBoundLeaves(this, this.leaves.values())
-        : this.leaves.values(),
+        ? withMainBoundLeaves(this, this.iterBoundLeaves())
+        : this.iterBoundLeaves(),
       this.ptysById,
       worktree.id,
       hostFence,
