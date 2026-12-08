@@ -54,3 +54,10 @@ export function mayPushTabTextIntoModel(fileId: string): boolean {
   // A clean record draft is still shared text, e.g. rich undo differing from disk only in trailing space.
   return !isEditorModelDirty(state, file)
 }
+
+/** A clean tab shows the file as it is on disk, so the text it receives carries the file's line ending. */
+export function isCleanTabText(fileId: string): boolean {
+  const state = useAppStore.getState()
+  const file = state.openFiles.find((openFile) => openFile.id === fileId)
+  return file !== undefined && !file.isDirty && !isEditorModelDirty(state, file)
+}

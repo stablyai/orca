@@ -18,6 +18,7 @@ import {
   restoreMonacoViewState
 } from './monaco-view-state-persistence'
 import {
+  isCleanTabText,
   isStaleCachedEditorText,
   mayPushTabTextIntoModel,
   requestStaleCacheReload,
@@ -134,7 +135,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
               editorInstance,
               contentRef.current,
               contentSyncModeRef.current,
-              currentContentSnapshot
+              currentContentSnapshot,
+              { adoptLineEnding: isCleanTabText(fileIdRef.current) }
             )
           ) {
             lastSyncedContentRef.current = contentRef.current

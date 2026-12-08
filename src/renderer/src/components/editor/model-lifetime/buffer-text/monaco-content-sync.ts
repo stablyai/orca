@@ -1,6 +1,7 @@
 import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import { adoptIncomingLineEnding, type LineEndingSyncOptions } from './incoming-line-ending'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
@@ -25,19 +26,6 @@ export function normalizeToModelEol(
     return content
   }
   return toModelLineEnding(content, eol === '\r\n' ? '\r\n' : '\n')
-}
-
-/** A model without line breaks takes the ending of incoming text that has them, as a fresh load would. */
-function adoptIncomingLineEnding(model: editor.ITextModel, content: string): void {
-  const firstBreak = content.search(/\r\n|\n|\r/)
-  if (firstBreak === -1 || model.getLineCount() > 1) {
-    return
-  }
-  const eol = content.startsWith('\r\n', firstBreak) ? '\r\n' : '\n'
-  if (model.getEOL() !== eol) {
-    // Literal EndOfLineSequence values (LF = 0, CRLF = 1) keep this free of the Monaco runtime.
-    model.setEOL(eol === '\r\n' ? 1 : 0)
-  }
 }
 
 function applyModelEdits(
@@ -250,14 +238,17 @@ export function syncContentOnMount(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
   mode: MonacoMountSyncMode = 'undoable',
-  currentContentSnapshot?: string
+  currentContentSnapshot?: string,
+  options: LineEndingSyncOptions = {}
 ): boolean {
   const model = editorInstance.getModel()
   if (!model) {
     return false
   }
-  const modelContent = currentContentSnapshot ?? model.getValue()
-  adoptIncomingLineEnding(model, content)
+  let modelContent = currentContentSnapshot ?? model.getValue()
+  if (modelContent !== content && adoptIncomingLineEnding(model, content, options)) {
+    modelContent = model.getValue()
+  }
   const normalizedContent = normalizeToModelEol(content, model, modelContent)
   if (modelContent === normalizedContent) {
     return false
@@ -271,14 +262,15 @@ export function syncContentOnMount(
 export function syncContentUpdate(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
-  mode: MonacoContentSyncMode = 'undoable'
+  mode: MonacoContentSyncMode = 'undoable',
+  options: LineEndingSyncOptions = {}
 ): void {
   const model = editorInstance.getModel()
   if (!model) {
     return
   }
+  adoptIncomingLineEnding(model, content, options)
   const currentContent = model.getValue()
-  adoptIncomingLineEnding(model, content)
   const normalizedContent = normalizeToModelEol(content, model, currentContent)
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
