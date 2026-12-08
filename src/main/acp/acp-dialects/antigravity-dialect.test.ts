@@ -5,6 +5,7 @@ import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import { AcpAgentError } from '../transport/acp-errors'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -365,4 +366,11 @@ it('collapses flat agy acp colon variants and writes effort through the model co
     () => true
   )
   expect(writes).toEqual([])
+})
+
+// agy 1.5.25 answers a prompt for a session it no longer holds with only a message, no data.
+it('treats a top-level Session not found for this session as session loss', () => {
+  const lost = (id: string) => new AcpAgentError(-32002, `Session not found: ${id}`)
+  expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-1'), 'agy-1')).toBe(true)
+  expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(lost('agy-2'), 'agy-1')).toBe(false)
 })
