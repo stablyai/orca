@@ -39,6 +39,12 @@ export const RichMarkdownLink = Link.extend({
       shouldAutoLink: (url) => findProseUrlEnd(url) === -1 && parent.shouldAutoLink(url)
     }
   },
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      wrapsImage: { default: false, rendered: false, parseHTML: () => false }
+    }
+  },
   parseMarkdown: parseLinkMarkdown,
   addPasteRules() {
     const rules = this.parent?.() ?? []
