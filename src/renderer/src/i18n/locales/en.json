@@ -2093,6 +2093,7 @@
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
+      "organizationManaged": "Set by your organization",
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
@@ -2275,6 +2276,7 @@
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "organizationDisabled": "Disabled by your organization",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },
