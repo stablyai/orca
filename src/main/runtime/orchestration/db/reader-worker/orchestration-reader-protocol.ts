@@ -2,8 +2,17 @@
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
-  WorkerTerminalListPageReadResult
+  WorkerTerminalListPageReadResult,
+  WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
+import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import type {
+  DispatchWorkerListing,
+  WorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -14,6 +23,34 @@ export type OrchestrationReads = {
   workerTerminalListPage: {
     args: WorkerTerminalListPageReadArgs
     value: WorkerTerminalListPageReadResult
+  }
+  workerReportWaitRows: {
+    args: { runId: string }
+    value: WorkerTerminalListRow[][]
+  }
+  workerCreatedWorktrees: {
+    args: { worktreeIds?: readonly string[] }
+    value: Map<string, WorkerCreatedWorktree>
+  }
+  botOrchestrationRows: {
+    args: { worktreeIds: readonly string[] }
+    value: BotOrchestrationRawRows | null
+  }
+  dispatchWorkerListing: {
+    args: { dispatchIds: readonly string[] }
+    value: DispatchWorkerListing
+  }
+  dispatchWorkerRows: {
+    args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
+    value: BatchedDispatchWorkerRows
+  }
+  workerLineageRows: {
+    args: { dispatchIds: readonly string[] }
+    value: WorkerLineageRows
+  }
+  workerAttentionInputs: {
+    args: { dispatchIds: readonly string[] }
+    value: Map<string, WorkerAttentionInput>
   }
 }
 

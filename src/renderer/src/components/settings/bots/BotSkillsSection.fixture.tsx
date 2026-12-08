@@ -121,10 +121,12 @@ function stubRuntime(hostMcpServers?: boolean): void {
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
     'mcpServers.list': () => ({
       servers: HOST_SERVERS,
-      agentFiles: { grok: false, cursor: false, droid: false }
+      agentFiles: { grok: false, cursor: false, droid: false, antigravity: false }
     }),
     'bots.tools.list': () => ({
-      ...(hostMcpServers === undefined ? {} : { hostMcpServers }),
+      ...(hostMcpServers === undefined
+        ? {}
+        : { hostMcpServers, hostMcpWorkspaceKey: 'folder:atlas' }),
       agent: 'claude',
       own: [
         { name: 'sentry', detail: 'https://mcp.sentry.dev/mcp', remote: true },

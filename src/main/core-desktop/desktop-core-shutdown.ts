@@ -129,6 +129,7 @@ export function beginDesktopCoreShutdown(
   const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
+  runtime?.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -206,7 +207,10 @@ export function beginDesktopCoreShutdown(
   const watcherShutdown = finalSaves.then((saves) => saves.watcherShutdown)
   const usageCacheFlush = Promise.all([
     native.stopUsageBackend(),
-    core.usageWorktreeHistory?.flush()
+    (() => {
+      core.usageWorktreeHistory?.dispose()
+      return core.usageWorktreeHistory?.flush()
+    })()
   ]).then(() => {})
   const browserClientHostJoins = native.retireBrowserClientHosts()
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()

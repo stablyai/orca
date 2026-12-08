@@ -1,99 +1,43 @@
 import type Database from '../../sqlite/sync-database'
-import {
-  readPRWatchStorage,
-  type PRWatchRead,
-  type PRWatchReadValues
-} from '../../github/pr-watch/pr-watch-storage'
+import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
+import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
-import type { AgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
-import {
-  storedAgentSessionBackground,
-  type StoredAgentSessionBackground
-} from '../../runtime/agent-session/records/agent-session-tab-table'
+import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import { readCommandReceipt } from './writing/command-receipt-table'
-import type { CommandReceiptScope } from './writing/command-receipt-schema'
 import {
   journalLegacyCopySourceKey,
   journalLegacyFailureKey
 } from './database/journal-legacy-source'
-import {
-  pendingJournalLegacyCompares,
-  type JournalLegacyCompare
-} from './database/journal-legacy-compare'
+import { pendingJournalLegacyCompares } from './database/journal-legacy-compare'
 import { readForgottenJournalChats } from './journal-forgotten-chats'
-import {
-  JOURNAL_LEGACY_SOURCE_RECEIPT,
-  type JournalLegacyAbsorbedSource
-} from './database/journal-legacy-source-receipt'
+import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
 import { readMeta } from './database/journal-legacy-reconcile-marks'
 import { readDeletedChats } from './journal-deleted-chats'
-import type { DeletedChat } from '../chat-deletion/deleted-chats'
 import {
   hasUnsentJournalConnectorReply,
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
-import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
+import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
+import type {
+  JournalSqlDatabaseRead,
+  JournalSqlDatabaseReadResult
+} from './journal-sql-database-read-types'
 
-export type JournalSqlStoredRecords = Omit<AgentSessionStoreState, 'sessionTabs'> & {
-  sessionTabs: [tabId: string, sessionId: string][] | null
-  backgroundSessions: StoredAgentSessionBackground | null
-}
+export type {
+  JournalRetiredHead,
+  JournalSqlDatabaseRead,
+  JournalSqlDatabaseReadResult,
+  JournalSqlStoredRecords
+} from './journal-sql-database-read-types'
 
 /** Background conversion leaves a copy whose history failed to convert to an open. */
 const UNFAILED_COPY = `NOT EXISTS (SELECT 1 FROM agent_session_store_meta f
   WHERE f.key='${journalLegacyFailureKey('')}'||c.session_id
     AND EXISTS (SELECT 1 FROM agent_session_store_meta m
       WHERE m.key='${journalLegacyCopySourceKey('')}'||c.session_id))`
-
-/** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
-export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
-
-export type JournalSqlDatabaseRead =
-  | { kind: 'pr-watch'; operation: PRWatchRead }
-  | { kind: 'records'; unreconciled?: true }
-  | { kind: 'receipt'; scope: CommandReceiptScope; operationId: string }
-  | { kind: 'epoch'; sessionId: string }
-  | { kind: 'sessions'; after: string | null }
-  | { kind: 'chat-exists'; sessionId: string }
-  | { kind: 'message-chats'; messageId: string }
-  | { kind: 'retired-heads'; after: string | null; through: string | null }
-  | { kind: 'attachment-claims'; after: number }
-  | { kind: 'attachment-sweeps'; after: string | null }
-  | { kind: 'legacy-compares'; after: string | null }
-  | { kind: 'legacy-absorbed' }
-  | { kind: 'forgotten-chats'; after: string | null }
-  | { kind: 'deleted-chats' }
-  | { kind: 'connector-replies'; sessionId?: string }
-  | { kind: 'connector-replies-owed'; account: string; after: string | null; limit: number }
-  | {
-      kind: 'connector-reply-unsent'
-      sessionId: string
-      conversation: { source: string; externalId: string }
-      turnStartedAt: number
-    }
-
-export type JournalSqlDatabaseReadResult =
-  | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
-  | { kind: 'records'; records: JournalSqlStoredRecords }
-  | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
-  | { kind: 'epoch'; epoch: string | null }
-  | { kind: 'sessions'; sessionIds: string[] }
-  | { kind: 'chat-exists'; exists: boolean }
-  | { kind: 'message-chats'; sessionIds: string[] }
-  | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
-  | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
-  | { kind: 'retired-heads'; heads: JournalRetiredHead[]; through: string | null }
-  | {
-      kind: 'attachment-claims'
-      claims: { rowid: number; uploadId: string; sessionId: string }[]
-    }
-  | { kind: 'attachment-sweeps'; uploadIds: string[] }
-  | { kind: 'forgotten-chats'; sessionIds: string[] }
-  | { kind: 'deleted-chats'; chats: DeletedChat[] }
-  | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
-  | { kind: 'connector-reply-unsent'; unsent: boolean }
 
 /** Profile metadata has no chat projection prerequisite; all reads still share one WAL snapshot. */
 export function readJournalSqlDatabase(
@@ -118,6 +62,11 @@ function read(
   switch (operation.kind) {
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
+    case 'rewind-checkpoints':
+      return {
+        kind: 'rewind-checkpoints',
+        value: readRewindCheckpointStorage(db, operation.operation)
+      }
     case 'records': {
       const records = loadAgentSessionStoreRows(db, operation.unreconciled)
       return {
@@ -234,6 +183,14 @@ function read(
             sessionId: String(row.session_id)
           }))
       }
+    case 'attachment-sessions':
+      return {
+        kind: 'attachment-sessions',
+        sessionIds: db
+          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
+          .all(operation.uploadId)
+          .map((row) => String(row.session_id))
+      }
     case 'attachment-sweeps': {
       const rows =
         operation.after === null
@@ -249,17 +206,24 @@ function read(
     }
     case 'forgotten-chats':
       return { kind: 'forgotten-chats', sessionIds: readForgottenJournalChats(db, operation.after) }
+    case 'chat-copy-state':
+      return { kind: 'chat-copy-state', state: readJournalChatCopyState(db, operation.sessionId) }
     case 'chat-exists':
       return {
         kind: 'chat-exists',
-        exists: !!db
-          .prepare('SELECT 1 FROM journal_chat_state WHERE session_id=?')
-          .get(operation.sessionId)
+        exists: readJournalChatCopyState(db, operation.sessionId) !== 'absent'
       }
     case 'deleted-chats':
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'stored-output-prepare-oversized':
+      return prepareOversizedStoredOutputRow(db, operation.rowid)
+    case 'usage-limit-chats':
+      return {
+        kind: 'usage-limit-chats',
+        sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
+      }
   }
 }
 
@@ -274,4 +238,16 @@ function readMessageChats(db: Database.Database, messageId: string): string[] {
     )
     .all(messageId)
     .map((row) => String(row.session_id))
+}
+
+/**
+ * Whether a cleanup may delete the chat now: its rows are in this store (`copied`), it never had
+ * any (`absent`), or an older Orca's copy of it is still being converted (`pending`).
+ */
+function readJournalChatCopyState(
+  db: Database.Database,
+  sessionId: string
+): 'copied' | 'absent' | 'pending' {
+  const row = db.prepare('SELECT epoch FROM journal_chat_state WHERE session_id=?').get(sessionId)
+  return !row ? 'absent' : row.epoch === null ? 'pending' : 'copied'
 }

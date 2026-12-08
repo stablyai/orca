@@ -13,7 +13,7 @@ import {
 } from './hang-observations'
 import { captureHangSnapshot } from './hang-snapshot'
 import { createWatchdogHangCapture, type MenuBarCaptureState } from './watchdog-hang-capture'
-import { recentWorkerSends } from './hang-recent-worker-sends'
+import { heartbeatStallContext } from './hang-blocking-call'
 import { sleepAssociation, type SleepPeriod } from './hang-sleep-association'
 import {
   escalationFields,
@@ -159,7 +159,7 @@ export function runWatchdog(
       ...(config.processMetadata?.appVersion
         ? { appVersion: config.processMetadata.appVersion }
         : {}),
-      ...(kind === 'heartbeat-stall' ? { workerSends: recentWorkerSends(now) } : {}),
+      ...(kind === 'heartbeat-stall' ? heartbeatStallContext(now, !options.recovered) : {}),
       ...(options.tier ? { tier: options.tier } : {}),
       ...(options.recovered ? { selfRecovered: true } : {})
     }

@@ -51,9 +51,17 @@ export function useStructuredAgentSessionTransportState(
     enabled ? state.nextQueuedMessageId : null,
     isWorking
   )
+  const retryHostClock =
+    enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(rows, turnId, enabled ? state.activity : null),
-    [enabled, rows, state.activity, turnId]
+    () =>
+      selectStructuredAgentTurnActivity(
+        rows,
+        turnId,
+        enabled ? state.activity : null,
+        retryHostClock
+      ),
+    [enabled, retryHostClock, rows, state.activity, turnId]
   )
   const turnTiming = useStructuredAgentTurnTiming(
     {
@@ -94,6 +102,7 @@ export function useStructuredAgentSessionTransportState(
     // A queued message is the next prompt already; a guess beside it would mislead.
     promptSuggestion:
       enabled && !state.queuedMessages?.length ? (state.promptSuggestion ?? null) : null,
+    liveContextUsage: enabled ? (state.liveContextUsage ?? null) : null,
     turnTiming,
     // null = no drafts or no claim; the projection treats both as an empty list.
     queuedMessages: (enabled ? state.queuedMessages : null) ?? null,

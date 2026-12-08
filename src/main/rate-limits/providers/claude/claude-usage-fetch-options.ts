@@ -12,6 +12,8 @@ export type ClaudeRateLimitFetchOptions = {
   networkProxySettings?: NetworkProxySettings
   /** By login home; a token listed here is re-sent at most hourly. */
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
+  /** Defaults true for the active host account; inactive account reads set false. */
+  includeResetGrants?: boolean
   signal?: AbortSignal
 }
 

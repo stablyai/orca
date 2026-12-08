@@ -112,7 +112,9 @@ export function handleTerminalWorkspaceKeyDown(
     event.preventDefault()
     notifyTerminalCapture('tab.reopenClosed')
     try {
-      reopenClosedWorkspaceTab(activeWorktreeId)
+      reopenClosedWorkspaceTab(
+        floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId
+      )
     } catch (error) {
       showClientCreationActionError(error)
     }

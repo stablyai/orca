@@ -14,6 +14,7 @@ import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
 import { AcpRpcError } from '../transport/acp-errors'
+import { acpSpawnWindowKey } from '../launch/acp-launch-gate'
 import { acpReleaseWithChild } from '../launch/acp-structured-launch-preparation'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { acpClientInfo } from '../launch/acp-client-info'
@@ -21,6 +22,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
+import { acpProcessCwd } from '../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
 class AcpCopyAccountMismatchError extends Error {
@@ -38,7 +40,7 @@ export async function copyAcpConversation(
   >,
   input: Pick<
     StructuredAgentSessionConversationCopyInput,
-    'identity' | 'providerSessionId' | 'accountHome' | 'checkpoint'
+    'identity' | 'targetSessionId' | 'providerSessionId' | 'accountHome' | 'checkpoint'
   >,
   options: {
     timeoutMs?: number
@@ -50,11 +52,28 @@ export async function copyAcpConversation(
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   let connection: AcpStructuredConnection | null = null
+  let copySlot:
+    | Awaited<ReturnType<NonNullable<AcpStructuredSessionAdapterDeps['spec']['prepareCopyStore']>>>
+    | undefined
   let result: AiVaultConversationCopy
   let launchEnv: Record<string, string>
   let release: (() => Promise<void>) | undefined
+  let releaseSpawnWindow: (() => void) | undefined
+  const releaseWindow = (): void => {
+    const fn = releaseSpawnWindow
+    releaseSpawnWindow = undefined
+    fn?.()
+  }
+  let completed = false
+  let closeProven = true
+  let connectionExited = false
+  let deferCleanup = false
   try {
     try {
+      releaseSpawnWindow = await deps.spec.launchGate?.enterSpawnWindow(
+        acpSpawnWindowKey(input.accountHome),
+        signal
+      )
       signal.throwIfAborted()
       deps.spec.assertCopyLaunchArgs?.(
         await waitForPromiseWithSignal(Promise.resolve(deps.resolveLaunchArgs?.() ?? []), signal)
@@ -81,16 +100,42 @@ export async function copyAcpConversation(
       signal.throwIfAborted()
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
       signal.throwIfAborted()
-      connection = acpReleaseWithChild(deps.connect, launch.release)(
+      const processCwd = await waitForPromiseWithSignal(acpProcessCwd(launch), signal)
+      signal.throwIfAborted()
+      copySlot = await launch.spec.prepareCopyStore?.({
+        dataDirectory: deps.dataDirectory,
+        sourceSessionId: input.identity.sessionId,
+        targetSessionId: input.targetSessionId,
+        providerSessionId: input.providerSessionId,
+        accountHome: input.accountHome,
+        env: launch.env,
+        antigravityChatAuth: launch.antigravityChatAuth,
+        assertCurrent: () => signal.throwIfAborted()
+      })
+      signal.throwIfAborted()
+      const connectRelease = release
+      release = undefined
+      connection = acpReleaseWithChild(deps.connect, connectRelease)(
         {
           command: launch.command,
-          args: launch.args,
-          cwd: launch.cwd,
+          args: copySlot ? [...launch.args, ...copySlot.args] : launch.args,
+          cwd: processCwd,
           env: launch.env,
           envToDelete: launch.envToDelete
         },
         { clientInfo: acpClientInfo(launch.spec) }
       )
+      connection.onExit(() => {
+        connectionExited = true
+        if (deferCleanup) {
+          deferCleanup = false
+          void (copySlot?.cleanup().catch(() => undefined) ?? Promise.resolve()).finally(
+            releaseWindow
+          )
+        } else if (!copySlot) {
+          releaseWindow()
+        }
+      })
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
         forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
@@ -103,6 +148,19 @@ export async function copyAcpConversation(
       }
       if (sessionId === input.providerSessionId) {
         throw new Error('The agent returned the original conversation instead of a copy.')
+      }
+      if (copySlot) {
+        const closing = connection
+        connection = null
+        if (!(await closing.close().catch(() => false))) {
+          closeProven = false
+          deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+            scope: 'acp-conversation-copy',
+            sessionId: input.identity.sessionId
+          })
+          throw new Error('Could not stop the copy process before finalizing the conversation.')
+        }
+        await copySlot.finalize(sessionId)
       }
       const filePath =
         deps.spec.agent === 'omp'
@@ -154,6 +212,7 @@ export async function copyAcpConversation(
           },
           signal
         )
+        completed = true
         return { ...result, coverage: { unit: 'acp-user-message', ids } }
       } catch (error) {
         options.signal?.throwIfAborted()
@@ -169,15 +228,31 @@ export async function copyAcpConversation(
         )
       }
     }
+    completed = true
     return result
   } finally {
+    let closed = false
     if (!connection) {
       await release?.().catch(() => undefined)
-    } else if (!(await connection.close().catch(() => false))) {
-      deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
-        scope: 'acp-conversation-copy',
-        sessionId: input.identity.sessionId
-      })
+    } else {
+      closed = await connection.close().catch(() => false)
+      if (!closed) {
+        closeProven = false
+        deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+          scope: 'acp-conversation-copy',
+          sessionId: input.identity.sessionId
+        })
+      }
+    }
+    if (closeProven || connectionExited) {
+      await copySlot?.cleanup().catch(() => undefined)
+      if (!connection || completed || closed || connection.exited || connectionExited) {
+        releaseWindow()
+      }
+    } else if (copySlot) {
+      deferCleanup = true
+    } else if (completed || closed || connection?.exited) {
+      releaseWindow()
     }
   }
 }

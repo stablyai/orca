@@ -64,6 +64,11 @@ export class StructuredAgentSessionStartupAttempts {
     return this.now() - registeredAt >= this.limits.ceilingMs
   }
 
+  /** What is left of a start's ceiling, never below zero. */
+  remainingMs(registeredAt: number): number {
+    return Math.max(0, this.limits.ceilingMs - (this.now() - registeredAt))
+  }
+
   private register(sessionId: string, attemptId: string, registeredAt = this.now()): Tracked {
     this.end(sessionId)
     const tracked = trackedStartup(attemptId, registeredAt)

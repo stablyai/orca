@@ -16,8 +16,10 @@ import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { structuredWorkerSession } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
+import { dispatchWorkerResult } from '../../../../orchestration/db/dispatch-context/dispatch-worker-result'
 import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
 import { sessionWorkerState } from './session-worker-state'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 /** The worker asked its coordinator, or awaits its decision. */
 export function hasPendingQuestion(worker: OrchestrationFleetWorker): boolean {
@@ -61,6 +63,7 @@ export function projectSessionWorker(
   const running = structured ? structuredWorkerSession(structured) : null
   const provider = running?.kind === 'here' ? running.record.provider : structured?.agent
   const state = sessionWorkerState(worker, durable)
+  const result = dispatchWorkerResult(task?.result, dispatch?.last_failure)
   const settledAt =
     state === 'working' || state === 'unverifiable'
       ? null
@@ -83,7 +86,7 @@ export function projectSessionWorker(
     address: durable.agentTerminalHandle ?? null,
     paneKey: structured ? null : durable.paneKey,
     chatSessionId,
-    summary: task?.result ? workerResultSummary(task.result) : null,
+    summary: result ? workerResultSummary(result) : null,
     ...(dispatch?.progress_note
       ? {
           progressNote: dispatch.progress_note,
@@ -124,7 +127,7 @@ export function workerResultSummary(result: string): string | null {
   } catch {
     // A plain-text result is its own summary.
   }
-  const clipped = text.trim().slice(0, ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
+  const clipped = sliceAtCodeUnitLimit(text.trim(), ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
   return clipped || null
 }
 
