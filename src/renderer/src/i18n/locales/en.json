@@ -33012,9 +33012,7 @@
       "error": {
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
-        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually.",
-        "disconnectFailed": "Could not disconnect {{service}}. Try again.",
-        "pollFailed": "Could not reach {{service}} to check scan status. Refresh the QR code or set up manually."
+        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
       }
     }
   },

@@ -45,8 +45,7 @@ export type LarkSetupEvent =
 export const LARK_SETUP_ERR = {
   invalidCredentials: 'invalid_credentials',
   denied: 'denied',
-  disconnect: 'disconnect_failed',
-  poll: 'poll_failed'
+  generic: 'generic'
 } as const
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {

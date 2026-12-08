@@ -46,32 +46,24 @@ export function LarkErrorAlert(p: {
     return null
   }
   const s = { service: p.service }
-  let msg = t(
-    'bots.lark.error.generic',
-    'Could not connect to {{service}}. Try again or set up manually.',
-    s
-  )
-  if (p.error === LARK_SETUP_ERR.invalidCredentials) {
-    msg = t(
-      'bots.lark.error.invalidCredentials',
-      'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
-      s
-    )
-  } else if (p.error === LARK_SETUP_ERR.denied) {
-    msg = t(
-      'bots.lark.error.denied',
-      'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
-      s
-    )
-  } else if (p.error === LARK_SETUP_ERR.disconnect) {
-    msg = t('bots.lark.error.disconnectFailed', 'Could not disconnect {{service}}. Try again.', s)
-  } else if (p.error === LARK_SETUP_ERR.poll) {
-    msg = t(
-      'bots.lark.error.pollFailed',
-      'Could not reach {{service}} to check scan status. Refresh the QR code or set up manually.',
-      s
-    )
-  }
+  const msg =
+    p.error === LARK_SETUP_ERR.invalidCredentials
+      ? t(
+          'bots.lark.error.invalidCredentials',
+          'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
+          s
+        )
+      : p.error === LARK_SETUP_ERR.denied
+        ? t(
+            'bots.lark.error.denied',
+            'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
+            s
+          )
+        : t(
+            'bots.lark.error.generic',
+            'Could not connect to {{service}}. Try again or set up manually.',
+            s
+          )
   return (
     <p role="alert" className="text-sm text-destructive">
       {msg}
@@ -79,13 +71,13 @@ export function LarkErrorAlert(p: {
   )
 }
 
-const FIELD_CLS =
-  'flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-muted/60 px-2.5 font-mono text-[11.5px] text-muted-foreground'
-
 export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Element {
   return (
     <div className="flex items-center gap-2">
-      <span title={p.text} className={FIELD_CLS}>
+      <span
+        title={p.text}
+        className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-muted/60 px-2.5 font-mono text-[11.5px] text-muted-foreground"
+      >
         {p.text}
       </span>
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card">
@@ -100,9 +92,12 @@ export function RegionPicker(p: {
   onPick: (r: LarkRegion) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const aria = t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')
   return (
-    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={aria}>
+    <div
+      className="grid grid-cols-2 gap-2"
+      role="radiogroup"
+      aria-label={t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
+    >
       {(['feishu', 'lark'] as const).map((id) => {
         const on = p.region === id
         return (
