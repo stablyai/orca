@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Editor } from '@tiptap/core'
+import { Editor, type JSONContent } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -254,5 +254,64 @@ describe('rich markdown heading closing sequence', () => {
     const saved = markdownAfterTextReplace('# Title', 'Title', typed)
     expect(saved).toBe(expected)
     expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+})
+
+describe('rich markdown multi-line setext heading', () => {
+  it.each([
+    'Foo\nbar\n===',
+    'Foo\nbar\n---',
+    '*Foo\nbar* baz #\n===',
+    'Foo  \nbar\n===',
+    '\\- Foo\n\\---\n==='
+  ])('saves %j unchanged', (markdown) => {
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  const twoLineHeading = (level: number): JSONContent => ({
+    type: 'heading',
+    attrs: { level },
+    content: [{ type: 'text', text: 'Foo' }, { type: 'hardBreak' }, { type: 'text', text: 'bar' }]
+  })
+  const paragraph: JSONContent = { type: 'paragraph', content: [{ type: 'text', text: 'a' }] }
+
+  it.each<[string, JSONContent, string]>([
+    [
+      'bullet item H1',
+      { type: 'bulletList', content: [{ type: 'listItem', content: [twoLineHeading(1)] }] },
+      '- # Foo  \nbar'
+    ],
+    [
+      'bullet item H2',
+      { type: 'bulletList', content: [{ type: 'listItem', content: [twoLineHeading(2)] }] },
+      '- ## Foo  \nbar'
+    ],
+    [
+      'bullet item H2 after a paragraph',
+      {
+        type: 'bulletList',
+        content: [{ type: 'listItem', content: [paragraph, twoLineHeading(2)] }]
+      },
+      '- a\n  ## Foo  \n  bar'
+    ],
+    [
+      'task item H2',
+      {
+        type: 'taskList',
+        content: [{ type: 'taskItem', attrs: { checked: false }, content: [twoLineHeading(2)] }]
+      },
+      '- [ ] ## Foo  \n  bar'
+    ]
+  ])('keeps the ATX output for a %s', (_name, list, expected) => {
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: { type: 'doc', content: [list] }
+    })
+    try {
+      expect(editor.getMarkdown().trimEnd()).toBe(expected)
+    } finally {
+      editor.destroy()
+    }
   })
 })
