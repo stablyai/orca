@@ -21,14 +21,9 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import {
-  NO_CREATE_WARNING,
-  appendCreateWarningNote,
   createWarningFields,
-  type CreateWarning
+  createWarningNotes
 } from '../../../../shared/worktree/creation/create-warning-details'
-
-const joinWithSpace = (current: string | undefined, next: string): string =>
-  current ? `${current} ${next}` : next
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -215,6 +210,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       localCreate
     const { lineage, workspaceLineage } = metadataResult
 
+    const notes = [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
     const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
       request: args,
       repo,
@@ -222,14 +218,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup),
-      createWarning: [
-        localCreate.staleBaseWarning,
-        includeCopyWarning,
-        addResult.upstreamWarning
-      ].reduce<CreateWarning>(
-        (acc, note) => (note ? appendCreateWarningNote(acc, note, joinWithSpace) : acc),
-        NO_CREATE_WARNING
-      )
+      createWarning: createWarningNotes(notes)
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
 

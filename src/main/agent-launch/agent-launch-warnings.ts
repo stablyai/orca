@@ -5,6 +5,7 @@ import {
   appendCreateWarningNote,
   combineCreateWarnings,
   createWarningFields,
+  createWarningNotes,
   type CreateWarning,
   type CreateWarningDetails
 } from '../../shared/worktree/creation/create-warning-details'
@@ -64,10 +65,7 @@ export function ignoredStructuredLaunchInputsWarning(
     intent.accountEnv ? STRUCTURED_ACCOUNT_ENV_IGNORED_WARNING : undefined
   ]
   const { warning, warningDetails } = createWarningFields(
-    notes.reduce<CreateWarning>(
-      (acc, note) => (note ? appendCreateWarningNote(acc, note, joinLaunchWarnings) : acc),
-      NO_CREATE_WARNING
-    )
+    createWarningNotes(notes, joinLaunchWarnings)
   )
   return warning ? { warning, ...(warningDetails ? { warningDetails } : {}) } : undefined
 }

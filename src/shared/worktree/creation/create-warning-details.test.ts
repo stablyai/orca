@@ -12,6 +12,7 @@ import {
   createWarningDetailsBytes,
   createWarningFields,
   createWarningNote,
+  createWarningNotes,
   type CreateWarningItem
 } from './create-warning-details'
 import { createWarningOf, readCreateWarningItems } from './create-warning-details-schema'
@@ -152,6 +153,17 @@ describe('create warning details', () => {
       appendCreateWarningNote(createWarningOf({ warning: 'Older host text.' }), 'New.', also)
     )
     expect(joined).toEqual({ warning: 'Older host text. Also New.' })
+  })
+
+  it('folds present notes in order with the site joiner and skips absent ones', () => {
+    expect(createWarningNotes([undefined, ''])).toBe(NO_CREATE_WARNING)
+    const notes = createWarningNotes(['Base is stale.', undefined, 'No upstream.'])
+    expect(notes.warning).toBe('Base is stale. No upstream.')
+    expect(notes.items).toEqual([
+      { kind: 'note', text: 'Base is stale.' },
+      { kind: 'note', text: 'No upstream.' }
+    ])
+    expect(createWarningNotes(['A.', 'B.'], also).warning).toBe('A. Also B.')
   })
 })
 

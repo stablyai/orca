@@ -1,7 +1,4 @@
-import {
-  createWarningFields,
-  type CreateWarning
-} from '../../../../shared/worktree/creation/create-warning-details'
+import { createWarningFields } from '../../../../shared/worktree/creation/create-warning-details'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -203,7 +200,7 @@ export async function createRuntimeFolderWorktree(args: {
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
-  let createWarning: CreateWarning = folderSetupCreateWarning(setupResult)
+  let createWarning = folderSetupCreateWarning(setupResult)
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.

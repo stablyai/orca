@@ -4,9 +4,9 @@ import {
 } from './worktree-create-terminal-warning'
 import {
   NO_CREATE_WARNING,
-  appendCreateWarningNote,
   combineCreateWarnings,
   createWarningFields,
+  createWarningNotes,
   type CreateWarning
 } from '../../../shared/worktree/creation/create-warning-details'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
@@ -2068,9 +2068,9 @@ async function performLocalWorktreeCreate(
     worktreeLineage?.parentWorktreeId
   )
   const createWarning = combineCreateWarnings(
-    [staleBaseWarning, includeCopyWarning, addResult.upstreamWarning].reduce<CreateWarning>(
-      (acc, note) => (note ? appendCreateWarningNote(acc, note, appendWorktreeCreateWarning) : acc),
-      NO_CREATE_WARNING
+    createWarningNotes(
+      [staleBaseWarning, includeCopyWarning, addResult.upstreamWarning],
+      appendWorktreeCreateWarning
     ),
     stagedStartup.createWarning ?? NO_CREATE_WARNING,
     appendWorktreeCreateWarning

@@ -5,10 +5,8 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
 import {
-  NO_CREATE_WARNING,
-  appendCreateWarningNote,
   createWarningFields,
-  type CreateWarning
+  createWarningNotes
 } from '../../../../../shared/worktree/creation/create-warning-details'
 import {
   narrowStructuredLaunchSeedOptions,
@@ -278,17 +276,7 @@ export function agentLaunchSurfaceFactory(
 function surfaceWarningFields(
   ...parts: (string | undefined)[]
 ): ReturnType<typeof createWarningFields> {
-  return createWarningFields(
-    parts.reduce<CreateWarning>(
-      (acc, part) =>
-        part
-          ? appendCreateWarningNote(acc, part, (current, next) =>
-              current ? `${current} ${next}` : next
-            )
-          : acc,
-      NO_CREATE_WARNING
-    )
-  )
+  return createWarningFields(createWarningNotes(parts))
 }
 
 function requireInstalledHost(): StructuredAgentSessionHost {
