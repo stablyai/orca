@@ -18,6 +18,8 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
+import { SlowSnapshotTimer } from './journal-read-snapshot-span'
+import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
@@ -30,25 +32,28 @@ if (
 }
 const port = parentPort
 const idleShrink = new SqliteIdleShrinkTimer()
+const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
 const conversions = new Map<number, JournalDomainImport['pages']>()
-const replyCredit = creditGrant(workerData.replyCredit)
+const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
+const snapshotTimer = new SlowSnapshotTimer()
 function reply(message: JournalSqlReaderReply): void {
   // No getter crosses to main: anything still lazy is restored before it is measured.
   settleJournalLazyOutputs(message)
   // An oversized reply fails its request instead of the receiving thread running out of memory.
   const { reply: limited, bytes } = measureJournalReaderReply(message)
+  const timed = snapshotTimer.attach(limited)
   // Releases free other readers' state, so they never wait behind credit.
-  if (bytes === undefined || !replyCredit || limited.type === 'released') {
-    port.postMessage(limited)
+  if (bytes === undefined || !replyCredit || timed.type === 'released') {
+    port.postMessage(timed)
     return
   }
   const granted = takeJournalReaderReplyCredit(replyCredit, bytes)
   try {
-    port.postMessage({ ...limited, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
+    port.postMessage({ ...timed, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
   } catch (error) {
     // Main will never see this reply, so it can never return the credit.
     ReplyCredit.returnJournalReaderReplyCredit(replyCredit, bytes)
@@ -76,11 +81,11 @@ function takeJournalReaderReplyCredit(
       lastReleaseAt = at
     }
     const waited = at - started
-    if (
-      (at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS &&
-        waited >= ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS) ||
-      waited >= ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
-    ) {
+    const active = at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS
+    const limit = active
+      ? ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS
+      : ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
+    if (waited >= limit) {
       ReplyCredit.forceJournalReaderReplyCredit(grant, bytes)
       return false
     }
@@ -93,15 +98,6 @@ function takeJournalReaderReplyCredit(
   }
 }
 
-function creditGrant(value: unknown): ReplyCredit.JournalReaderReplyCreditGrant | undefined {
-  if (typeof value !== 'object' || value === null || !('index' in value) || !('credit' in value)) {
-    return undefined
-  }
-  const { index, credit } = value
-  return typeof index === 'number' && credit instanceof SharedArrayBuffer
-    ? { index, credit }
-    : undefined
-}
 try {
   db = new Database(workerData.filename, { readonly: true, fileMustExist: true, timeout: 5000 })
   db.pragma('cache_size = -2048')
@@ -141,6 +137,10 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (fork && !operation.kind.startsWith('fork-')) {
       throw new Error('fork reader is exclusively reserved')
     }
+    if (!fork && operation.kind !== 'conversion-release') {
+      await walGap.wait()
+    }
+    snapshotTimer.start(operation)
     switch (operation.kind) {
       case 'fork-prepare':
         if (fork || conversions.size) {
@@ -193,36 +193,40 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         const prepared = source
           ? (prepareJournalDomainImport(source, from) ?? prepareEmptyConversion(source, from))
           : null
-        if (prepared) {
-          const { pages, ...header } = prepared
-          conversions.set(id, pages)
-          // A copy takes the original chat's history; the original's revision stays the original's.
-          const conversion =
-            from === operation.sessionId
-              ? header
-              : { ...header, sessionId: operation.sessionId, sourceRevision: null }
-          reply({ type: 'prepared', id, conversion })
-        } else {
+        if (!prepared) {
           reply({ type: 'prepared', id, conversion: null })
+          break
         }
+        const { pages, ...header } = prepared
+        conversions.set(id, pages)
+        // A copy takes the original chat's history; the original's revision stays the original's.
+        const conversion =
+          from === operation.sessionId
+            ? header
+            : { ...header, sessionId: operation.sessionId, sourceRevision: null }
+        reply({ type: 'prepared', id, conversion })
         break
       }
-      case 'legacy-compare': {
-        const result = compareJournalLegacyChat(openOriginal, db, operation.sessionId)
-        reply({ type: 'legacy-compare', id, result })
+      case 'legacy-compare':
+        reply({
+          type: 'legacy-compare',
+          id,
+          result: compareJournalLegacyChat(openOriginal, db, operation.sessionId)
+        })
         break
-      }
-      case 'conversion-storage': {
-        const storage = await measureJournalConversionStorage(
-          workerData.originalFilename,
-          openOriginal(),
-          db,
-          operation.sessionId,
-          operation.sizedAt
-        )
-        reply({ type: 'conversion-storage', id, storage })
+      case 'conversion-storage':
+        reply({
+          type: 'conversion-storage',
+          id,
+          storage: await measureJournalConversionStorage(
+            workerData.originalFilename,
+            openOriginal(),
+            db,
+            operation.sessionId,
+            operation.sizedAt
+          )
+        })
         break
-      }
       case 'conversion-page': {
         const pages = conversions.get(operation.conversionId)
         if (!pages) {
@@ -259,22 +263,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       port.close()
       return
     }
-    reply({
-      type: 'failed',
-      id,
-      error:
-        operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
-          ? journalSqlSourceFailure(error)
-          : journalSqlFailure(error)
-    })
+    const failed =
+      operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
+        ? journalSqlSourceFailure(error)
+        : journalSqlFailure(error)
+    reply({ type: 'failed', id, error: failed })
   }
 }
 
 function openOriginal(): Database.Database | undefined {
-  if (!original && existsSync(workerData.originalFilename)) {
-    original = LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
-  }
-  return original
+  return (original ??= existsSync(workerData.originalFilename)
+    ? LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
+    : undefined)
 }
 
 /** Preserve empty saved epochs independently of legacy-source retirement. */
@@ -288,10 +288,12 @@ function prepareEmptyConversion(
   if (!session) {
     return null
   }
-  for (const table of ['journal_rows', 'queued_messages', 'journal_outcome_epochs']) {
-    if (source.prepare(`SELECT 1 FROM ${table} WHERE session_id=? LIMIT 1`).get(sessionId)) {
-      return null
-    }
+  if (
+    ['journal_rows', 'queued_messages', 'journal_outcome_epochs'].some((t) =>
+      source.prepare(`SELECT 1 FROM ${t} WHERE session_id=? LIMIT 1`).get(sessionId)
+    )
+  ) {
+    return null
   }
   return {
     sessionId,
@@ -308,8 +310,6 @@ function prepareEmptyConversion(
       queueFailureBoundary: 0,
       queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
     },
-    pages: (function* () {
-      yield* []
-    })()
+    pages: (function* () {})()
   }
 }

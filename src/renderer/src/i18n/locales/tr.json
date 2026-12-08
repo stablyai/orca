@@ -25287,6 +25287,7 @@
         "kimiConfigInvalid": "Kimi'nin yapılandırması geçersiz. Yeniden denemeden önce çalıştırma sunucusundaki model ve sağlayıcı yapılandırmasını kontrol edin.",
         "kimiContinueSessionConflict": "Kimi çakışan seçenekler aldı: --continue, --session. Yeniden denemeden önce metin oluşturma tarifini veya CLI argümanlarını düzeltin.",
         "commandTemplateEmptyDictationCleanup": "Dikte düzeltmesi için komut şablonu boş.",
+        "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
         "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut."
       },
@@ -30469,6 +30470,7 @@
           "reply": "Hemen ilgileniyorum."
         },
         "connectAnother": "Başka bir Slack çalışma alanı bağla",
+        "continue": "Kuruluma devam et",
         "connect": "Slack’e bağlan",
         "openInSlack": "Slack’te mesaj gönder",
         "cancel": "İptal"

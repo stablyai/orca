@@ -10,10 +10,12 @@ import type {
   AgentSessionRewindResult
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
@@ -203,11 +205,28 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     ]
   )
   const { admitsSend, surface } = useAgentSessionRewind(input)
+  const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(
+    () =>
+      surface
+        ? null
+        : !args.enabled || !connected
+          ? { kind: 'notice', notice: 'unavailable' }
+          : args.hostSupport != null && !offered
+            ? { kind: 'host-update' }
+            : {
+                kind: 'notice',
+                notice:
+                  rewindSupport?.support.supported === false
+                    ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                    : 'unavailable'
+              },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface]
+  )
   const { send } = args
   const sendWithOutcome = useCallback(
     (...sent: A): Promise<MobileNativeChatSendOutcome> =>
       admitsSend() ? send(...sent) : Promise.resolve('rejected'),
     [admitsSend, send]
   )
-  return { rewind: surface, sendWithOutcome }
+  return { rewind: surface, rewindUnavailable, sendWithOutcome }
 }
