@@ -12,6 +12,7 @@ import { createMarkdownDocLinkDecorationController } from '../markdown-source-to
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
+import { modelRevealPosition } from './monaco-reveal-range'
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
@@ -242,10 +243,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           restoreMonacoViewState(editorInstance, viewStateKey, () => false)
           return
         }
+        const target = modelRevealPosition(contentRef.current, reveal)
         queueReveal(
           editorInstance,
-          reveal.line,
-          reveal.column,
+          target.line,
+          target.column,
           reveal.matchLength,
           () => {
             reveal.onApplied?.()

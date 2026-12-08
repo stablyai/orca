@@ -439,6 +439,8 @@
       "moreActions": "Más acciones"
     },
     "messageActionsSheet": {
+      "editAndResend": "Editar y reenviar",
+      "copyAndStartNewChat": "Copiar y crear un chat",
       "clipboardRejected": "El portapapeles rechazó el texto.",
       "copyFailed": "No se pudo copiar",
       "copyMessage": "Copiar mensaje",
@@ -889,6 +891,15 @@
       "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
       "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
       "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
+    },
+    "newChat": {
+      "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentar iniciar un chat con {{agent}}.",
+      "fullMessageUnavailable": "No se pudo cargar el mensaje completo.",
+      "imageCopyFailed": "No se pudo copiar la imagen de este mensaje.",
+      "imagesNotCopied": "No se pudieron copiar algunas imágenes al chat nuevo.",
+      "terminalImagesNotCopied": "No se pudieron copiar las imágenes al terminal.",
+      "draftAdded": "Se añadió el mensaje al chat nuevo.",
+      "draftNotAdded": "El chat nuevo ya tiene un borrador. No se añadió el mensaje."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",

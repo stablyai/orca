@@ -3,7 +3,7 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
-  BOT_ITEM_PLANNED_STALE_FACTOR,
+  isBotItemStale,
   type BotItem
 } from '../../shared/bots/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
@@ -16,6 +16,8 @@ import { type BotItemAccess, botItemListScope } from './bot-item-access'
 const FRESH_MS = 15_000
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
 const WORKING_READ = 12
+/** Max Planned pages read per refresh while skipping open-work items; if hit, the next refresh resumes there. */
+const PLANNED_SCAN_PAGES = 4
 /** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
 const PAGE = 100
 
@@ -41,7 +43,13 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   staleDays?: number | null
 }
 
-type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
+type PlannedCursor = { at: number; number: number }
+type Cached = {
+  at: number
+  section: Promise<BotActiveWorkSection>
+  pending: boolean
+  nextPlannedCursor?: PlannedCursor
+}
 
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
@@ -60,6 +68,8 @@ export function createBotActiveWorkReader() {
     if (hit && (hit.pending || startedAt - hit.at < FRESH_MS)) {
       return hit.section
     }
+    const resumePlannedCursor = hit?.nextPlannedCursor
+    let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
       const needsYou: R[] = []
       let page = await reads.items('needs_you', PAGE)
@@ -74,10 +84,7 @@ export function createBotActiveWorkReader() {
       }
       const staleDays =
         reads.staleDays === undefined ? BOT_ITEM_DEFAULT_STALE_DAYS : reads.staleDays
-      const plannedCutoff =
-        staleDays === null
-          ? null
-          : startedAt - staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+      const plannedCutoff = staleDays === null ? null : startedAt - staleDays * BOT_ITEM_DAY_MS
       const emptyPlanned: { items: R[]; counts: Partial<Record<BotItem['status'], number>> } = {
         items: [],
         counts: {}
@@ -87,27 +94,87 @@ export function createBotActiveWorkReader() {
         reads.items('waiting', WORKING_READ),
         plannedCutoff === null
           ? Promise.resolve(emptyPlanned)
-          : reads.items('planned', WORKING_READ, undefined, {
+          : reads.items('planned', WORKING_READ, resumePlannedCursor, {
               order: 'asc',
               activeAtMost: plannedCutoff,
               skipCounts: true
             }),
         reads.workers()
       ])
+      const plannedEffectiveAt = (item: R): number =>
+        item.snoozedUntil != null
+          ? Math.max(item.lastActivityAt, item.snoozedUntil)
+          : item.lastActivityAt
       // Filter before views() so non-stale or snoozed Planned rows never pay link/worker hydration.
-      const stalePlanned =
+      const plannedCandidates = (rows: readonly R[]): R[] =>
         plannedCutoff === null
           ? []
-          : planned.items.filter(
+          : rows.filter(
               (item) =>
                 item.lastActivityAt <= plannedCutoff &&
                 (item.snoozedUntil == null || item.snoozedUntil <= plannedCutoff)
             )
       const seen = new Set<number>()
-      const toView = [...needsYou, ...working.items, ...waiting.items, ...stalePlanned].filter(
-        (item) => !seen.has(item.number) && (seen.add(item.number), true)
+      const takeUnique = (rows: readonly R[]): R[] =>
+        rows.filter((item) => !seen.has(item.number) && (seen.add(item.number), true))
+      const toView = takeUnique([
+        ...needsYou,
+        ...working.items,
+        ...waiting.items,
+        ...plannedCandidates(planned.items)
+      ])
+      const initialViews = toView.length === 0 ? [] : await reads.views(toView)
+      const nonPlannedViews = initialViews.filter((item) => item.status !== 'planned')
+      const stalePlannedViews = initialViews.filter(
+        (item) => item.status === 'planned' && isBotItemStale(item, staleDays, startedAt)
       )
-      const items = toView.length === 0 ? [] : await reads.views(toView)
+      let lastPage = planned.items
+      let pages = 1
+      let cursor = resumePlannedCursor
+      while (
+        plannedCutoff !== null &&
+        lastPage.length === WORKING_READ &&
+        stalePlannedViews.length < WORKING_READ &&
+        pages < PLANNED_SCAN_PAGES
+      ) {
+        const last = lastPage.at(-1)!
+        const nextCursor: PlannedCursor = { at: plannedEffectiveAt(last), number: last.number }
+        if (cursor && nextCursor.at === cursor.at && nextCursor.number === cursor.number) {
+          break
+        }
+        cursor = nextCursor
+        const next = await reads.items('planned', WORKING_READ, cursor, {
+          order: 'asc',
+          activeAtMost: plannedCutoff,
+          skipCounts: true
+        })
+        pages += 1
+        lastPage = next.items
+        const candidates = takeUnique(plannedCandidates(next.items))
+        if (candidates.length > 0) {
+          for (const view of await reads.views(candidates)) {
+            if (view.status !== 'planned') {
+              nonPlannedViews.push(view)
+            } else if (isBotItemStale(view, staleDays, startedAt)) {
+              stalePlannedViews.push(view)
+            }
+          }
+        }
+      }
+      if (
+        plannedCutoff !== null &&
+        lastPage.length === WORKING_READ &&
+        stalePlannedViews.length < WORKING_READ &&
+        pages >= PLANNED_SCAN_PAGES
+      ) {
+        const last = lastPage.at(-1)!
+        const nextCursor: PlannedCursor = { at: plannedEffectiveAt(last), number: last.number }
+        if (!cursor || nextCursor.at !== cursor.at || nextCursor.number !== cursor.number) {
+          nextPlannedCursor = nextCursor
+        }
+      }
+      const shownStalePlanned = stalePlannedViews.slice(0, WORKING_READ)
+      const items = [...nonPlannedViews, ...shownStalePlanned]
       const plannedTotal =
         planned.counts.planned ??
         working.counts.planned ??
@@ -120,7 +187,7 @@ export function createBotActiveWorkReader() {
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
-        unreadPlanned: Math.max(0, plannedTotal - stalePlanned.length),
+        unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
         staleDays
       })
@@ -131,6 +198,7 @@ export function createBotActiveWorkReader() {
     void section.then(
       () => {
         entry.pending = false
+        entry.nextPlannedCursor = nextPlannedCursor
         if (!explicitNow) {
           entry.at = Date.now()
         }

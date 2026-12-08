@@ -5,6 +5,10 @@ import {
   type ResolvedSourceControlAiGenerationParams,
   type SourceControlAiSettingsInput
 } from '../../source-control/ai/source-control-ai-operation-resolution'
+import { resolveActionRecipeForTextOperation } from '../../source-control/ai/source-control-ai-operation-policy'
+import { normalizeSourceControlAiSettings } from '../../source-control/ai/settings/source-control-ai-settings'
+import { hasActionAgentRecipe } from '../../source-control/ai/recipes/source-control-ai-command-template'
+import { CUSTOM_AGENT_ID } from '../../source-control/ai/generation/commit-message-agent-spec'
 import type { VoiceSettings } from '../speech-types'
 import type { DictationTextSettings } from './dictation-text-pipeline'
 import type { TextGenerationFailureFields } from '../../text-generation/text-generation-failure-copy'
@@ -45,6 +49,17 @@ export function resolveDictationCleanupAgent(
 ): ResolvedSourceControlAiGenerationParams['agentId'] | null {
   const resolved = resolveSourceControlAiForOperation({ settings, operation: 'dictationCleanup' })
   return resolved.ok ? resolved.value.params.agentId : null
+}
+
+/** Whether cleanup is set to run the shared Custom command, even while that command is empty. */
+export function dictationCleanupUsesCustomCommand(settings: SourceControlAiSettingsInput): boolean {
+  const source = normalizeSourceControlAiSettings(
+    settings.sourceControlAi,
+    settings.commitMessageAi
+  )
+  const recipe = resolveActionRecipeForTextOperation(source, null, 'dictationCleanup')
+  // An explicit null recipe means "default agent", which never falls back to the Custom command.
+  return (hasActionAgentRecipe(recipe) ? recipe.agentId : source.agentId) === CUSTOM_AGENT_ID
 }
 
 /** Cleanup runs only while it's on and its agent is the one the user agreed to send text to. */
