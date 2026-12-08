@@ -16,6 +16,7 @@ import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
@@ -25,12 +26,7 @@ function defaultWorkerFactory(): Worker {
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
-let sharedClient: ForeignSqliteReaderClient | null = null
-
-function getSharedClient(): ForeignSqliteReaderClient {
-  sharedClient ??= new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient
-}
+const sharedClient = new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
 
 const lastCursorProfileByPath = new Map<
   string,
@@ -107,7 +103,7 @@ export async function readCursorDesktopProfile(
       return cached.result
     }
   }
-  const result = await getSharedClient().readCursorProfile(dbPath)
+  const result = await sharedClient.readCursorProfile(dbPath)
   if (result.status === 'ok' && triplet.token !== null && triplet.settled) {
     lastCursorProfileByPath.set(dbPath, { stamp: triplet.token, result })
   } else {
@@ -118,20 +114,27 @@ export async function readCursorDesktopProfile(
 
 /** OpenCode writes this database during every session, so a stat stamp would rarely skip the worker. */
 export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
-  return getSharedClient().readOpenCodeGoCredential(dbPath)
+  return sharedClient.readOpenCodeGoCredential(dbPath)
 }
 
 export function readOpenCodePromptFailure(
   query: OpenCodePromptFailureQuery
 ): Promise<OpenCodePromptFailureResult> {
-  return getSharedClient().readOpenCodePromptFailure(query)
+  return sharedClient.readOpenCodePromptFailure(query)
+}
+
+export function readCodexStateThreadInfoFromWorker(
+  dbPath: string,
+  threadId: string
+): Promise<CodexStateThreadInfo> {
+  return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
 export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat
 ): Promise<BrowserHistorySqliteReadResult> {
-  return getSharedClient().readBrowserHistory(dbPath, format)
+  return sharedClient.readBrowserHistory(dbPath, format)
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */
@@ -149,7 +152,7 @@ export async function readOpenCodeBinderSessions(
   if (stamp !== null && lastEmptyOpenCodeBinderStampByPath.get(dbPath) === stamp) {
     return []
   }
-  const result = await getSharedClient().readOpenCodeBinderSessionsWithStatus(dbPath, cursor)
+  const result = await sharedClient.readOpenCodeBinderSessionsWithStatus(dbPath, cursor)
   if (result.ok && result.value.length === 0 && stamp !== null && triplet.settled) {
     lastEmptyOpenCodeBinderStampByPath.set(dbPath, stamp)
   } else {

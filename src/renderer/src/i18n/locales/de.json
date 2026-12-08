@@ -26888,6 +26888,18 @@
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab."
+    },
+    "bridgePrompt": {
+      "label": "Projekte auf den Host {{distro}} verschieben",
+      "titleOne": "1 Projekt auf den Host {{distro}} verschieben",
+      "titleMany": "{{n}} Projekte auf den Host {{distro}} verschieben",
+      "why": "Git und Terminals werden schneller und zuverlässiger.",
+      "waits": "Läuft in diesen Projekten noch etwas, wartet das Verschieben darauf. Orca beendet es nicht für dich.",
+      "move": "Verschieben…",
+      "notNow": "Nicht jetzt",
+      "dontAskAgain": "Nicht mehr fragen",
+      "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
     }
   },
   "onboarding": {
@@ -28197,6 +28209,9 @@
         "cancelRunning": "Generieren abbrechen",
         "edit": "Beschreibung bearbeiten",
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
+        "signIn": "Anmelden",
+        "signInAgent": "Bei {{agent}} anmelden",
+        "signInToGenerate": "Zum Generieren anmelden…",
         "usageLimit": "{{agent}} hat sein Nutzungslimit erreicht. Versuche es später erneut.",
         "noImage": "{{agent}} hat kein Bild erzeugt. Formuliere deine Beschreibung um.",
         "timedOut": "{{agent}} hat zu lange gebraucht. Versuche es erneut.",
@@ -31009,8 +31024,6 @@
     "installAgent": "{{agent}} installieren",
     "chatTag": "(Chat)",
     "agents": "Agenten",
-    "noChat": "Kein Chat für {{agent}}",
-    "noTerminal": "Kein Terminal für {{agent}}",
     "openAsChat": "Als Chat öffnen",
     "openAsTerminal": "Als Terminal öffnen"
   },

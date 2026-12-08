@@ -27880,8 +27880,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "noChat": "No hay chat para {{agent}}",
-    "noTerminal": "No hay terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
     "openAsTerminal": "Abrir como terminal"
   },
@@ -28051,6 +28049,18 @@
         "attemptsExhausted": "no se completó después de varios intentos"
       },
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con Verificar de nuevo."
+    },
+    "bridgePrompt": {
+      "label": "Mover proyectos al host {{distro}}",
+      "titleOne": "Mover 1 proyecto al host {{distro}}",
+      "titleMany": "Mover {{n}} proyectos al host {{distro}}",
+      "why": "Git y los terminales serán más rápidos y fiables.",
+      "waits": "Si algo sigue ejecutándose en estos proyectos, el traslado lo espera. Orca no lo detiene por ti.",
+      "move": "Mover…",
+      "notNow": "Ahora no",
+      "dontAskAgain": "No volver a preguntar",
+      "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento."
     }
   },
   "automations": {
@@ -28815,6 +28825,9 @@
         "cancelRunning": "Cancelar la generación",
         "edit": "Editar descripción",
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
+        "signIn": "Iniciar sesión",
+        "signInAgent": "Iniciar sesión en {{agent}}",
+        "signInToGenerate": "Inicia sesión para generar…",
         "usageLimit": "{{agent}} alcanzó su límite de uso. Vuelve a intentarlo más tarde.",
         "noImage": "{{agent}} no creó ninguna imagen. Prueba a reformular tu descripción.",
         "timedOut": "{{agent}} tardó demasiado. Vuelve a intentarlo.",

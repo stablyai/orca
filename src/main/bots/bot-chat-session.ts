@@ -65,6 +65,10 @@ export type BotChatDependencies = {
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
   /** Shows the owner's Home tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
+  /** Whether the chat's tab is the one the agent's home has active. */
+  isTabActive?: (bot: Bot, sessionId: string) => boolean
+  /** Makes the chat's tab its workspace's active one without showing that workspace. */
+  activateTab?: (bot: Bot, sessionId: string) => Promise<void>
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
@@ -327,6 +331,17 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    isTabActive: (bot, sessionId) =>
+      runtime.isActiveStructuredAgentSessionTab(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId
+      ),
+    activateTab: async (bot, sessionId) => {
+      await showBotSessionTab(runtime, bot, sessionId, { activate: true })
+      runtime.focusLaunchedChatInHostWindow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, {
+        inPlace: true
+      })
+    },
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
