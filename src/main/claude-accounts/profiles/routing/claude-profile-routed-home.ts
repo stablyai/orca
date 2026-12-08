@@ -45,9 +45,10 @@ export async function claudeRoutedHomeAsync(
   if (!(await login(profile.home))) {
     // Reuse a matching System default login until the account signs in separately.
     const saved = router.savedAccount(profile.accountId)
-    if (pinnedAccountId && availability === 'checked') {
-      // System default's folder can come from the login shell; refusing before it is read would
-      // refuse a signed-in pin at startup.
+    if (pinnedAccountId) {
+      // System default's folder can come from the login shell; judging before it is read would
+      // refuse a signed-in pin at startup, or name its own folder to an identity read (the chip)
+      // while the launch runs in System default's.
       await router.envReady
     }
     const systemDefault = await login(router.userConfigDir())
