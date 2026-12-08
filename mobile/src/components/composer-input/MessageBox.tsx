@@ -7,7 +7,7 @@ import {
   type ViewStyle,
   type TextInputInstance
 } from 'react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
@@ -63,7 +63,7 @@ export function MessageBox({
   ...inputProps
 }: MessageBoxProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
   const contentHeight = useTextInputContentHeight(ref, value)
@@ -92,8 +92,9 @@ export function MessageBox({
           editable={editable}
           multiline={multiline}
           textAlignVertical="top"
-          placeholderTextColor={colors.textMuted}
-          selectionColor={colors.accentBlue}
+          placeholderTextColor={colors.faintForeground}
+          selectionColor={colors.brand}
+          cursorColor={colors.brand}
           style={[
             styles.messageText,
             !hasActions && styles.formText,
@@ -102,7 +103,7 @@ export function MessageBox({
             contentHeight !== undefined && {
               height: Math.min(maxHeight, Math.max(minHeight, contentHeight))
             },
-            !editable && styles.disabled
+            !editable && styles.disabledText
           ]}
           {...inputProps}
         />

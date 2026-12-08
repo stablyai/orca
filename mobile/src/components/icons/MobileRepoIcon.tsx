@@ -23,12 +23,13 @@ import {
   Wrench
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { Image, StyleSheet, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { softMarkColors } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { monogramFontScale } from '../../../../src/shared/repository/appearance/repo-monogram'
-import { radii } from '../../theme/mobile-theme'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { ICON_STROKE } from '../../ui/icon'
+import { Image, Text, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 // Match desktop repo-icon picker’s lucide glyphs so mobile project headers retain chosen icons.
 const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
@@ -64,8 +65,8 @@ type Props = {
 // Render desktop-style custom image/emoji/lucide with Folder fallback, never bare project dot.
 export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props) {
   const scheme = useMobileColorScheme()
-  const colors = useMobileColors()
-  const color = colorProp ?? colors.textSecondary
+  const colors = useUiColors()
+  const color = colorProp ?? colors.mutedForeground
   // Keyed by src so a changed icon gets a fresh try; the page shell refuses every https load.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (repoIcon?.type === 'image' && repoIcon.src !== failedSrc) {
@@ -73,7 +74,8 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
     return (
       <Image
         source={{ uri: src }}
-        style={{ width: size, height: size, borderRadius: radii.mark }}
+        className="rounded-sm"
+        style={{ width: size, height: size }}
         accessibilityLabel={repoIcon.label}
         onError={() => setFailedSrc(src)}
       />
@@ -84,19 +86,12 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
     const soft = softMarkColors(color, scheme)
     return (
       <View
-        style={[
-          styles.letters,
-          { width: size, height: size, borderRadius: radii.mark, backgroundColor: soft.background }
-        ]}
+        className="items-center justify-center rounded-sm"
+        style={{ width: size, height: size, backgroundColor: soft.background }}
       >
         <Text
-          style={[
-            styles.lettersText,
-            {
-              color: soft.foreground,
-              fontSize: size * monogramFontScale(repoIcon.text)
-            }
-          ]}
+          className="font-semibold"
+          style={{ color: soft.foreground, fontSize: size * monogramFontScale(repoIcon.text) }}
           numberOfLines={1}
         >
           {repoIcon.text}
@@ -105,29 +100,16 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
     )
   }
   if (repoIcon?.type === 'emoji') {
-    return <Text style={[styles.emoji, { fontSize: size }]}>{repoIcon.emoji}</Text>
+    return (
+      <Text className="text-center" style={{ fontSize: size }}>
+        {repoIcon.emoji}
+      </Text>
+    )
   }
   const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || Folder
   return (
-    <View style={styles.glyph}>
-      <Icon size={size} color={color} strokeWidth={2} />
+    <View className="items-center justify-center">
+      <Icon size={size} color={color} strokeWidth={ICON_STROKE} />
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  letters: {
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  lettersText: {
-    fontWeight: '600'
-  },
-  emoji: {
-    textAlign: 'center'
-  },
-  glyph: {
-    alignItems: 'center',
-    justifyContent: 'center'
-  }
-})

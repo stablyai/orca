@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { CircleAlert } from 'lucide-react-native'
 import { useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { View } from '../../ui/primitives'
 
 export function NativeScreenRecovery({ error, retry }: ErrorBoundaryProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const route = useRef(useSegments().join('/'))
@@ -18,55 +17,22 @@ export function NativeScreenRecovery({ error, retry }: ErrorBoundaryProps) {
   }, [error])
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        {t('components.nativeScreenRecovery.title', 'Something went wrong')}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
-        onPress={() => void retry()}
-      >
-        <Text style={styles.retryText}>
-          {t('components.nativeScreenRecovery.tryAgain', 'Try again')}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.homeButton, pressed && pressedStyle]}
-        onPress={() => {
-          discardInitialLaunchIntent()
-          router.replace('/')
+    <View className="flex-1 bg-background">
+      <EmptyState
+        icon={CircleAlert}
+        title={t('components.nativeScreenRecovery.title', 'Something went wrong')}
+        action={{
+          label: t('components.nativeScreenRecovery.tryAgain', 'Try again'),
+          onPress: () => void retry()
         }}
-      >
-        <Text style={styles.homeText}>{t('components.nativeScreenRecovery.home', 'Home')}</Text>
-      </Pressable>
+        link={{
+          label: t('components.nativeScreenRecovery.home', 'Home'),
+          onPress: () => {
+            discardInitialLaunchIntent()
+            router.replace('/')
+          }
+        }}
+      />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    padding: spacing.xl,
-    gap: spacing.md
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: spacing.sm
-  },
-  retryButton: {
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
-    padding: spacing.md,
-    alignItems: 'center'
-  },
-  retryText: { color: colors.bgBase, fontSize: typography.bodySize, fontWeight: '600' },
-  homeButton: { padding: spacing.md, alignItems: 'center' },
-  homeText: { color: colors.textPrimary, fontSize: typography.bodySize }
-}))

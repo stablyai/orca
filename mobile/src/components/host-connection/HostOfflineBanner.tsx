@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { LoadingSpinner } from '../feedback/LoadingSpinner'
-import { LIST_ROW_PADDING } from '../list/ListGroup'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
 import { formatOfflineAsOfTime } from './offline-as-of-time'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -69,7 +70,7 @@ export function useHostOfflineBanner({
 }
 
 /**
- * A quiet line at the top of a screen that still shows data while its desktop is unreachable, as on the desktop.
+ * Paper's info Banner at the top of a screen that still shows data while its desktop is unreachable.
  * Offline offers Retry; otherwise it is still redialing. An empty screen says it in its body instead.
  */
 export function HostOfflineBanner({
@@ -84,83 +85,58 @@ export function HostOfflineBanner({
   asOf: number | null
   onRetry: (() => void) | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   return (
-    <View style={styles.line} accessibilityLiveRegion="polite">
-      {offline ? (
-        <CloudOff size={14} color={colors.textMuted} />
-      ) : (
-        <LoadingSpinner size={14} color={colors.textMuted} />
-      )}
-      <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>
-          {offline
-            ? t('components.hostOfflineBanner.offline', 'Can’t reach {{host}}', { host: hostName })
-            : t('components.hostOfflineBanner.reconnecting', 'Reconnecting to {{host}}…', {
-                host: hostName
-              })}
-        </Text>
-        {asOf !== null ? (
-          <Text style={styles.detail} numberOfLines={1}>
-            {t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
-              time: formatOfflineAsOfTime(asOf, t, locale)
-            })}
+    <View className="px-4 py-2">
+      <View
+        className="flex-row gap-3 rounded-lg bg-info-subtle px-4 py-3"
+        accessibilityLiveRegion="polite"
+      >
+        {offline ? (
+          <Icon icon={CloudOff} size={20} color={colors.infoText} />
+        ) : (
+          <LoadingSpinner size={20} color={colors.infoText} />
+        )}
+        <View className="min-w-0 flex-1 basis-0 gap-1">
+          <Text variant="subhead" weight="semibold" tone="info" numberOfLines={1}>
+            {offline
+              ? t('components.hostOfflineBanner.offline', 'Can’t reach {{host}}', {
+                  host: hostName
+                })
+              : t('components.hostOfflineBanner.reconnecting', 'Reconnecting to {{host}}…', {
+                  host: hostName
+                })}
           </Text>
-        ) : null}
+          {asOf !== null ? (
+            <Text variant="subhead" numberOfLines={1}>
+              {t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
+                time: formatOfflineAsOfTime(asOf, t, locale)
+              })}
+            </Text>
+          ) : null}
+          {offline && onRetry ? (
+            <View className="pt-1">
+              {/* Real padding for the 44 pt box: the page ignores hitSlop. */}
+              <Pressable
+                onPress={onRetry}
+                accessibilityRole="button"
+                className="-m-3 self-start p-3"
+              >
+                {({ pressed }) => (
+                  <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+                    <Text variant="subhead" weight="semibold">
+                      {t('common.retry', 'Retry')}
+                    </Text>
+                  </MotionSurface>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {offline && onRetry ? (
-        <Pressable
-          style={({ pressed }) => [styles.retry, pressed && pressedStyle]}
-          onPress={onRetry}
-          hitSlop={RETRY_HIT_SLOP}
-          accessibilityRole="button"
-        >
-          <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
-        </Pressable>
-      ) : null}
     </View>
   )
 }
-
-const RETRY_HIT_SLOP = { top: 8, bottom: 8 }
-// The text keeps Retry's height so the line doesn't jump when Retry comes and goes.
-const LINE_CONTENT_HEIGHT = 32
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: LIST_ROW_PADDING,
-    // Retry's own inset brings its label to the rows' trailing edge.
-    paddingRight: LIST_ROW_PADDING - spacing.xs,
-    paddingVertical: spacing.sm
-  },
-  text: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: LINE_CONTENT_HEIGHT,
-    justifyContent: 'center'
-  },
-  title: {
-    fontSize: 13,
-    color: colors.textSecondary
-  },
-  detail: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted
-  },
-  retry: {
-    minHeight: LINE_CONTENT_HEIGHT,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs
-  },
-  retryText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.accentBlue
-  }
-}))

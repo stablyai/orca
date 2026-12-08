@@ -2,16 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Animated,
   Platform,
-  Text,
-  View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent
 } from 'react-native'
-import { layout, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-// Title plus one subtitle line before the first layout reports the real height.
-const FALLBACK_TITLE_HEIGHT = 62
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
+// Title plus one subtitle line before the first layout reports the real height: 34 + 2 + 16 + 8.
+const FALLBACK_TITLE_HEIGHT = 60
 // Native lists snap the fold themselves; a page only sees scroll events, so this many quiet frames
 // mean the scroll has stopped with the title half under the bar.
 const WEB_SETTLE_DELAY_MS = 80
@@ -24,15 +22,17 @@ type PageTitleProps = {
   onLayout?: (event: LayoutChangeEvent) => void
 }
 
-// A list's title at the top of its content; it scrolls away and the bar's own title fades in.
+// Paper's large title (28/34 bold) at the top of a list's content; it scrolls away and the bar's own
+// title fades in.
 export function PageTitle({ title, subtitle, onLayout }: PageTitleProps) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.block} onLayout={onLayout}>
-      <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+    <View className="gap-0.5 px-4 pb-2" onLayout={onLayout}>
+      <Text variant="display" numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
-      {subtitle !== undefined ? <View style={styles.subtitleRow}>{subtitle}</View> : null}
+      {subtitle !== undefined ? (
+        <View className="min-w-0 flex-row items-center gap-1">{subtitle}</View>
+      ) : null}
     </View>
   )
 }
@@ -159,23 +159,3 @@ export function useCollapsingTitle(
 
   return { onScroll, touchHandlers, onTitleLayout, reset, barTitleOpacity, barDividerOpacity }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  block: {
-    paddingHorizontal: layout.screenInset,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
-    gap: 3
-  },
-  // Home's "Welcome back" size: room for the name, well short of iOS's 34 pt large title.
-  title: {
-    ...type.pageTitle,
-    color: colors.textPrimary
-  },
-  subtitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0
-  }
-}))

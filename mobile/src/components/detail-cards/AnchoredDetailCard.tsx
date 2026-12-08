@@ -1,11 +1,11 @@
 import type { ReactNode, RefObject } from 'react'
-import { Animated, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import { Animated, StyleSheet, View as NativeView, type HostInstance } from 'react-native'
 import { DetailCardFocusBoundary, DetailCardLayer } from './detail-card-host'
 import type { AnchoredDetailCardState } from './use-anchored-detail-card'
 import { useDetailCardMotion } from './use-detail-card-motion'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { ScrollView, View } from '../../ui/primitives'
 /** Below a trigger by the card's leading/top edges, or above it by its trailing/bottom edges. */
 export type DetailCardPlacement =
   | { side: 'below'; left: number; top: number }
@@ -14,7 +14,7 @@ export type DetailCardPlacement =
 export type DetailCardAnchor = DetailCardPlacement & { origin: { x: number; y: number } }
 
 const CARD_WIDTH = 256
-const EDGE_INSET = spacing.sm
+const EDGE_INSET = 8
 const TRANSITION_MS = 150
 const SLIDE_FROM = -6
 
@@ -41,7 +41,7 @@ export function AnchoredDetailCardLayer({
   const reducedMotion = useReducedMotionEnabled()
   return (
     <DetailCardLayer>
-      <View
+      <NativeView
         ref={layerRef ?? card.layerRef}
         collapsable={false}
         pointerEvents="box-none"
@@ -62,7 +62,7 @@ export function AnchoredDetailCardLayer({
             onSettled={card.onSettled}
           />
         ) : null}
-      </View>
+      </NativeView>
     </DetailCardLayer>
   )
 }
@@ -100,7 +100,6 @@ function AnchoredDetailCard({
   reducedMotion: boolean | null
   onSettled: (motion: number) => void
 } & DetailCardContent): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   // Unknown counts as reduced, so the card never slides before the setting is read.
   const slide = reducedMotion === false
   const motionStyle = useDetailCardMotion({
@@ -132,6 +131,7 @@ function AnchoredDetailCard({
       maxHeight: Math.max(0, bottom - bounds.top - EDGE_INSET)
     }
   }
+  const { left, top, bottom, maxHeight } = placement
   return (
     <>
       <DetailCardFocusBoundary refs={boundaryRefs} index={2} active={active} />
@@ -146,81 +146,47 @@ function AnchoredDetailCard({
         pointerEvents={active ? 'auto' : 'none'}
         style={[
           styles.card,
-          {
-            display: obscured ? 'none' : 'flex',
-            ...placement,
-            width
-          },
+          { display: obscured ? 'none' : 'flex', left, top, bottom, width },
           motionStyle
         ]}
       >
-        <ScrollView contentContainerStyle={styles.content} tabIndex={active ? 0 : -1}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title} selectable>
-              {title}
-            </Text>
-            {titleTrailing ? (
-              <Text style={styles.titleTrailing} selectable>
-                {titleTrailing}
-              </Text>
-            ) : null}
+        {/* The shadow sits outside the clip so overflow can't cut it. */}
+        <View className="rounded-lg shadow-menu">
+          <View className="overflow-hidden rounded-lg bg-popover">
+            <ScrollView
+              style={{ maxHeight }}
+              contentContainerClassName="p-3"
+              tabIndex={active ? 0 : -1}
+            >
+              <View className="flex-row items-baseline justify-between gap-3">
+                {/* min-w-0 lets a long unbroken workspace name wrap inside the row. */}
+                <Text variant="headline" className="min-w-0 shrink" selectable>
+                  {title}
+                </Text>
+                {titleTrailing ? (
+                  <Text tone="muted" className="shrink-0" style={styles.tabular} selectable>
+                    {titleTrailing}
+                  </Text>
+                ) : null}
+              </View>
+              {detail ? (
+                <Text variant="subhead" tone="muted" className="mt-1" selectable>
+                  {detail}
+                </Text>
+              ) : null}
+              {children}
+              {footer ? <View className="mt-2 flex-row items-center gap-2">{footer}</View> : null}
+            </ScrollView>
           </View>
-          {detail ? (
-            <Text style={styles.detail} selectable>
-              {detail}
-            </Text>
-          ) : null}
-          {children}
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </ScrollView>
+        </View>
       </Animated.View>
       <DetailCardFocusBoundary refs={boundaryRefs} index={3} active={active} />
     </>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    position: 'absolute',
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8
-  },
-  content: { padding: spacing.md },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
-  title: {
-    flexShrink: 1,
-    // Lets a long unbroken workspace name wrap inside the row instead of overflowing it.
-    minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  titleTrailing: {
-    color: colors.textMuted,
-    fontSize: typography.bodySize,
-    fontVariant: ['tabular-nums']
-  },
-  detail: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    marginTop: spacing.xs
-  },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.sm
-  }
-}))
+const styles = StyleSheet.create({
+  card: { position: 'absolute' },
+  // react-native-css maps no font-variant-numeric class on native.
+  tabular: { fontVariant: ['tabular-nums'] }
+})

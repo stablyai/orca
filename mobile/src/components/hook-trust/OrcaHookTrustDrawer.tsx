@@ -1,9 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { StyleSheet } from 'react-native'
+import { Check, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
@@ -49,8 +51,6 @@ export function OrcaHookTrustDrawer({
   onDontRun,
   onClose
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const copy = prompt ? hookTrustCopy(t, prompt) : null
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
@@ -59,18 +59,25 @@ export function OrcaHookTrustDrawer({
     <BottomDrawer visible={visible && prompt != null} onClose={onClose} zIndex={zIndex}>
       {prompt && copy ? (
         <View>
-          <View style={styles.trustHeader}>
-            <Text style={styles.title}>{copy.title}</Text>
-            <Text style={styles.subtitle}>{copy.description}</Text>
+          <View className="mb-3 gap-0.5 px-1">
+            <Text variant="title">{copy.title}</Text>
+            <Text variant="subhead" tone="muted">
+              {copy.description}
+            </Text>
           </View>
 
-          <View style={styles.trustScriptBox}>
-            <Text style={styles.trustScriptLabel}>{copy.scriptLabel}</Text>
-            <Text style={styles.trustScriptText}>{prompt.scriptContent}</Text>
+          <View
+            className="mb-3 rounded-lg border-separator bg-card p-3"
+            style={{ borderWidth: StyleSheet.hairlineWidth }}
+          >
+            <Text variant="footnote" tone="muted" className="mb-2">
+              {copy.scriptLabel}
+            </Text>
+            <Text variant="mono">{prompt.scriptContent}</Text>
           </View>
 
           {repoWideTrust ? (
-            <Text style={styles.trustScope}>
+            <Text variant="footnote" tone="muted" className="mb-3 px-1">
               {t(
                 'components.setupHookTrustDrawer.alwaysTrustScope',
                 'Always trust runs future orca.yaml changes in {{repoName}} without asking.',
@@ -79,67 +86,93 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          <View style={styles.trustActionGroup}>
+          {/* Rows sit straight on the sheet, as Paper's Sheet board draws its lists. */}
+          <View className="overflow-hidden rounded-lg">
             {repoWideTrust ? (
               <>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.trustActionRow,
-                    pressed && { backgroundColor: colors.translucentFill }
-                  ]}
+                <TrustActionRow
+                  icon={Check}
+                  label={t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
+                  primary
                   disabled={busy}
                   onPress={onAlwaysTrust}
-                >
-                  <Check size={16} color={colors.textPrimary} />
-                  <Text style={[styles.trustActionText, styles.trustPrimaryActionText]}>
-                    {t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
-                  </Text>
-                </Pressable>
-                <View style={styles.trustActionSeparator} />
+                />
+                <TrustActionSeparator />
               </>
             ) : null}
             {allowRunOnce || !repoWideTrust ? (
               <>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.trustActionRow,
-                    pressed && { backgroundColor: colors.translucentFill }
-                  ]}
+                <TrustActionRow
+                  icon={Check}
+                  label={
+                    !repoWideTrust
+                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
+                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')
+                  }
+                  primary={!repoWideTrust}
                   disabled={busy}
                   onPress={onRunOnce}
-                >
-                  <Check size={16} color={colors.textPrimary} />
-                  <Text
-                    style={[
-                      styles.trustActionText,
-                      !repoWideTrust && styles.trustPrimaryActionText
-                    ]}
-                  >
-                    {!repoWideTrust
-                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
-                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')}
-                  </Text>
-                </Pressable>
-                <View style={styles.trustActionSeparator} />
+                />
+                <TrustActionSeparator />
               </>
             ) : null}
-            <Pressable
-              style={({ pressed }) => [
-                styles.trustActionRow,
-                pressed && { backgroundColor: colors.translucentFill }
-              ]}
+            <TrustActionRow
+              label={t('components.setupHookTrustDrawer.dontRun', "Don't run")}
               disabled={busy}
               onPress={onDontRun}
-            >
-              <Text style={styles.trustActionText}>
-                {t('components.setupHookTrustDrawer.dontRun', "Don't run")}
-              </Text>
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}
     </BottomDrawer>
   )
+}
+
+// Paper ListRow's one-line row: fill-pressed on touch-down, dimmed to faint while disabled.
+function TrustActionRow({
+  icon,
+  label,
+  primary = false,
+  disabled,
+  onPress
+}: {
+  icon?: LucideIcon
+  label: string
+  primary?: boolean
+  disabled: boolean
+  onPress: () => void
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable disabled={disabled} onPress={onPress}>
+      {({ pressed }) => (
+        <MotionSurface
+          className="min-h-11 flex-row items-center gap-3 px-4 py-3"
+          style={pressFillStyle(pressed && !disabled, colors.fillPressed)}
+        >
+          {icon ? (
+            <Icon
+              icon={icon}
+              size={20}
+              color={disabled ? colors.faintForeground : colors.mutedForeground}
+            />
+          ) : null}
+          <Text
+            variant={primary ? 'headline' : 'body'}
+            tone={disabled ? 'faint' : 'foreground'}
+            className="flex-1"
+          >
+            {label}
+          </Text>
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}
+
+// Inset to where an icon row's text starts (16 + 20 + 12), running to the trailing edge.
+function TrustActionSeparator() {
+  return <View className="ml-12 bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
 }
 
 function hookTrustCopy(
@@ -201,74 +234,6 @@ function hookTrustCopy(
       : t('components.setupHookTrustDrawer.scriptLabel', 'Setup script')
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  title: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  subtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2
-  },
-  trustHeader: {
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.md
-  },
-  trustScriptBox: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: spacing.md,
-    marginBottom: spacing.md
-  },
-  trustScriptLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    marginBottom: spacing.sm
-  },
-  trustScriptText: {
-    fontSize: 13,
-    fontFamily: typography.monoFamily,
-    color: colors.textPrimary
-  },
-  trustScope: {
-    fontSize: 13,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.md
-  },
-  trustActionGroup: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
-  },
-  trustActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md
-  },
-  trustActionText: {
-    flex: 1,
-    fontSize: typography.bodySize,
-    color: colors.textPrimary,
-    fontWeight: '500'
-  },
-  trustPrimaryActionText: {
-    fontWeight: '600'
-  },
-  trustActionSeparator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginHorizontal: spacing.md
-  }
-}))
 
 function archiveDescription(t: Translate, sharedFolder: string | null | undefined): string {
   if (sharedFolder === undefined) {

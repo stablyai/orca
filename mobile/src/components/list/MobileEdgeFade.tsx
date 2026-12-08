@@ -1,33 +1,35 @@
 import { useId } from 'react'
-import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { spacing } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+
+const EDGE_CLASS = {
+  top: 'absolute inset-x-0 top-0',
+  bottom: 'absolute inset-x-0 bottom-0',
+  left: 'absolute inset-y-0 left-0',
+  right: 'absolute inset-y-0 right-0'
+} as const
 
 export function MobileEdgeFade({
   edge,
-  size = spacing.lg,
+  size = 16,
   color
 }: {
   edge: 'top' | 'bottom' | 'left' | 'right'
   size?: number
-  /** The surface it fades into; the panel's by default. */
+  /** The surface it fades into; the card's by default. */
   color?: string
 }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const id = `edge-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const horizontal = edge === 'left' || edge === 'right'
   const start = edge === 'top' || edge === 'left'
-  const surface = color ?? colors.bgPanel
+  const surface = color ?? colors.card
   return (
     <View
       pointerEvents="none"
-      style={[
-        styles.fade,
-        horizontal ? styles.horizontal : styles.vertical,
-        styles[edge],
-        horizontal ? { width: size } : { height: size }
-      ]}
+      className={EDGE_CLASS[edge]}
+      style={horizontal ? { width: size } : { height: size }}
     >
       <Svg width="100%" height="100%">
         <Defs>
@@ -47,13 +49,3 @@ export function MobileEdgeFade({
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  fade: { position: 'absolute' },
-  horizontal: { top: 0, bottom: 0 },
-  vertical: { left: 0, right: 0 },
-  left: { left: 0 },
-  right: { right: 0 },
-  top: { top: 0 },
-  bottom: { bottom: 0 }
-})

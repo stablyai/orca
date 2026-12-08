@@ -1,34 +1,27 @@
-import { Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { CheckGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { cn, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { TABULAR_NUMS } from './ListRow'
 
-/** A numbered step as a ListRow's leading mark; ticked once the step is done. */
+/** A numbered step as a ListRow's leading mark (fills its 20 slot); ticked once the step is done. */
 export function ListStepMark({ n, done }: { n: number; done: boolean }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
-    <View style={[styles.step, done && styles.stepDone]}>
+    <View
+      className={cn(
+        'size-5 items-center justify-center rounded-full',
+        done ? 'bg-primary' : 'bg-fill'
+      )}
+    >
       {done ? (
-        <Check size={13} color={colors.bgBase} strokeWidth={3} />
+        <Icon icon={CheckGlyph} size={16} color={colors.primaryForeground} />
       ) : (
-        <Text style={styles.stepNumber}>{n}</Text>
+        <Text variant="caption" weight="medium" tone="muted" style={TABULAR_NUMS}>
+          {n}
+        </Text>
       )}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  step: {
-    width: 22,
-    height: 22,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // bgRaised is the group's own colour in dark; the translucent fill shows on both.
-    backgroundColor: colors.translucentFill
-  },
-  stepDone: { backgroundColor: colors.textPrimary },
-  stepNumber: { fontSize: 12, fontWeight: '600', color: colors.textSecondary }
-}))

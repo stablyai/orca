@@ -34,6 +34,13 @@ export default defineConfig({
           new URL('./src/test-support/generation-store-directory-node.ts', import.meta.url)
         )
       },
+      // Reanimated's ESM build doesn't resolve under Node.
+      {
+        find: /^react-native-reanimated$/,
+        replacement: fileURLToPath(
+          new URL('./src/test-support/react-native-reanimated-node.ts', import.meta.url)
+        )
+      },
       {
         find: 'expo-haptics',
         replacement: fileURLToPath(

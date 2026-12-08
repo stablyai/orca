@@ -1,20 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type ScrollViewInstance,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
-import { cssTransition, MotionView } from '../motion/css-transition'
+import type { ScrollViewInstance, StyleProp, ViewStyle } from 'react-native'
+import { cssTransition } from '../motion/css-transition'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { EASE_OUT } from '../motion/sheet-motion-values'
 import { resolveTabStripScrollOffset } from './tab-strip-scroll'
-import { concentricRadius, feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { ease } from '../../ui/motion'
+import { cn, MotionSurface, Pressable, ScrollView, View } from '../../ui/primitives'
+import { pressFeedbackStyle } from './press-feedback'
 export type MobileSegment<Value extends string> = {
   value: Value
   label: string
@@ -35,7 +28,7 @@ type Props<Value extends string> = {
   fill?: boolean
   /** Like `fill`, but labels too long for an equal share widen their segment and the track scrolls. */
   scrollWhenCrowded?: boolean
-  /** Paints the track like a sheet's grouped rows, so it stands out from the sheet. */
+  /** Kept for callers; Paper's translucent fill track reads on sheets and pages alike. */
   onSheet?: boolean
   /** The track; its default color suits a panel-colored row. */
   style?: StyleProp<ViewStyle>
@@ -47,15 +40,15 @@ type Props<Value extends string> = {
   largeTargets?: boolean
 }
 
-/** A pick-one pill control; each segment reads as a radio button, or as a tab with `tabs`. */
+/** A pick-one control drawn as Paper's SegmentedControl; each segment reads as a radio button, or as a tab with `tabs`. */
 export function MobileSegmentedControl<Value extends string>(props: Props<Value>) {
-  const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
   const [trackWidth, setTrackWidth] = useState(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
   const scrollX = useRef(0)
   // State, never a mutated Map: the React Compiler memoizes what render reads from it.
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({})
+  const [pressedValue, setPressedValue] = useState<string | null>(null)
   const thumbSpan = segmentSpan(props.segments, widths, props.selected)
   const revealSelected = (): void => {
     if (!scrollRef.current || trackWidth === 0) {
@@ -85,9 +78,9 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   const minSegmentWidth = props.largeTargets ? Math.max(equalShareWidth, 44) : equalShareWidth
   const segmentWidth = minSegmentWidth > 0 ? { minWidth: minSegmentWidth } : undefined
   const accessibilityRole = props.tabs ? 'tablist' : 'radiogroup'
-  const activeFill = props.onSheet ? styles.segmentActiveOnSheet : styles.segmentActive
   const segments = props.segments.map((segment) => {
     const active = segment.value === props.selected
+    const pressed = pressedValue === segment.value
     return (
       <Pressable
         key={segment.value}
@@ -115,55 +108,58 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           }
           props.onSelect(segment.value)
         }}
-        // Stretches the 34 pt segment to a 44 pt touch box.
-        hitSlop={props.largeTargets ? undefined : { top: 5, bottom: 5 }}
-        style={({ pressed }) => [
-          styles.segment,
-          props.fill && !props.scrollWhenCrowded && styles.segmentFill,
-          props.scrollWhenCrowded && styles.segmentCrowdable,
-          segmentWidth,
-          props.largeTargets && styles.largeTarget,
+        onPressIn={() => setPressedValue(segment.value)}
+        onPressOut={() => setPressedValue(null)}
+        // Stretches the 28 pt segment to a 44 pt touch box.
+        hitSlop={props.largeTargets ? undefined : { top: 8, bottom: 8 }}
+        style={segmentWidth}
+        className={cn(
+          'justify-center',
+          props.largeTargets ? 'min-h-11' : 'h-7',
+          props.fill && !props.scrollWhenCrowded
+            ? 'min-w-0 flex-1 basis-0 items-center px-2'
+            : props.scrollWhenCrowded
+              ? 'grow items-center px-2'
+              : 'px-3',
           // The sliding thumb draws the selection once it knows where the segment is.
-          active && !thumbSpan && activeFill,
-          pressed && !active && styles.segmentPressed
-        ]}
+          active && !thumbSpan && 'rounded-[8px] bg-card shadow-menu'
+        )}
       >
-        {segment.trailing ? (
-          <View style={styles.segmentRow}>
-            <Text
-              style={[styles.segmentText, active && styles.segmentTextActive]}
-              numberOfLines={1}
-            >
-              {segment.label}
-            </Text>
-            {segment.trailing}
-          </View>
-        ) : (
-          <Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>
+        <MotionSurface
+          className="flex-row items-center justify-center gap-1"
+          style={pressFeedbackStyle('button', pressed && !active, { reduceMotion })}
+        >
+          <Text
+            variant="subhead"
+            weight={active ? 'semibold' : 'regular'}
+            tone={props.disabled ? 'faint' : 'foreground'}
+            numberOfLines={1}
+          >
             {segment.label}
           </Text>
-        )}
+          {segment.trailing}
+        </MotionSurface>
       </Pressable>
     )
   })
-  const sheetStyle = props.onSheet && styles.segmentedOnSheet
   // Childless and out of flow, so sliding its width relays out nothing else. A transition never
   // plays on mount, so the thumb appears in place and slides only between segments.
   const thumb = thumbSpan ? (
-    <MotionView
+    <MotionSurface
       pointerEvents="none"
-      style={[
-        styles.thumb,
-        activeFill,
-        { width: thumbSpan.tabWidth, transform: [{ translateX: thumbSpan.tabX }] },
-        cssTransition(['transform', 'width'], reduceMotion ? 0 : THUMB_SLIDE_MS, EASE_OUT)
-      ]}
+      className="absolute top-0.5 bottom-0.5 left-0 rounded-[8px] bg-card shadow-menu"
+      style={{
+        width: thumbSpan.tabWidth,
+        transform: [{ translateX: thumbSpan.tabX }],
+        ...cssTransition(['transform', 'width'], reduceMotion ? 0 : THUMB_SLIDE_MS, ease.out)
+      }}
     />
   ) : null
   if (!props.scrollWhenCrowded) {
     return (
       <View
-        style={[styles.segmented, sheetStyle, props.style]}
+        className="flex-row items-center rounded-md bg-fill p-0.5"
+        style={props.style}
         accessibilityRole={accessibilityRole}
       >
         {thumb}
@@ -179,8 +175,10 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
       alwaysBounceHorizontal={false}
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      style={[styles.scrollTrack, sheetStyle, props.style]}
-      contentContainerStyle={styles.scrollContent}
+      // The inset sits on the content, so segments scroll out under the track's rounded edge.
+      className="grow-0 rounded-md bg-fill"
+      style={props.style}
+      contentContainerClassName="grow items-center p-0.5"
       accessibilityRole={accessibilityRole}
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
       onScroll={(event) => {
@@ -194,8 +192,9 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   )
 }
 
-const TRACK_INSET = 3
-const THUMB_SLIDE_MS = 200
+const TRACK_INSET = 2
+// Paper slides the indicator on spring.quick (0.25 s, no bounce); width can't spring, so both ease over its 250 ms.
+const THUMB_SLIDE_MS = 250
 
 /** Where the selected segment sits in the scrolled content, once every segment has a width. */
 function segmentSpan(
@@ -217,41 +216,3 @@ function segmentSpan(
   }
   return span && { ...span, contentWidth: left + TRACK_INSET }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  segmented: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.bgBase,
-    borderRadius: radii.control,
-    padding: TRACK_INSET
-  },
-  // Room above and below the label, so it doesn't sit against the track's edges.
-  segment: {
-    minHeight: 34,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: concentricRadius(radii.control, TRACK_INSET)
-  },
-  segmentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  segmentFill: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.xs },
-  segmentCrowdable: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.xs },
-  largeTarget: { minHeight: 44 },
-  thumb: {
-    position: 'absolute',
-    top: TRACK_INSET,
-    bottom: TRACK_INSET,
-    left: 0,
-    borderRadius: concentricRadius(radii.control, TRACK_INSET)
-  },
-  // The inset sits on the content, so segments scroll out under the track's rounded edge.
-  scrollTrack: { flexGrow: 0, backgroundColor: colors.bgBase, borderRadius: radii.control },
-  scrollContent: { flexGrow: 1, alignItems: 'center', padding: TRACK_INSET },
-  segmentedOnSheet: { backgroundColor: colors.sheetGroup },
-  segmentActive: { backgroundColor: colors.bgRaised },
-  // bgRaised is the sheet group's own color in dark; the switch's grey fill lifts off it in both themes.
-  segmentActiveOnSheet: { backgroundColor: colors.translucentFill },
-  segmentText: { ...type.buttonCompact, color: colors.textSecondary },
-  segmentTextActive: { color: colors.textPrimary },
-  segmentPressed: { opacity: feedback.pressedOpacity }
-}))
