@@ -8,6 +8,10 @@ import {
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 import './recovery/remote-runtime-pty-recovery-state'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { runTerminalPasteOperationWithTimeout } from '../../input/paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
 import { executeTerminalPastePlan } from '../../input/paste/terminal-paste-executor'
@@ -232,6 +236,28 @@ describe('remote pane input across a silent outage', () => {
 
     await expect(pasted).resolves.toMatchObject({ status: 'cancelled' })
     expect(sentText()).not.toContain('echo first')
+    transport.destroy?.()
+  })
+
+  it('queues a paste close written while holding and sends it after the reattach', async () => {
+    const { transport, streamId } = await connectPane({ inputAck: 1 })
+    const opener = transport.sendInputAccepted?.(BRACKETED_PASTE_START, 'driving')
+    await vi.waitFor(() => expect(sentInputs()).toHaveLength(1))
+    emitInputAck(streamId, sentInputs()[0].seq)
+    await expect(opener).resolves.toBe(true)
+
+    subscriptionCallbacks?.onClose?.()
+    await vi.waitFor(() => expect(runtimeSubscribe).toHaveBeenCalledTimes(2))
+    expect(transport.isHoldingInput?.()).toBe(true)
+    const close = transport.sendInputAccepted?.(BRACKETED_PASTE_END, 'driving')
+    expect(sentInputs(2)).toEqual([])
+
+    await reconnect({ inputAck: 1 }, 2)
+    await vi.waitFor(() =>
+      expect(sentInputs(2).map((input) => input.text)).toEqual([BRACKETED_PASTE_END])
+    )
+    emitInputAck(latestSubscribePayload().streamId, sentInputs(2)[0].seq)
+    await expect(close).resolves.toBe(true)
     transport.destroy?.()
   })
 
