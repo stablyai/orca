@@ -75,6 +75,7 @@ async function staleClone(
   const initial = commit(writer, 'First remote commit')
   git(writer, 'push', bare, branch)
   git(root, 'clone', bare, folder)
+  git(folder, 'config', 'branch.autoSetupMerge', 'true')
   await fs.writeFile(path.join(writer, 'README.md'), 'Updated remote content\n')
   git(writer, 'add', 'README.md')
   const remote = commit(writer, 'Second remote commit')
@@ -231,6 +232,17 @@ describe('plain-folder TaskFolder base refresh', () => {
       diverged: diverged.remote,
       ahead: ahead.remote
     })
+    // Refreshing an inferred base must preserve the implicit HEAD behavior: no upstream.
+    for (const repository of [clean, dirty, diverged, ahead]) {
+      expect(
+        git(
+          repository.folder,
+          'for-each-ref',
+          '--format=%(refname):%(upstream)',
+          'refs/heads/refresh-bases'
+        )
+      ).toBe('refs/heads/refresh-bases:')
+    }
     await vi.waitFor(() => expect(ref(clean, clean.branch)).toBe(clean.remote), { timeout: 5000 })
     expect(ref(dirty, dirty.branch)).toBe(dirty.initial)
     expect(await fs.readFile(path.join(dirty.folder, 'README.md'), 'utf8')).toBe(
@@ -257,6 +269,18 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(existingHeads.get(existing.name)).toBe(existing.initial)
     expect(ref(existing, existing.branch)).toBe(existing.initial)
     expect(ref(existing, 'refs/remotes/origin/main')).toBe(existing.initial)
+  })
+
+  it('retains automatic tracking for an explicitly requested remote member base', async () => {
+    const project = await fixture()
+    const remote = await staleClone(project, 'remote')
+    const heads = await createTask(project, [remote], true, 'remote-override', {
+      remote: 'refs/remotes/origin/main'
+    })
+    expect(heads.has(remote.name)).toBe(true)
+    expect(
+      git(remote.folder, 'for-each-ref', '--format=%(upstream)', 'refs/heads/remote-override')
+    ).toBe('refs/remotes/origin/main')
   })
 
   it('keeps an explicitly qualified local member base instead of refreshing it', async () => {

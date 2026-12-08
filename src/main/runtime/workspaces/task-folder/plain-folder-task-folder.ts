@@ -216,6 +216,8 @@ export async function materializePlainFolderTaskFolder(args: {
           ? [
               'worktree',
               'add',
+              // An inferred tracking ref replaced HEAD only as the start commit, not as an upstream.
+              ...(refresh && !resolvedBase ? ['--no-track'] : []),
               '-b',
               safeBranchName,
               '--end-of-options',
