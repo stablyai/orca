@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { fakeModel, registerModel } from './editor-save-model-fixture'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
-import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
+import {
+  __clearSelfWriteRegistryForTests,
+  getRecentSelfWrite
+} from '../../external-changes/editor-self-write-registry'
 import {
   createEditorStore,
   createFakeEditorDisk,
@@ -13,6 +17,12 @@ import {
 
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: () => undefined
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: vi.fn(async (_target: unknown, _method: string, args: { content: string }) => ({
+    kind: 'formatted',
+    text: args.content.replace(/ {2,}/g, ' ')
+  }))
 }))
 
 const PATH = '/repo/a.ts'
@@ -141,5 +151,74 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(await queued).toBe('written')
     expect(disk.files.get(PATH)).toBe('ab')
     expect(file('a').isDirty).toBe(false)
+  })
+})
+
+describe('editor save queue: format on save', () => {
+  const UNFORMATTED = 'x  =  1\n'
+  const FORMATTED = 'x = 1\n'
+  let disk: FakeEditorDisk
+  let store: ReturnType<typeof createEditorStore>
+  let queue: EditorSaveQueue
+  let unregisterModel = (): void => {}
+
+  beforeEach(() => {
+    disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [PATH]: UNFORMATTED }))
+    store = createEditorStore()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial state; the save path reads only these slices.
+    store.setState({
+      openFiles: [tab('a')],
+      settings: { editorAutoSave: false, editorFormatOnSave: true },
+      worktreesByRepo: {
+        'repo-1': [{ id: 'wt-1', repoId: 'repo-1', hostId: 'local', path: '/repo' }]
+      }
+    } as never)
+    withLoadedBaselines(store, disk)
+    queue = createEditorSaveQueue(store)
+  })
+
+  afterEach(() => {
+    unregisterModel()
+    queue.dispose()
+    __clearSelfWriteRegistryForTests()
+    vi.unstubAllGlobals()
+  })
+
+  it('writes the formatted text into the open editor of a clean file and leaves it saved', async () => {
+    const { state, model } = fakeModel(UNFORMATTED)
+    unregisterModel = registerModel(model)
+
+    expect(await queue.queueSave(store.getState().openFiles[0], UNFORMATTED, 'user')).toBe(
+      'written'
+    )
+
+    expect(disk.files.get(PATH)).toBe(FORMATTED)
+    expect(state.text).toBe(FORMATTED)
+    expect(store.getState().openFiles[0].isDirty).toBe(false)
+    expect(store.getState().editorDrafts.a).toBeUndefined()
+    expect(getRecentSelfWrite(PATH)?.content).toBe(FORMATTED)
+  })
+
+  it('leaves an edited file saved with the formatted draft settled', async () => {
+    store.getState().setEditorDraft('a', UNFORMATTED)
+    store.getState().markFileDirty('a', true)
+
+    expect(await queue.queueSave(store.getState().openFiles[0], UNFORMATTED, 'user')).toBe(
+      'written'
+    )
+
+    expect(disk.files.get(PATH)).toBe(FORMATTED)
+    expect(store.getState().openFiles[0].isDirty).toBe(false)
+    expect(store.getState().editorDrafts.a).toBeUndefined()
+  })
+
+  it('does not mark a clean file dirty when the formatter returns the same text', async () => {
+    disk.files.set(PATH, FORMATTED)
+    withLoadedBaselines(store, disk)
+
+    await queue.queueSave(store.getState().openFiles[0], FORMATTED, 'user')
+
+    expect(store.getState().openFiles[0].isDirty).toBe(false)
+    expect(store.getState().editorDrafts.a).toBeUndefined()
   })
 })
