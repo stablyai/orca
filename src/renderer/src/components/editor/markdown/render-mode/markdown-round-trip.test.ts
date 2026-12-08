@@ -198,3 +198,29 @@ describe('rich markdown round trip', () => {
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
   })
 })
+
+describe('linked images in rich markdown', () => {
+  it.each([
+    ['a linked image alone', '[![alt](i.png)](https://example.com)'],
+    ['a linked image inside a sentence', 'see [![a](i.png)](https://example.com/u) now'],
+    [
+      'a badge row of two linked images',
+      '[![build](b.svg)](https://ci.example.com) [![npm](n.svg)](https://npm.example.com)'
+    ],
+    ['a linked image with a link title', '[![a](i.png)](https://example.com "Home")'],
+    ['an image with a title inside a link', '[![a](i.png "Pic")](https://example.com)'],
+    ['a plain image', '![alt](i.png)'],
+    ['a plain link', '[text](https://example.com "T")'],
+    ['an image next to a link', '![a](i.png) [text](https://example.com)']
+  ])('keeps %s through two round trips', (_name, markdown) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(markdown)
+    expect(roundTripMarkdown(once)).toBe(markdown)
+  })
+
+  it('keeps the link when text shares the link with the image', () => {
+    const once = roundTripMarkdown('[![a](i.png) text](https://example.com)')
+    expect(once).toBe('[![a](i.png)](https://example.com) [text](https://example.com)')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+})
