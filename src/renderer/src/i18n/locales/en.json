@@ -31888,7 +31888,8 @@
       "runningNamed": "Running {{name}}",
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
-      "disconnected": "Disconnected"
+      "disconnected": "Disconnected",
+      "projectSection": "Project"
     },
     "needs": {
       "access": "{{person}} asked for access",
