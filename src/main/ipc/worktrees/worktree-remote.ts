@@ -41,6 +41,7 @@ import type {
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
 import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
@@ -728,7 +729,8 @@ export async function prepareWorktreePushTarget(
             repoId,
             hostId
           )
-        : false
+        : false,
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions)
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
