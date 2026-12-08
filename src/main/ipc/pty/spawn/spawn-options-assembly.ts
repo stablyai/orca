@@ -125,13 +125,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const claudeEnv = { ...process.env, ...env }
-  // A WSL guest's Claude folder is known only for a launch Orca prepared.
-  const claudeConfigDir =
-    input.codexRuntime === 'wsl' ? input.claudeAuth?.configDir : defaultClaudeConfigDir(claudeEnv)
-  if (claudeConfigDir) {
-    Object.assign(env, await claudeBashEditDiffDefaultEnv(claudeEnv, claudeConfigDir))
-  }
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
     command: openCodeLaunch.command,
@@ -241,6 +234,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions,
       env
     })
+    const spawnEnv = spawnOptions.env ?? env
+    const claudeEnv = { ...process.env, ...spawnEnv }
+    // A WSL guest's Claude folder is known only for a launch Orca prepared.
+    const configDir = isLocalHostShell
+      ? defaultClaudeConfigDir(claudeEnv)
+      : input.claudeAuth?.configDir
+    Object.assign(spawnEnv, await claudeBashEditDiffDefaultEnv(claudeEnv, configDir))
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

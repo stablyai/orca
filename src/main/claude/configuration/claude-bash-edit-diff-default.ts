@@ -10,10 +10,10 @@ const BASH_EDIT_DIFF_OPT_IN = /"bashEditDiffEnabled"\s*:\s*true/
  *  off unless chosen. The env var overrides `bashEditDiffEnabled`, so an opt-in there is checked. */
 export async function claudeBashEditDiffDefaultEnv(
   env: NodeJS.ProcessEnv,
-  configDir: string
+  configDir: string | undefined
 ): Promise<Record<string, string>> {
   const chosen = Object.keys(env).some((key) => key.toUpperCase() === BASH_EDIT_DIFF_ENV)
-  if (chosen || (await blockedWslDistroForPath(configDir))) {
+  if (chosen || !configDir || (await blockedWslDistroForPath(configDir))) {
     return {}
   }
   const settings = await Promise.all(
