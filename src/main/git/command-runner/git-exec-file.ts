@@ -45,6 +45,7 @@ import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -55,6 +56,7 @@ async function gitExecFileAsyncUnlocked(
   return withGitSpan(
     { args, cwd: options.cwd, admissionTier: options.admissionTier },
     async (span) => {
+      const network = classifyGitCommand(args) === 'network'
       if (options.onStderr && options.terminationBarrier) {
         throw new Error('onStderr is not supported with terminationBarrier.')
       }
@@ -94,6 +96,13 @@ async function gitExecFileAsyncUnlocked(
         }
         if (envChanged || hostPathChanged) {
           resolved = resolveGitCommand(args, effectiveOptions, false, true)
+        }
+      }
+      // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
+      if (classifyGitCommand(args) === 'network' && !resolved.wsl) {
+        const env = withSettingsProxyEnv(effectiveOptions.env)
+        if (env !== effectiveOptions.env) {
+          effectiveOptions = { ...effectiveOptions, env }
         }
       }
       const isNetworkCommand =

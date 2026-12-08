@@ -35,6 +35,8 @@ import {
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 
 export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
 
@@ -88,6 +90,10 @@ function streamInSpan(
       gitOptions.env = await environmentReady
     }
     resolved = resolveGitCommand(args, gitOptions)
+    // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
+    if (classifyGitCommand(args) === 'network' && !resolved.wsl) {
+      gitOptions.env = withSettingsProxyEnv(gitOptions.env)
+    }
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,

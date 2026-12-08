@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { withConfiguredProxyEnv } from './configured-proxy-child-env'
+import { withConfiguredProxyEnv, withSettingsProxyEnv } from './configured-proxy-child-env'
 
 const SETTINGS_PROXY = 'http://proxy.example:3128'
 
@@ -101,5 +101,77 @@ describe('withConfiguredProxyEnv', () => {
     setNetworkProxySettingsSource(() => ({ httpProxyUrl: '', httpProxyBypassRules: '' }))
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
     expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
+  })
+})
+
+describe('withSettingsProxyEnv', () => {
+  afterEach(() => {
+    setNetworkProxySettingsSource(null)
+  })
+
+  it('lets the Settings proxy override an inherited one and keeps only its bypass rules', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost;10.0.0.0/8'
+    }))
+
+    const env = withSettingsProxyEnv({
+      PATH: '/usr/bin',
+      HTTPS_PROXY: 'http://inherited:1234',
+      NO_PROXY: 'corp.internal'
+    })
+
+    expect(env).toMatchObject({
+      PATH: '/usr/bin',
+      HTTPS_PROXY: SETTINGS_PROXY,
+      https_proxy: SETTINGS_PROXY,
+      NO_PROXY: 'localhost,10.0.0.0/8',
+      no_proxy: 'localhost,10.0.0.0/8'
+    })
+  })
+
+  it('returns the caller env unchanged when no Settings proxy is configured', () => {
+    const callerEnv = { PATH: '/usr/bin', HTTPS_PROXY: 'http://inherited:1234' }
+
+    expect(withSettingsProxyEnv(callerEnv)).toBe(callerEnv)
+    expect(withSettingsProxyEnv(undefined)).toBeUndefined()
+  })
+
+  it('clears an inherited NO_PROXY when the Settings bypass list is empty', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: 'corp.internal' })
+
+    expect(env).toMatchObject({ HTTPS_PROXY: SETTINGS_PROXY, NO_PROXY: '', no_proxy: '' })
+  })
+
+  it('keeps the caller env when only bypass rules are set', () => {
+    const callerEnv = { PATH: '/usr/bin' }
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: '',
+      httpProxyBypassRules: 'corp.internal'
+    }))
+
+    expect(withSettingsProxyEnv(callerEnv)).toBe(callerEnv)
+  })
+
+  it('drops case-variant aliases on Windows so the Settings proxy wins', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost'
+    }))
+
+    const env = withSettingsProxyEnv(
+      { PATH: 'C:\\Windows', Https_Proxy: 'http://inherited:1234', No_Proxy: 'corp.internal' },
+      undefined,
+      'win32'
+    )
+
+    expect(env).toMatchObject({ HTTPS_PROXY: SETTINGS_PROXY, NO_PROXY: 'localhost' })
+    expect(env && 'Https_Proxy' in env).toBe(false)
+    expect(env && 'No_Proxy' in env).toBe(false)
   })
 })
