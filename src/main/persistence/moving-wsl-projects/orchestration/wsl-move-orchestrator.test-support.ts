@@ -64,15 +64,28 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     hasHost: vi.fn(() => true),
     isDistroInUse: vi.fn(() => true),
     preview: vi.fn(async (distro: string) => ready(distro)),
-    start: vi.fn(async () => moved),
+    start: vi.fn(
+      async (
+        _distro: string,
+        _stillWanted: () => boolean,
+        _fromPreview: unknown,
+        _initiator: unknown,
+        prepare?: () => Promise<void>
+      ) => {
+        await prepare?.()
+        return moved
+      }
+    ),
     finishedMove: () => null,
     checkMovedDistro: vi.fn(async () => 'present' as const),
     movedDistros: () => [],
+    turnOnRetakeAutomations: vi.fn(async () => {}),
     releaseForNewHost: vi.fn(async () => ({
       kind: 'released' as const,
       distroGuid: 'new-guid',
       remaining: null,
-      left: []
+      left: [],
+      automations: []
     })),
     load: () => ({ kind: 'missing' }),
     listKnownDistros: async () => [],

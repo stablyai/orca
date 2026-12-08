@@ -13,8 +13,7 @@ import { readWslMoveOrchestratorRecords } from '../../persistence/moving-wsl-pro
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   releaseWslMovesForNewHost,
-  type WslMoveNewHostRelease,
-  type WslMoveNewHostReleasePorts
+  type WslMoveNewHostRelease
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
 import type { Store } from '../../persistence/loading-store/store'
@@ -22,6 +21,11 @@ import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiesce
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import { readWslFoldersPresent } from './wsl-move-new-host-folders'
+import { runWslMoveHostAutomationsExclusive } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
+import {
+  applyWslMoveAutomationStatesHere,
+  type WslMoveHostAutomationPorts
+} from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-host-automations'
 import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
@@ -92,10 +96,29 @@ type NewHostStore = Pick<
   | 'flushPendingOrThrowAsync'
 >
 
-/** The automation writes undo used, so a dropped move's copies here turn back on. */
-export function wslMoveAutomationsHere(
-  store: NewHostStore
-): WslMoveNewHostReleasePorts['automationsHere'] {
+type AutomationsHere = Pick<
+  WslMoveHostAutomationPorts,
+  'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
+>
+
+/**
+ * A re-take is starting: the automations its dropped moves turned off here turn back on, so the
+ * move carries them to the host enabled. Never earlier, so a re-take that never starts runs none.
+ */
+export async function turnOnWslMoveRetakeAutomations(
+  store: NewHostStore,
+  ids: readonly string[]
+): Promise<void> {
+  await runWslMoveHostAutomationsExclusive(async () => {
+    await applyWslMoveAutomationStatesHere(
+      wslMoveAutomationsHere(store),
+      Object.fromEntries(ids.map((id) => [id, true]))
+    )
+  })
+}
+
+/** The automation writes undo used. */
+export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
   return {
     listHere: () => store.listAutomations(),
     setHere: (updates) => {
@@ -169,7 +192,6 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    automationsHere: wslMoveAutomationsHere(store),
     reloadWindow: () =>
       new Promise<void>((resolve) => {
         holdWslMoveWindowWrites()

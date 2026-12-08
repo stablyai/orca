@@ -117,6 +117,11 @@ export type WslMoveOrchestratorRecord = {
    * journaled until the user removes them (no folder) or adds their folder on the host.
    */
   newDistroProjects?: { projects: WslMoveNewDistroProject[] }
+  /**
+   * R38: automations the user's Move to a replaced distro's host left off here when it dropped
+   * their moves. They turn back on only when the re-take really starts.
+   */
+  retakeAutomations?: string[]
 }
 
 /** One moved project a replaced distro's host could not re-take. */

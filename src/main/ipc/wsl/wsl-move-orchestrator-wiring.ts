@@ -15,7 +15,11 @@ import {
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
-import { movedWslDistros, releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
+import {
+  movedWslDistros,
+  releaseWslMovesForNewHostNow,
+  turnOnWslMoveRetakeAutomations
+} from './wsl-move-new-host-wiring'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
@@ -49,7 +53,11 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
-import { answerWslMoveSleptPanes, requestSleptPanes } from './wsl-move-orchestrator-slept-panes'
+import {
+  answerWslMoveSleptPanes,
+  noteWslMoveSleptPanesAnswerer,
+  requestSleptPanes
+} from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
@@ -64,7 +72,8 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
   'wslMoveOrchestrator:list',
   'wslMoveOrchestrator:projectOpened',
   'wslMoveOrchestrator:userAction',
-  'wslMoveOrchestrator:answerSleptPanes'
+  'wslMoveOrchestrator:answerSleptPanes',
+  'wslMoveOrchestrator:sleptPanesReady'
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -163,12 +172,13 @@ function createOrchestrator(
         { distro, sleptPanes: await requestSleptPanes() },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
-    start: async (distro, stillWanted, fromPreview, initiator) => {
+    start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
+      await prepare?.()
       return runTrackedWslMove(driverDeps(), initiator, (deps) =>
         moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
       )
@@ -177,6 +187,7 @@ function createOrchestrator(
     movedDistros: () => movedWslDistros(userDataPath),
     releaseForNewHost: (distro) =>
       releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
+    turnOnRetakeAutomations: (ids) => turnOnWslMoveRetakeAutomations(store, ids),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
     load: sidecar.load,
@@ -253,6 +264,11 @@ export function registerWslMoveOrchestrator(
       return orchestrator.userAction(request.distro, action, keys)
     }
   )
+  ipcMain.handle('wslMoveOrchestrator:sleptPanesReady', (event: { sender?: WebContents }) => {
+    if (event.sender && isMainWindow(event.sender)) {
+      noteWslMoveSleptPanesAnswerer(event.sender)
+    }
+  })
   ipcMain.handle(
     'wslMoveOrchestrator:answerSleptPanes',
     (event: { sender?: WebContents }, request: unknown): void => {

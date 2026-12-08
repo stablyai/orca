@@ -110,15 +110,22 @@ export function applyWslMoveNewHostAccepted(
 /** The user's Move dropped the newest moves to re-take them; the GUID stands for what is left. */
 export function applyWslMoveNewHostReleased(
   record: WslMoveOrchestratorRecord,
-  release: { distroGuid: string; remaining: string | null; left: WslMoveNewDistroProject[] },
+  release: {
+    distroGuid: string
+    remaining: string | null
+    left: WslMoveNewDistroProject[]
+    automations: string[]
+  },
   now: number
 ): WslMoveOrchestratorRecord {
   const { acceptedDistro: _previous, ...rest } = withWslMoveNewDistroProjects(record, release.left)
   const { distroGuid, remaining } = release
+  const automations = [...new Set([...(record.retakeAutomations ?? []), ...release.automations])]
   return {
     ...rest,
     updatedAt: now,
-    ...(remaining ? { acceptedDistro: { migrationId: remaining, distroGuid } } : {})
+    ...(remaining ? { acceptedDistro: { migrationId: remaining, distroGuid } } : {}),
+    ...(automations.length > 0 ? { retakeAutomations: automations } : {})
   }
 }
 

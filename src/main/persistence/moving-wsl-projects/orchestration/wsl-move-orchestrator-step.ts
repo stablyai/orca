@@ -164,7 +164,8 @@ export async function runWslMoveOrchestratorStep(
     record = commit(applyWslMoveNewHostReleased(record, release, now()))
   }
   // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
-  if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
+  // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
+  if (trigger !== 'user' && !record.userAsked && !ports.autoMovesBridgeProjects()) {
     return
   }
   if (!mayStartWslMove(record, trigger, now(), ports.appVersion)) {
@@ -203,11 +204,22 @@ export async function runWslMoveOrchestratorStep(
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
+  // A re-take's automations turn back on only now, once the port has waited and still starts it.
+  const retake = record.retakeAutomations
+  let prepared = false
+  const prepare = retake
+    ? async () => {
+        await ports.turnOnRetakeAutomations(retake)
+        prepared = true
+      }
+    : undefined
   const result = await settle(() =>
-    ports.start(distro, () => !changedUnder(started), fromPreview, initiator)
+    ports.start(distro, () => !changedUnder(started), fromPreview, initiator, prepare)
   )
   if (!changedUnder(record)) {
-    commit(apply(record, result), result)
+    const next = apply(record, result)
+    const { retakeAutomations: _turnedOn, ...settled } = next
+    commit(prepared ? settled : next, result)
   }
 }
 

@@ -118,6 +118,7 @@ const recordSchema = lazyZodSchema(() =>
       .object({ migrationId: z.string(), distroGuid: z.string() })
       .optional()
       .catch(undefined),
+    retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
     newDistroProjects: z
       .object({
         projects: z

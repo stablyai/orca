@@ -6,7 +6,8 @@
  * host holds stays fenced (no duplicate row), one with no row stays journaled (its moved chats
  * keep their record). Every project left journaled that the host lacks is named to the user: one
  * whose folder is gone, and one whose folder is there but whose move could not be released.
- * Nothing is stopped or reopened here: there is no bridge bring-back.
+ * Nothing is stopped or reopened here, and no automation turns back on: there is no bridge
+ * bring-back.
  */
 import {
   WSL_MOVE_CUTOVER_PHASES,
@@ -18,13 +19,7 @@ import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-re
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
 import { listWslMoveCutoverChain, removeCommittedWslMoveCutover } from './wsl-move-cutover-journal'
-import { runWslMoveHostAutomationsExclusive } from './wsl-move-host-automations-lock'
 import { wslMoveRowKey, wslMoveScopeRefs, type WslMoveRowRef } from './wsl-move-retained-source'
-import {
-  applyWslMoveAutomationStatesHere,
-  wslMoveAutomationsOnBeforeMove,
-  type WslMoveHostAutomationPorts
-} from './wsl-move-undo-host-automations'
 
 export type WslMoveNewHostRelease =
   /**
@@ -41,6 +36,11 @@ export type WslMoveNewHostRelease =
       distroGuid: string
       remaining: string | null
       left: WslMoveNewDistroProject[]
+      /**
+       * The dropped moves turned these off here. They stay off until the re-take really starts,
+       * so a re-take that never starts leaves nothing running here.
+       */
+      automations: string[]
     }
   /** The distro is not running; nothing here starts it. */
   | { kind: 'unreachable' }
@@ -58,11 +58,6 @@ export type WslMoveNewHostReleasePorts = {
   adoptDistroGuid: (environmentId: string, distroGuid: string) => Promise<void>
   /** `wslMoveRowKey`s of the project rows this profile still has. */
   localRowKeys: () => ReadonlySet<string>
-  /** The move turned its automations off here; a dropped move turns them back on, so they carry. */
-  automationsHere: Pick<
-    WslMoveHostAutomationPorts,
-    'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
-  >
   /** Holds window saves and reloads it, so a stale window never writes the dropped moves back. */
   reloadWindow: () => Promise<void>
 }
@@ -179,25 +174,15 @@ export async function releaseWslMovesForNewHost(
     return { kind: 'held', distroGuid, left: left() }
   }
   let released = 0
+  const automations: string[] = []
   let failure: string | null = null
   // Held from here, so no dialog move or preview claims the distro mid-release.
   const endRun = beginWslMoveUndoRun(distro)
   try {
     // Re-read each time: a move may have finished since the host connect.
     for (let move = newest(); move && retakable(move); move = newest()) {
-      const current = move
-      await runWslMoveHostAutomationsExclusive(async () => {
-        const revert = await applyWslMoveAutomationStatesHere(
-          ports.automationsHere,
-          wslMoveAutomationsOnBeforeMove(current)
-        )
-        try {
-          removeCommittedWslMoveCutover(userDataPath, current.migrationId)
-        } catch (error) {
-          await revert()
-          throw error
-        }
-      })
+      removeCommittedWslMoveCutover(userDataPath, move.migrationId)
+      automations.push(...(move.automationsToReenable ?? []))
       released++
     }
   } catch (error) {
@@ -213,6 +198,7 @@ export async function releaseWslMovesForNewHost(
     kind: 'released',
     distroGuid,
     remaining: newest()?.migrationId ?? null,
-    left: left()
+    left: left(),
+    automations: [...new Set(automations)]
   }
 }

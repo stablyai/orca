@@ -167,6 +167,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
     const { rig, result } = moveToHost('fresh', holding)
     await expect(result).resolves.toEqual({
       kind: 'released',
+      automations: [],
       distroGuid: NEW_GUID,
       remaining: null,
       left: []

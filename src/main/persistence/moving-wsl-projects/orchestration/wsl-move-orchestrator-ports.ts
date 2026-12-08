@@ -65,7 +65,9 @@ export type WslMoveOrchestratorPorts = {
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
     fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
     /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
-    initiator: WslMoveInitiator
+    initiator: WslMoveInitiator,
+    /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
+    prepare?: () => Promise<void>
   ) => Promise<WslMoveResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
   /** R38: reads the registry; never boots the distro. */
@@ -74,6 +76,8 @@ export type WslMoveOrchestratorPorts = {
   movedDistros: () => readonly string[]
   /** R38 Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */
   releaseForNewHost: (distro: string) => Promise<WslMoveNewHostRelease>
+  /** Turns these automations back on here (a dropped move had turned them off). */
+  turnOnRetakeAutomations: (ids: readonly string[]) => Promise<void>
   load: () => WslMoveOrchestratorLoad
   /** Throws on failure; never called before a load succeeded. */
   save: (

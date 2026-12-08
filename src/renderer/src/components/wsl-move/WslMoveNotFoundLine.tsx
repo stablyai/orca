@@ -11,7 +11,10 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
-import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveNewDistroProject,
+  WslMoveOrchestratorRecord
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 // The line stays one line's worth; the rest are counted in the number.
 const NAMES_SHOWN = 5
@@ -19,6 +22,16 @@ const NAMES_SHOWN = 5
 export function wslMoveProjectNames(projects: readonly WslMoveNewDistroProject[]): string {
   const shown = projects.slice(0, NAMES_SHOWN).map(({ name }) => name)
   return projects.length > NAMES_SHOWN ? `${shown.join(', ')}, …` : shown.join(', ')
+}
+
+const isOpen = (project: WslMoveNewDistroProject): boolean =>
+  project.folder === 'missing' ? !project.removed : !project.added
+
+/** Whether a record names projects the user has not removed or added yet, whatever its state. */
+export function hasOpenWslMoveNewDistroProjects(
+  record: Pick<WslMoveOrchestratorRecord, 'newDistroProjects'> | undefined
+): boolean {
+  return record?.newDistroProjects?.projects.some(isOpen) ?? false
 }
 
 function missingText(t: Translate, distro: string, projects: readonly WslMoveNewDistroProject[]) {

@@ -158,19 +158,13 @@ export function useNewHostRig() {
             setWslHostDistroId(userDataPath, environmentId, guid),
           localRowKeys: () =>
             new Set(state.repos.map(({ id }) => wslMoveRowKey({ kind: 'repo', id }))),
-          automationsHere: {
-            listHere: () => automations,
-            setHere: (updates) => {
-              for (const { id, enabled } of updates) {
-                automations.find((entry) => entry.id === id)!.enabled = enabled
-              }
-              return { applied: [...updates] }
-            },
-            advanceHere: () => {},
-            flushHere: async () => {}
-          },
           reloadWindow: async () => {}
         }),
+      turnOnRetakeAutomations: async (ids) => {
+        for (const entry of automations) {
+          entry.enabled ||= ids.includes(entry.id)
+        }
+      },
       preview: vi.fn(async (distro: string) => {
         const host = options.host
         const holding = host === 'stopped' || host instanceof Error ? nothingHeld : host

@@ -1,5 +1,5 @@
 /** A WSL host saved by the old distro's Add, and the connect rig that reaches its replacement. */
-import { vi } from 'vitest'
+import { vi, type Mock } from 'vitest'
 import {
   encodePairingOffer,
   parsePairingCode
@@ -138,7 +138,7 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
         : { verdict: 'foreign', detail: 'unexpected E2EE handshake frame' }
     }
   })
-  const running = vi.fn(async () => true)
+  const running: Mock<() => Promise<boolean>> = vi.fn(async () => true)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect calls only these.
   const connector = {
     connect: (distro, { noBoot, ...options } = {}) =>
@@ -151,7 +151,7 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
     WslHostConnector,
     'connect' | 'forgetPairingFailures' | 'get' | 'readOrcadPublicKey'
   > as WslHostConnector
-  const pairingChanged = vi.fn()
+  const pairingChanged: Mock<WslHostServiceDependencies['pairingChanged']> = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect reads only these.
   const deps = {
     userDataPath: () => userDataPath,

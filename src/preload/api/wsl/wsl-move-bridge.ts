@@ -101,6 +101,8 @@ export const wslMoveApi: WslMoveApi = {
     const handler = (_event: Electron.IpcRendererEvent, request: { requestId: string }) =>
       listener(request.requestId)
     ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    // Main waits for this before asking, so a page still loading is never asked and timed out.
+    void ipcRenderer.invoke('wslMoveOrchestrator:sleptPanesReady').catch(() => {})
     return () =>
       ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
   },

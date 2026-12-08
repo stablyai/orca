@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { MOVED_REPO } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import {
@@ -10,6 +10,7 @@ import {
 import { listAndRecordWslMovedProjects } from '../desktop-state/wsl-moved-projects'
 import { loadWslMoveFence } from '../quiescence/wsl-move-scope-guard'
 import { stateOf } from './wsl-move-orchestrator.test-support'
+import { WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS } from './wsl-move-orchestrator-transitions'
 import {
   movedUnderOldGuid,
   NEW_GUID,
@@ -54,6 +55,31 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
     expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
     expect(ports.start).toHaveBeenCalledTimes(1)
     expect(orchestrator.list()[0]?.answer).toBeNull()
+  })
+
+  it('keeps a re-take’s automations off while the reloaded window cannot answer yet', async () => {
+    seedWslMoveCutover(
+      rig.userDataPath,
+      movedUnderOldGuid('m0', ['repo-1'], { automationsToReenable: ['auto-1'] })
+    )
+    const automations = [{ id: 'auto-1', enabled: false }]
+    const { ports, orchestrator } = start({ host: nothingHeld, automations })
+    const startWhenReady = ports.start
+    ports.start = vi.fn(async () => {
+      throw new Error('wsl_move_window_unavailable')
+    })
+    await moveToHost(orchestrator)
+    expect(chain()).toEqual([])
+    expect(automations).toEqual([{ id: 'auto-1', enabled: false }])
+    expect(orchestrator.list()[0]).toMatchObject({
+      state: { kind: 'backoff' },
+      retakeAutomations: ['auto-1']
+    })
+    ports.start = startWhenReady
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS)
+    await orchestrator.whenIdle()
+    expect(automations).toEqual([{ id: 'auto-1', enabled: true }])
+    expect(orchestrator.list()[0]?.retakeAutomations).toBeUndefined()
   })
 
   it('keeps projects the host holds fenced: no duplicate rows on a partly restored host', async () => {
