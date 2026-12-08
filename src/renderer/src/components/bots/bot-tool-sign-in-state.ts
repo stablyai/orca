@@ -55,6 +55,8 @@ export type HostAttempt = {
   view: BotToolSignInAttemptView
   /** The page is open in this device's browser and its address comes back by paste. */
   paste: boolean
+  /** The page opened in this device's regular browser (paste or local loopback relay). */
+  regularBrowser?: boolean
 }
 export const hostAttempts = new Map<string, HostAttempt>()
 
