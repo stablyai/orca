@@ -8,7 +8,8 @@ import {
   ConnectorDiscordInstallResponse,
   ConnectorDiscordJoinGuildResponse,
   ConnectorDiscordPeopleResponse,
-  ConnectorDiscordState
+  ConnectorDiscordState,
+  DISCORD_WORKSPACE
 } from '../../shared/connector-bot-discord-contract'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
 import { offAnswer } from './bots-cloud-answer'
@@ -84,6 +85,18 @@ export function discordCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
       // Match strictly on HTTP 409, never the response body's error string.
       return !res.ok && res.status === 409
         ? { ok: false as const, error: BOT_DISCORD_GUILD_IN_USE }
+        : discordCloudAnswer(res)
+    },
+    unlinkDiscord: async (userId: string) => {
+      const res = await cloud.call(
+        `${CONNECTOR_PATHS.links}/${['discord', DISCORD_WORKSPACE, userId].map(encodeURIComponent).join('/')}`,
+        undefined,
+        z.undefined(),
+        { method: 'DELETE' }
+      )
+      // Already unlinked (404 not_linked) is idempotent, matching Linear and GitHub unlink routes.
+      return !res.ok && res.status === 404 && res.error === 'not_linked'
+        ? { ok: true as const, value: undefined }
         : discordCloudAnswer(res)
     }
   }

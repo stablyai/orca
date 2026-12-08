@@ -118,15 +118,7 @@ describe('Discord connector entries and two-step setup', () => {
     }
     expect(
       botDiscordSetupStep(linked, idle, { doneServer: null, atCap: false, usedWorkspaces: 0 })
-    ).toMatchObject({ kind: 'install', account: { userId: USER_1 } })
-    expect(
-      botDiscordSetupStep(linked, idle, {
-        doneServer: null,
-        atCap: false,
-        usedWorkspaces: 0,
-        backToStep1: true
-      })
-    ).toMatchObject({ kind: 'link' })
+    ).toMatchObject({ kind: 'install', account: { userId: USER_1 }, error: null })
 
     const nearCap = sampleEntry({
       linearWorkspaces: [
