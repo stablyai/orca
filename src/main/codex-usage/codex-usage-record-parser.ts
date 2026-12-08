@@ -66,14 +66,14 @@ export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext
 ): CodexUsageParsedEvent | null {
-  let parsed: CodexUsageRawRecord
+  let parsed: CodexUsageRawRecord | null
   try {
-    parsed = JSON.parse(line) as CodexUsageRawRecord
+    parsed = JSON.parse(line) as CodexUsageRawRecord | null
   } catch {
     return null
   }
 
-  if (!parsed.type || !parsed.payload) {
+  if (!parsed?.type || !parsed.payload) {
     return null
   }
 
