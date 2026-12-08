@@ -72,7 +72,9 @@ describe('MobileNativeChatProse sent text attachments', () => {
     expect(markdown.map((node) => node.props.content)).toEqual(['sorry heres the full one'])
     expect(
       renderer!.root
-        .findAll((node) => node.props?.accessibilityRole === 'button')
+        .findAll(
+          (node) => typeof node.type === 'string' && node.props?.accessibilityRole === 'button'
+        )
         .map((node) => node.children)
     ).toEqual([['quarterly report 2.pdf']])
     expect(mobileNativeChatDisplayCopyText(message)).toBe(raw)
@@ -87,7 +89,9 @@ describe('MobileNativeChatProse sent text attachments', () => {
     ).toHaveLength(0)
     expect(
       renderer!.root
-        .findAll((node) => node.props?.accessibilityRole === 'button')
+        .findAll(
+          (node) => typeof node.type === 'string' && node.props?.accessibilityRole === 'button'
+        )
         .map((node) => node.children)
     ).toEqual([['quarterly report 2.pdf']])
     expect(mobileNativeChatDisplayCopyText(message)).toBe(raw)
