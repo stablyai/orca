@@ -221,36 +221,23 @@ describe('antigravity-inactive-account-usage', () => {
   })
 
   it('obeys R2: latches runtime when a billed model turn is observed', async () => {
-    const billedStdout = JSON.stringify({
-      type: 'result',
-      subtype: 'success',
-      num_turns: 1,
-      total_cost_usd: 0.01,
-      result: 'Hello!'
-    })
+    const stdout =
+      '{"type":"result","subtype":"success","num_turns":1,"total_cost_usd":0.01,"result":"Hello!"}'
     const runSpy = vi.fn(async () => ({
       code: 0,
       signal: null,
-      stdout: billedStdout,
+      stdout,
       stderr: '',
       timedOut: false
     }))
-
-    const first = await fetchInactiveAntigravityAccountUsage(
-      { id: 'acct-billed', credentials: makeCredential() },
-      makeRunner(runSpy),
-      { usageRootDir: usageRoot }
-    )
-    expect(first).toEqual({ kind: 'unsupported-runtime' })
-    expect(runSpy).toHaveBeenCalledTimes(1)
-
-    // Subsequent call must not spawn agy at all.
-    const second = await fetchInactiveAntigravityAccountUsage(
-      { id: 'acct-billed-2', credentials: makeCredential() },
-      makeRunner(runSpy),
-      { usageRootDir: usageRoot }
-    )
-    expect(second).toEqual({ kind: 'unsupported-runtime' })
+    const call = (id: string) =>
+      fetchInactiveAntigravityAccountUsage(
+        { id, credentials: makeCredential() },
+        makeRunner(runSpy),
+        { usageRootDir: usageRoot }
+      )
+    expect(await call('acct-billed')).toEqual({ kind: 'unsupported-runtime' })
+    expect(await call('acct-billed-2')).toEqual({ kind: 'unsupported-runtime' })
     expect(runSpy).toHaveBeenCalledTimes(1)
   })
 })
