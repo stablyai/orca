@@ -1,0 +1,56 @@
+import type { Repo } from '../../repository/repo-types'
+import { getRepoRoutingConnectionId } from '../../execution-host/execution-host'
+import {
+  getProjectGroupingForRepo,
+  type ProjectGroupingIndex,
+  type ProjectSectionRepo
+} from './project-section-grouping'
+
+/** One sidebar project section's filter row; every host copy of the project selects together. */
+export type ProjectFilterEntry<R extends ProjectSectionRepo = Repo> = {
+  key: string
+  label: string
+  repo: R
+  repoIds: string[]
+  allRemote: boolean
+}
+
+// Why: the sidebar groups one project's host copies under one header, so the filter must list them once.
+export function buildProjectFilterEntries<R extends ProjectSectionRepo>(
+  repos: readonly R[],
+  projectIndex: ProjectGroupingIndex | null
+): ProjectFilterEntry<R>[] {
+  const repoMap = new Map(repos.map((repo) => [repo.id, repo]))
+  const byKey = new Map<string, ProjectFilterEntry<R>>()
+  for (const repo of repos) {
+    const grouping = getProjectGroupingForRepo(repo.id, repoMap, projectIndex)
+    const entry = byKey.get(grouping.key)
+    if (entry) {
+      entry.repoIds.push(repo.id)
+      entry.allRemote &&= getRepoRoutingConnectionId(repo) !== null
+      continue
+    }
+    byKey.set(grouping.key, {
+      key: grouping.key,
+      label: grouping.label,
+      repo: grouping.repo ?? repo,
+      repoIds: [repo.id],
+      allRemote: getRepoRoutingConnectionId(repo) !== null
+    })
+  }
+  return [...byKey.values()]
+}
+
+/** How much of a row's project the saved filter holds; some but not all came from a per-host filter. */
+export function projectFilterEntrySelection(
+  entry: Pick<ProjectFilterEntry, 'repoIds'>,
+  selectedRepoIds: ReadonlySet<string>
+): { selected: number; partial: boolean } {
+  let selected = 0
+  for (const id of entry.repoIds) {
+    if (selectedRepoIds.has(id)) {
+      selected += 1
+    }
+  }
+  return { selected, partial: selected > 0 && selected < entry.repoIds.length }
+}
