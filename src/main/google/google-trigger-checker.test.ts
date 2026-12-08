@@ -38,6 +38,50 @@ const rule = (id: string, account: string, minutesBefore: number): AutomationGoo
   minutesBefore
 })
 
+it('keeps the actual reminder deadline after a slow Calendar read', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const api = calendarApi('a@x.com')
+  const readPage = api.get
+  api.get = async (service, url, read) => {
+    const result = await readPage(service, url, read)
+    if (new URL(url).searchParams.has('timeMin')) {
+      vi.setSystemTime(NOW + 20_000)
+    }
+    return result
+  }
+  const delivered: number[] = []
+  const checker = new GoogleTriggerChecker({
+    automations: () => [
+      {
+        id: 'reminder',
+        enabled: true,
+        bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+        on: [rule('meeting', 'a@x.com', 10)]
+      }
+    ],
+    bots: () => [{ id: 'b1', google: true }],
+    accounts: () => ['a@x.com'],
+    defaultAccount: async () => ({ email: 'a@x.com' }),
+    api: () => api,
+    runForEvent: async () => {
+      delivered.push(Date.now())
+    },
+    readState: () => ({ accounts: {}, listeners: {} }),
+    writeState: () => {},
+    now: () => Date.now(),
+    tickMs: 60_000
+  })
+  try {
+    await checker.tick()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(delivered).toEqual([Date.parse('2026-11-22T12:00:50Z')])
+  } finally {
+    checker.stop()
+    vi.useRealTimers()
+  }
+})
+
 describe('Calendar timers follow their rule', () => {
   it("drops a moved rule's timer even while another rule still listens on its old account", async () => {
     let rules = [rule('r1', 'a@x.com', 10), rule('r2', 'a@x.com', 9)]

@@ -235,7 +235,7 @@ export class GoogleTriggerChecker {
       const mine = targets.filter((target) => (target.rule.calendar ?? 'primary') === calendarId)
       for (const target of mine) {
         for (const event of events) {
-          await this.fireWhenDue(target, event, now)
+          await this.fireWhenDue(target, event)
         }
       }
     }
@@ -273,9 +273,9 @@ export class GoogleTriggerChecker {
   // Due now fires now; due before the next check gets a timer, so it isn't up to a minute late.
   private async fireWhenDue(
     target: GoogleRuleTarget<Extract<GoogleRuleTarget['rule'], { source: 'calendar' }>>,
-    event: UpcomingEvent,
-    now: number
+    event: UpcomingEvent
   ): Promise<void> {
+    const now = this.deps.now()
     if (now >= event.startMs) {
       return
     }
