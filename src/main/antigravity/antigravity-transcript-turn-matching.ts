@@ -66,6 +66,8 @@ export type AntigravityJournalTurn = {
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
+  /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
+  unansweredSteer: boolean
 }
 
 function antigravityUserPromptsMatch(
@@ -153,6 +155,23 @@ export function findAntigravityReconcileMatchedPrefix(
     candidate--
   }
   return rewindTo
+}
+
+/** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
+export function withoutUnrecordedAntigravitySteers(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): readonly AntigravityJournalTurn[] {
+  const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
+    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
+  let kept = journalTurns
+  for (const steer of journalTurns.filter((turn) => turn.unansweredSteer)) {
+    const without = kept.filter((turn) => turn !== steer)
+    if (rewound(without) < rewound(kept)) {
+      kept = without
+    }
+  }
+  return kept
 }
 
 export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {
