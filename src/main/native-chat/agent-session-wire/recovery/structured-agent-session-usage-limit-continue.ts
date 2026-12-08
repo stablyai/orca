@@ -8,6 +8,7 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { runBotFallbackSweepPass } from '../../../bots/bot-usage-limit-fallback'
 import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
@@ -15,6 +16,7 @@ import {
 } from './structured-agent-session-usage-limit-send'
 import {
   isUsageLimitChatOpen,
+  isUsageLimitCutBlocked,
   openUsageLimitChats,
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState,
@@ -102,31 +104,17 @@ export class StructuredAgentSessionUsageLimitContinue {
   dispose(): void {
     this.disposed = true
     clearInterval(this.timer)
-    this.stopSettings?.()
-    this.stopAccounts?.()
-    this.limitedProviders.clear()
-    this.cold.clear()
-    this.attempts.clear()
-    this.holds.clear()
+    ;[this.stopSettings, this.stopAccounts].forEach((stop) => stop?.())
+    ;[this.limitedProviders, this.cold, this.attempts, this.holds].forEach((s) => s.clear())
+    this.deps.botFallback?.clear()
   }
 
-  private isCutStillBlocked(id: string, read: HostUsageLimitCut | null): boolean {
-    if (!read) {
-      return false
-    }
-    const cut = this.holds.withSwitchReset(id, read)
-    if (cut.resetsAt === undefined) {
-      return true
-    }
-    const now = this.deps.now()
-    const hold = this.holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
-    return hold.unknownReset || hold.resetsAt > now
-  }
-
-  private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
+  private noteLimitedCut(id: string, read: HostUsageLimitCut | null): boolean {
+    const blocked = isUsageLimitCutBlocked(this.holds, id, read, this.deps.now())
     if (!this.disposed) {
-      this.limitedProviders.noteCut(id, this.isCutStillBlocked(id, read), this.deps.host.store)
+      this.limitedProviders.noteCut(id, blocked, this.deps.host.store)
     }
+    return blocked
   }
 
   /** An opened chat reads its cut from the loaded journal; its hold stays until it is hidden. */
@@ -142,9 +130,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
-    this.limitedProviders.retain(shown)
-    this.cold.retain(shown)
-    this.holds.retain(shown)
+    ;[this.limitedProviders, this.cold, this.holds].forEach((s) => s.retain(shown))
+    this.deps.botFallback?.retain(shown)
   }
 
   readState = (
@@ -267,6 +254,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         () => !this.disposed,
         (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)]))
       )
+      const blockedIds: string[] = []
       const due: { id: string; cut: Cut; at: number }[] = []
       for (const id of visible) {
         if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
@@ -283,7 +271,9 @@ export class StructuredAgentSessionUsageLimitContinue {
           automatic?.collect(id, read)
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
-        this.noteLimitedCut(id, read)
+        if (this.noteLimitedCut(id, read)) {
+          blockedIds.push(id)
+        }
         const cut = read && this.holds.withSwitchReset(id, read)
         if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)
@@ -307,13 +297,31 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
       }
       await automatic?.apply()
+      const switched = await runBotFallbackSweepPass(
+        this.deps.botFallback,
+        blockedIds,
+        this.limitedProviders,
+        this.cold,
+        this.holds,
+        this.deps.now
+      )
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
-      due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+      const readyDue = due
+        .filter((entry) => !switched.has(entry.id))
+        .sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
       // One at a time, since a cold send can start an agent process; the rest stay due for later
       // passes, so a reset that frees many chats does not start their agents all at once.
-      for (const next of due.slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS)) {
-        await this.send(next.id, next.cut)
+      for (const next of readyDue.slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS)) {
+        await sendUsageLimitContinue({
+          deps: this.deps,
+          holds: this.holds,
+          cold: this.cold,
+          attempts: this.attempts,
+          eligible: this.eligible,
+          id: next.id,
+          cut: next.cut
+        })
       }
     } catch (error) {
       this.deps.host.logger.warn('usage-limit continue sweep failed', {
@@ -327,17 +335,5 @@ export class StructuredAgentSessionUsageLimitContinue {
         void this.tick()
       }
     }
-  }
-
-  private send(id: string, cut: Cut): Promise<void> {
-    return sendUsageLimitContinue({
-      deps: this.deps,
-      holds: this.holds,
-      cold: this.cold,
-      attempts: this.attempts,
-      eligible: this.eligible,
-      id,
-      cut
-    })
   }
 }

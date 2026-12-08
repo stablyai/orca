@@ -54,6 +54,10 @@ export class UsageLimitProviderTracker {
     }
   }
 
+  providers(): ReadonlySet<AgentSessionRecord['provider']> {
+    return new Set(this.bySession.values())
+  }
+
   clear(): void {
     if (this.bySession.size === 0) {
       return

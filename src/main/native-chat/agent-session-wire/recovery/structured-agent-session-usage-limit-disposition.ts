@@ -32,6 +32,23 @@ export const openUsageLimitChats = (store: OpenChats): string[] => [
 export const isUsageLimitChatOpen = (store: OpenChats, id: string): boolean =>
   store.isSessionTabVisible(id) || store.isSessionInBackground(id)
 
+export function isUsageLimitCutBlocked(
+  holds: Pick<UsageLimitAccountHolds, 'withSwitchReset' | 'verdict'>,
+  id: string,
+  read: HostUsageLimitCut | null,
+  now: number
+): boolean {
+  if (!read) {
+    return false
+  }
+  const cut = holds.withSwitchReset(id, read)
+  if (cut.resetsAt === undefined) {
+    return true
+  }
+  const hold = holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
+  return hold.unknownReset || hold.resetsAt > now
+}
+
 /** Everything but a reset to wait for: Orca would continue this cut once it has one. */
 export function usageLimitCutContinuable(
   host: Pick<UsageLimitContinueDeps['host'], 'store' | 'usageLimitAutoContinue'>,

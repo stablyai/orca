@@ -29,9 +29,14 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import {
+  createBotUsageLimitFallbackRunner,
+  type BotUsageLimitFallbackRunner
+} from '../../../bots/bot-usage-limit-fallback'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
+  botFallback?: BotUsageLimitFallbackRunner
 }
 
 function beginAccountSwitch(
@@ -221,9 +226,11 @@ function beginAccountSwitch(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
+  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation' | 'switchChatProvider'>,
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
 ): StructuredAgentSessionUsageLimitContinue {
+  const send = (params: Parameters<typeof host.send>[1]) =>
+    host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params)
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
@@ -241,9 +248,10 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    send,
     publish: delivery.publishStatus,
     beginAccountSwitch: beginAccountSwitch(context, host, delivery.readUsageLimitCut),
+    botFallback: createBotUsageLimitFallbackRunner(context, host, delivery, send),
     now: context.now
   })
   limit.start()

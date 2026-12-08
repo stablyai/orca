@@ -812,6 +812,7 @@ describe('the share guard', () => {
         'bots.avatar.read',
         'bots.chat.open',
         'bots.chat.reset',
+        'bots.chat.setAgent',
         'bots.chatTree',
         'bots.chats',
         'bots.chats.own',

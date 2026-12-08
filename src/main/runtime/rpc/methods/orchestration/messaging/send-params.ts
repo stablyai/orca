@@ -14,6 +14,7 @@ import {
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { BOT_AGENTS, isBotAgent } from '../../../../../../shared/bot-types'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
@@ -44,6 +45,10 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
       chat: OptionalString,
+      /** With `chat: 'new'`, overrides the agent for the newly created bot chat. */
+      agent: OptionalString,
+      /** With `chat: 'new'`, overrides the model for the newly created bot chat. */
+      model: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */
       item: OptionalString,
@@ -123,6 +128,20 @@ export const SendParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           message: WORKER_DONE_BLANK_BODY_ERROR,
           path: ['body']
+        })
+      }
+      if ((params.agent !== undefined || params.model !== undefined) && params.chat !== 'new') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '--agent and --model require --chat new.',
+          path: [params.agent !== undefined ? 'agent' : 'model']
+        })
+      }
+      if (params.agent !== undefined && !isBotAgent(params.agent)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `--agent is one of: ${BOT_AGENTS.join(', ')}`,
+          path: ['agent']
         })
       }
     })

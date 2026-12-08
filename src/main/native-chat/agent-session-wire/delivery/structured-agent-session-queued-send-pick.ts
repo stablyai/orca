@@ -1,4 +1,4 @@
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -19,7 +19,7 @@ export function queuedCardPicksOtherAgent(
     row.targetSelection &&
     record &&
     row.targetSelection.agent !== record.provider &&
-    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+    isProviderSwitchAllowedForRecord(context.deps, record)
   )
 }
 
@@ -89,7 +89,7 @@ export function queuedSendOptions(
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
   const base = queuedCardTurnOptions(
     row,
-    context.deps.isProviderSwitchReleased?.(),
+    isProviderSwitchAllowedForRecord(context.deps, record),
     record ?? undefined
   )
   if (

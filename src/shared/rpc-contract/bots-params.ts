@@ -117,6 +117,30 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** Switch an existing bot chat's agent (and optional model) immediately when idle. */
+export const BotChatSetAgent = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    agent: z.enum(BOT_AGENTS),
+    model: OptionalString
+  })
+)
+
+/** Propose changing a bot's default agent (for new chats) via an owner-confirmation card in chat. */
+export const BotAgentSetOffer = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    bot: OptionalString,
+    callerSessionId: requiredString("Run this from a bot's chat."),
+    agent: z.enum(BOT_AGENTS),
+    model: OptionalString
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -198,6 +222,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    fallbackAgents,
     projectId,
     removeMember,
     removeMembers,
@@ -286,6 +311,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (fallbackAgents === null) {
+    delete next.fallbackAgents
+  } else if (fallbackAgents !== undefined) {
+    const deduped = [...new Set(fallbackAgents)]
+    if (deduped.length === 0) {
+      delete next.fallbackAgents
+    } else {
+      next.fallbackAgents = deduped
+    }
   }
   return next
 }

@@ -22,7 +22,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
@@ -42,16 +42,22 @@ type QueueSendGate = (
   cards: readonly QueuedMessageRow[]
 ) => Promise<
   | (StructuredQueueGateInput & {
+      work: StructuredAgentSessionObservedWork
       state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
       selected: QueuedMessageRow | null
+      picksApply: boolean
     })
   | null
 >
 
+type GateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+  isProviderSwitchReleased?: () => boolean
+  isBotHome?: (workspaceId: string) => boolean
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: GateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -77,12 +83,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: answer.queue.card,
+      picksApply: isProviderSwitchAllowedForRecord(host, record)
     }
   }
 }
@@ -149,10 +157,8 @@ const listMemos = new WeakMap<AgentSessionJournal, ListMemo>()
 const publications = new WeakMap<AgentSessionJournal, QueuePublication>()
 const batchSourceLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
 
-/** A batch-only metadata change keeps the same image source relationships. */
-export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
-  return batchSourceLists.get(cards) ?? cards
-}
+export const queueBatchSourceList = (cards: AgentSessionQueuedMessage[]) =>
+  batchSourceLists.get(cards) ?? cards
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
@@ -167,32 +173,28 @@ function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
   record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
-  currentBlock: AgentSessionQueueBatchBlock | undefined
+  currentBlock: AgentSessionQueueBatchBlock | undefined,
+  picksApply: boolean
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
-  const currentAgent = record?.provider
-  const picksApply = isAgentSessionProviderSwitchReleased()
-  const switchedAtFence = record?.providerSwitchedAtFence
-  const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
+  const key = `${Number(paused)}:${record?.provider ?? ''}:${Number(picksApply)}:${record?.providerSwitchedAtFence ?? ''}`
   const prior = batchMemos.get(list)
   const same = prior?.key === key
   let compatibility = prior?.compatibility
   if (!same) {
     const shown = new Set(
       list
-        .filter(
-          (card) => queuedMessageShowsAsCard(card, paused) && !queuedMessageIsWaitingAgentMail(card)
-        )
-        .map((card) => card.messageId)
+        .filter((c) => queuedMessageShowsAsCard(c, paused) && !queuedMessageIsWaitingAgentMail(c))
+        .map((c) => c.messageId)
     )
     compatibility = queueBatchCompatibility(
-      rows.filter((row) => shown.has(row.messageId)),
-      currentAgent,
+      rows.filter((r) => shown.has(r.messageId)),
+      record?.provider,
       picksApply,
-      switchedAtFence
+      record?.providerSwitchedAtFence
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -237,14 +239,6 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   return next
 }
 
-/** Compare presence first, including unknown reasons. */
-function sameQueuePause(
-  previous: { reason?: string } | null,
-  next: { reason?: string } | null
-): boolean {
-  return (previous === null) === (next === null) && previous?.reason === next?.reason
-}
-
 /** `inLane`: the caller already holds the chat's command lane, which is not reentrant. Null when
  *  live authority moved during the read. */
 export async function readQueuePublication(
@@ -269,8 +263,7 @@ export async function readQueuePublication(
       !queuePauseLiftOnItsWay(
         resumable,
         sending,
-        (submission) =>
-          resumable.reason !== 'stopped' || journalSubmissionIsPersonal(personal, submission)
+        (s) => resumable.reason !== 'stopped' || journalSubmissionIsPersonal(personal, s)
       )
         ? resumable
         : null
@@ -288,12 +281,19 @@ export async function readQueuePublication(
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
+    const queuedMessages = publishBatchBlock(
+      memo,
+      resumable !== null,
+      record,
+      batchBlock,
+      input.picksApply
+    )
     const previous = publications.get(journal)
     if (
       previous &&
       previous.queuedMessages === queuedMessages &&
-      sameQueuePause(previous.queuePause, queuePause) &&
+      (previous.queuePause === null) === (queuePause === null) &&
+      previous.queuePause?.reason === queuePause?.reason &&
       previous.nextQueuedMessageId === nextQueuedMessageId
     ) {
       return previous

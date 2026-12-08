@@ -46,6 +46,7 @@ export {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { BOT_CHAT_AGENT_METHODS, resolveChatAccountLabel } from './bots-chat-agent'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -149,7 +150,8 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
-  BOT_CHATS_OPEN_METHOD
+  BOT_CHATS_OPEN_METHOD,
+  ...BOT_CHAT_AGENT_METHODS
 ]
 
 /** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
@@ -157,19 +159,28 @@ export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  > &
+    Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const settings = (() => {
+    try {
+      return runtime.requireStore?.().getSettings()
+    } catch {
+      return undefined
+    }
+  })()
   const rows = listBotChats(
     readAgentSessionRecordStore(),
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    (record) => resolveChatAccountLabel(record, settings)
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -229,7 +240,8 @@ export function botChatRecordRow(
   record: AgentSessionConversationView,
   rootOf: (id: string) => string,
   /** Each Home's /clear root, by whose Home it is. */
-  homeRoots: ReadonlyMap<string, BotHomeOf>
+  homeRoots: ReadonlyMap<string, BotHomeOf>,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
 ): Omit<BotChatRow, 'self' | 'closed'> | null {
   if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
     return null
@@ -237,12 +249,21 @@ export function botChatRecordRow(
   const id = rootOf(record.sessionId)
   const turn = record.lastTurn
   const homeOf = homeRoots.get(id)
+  const agent = typeof record.provider === 'string' && record.provider ? record.provider : undefined
+  const model =
+    typeof record.options?.model === 'string' && record.options.model
+      ? record.options.model
+      : undefined
+  const account = resolveAccount?.(record)
   return {
     id,
     title: record.conversationName ?? null,
     lastActivityAt: turn?.at ?? record.updatedAt,
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    ...(account ? { account } : {}),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }
@@ -254,7 +275,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -264,7 +286,8 @@ export function listBotChats(
     store,
     bot,
     callerSessionId,
-    backgroundRuns
+    backgroundRuns,
+    resolveAccount
   )
 }
 
@@ -275,7 +298,8 @@ export function listBotChatsWith(
   store: AgentSessionRecordReader,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  resolveAccount?: (record: AgentSessionConversationView) => string | undefined
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
   const root = createCanonicalOrcaSessionResolver(store)
@@ -289,7 +313,7 @@ export function listBotChatsWith(
       const row =
         botOfHomeWorkspace([bot], record.location.workspaceId) &&
         !isBotBackgroundRun(backgroundRuns, record)
-          ? botChatRecordRow(record, rootOfChat, homes)
+          ? botChatRecordRow(record, rootOfChat, homes, resolveAccount)
           : null
       if (!row || !isOrcaSessionId(record.sessionId)) {
         return []

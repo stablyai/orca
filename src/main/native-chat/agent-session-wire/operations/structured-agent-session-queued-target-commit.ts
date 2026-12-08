@@ -1,4 +1,3 @@
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionFailureFact,
@@ -22,6 +21,7 @@ import {
   sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
+import { isProviderSwitchAllowedForRecord } from './structured-agent-session-direct-switch'
 import {
   filterSupportedSwitchOptions,
   queuedPickApprovalRefusal,
@@ -188,11 +188,10 @@ export function createHostSwitchHandoverHooks(
       submission: AgentJournalSubmission
     ): Promise<'ready' | 'stop' | 'continue'> => {
       const target = submission.targetSelection
-      const released =
-        input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = target && released ? input.sessions.get(sessionId) : undefined
+      const session = target ? input.sessions.get(sessionId) : undefined
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!target || !session || !record || target.agent === record.provider) {
+      const released = isProviderSwitchAllowedForRecord(input.deps, record)
+      if (!target || !session || !record || !released || target.agent === record.provider) {
         return 'ready'
       }
       const ctx = getContext()

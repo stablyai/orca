@@ -36,3 +36,40 @@ describe('SendParams forQuestion', () => {
     expect(parsed.data?.forQuestion).toBeUndefined()
   })
 })
+
+describe('SendParams --chat new --agent/--model', () => {
+  it('refuses --agent or --model without --chat new', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'bot:Reviewer',
+      subject: 'Review PR',
+      agent: 'codex'
+    })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues).toMatchObject([
+      { path: ['agent'], message: '--agent and --model require --chat new.' }
+    ])
+  })
+
+  it('refuses an unknown --agent', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'bot:Reviewer',
+      chat: 'new',
+      subject: 'Review PR',
+      agent: 'not-an-agent'
+    })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues[0]?.path).toEqual(['agent'])
+  })
+
+  it('accepts --agent and --model with --chat new', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'bot:Reviewer',
+      chat: 'new',
+      subject: 'Review PR',
+      agent: 'codex',
+      model: 'gpt-5'
+    })
+    expect(parsed.success).toBe(true)
+    expect(parsed.data).toMatchObject({ chat: 'new', agent: 'codex', model: 'gpt-5' })
+  })
+})

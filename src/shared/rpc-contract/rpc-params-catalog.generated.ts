@@ -265,10 +265,12 @@ import {
 } from './bots-look-around-params'
 import {
   BotActivityRead,
+  BotAgentSetOffer,
   BotChat,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
+  BotChatSetAgent,
   BotChatTreeRead,
   BotChats,
   BotChatsOwn,
@@ -1404,6 +1406,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
+  'bots.agent.setOffer': BotAgentSetOffer,
   'bots.agentChoices': BotAgentChoices,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
@@ -1411,6 +1414,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.upload': BotAvatarUpload,
   'bots.chat.open': BotChat,
   'bots.chat.reset': BotChatReset,
+  'bots.chat.setAgent': BotChatSetAgent,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
   'bots.chats.open': BotChatOpen,

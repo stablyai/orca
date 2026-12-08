@@ -14,6 +14,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_AGENTS, isBotAgent } from '../../../shared/bot-types'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -108,10 +109,24 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const chat = getOptionalStringFlag(flags, 'chat')
+    const agentFlag = getOptionalStringFlag(flags, 'agent')
+    const modelFlag = getOptionalStringFlag(flags, 'model')
+    if ((agentFlag !== undefined || modelFlag !== undefined) && chat !== 'new') {
+      throw new RuntimeClientError('invalid_argument', '--agent and --model require --chat new.')
+    }
+    if (agentFlag !== undefined && !isBotAgent(agentFlag)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--agent is one of: ${BOT_AGENTS.join(', ')}`
+      )
+    }
     const sendParams = {
       from,
       to,
-      chat: getOptionalStringFlag(flags, 'chat'),
+      chat,
+      ...(agentFlag !== undefined ? { agent: agentFlag } : {}),
+      ...(modelFlag !== undefined ? { model: modelFlag } : {}),
       item: getOptionalStringFlag(flags, 'item'),
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),

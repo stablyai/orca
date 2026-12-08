@@ -2125,7 +2125,14 @@
         "linkDiscord": "Link Discord",
         "notInstalled": "Not installed"
       },
-      "noDiscordBots": "No bots on Discord yet"
+      "noDiscordBots": "No bots on Discord yet",
+      "fallbackAgents": "Fallback order",
+      "fallbackAgentsDescription": "When a chat hits a usage limit, Orca automatically continues it on the next agent with quota left.",
+      "addFallbackAgent": "Add",
+      "moveFallbackUp": "Move up",
+      "moveFallbackDown": "Move down",
+      "removeFallbackAgent": "Remove",
+      "noFallbackAgents": "No fallback agents configured."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -23943,7 +23950,8 @@
         "notNow": "Not now",
         "dismiss": "Dismiss",
         "notSent": "Couldn't send that to the bot. Try again.",
-        "maybeSent": "Couldn't confirm the bot got this, but it may already have it."
+        "maybeSent": "Couldn't confirm the bot got this, but it may already have it.",
+        "dismissed": "Not now"
       },
       "tidyUp": {
         "tidiedMemory": "Tidied memory",
@@ -24425,6 +24433,13 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "agentSetOffer": {
+        "applied": "Updated",
+        "heading": "Default agent change",
+        "title": "Switch {{name}} to {{agent}}{{model}}",
+        "apply": "Apply for new chats",
+        "detail": "Changes the default for new chats from {{prev}} to {{next}}. Existing chats keep their current agent."
       }
     },
     "tab": {

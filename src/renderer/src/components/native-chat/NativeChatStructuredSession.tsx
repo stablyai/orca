@@ -176,6 +176,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     activeAgent,
     controller,
+    bot: chatBot ? { id: chatBot.id, hostId: chatBot.hostId } : null,
+    allowProviderSwitch: Boolean(chatBot || pageBot),
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled
   })
