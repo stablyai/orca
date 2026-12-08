@@ -102,15 +102,22 @@ export function useNativeChatTranscriptScroll({
         return
       }
       const geometry = geometryOf(element)
-      const programmatic = consumeProgrammaticScroll(event.nativeEvent, previousGeometryRef.current)
+      const previous = previousGeometryRef.current
+      const programmatic = consumeProgrammaticScroll(event.nativeEvent, previous)
       observeForwardedMovement(geometry, programmatic)
+      const wasFollowing = followingRef.current
       followingRef.current = nextFollowingEnd({
-        following: followingRef.current,
+        following: wasFollowing,
         programmatic,
         geometry,
+        previous,
         previousDistanceFromEnd: previousDistanceFromEndRef.current,
         settling: isAlignPending()
       })
+      if (wasFollowing && !followingRef.current) {
+        clearForwardedScroll()
+        onLeaveEnd?.()
+      }
       reconcileReaderScroll(false)
       previousDistanceFromEndRef.current = distanceFromBottom(geometry)
       syncScrollState()
@@ -119,9 +126,11 @@ export function useNativeChatTranscriptScroll({
       }
     },
     [
+      clearForwardedScroll,
       consumeProgrammaticScroll,
       isAlignPending,
       observeForwardedMovement,
+      onLeaveEnd,
       onReturnToEnd,
       readerReturn,
       reconcileReaderScroll,

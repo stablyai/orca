@@ -50,16 +50,31 @@ export type FollowIntent = {
   /** Whether the scroll event matches an offset the application registered. */
   programmatic: boolean
   geometry: ScrollGeometry
+  /** Scroll geometry before this scroll event, when known. */
+  previous: ScrollGeometry | null
   /** Distance from the end at the previous scroll event. */
   previousDistanceFromEnd: number
   /** A pending jump can shrink/clamp onto the end as rows measure; that does not mean the reader arrived. */
   settling: boolean
 }
 
-/** Passive offsets preserve following; detached views rearm only while closing on the actual tail. */
+/** Upward non-programmatic scrolls with unchanged extent detach; detached views rearm while closing on the tail. */
 export function nextFollowingEnd(intent: FollowIntent): boolean {
-  if (intent.following || intent.programmatic || intent.settling) {
+  if (intent.programmatic || intent.settling) {
     return intent.following
+  }
+  if (intent.following) {
+    const { previous, geometry } = intent
+    if (
+      previous &&
+      previous.scrollHeight === geometry.scrollHeight &&
+      previous.clientHeight === geometry.clientHeight &&
+      geometry.scrollTop < previous.scrollTop &&
+      !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      return false
+    }
+    return true
   }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false
