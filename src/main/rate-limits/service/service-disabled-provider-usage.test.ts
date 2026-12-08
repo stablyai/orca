@@ -112,16 +112,19 @@ type PolicyHarnessState = {
   statusBarItems?: StatusBarItem[]
   claudeManagedAccounts?: { id: string }[]
   codexManagedAccounts?: { id: string }[]
+  cursorUsageEnabled?: boolean
 }
 
 function wirePolicy(service: RateLimitService, state: PolicyHarnessState) {
+  service.setCursorUsageEnabledResolver(() => state.cursorUsageEnabled ?? true)
   service.setProviderUsagePolicyResolver((provider, context) =>
     resolveProviderUsagePolicy(
       provider,
       {
         disabledTuiAgents: state.disabledTuiAgents,
         claudeManagedAccounts: state.claudeManagedAccounts ?? [],
-        codexManagedAccounts: state.codexManagedAccounts ?? []
+        codexManagedAccounts: state.codexManagedAccounts ?? [],
+        cursorUsageEnabled: state.cursorUsageEnabled ?? true
       },
       {
         statusBarVisible: state.statusBarVisible ?? true,

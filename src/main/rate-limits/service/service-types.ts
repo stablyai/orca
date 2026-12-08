@@ -97,6 +97,7 @@ export type DeepSeekResolvedConfig = {
 
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
+export type CursorUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'

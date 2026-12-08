@@ -18,6 +18,7 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
+  type CursorUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
@@ -170,6 +171,15 @@ export abstract class RateLimitServiceState {
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
+  protected cursorUsageEnabledResolver: CursorUsageEnabledResolver | null = null
+
+  setCursorUsageEnabledResolver(resolver: CursorUsageEnabledResolver): void {
+    this.cursorUsageEnabledResolver = resolver
+  }
+
+  protected isCursorUsageEnabled(): boolean {
+    return this.cursorUsageEnabledResolver?.() ?? false
+  }
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }

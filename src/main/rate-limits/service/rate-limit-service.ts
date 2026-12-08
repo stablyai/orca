@@ -313,7 +313,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         deepseekApiKeyConfigured,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
-        cursorAuthConfigured: this.cursorAuthConfigured,
+        cursorAuthConfigured: this.isCursorUsageEnabled() && this.cursorAuthConfigured,
         copilotAuthConfigured: this.copilotAuthConfigured,
         claudeTarget: this.claudeFetchTarget,
         codexTarget: this.codexFetchTarget,

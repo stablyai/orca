@@ -25,7 +25,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
+    if (signal.aborted || !this.isCursorUsageEnabled()) {
       return
     }
     if (!options?.force && !this.isProviderUsageEnabled('cursor')) {
@@ -39,6 +39,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     ])
     if (
       signal.aborted ||
+      !this.isCursorUsageEnabled() ||
       (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
     ) {
       return
@@ -54,6 +55,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     })
     if (
       signal.aborted ||
+      !this.isCursorUsageEnabled() ||
       (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
     ) {
       return
@@ -73,6 +75,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
 
     if (
       signal.aborted ||
+      !this.isCursorUsageEnabled() ||
       (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
     ) {
       return

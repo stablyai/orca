@@ -102,13 +102,15 @@ type PolicyHarnessState = {
 }
 
 function wirePolicy(service: RateLimitService, state: PolicyHarnessState) {
+  service.setCursorUsageEnabledResolver(() => true)
   service.setProviderUsagePolicyResolver((provider, context) =>
     resolveProviderUsagePolicy(
       provider,
       {
         disabledTuiAgents: state.disabledTuiAgents,
         claudeManagedAccounts: state.claudeManagedAccounts ?? [],
-        codexManagedAccounts: state.codexManagedAccounts ?? []
+        codexManagedAccounts: state.codexManagedAccounts ?? [],
+        cursorUsageEnabled: true
       },
       {
         statusBarVisible: state.statusBarVisible ?? true,
@@ -235,6 +237,7 @@ describe('RateLimitService provider refresh races', () => {
 
   it('settles queued refreshes if the current cycle loses its resolver', async () => {
     const service = new RateLimitService()
+    service.setCursorUsageEnabledResolver(() => true)
     const auth = Promise.withResolvers<ClaudeRuntimeAuthPreparation>()
     service.setClaudeAuthPreparationResolver(vi.fn().mockReturnValueOnce(auth.promise))
     const failure = new Error('Credential source closed')

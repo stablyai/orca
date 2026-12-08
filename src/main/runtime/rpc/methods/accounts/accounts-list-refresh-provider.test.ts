@@ -74,6 +74,7 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     async () => ''
   )
   rateLimits.setZcodePlanConfigResolver(async () => ({ site: 'zai', apiKey: '' }))
+  rateLimits.setCursorUsageEnabledResolver(() => true)
   rateLimits.setProviderUsagePolicyResolver((provider, context) =>
     resolveProviderUsagePolicy(
       provider,

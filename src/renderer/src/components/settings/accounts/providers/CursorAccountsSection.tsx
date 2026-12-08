@@ -8,6 +8,8 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { Label } from '../../../ui/label'
+import { Switch } from '../../../ui/switch'
 import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -44,8 +46,11 @@ function credentialSourceLabel(
 
 export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
   const refreshCursorRateLimits = useAppStore((s) => s.refreshCursorRateLimits)
   const cursorUsage = useAppStore((s) => s.rateLimits.cursor)
+  const cursorUsageEnabled = settings?.cursorUsageEnabled === true
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -138,6 +143,46 @@ export function CursorAccountsSection(): React.JSX.Element {
           </a>
         }
       >
+        <SearchableSetting
+          title={t(
+            'auto.components.settings.CursorAccountsSection.enableTitle',
+            'Read Cursor usage'
+          )}
+          description={t(
+            'auto.components.settings.CursorAccountsSection.enableDescription',
+            'Uses your local Cursor IDE or CLI sign-in to check plan usage from cursor.com. Off by default.'
+          )}
+          keywords={[...SEARCH_KEYWORDS, 'status bar', 'opt-in']}
+          className="flex items-center justify-between gap-4 py-3"
+        >
+          <div className="space-y-0.5">
+            <Label htmlFor="cursor-usage-enabled">
+              {t('auto.components.settings.CursorAccountsSection.enableTitle', 'Read Cursor usage')}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.CursorAccountsSection.enableDescription',
+                'Uses your local Cursor IDE or CLI sign-in to check plan usage from cursor.com. Off by default.'
+              )}
+            </p>
+          </div>
+          <Switch
+            id="cursor-usage-enabled"
+            aria-label={t(
+              'auto.components.settings.CursorAccountsSection.enableTitle',
+              'Read Cursor usage'
+            )}
+            checked={cursorUsageEnabled}
+            onCheckedChange={(checked) => {
+              void updateSettings({ cursorUsageEnabled: checked })
+              const ui = useAppStore.getState()
+              if (checked && !ui.statusBarItems.includes('cursor')) {
+                ui.toggleStatusBarItem('cursor')
+              }
+            }}
+          />
+        </SearchableSetting>
+
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -196,7 +241,7 @@ export function CursorAccountsSection(): React.JSX.Element {
           <Button
             variant="outline"
             size="xs"
-            disabled={refreshing}
+            disabled={!cursorUsageEnabled || refreshing}
             onClick={() => void handleRefreshUsage()}
             className="shrink-0"
           >
@@ -209,7 +254,7 @@ export function CursorAccountsSection(): React.JSX.Element {
           </Button>
         </div>
 
-        {pools.length > 0 || monthly ? (
+        {cursorUsageEnabled && (pools.length > 0 || monthly) ? (
           <SearchableSetting
             title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
             description={t(
@@ -256,7 +301,7 @@ export function CursorAccountsSection(): React.JSX.Element {
               ) : null}
             </div>
           </SearchableSetting>
-        ) : unavailableReason ? (
+        ) : cursorUsageEnabled && unavailableReason ? (
           <SearchableSetting
             title={t('auto.components.settings.CursorAccountsSection.usageLabel', 'Usage')}
             description={t(

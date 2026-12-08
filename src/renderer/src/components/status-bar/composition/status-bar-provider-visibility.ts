@@ -14,6 +14,7 @@ export type UsageProviderSettings = Pick<
   | 'claudeManagedAccounts'
   | 'opencodeSessionCookie'
   | 'geminiCliOAuthEnabled'
+  | 'cursorUsageEnabled'
 > & {
   // Why: MiniMax/Grok sign-in live on disk, not in settings; main sets these each poll.
   minimaxCookieConfigured: boolean
@@ -78,7 +79,7 @@ export function hasUsageProviderSettings(
     settings?.minimaxCookieConfigured === true ||
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
-    settings?.cursorAuthConfigured === true ||
+    (settings?.cursorUsageEnabled === true && settings?.cursorAuthConfigured === true) ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
@@ -115,7 +116,7 @@ export function hasUsageProviderSettingsForProvider(
     return settings.grokAuthConfigured === true
   }
   if (providerId === 'cursor') {
-    return settings.cursorAuthConfigured === true
+    return settings.cursorUsageEnabled === true && settings.cursorAuthConfigured === true
   }
   if (providerId === 'copilot') {
     return settings.copilotAuthConfigured === true

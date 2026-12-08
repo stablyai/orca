@@ -114,7 +114,8 @@ export function createProviderAccountServices(
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
       'codexManagedAccounts' in updates ||
-      'geminiCliOAuthEnabled' in updates
+      'geminiCliOAuthEnabled' in updates ||
+      'cursorUsageEnabled' in updates
     ) {
       rateLimits.reconcileProviderUsage()
     }
@@ -134,6 +135,11 @@ export function createProviderAccountServices(
     if (updates.geminiCliOAuthEnabled === true) {
       void rateLimits.refresh().catch((error: unknown) => {
         console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
+      })
+    }
+    if (updates.cursorUsageEnabled === true) {
+      void rateLimits.refreshCursor().catch((error: unknown) => {
+        console.warn('[rate-limits] Failed to refresh Cursor usage after enabling it:', error)
       })
     }
     // Auto runtime selection remains live as provider settings change.
@@ -230,6 +236,7 @@ export function createProviderAccountServices(
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  rateLimits.setCursorUsageEnabledResolver(() => store.getSettings().cursorUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
   let lastStatusBarVisible = initialUI?.statusBarVisible !== false

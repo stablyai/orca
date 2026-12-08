@@ -216,7 +216,8 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalAgentHibernation',
   'experimentalEphemeralVms',
   'botsEnabled',
-  'geminiCliOAuthEnabled'
+  'geminiCliOAuthEnabled',
+  'cursorUsageEnabled'
 ] as const satisfies readonly BooleanGlobalSettingsKey[]
 export const settingsChangedKeySchema = lazyZodSchema(() => z.enum(SETTINGS_CHANGED_WHITELIST))
 export type SettingsChangedKey = z.infer<typeof settingsChangedKeySchema>

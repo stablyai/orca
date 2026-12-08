@@ -13,6 +13,7 @@ type UsagePolicySettings = {
   claudeManagedAccounts: readonly unknown[]
   codexManagedAccounts: readonly unknown[]
   geminiCliOAuthEnabled?: boolean
+  cursorUsageEnabled?: boolean
 }
 
 type UsagePolicyUI = {
@@ -58,7 +59,10 @@ export function resolveProviderUsagePolicy(
         ? 'enabled'
         : 'disabled'
     case 'cursor':
-      return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+      return settings.cursorUsageEnabled === true &&
+        (isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown)
+        ? 'enabled'
+        : 'disabled'
     case 'copilot':
       return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'gemini':
