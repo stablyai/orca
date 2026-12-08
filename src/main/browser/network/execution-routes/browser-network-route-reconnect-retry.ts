@@ -19,6 +19,9 @@ export async function retryBrowserNetworkRouteReconnect(options: {
   let lastError: unknown
   try {
     while (!options.signal.aborted) {
+      if (attempt > 0 && Date.now() >= options.deadline) {
+        throw lastError
+      }
       try {
         return await options.reconnect()
       } catch (error) {
