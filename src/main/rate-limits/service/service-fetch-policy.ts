@@ -1,3 +1,5 @@
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
 import {
   hasKnownProvenanceChange,
@@ -103,6 +105,18 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.providerUsageGate.abort(provider)
   }
 
+  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
+    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
+  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
+    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([
       signal,
@@ -166,13 +180,58 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
+  /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
   protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
     const reading = this.state[provider]
-    const source = reading?.usageMetadata?.readingAccount
+    const source =
+      reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      hasUsageWindows(reading) &&
+      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
+    )
+  }
+
+  protected mergeInactiveClaudeFetch(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null,
+    startedAt: number
+  ): ProviderRateLimits {
+    if (!current || current === before) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const liveAccount = current.usageMetadata?.readingAccount
+    const fetchedAccount = fresh.usageMetadata?.readingAccount
+    if (
+      fresh.status !== 'ok' ||
+      current.status !== 'ok' ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
+    ) {
+      return current
+    }
+    // Completion does not timestamp the provider's sample. A reused reading can be older still.
+    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
+    if (current.updatedAt < fetchedObservedAt) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const live = withoutResetWindows(current, Date.now())
+    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
+    // from inherited windows and retains fetched-only fields such as Fable and the plan.
+    return this.applyFetchAlongsideLive(
+      {
+        ...fresh,
+        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
+        planType: fresh.planType === undefined ? live.planType : fresh.planType,
+        usageMetadata: {
+          authProvenance: live.usageMetadata?.authProvenance,
+          ...fresh.usageMetadata
+        }
+      },
+      before,
+      live
     )
   }
 

@@ -35,7 +35,7 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
@@ -75,7 +75,7 @@ export function createPtyShellLaunchPlan(
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath.trim() === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellPath)) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily

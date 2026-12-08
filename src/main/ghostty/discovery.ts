@@ -10,17 +10,17 @@ export function ghosttyConfigHome(home: string, plat: NodeJS.Platform): string {
   return process.env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
 }
 
-// Load config.ghostty before legacy config; later files override earlier ones.
+// Ghostty loads the legacy config first, so config.ghostty overrides it.
 function withFilenames(dirs: string[]): string[] {
   return dirs.flatMap((dir) => [
-    path.posix.join(dir, 'config.ghostty'),
-    path.posix.join(dir, 'config')
+    path.posix.join(dir, 'config'),
+    path.posix.join(dir, 'config.ghostty')
   ])
 }
 
 function windowsConfigPaths(configHome: string): string[] {
   const base = path.win32.join(configHome, 'ghostty')
-  return [path.win32.join(base, 'config.ghostty'), path.win32.join(base, 'config')]
+  return [path.win32.join(base, 'config'), path.win32.join(base, 'config.ghostty')]
 }
 
 // Ghostty never reads APPDATA, but older Orca builds looked there, so a config kept only there still imports.

@@ -7,7 +7,7 @@ import {
   type WslHostAddProgress,
   type WslHostAddResult,
   type WslHostConnectIntent,
-  type WslHostPastUncountedTerminals,
+  type WslHostPastLiveTerminals,
   type WslHostCapability,
   type WslHostDistro,
   type WslHostServerStop,
@@ -29,7 +29,7 @@ export type WslHostsPreloadApi = {
   connect: (args: {
     environmentId: string
     intent?: WslHostConnectIntent
-    pastUncountedTerminals?: WslHostPastUncountedTerminals
+    pastLiveTerminals?: WslHostPastLiveTerminals
     withdrawPendingRemoval?: boolean
   }) => Promise<void>
   getStatuses: () => Promise<WslHostStatus[]>
@@ -38,6 +38,9 @@ export type WslHostsPreloadApi = {
   setVisibleWork: (args: { environmentIds: string[] }) => Promise<void>
   /** The user switched to a workspace on this host; may boot its distro (E9). */
   focusHost: (args: { environmentId: string | null }) => Promise<void>
+  /** Each host's "Connect on launch" switch (#49559); absent in older preloads. */
+  getConnectOnLaunch?: () => Promise<Record<string, boolean>>
+  setConnectOnLaunch?: (args: { environmentId: string; enabled: boolean }) => Promise<void>
 }
 
 const wslHostsApi: WslHostsPreloadApi = {
@@ -66,7 +69,9 @@ const wslHostsApi: WslHostsPreloadApi = {
     return () => ipcRenderer.removeListener(WSL_HOST_STATUS_CHANNEL, listener)
   },
   setVisibleWork: (args) => ipcRenderer.invoke('wslHosts:setVisibleWork', args),
-  focusHost: (args) => ipcRenderer.invoke('wslHosts:focusHost', args)
+  focusHost: (args) => ipcRenderer.invoke('wslHosts:focusHost', args),
+  getConnectOnLaunch: () => ipcRenderer.invoke('wslHosts:getConnectOnLaunch'),
+  setConnectOnLaunch: (args) => ipcRenderer.invoke('wslHosts:setConnectOnLaunch', args)
 }
 
 /** Undefined hides every WSL host surface in the renderer; main refuses the calls regardless. */

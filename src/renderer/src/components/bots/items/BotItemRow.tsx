@@ -10,9 +10,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
@@ -42,6 +42,8 @@ type BotItemRowProps = {
   face?: Bot | null
   /** Its chat's name, when the list shows chats beyond the one it is about. */
   place?: string | null
+  /** The teammates it is for, named before the age, when the list shows everyone's. */
+  person?: string | null
   /** In the Tab order: a long group keeps one row there and moves between rows with arrows. */
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
@@ -65,6 +67,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   status: (a, b) => a.status === b.status,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
+  people: (a, b) => structuralValuesEqual(a.people, b.people),
   // A question is one item event, which never changes once written; a host on another release reads it
   // with other fields (ask, or gist and decisions).
   question: (a, b) =>
@@ -129,9 +132,11 @@ function BotItemRowView({
   onAction,
   face = null,
   place = null,
+  person = null,
   tabbable = true,
   listItem = true
 }: BotItemRowProps): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
   const doneLabel = t('bots.items.row.done', 'Done')
@@ -217,6 +222,11 @@ function BotItemRowView({
                   {unseen ? (
                     <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
                   ) : null}
+                  {person ? (
+                    <span className="max-w-28 truncate text-xs text-muted-foreground">
+                      {person}
+                    </span>
+                  ) : null}
                   {snoozed && item.snoozedUntil !== null ? (
                     <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                       {t('bots.items.snooze.rowUntil', 'until {{when}}', {
@@ -225,7 +235,7 @@ function BotItemRowView({
                     </span>
                   ) : (
                     <span className="text-xs tabular-nums text-muted-foreground @max-[284px]:hidden">
-                      {formatShortTimeAgo(botItemActivityAt(item, now), now)}
+                      {formatUiShortTimeAgo(botItemActivityAt(item, now), intlLocale, now)}
                     </span>
                   )}
                 </span>

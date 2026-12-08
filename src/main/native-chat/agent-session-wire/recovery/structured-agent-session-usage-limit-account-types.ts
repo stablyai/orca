@@ -1,18 +1,11 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
-import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
-import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
 import type {
-  AutomaticAccountSwitchResult,
-  HostAutomaticAccountSwitchRequest
-} from '../../../providers/accounts/automatic-antigravity-account-switch'
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
-  readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
-  automaticSwitchAfter?: (provider: AutomaticAccountSwitchProvider) => number
-  switchAccountAfterLimit?: (
-    input: HostAutomaticAccountSwitchRequest
-  ) => Promise<AutomaticAccountSwitchResult | undefined>
+  automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
 }
 
 export type UsageLimitAccountUsage = {

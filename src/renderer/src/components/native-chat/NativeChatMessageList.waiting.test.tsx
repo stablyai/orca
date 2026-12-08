@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
@@ -12,6 +12,11 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+
+// The window is active: these checks cover Waiting, not the New divider's away state.
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (enabled: boolean) => enabled
+}))
 
 afterEach(cleanup)
 
@@ -62,10 +67,10 @@ function activity(): string | null {
 it.each([
   ['claude', 'Claude'],
   ['codex', 'Codex']
-] as const)('waits on %s from Send until its first output', (agent, name) => {
+] as const)('sends to %s, then waits on it until its first output', (agent, name) => {
   // The first frame after Send: the host has not heard of the turn yet.
   const view = render(list(agent, [sent], false, sending))
-  expect(activity()).toBe(`Waiting for ${name}…`)
+  expect(activity()).toBe(`Sending to ${name}…`)
   expect(screen.queryByText('Sending…')).toBeNull()
 
   view.rerender(list(agent, [sent], true))
@@ -114,7 +119,7 @@ it('waits on the agent for a queued message only once it is dispatched', () => {
   view.rerender(
     list('claude', [...working, queued], false, new Map([[queued.id, { sending: true }]]))
   )
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 it('keeps waiting through system notes, and yields to live activity', () => {
@@ -157,7 +162,7 @@ it('never waits on a terminal echo whose write went unconfirmed', () => {
 
   // The same echo while its send is in flight is what the line waits on.
   view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 function submission(state: AgentJournalSubmission['dispatchState'], reason: string | null) {
@@ -173,7 +178,7 @@ function submission(state: AgentJournalSubmission['dispatchState'], reason: stri
   } satisfies AgentJournalSubmission
 }
 
-it('keeps waiting once the host has the write and before its first run or output', () => {
+it('keeps the line once the host has the write and before the agent takes it', () => {
   const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
   const notices = structuredAgentSessionDeliveryNotices({
     pending: [],
@@ -183,7 +188,7 @@ it('keeps waiting once the host has the write and before its first run or output
   })
   // The host recorded the send and has not reported a run yet.
   render(list('claude', [recorded], false, notices))
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 it('drops Waiting and keeps the failure on the message when the send is refused', () => {

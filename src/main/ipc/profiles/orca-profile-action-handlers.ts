@@ -143,7 +143,12 @@ export function registerOrcaProfileActionHandlers(
         throw new Error('local_profile_disabled_by_managed_policy')
       }
       const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry)
+      initializeNewOrcaProfileState(
+        result.profile.id,
+        store.getSettings().telemetry,
+        undefined,
+        store.getSettings()
+      )
       return result
     }
   )
@@ -243,7 +248,12 @@ export function registerOrcaProfileActionHandlers(
       rawArgs?: CreateCloudLinkedOrcaProfileArgs
     ): Promise<CreateCloudLinkedOrcaProfileResult> =>
       orcaAccount.createCloudLinked(createCloudLinkedProfileArgsFromUnknown(rawArgs), (profileId) =>
-        initializeNewOrcaProfileState(profileId, store.getSettings().telemetry)
+        initializeNewOrcaProfileState(
+          profileId,
+          store.getSettings().telemetry,
+          undefined,
+          store.getSettings()
+        )
       )
   )
 

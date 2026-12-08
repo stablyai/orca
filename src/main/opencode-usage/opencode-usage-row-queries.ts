@@ -13,7 +13,7 @@ export type OpenCodeUsageRow = {
   session_model: string | null
 }
 
-type OpenCodeSessionUsageRow = {
+type OpenCodeSessionUsageRow = OpenCodeSessionTokens & {
   id: string
   session_id: string
   time_created: number
@@ -23,11 +23,6 @@ type OpenCodeSessionUsageRow = {
   worktree: string | null
   session_model: string | null
   cost: number
-  tokens_input: number
-  tokens_output: number
-  tokens_reasoning: number
-  tokens_cache_read: number
-  tokens_cache_write: number
 }
 
 // OpenCode 2 freezes session after copying to session_v2; prioritize live rows without double-counting.
@@ -43,6 +38,7 @@ const SESSION_METADATA_COLUMNS: Record<string, string> = {
   time_updated: 'NULL'
 }
 
+// The AI Vault session list sums these too, so its totals match Stats & Usage.
 const SESSION_TOKEN_COLUMNS = [
   'tokens_input',
   'tokens_output',
@@ -50,6 +46,12 @@ const SESSION_TOKEN_COLUMNS = [
   'tokens_cache_read',
   'tokens_cache_write'
 ] as const
+
+export type OpenCodeSessionTokens = Record<(typeof SESSION_TOKEN_COLUMNS)[number], number>
+
+export function sessionTokenTotal(row: OpenCodeSessionTokens): number {
+  return SESSION_TOKEN_COLUMNS.reduce((total, column) => total + row[column], 0)
+}
 
 // Merge usage per column, not per row.
 const SESSION_USAGE_COLUMNS = ['cost', ...SESSION_TOKEN_COLUMNS] as const
@@ -186,15 +188,21 @@ function getSessionUsageRowCount(db: Database.Database, sessionSource: string): 
   return row?.count ?? 0
 }
 
-// ACP sessions leave session.model NULL until an explicit switch; assistant rows always carry one.
+// ACP sessions leave session.model NULL until an explicit switch; assistant rows carry one unless
+// the turn aborted first, so take the newest row that has a model.
 function getLatestAssistantModelExpression(db: Database.Database): string {
   if (!tableExists(db, 'session_message') || !columnExists(db, 'session_message', 'type')) {
     return 'NULL'
   }
   // json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
-  return `(SELECT CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END
+  const model = "CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END"
+  // Correlated on purpose: OpenCode indexes (session_id, time_created, id), so each session stops
+  // at its newest usable row, and COALESCE skips sessions that already name a model. A join over
+  // every assistant row would parse every message blob on each scan.
+  return `(SELECT ${model}
            FROM session_message sm
            WHERE sm.session_id = s.id AND sm.type = 'assistant'
+             AND typeof(${model}) = 'text' AND TRIM(${model}) != ''
            ORDER BY sm.time_created DESC, sm.id DESC LIMIT 1)`
 }
 
@@ -204,7 +212,7 @@ function selectSessionUsageRows(db: Database.Database, sessionSource: string): O
     .prepare(
       `SELECT s.id, s.id AS session_id, s.time_created, s.time_updated,
               s.directory, s.title, p.worktree,
-              COALESCE(s.model, ${getLatestAssistantModelExpression(db)}) AS session_model,
+              COALESCE(NULLIF(TRIM(s.model), ''), ${getLatestAssistantModelExpression(db)}) AS session_model,
               s.cost, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read,
               s.tokens_cache_write
        FROM ${sessionSource} s
@@ -229,12 +237,7 @@ function selectSessionUsageRows(db: Database.Database, sessionSource: string): O
         input: row.tokens_input,
         output: row.tokens_output,
         reasoning: row.tokens_reasoning,
-        total:
-          row.tokens_input +
-          row.tokens_output +
-          row.tokens_reasoning +
-          row.tokens_cache_read +
-          row.tokens_cache_write,
+        total: sessionTokenTotal(row),
         cache: {
           read: row.tokens_cache_read,
           write: row.tokens_cache_write

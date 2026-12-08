@@ -29,6 +29,7 @@ import {
   parseForHost
 } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import { parseClaudeSessionFile } from '../scanners/claude/session-scanner-primary-parsers'
+import { parseGeminiSessionFile } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { parseCodexSessionFile } from '../scanners/codex/session-scanner-codex-parser'
 import { parseCopilotSessionFile } from '../scanners/copilot/session-scanner-copilot-parser'
 import { parseCursorSessionFile } from '../scanners/cursor/session-scanner-cursor-parser'
@@ -103,6 +104,8 @@ export async function parseAgentSessionFile(
         undefined,
         messages
       )
+    case 'gemini':
+      return parseGeminiSessionFile(candidate.file, platform, messages, signal)
     case 'antigravity':
       return parseAntigravitySessionFile(
         candidate.file,

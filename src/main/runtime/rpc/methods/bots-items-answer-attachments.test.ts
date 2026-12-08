@@ -120,7 +120,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
       })
     )
     if (replaceDuringClaim && sessionId === ORIGINAL) {
-      reset = runtimeBotChats(context.runtime).withChat(bot.id, async () => {
+      reset = runtimeBotChats(context.runtime).withChat(bot.id, 'owner', async () => {
         chats.delete(ORIGINAL)
         retired.resolve()
         await successorReady.promise
@@ -149,6 +149,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
       getOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       publishStructuredAgentSessionTab: async () => {},
+      chatTabPersonOf: () => 'owner',
       notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       bots: { list: () => [bot], assertEnabled: () => {} },
@@ -433,6 +434,7 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
       bots: { list: () => [bot] },
       ensureStructuredAgentSessionHost: async () => undefined,
       publishStructuredAgentSessionTab: async () => undefined,
+      chatTabPersonOf: () => 'owner',
       getOrchestrationDb: () => mail,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }
@@ -505,6 +507,7 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
         },
         ensureStructuredAgentSessionHost: async () => undefined,
         publishStructuredAgentSessionTab: async () => undefined,
+        chatTabPersonOf: () => 'owner',
         getOrchestrationDb: () => mail,
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
       }

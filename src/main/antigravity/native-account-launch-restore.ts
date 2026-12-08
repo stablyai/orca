@@ -1,5 +1,13 @@
-import type { AntigravityAccountStore, StoredAntigravityAccount } from './native-account-store'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault,
+  StoredAntigravityAccount
+} from './native-account-store'
+import type {
+  AntigravityCredentialIdentity,
+  AntigravityNativeCredential
+} from './native-credential-codec'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   AntigravityLaunchRestoreError,
   type AntigravityLoginEvidence,
@@ -26,12 +34,99 @@ export type AntigravityLaunchPrepareDeps = {
   ) => Promise<{
     vault: Awaited<ReturnType<AntigravityAccountStore['read']>>
     current: AntigravityNativeCredential | null
+    fingerprint: string | null
+    identifiedByLookup: boolean
+  }>
+  identifyForLaunch: (
+    current: AntigravityNativeCredential
+  ) => Promise<AntigravityCredentialIdentity | null>
+  readNative: () => Promise<AntigravityNativeCredential | null>
+  persistVerifiedLogin: (fingerprint: string) => Promise<void>
+  saveCurrentLogin: (
+    vault: AntigravityAccountVault,
+    current: AntigravityNativeCredential,
+    replacing: string
+  ) => Promise<{
+    vault: AntigravityAccountVault
+    current: AntigravityNativeCredential
+    savedId: string | null
   }>
   switchNative: (
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null
   ) => Promise<unknown>
   serialize: <T>(operation: () => Promise<T>, mayPrompt?: boolean) => Promise<T>
+}
+
+const redactId = (id: string | null | undefined): string => (id ? id.slice(0, 8) : 'none')
+
+function logNativeAccountMismatch(
+  selectedId: string | null,
+  selected: StoredAntigravityAccount | undefined,
+  current: AntigravityNativeCredential | null,
+  savedMatches: number,
+  outcome: string
+): void {
+  console.warn('[antigravity] launch native account mismatch:', {
+    selected: selected ? (selected.displayName ?? selected.email ?? 'unnamed') : 'missing',
+    selectedId: redactId(selectedId),
+    native: !current
+      ? 'signed-out'
+      : (current.identity?.email ?? (current.identity ? 'identified' : 'unidentified')),
+    nativeSubject: redactId(current?.identity?.subject),
+    savedMatches,
+    outcome
+  })
+}
+
+async function nativeLoginStillMatches(
+  deps: AntigravityLaunchPrepareDeps,
+  contents: string,
+  fingerprint: string | null
+): Promise<boolean> {
+  if (deps.readWithoutPrompt) {
+    const after = await deps.readWithoutPrompt()
+    if ('credential' in after) {
+      return after.credential?.contents === contents
+    }
+    return fingerprint !== null && after.fingerprint === fingerprint
+  }
+  return (await deps.readNative())?.contents === contents
+}
+
+async function saveUnsavedNativeLogin(
+  deps: AntigravityLaunchPrepareDeps,
+  current: AntigravityNativeCredential,
+  fingerprint: string | null,
+  identifiedByLookup: boolean,
+  replacing: string
+): Promise<
+  | {
+      status: 'saved'
+      vault: AntigravityAccountVault
+      current: AntigravityNativeCredential
+      savedId: string
+    }
+  | { status: 'unidentified' | 'ambiguous' | 'changed' }
+> {
+  const neededLookup = identifiedByLookup || !current.identity
+  const identity = current.identity ?? (await deps.identifyForLaunch(current))
+  if (!identity?.subject) {
+    return { status: 'unidentified' }
+  }
+  const identified = current.identity ? current : { ...current, identity }
+  // Confirm native credentials did not change during network identity lookup without prompting keychain again.
+  if (neededLookup && !(await nativeLoginStillMatches(deps, identified.contents, fingerprint))) {
+    return { status: 'changed' }
+  }
+  const latest = await deps.store.read()
+  if (latest.accounts.filter((entry) => deps.matches(entry, identified)).length > 1) {
+    return { status: 'ambiguous' }
+  }
+  const saved = await deps.saveCurrentLogin(latest, identified, replacing)
+  return saved.savedId
+    ? { status: 'saved', vault: saved.vault, current: saved.current, savedId: saved.savedId }
+    : { status: 'unidentified' }
 }
 
 export async function prepareAntigravityLoginForLaunch(
@@ -74,20 +169,52 @@ async function prepareLogin(
     if (settledNow !== null) {
       return settledNow
     }
-    const { vault, current } = await deps.reconcile(undefined, quietNow)
+    const { vault, current, fingerprint, identifiedByLookup } = await deps.reconcile(
+      undefined,
+      quietNow
+    )
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
     if (!vault.selectedAccountId || (selected && current && deps.matches(selected, current))) {
       return vault.selectedAccountId ?? ''
     }
     const holders = current ? vault.accounts.filter((entry) => deps.matches(entry, current)) : []
-    if (!selected || holders.length !== 1 || !deps.launchRestore) {
-      throw new Error(
-        'The native Antigravity account changed. Select the account again in Accounts before launching agy.'
+    const warn = (outcome: string, login = current) =>
+      logNativeAccountMismatch(vault.selectedAccountId, selected, login, holders.length, outcome)
+    if (!selected || !current || holders.length > 1 || !deps.launchRestore) {
+      warn(
+        !selected
+          ? 'blocked-no-selected'
+          : !current
+            ? 'blocked-signed-out'
+            : holders.length > 1
+              ? 'blocked-ambiguous'
+              : 'blocked-no-restore'
       )
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
     }
     if (deps.launchRestore.signInHoldsLogin()) {
+      if (holders.length === 0) {
+        warn('blocked-sign-in-in-progress')
+      }
       throw new Error('Antigravity sign-in is in progress. Finish it, then launch agy again.')
+    }
+    if (holders.length === 0) {
+      const saved = quiet
+        ? null
+        : await saveUnsavedNativeLogin(deps, current, fingerprint, identifiedByLookup, selected.id)
+      if (!saved || saved.status !== 'saved') {
+        warn(saved ? `blocked-${saved.status}` : 'blocked-quiet')
+        throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+      }
+      if (saved.vault.selectedAccountId !== saved.savedId) {
+        throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
+      }
+      if (fingerprint !== null) {
+        await deps.persistVerifiedLogin(fingerprint)
+      }
+      warn('saved-and-launched-native', saved.current)
+      return saved.savedId
     }
     delete seen.login
     await deps.switchNative(selected, current)
