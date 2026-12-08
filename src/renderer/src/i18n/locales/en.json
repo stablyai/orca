@@ -28835,10 +28835,11 @@
     "installAgent": "Install {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agents",
-    "noChat": "No chat for {{agent}}",
-    "noTerminal": "No terminal for {{agent}}",
     "openAsChat": "Open as chat",
-    "openAsTerminal": "Open as terminal"
+    "openAsTerminal": "Open as terminal",
+    "openIn": "Open in",
+    "surfaceChat": "Chat",
+    "surfaceTerminal": "Terminal"
   },
   "automations": {
     "runFailures": {
@@ -29914,6 +29915,9 @@
         "cancelRunning": "Cancel generating",
         "edit": "Edit description",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
+        "signIn": "Sign in",
+        "signInAgent": "Sign in to {{agent}}",
+        "signInToGenerate": "Sign in to generate…",
         "usageLimit": "{{agent}} hit its usage limit. Try again later.",
         "noImage": "{{agent}} didn't make an image. Try rewording your description.",
         "timedOut": "{{agent}} took too long. Try again.",
@@ -31915,7 +31919,8 @@
       "runningNamed": "Running {{name}}",
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
-      "disconnected": "Disconnected"
+      "disconnected": "Disconnected",
+      "projectSection": "Project"
     },
     "needs": {
       "access": "{{person}} asked for access",
@@ -32795,7 +32800,28 @@
       "back": "Back",
       "backTip": "Back (Esc)"
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "discord": {
+      "connect": {
+        "linked": "Discord linked."
+      },
+      "errors": {
+        "off": "Discord isn’t available yet.",
+        "notAllowed": "Discord isn’t enabled for this Orca account yet.",
+        "capacityReached": "New Discord server installs are temporarily paused while verification completes.",
+        "notLinked": "Link your Discord account first, then try again.",
+        "notInstalled": "Orca isn’t installed in that Discord server.",
+        "notConnected": "That Discord server is already disconnected.",
+        "notAMember": "Your linked Discord account must be a member of that server.",
+        "replaced": "Discord sign-in didn’t finish. A newer sign-in may have replaced it. Start again.",
+        "wrongAccount": "This sign-in was started from another Orca account. Link Discord again from this one.",
+        "rateLimited": "Too many tries. Wait a minute, then try again.",
+        "unavailable": "Discord did not answer. Try again.",
+        "signedOut": "Sign in to Orca Cloud to connect Discord.",
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
+      },
+      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue."
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",

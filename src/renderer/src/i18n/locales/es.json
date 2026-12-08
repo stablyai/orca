@@ -27880,8 +27880,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "noChat": "No hay chat para {{agent}}",
-    "noTerminal": "No hay terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
     "openAsTerminal": "Abrir como terminal"
   },
@@ -28827,6 +28825,9 @@
         "cancelRunning": "Cancelar la generación",
         "edit": "Editar descripción",
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
+        "signIn": "Iniciar sesión",
+        "signInAgent": "Iniciar sesión en {{agent}}",
+        "signInToGenerate": "Inicia sesión para generar…",
         "usageLimit": "{{agent}} alcanzó su límite de uso. Vuelve a intentarlo más tarde.",
         "noImage": "{{agent}} no creó ninguna imagen. Prueba a reformular tu descripción.",
         "timedOut": "{{agent}} tardó demasiado. Vuelve a intentarlo.",

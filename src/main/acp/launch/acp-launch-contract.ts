@@ -52,6 +52,7 @@ export type AcpConversationBackend = {
     reattach?: { kept: boolean; effectiveModel?: string }
   ): string | undefined
   withModel?(cursor: string | undefined, model: string | undefined): string | undefined
+  recordedModel?(cursor: string | undefined, effort?: string): string | undefined
   movedBeforeResume?(cursor: string | undefined, launch: AcpConversationBackendLaunch): boolean
   replacementReasonBeforeResume?(
     cursor: string | undefined,
