@@ -34,7 +34,6 @@ const cacheByMeta = new WeakMap<Record<string, WorktreeMeta>, WorktreeMetaStruct
 
 const trackedAliasRecords = new WeakSet<Record<string, string[]>>()
 const cacheByAliases = new WeakMap<Record<string, string[]>, WorktreeIdentityAliasesIndex>()
-const aliasVersionByRecord = new WeakMap<Record<string, string[]>, number>()
 const singleTargetAliasesByRecord = new WeakMap<
   Record<string, string[]>,
   readonly SingleTargetWorktreeAlias[]
@@ -83,17 +82,7 @@ export function invalidateWorktreeIdentityAliasesIndex(
     trackedAliasRecords.add(aliases)
     cacheByAliases.delete(aliases)
     singleTargetAliasesByRecord.delete(aliases)
-    aliasVersionByRecord.set(aliases, (aliasVersionByRecord.get(aliases) ?? 0) + 1)
   }
-}
-
-export function getTrackedWorktreeIdentityAliasesVersion(
-  aliases: Record<string, string[]> | undefined
-): number | null {
-  if (!aliases || !trackedAliasRecords.has(aliases)) {
-    return null
-  }
-  return aliasVersionByRecord.get(aliases) ?? 0
 }
 
 export function getTrackedSingleTargetWorktreeAliases(

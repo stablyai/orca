@@ -1,5 +1,4 @@
 import { types } from 'node:util'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import type {
   ProfileStateDomainPatch,
@@ -7,11 +6,15 @@ import type {
 } from '../../profile-state/documents/profile-state-domain-patches'
 import { isContentPatchedSaveDomain } from '../../profile-save-domains'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
-import { diffSavedNodes, type SavedNode } from './workspace-session-save-baseline-diff'
 
-export type ContentSaveUnchangedToken = {
-  readonly ref: object
-  readonly version: number
+/** One saved value; container keys are re-read on every save. Published sessions are replaced, never
+ *  edited. A content-compared domain keeps only each entry's JSON (`content`), never the values. */
+type SavedNode = {
+  value?: unknown
+  keys?: string[]
+  children?: SavedNode[]
+  json?: string
+  content?: string
 }
 
 export type WorkspaceSessionSaveCandidate = {
@@ -32,42 +35,9 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
-function snapshot(
-  value: unknown,
-  depth: number,
-  previous?: SavedNode,
-  reuseUnchanged = false
-): SavedNode {
+function snapshot(value: unknown, depth: number): SavedNode {
   if (depth === 0 || !isPlainContainer(value)) {
     return { value }
-  }
-  if (
-    reuseUnchanged &&
-    previous &&
-    previous.value === value &&
-    previous.keys &&
-    (previous.children || previous.values)
-  ) {
-    return previous
-  }
-  if (reuseUnchanged && depth === 1) {
-    const keys: string[] = []
-    const values: unknown[] = []
-    for (const key of Object.keys(value)) {
-      const child = value[key]
-      if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
-        keys.push(key)
-        values.push(child)
-      }
-    }
-    return { value, keys, values }
-  }
-  let previousChildrenByKey: Map<string, SavedNode> | undefined
-  if (reuseUnchanged && depth > 1 && previous?.keys && previous.children) {
-    previousChildrenByKey = new Map<string, SavedNode>()
-    for (let i = 0; i < previous.keys.length; i++) {
-      previousChildrenByKey.set(previous.keys[i]!, previous.children[i]!)
-    }
   }
   const keys: string[] = []
   const children: SavedNode[] = []
@@ -76,7 +46,7 @@ function snapshot(
     // JSON.stringify drops these members.
     if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
       keys.push(key)
-      children.push(snapshot(child, depth - 1, previousChildrenByKey?.get(key), reuseUnchanged))
+      children.push(snapshot(child, depth - 1))
     }
   }
   return { value, keys, children }
@@ -85,23 +55,10 @@ function snapshot(
 /** A depth-1 domain by each entry's JSON; null when only a whole save writes it as it should. */
 function contentSnapshot(
   value: Record<string, unknown>,
-  serializeEntry: (key: string, value: unknown) => string | undefined | null,
-  previous?: SavedNode,
-  reuseUnchanged = false,
-  unchangedToken?: ContentSaveUnchangedToken
+  serializeEntry: (key: string, value: unknown) => string | undefined | null
 ): SavedNode | null {
   if (types.isProxy(value)) {
     return null
-  }
-  if (
-    reuseUnchanged &&
-    unchangedToken &&
-    previous?.unchangedRef === unchangedToken.ref &&
-    previous.unchangedVersion === unchangedToken.version &&
-    previous.keys &&
-    previous.children
-  ) {
-    return previous
   }
   const keys: string[] = []
   const children: SavedNode[] = []
@@ -116,14 +73,7 @@ function contentSnapshot(
       children.push({ content: json })
     }
   }
-  return reuseUnchanged && unchangedToken
-    ? {
-        keys,
-        children,
-        unchangedRef: unchangedToken.ref,
-        unchangedVersion: unchangedToken.version
-      }
-    : { keys, children }
+  return { keys, children }
 }
 
 // Tests record each captured entry's JSON so an in-place edit that skips clear() fails loudly.
@@ -133,6 +83,78 @@ function recordEntryJson(node: SavedNode): void {
     node.children.forEach(recordEntryJson)
   } else {
     node.json = JSON.stringify(node.value)
+  }
+}
+
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key, index) => key === b[index])
+}
+
+function diff(
+  current: SavedNode,
+  previous: SavedNode,
+  path: string[],
+  operations: ProfileStateDomainPatchOperation[]
+): void {
+  if (!current.keys || !current.children || !previous.keys || !previous.children) {
+    if (current.content !== undefined) {
+      // Content-compared entry: its JSON is the change, and the payload.
+      if (current.content !== previous.content) {
+        operations.push({ kind: 'set', path: [...path], payload: current.content })
+      }
+      return
+    }
+    if (
+      import.meta.env.MODE === 'test' &&
+      previous.json !== undefined &&
+      Object.is(current.value, previous.value) &&
+      JSON.stringify(current.value) !== previous.json
+    ) {
+      throw new Error(
+        `Saved session entry ${JSON.stringify(path)} was edited in place; replace it or clear the save baseline`
+      )
+    }
+    if (current.keys || previous.keys || !Object.is(current.value, previous.value)) {
+      operations.push({ kind: 'set', path: [...path], payload: JSON.stringify(current.value) })
+    }
+    return
+  }
+  const { keys, children } = current
+  if (sameKeys(keys, previous.keys)) {
+    for (let index = 0; index < keys.length; index++) {
+      path.push(keys[index]!)
+      diff(children[index]!, previous.children[index]!, path, operations)
+      path.pop()
+    }
+    return
+  }
+  const before = new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
+  for (let index = 0; index < keys.length; index++) {
+    path.push(keys[index]!)
+    const prior = before.get(keys[index]!)
+    if (prior) {
+      diff(children[index]!, prior, path, operations)
+    } else {
+      const child = children[index]!
+      operations.push({
+        kind: 'set',
+        path: [...path],
+        payload: child.content ?? JSON.stringify(child.value)
+      })
+    }
+    path.pop()
+  }
+  const present = new Set(keys)
+  const kept = previous.keys.filter((key) => {
+    if (!present.has(key)) {
+      operations.push({ kind: 'remove', path: [...path, key] })
+    }
+    return present.has(key)
+  })
+  // The writer appends new keys, so any other order change must be sent explicitly.
+  kept.push(...keys.filter((key) => !before.has(key)))
+  if (!sameKeys(keys, kept)) {
+    operations.push({ kind: 'order', path: [...path], keys })
   }
 }
 
@@ -150,14 +172,6 @@ export class WorkspaceSessionSaveBaseline {
   private readonly acknowledged = new Map<string, SavedNode>()
   /** Per-row WorktreeMeta JSON memo tied to this baseline lifetime; cleared on clear(). */
   worktreeMetaJsonCache = new WeakMap<object, CachedWorktreeMetaEntry>()
-  private readonly reuseUnchangedSubtrees: boolean
-
-  constructor(options?: { reuseUnchangedSubtrees?: boolean }) {
-    this.reuseUnchangedSubtrees =
-      options?.reuseUnchangedSubtrees ??
-      (ORCA_LAYOUT_OWNER_IS_MAIN &&
-        !(import.meta.env.MODE === 'test' && Boolean(process.env.VITEST)))
-  }
 
   hasAcknowledged(domain: string): boolean {
     return Boolean(this.acknowledged.get(domain)?.keys)
@@ -172,41 +186,28 @@ export class WorkspaceSessionSaveBaseline {
     serializeEntry: (
       key: string,
       entryValue: unknown
-    ) => string | undefined | null = serializeProfileStateDomainEntry,
-    unchangedToken?: ContentSaveUnchangedToken
+    ) => string | undefined | null = serializeProfileStateDomainEntry
   ): { patch?: ProfileStateDomainPatch; candidate: WorkspaceSessionSaveCandidate } {
     const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(domain) ?? 0
     const content = isContentPatchedSaveDomain(domain)
     if (content && depth !== 1) {
       throw new Error(`Content-compared save domain must split one level deep: ${domain}`)
     }
-    const previous = this.acknowledged.get(domain)
     const node = !isPlainContainer(value)
       ? undefined
       : content
-        ? (contentSnapshot(
-            value,
-            serializeEntry,
-            previous,
-            this.reuseUnchangedSubtrees,
-            unchangedToken
-          ) ?? undefined)
-        : snapshot(value, depth, previous, this.reuseUnchangedSubtrees)
-    if (
-      import.meta.env.MODE === 'test' &&
-      node &&
-      !content &&
-      process.env.VITEST &&
-      !this.reuseUnchangedSubtrees
-    ) {
+        ? (contentSnapshot(value, serializeEntry) ?? undefined)
+        : snapshot(value, depth)
+    if (import.meta.env.MODE === 'test' && node && !content && process.env.VITEST) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }
+    const previous = this.acknowledged.get(domain)
     if (mode === 'whole' || !node || !previous?.keys) {
       return { candidate }
     }
     const operations: ProfileStateDomainPatchOperation[] = []
-    diffSavedNodes(node, previous, [], operations)
+    diff(node, previous, [], operations)
     return { patch: { domain, operations }, candidate }
   }
 

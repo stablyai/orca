@@ -140,8 +140,9 @@ export function emitFlatLeafNodeTail(args: {
   append: (text: string) => void
   emitBuffer: (buf: Buffer) => void
   onLeaves: (count: number, lastKey: string, lastIndex: number) => void
+  onChunk?: (reused: boolean) => void
 }): boolean {
-  const { node, keys, startIndex, append, emitBuffer, onLeaves } = args
+  const { node, keys, startIndex, append, emitBuffer, onLeaves, onChunk } = args
   if (keys.length === 0 || !isFlatLeafPartsNode(node, keys)) {
     return false
   }
@@ -177,7 +178,9 @@ export function emitFlatLeafNodeTail(args: {
   for (let c = cursor >> PARTS_HASH_CHUNK_SHIFT; c < chunkCount; c++) {
     const start = c * PARTS_HASH_CHUNK_KEYS
     const end = Math.min(keys.length, start + PARTS_HASH_CHUNK_KEYS)
-    const buf = (chunks[c] ??= buildFlatLeafChunkBuffer(node, keys, start, end))
+    const cached = chunks[c]
+    const buf = cached ?? (chunks[c] = buildFlatLeafChunkBuffer(node, keys, start, end))
+    onChunk?.(cached !== undefined)
     emitBuffer(buf)
     onLeaves(end - start, keys[end - 1]!, end - 1)
   }

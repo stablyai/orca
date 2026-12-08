@@ -25,6 +25,10 @@ export type PartsTreeHashResult = {
   readonly checkpoints: PartsHashCheckpoint[]
   /** Number of leaves fed into SHA-256 during this pass. */
   readonly hashedLeaves: number
+  /** Cached UTF-8 leaf chunks reused directly without rebuilding JSON text. */
+  readonly reusedChunkBuffers: number
+  /** UTF-8 leaf chunks built and cached during this pass. */
+  readonly builtChunkBuffers: number
 }
 
 /** Earliest stored ordinal invalidated by a leaf-only delta, or -Infinity when a full hash is needed. */
@@ -129,6 +133,8 @@ export function hashPartsTreeIncremental(
 
   let buffer = ''
   let hashedLeaves = 0
+  let reusedChunkBuffers = 0
+  let builtChunkBuffers = 0
   let sinceCheckpoint = 0
 
   const flush = (): void => {
@@ -178,6 +184,13 @@ export function hashPartsTreeIncremental(
       emitBuffer: (buf) => {
         flush()
         hash.update(buf)
+      },
+      onChunk: (reused) => {
+        if (reused) {
+          reusedChunkBuffers += 1
+        } else {
+          builtChunkBuffers += 1
+        }
       },
       onLeaves: (count, lastKey, lastIndex) => {
         hashedLeaves += count
@@ -281,6 +294,8 @@ export function hashPartsTreeIncremental(
   return {
     contentHash: hash.digest('hex'),
     checkpoints,
-    hashedLeaves
+    hashedLeaves,
+    reusedChunkBuffers,
+    builtChunkBuffers
   }
 }
