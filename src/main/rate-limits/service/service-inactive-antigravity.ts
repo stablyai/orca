@@ -42,19 +42,21 @@ export type InactiveAntigravityQueueHost = {
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
 }
 
+const canRunPass = (
+  host: InactiveAntigravityQueueHost,
+  recorder: AntigravityAccountUsageRecorder | null
+): recorder is AntigravityAccountUsageRecorder =>
+  process.platform !== 'win32' &&
+  host.target().runtime === 'host' &&
+  host.isEnabled() &&
+  Boolean(recorder?.readInactiveCandidates && recorder?.recordInactiveReadings)
+
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
   host: InactiveAntigravityQueueHost,
   force: boolean
 ): Promise<void> {
-  const recorder = host.recorder()
-  if (
-    process.platform === 'win32' ||
-    host.target().runtime !== 'host' ||
-    !host.isEnabled() ||
-    !recorder?.readInactiveCandidates ||
-    !recorder?.recordInactiveReadings
-  ) {
+  if (!canRunPass(host, host.recorder())) {
     return Promise.resolve()
   }
   if (host.state.inFlight) {
@@ -66,7 +68,7 @@ export function startInactiveAntigravityFetch(
   const run = (async () => {
     for (let runForce = force; !host.isStopped(); runForce = true) {
       const currentRecorder = host.recorder()
-      if (!currentRecorder) {
+      if (!canRunPass(host, currentRecorder)) {
         break
       }
       await runInactiveAntigravityPass(host, currentRecorder, runForce)
@@ -96,8 +98,6 @@ async function runInactiveAntigravityPass(
   const target = host.target()
   const targetKey = localAccountRuntimeTargetKey(target)
   if (
-    target.runtime !== 'host' ||
-    !host.isEnabled() ||
     !recorder.readInactiveCandidates ||
     !recorder.recordInactiveReadings ||
     isAntigravityUsageRuntimeUnsupported(targetKey)
@@ -197,6 +197,12 @@ async function runInactiveAntigravityPass(
 
     let staggerNext = false
     for (const account of eligible) {
+      if (isCancelled() || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+        if (isCancelled()) {
+          break
+        }
+        continue
+      }
       if (staggerNext) {
         await delayUnlessAborted(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS, signal)
       }
