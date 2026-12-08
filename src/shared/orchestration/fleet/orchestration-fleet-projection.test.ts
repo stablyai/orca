@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FleetAgentStatusEvidence } from './orchestration-fleet-agent-status-evidence'
 import {
+  projectAllOrchestrationFleetWorkers,
   projectOrchestrationFleet,
   type FleetDurableWorker
 } from './orchestration-fleet-projection'
@@ -114,5 +115,65 @@ describe('projectOrchestrationFleet pagination ownership fencing', () => {
       observedAt: now - 1_000,
       source: 'agent_status'
     })
+  })
+
+  it('projects the complete fleet with one fleet-wide ownership index', () => {
+    const now = 1_700_000_000_000
+    const workers = [
+      makeWorker('d1', 'pane-shared', 'term-shared'),
+      makeWorker('d2', 'pane-unique', 'term-unique'),
+      makeWorker('d3', 'pane-shared', 'term-shared')
+    ]
+    const statuses: FleetAgentStatusEvidence[] = [
+      {
+        binding: {
+          kind: 'pane',
+          paneKey: 'pane-shared',
+          terminalHandle: 'term-shared',
+          processIncarnation: 'inc-1'
+        },
+        clock: { kind: 'observed', at: now - 1_000 },
+        deliveredAt: now - 1_000,
+        activity: {
+          paneKey: 'pane-shared',
+          connectionId: null,
+          state: 'working',
+          agentType: 'claude',
+          model: 'claude-sonnet-4',
+          worktreeId: 'wt-1',
+          restoredUnconfirmed: false,
+          providerSessionOnly: false
+        }
+      },
+      {
+        binding: {
+          kind: 'pane',
+          paneKey: 'pane-unique',
+          terminalHandle: 'term-unique',
+          processIncarnation: 'inc-1'
+        },
+        clock: { kind: 'observed', at: now - 1_000 },
+        deliveredAt: now - 1_000,
+        activity: {
+          paneKey: 'pane-unique',
+          connectionId: null,
+          state: 'working',
+          agentType: 'claude',
+          model: 'claude-sonnet-4',
+          worktreeId: 'wt-1',
+          restoredUnconfirmed: false,
+          providerSessionOnly: false
+        }
+      }
+    ]
+
+    const projected = projectAllOrchestrationFleetWorkers({ workers, statuses, now })
+    expect(projected[0]?.liveness).toEqual({ verdict: 'unverifiable', reason: 'missing_status' })
+    expect(projected[1]?.liveness).toEqual({
+      verdict: 'live',
+      observedAt: now - 1_000,
+      source: 'agent_status'
+    })
+    expect(projected[2]?.liveness).toEqual({ verdict: 'unverifiable', reason: 'missing_status' })
   })
 })
