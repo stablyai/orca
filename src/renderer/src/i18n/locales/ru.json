@@ -32823,8 +32823,6 @@
     "installAgent": "Установить {{agent}}",
     "chatTag": "(Чат)",
     "agents": "Агенты",
-    "noChat": "Нет чата для {{agent}}",
-    "noTerminal": "Нет терминала для {{agent}}",
     "openAsChat": "Открыть как чат",
     "openAsTerminal": "Открыть как терминал",
     "workspaceStartupFailed": "Не удалось запустить {{agent}}. Проверьте аргументы в этой настройке и повторите попытку.",

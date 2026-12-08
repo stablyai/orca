@@ -27377,8 +27377,6 @@
     "installAgent": "{{agent}} 설치",
     "chatTag": "(채팅)",
     "agents": "에이전트",
-    "noChat": "{{agent}}에는 채팅이 없습니다",
-    "noTerminal": "{{agent}}에는 터미널이 없습니다",
     "openAsChat": "채팅으로 열기",
     "openAsTerminal": "터미널로 열기",
     "workspaceStartupFailed": "{{agent}}을(를) 시작할 수 없습니다. 이 설정의 인수를 확인하고 다시 시도하세요.",

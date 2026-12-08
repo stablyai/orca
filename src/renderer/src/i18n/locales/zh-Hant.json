@@ -30612,8 +30612,6 @@
     "installAgent": "安裝 {{agent}}",
     "chatTag": "(聊天)",
     "agents": "代理程式",
-    "noChat": "{{agent}} 沒有聊天模式",
-    "noTerminal": "{{agent}} 沒有終端機模式",
     "openAsChat": "以聊天開啟",
     "openAsTerminal": "以終端機開啟",
     "workspaceStartupFailed": "無法啟動 {{agent}}。請檢查此設定中的引數並重試。",
