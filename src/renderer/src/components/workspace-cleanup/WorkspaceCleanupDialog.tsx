@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -35,8 +35,7 @@ import {
   selectWorkspaceCleanupDeletionPhases
 } from './removal/workspace-cleanup-deletion-phases'
 import {
-  WorkspaceCleanupInitialScanBanner,
-  WorkspaceCleanupNotice,
+  WorkspaceCleanupDialogBanners,
   WorkspaceCleanupSkeletonRows
 } from './dialog/workspace-cleanup-dialog-notices'
 import { WorkspaceCleanupRowList } from './candidate-list/workspace-cleanup-row-list'
@@ -76,6 +75,8 @@ function WorkspaceCleanupDialogContent({
   clearSelection,
   expandedRowIds,
   setExpandedRowIds,
+  selectionsKept,
+  openedAt,
   activeGroup,
   setActiveGroup,
   removal,
@@ -97,17 +98,6 @@ function WorkspaceCleanupDialogContent({
   const run = useWorkspaceCleanupRunStore((s) => s.run)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
   const [rowsScrollElement, setRowsScrollElement] = useState<HTMLDivElement | null>(null)
-  const wasOpenRef = useRef(open)
-
-  // Keep facet time stable but no older than dialog open; stale hydration must not misclassify idle/agent freshness.
-  const [openedAt, setOpenedAt] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      setOpenedAt(Date.now())
-    }
-    wasOpenRef.current = open
-  }, [open])
   const { openConfirmRemove, removalInFlightRef } = removal
   const deletionPhaseByIdentity = useMemo(
     () =>
@@ -157,7 +147,8 @@ function WorkspaceCleanupDialogContent({
     uncheckedCount,
     updatesAvailable,
     releaseRows,
-    selectedCandidates
+    selectedCandidates,
+    selectedSizeBytes
   } = useWorkspaceCleanupPickRows({
     liveRows: facetRows.rows,
     allRows: facetRows.allRows,
@@ -323,6 +314,9 @@ function WorkspaceCleanupDialogContent({
           <>
             <WorkspaceCleanupDialogHeader
               title={t('components.workspace.cleanup.review.title', 'Review workspaces')}
+              scannedAt={scan?.scannedAt}
+              now={facetNow}
+              selectionsKept={selectionsKept}
               loading={loading}
               checking={gitEvidence.pendingWorktreeIds.size > 0}
               updatesAvailable={updatesAvailable}
@@ -333,16 +327,22 @@ function WorkspaceCleanupDialogContent({
               onClose={closeModal}
             />
 
-            {initialLoading ? <WorkspaceCleanupInitialScanBanner progress={scanProgress} /> : null}
-            {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
-            {!error && spaceScan.error ? (
-              <WorkspaceCleanupNotice tone="destructive" message={spaceScan.error} />
-            ) : null}
-            {!error && scanNoticeMessage ? (
-              <WorkspaceCleanupNotice message={scanNoticeMessage} />
-            ) : null}
+            <WorkspaceCleanupDialogBanners
+              initialLoading={initialLoading}
+              progress={scanProgress}
+              error={error}
+              spaceError={spaceScan.error}
+              scanNoticeMessage={scanNoticeMessage}
+            />
 
             <WorkspaceCleanupBrowseToolbar
+              scopeTabs={
+                <WorkspaceCleanupGroupCards
+                  active={activeGroup}
+                  summaries={groupSummaries}
+                  onChange={setActiveGroup}
+                />
+              }
               browse={browse}
               facetRows={facetRows}
               facetPanelOpen={facetPanelOpen}
@@ -353,17 +353,12 @@ function WorkspaceCleanupDialogContent({
               gitCheckedTotal={gitEvidence.totalCount}
               onRunSpaceScan={spaceScan.runSpaceScan}
             />
-
-            <WorkspaceCleanupGroupCards
-              active={activeGroup}
-              summaries={groupSummaries}
-              onChange={setActiveGroup}
-            />
             {activeGroup !== 'cannot-delete' ? (
               <WorkspaceCleanupSelectAllBar
                 selectableCount={bulk.bulkSelectableCount}
                 selectedBulkCount={bulk.selectedBulkCount}
                 selectedDisplayedCount={bulk.selectedDisplayedCount}
+                sort={browse.sort}
                 onToggle={bulk.toggleSelectAll}
               />
             ) : null}
@@ -406,8 +401,10 @@ function WorkspaceCleanupDialogContent({
 
             <WorkspaceCleanupPickFooter
               selectedCount={selectedCandidates.length}
+              selectedSizeBytes={selectedSizeBytes}
               deleteBlocked={removal.removalInFlight}
               onClearSelection={clearSelection}
+              onClose={closeModal}
               onDelete={() => {
                 confirmOpenerRef.current = { kind: 'bulk' }
                 openConfirmRemove(selectedCandidates)

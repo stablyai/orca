@@ -24476,7 +24476,7 @@
           "noSizes": "No workspace sizes measured yet.",
           "noSizesDescription": "Sizes appear after disk usage has been measured.",
           "measureSizesTitle": "Scan workspace sizes",
-          "searchPlaceholder": "Search name, repo, branch, path, host",
+          "searchPlaceholder": "Filter name, repo, host…",
           "searchLabel": "Search workspaces",
           "filters": "Filters",
           "showingCount": "Showing {{value0}} of {{value1}}",
@@ -24656,7 +24656,11 @@
           "stopIgnoring": "Stop ignoring",
           "stopIgnoringNamed": "Stop ignoring {{value0}}",
           "sortAscending": "ascending",
-          "sortDescending": "descending"
+          "sortDescending": "descending",
+          "gitNotCheckedOffline": "Not checked (host offline)",
+          "sortedByOldestActivity": "Sorted by oldest activity",
+          "sortedByRecentActivity": "Sorted by recent activity",
+          "sortedBy": "Sorted by {{field}}"
         },
         "scan": {
           "progress": "Scanning workspaces ({{value0}}/{{value1}})",
@@ -24717,10 +24721,14 @@
           "title": "Review workspaces",
           "refresh": "Refresh",
           "checking": "Checking for changes",
-          "updatesAvailable": "Updates available. Refresh"
+          "updatesAvailable": "Updates available. Refresh",
+          "scannedJustNow": "Scanned just now",
+          "scannedSecondsAgo": "Scanned {{count}}s ago",
+          "scannedMinutesAgo": "Scanned {{count}}m ago",
+          "scannedHoursAgo": "Scanned {{count}}h ago",
+          "scannedWithSelections": "{{freshness}} · selections kept"
         },
         "row": {
-          "sizeLabel": "Size",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signals",
@@ -24732,9 +24740,10 @@
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
-          "activityLabel": "Activity",
-          "activityUnknownUnreachable": "Activity unknown · Remote unavailable",
-          "activityUnknownGitError": "Activity unknown · Git status unavailable"
+          "lastActiveLabel": "Last active",
+          "activityUnknownShort": "Unknown",
+          "lastActiveUnknownUnreachable": "Unknown · Remote host {{host}} unreachable",
+          "lastActiveUnknownGitError": "Unknown · Git status unavailable"
         },
         "group": {
           "empty": "No workspaces here.",
@@ -24749,7 +24758,8 @@
           "delete_other": "Delete {{count}} workspaces",
           "selected": "{{count}} selected",
           "waitForDelete": "Wait for the current delete to finish.",
-          "clearSelection": "Clear"
+          "clearSelection": "Clear",
+          "selectedWithSize": "{{count}} selected · {{size}}"
         },
         "selectAll": {
           "partial": "{{selected}} of {{total}} selected",

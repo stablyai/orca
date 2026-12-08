@@ -27,6 +27,10 @@ export type WorkspaceCleanupDialogLifecycle = {
   /** Host-qualified row identities preserved across close/reopen. */
   expandedRowIds: Set<string>
   setExpandedRowIds: Dispatch<SetStateAction<Set<string>>>
+  /** True when reopening reused a scan while keeping prior row selections. */
+  selectionsKept: boolean
+  /** Timestamp of the latest dialog open; keeps relative labels stable across renders. */
+  openedAt: number
   activeGroup: WorkspaceCleanupGroup
   setActiveGroup: Dispatch<SetStateAction<WorkspaceCleanupGroup>>
   removal: WorkspaceCleanupRemovalController
@@ -53,7 +57,15 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
   const open = activeModal === 'workspace-cleanup'
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set())
+  const [selectionsKept, setSelectionsKept] = useState(false)
+  const [openedAt, setOpenedAt] = useState(() => Date.now())
   const [activeGroup, setActiveGroup] = useState<WorkspaceCleanupGroup>('nothing-local')
+
+  useEffect(() => {
+    if (loading || selectedIds.size === 0) {
+      setSelectionsKept(false)
+    }
+  }, [loading, selectedIds.size])
 
   useEffect(() => {
     if (loading || scan === null) {
@@ -91,6 +103,8 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
   const onFreshOpen = useCallback(() => {
     // Reopening preserves in-flight batch progress and review selections, but drops stale agent-stop confirmation.
     resetForReopen()
+    setOpenedAt(Date.now())
+    setSelectionsKept(useAppStore.getState().workspaceCleanupScan !== null && selectedIds.size > 0)
     // A finished run stays until dismissed, but only the card's Show reopens it; a fresh open starts clean.
     const { run, dismissRun } = useWorkspaceCleanupRunStore.getState()
     if (
@@ -101,7 +115,7 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     ) {
       dismissRun()
     }
-  }, [resetForReopen])
+  }, [resetForReopen, selectedIds.size])
 
   const { startWorkspaceCleanupScan } = useWorkspaceCleanupScanLifecycle({
     open,
@@ -134,6 +148,8 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     clearSelection,
     expandedRowIds,
     setExpandedRowIds,
+    selectionsKept,
+    openedAt,
     activeGroup,
     setActiveGroup,
     removal,
