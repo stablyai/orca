@@ -73,7 +73,7 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
     expect(automations).toEqual([{ id: 'auto-1', enabled: false }])
     expect(orchestrator.list()[0]).toMatchObject({
       state: { kind: 'backoff' },
-      retakeAutomations: ['auto-1']
+      retakeAutomations: [{ ids: ['auto-1'], projects: ['repo:repo-1'] }]
     })
     ports.start = startWhenReady
     await ports.advance(WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS)

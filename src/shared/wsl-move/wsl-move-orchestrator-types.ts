@@ -107,6 +107,8 @@ export type WslMoveOrchestratorRecord = {
   answer?: WslMoveOrchestratorAnswer | null
   /** The user's Retry asked for this move; a later wake that resumes it still starts it as theirs. */
   userAsked?: true
+  /** When the user's Retry asked; the ask lapses a week later and Stage 2's gate applies again. */
+  userAskedAt?: number
   /**
    * R38: the user's Move found the replaced distro's host already holding the finished move's
    * projects, so its GUID counts as that move's distro from then on.
@@ -119,10 +121,14 @@ export type WslMoveOrchestratorRecord = {
   newDistroProjects?: { projects: WslMoveNewDistroProject[] }
   /**
    * R38: automations the user's Move to a replaced distro's host left off here when it dropped
-   * their moves. They turn back on only when the re-take really starts.
+   * their moves, per dropped move. They turn back on when the re-take really starts (only those
+   * whose projects it moves), or when the record stops waiting for it.
    */
-  retakeAutomations?: string[]
+  retakeAutomations?: WslMoveRetakeAutomations[]
 }
+
+/** A dropped move's automations, and its projects as `kind:id` row keys. */
+export type WslMoveRetakeAutomations = { ids: string[]; projects: string[] }
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {

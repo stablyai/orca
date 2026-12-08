@@ -171,7 +171,11 @@ export function useNewHostRig() {
         const planned = planWslMove(userDataPath, state, distro, holding)
         lastPlan = planned
         return planned.outcome === 'ready'
-          ? ready(distro)
+          ? {
+              ...ready(distro),
+              repoIds: [...planned.plan.repoIds],
+              folderWorkspaceIds: [...planned.plan.folderWorkspaceIds]
+            }
           : { outcome: 'refused' as const, code: planned.code }
       })
     })

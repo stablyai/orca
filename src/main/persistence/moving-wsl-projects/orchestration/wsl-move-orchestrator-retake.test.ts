@@ -83,7 +83,8 @@ describe("the user's move waiting on the window, with Stage 2 off", () => {
       updatedAt: 0,
       answer: null,
       userAsked: true,
-      retakeAutomations: ['auto-1']
+      userAskedAt: 0,
+      retakeAutomations: [{ ids: ['auto-1'], projects: ['repo:r1'] }]
     }
     const ports = fakePorts({
       autoMovesBridgeProjects: () => false,
@@ -98,7 +99,7 @@ describe("the user's move waiting on the window, with Stage 2 off", () => {
     await orchestrator.trigger('Ubuntu', 'connect')
     await orchestrator.whenIdle()
     expect(ports.turnOnRetakeAutomations).not.toHaveBeenCalled()
-    expect(orchestrator.list()[0]?.retakeAutomations).toEqual(['auto-1'])
+    expect(orchestrator.list()[0]?.retakeAutomations).toEqual(record.retakeAutomations)
     await ports.advance(RETRY)
     await orchestrator.whenIdle()
     expect(ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1'])

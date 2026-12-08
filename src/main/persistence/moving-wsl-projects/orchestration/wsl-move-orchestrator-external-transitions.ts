@@ -8,8 +8,11 @@ import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
-  WslMoveOrchestratorUserAction
+  WslMoveOrchestratorUserAction,
+  WslMoveRetakeAutomations
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { withoutUserAsk, withUserAskSettled } from './wsl-move-orchestrator-record-compare'
+import { withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
 import {
   applyWslMoveNewDistroProjectsAction,
   withWslMoveNewDistroProjects
@@ -59,9 +62,10 @@ export function applyWslMovedDistroVerdict(
       // A decline is the user's; the distro going and coming back must not undo it.
       return isDeclined(record) ? record : keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
+      // The user asked to move into the old distro, not this one: no state keeps that ask.
       return SETTLED_KINDS.has(record.state.kind)
         ? keepingAnswer(record, { kind: 'distro-replaced' }, now)
-        : record
+        : withoutUserAsk(record)
     case 'present':
       // The very distro the projects moved into is back; a replacement waits for the user.
       return record.state.kind === 'distro-gone' ? freed(record, now) : record
@@ -114,13 +118,13 @@ export function applyWslMoveNewHostReleased(
     distroGuid: string
     remaining: string | null
     left: WslMoveNewDistroProject[]
-    automations: string[]
+    automations: WslMoveRetakeAutomations[]
   },
   now: number
 ): WslMoveOrchestratorRecord {
   const { acceptedDistro: _previous, ...rest } = withWslMoveNewDistroProjects(record, release.left)
   const { distroGuid, remaining } = release
-  const automations = [...new Set([...(record.retakeAutomations ?? []), ...release.automations])]
+  const automations = [...(record.retakeAutomations ?? []), ...release.automations]
   return {
     ...rest,
     updatedAt: now,
@@ -197,7 +201,8 @@ export function applyWslMoveUserAction(
       record.state.kind === 'distro-replaced'
         ? (wslMoveOrchestratorAnswerOf(record) ?? null)
         : null,
-    userAsked: true
+    userAsked: true,
+    userAskedAt: now
   })
 }
 
@@ -276,14 +281,16 @@ export function settleWslMoveOrchestratorRecord(
 ): WslMoveOrchestratorRecord {
   // The driver's own startup recovery resumes or resets the journal; the next trigger previews.
   // A finish left for this start ran in the startup pass before the window opened.
-  if (
+  const resumed =
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
-  ) {
-    return withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
-  }
   // An older build's Restore released the move before the app quit: the user brought it back.
-  return record.state.kind === 'distro-replaced' && !hasFinishedMove
-    ? applyWslMoveReleasedByUser(record, now, 'released-here')
-    : record
+  const restored = record.state.kind === 'distro-replaced' && !hasFinishedMove
+  const settled = resumed
+    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+    : restored
+      ? applyWslMoveReleasedByUser(record, now, 'released-here')
+      : record
+  // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
+  return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }

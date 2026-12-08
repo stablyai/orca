@@ -15,6 +15,11 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import {
+  withWslMoveUserAskLapsed,
+  withWslMoveUserListEdits,
+  wslMoveRetakeAutomationsInPlan
+} from './wsl-move-orchestrator-retake'
+import {
   applyWslMoveNewHostAccepted,
   applyWslMoveNewHostRefused,
   applyWslMoveNewHostReleased,
@@ -38,14 +43,20 @@ export type WslMoveOrchestratorStepContext = {
   ports: WslMoveOrchestratorPorts
   /** The distro's record when the step began. */
   record: WslMoveOrchestratorRecord
-  /** True when the stored record is no longer `seen`. */
+  /** True when the stored record is no longer `seen` (the user's list marks aside). */
   changedUnder: (seen: WslMoveOrchestratorRecord) => boolean
+  /** The record stored now. */
+  current: () => WslMoveOrchestratorRecord | undefined
   /** The user's Move from `distro-replaced`: the old moves are released before the preview. */
   newHost?: boolean
-  /** Stores the record and returns the one now stored. */
+  /**
+   * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
+   * the re-take's automations it moves, so those it drops stay off.
+   */
   commit: (
     next: WslMoveOrchestratorRecord,
-    cause?: WslMovePreview | WslMoveResult
+    cause?: WslMovePreview | WslMoveResult,
+    retakeSettled?: boolean
   ) => WslMoveOrchestratorRecord
 }
 
@@ -92,7 +103,10 @@ export async function runWslMoveOrchestratorStep(
   distro: string,
   trigger: WslMoveOrchestratorTrigger
 ): Promise<void> {
-  const { ports, changedUnder, commit } = context
+  const { ports, changedUnder } = context
+  // The user's Remove and Add on host marks, made during this step, stay on what it stores.
+  const commit: WslMoveOrchestratorStepContext['commit'] = (next, cause, retakeSettled) =>
+    context.commit(withWslMoveUserListEdits(context.current(), next), cause, retakeSettled)
   const now = (): number => ports.now()
   const apply = (
     record: WslMoveOrchestratorRecord,
@@ -151,6 +165,11 @@ export async function runWslMoveOrchestratorStep(
         detail: error instanceof Error ? error.message : 'release_failed'
       }))
     if (changedUnder(record)) {
+      // The user chose meanwhile: what the release turned off here must not stay off unseen.
+      if (release.kind === 'released') {
+        const ids = release.automations.flatMap((group) => group.ids)
+        await ports.turnOnRetakeAutomations(ids).catch(() => {})
+      }
       return
     }
     if (release.kind !== 'released') {
@@ -162,6 +181,10 @@ export async function runWslMoveOrchestratorStep(
       return
     }
     record = commit(applyWslMoveNewHostReleased(record, release, now()))
+  }
+  const lapsed = withWslMoveUserAskLapsed(record, now())
+  if (lapsed !== record) {
+    record = commit(lapsed)
   }
   // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
   // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
@@ -204,22 +227,29 @@ export async function runWslMoveOrchestratorStep(
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
-  // A re-take's automations turn back on only now, once the port has waited and still starts it.
+  // A re-take's automations turn back on only now, once the port has waited and still starts it,
+  // and only those of dropped moves this one moves again.
   const retake = record.retakeAutomations
   let prepared = false
   const prepare = retake
     ? async () => {
-        await ports.turnOnRetakeAutomations(retake)
+        const ids = wslMoveRetakeAutomationsInPlan(retake, fromPreview.previewMoving ?? null)
+        if (ids.length > 0) {
+          await ports.turnOnRetakeAutomations(ids)
+        }
         prepared = true
       }
     : undefined
   const result = await settle(() =>
     ports.start(distro, () => !changedUnder(started), fromPreview, initiator, prepare)
   )
-  if (!changedUnder(record)) {
-    const next = apply(record, result)
+  // A record changed by something that left the move running takes the result too: a step never
+  // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.
+  const base = changedUnder(record) ? context.current() : record
+  if (base?.state.kind === 'moving') {
+    const next = apply(base, result)
     const { retakeAutomations: _turnedOn, ...settled } = next
-    commit(prepared ? settled : next, result)
+    commit(prepared ? settled : next, result, prepared)
   }
 }
 

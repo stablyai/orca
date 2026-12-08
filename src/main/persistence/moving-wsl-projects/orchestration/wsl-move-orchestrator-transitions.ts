@@ -198,7 +198,10 @@ export function withWslMoveOrchestratorState(
   state: WslMoveOrchestratorState,
   now: number,
   changes: Partial<
-    Pick<WslMoveOrchestratorRecord, 'attempts' | 'appVersion' | 'answer' | 'userAsked'>
+    Pick<
+      WslMoveOrchestratorRecord,
+      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt'
+    >
   > = {}
 ): WslMoveOrchestratorRecord {
   return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })

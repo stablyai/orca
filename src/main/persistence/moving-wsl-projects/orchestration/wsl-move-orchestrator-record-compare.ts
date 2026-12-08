@@ -15,13 +15,25 @@ const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
   'backoff'
 ])
 
-/** Any end or choice settles the ask; a later move is the orchestrator's own. */
+/**
+ * Any end or choice settles the ask (a later move is the orchestrator's own) and the re-take's
+ * wait: its automations are no longer held for a move that is not on the way.
+ */
 export function withUserAskSettled(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
-  if (!record.userAsked || IN_FLIGHT.has(record.state.kind)) {
+  if (IN_FLIGHT.has(record.state.kind)) {
     return record
   }
-  const { userAsked: _settled, ...settled } = record
-  return settled
+  return withoutUserAsk(withoutRetake(record))
+}
+
+export function withoutUserAsk(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+  const { userAsked: _asked, userAskedAt: _at, ...rest } = record
+  return record.userAsked || record.userAskedAt !== undefined ? rest : record
+}
+
+function withoutRetake(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+  const { retakeAutomations: _held, ...rest } = record
+  return record.retakeAutomations ? rest : record
 }
 
 /** Records that differ only in when they were written are the same decision. */
@@ -34,6 +46,7 @@ export function sameWslMoveOrchestratorRecord(
     a.attempts === b.attempts &&
     a.appVersion === b.appVersion &&
     a.userAsked === b.userAsked &&
+    a.userAskedAt === b.userAskedAt &&
     JSON.stringify(a.acceptedDistro) === JSON.stringify(b.acceptedDistro) &&
     JSON.stringify(a.newDistroProjects) === JSON.stringify(b.newDistroProjects) &&
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
@@ -41,4 +54,20 @@ export function sameWslMoveOrchestratorRecord(
     JSON.stringify(a.answer) === JSON.stringify(b.answer) &&
     JSON.stringify(a.state) === JSON.stringify(b.state)
   )
+}
+
+/**
+ * Whether the stored record is no longer the one a step saw. The user's Remove or Add on host only
+ * marks the named projects, which a step neither reads nor owns: no reason to drop its result.
+ */
+export function wslMoveStepRecordChanged(
+  current: WslMoveOrchestratorRecord,
+  seen: WslMoveOrchestratorRecord
+): boolean {
+  if (current === seen) {
+    return false
+  }
+  const { newDistroProjects: _current, ...stepCurrent } = current
+  const { newDistroProjects: _seen, ...stepSeen } = seen
+  return !sameWslMoveOrchestratorRecord(stepCurrent, stepSeen)
 }
