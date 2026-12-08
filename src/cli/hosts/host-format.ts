@@ -9,6 +9,10 @@ export type HostListEntry = {
   connectionStatus?: string
   /** A relayed WSL host's state on the computer it runs on (relayed-wsl-host-list.ts). */
   state?: string
+  /** Owner-registered `user@host:port`; absent on hosts predating the inventory method. */
+  endpoint?: string
+  /** Where the target came from (`manual` or `ssh-config`); only shown for ssh-config rows. */
+  source?: 'manual' | 'ssh-config'
 }
 
 // Explicit host selectors prevent callers from using a display name on the wrong host scope.
@@ -23,10 +27,12 @@ export function formatHostList(result: {
     environment: 'orca server',
     wsl: 'wsl host'
   }
-  const rows = result.hosts.map(
-    (host) =>
-      `${kindLabel[host.kind].padEnd(11)} ${host.name}${host.machineName ? ` (${host.machineName})` : ''}  ${host.platform ?? 'platform unknown'}  ${formatHostConnection(host)}  ->  ${host.selector}`
-  )
+  const rows = result.hosts.map((host) => {
+    const endpointSuffix = host.endpoint
+      ? ` (${host.endpoint}${host.source === 'ssh-config' ? ', from ~/.ssh/config' : ''})`
+      : ''
+    return `${kindLabel[host.kind].padEnd(11)} ${host.name}${host.machineName ? ` (${host.machineName})` : ''}${endpointSuffix}  ${host.platform ?? 'platform unknown'}  ${formatHostConnection(host)}  ->  ${host.selector}`
+  })
   const sshUnknown = result.sshTargetsUnknown ? ['SSH targets could not be read'] : []
   const unknown = result.relayedWslUnknown?.length
     ? [`WSL hosts unknown (not reachable now): ${result.relayedWslUnknown.join(', ')}`]
