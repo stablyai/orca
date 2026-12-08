@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ENVIRONMENT = { id: 'env-vm', pairingRevision: 1, createdAt: 0 }
 const wake = vi.hoisted(() => {
-  const waker: { awaitWake?: unknown } | null = { awaitWake: vi.fn() }
-  return { awaitInFlight: vi.fn(async () => null), waker }
+  const state: { waker: { awaitWake?: unknown } | null } = { waker: { awaitWake: vi.fn() } }
+  return Object.assign(state, { awaitInFlight: vi.fn(async () => null) })
 })
 
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
