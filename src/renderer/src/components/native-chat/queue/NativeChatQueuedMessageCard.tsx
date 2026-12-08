@@ -182,19 +182,17 @@ export function NativeChatQueuedMessageCard({
     )
   }
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  const toolCount = card.hold === 'sending' ? 0 : editable ? 2 : 1
-  const toolStyle:
-    | (React.CSSProperties & { '--queued-tools-mask': string; '--queued-tools-width': string })
-    | undefined =
-    toolCount > 0
-      ? {
-          '--queued-tools-mask': queuedRowToolsMask(toolCount),
-          '--queued-tools-width':
-            toolCount === 1
-              ? 'max(24px, calc(var(--spacing) * 6))'
-              : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
-        }
-      : undefined
+  const toolCount = editable ? 2 : 1
+  const toolStyle: React.CSSProperties & {
+    '--queued-tools-mask': string
+    '--queued-tools-width': string
+  } = {
+    '--queued-tools-mask': queuedRowToolsMask(toolCount),
+    '--queued-tools-width':
+      toolCount === 1
+        ? 'max(24px, calc(var(--spacing) * 6))'
+        : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
+  }
   return (
     <li
       ref={drag?.rowRef}
@@ -207,6 +205,7 @@ export function NativeChatQueuedMessageCard({
         'group/queued relative px-2.5 py-1.5 outline-none',
         // Lit while the chat's composer shows Steer queued: the card that press would send.
         showsSteerShortcut &&
+          !busy &&
           '[[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-accent'
       )}
     >
@@ -337,12 +336,12 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command never
               steers: its Send shows only while the agent is idle. */}
-          {card.hold !== 'sending' && !card.waitsForAgent ? (
+          {!card.waitsForAgent ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
-                  variant={showsSteerShortcut ? 'queued-head-steer' : 'ghost'}
+                  variant={showsSteerShortcut && !busy ? 'queued-head-steer' : 'ghost'}
                   size="xs"
                   className="min-h-[24px] min-w-[24px]"
                   data-queued-message-send

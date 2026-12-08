@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStore } from '../../../store/index'
@@ -30,7 +30,6 @@ import type {
   RemoveAccountTarget,
   RenameAccountTarget
 } from './accounts-pane-types'
-import { AccountsPaneRenameDialog } from './accounts-pane-rename-dialog'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
 import { createAccountsPaneRunners } from './accounts-pane-account-actions'
@@ -167,10 +166,20 @@ export function AccountsPane({
   // Capture runtime slots at dialog opening; roster updates could remove the slot needed for restart diffs.
   const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
   const [removeClaudeTarget, setRemoveClaudeTarget] = useState<RemoveAccountTarget | null>(null)
-  const [renameTarget, setRenameTarget] = useState<RenameAccountTarget | null>(null)
+  const [renameSession, setRenameSession] = useState<{
+    ownerKey: string
+    target: RenameAccountTarget
+  } | null>(null)
   const [renamingAccountKeys, setRenamingAccountKeys] = useState<ReadonlySet<string>>(
     () => new Set()
   )
+  const renameTarget = renameSession?.ownerKey === accountOwnerKey ? renameSession.target : null
+  const setRenameTarget = (next: SetStateAction<RenameAccountTarget | null>): void =>
+    setRenameSession((current) => {
+      const active = current?.ownerKey === accountOwnerKey ? current.target : null
+      const resolved = typeof next === 'function' ? next(active) : next
+      return resolved ? { ownerKey: accountOwnerKey, target: resolved } : null
+    })
   const accountVisibilityOptions = {
     remoteOwner: isRemoteAccountScope,
     ownerPlatform: accountOwnerPlatform
@@ -261,6 +270,7 @@ export function AccountsPane({
       accountVisibilityOptions
     ),
     setRemoveClaudeTarget,
+    renameTarget,
     setRenameTarget,
     renameAccount,
     renamingAccountKeys,
@@ -283,9 +293,8 @@ export function AccountsPane({
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
-  const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(baseModel, {
+  const { usageActions, resetDialogProps } = useAccountsPaneUsageActions(baseModel, {
     wslHostDistro,
-    codexSectionShown,
     roster
   })
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
@@ -359,12 +368,7 @@ export function AccountsPane({
   return (
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
-      <CodexResetConfirmation {...codexResetDialogProps} />
-      <AccountsPaneRenameDialog
-        target={renameTarget}
-        onClose={() => setRenameTarget(null)}
-        renameAccount={model.renameAccount}
-      />
+      <CodexResetConfirmation {...resetDialogProps} />
       <SettingsSectionStack sections={visibleSections} />
     </div>
   )

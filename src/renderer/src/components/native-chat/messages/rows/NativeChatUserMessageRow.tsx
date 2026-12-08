@@ -222,6 +222,15 @@ export function NativeChatUserMessageRow({
               )}
         </p>
       ) : null}
+      {!from && message.unreadSteer ? (
+        <NativeChatDeliveryLine
+          notice={{
+            waiting: true,
+            text: t('components.native-chat.steer.unread', 'Steer · waiting to be read')
+          }}
+          rowId={message.id}
+        />
+      ) : null}
       {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta
           markdown={markdown}

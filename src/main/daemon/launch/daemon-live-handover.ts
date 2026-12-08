@@ -15,23 +15,36 @@ const HANDOVER_RPC_TIMEOUT_MS = 10_000
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
 
-function stagingEndpointsFor(
-  runtimeDir: string,
-  socketPath: string
-): {
-  stagingSocket: string
-  stagingTokenPath: string
-} {
-  const shortId = randomBytes(4).toString('hex')
-  if (process.platform === 'win32') {
-    return {
-      stagingSocket: `${socketPath}-ho-${shortId}`,
-      stagingTokenPath: join(runtimeDir, `.ho-${shortId}.tok`)
-    }
+export function liveHandoverDeclineReason(
+  kind: 'same-protocol' | 'cross-protocol',
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  if (platform === 'linux') {
+    return 'Linux terminal scopes are still bound to the running daemon; keeping it so open terminals stay alive'
   }
+  if (platform === 'win32') {
+    return 'Windows terminal jobs are still bound to the running daemon; keeping it so open terminals stay alive'
+  }
+  return kind === 'same-protocol'
+    ? 'same-protocol live handover is temporarily disabled while per-platform takeover is rolled out'
+    : null
+}
+
+function logKeepingRunningDaemon(reason: string): void {
+  console.warn(
+    `[daemon] Keeping the running terminal daemon: cannot take over in place (${reason})`
+  )
+}
+
+function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
+  const shortId = randomBytes(4).toString('hex')
   return {
-    stagingSocket: resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`),
-    stagingTokenPath: join(runtimeDir, `.ho-${shortId}.tok`)
+    stagingSocket:
+      process.platform === 'win32'
+        ? `${socketPath}-ho-${shortId}`
+        : resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`),
+    stagingTokenPath: join(runtimeDir, `.ho-${shortId}.tok`),
+    stagingPidPath: join(runtimeDir, `.ho-${shortId}.pid`)
   }
 }
 
@@ -71,7 +84,8 @@ export function createSameProtocolHandoverAttempt(params: {
 
 export type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
-  stagingTokenPath: string
+  stagingTokenPath: string,
+  stagingPidPath: string
 ) => Promise<DaemonProcessHandle | null>
 
 /**
@@ -87,11 +101,16 @@ export async function trySameProtocolDaemonHandover(params: {
   protocolVersion?: number
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
+  const declineReason = liveHandoverDeclineReason('same-protocol')
+  if (declineReason) {
+    logKeepingRunningDaemon(declineReason)
+    return null
+  }
   const protocolVersion = params.protocolVersion ?? PROTOCOL_VERSION
   if (protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION) {
     return null
   }
-  const { stagingSocket, stagingTokenPath } = stagingEndpointsFor(
+  const { stagingSocket, stagingTokenPath, stagingPidPath } = stagingEndpointsFor(
     params.runtimeDir,
     params.socketPath
   )
@@ -100,6 +119,7 @@ export async function trySameProtocolDaemonHandover(params: {
       await rm(stagingSocket, { force: true }).catch(() => {})
     }
     await rm(stagingTokenPath, { force: true }).catch(() => {})
+    await rm(stagingPidPath, { force: true }).catch(() => {})
   }
 
   const incumbent = new DaemonClient({
@@ -115,7 +135,7 @@ export async function trySameProtocolDaemonHandover(params: {
 
   try {
     await incumbent.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS)
-    stagedHandle = await params.launchStaged(stagingSocket, stagingTokenPath)
+    stagedHandle = await params.launchStaged(stagingSocket, stagingTokenPath, stagingPidPath)
     if (!stagedHandle) {
       await cleanupStaging()
       incumbent.disconnect()
@@ -224,6 +244,11 @@ export async function tryCrossProtocolDaemonHandover(params: {
     tokenPath: string
   }
 }): Promise<boolean> {
+  const declineReason = liveHandoverDeclineReason('cross-protocol')
+  if (declineReason) {
+    logKeepingRunningDaemon(declineReason)
+    return false
+  }
   if (
     params.legacy.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION ||
     params.current.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION

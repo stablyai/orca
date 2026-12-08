@@ -66,6 +66,25 @@ export function requireDriveId(ref: string, what = 'file'): string {
   return id
 }
 
+export type DriveRef = { id: string; link?: string; headers?: Record<string, string> }
+
+/**
+ * A file's id from its id or link, with the header that carries a link's resource key and a link
+ * that keeps it: Drive hides a link-shared file from a reader who hasn't opened it yet unless
+ * every request names it.
+ */
+export function requireDriveRef(ref: string): DriveRef {
+  const id = requireDriveId(ref)
+  const key = URL.parse(ref.trim())?.searchParams.get('resourcekey')
+  return key && /^[A-Za-z0-9_-]+$/.test(key)
+    ? {
+        id,
+        link: `https://drive.google.com/file/d/${id}/view?resourcekey=${key}`,
+        headers: { 'X-Goog-Drive-Resource-Keys': `${id}/${key}` }
+      }
+    : { id }
+}
+
 export const driveQuoted = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 /** Drive's own options for files in shared drives too. */
@@ -74,10 +93,14 @@ export function allDrives(url: URL): URL {
   return url
 }
 
-export async function getDriveFile(api: GoogleApi, id: string): Promise<DriveFile> {
+export async function getDriveFile(
+  api: GoogleApi,
+  id: string,
+  headers?: Record<string, string>
+): Promise<DriveFile> {
   const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
   url.searchParams.set('fields', FILE_FIELDS)
-  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema))
+  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
   if (!file) {
     throw new GoogleToolError(
       `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`

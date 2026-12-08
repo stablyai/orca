@@ -1,25 +1,52 @@
 /**
  * The orchestrator's transitions for what happens outside a move step: the user's choices
- * (Retry, Not now, a release, a host Add or Remove), R38 distro verdicts, and startup settling.
+ * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
  */
-import type { WslMoveUseLocallyResult } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import type {
+  WslMoveNewDistroProject,
+  WslMoveNewHostFailure,
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
+  WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
+import { withWslMoveUserAskDropped, withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
+import {
+  applyWslMoveNewDistroProjectsAction,
+  withWslMoveNewDistroProjects
+} from './wsl-move-orchestrator-new-distro-projects'
 import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
+import {
+  wslMoveOrchestratorAnsweredState,
+  wslMoveOrchestratorAnswerOf
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+
+/** The record in a new state, carrying the user's prompt answer (also one only its state held). */
+function keepingAnswer(
+  record: WslMoveOrchestratorRecord,
+  state: WslMoveOrchestratorState,
+  now: number
+): WslMoveOrchestratorRecord {
+  const answer = wslMoveOrchestratorAnswerOf(record)
+  return withWslMoveOrchestratorState(record, state, now, answer ? { answer } : {})
+}
+
+/** Where an event would free the distro: back to the user's answer if they gave one. */
+function freed(record: WslMoveOrchestratorRecord, now: number): WslMoveOrchestratorRecord {
+  const answered = wslMoveOrchestratorAnsweredState(wslMoveOrchestratorAnswerOf(record))
+  return keepingAnswer(record, answered ?? { kind: 'pending' }, now)
+}
 
 /** Whether a finished move's distro is still the one it moved into (R38). */
 export type WslMovedDistroVerdict =
   | 'present'
   /** Neither its name nor its recorded GUID is registered. */
   | 'gone'
-  /** The host lists none of the moved projects (needs the host-catalog check). */
+  /** Only its name is registered, under a new GUID: a reinstall, or a backup restored. */
   | 'replaced'
   /** The registry or host could not be read, or only the GUID differs; nothing is concluded. */
   | 'unknown'
@@ -31,94 +58,194 @@ export function applyWslMovedDistroVerdict(
 ): WslMoveOrchestratorRecord {
   switch (verdict) {
     case 'gone':
-      return withWslMoveOrchestratorState(record, { kind: 'distro-gone' }, now)
+      // A decline is the user's; the distro going and coming back must not undo it.
+      return isDeclined(record) ? record : keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
-      return withWslMoveOrchestratorState(record, { kind: 'restore-offered' }, now)
-    case 'present':
-      // A distro registered again, or whose host still has the projects, is back.
-      return record.state.kind === 'distro-gone' || record.state.kind === 'restore-offered'
-        ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+      // The user asked to move into the old distro, not this one: no state keeps that ask.
+      if (SETTLED_KINDS.has(record.state.kind)) {
+        return keepingAnswer(record, { kind: 'distro-replaced' }, now)
+      }
+      return record.userAsked
+        ? withWslMoveUserAskDropped(record, now, { kind: 'distro-replaced' })
         : record
+    case 'present':
+      // The very distro the projects moved into is back; a replacement waits for the user.
+      return record.state.kind === 'distro-gone' ? freed(record, now) : record
     case 'unknown':
       return record
   }
 }
 
-/** The record after a user action; `restore` applies only once the release succeeded. */
+// No move in flight and no choice of the user's to keep: a new GUID can be offered.
+const SETTLED_KINDS = new Set<WslMoveOrchestratorState['kind']>([
+  'idle',
+  'pending',
+  'done',
+  'distro-gone',
+  'distro-replaced'
+])
+
+function isDeclined(record: WslMoveOrchestratorRecord): boolean {
+  const { state } = record
+  return (
+    state.kind === 'parked' && (state.reason === 'declined' || state.reason === 'removal-pending')
+  )
+}
+
+/**
+ * The user's Move found nothing to re-take: the replaced distro's GUID stands for the finished
+ * move, so the offer is not made again, and the projects its host lacks are named.
+ */
+export function applyWslMoveNewHostAccepted(
+  record: WslMoveOrchestratorRecord,
+  finished: { migrationId: string },
+  distroGuid: string,
+  left: readonly WslMoveNewDistroProject[],
+  now: number
+): WslMoveOrchestratorRecord {
+  const { migrationId } = finished
+  return {
+    ...withWslMoveNewDistroProjects(
+      keepingAnswer(record, { kind: 'done', migrationId }, now),
+      left
+    ),
+    acceptedDistro: { migrationId, distroGuid }
+  }
+}
+
+/** The user's Move dropped the newest moves to re-take them; the GUID stands for what is left. */
+export function applyWslMoveNewHostReleased(
+  record: WslMoveOrchestratorRecord,
+  release: {
+    distroGuid: string
+    remaining: string | null
+    left: WslMoveNewDistroProject[]
+    automations: string[]
+  },
+  now: number
+): WslMoveOrchestratorRecord {
+  const { acceptedDistro: _previous, ...rest } = withWslMoveNewDistroProjects(record, release.left)
+  const { distroGuid, remaining } = release
+  const automations = [...new Set([...(record.retakeAutomations ?? []), ...release.automations])]
+  return {
+    ...rest,
+    updatedAt: now,
+    ...(remaining ? { acceptedDistro: { migrationId: remaining, distroGuid } } : {}),
+    ...(automations.length > 0 ? { retakeAutomations: automations } : {})
+  }
+}
+
+/**
+ * A move the user started from a project's menu finished. A parked choice (Not now, a decline)
+ * would keep R38 from checking the distro, so it becomes pending with the choice as its answer:
+ * the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never moves the
+ * distro. A decline with no answer of its own (a release here, a host Remove) or a lost choice is
+ * kept as Don't ask again. Every other state, and a pending host Remove, is left as it is.
+ */
+export function applyWslMoveMenuMove(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  const choice =
+    state.kind === 'parked' &&
+    state.reason !== 'removal-pending' &&
+    (state.reason === 'not-now' || state.reason === 'declined' || state.stateLost === true)
+  if (!choice) {
+    return record
+  }
+  const answer = wslMoveOrchestratorAnswerOf(record) ?? { choice: 'not-asked' as const }
+  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { answer })
+}
+
+/** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
+export function applyWslMoveNewHostRefused(
+  record: WslMoveOrchestratorRecord,
+  why: { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } | null,
+  now: number
+): WslMoveOrchestratorRecord {
+  return keepingAnswer(record, { kind: 'distro-replaced', ...why }, now)
+}
+
+/** The record after a user action. */
 export function applyWslMoveUserAction(
   record: WslMoveOrchestratorRecord,
   action: WslMoveOrchestratorUserAction,
   now: number,
-  appVersion: string
+  appVersion: string,
+  /** For `added-on-host`: the projects' kind:id keys. */
+  keys: readonly string[] = []
 ): WslMoveOrchestratorRecord {
+  if (action === 'remove-not-found' || action === 'added-on-host') {
+    return applyWslMoveNewDistroProjectsAction(record, action, keys, now)
+  }
   if (record.state.kind === 'moving') {
     return record
   }
   if (action === 'not-now') {
-    return notAsked(record)
-      ? record
-      : withWslMoveOrchestratorState(
-          record,
-          { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
-          now
-        )
+    if (notAsked(record)) {
+      return record
+    }
+    const until = now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+    return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'not-now', until }, now, {
+      answer: { choice: 'not-now', until }
+    })
   }
   if (action === 'decline') {
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
   }
-  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { attempts: 0, appVersion })
+  // Retry is the user's own Move: it asks for this move and takes the answer back. A Move to a
+  // replaced distro's host keeps the answer until a move really starts: it may find nothing to move.
+  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
+    attempts: 0,
+    appVersion,
+    answer:
+      record.state.kind === 'distro-replaced'
+        ? (wslMoveOrchestratorAnswerOf(record) ?? null)
+        : null,
+    userAsked: true,
+    userAskedAt: now
+  })
 }
 
 /** "Don't ask again" outlives every later event; only the user's Move or Retry clears it. */
 function notAsked(record: WslMoveOrchestratorRecord): boolean {
-  return record.state.kind === 'parked' && record.state.cause === 'not-asked'
+  return wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked'
 }
 
-/** "Use on this computer again" is the user saying no: nothing moves the distro until Retry. */
+/** A Remove or Don't ask again (or an older build's release here): nothing moves the distro until Retry. */
 export function applyWslMoveReleasedByUser(
   record: WslMoveOrchestratorRecord,
   now: number,
   cause: WslMoveOrchestratorDeclineCause
 ): WslMoveOrchestratorRecord {
   const kept = notAsked(record) ? 'not-asked' : cause
-  return withWslMoveOrchestratorState(
-    record,
-    { kind: 'parked', reason: 'declined', cause: kept },
-    now
-  )
+  const state: WslMoveOrchestratorState = { kind: 'parked', reason: 'declined', cause: kept }
+  return kept === 'not-asked'
+    ? withWslMoveOrchestratorState(record, state, now, { answer: { choice: 'not-asked' } })
+    : keepingAnswer(record, state, now)
 }
 
 /** A user's decline or Not now is never pruned; a `stateLost` hold is Orca's guess, not theirs. */
 export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   const { state } = record
+  if (state.kind === 'parked' && state.stateLost === true) {
+    return false
+  }
   return (
-    state.kind === 'parked' &&
-    state.stateLost !== true &&
-    (state.reason === 'declined' || state.reason === 'not-now' || state.cause === 'not-asked')
+    wslMoveOrchestratorAnswerOf(record) !== undefined ||
+    (state.kind === 'parked' &&
+      (state.reason === 'declined' || state.reason === 'not-now' || state.cause === 'not-asked'))
   )
 }
 
-/** R38 Restore, step one; a throwing port reads as a failed release, never an unhandled one. */
-export async function releaseWslMoveForRestore(
-  ports: Pick<WslMoveOrchestratorPorts, 'releaseFinishedMove'>,
-  distro: string,
-  unsavedWorkspaceIds: readonly string[]
-): Promise<WslMoveUseLocallyResult> {
-  try {
-    return await ports.releaseFinishedMove(distro, unsavedWorkspaceIds)
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'restore_failed'
-    return { released: false, reason: 'failed', detail }
-  }
-}
-
-/** The user added the host themselves: a Remove or release decline is taken back, not "Don't ask again". */
+/** The user added the host themselves: a Remove (or older release) decline is taken back, not "Don't ask again". */
 export function applyWslMoveHostAddedByUser(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
   return record.state.kind === 'parked' && record.state.reason === 'declined' && !notAsked(record)
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+    ? freed(record, now)
     : record
 }
 
@@ -127,7 +254,7 @@ export function applyWslMoveHostRemovalPending(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(
+  return keepingAnswer(
     record,
     notAsked(record)
       ? { kind: 'parked', reason: 'removal-pending', cause: 'not-asked' }
@@ -142,18 +269,10 @@ export function applyWslMoveHostRemovalSettled(
   hostKept: boolean,
   now: number
 ): WslMoveOrchestratorRecord {
-  if (notAsked(record)) {
-    return withWslMoveOrchestratorState(
-      record,
-      { kind: 'parked', reason: 'declined', cause: 'not-asked' },
-      now
-    )
+  if (notAsked(record) || hostKept) {
+    return freed(record, now)
   }
-  return withWslMoveOrchestratorState(
-    record,
-    hostKept ? { kind: 'pending' } : { kind: 'parked', reason: 'declined', cause: 'removed' },
-    now
-  )
+  return keepingAnswer(record, { kind: 'parked', reason: 'declined', cause: 'removed' }, now)
 }
 
 /** A record read at startup, made true to what survived the last process. */
@@ -164,14 +283,16 @@ export function settleWslMoveOrchestratorRecord(
 ): WslMoveOrchestratorRecord {
   // The driver's own startup recovery resumes or resets the journal; the next trigger previews.
   // A finish left for this start ran in the startup pass before the window opened.
-  if (
+  const resumed =
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
-  ) {
-    return withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
-  }
-  // A Restore that released the move before the app quit has nothing left to restore.
-  return record.state.kind === 'restore-offered' && !hasFinishedMove
+  // An older build's Restore released the move before the app quit: the user brought it back.
+  const restored = record.state.kind === 'distro-replaced' && !hasFinishedMove
+  const settled = resumed
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
-    : record
+    : restored
+      ? applyWslMoveReleasedByUser(record, now, 'released-here')
+      : record
+  // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
+  return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }

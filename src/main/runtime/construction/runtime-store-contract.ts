@@ -38,6 +38,7 @@ export type RuntimeStore = {
   getAllWorktreeMeta: Store['getAllWorktreeMeta']
   getWorkspaceMetadataCursor?: Store['getWorkspaceMetadataCursor']
   getAllWorktreeMetaForHost?: Store['getAllWorktreeMetaForHost']
+  listAllWorktreeMetaEntries?: Store['listAllWorktreeMetaEntries']
   captureNativeLocalWorktreeMetadataScanExpectation?: Store['captureNativeLocalWorktreeMetadataScanExpectation']
   pruneSessionlessMissingLocalWorktreeMetadataForRepo?: Store['pruneSessionlessMissingLocalWorktreeMetadataForRepo']
   getProfileStorageDirectory?: Store['getProfileStorageDirectory']

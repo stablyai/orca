@@ -17,7 +17,7 @@ import { withProfileStateWriteTransaction } from '../database/profile-state-writ
  * after a crash can miss. A refresh rewrites each stale domain's whole document (several MB for
  * sessions), so a short interval would dominate profile-state disk writes.
  */
-const LEGACY_DOCUMENT_REFRESH_INTERVAL_MS = 60 * 60 * 1000
+export const LEGACY_DOCUMENT_REFRESH_INTERVAL_MS = 60 * 60 * 1000
 
 type DatabaseSource = () => Database.Database | undefined
 
@@ -31,9 +31,13 @@ export class ProfileStateLegacyDocumentRefresh {
    * The writer thread also refreshes on a timer through quiet periods; other authorities run
    * on threads that must not block on a refresh, so they only refresh around their own writes.
    */
-  startWriterThread(db: Database.Database | undefined): void {
+  startWriterThread(db: Database.Database | undefined, skipCatchUp = false): void {
     this.scheduled = true
-    this.catchUp(db)
+    if (skipCatchUp) {
+      this.caughtUp = true
+    } else {
+      this.catchUp(db)
+    }
   }
 
   /** A crash skips the close-time refresh; catch older builds up once before writing on. */
@@ -54,13 +58,17 @@ export class ProfileStateLegacyDocumentRefresh {
 
   afterWrite(source: DatabaseSource): void {
     const remaining = this.refreshedAt + LEGACY_DOCUMENT_REFRESH_INTERVAL_MS - Date.now()
-    if (remaining <= 0) {
+    if (remaining <= 0 && !this.scheduled) {
       this.refresh(source())
     } else if (this.scheduled && this.timer === undefined) {
-      this.timer = setTimeout(() => {
-        this.timer = undefined
-        this.refresh(source())
-      }, remaining)
+      // Reply to the live write first; refresh runs asynchronously between writer requests.
+      this.timer = setTimeout(
+        () => {
+          this.timer = undefined
+          this.refresh(source())
+        },
+        Math.max(0, remaining)
+      )
       this.timer.unref?.()
     }
   }
