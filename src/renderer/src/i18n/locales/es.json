@@ -23468,7 +23468,7 @@
           "columnSize": "Tamaño",
           "about": {
             "parakeetV3": "Rápido. {{languages}} idiomas europeos.",
-            "parakeetV2": "Rápido. Solo inglés, y el más preciso en él.",
+            "parakeetV2": "Rápido. Solo inglés.",
             "parakeetUnifiedEn": "Solo inglés. Las palabras aparecen mientras hablas.",
             "whisperTiny": "La descarga más pequeña. Bueno para probar el dictado.",
             "whisperTurbo": "La mayoría de idiomas, unos 100. Lento sin GPU.",

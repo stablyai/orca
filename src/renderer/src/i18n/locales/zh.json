@@ -22976,7 +22976,7 @@
           "columnSize": "大小",
           "about": {
             "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
-            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV2": "速度快，仅支持英语",
             "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
             "whisperTiny": "下载最小，适合试用听写",
             "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢",
