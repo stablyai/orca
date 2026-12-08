@@ -15075,10 +15075,12 @@
           "keyStored": "API-ключ сохранён",
           "keyStoredHelp": "Ключ хранится локально и отправляется только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
           "keyStoredOnHostHelp": "Ключ хранится на сервере {{host}} и отправляется оттуда только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Ключ хранится на удалённом сервере и отправляется оттуда только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
           "keyTitle": "API-ключ",
           "notConfigured": "API-ключ DeepSeek не подключён",
           "notConfiguredHelp": "Сохраните API-ключ DeepSeek ниже или задайте переменную окружения DEEPSEEK_API_KEY.",
           "notConfiguredOnHostHelp": "Сохраните API-ключ DeepSeek ниже или задайте переменную DEEPSEEK_API_KEY на сервере {{host}}.",
+          "notConfiguredOnHostHelpNoName": "Сохраните API-ключ DeepSeek ниже или задайте переменную DEEPSEEK_API_KEY на удалённом сервере.",
           "notSaved": "Не сохранено",
           "refreshBalance": "Обновить баланс",
           "replace": "Заменить",
@@ -15087,7 +15089,8 @@
           "subtitle": "Отслеживайте остаток предоплаченных средств DeepSeek API в строке состояния и на мобильном устройстве.",
           "usingEnv": "Используется переменная окружения DEEPSEEK_API_KEY",
           "usingEnvHelp": "Orca читает DEEPSEEK_API_KEY из окружения этого компьютера. Чтобы использовать другой ключ, сохраните его ниже.",
-          "usingEnvOnHostHelp": "Orca читает DEEPSEEK_API_KEY из окружения сервера {{host}}. Чтобы использовать другой ключ, сохраните его ниже."
+          "usingEnvOnHostHelp": "Orca читает DEEPSEEK_API_KEY из окружения сервера {{host}}. Чтобы использовать другой ключ, сохраните его ниже.",
+          "usingEnvOnHostHelpNoName": "Orca читает DEEPSEEK_API_KEY из окружения удалённого сервера. Чтобы использовать другой ключ, сохраните его ниже."
         },
         "CursorAccountsSection": {
           "source": {
