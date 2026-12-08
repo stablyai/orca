@@ -64,9 +64,11 @@ function notificationReplyTableLine(trimmed: string): string {
 }
 
 function notificationReplyMarks(text: string): string {
-  return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/`+/g, '')
-    // Two `**/` globs must not pair as one emphasis span.
-    .replace(/\*\*(?![*/])((?:(?!\*\*).)+?)\*\*/g, '$1')
+  return (
+    text
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/`+/g, '')
+      // Two `**/` globs must not pair as one emphasis span.
+      .replace(/\*\*(?![*/])((?:(?!\*\*).)+?)\*\*/g, '$1')
+  )
 }
