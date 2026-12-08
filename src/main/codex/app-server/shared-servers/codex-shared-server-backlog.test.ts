@@ -78,6 +78,25 @@ describe('shared Codex server backlog', () => {
     expect(b.notifications.at(-1)?.method).toBe('item/agentMessage/delta')
   })
 
+  it('gives a chat that starts waiting again a full grace of its own', async () => {
+    vi.useFakeTimers()
+    const { server, a, connA, connB, threadA, threadB, megabyte } = await backloggedPair()
+    server.handlers.onNotification?.('turn/started', { threadId: threadB, turn: { id: 'tb' } })
+    connA.pauseReading?.()
+    for (let i = 0; i < 40; i += 1) {
+      megabyte(threadA)
+    }
+    await vi.advanceTimersByTimeAsync(1_400)
+    // B stops waiting just before its grace ends, then waits again.
+    connB.pauseReading?.()
+    connB.resumeReading?.()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(a.exits).toEqual([])
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(a.exits).toHaveLength(1)
+    expect(server.readingPaused).toBe(false)
+  })
+
   it('gives a chat that keeps catching up more time, even while another chat waits', async () => {
     vi.useFakeTimers()
     const { server, a, b, connA, threadA, threadB, megabyte } = await backloggedPair()
