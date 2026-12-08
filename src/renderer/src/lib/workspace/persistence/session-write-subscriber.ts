@@ -4,7 +4,7 @@ import {
   shouldPersistWorkspaceSession,
   type SessionRelevantField
 } from './workspace-session'
-import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
+import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
 import {
   createTerminalSessionTabsProjection,
   createUnifiedSessionTabsProjection,
@@ -37,7 +37,7 @@ export type SessionWriteSubscriberDeps = {
   persist: (payload: WorkspaceSessionWrite) => PersistResult
   persistKeyed?: (
     fields: SessionRelevantField[],
-    build: () => WorkspaceSessionFieldEntries | null
+    build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   onPersistError?: (error: unknown) => void
   onReady?: (controls: {
@@ -168,6 +168,8 @@ export function createSessionWriteSubscriber({
         resolveSessionFieldChangeScope({
           field,
           persistKeyed: Boolean(persistKeyed),
+          prevFields: prev,
+          nextFields: projected.next,
           prevTerminalTabs,
           terminalTabs: projected.terminalTabs,
           prevTabsSource,

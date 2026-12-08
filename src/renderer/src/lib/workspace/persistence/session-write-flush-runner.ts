@@ -1,11 +1,17 @@
 import type { AppState } from '../../../store/types'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isLayoutCacheOracleError } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { shouldPersistWorkspaceSession, type SessionRelevantField } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
-import { buildWorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
-import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
-import { mergePendingSessionFieldScope, type TitleChangeScope } from './session-write-tab-changes'
+import {
+  buildWorkspaceSessionKeyedWrite,
+  type WorkspaceSessionKeyedWrite
+} from './workspace-session-keyed-write'
+import {
+  mergePendingSessionFieldScope,
+  type SessionFieldChangeScope
+} from './session-write-tab-changes'
 import { createUnifiedTabSessionCache } from './workspace-session-unified-tabs'
 
 export type WorkspaceSessionWrite = {
@@ -21,7 +27,7 @@ export type SessionWriteFlushRunnerDeps = {
   readonly persist: (payload: WorkspaceSessionWrite) => PersistResult
   readonly persistKeyed?: (
     fields: SessionRelevantField[],
-    build: () => WorkspaceSessionFieldEntries | null
+    build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   readonly onPersistError?: (error: unknown) => void
   readonly isWriteHeld?: () => boolean
@@ -36,12 +42,14 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
   let disposed = false
   let writing = false
   let inFlightWrite: Promise<void> = Promise.resolve()
-  const pendingChangedFields = new Map<SessionRelevantField, TitleChangeScope | 'whole'>()
+  const pendingChangedFields = new Map<SessionRelevantField, SessionFieldChangeScope | 'whole'>()
   const deferredFields = new Set<SessionRelevantField>()
   const unifiedTabSessionCache = createUnifiedTabSessionCache()
 
-  const markPending = (field: SessionRelevantField, scope: TitleChangeScope | 'whole'): void =>
-    mergePendingSessionFieldScope(pendingChangedFields, field, scope)
+  const markPending = (
+    field: SessionRelevantField,
+    scope: SessionFieldChangeScope | 'whole'
+  ): void => mergePendingSessionFieldScope(pendingChangedFields, field, scope)
 
   const armFlushTimer = (): void => {
     if (disposed || writing || deps.isWriteHeld?.()) {
@@ -55,12 +63,12 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
 
   const persistChangedKeys = (
     fresh: AppState,
-    changed: ReadonlyMap<SessionRelevantField, TitleChangeScope | 'whole'>
+    changed: ReadonlyMap<SessionRelevantField, SessionFieldChangeScope | 'whole'>
   ): PersistOutcome | null => {
     if (!deps.persistKeyed) {
       return null
     }
-    const scopes = new Map<SessionRelevantField, TitleChangeScope>()
+    const scopes = new Map<SessionRelevantField, SessionFieldChangeScope>()
     for (const [field, scope] of changed) {
       if (scope === 'whole') {
         return null
@@ -72,6 +80,9 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         buildWorkspaceSessionKeyedWrite(fresh, scopes, unifiedTabSessionCache)
       )
     } catch (error) {
+      if (isLayoutCacheOracleError(error)) {
+        throw error
+      }
       // The whole path rebuilds every key, so a keyed failure costs only this write's speed.
       recordLayoutFallback('renderer_save.keyed_write_declined')
       deps.onPersistError?.(error)

@@ -6,6 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
+import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
@@ -19,6 +22,7 @@ import {
   JINJING_SCALE,
   type JinjingScaleProfile
 } from '../../../../../shared/workspace-layout/jinjing-scale.test-fixture'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   readLayoutFallbackCounter,
   resetLayoutFallbackCounters
@@ -193,15 +197,47 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(readLayoutFallbackCounter('renderer_save.whole_field_view_build')).toBe(0)
       expect(readLayoutFallbackCounter('window_view_record.whole_loader_load')).toBe(0)
 
-      // Finding (R2 req 4): a focus change (activeWorktreeId) marks a non-title field as scope='whole'
-      // in session-write-tab-changes.ts, falling back to patchWorkspaceSessionByHost -> whole_host_split.
+      // Focus change, visit recency stamp, and per-worktree tab/group/type focus switches
+      // stay on the keyed path with 0 whole-host splits and 0 keyed declines.
+      const nextWs = localWts[1]!
       store.setState({
-        activeWorktreeId: localWts[1]!,
-        activeWorkspaceKey: worktreeWorkspaceKey(localWts[1]!)
+        activeRepoId: 'repo-0',
+        activeWorktreeId: nextWs,
+        activeWorkspaceKey: worktreeWorkspaceKey(nextWs),
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+        activeTabId: 'tab-local-1'
+      })
+      store.getState().markWorktreeVisited(nextWs, 1_700_000_999_000, LOCAL_EXECUTION_HOST_ID)
+      await vi.advanceTimersByTimeAsync(200)
+      await flushNow()
+
+      const cur = store.getState()
+      store.setState({
+        activeTabIdByWorktree: linkRecordWrite(
+          { ...cur.activeTabIdByWorktree, [nextWs]: 'tab-local-1' },
+          cur.activeTabIdByWorktree,
+          [nextWs]
+        ),
+        activeGroupIdByWorktree: linkRecordWrite(
+          { ...cur.activeGroupIdByWorktree, [nextWs]: 'grp-local-1' },
+          cur.activeGroupIdByWorktree,
+          [nextWs]
+        ),
+        activeTabTypeByWorktree: linkRecordWrite(
+          { ...cur.activeTabTypeByWorktree, [nextWs]: 'terminal' as const },
+          cur.activeTabTypeByWorktree,
+          [nextWs]
+        )
       })
       await vi.advanceTimersByTimeAsync(200)
       await flushNow()
-      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(1)
+
+      expect(patchEntriesCalls).toBe(4)
+      expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.host_routing_rebuild')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
     } finally {
       unsub()
     }
@@ -242,8 +278,182 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.view_record_loader_fallback')).toBe(0)
+
+      // Secondary pop-out focus change stays on keyed path with 0 whole-host splits.
+      popStore.setState({
+        activeWorktreeId: localWts[0]!,
+        activeWorkspaceKey: worktreeWorkspaceKey(localWts[0]!),
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+      await vi.advanceTimersByTimeAsync(200)
+      await popFlush()
+      expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
     } finally {
       unsubPop()
+    }
+  })
+
+  it('matches full whole-split oracle across local/SSH focus, visit recency, tab focus, and secondary selection writes', async () => {
+    const prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
+    process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
+    try {
+      const localRepo = {
+        ...TEST_REPO,
+        id: 'repo-local',
+        executionHostId: 'local' as const
+      }
+      const sshRepo = {
+        ...TEST_REPO,
+        id: 'repo-ssh',
+        connectionId: 'target-1',
+        executionHostId: 'ssh:target-1' as const
+      }
+      const localWt0 = makeWorktree({
+        id: 'repo-local::/wt-0',
+        repoId: 'repo-local',
+        path: '/wt-0'
+      })
+      const localWt1 = makeWorktree({
+        id: 'repo-local::/wt-1',
+        repoId: 'repo-local',
+        path: '/wt-1'
+      })
+      const sshWt0 = makeWorktree({
+        id: 'repo-ssh::/wt-0',
+        repoId: 'repo-ssh',
+        path: '/wt-0',
+        hostId: 'ssh:target-1'
+      })
+
+      const store = createTestStore()
+      seedStore(store, {
+        repos: [localRepo, sshRepo],
+        worktreesByRepo: { 'repo-local': [localWt0, localWt1], 'repo-ssh': [sshWt0] },
+        activeRepoId: 'repo-local',
+        activeWorktreeId: localWt0.id,
+        activeWorkspaceKey: worktreeWorkspaceKey(localWt0.id),
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+        lastVisitedAtByWorktreeId: {
+          [localWt0.id]: 1_700_000_000_000,
+          [`ssh:target-1|${sshWt0.id}`]: 1_700_000_000_001
+        },
+        activeTabIdByWorktree: { [localWt0.id]: 't0', [localWt1.id]: 't1', [sshWt0.id]: 'ts0' },
+        activeTabTypeByWorktree: {
+          [localWt0.id]: 'terminal',
+          [localWt1.id]: 'terminal',
+          [sshWt0.id]: 'terminal'
+        },
+        tabsByWorktree: {
+          [localWt0.id]: [
+            {
+              id: 't0',
+              ptyId: null,
+              worktreeId: localWt0.id,
+              title: 'T0',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ],
+          [localWt1.id]: [
+            {
+              id: 't1',
+              ptyId: null,
+              worktreeId: localWt1.id,
+              title: 'T1',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 2
+            }
+          ],
+          [sshWt0.id]: [
+            {
+              id: 'ts0',
+              ptyId: null,
+              worktreeId: sshWt0.id,
+              title: 'TS0',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 3
+            }
+          ]
+        },
+        workspaceSessionReady: true,
+        hydrationSucceeded: true
+      })
+
+      const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+      let flushNow: () => Promise<void> = async () => {}
+      const unsub = subscribeWorkspaceSessionHostWrites({
+        store,
+        api: createNoopSessionApi(),
+        acknowledged,
+        debounceMs: 150,
+        onReady: (controls) => {
+          flushNow = controls.flushNow
+        }
+      })
+      try {
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+        resetLayoutFallbackCounters()
+
+        // 1. Local focus + visit recency
+        store.setState({
+          activeWorktreeId: localWt1.id,
+          activeWorkspaceKey: worktreeWorkspaceKey(localWt1.id),
+          activeTabId: 't1'
+        })
+        store
+          .getState()
+          .markWorktreeVisited(localWt1.id, 1_700_000_000_100, LOCAL_EXECUTION_HOST_ID)
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+
+        // 2. Remote SSH focus + host-qualified visit recency
+        store.setState({
+          activeRepoId: 'repo-ssh',
+          activeWorktreeId: sshWt0.id,
+          activeWorkspaceKey: worktreeWorkspaceKey(sshWt0.id),
+          activeWorkspaceExecutionHostId: 'ssh:target-1',
+          activeTabId: 'ts0'
+        })
+        store.getState().markWorktreeVisited(sshWt0.id, 1_700_000_000_200, 'ssh:target-1')
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+
+        // 3. Keyed activeTabIdByWorktree + activeTabTypeByWorktree update
+        const cur = store.getState()
+        store.setState({
+          activeTabIdByWorktree: linkRecordWrite(
+            { ...cur.activeTabIdByWorktree, [localWt1.id]: null },
+            cur.activeTabIdByWorktree,
+            [localWt1.id]
+          ),
+          activeTabTypeByWorktree: linkRecordWrite(
+            { ...cur.activeTabTypeByWorktree, [localWt1.id]: 'browser' as const },
+            cur.activeTabTypeByWorktree,
+            [localWt1.id]
+          )
+        })
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+
+        expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
+        expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+      } finally {
+        unsub()
+      }
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env[LAYOUT_CACHE_ORACLE_ENV]
+      } else {
+        process.env[LAYOUT_CACHE_ORACLE_ENV] = prevOracle
+      }
     }
   })
 

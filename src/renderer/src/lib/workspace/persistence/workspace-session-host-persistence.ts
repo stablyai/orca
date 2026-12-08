@@ -98,7 +98,7 @@ export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWo
 
 /** Partition a session for writing: route each entry to its owner host, then restore the parked
  *  rows of every host that lost a contested id so this write cannot erase them. */
-function splitWorkspaceSessionForWrite(
+export function splitWorkspaceSessionForWrite(
   windowPayload: WorkspaceSessionState,
   state: HostPersistenceState,
   mode: HostSessionWriteMode,

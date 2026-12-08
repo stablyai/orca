@@ -4,6 +4,13 @@ import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-p
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
 import type { SessionRelevantField } from './workspace-session'
+import {
+  ACTIVE_FILE_ID_KEYED_FIELD,
+  ACTIVE_GROUP_KEYED_FIELD,
+  ACTIVE_TAB_TYPE_KEYED_FIELD,
+  DIRECT_WORKTREE_KEYED_FIELDS,
+  GLOBAL_KEYED_SESSION_FIELDS
+} from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 
 // Title changes only: the rest of a tab feeds other saved fields (layouts, reconnect, groups).
@@ -17,6 +24,7 @@ const UNIFIED_TAB_LABEL_KEYS: ReadonlySet<string> = new Set(['label', 'generated
 type TabBuckets = Readonly<Record<string, readonly { id: string }[]>>
 
 export type TitleChangeScope = Set<string>
+export type SessionFieldChangeScope = Set<string> | 'global'
 
 function onlyKeysChanged(
   previous: readonly { id: string }[],
@@ -100,13 +108,18 @@ export function createTerminalSessionTabsProjection() {
 }
 
 export function mergePendingSessionFieldScope(
-  pending: Map<SessionRelevantField, TitleChangeScope | 'whole'>,
+  pending: Map<SessionRelevantField, SessionFieldChangeScope | 'whole'>,
   field: SessionRelevantField,
-  scope: TitleChangeScope | 'whole'
+  scope: SessionFieldChangeScope | 'whole'
 ): void {
   const existing = pending.get(field)
   if (scope === 'whole' || existing === 'whole') {
     pending.set(field, 'whole')
+  } else if (scope === 'global' || existing === 'global') {
+    pending.set(
+      field,
+      scope === 'global' && (!existing || existing === 'global') ? 'global' : 'whole'
+    )
   } else if (existing) {
     scope.forEach((worktreeId) => existing.add(worktreeId))
   } else {
@@ -114,9 +127,33 @@ export function mergePendingSessionFieldScope(
   }
 }
 
+function isKeyedRecord(value: unknown): value is Keyed {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function addressedMapChanges(
+  previous: unknown,
+  next: unknown,
+  allowDeletes: boolean
+): Set<string> | 'whole' {
+  if (!isKeyedRecord(previous) || !isKeyedRecord(next)) {
+    return 'whole'
+  }
+  const changes = readRecordChanges(next, previous)
+  if (changes?.kind !== 'addressed' || changes.keys.size === 0) {
+    return 'whole'
+  }
+  if (!allowDeletes && changes.deleted.size > 0) {
+    return 'whole'
+  }
+  return new Set(changes.keys)
+}
+
 export function resolveSessionFieldChangeScope(args: {
   field: SessionRelevantField
   persistKeyed: boolean
+  prevFields?: Readonly<Record<string, unknown>> | null
+  nextFields?: Readonly<Record<string, unknown>>
   prevTerminalTabs: TabBuckets | null
   terminalTabs: TabBuckets
   prevTabsSource: Keyed | null
@@ -125,9 +162,22 @@ export function resolveSessionFieldChangeScope(args: {
   unifiedTabs: TabBuckets
   prevUnifiedTabsSource: Keyed | null
   unifiedTabsSource: Keyed
-}): TitleChangeScope | 'whole' {
+}): SessionFieldChangeScope | 'whole' {
   if (!args.persistKeyed) {
     return 'whole'
+  }
+  if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
+    return args.prevFields ? 'global' : 'whole'
+  }
+  if (
+    DIRECT_WORKTREE_KEYED_FIELDS.has(args.field) ||
+    args.field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
+    args.field === ACTIVE_FILE_ID_KEYED_FIELD
+  ) {
+    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
+  }
+  if (args.field === ACTIVE_GROUP_KEYED_FIELD) {
+    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
   }
   if (args.field === TERMINAL_TITLE_SCOPE) {
     return changedTitleBuckets(
