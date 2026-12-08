@@ -8,10 +8,22 @@ import { resolveRealTargetPath } from './project-order-file-io'
  * itself (for deterministic in-place edits on macOS), and falls back to the nearest existing
  * ancestor directory when ~/.orca does not exist yet so later creation is seen.
  */
+type WatchedDirectoryEntry = {
+  ino: number
+  dev: number
+  watcher: FSWatcher
+}
+
+type DesiredDirectoryWatch = {
+  ino: number
+  dev: number
+  names: Set<string>
+}
+
 export class ProjectOrderFileWatcher {
-  private readonly dirWatchers = new Map<string, FSWatcher>()
+  private readonly dirWatchers = new Map<string, WatchedDirectoryEntry>()
   private readonly targetNamesByDir = new Map<string, Set<string>>()
-  private fileWatcher: { path: string; ino: number; watcher: FSWatcher } | null = null
+  private fileWatcher: { path: string; ino: number; dev: number; watcher: FSWatcher } | null = null
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
 
@@ -29,13 +41,13 @@ export class ProjectOrderFileWatcher {
     if (this.disposed) {
       return
     }
-    const desired = new Map<string, Set<string>>()
-    const addTarget = (dir: string, name: string) => {
+    const desired = new Map<string, DesiredDirectoryWatch>()
+    const addTarget = (dir: string, info: { ino: number; dev: number }, name: string) => {
       const existing = desired.get(dir)
       if (existing) {
-        existing.add(name)
+        existing.names.add(name)
       } else {
-        desired.set(dir, new Set([name]))
+        desired.set(dir, { ino: info.ino, dev: info.dev, names: new Set([name]) })
       }
     }
 
@@ -46,7 +58,19 @@ export class ProjectOrderFileWatcher {
         try {
           const info = await stat(currentDir)
           if (info.isDirectory()) {
-            addTarget(currentDir, childName)
+            addTarget(currentDir, info, childName)
+            // Also watch the immediate parent so replacing currentDir (new inode) wakes ensure().
+            const parentDir = dirname(currentDir)
+            if (parentDir !== currentDir) {
+              try {
+                const parentInfo = await stat(parentDir)
+                if (parentInfo.isDirectory()) {
+                  addTarget(parentDir, parentInfo, basename(currentDir))
+                }
+              } catch {
+                // Parent unavailable; continue with currentDir watch.
+              }
+            }
             return
           }
         } catch {
@@ -67,16 +91,17 @@ export class ProjectOrderFileWatcher {
       await addWatchForPath(realPath)
     }
 
-    for (const [dir, watcher] of this.dirWatchers.entries()) {
-      if (!desired.has(dir)) {
-        watcher.close()
+    for (const [dir, entry] of this.dirWatchers.entries()) {
+      const next = desired.get(dir)
+      if (!next || entry.ino !== next.ino || entry.dev !== next.dev) {
+        entry.watcher.close()
         this.dirWatchers.delete(dir)
         this.targetNamesByDir.delete(dir)
       }
     }
 
-    for (const [dir, names] of desired.entries()) {
-      this.targetNamesByDir.set(dir, names)
+    for (const [dir, target] of desired.entries()) {
+      this.targetNamesByDir.set(dir, target.names)
       if (this.dirWatchers.has(dir)) {
         continue
       }
@@ -94,7 +119,7 @@ export class ProjectOrderFileWatcher {
           this.targetNamesByDir.delete(dir)
           this.schedule()
         })
-        this.dirWatchers.set(dir, watcher)
+        this.dirWatchers.set(dir, { ino: target.ino, dev: target.dev, watcher })
       } catch {
         // Directory disappeared between stat and watch; next ensure retries.
       }
@@ -110,8 +135,8 @@ export class ProjectOrderFileWatcher {
       this.debounceTimer = null
     }
     this.closeDirectFileWatcher()
-    for (const watcher of this.dirWatchers.values()) {
-      watcher.close()
+    for (const entry of this.dirWatchers.values()) {
+      entry.watcher.close()
     }
     this.dirWatchers.clear()
     this.targetNamesByDir.clear()
@@ -124,7 +149,11 @@ export class ProjectOrderFileWatcher {
         this.closeDirectFileWatcher()
         return
       }
-      if (this.fileWatcher?.path === targetPath && this.fileWatcher.ino === info.ino) {
+      if (
+        this.fileWatcher?.path === targetPath &&
+        this.fileWatcher.ino === info.ino &&
+        this.fileWatcher.dev === info.dev
+      ) {
         return
       }
       this.closeDirectFileWatcher()
@@ -135,7 +164,7 @@ export class ProjectOrderFileWatcher {
         this.closeDirectFileWatcher()
         this.schedule()
       })
-      this.fileWatcher = { path: targetPath, ino: info.ino, watcher }
+      this.fileWatcher = { path: targetPath, ino: info.ino, dev: info.dev, watcher }
     } catch {
       this.closeDirectFileWatcher()
     }

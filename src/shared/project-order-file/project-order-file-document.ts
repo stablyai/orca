@@ -83,10 +83,15 @@ export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDoc
       ? parsed.version
       : PROJECT_ORDER_FILE_VERSION
 
-  const extraFields: Record<string, unknown> = {}
+  const extraFields: Record<string, unknown> = Object.create(null)
   for (const [key, value] of Object.entries(parsed)) {
     if (key !== 'version' && key !== 'projects') {
-      extraFields[key] = value
+      Object.defineProperty(extraFields, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
     }
   }
 
@@ -121,10 +126,18 @@ export function formatProjectOrderDocument(
   existing?: ParsedProjectOrderDocument
 ): string {
   const format = existing?.format ?? DEFAULT_FORMAT
-  const payload: Record<string, unknown> = {
-    version: existing?.version ?? PROJECT_ORDER_FILE_VERSION,
-    projects: [...projects],
-    ...existing?.extraFields
+  const payload: Record<string, unknown> = Object.create(null)
+  payload.version = existing?.version ?? PROJECT_ORDER_FILE_VERSION
+  payload.projects = [...projects]
+  if (existing) {
+    for (const [key, value] of Object.entries(existing.extraFields)) {
+      Object.defineProperty(payload, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
   }
   let serialized = JSON.stringify(payload, null, format.indent)
   if (format.eol === '\r\n') {

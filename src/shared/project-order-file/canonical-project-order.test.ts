@@ -60,6 +60,24 @@ describe('canonical-project-order', () => {
         remoteUrl: 'https://gitlab.company.com/Team/app.git'
       }
     })
+    const gitlabNfcUrl = makeRepo({
+      id: 'gl-nfc',
+      displayName: 'cafe',
+      gitRemoteIdentity: {
+        canonicalKey: 'gitlab.company.com/Team/Caf%C3%A9',
+        remoteName: 'origin',
+        remoteUrl: 'https://gitlab.company.com/Team/Caf%C3%A9.git'
+      }
+    })
+    const gitlabNfdUrl = makeRepo({
+      id: 'gl-nfd',
+      displayName: 'cafe',
+      gitRemoteIdentity: {
+        canonicalKey: 'gitlab.company.com/Team/Cafe%CC%81',
+        remoteName: 'origin',
+        remoteUrl: 'https://gitlab.company.com/Team/Cafe%CC%81.git'
+      }
+    })
     const folderNfc = makeRepo({
       id: 'folder-nfc',
       displayName: '프로젝트'.normalize('NFC'),
@@ -80,6 +98,8 @@ describe('canonical-project-order', () => {
     expect(getCanonicalProjectOrderKey(gitlabUpper)).not.toBe(
       getCanonicalProjectOrderKey(gitlabLower)
     )
+    expect(getCanonicalProjectOrderKey(gitlabNfcUrl)).toBe('git:gitlab.company.com/Team/Café')
+    expect(getCanonicalProjectOrderKey(gitlabNfdUrl)).toBe('git:gitlab.company.com/Team/Café')
     expect(getCanonicalProjectOrderKey(folderNfc)).toBe(getCanonicalProjectOrderKey(folderNfd))
   })
 
@@ -251,9 +271,9 @@ describe('canonical-project-order', () => {
     }
   })
 
-  it('round-trips project-order.json preserving BOM, indentation, CRLF, and unknown keys', () => {
+  it('round-trips project-order.json preserving BOM, indentation, CRLF, and unknown keys including __proto__', () => {
     const raw =
-      '\uFEFF{\r\n    "version": 1,\r\n    "projects": [\r\n        "github:StablyAI/Orca"\r\n    ],\r\n    "customNote": "keep-me"\r\n}\r\n'
+      '\uFEFF{\r\n    "version": 1,\r\n    "projects": [\r\n        "github:StablyAI/Orca"\r\n    ],\r\n    "customNote": "keep-me",\r\n    "__proto__": {"keep": true}\r\n}\r\n'
     const parsed = parseProjectOrderDocument(raw)
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) {
@@ -266,13 +286,17 @@ describe('canonical-project-order', () => {
     )
     expect(formatted.startsWith('\uFEFF')).toBe(true)
     expect(formatted.includes('\r\n    "customNote": "keep-me"')).toBe(true)
+    expect(formatted.includes('\r\n    "__proto__": {')).toBe(true)
     expect(formatted.endsWith('\r\n')).toBe(true)
 
     const reparsed = parseProjectOrderDocument(formatted)
     expect(reparsed.ok).toBe(true)
     if (reparsed.ok) {
       expect(reparsed.document.projects).toEqual(['github:stablyai/orca', 'folder:office-manager'])
-      expect(reparsed.document.extraFields).toEqual({ customNote: 'keep-me' })
+      expect(Object.entries(reparsed.document.extraFields)).toEqual([
+        ['customNote', 'keep-me'],
+        ['__proto__', { keep: true }]
+      ])
     }
   })
 

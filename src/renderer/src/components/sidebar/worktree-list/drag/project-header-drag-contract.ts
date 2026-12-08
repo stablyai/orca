@@ -22,7 +22,7 @@ export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {
   repoById: ReadonlyMap<string, Repo>
   getLiveRepos: () => readonly Repo[]
   usesProjectGroupOrdering: boolean
-  onCommitRepoOrder: (orderedIds: string[], visibleRepoIds?: readonly string[]) => void
+  onCommitRepoOrder: (orderedIds: string[]) => void
   onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order: number) => void
   getScrollContainer: () => HTMLElement | null
 }

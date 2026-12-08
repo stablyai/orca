@@ -52,6 +52,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     setFloatingWorkspacePath: (path) =>
       set((s) => (s.floatingWorkspacePath === path ? s : { floatingWorkspacePath: path })),
     activeRepoId: null,
+    baseRepoOrderIdentities: [],
     canonicalProjectOrder: [],
     canonicalProjectOrderActive: false,
     canonicalProjectOrderRevision: -1,

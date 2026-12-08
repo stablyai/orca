@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import {
   access,
+  chmod,
   lstat,
   readFile,
   readlink,
@@ -43,9 +44,20 @@ export type WriteProjectOrderFileResult =
   | { written: true }
   | {
       written: false
-      reason: 'read-only' | 'missing' | 'conflict' | 'size-limit' | 'io-error'
+      reason:
+        | 'read-only'
+        | 'missing'
+        | 'conflict'
+        | 'target-changed'
+        | 'write-held'
+        | 'size-limit'
+        | 'io-error'
       error: string
     }
+
+export type WriteProjectOrderFileOptions = {
+  isWriteHeld?: () => boolean
+}
 
 const WINDOWS_TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY'])
 const READ_ONLY_CODES = new Set(['EACCES', 'EROFS', 'EPERM'])
@@ -126,12 +138,20 @@ export async function readProjectOrderFile(filePath: string): Promise<ReadProjec
   }
 }
 
-async function renameWithWindowsRetry(tempPath: string, targetPath: string): Promise<void> {
+async function renameWithWindowsRetry(
+  tempPath: string,
+  targetPath: string,
+  verifyBeforeRename: () => Promise<WriteProjectOrderFileResult | null>
+): Promise<WriteProjectOrderFileResult | null> {
   let lastError: unknown
   for (let attempt = 0; attempt < RENAME_MAX_ATTEMPTS; attempt += 1) {
+    const failure = await verifyBeforeRename()
+    if (failure) {
+      return failure
+    }
     try {
       await rename(tempPath, targetPath)
-      return
+      return null
     } catch (error) {
       lastError = error
       const code = getErrorCode(error)
@@ -151,8 +171,12 @@ async function renameWithWindowsRetry(tempPath: string, targetPath: string): Pro
 
 async function verifyWritePreconditions(
   filePath: string,
-  expected: ProjectOrderFileSnapshot
+  expected: ProjectOrderFileSnapshot,
+  isWriteHeld?: () => boolean
 ): Promise<WriteProjectOrderFileResult | null> {
+  if (isWriteHeld?.()) {
+    return { written: false, reason: 'write-held', error: 'wsl-move-write-held' }
+  }
   let currentResolvedPath: string
   let currentInfo: Awaited<ReturnType<typeof stat>>
   try {
@@ -168,8 +192,14 @@ async function verifyWritePreconditions(
       error: error instanceof Error ? error.message : 'Failed to verify project order file'
     }
   }
+  if (currentResolvedPath !== expected.resolvedPath) {
+    return {
+      written: false,
+      reason: 'target-changed',
+      error: 'Project order symlink target changed before commit'
+    }
+  }
   if (
-    currentResolvedPath !== expected.resolvedPath ||
     currentInfo.ino !== expected.ino ||
     currentInfo.mtimeMs !== expected.mtimeMs ||
     currentInfo.size !== expected.size
@@ -196,8 +226,10 @@ async function verifyWritePreconditions(
 export async function writeProjectOrderFileAtomic(
   filePath: string,
   content: string,
-  expected: ProjectOrderFileSnapshot
+  expected: ProjectOrderFileSnapshot,
+  options?: WriteProjectOrderFileOptions
 ): Promise<WriteProjectOrderFileResult> {
+  const isWriteHeld = options?.isWriteHeld
   if (Buffer.byteLength(content, 'utf8') > PROJECT_ORDER_FILE_MAX_BYTES) {
     return {
       written: false,
@@ -206,29 +238,39 @@ export async function writeProjectOrderFileAtomic(
     }
   }
 
-  const preconditionFailure = await verifyWritePreconditions(filePath, expected)
+  const preconditionFailure = await verifyWritePreconditions(filePath, expected, isWriteHeld)
   if (preconditionFailure) {
     return preconditionFailure
   }
 
   const targetPath = expected.resolvedPath
   const targetDir = dirname(targetPath)
+  const targetMode = expected.mode || 0o644
   const suffix = randomBytes(6).toString('hex')
   const tempPath = join(targetDir, `.${basename(targetPath)}.${process.pid}.${suffix}.tmp`)
 
   try {
-    await writeFile(tempPath, content, { encoding: 'utf8', mode: expected.mode || 0o644 })
-    const postWriteFailure = await verifyWritePreconditions(filePath, expected)
-    if (postWriteFailure) {
-      await unlink(tempPath).catch(() => undefined)
-      return postWriteFailure
+    await writeFile(tempPath, content, { encoding: 'utf8', mode: targetMode })
+    if (process.platform !== 'win32') {
+      // Bypass process umask so original group/other mode bits (e.g. 0664) stay intact across replacement.
+      await chmod(tempPath, targetMode)
     }
-    await renameWithWindowsRetry(tempPath, targetPath)
+    const renameFailure = await renameWithWindowsRetry(tempPath, targetPath, () =>
+      verifyWritePreconditions(filePath, expected, isWriteHeld)
+    )
+    if (renameFailure) {
+      await unlink(tempPath).catch(() => undefined)
+      return renameFailure
+    }
     return { written: true }
   } catch (error) {
     await unlink(tempPath).catch(() => undefined)
     const code = getErrorCode(error)
     if (code === 'EXDEV') {
+      const fallbackFailure = await verifyWritePreconditions(filePath, expected, isWriteHeld)
+      if (fallbackFailure) {
+        return fallbackFailure
+      }
       try {
         await writeFile(targetPath, content, 'utf8')
         return { written: true }

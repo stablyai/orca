@@ -3,7 +3,6 @@ import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import {
-  applyRepoOrder,
   canonicalProjectOrdersEqual,
   extractCanonicalProjectOrderKeys,
   normalizeCanonicalProjectOrder
@@ -11,37 +10,36 @@ import {
 import { splitRepoReorderByHost } from './repo-reorder-host-split'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoRowIdentity } from './repo-host-identity'
+import {
+  applyRepoOrderPreservingCurrentRef,
+  captureBaseRepoOrderIdentities,
+  restoreBaseRepoOrder
+} from './repo-base-order'
 import type { RepoSlice } from './repo-state'
 
 function resolveVisibleReposForFileOrder(
   nextRepos: readonly Repo[],
-  visibleRepoIds: readonly string[] | undefined
+  visibleRepoRowIdentities: readonly string[] | undefined
 ): readonly Repo[] {
-  if (!visibleRepoIds || visibleRepoIds.length === 0) {
+  if (!visibleRepoRowIdentities || visibleRepoRowIdentities.length === 0) {
     return nextRepos
   }
-  const byId = new Map<string, Repo[]>()
-  for (const repo of nextRepos) {
-    const bucket = byId.get(repo.id)
-    if (bucket) {
-      bucket.push(repo)
-    } else {
-      byId.set(repo.id, [repo])
-    }
-  }
-  const visible: Repo[] = []
-  const seen = new Set<string>()
-  for (const id of visibleRepoIds) {
-    if (seen.has(id)) {
-      continue
-    }
-    seen.add(id)
-    const rows = byId.get(id)
-    if (rows) {
-      visible.push(...rows)
-    }
-  }
+  const visibleIdentitySet = new Set(visibleRepoRowIdentities)
+  const visible = nextRepos.filter((repo) => visibleIdentitySet.has(getRepoRowIdentity(repo)))
   return visible.length > 0 ? visible : nextRepos
+}
+
+function sameStringArray(left: readonly string[] | undefined, right: readonly string[]): boolean {
+  if (!left || left.length !== right.length) {
+    return false
+  }
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 export function createRepoOrderingActions(
@@ -61,17 +59,29 @@ export function createRepoOrderingActions(
         if (fileState.revision < s.canonicalProjectOrderRevision) {
           return s
         }
+        const baseOrderIdentities =
+          s.baseRepoOrderIdentities.length > 0 || s.canonicalProjectOrder.length > 0
+            ? s.baseRepoOrderIdentities
+            : captureBaseRepoOrderIdentities(s.repos)
+        const baseRepos = restoreBaseRepoOrder(s.repos, baseOrderIdentities)
         // Keep persisted manualRepoOrder untouched so offline-host entries and removal fallback stay intact.
-        const nextRepos = applyRepoOrder(s.repos, s.manualRepoOrder, nextCanonical)
+        const nextRepos = applyRepoOrderPreservingCurrentRef(
+          baseRepos,
+          s.repos,
+          s.manualRepoOrder,
+          nextCanonical
+        )
         const unchanged =
           s.canonicalProjectOrderActive === nextActive &&
           s.canonicalProjectOrderRevision === fileState.revision &&
+          s.baseRepoOrderIdentities === baseOrderIdentities &&
           canonicalProjectOrdersEqual(s.canonicalProjectOrder, nextCanonical) &&
           nextRepos === s.repos
         if (unchanged) {
           return s
         }
         return {
+          baseRepoOrderIdentities: baseOrderIdentities,
           canonicalProjectOrder: nextCanonical,
           canonicalProjectOrderActive: nextActive,
           canonicalProjectOrderRevision: fileState.revision,
@@ -111,15 +121,27 @@ export function createRepoOrderingActions(
       const manualRepoOrder = getManualRepoOrder(next)
       set({
         repos: next,
+        baseRepoOrderIdentities: captureBaseRepoOrderIdentities(next),
         manualRepoOrder,
         folderWorkspacePathStatuses: {}
       })
       try {
-        // Why: each host persists only its own repos and rejects non-permutations; dispatch one per-host permutation per owner.
-        const groups = splitRepoReorderByHost(orderedIds, next, get().settings)
+        // Why: each host persists only its own repos and rejects non-permutations; only contact hosts whose own permutation changed so an unrelated offline host never blocks a local drag.
+        const settings = get().settings
+        const previousGroups = splitRepoReorderByHost(
+          previous.map((repo) => repo.id),
+          previous,
+          settings
+        )
+        const previousOrderByHost = new Map(
+          previousGroups.map((group) => [group.hostId, group.orderedIds])
+        )
+        const changedGroups = splitRepoReorderByHost(orderedIds, next, settings).filter(
+          (group) => !sameStringArray(previousOrderByHost.get(group.hostId), group.orderedIds)
+        )
         const [results] = await Promise.all([
           Promise.all(
-            groups.map(async (group) => {
+            changedGroups.map(async (group) => {
               const parsed = parseExecutionHostId(group.hostId)
               const target =
                 parsed?.kind === 'runtime'
@@ -150,12 +172,16 @@ export function createRepoOrderingActions(
         }
         // Only write ~/.orca/project-order.json after hosts accept this drag and only when the opt-in file is active.
         if (get().canonicalProjectOrderActive && window.api.repos.recordProjectOrderFile) {
-          const visibleRepos = resolveVisibleReposForFileOrder(next, options?.visibleRepoIds)
+          const visibleRepos = resolveVisibleReposForFileOrder(
+            next,
+            options?.visibleRepoRowIdentities
+          )
           const canonicalKeys = extractCanonicalProjectOrderKeys(visibleRepos)
           const recordedFile = await window.api.repos
             .recordProjectOrderFile({ orderedKeys: canonicalKeys })
             .catch(() => null)
-          if (recordedFile && generation === latestReorderGeneration) {
+          if (recordedFile) {
+            // Rely on monotonic file revision rather than drag generation so a committed write still reconciles after a later rejected drag.
             get().applyCanonicalProjectOrderState(recordedFile)
           }
         }

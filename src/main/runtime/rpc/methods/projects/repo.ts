@@ -51,14 +51,16 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
+      const canonicalProjectOrder = [...getActiveCanonicalProjectOrder()]
       const reply = {
         repos: applyCanonicalProjectOrder(
           context.runtime
             .listVisibleRepos()
             .filter((repo) => !listed || listed.has(repo.id))
             .map((repo) => projectRepoVisibilityForClient(repo, context)),
-          getActiveCanonicalProjectOrder()
+          canonicalProjectOrder
         ),
+        canonicalProjectOrder,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(

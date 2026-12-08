@@ -19,7 +19,7 @@ export function commitProjectHeaderDragDrop(
     repoById: ReadonlyMap<string, Repo>
     liveRepos: readonly Repo[]
     usesProjectGroupOrdering: boolean
-    onCommitRepoOrder: (orderedIds: string[], visibleRepoIds?: readonly string[]) => void
+    onCommitRepoOrder: (orderedIds: string[]) => void
     onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order: number) => void
   }
 ): void {
@@ -82,7 +82,5 @@ export function commitProjectHeaderDragDrop(
   if (!next) {
     return
   }
-  const visibleIdSet = new Set(sidebarRepoHeaderIds)
-  const nextVisibleIds = next.filter((id) => visibleIdSet.has(id))
-  args.onCommitRepoOrder(next, nextVisibleIds)
+  args.onCommitRepoOrder(next)
 }

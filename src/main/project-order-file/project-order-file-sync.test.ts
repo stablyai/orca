@@ -112,6 +112,11 @@ describe('ProjectOrderFileSync', () => {
       const modeAfter = (await stat(filePath)).mode & 0o777
       expect(modeAfter).toBe(0o600)
 
+      // No-op drag returns written: false without error.
+      const noop = await sync.recordOrder(['github:org/alpha', 'github:org/beta'])
+      expect(noop).toMatchObject({ status: 'ok', exists: true, written: false })
+      expect(noop.writeError).toBeUndefined()
+
       // Read-only file must not be silently replaced via rename, and caller gets written: false.
       await chmod(filePath, 0o400)
       try {
@@ -131,23 +136,42 @@ describe('ProjectOrderFileSync', () => {
         await chmod(filePath, 0o600)
       }
     }
+
+    // Write-hold callback aborts commits without modifying disk.
+    const held = await sync.recordOrder(['github:org/beta', 'github:org/alpha'], {
+      isWriteHeld: () => true
+    })
+    expect(held).toMatchObject({ written: false, writeError: 'wsl-move-write-held' })
+    expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toEqual([
+      'github:org/other-pc-only',
+      'github:org/alpha',
+      'github:org/beta'
+    ])
   })
 
   it('refuses writes that would exceed entry or byte limits without truncating or corrupting the existing file', async () => {
     const home = await createTempHome()
     await mkdir(join(home, '.orca'), { recursive: true })
     const filePath = join(home, '.orca', 'project-order.json')
-    const baseProjects = Array.from({ length: 10_000 }, (_, i) => `github:org/repo-${i}`)
-    await writeFile(filePath, `${JSON.stringify({ version: 1, projects: baseProjects })}\n`, 'utf8')
+    await writeFile(filePath, `${JSON.stringify({ version: 1, projects: [] })}\n`, 'utf8')
 
     const sync = new ProjectOrderFileSync({ homePath: home, debounceMs: 25 })
     activeSyncs.push(sync)
     await sync.start()
 
-    const refused = await sync.recordOrder(['github:org/brand-new-10001'])
-    expect(refused.written).toBe(false)
-    expect(refused.projects).toHaveLength(10_000)
-    expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toHaveLength(10_000)
+    // Over 10,000 unique entries in a single drag must be refused rather than silently truncated.
+    const tooManyKeys = Array.from({ length: 10_001 }, (_, i) => `github:org/repo-${i}`)
+    const refusedEntries = await sync.recordOrder(tooManyKeys)
+    expect(refusedEntries.written).toBe(false)
+    expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toEqual([])
+
+    // Fewer than 10,000 entries but > 1 MiB serialized JSON must hit the byte-limit guard.
+    const longPrefix = `github:org/${'a'.repeat(480)}-`
+    const byteHeavyKeys = Array.from({ length: 2_300 }, (_, i) => `${longPrefix}${i}`)
+    const refusedBytes = await sync.recordOrder(byteHeavyKeys)
+    expect(refusedBytes.written).toBe(false)
+    expect(refusedBytes.writeError).toContain('bytes')
+    expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toEqual([])
   })
 
   it('watches external edits across symlinks (when supported by platform) and disables sync on deletion', async () => {
@@ -208,6 +232,18 @@ describe('ProjectOrderFileSync', () => {
       status: 'missing',
       exists: false,
       written: false
+    })
+
+    // Replacing ~/.orca with a fresh directory inode must rebind the watcher and see new files.
+    await rm(join(home, '.orca'), { recursive: true, force: true })
+    await mkdir(join(home, '.orca'), { recursive: true })
+    await writeFile(
+      filePath,
+      `${JSON.stringify({ version: 1, projects: ['github:org/recreated'] })}\n`,
+      'utf8'
+    )
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.projects[0] === 'github:org/recreated')).toBe(true)
     })
   })
 

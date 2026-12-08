@@ -36,6 +36,28 @@ const LOCAL_KEY_PREFIX = 'local:'
 const GITHUB_KEY_PREFIX = 'github:'
 const GIT_KEY_PREFIX = 'git:'
 
+const ASCII_PERCENT_ESCAPE = /(%[0-7][0-9A-Fa-f])/g
+
+function normalizeUrlPathUnicode(path: string): string {
+  if (!path.includes('%')) {
+    return path.normalize('NFC')
+  }
+  // Keep reserved ASCII percent-escapes (%2F, %20, %25, ...) verbatim while unifying UTF-8 NFC/NFD runs.
+  return path
+    .split(ASCII_PERCENT_ESCAPE)
+    .map((part, index) => {
+      if (index % 2 === 1) {
+        return part
+      }
+      try {
+        return decodeURIComponent(part).normalize('NFC')
+      } catch {
+        return part.normalize('NFC')
+      }
+    })
+    .join('')
+}
+
 export function normalizeCanonicalProjectOrderKey(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
@@ -46,34 +68,36 @@ export function normalizeCanonicalProjectOrderKey(value: unknown): string | null
   }
   const lower = trimmed.toLowerCase()
   if (lower.startsWith(GIT_KEY_PREFIX)) {
-    // Preserve path case on generic Git servers while normalizing the scheme and host.
+    // Preserve path case on generic Git servers while normalizing scheme, host, and UTF-8 URL encoding.
     const body = trimmed.slice(GIT_KEY_PREFIX.length)
     const slashIdx = body.indexOf('/')
     if (slashIdx <= 0) {
       return `${GIT_KEY_PREFIX}${body.toLowerCase()}`
     }
     const host = body.slice(0, slashIdx).toLowerCase()
-    const path = body.slice(slashIdx + 1)
+    const path = normalizeUrlPathUnicode(body.slice(slashIdx + 1))
     return `${GIT_KEY_PREFIX}${host}/${path}`
   }
-  if (
-    lower.startsWith(GITHUB_KEY_PREFIX) ||
-    lower.startsWith(FOLDER_KEY_PREFIX) ||
-    lower.startsWith(LOCAL_KEY_PREFIX)
-  ) {
+  if (lower.startsWith(GITHUB_KEY_PREFIX)) {
+    return `${GITHUB_KEY_PREFIX}${normalizeUrlPathUnicode(trimmed.slice(GITHUB_KEY_PREFIX.length)).toLowerCase()}`
+  }
+  if (lower.startsWith(FOLDER_KEY_PREFIX) || lower.startsWith(LOCAL_KEY_PREFIX)) {
     return lower
   }
   return lower
 }
 
-export function normalizeCanonicalProjectOrder(value: unknown): string[] {
+export function normalizeCanonicalProjectOrder(
+  value: unknown,
+  maxEntries: number = MAX_CANONICAL_PROJECT_ORDER_ENTRIES
+): string[] {
   if (!Array.isArray(value)) {
     return []
   }
   const result: string[] = []
   const seen = new Set<string>()
   for (const item of value) {
-    if (result.length >= MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
+    if (result.length >= maxEntries) {
       break
     }
     const key = normalizeCanonicalProjectOrderKey(item)
@@ -183,8 +207,9 @@ export function mergeCanonicalProjectOrder(
   existingOrder: readonly string[],
   visibleOrderedKeys: readonly string[]
 ): string[] {
-  const existing = normalizeCanonicalProjectOrder(existingOrder)
-  const visible = normalizeCanonicalProjectOrder(visibleOrderedKeys)
+  // Do not silently truncate inputs before callers enforce MAX_CANONICAL_PROJECT_ORDER_ENTRIES.
+  const existing = normalizeCanonicalProjectOrder(existingOrder, Number.POSITIVE_INFINITY)
+  const visible = normalizeCanonicalProjectOrder(visibleOrderedKeys, Number.POSITIVE_INFINITY)
   if (visible.length === 0) {
     return existing
   }

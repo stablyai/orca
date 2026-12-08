@@ -109,23 +109,28 @@ export class ProjectOrderFileSync {
   }
 
   async recordOrder(
-    visibleCanonicalKeys: readonly string[]
+    visibleCanonicalKeys: readonly string[],
+    options?: { isWriteHeld?: () => boolean }
   ): Promise<RecordProjectOrderFileResult> {
-    let result: RecordProjectOrderFileResult = {
-      ...this.snapshotState(),
-      written: false
-    }
+    let result: RecordProjectOrderFileResult = { ...this.snapshotState(), written: false }
     await this.enqueue(async () => {
       if (this.disposed) {
         result = { ...this.snapshotState(), written: false, writeError: 'disposed' }
         return
       }
+      if (options?.isWriteHeld?.()) {
+        result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
+        return
+      }
       for (let attempt = 0; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
+        if (options?.isWriteHeld?.()) {
+          result = { ...this.snapshotState(), written: false, writeError: 'wsl-move-write-held' }
+          return
+        }
         const disk = await readProjectOrderFile(this.filePath)
         if (disk.status === 'missing') {
           this.lastWrittenContent = null
-          const changed = this.updateState({ status: 'missing', exists: false, projects: [] })
-          if (changed) {
+          if (this.updateState({ status: 'missing', exists: false, projects: [] })) {
             this.emitOrderChanged()
           }
           result = { ...this.snapshotState(), written: false }
@@ -133,13 +138,9 @@ export class ProjectOrderFileSync {
         }
         if (disk.status === 'invalid') {
           // Never overwrite a malformed file; expose invalid state so callers fall back to manual order.
-          const changed = this.updateState({
-            status: 'invalid',
-            exists: true,
-            projects: [],
-            error: disk.error
-          })
-          if (changed) {
+          if (
+            this.updateState({ status: 'invalid', exists: true, projects: [], error: disk.error })
+          ) {
             this.emitOrderChanged()
           }
           result = { ...this.snapshotState(), written: false, writeError: disk.error }
@@ -158,21 +159,28 @@ export class ProjectOrderFileSync {
         }
 
         if (canonicalProjectOrdersEqual(disk.projects, merged)) {
-          const changed = this.updateState({ status: 'ok', exists: true, projects: disk.projects })
-          if (changed) {
+          if (this.updateState({ status: 'ok', exists: true, projects: disk.projects })) {
             this.emitOrderChanged()
           }
           await this.watcher.ensure()
-          result = { ...this.snapshotState(), written: true }
+          result = { ...this.snapshotState(), written: false }
           return
         }
 
         const content = formatProjectOrderDocument(merged, disk.document)
         this.lastWrittenContent = content
-        const writeResult = await writeProjectOrderFileAtomic(this.filePath, content, disk.snapshot)
+        const writeResult = await writeProjectOrderFileAtomic(
+          this.filePath,
+          content,
+          disk.snapshot,
+          {
+            isWriteHeld: options?.isWriteHeld
+          }
+        )
         if (writeResult.written) {
-          this.updateState({ status: 'ok', exists: true, projects: merged })
-          this.onCanonicalOrderChanged?.(this.snapshotState())
+          if (this.updateState({ status: 'ok', exists: true, projects: merged })) {
+            this.emitOrderChanged()
+          }
           await this.watcher.ensure()
           result = { ...this.snapshotState(), written: true }
           return
@@ -182,9 +190,15 @@ export class ProjectOrderFileSync {
         if (writeResult.reason === 'conflict' && attempt < MAX_CONFLICT_RETRIES) {
           continue
         }
+        if (writeResult.reason === 'target-changed') {
+          // Abort without writing to the new symlink target; refresh state and watcher for the new target.
+          await this.refreshFromDiskInternal({ notifyListeners: true })
+          await this.watcher.ensure()
+          result = { ...this.snapshotState(), written: false, writeError: writeResult.error }
+          return
+        }
         if (writeResult.reason === 'missing') {
-          const changed = this.updateState({ status: 'missing', exists: false, projects: [] })
-          if (changed) {
+          if (this.updateState({ status: 'missing', exists: false, projects: [] })) {
             this.emitOrderChanged()
           }
           result = { ...this.snapshotState(), written: false, writeError: writeResult.error }

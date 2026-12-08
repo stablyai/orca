@@ -202,6 +202,8 @@ export type RepoSlice = {
   floatingWorkspacePath: string | null
   setFloatingWorkspacePath: (path: string) => void
   activeRepoId: string | null
+  /** Underlying catalog/manual row identities preserved so deleting project-order.json restores pre-overlay order. */
+  baseRepoOrderIdentities: readonly string[]
   /** Global canonical project keys loaded from ~/.orca/project-order.json (empty when opt-in file is absent). */
   canonicalProjectOrder: readonly string[]
   canonicalProjectOrderActive: boolean
@@ -330,6 +332,6 @@ export type RepoSlice = {
   setActiveRepo: (projectId: string | null) => void
   reorderRepos: (
     orderedIds: string[],
-    options?: { visibleRepoIds?: readonly string[] }
+    options?: { visibleRepoRowIdentities?: readonly string[] }
   ) => Promise<void>
 }

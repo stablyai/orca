@@ -26,7 +26,7 @@ export function registerProjectOrderFileHandlers(projectOrderFileSync: ProjectOr
       const keys = Array.isArray(args?.orderedKeys)
         ? args.orderedKeys.filter((item): item is string => typeof item === 'string')
         : []
-      return projectOrderFileSync.recordOrder(keys)
+      return projectOrderFileSync.recordOrder(keys, { isWriteHeld: isWslMoveWindowWriteHeld })
     }
   )
 }
