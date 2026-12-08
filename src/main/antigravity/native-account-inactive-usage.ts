@@ -34,14 +34,6 @@ export type InactiveAntigravityUsageRecordInput = {
   now?: number
 }
 
-const EMPTY: InactiveAntigravityCandidatesSnapshot = {
-  activeAccountId: null,
-  selectedAccountId: null,
-  hasActiveLogin: false,
-  accounts: []
-}
-
-/** Reads saved accounts and active login without prompting so inactive accounts can be probed. */
 export async function readInactiveAntigravityAccounts(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
@@ -49,7 +41,7 @@ export async function readInactiveAntigravityAccounts(
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
   if (!vault || signal?.aborted) {
-    return EMPTY
+    return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
   return {

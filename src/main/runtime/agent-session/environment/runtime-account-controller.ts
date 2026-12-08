@@ -180,11 +180,11 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
     await Promise.allSettled([
       rateLimits.refresh(displayedAccounts),
       rateLimits.fetchInactiveClaudeAccountsOnOpen(),
-      rateLimits.fetchInactiveCodexAccountsOnOpen(),
-      rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }
 

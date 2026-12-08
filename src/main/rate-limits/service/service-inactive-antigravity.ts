@@ -165,8 +165,9 @@ async function runInactiveAntigravityPass(
           host.state.signInHolds.delete(account.id)
         }
       }
+      const stored = account.storedReadingUpdatedAt
       const lastReadAt = Math.max(
-        account.storedReadingUpdatedAt ?? Number.NEGATIVE_INFINITY,
+        stored !== null && stored <= now ? stored : Number.NEGATIVE_INFINITY,
         host.state.lastReadAt.get(account.id) ?? Number.NEGATIVE_INFINITY
       )
       const elapsed = now - lastReadAt

@@ -100,7 +100,9 @@ describe('antigravity-inactive-account-usage', () => {
     expect(observedEnv.GEMINI_API_KEY).toBeUndefined()
     expect(observedEnv.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined()
     expect(observedEnv.GEMINI_HOME).toBeUndefined()
-    expect(observedTokenMode).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(observedTokenMode).toBe(0o600)
+    }
     expect(observedCopiedInstallId).toBe('device-install-id-123\n')
     expect(await readFile(installIdPath, 'utf8')).toBe('device-install-id-123\n')
     // Private home is deleted after the read.
