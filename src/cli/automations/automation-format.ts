@@ -103,8 +103,8 @@ function formatOnce(automation: Automation): string {
   const by = automation.once?.by
   if (by === undefined) {
     return automation.bot
-      ? `runs once, on an event or after 30 days if nothing came`
-      : `runs once, only on an event (ends unrun 30 days after it was made)`
+      ? `runs once, on an event or after 7 days if nothing came`
+      : `runs once, only on an event (ends unrun 7 days after it was made)`
   }
   // A reminder: no event, so only its time starts it.
   return (automation.on ?? []).length === 0

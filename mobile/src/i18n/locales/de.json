@@ -37,7 +37,12 @@
       "usageSignInLabel": "Abgemeldet"
     },
     "usage": {
-      "percentLeft": "{{value}} % übrig"
+      "percentLeft": "{{value}} % übrig",
+      "balance": "Guthaben",
+      "balanceBreakdown": "Aufgeladen: {{toppedUp}} · Gewährt: {{granted}}",
+      "currencyBalance": "Guthaben ({{currency}})",
+      "insufficientBalance": "Nicht genügend Guthaben für API-Aufrufe",
+      "noBalanceReported": "Kein Guthaben gemeldet"
     },
     "hostSignIn": {
       "errors": {
@@ -432,6 +437,8 @@
       "moreActions": "Weitere Aktionen"
     },
     "messageActionsSheet": {
+      "editAndResend": "Ändern & erneut senden",
+      "copyAndStartNewChat": "Kopieren & neuer Chat",
       "clipboardRejected": "Die Zwischenablage hat den Text abgewiesen.",
       "copyFailed": "Kopieren fehlgeschlagen",
       "copyMessage": "Nachricht kopieren",
@@ -898,6 +905,15 @@
         "handedOff": "Übergeben",
         "task": "Aufgabe"
       }
+    },
+    "newChat": {
+      "busy": "Ein anderer Chat oder ein Terminal wird geöffnet. Warte kurz und starte dann den {{agent}}-Chat erneut.",
+      "fullMessageUnavailable": "Die vollständige Nachricht konnte nicht geladen werden.",
+      "imageCopyFailed": "Das Bild in dieser Nachricht konnte nicht kopiert werden.",
+      "imagesNotCopied": "Einige Bilder konnten nicht in den neuen Chat kopiert werden.",
+      "terminalImagesNotCopied": "Die Bilder konnten nicht ins Terminal kopiert werden.",
+      "draftAdded": "Die Nachricht wurde zum neuen Chat hinzugefügt.",
+      "draftNotAdded": "Der neue Chat enthält bereits eine Eingabe. Die Nachricht wurde nicht hinzugefügt."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} ist offline · Stand {{time}}",

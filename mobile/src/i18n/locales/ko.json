@@ -37,7 +37,12 @@
       "usageSignInLabel": "로그아웃됨"
     },
     "usage": {
-      "percentLeft": "{{value}}% 남음"
+      "percentLeft": "{{value}}% 남음",
+      "balance": "잔액",
+      "balanceBreakdown": "충전액 {{toppedUp}} · 지급액 {{granted}}",
+      "currencyBalance": "잔액 ({{currency}})",
+      "insufficientBalance": "API 호출에 필요한 잔액이 부족합니다",
+      "noBalanceReported": "잔액 정보가 없습니다"
     },
     "hostSignIn": {
       "errors": {
@@ -770,6 +775,8 @@
       "moreActions": "추가 작업"
     },
     "messageActionsSheet": {
+      "editAndResend": "편집 후 다시 보내기",
+      "copyAndStartNewChat": "복사하고 새 채팅 시작",
       "clipboardRejected": "클립보드에서 텍스트를 거부했습니다.",
       "copyFailed": "복사 실패",
       "copyMessage": "메시지 복사",
@@ -1232,6 +1239,15 @@
         "handedOff": "인계됨",
         "task": "작업"
       }
+    },
+    "newChat": {
+      "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 기다렸다가 {{agent}} 채팅을 다시 시작해 보세요.",
+      "fullMessageUnavailable": "전체 메시지를 불러오지 못했습니다.",
+      "imageCopyFailed": "이 메시지의 이미지를 복사하지 못했습니다.",
+      "imagesNotCopied": "일부 이미지를 새 채팅에 복사하지 못했습니다.",
+      "terminalImagesNotCopied": "이미지를 터미널에 복사하지 못했습니다.",
+      "draftAdded": "새 채팅에 메시지를 추가했습니다.",
+      "draftNotAdded": "새 채팅에 이미 입력 내용이 있어 메시지를 추가하지 못했습니다."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 오프라인 · {{time}} 기준",

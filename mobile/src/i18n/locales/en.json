@@ -1934,6 +1934,9 @@
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
         "planSwitch": "Switch to Plan mode"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       }
     },
     "hostOfflineBanner": {
@@ -3755,12 +3758,16 @@
       "completed": "Completed",
       "inProgress": "In progress",
       "pending": "Pending",
+      "skipped": "Skipped",
+      "failed": "Failed",
       "empty": "No tasks",
       "progress": "{{completed}} of {{total}} tasks completed",
       "added": "Added {{task}}",
       "removed": "Removed {{task}}",
       "started": "Started {{task}}",
       "finished": "Completed {{task}}",
+      "skippedTask": "Skipped {{task}}",
+      "failedTask": "Failed {{task}}",
       "reset": "Marked pending: {{task}}",
       "updated": "Updated {{task}}",
       "unchanged": "Tasks unchanged",
@@ -6251,7 +6258,9 @@
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
       "stopValue": "Stop {{value0}}",
-      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version."
+      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
+      "stoppedBeforeReply": "Stopped before replying",
+      "noReply": "Ended without a reply"
     },
     "templates": {
       "title": "Bot templates",

@@ -46,7 +46,7 @@ export type ProviderRelayRunLiveness = 'kept' | 'gone' | 'unknown'
 export type ProviderRelayRunRecord = {
   sessionId: string
   provider: string
-  location: { executionHostId: string }
+  location: { executionHostId: string; wslDistro?: string | null }
   lastRunPlacement?: unknown
   /** The recorded owner (a store record's lease, or a conversation view's observation). */
   lease?: { ownerProcess: AgentSessionProcessIdentity | null }
@@ -120,7 +120,13 @@ async function decide(
   if (client && listed) {
     const { reportsOutputEnded } = listed
     const info =
-      listed.info && (await settleEndedProviderRelayTree(listed.info, placement.agent, waitMs))
+      listed.info &&
+      (await settleEndedProviderRelayTree(
+        listed.info,
+        placement.agent,
+        waitMs,
+        record.location.wslDistro ? undefined : { client, instance: placement.daemon.instance }
+      ))
     if (
       info &&
       keptProviderRelayOutstanding(info) &&
