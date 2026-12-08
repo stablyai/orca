@@ -66,6 +66,16 @@ orca terminal split --direction vertical --command "npm run dev" --json
 
 `terminal send` is for shells, dev servers and REPLs. To message another agent, use `orca orchestration send`; for tracked multi-agent work, use [Orchestration](/docs/cli/orchestration).
 
+## Run on Google Colab
+
+Right-click a Python script or notebook in the workspace file explorer and choose **Run on Colab…**, or run `orca colab run train.py` in that workspace's terminal. Install [Google's Colab CLI](https://github.com/googlecolab/google-colab-cli) on the same host. For an SSH workspace, this is the SSH host.
+
+Choose a Google user Application Default Credentials (ADC) file. To create one, run `gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory`. For a second account, use a separate Google Cloud CLI configuration directory (`CLOUDSDK_CONFIG`) and select its ADC file. Keep credentials outside the project.
+
+Select CPU or a GPU model, name the files to upload and the outputs to retrieve, then confirm the verified email before provisioning. For example, use `train.py` and `evaluate.py` in the same session, upload `data/test.csv`, and retrieve `best.pt` and `metrics.json`. Output streams to the terminal. Files are saved under a new `colab-results-*` directory in the workspace before Orca releases the runtime.
+
+The terminal prints the run ID before provisioning. On failure, use `orca colab recover <id>` on the same host to retry downloads and release the VM, or `orca colab stop <id>` to release it immediately. Google may reclaim idle or expired runtimes.
+
 ## File commands
 
 Open files and diffs as tabs in their Orca worktree from a shell. They open without changing what you are looking at; add `--focus` to be brought to the file:
