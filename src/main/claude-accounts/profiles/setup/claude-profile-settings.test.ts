@@ -28,7 +28,8 @@ vi.mock('../claude-profile-paths', async (original) => {
     }
   }
 })
-import { linkClaudeProfileSettings, syncClaudeProfileSettings } from './claude-profile-settings'
+import { linkClaudeProfileSettings } from './claude-profile-settings-link'
+import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 
 let dir: string
@@ -66,7 +67,7 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
 })
 
 describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () => {
-  it('migrates an existing copy with account-only edits to a symlink and keeps a one-time backup', () => {
+  it('migrates an existing copy with account-only edits to a symlink and keeps a one-time backup', async () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -84,7 +85,7 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     writeFileSync(target, accountCopy)
     writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'high' }))
 
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
     expect(realpathSync(target)).toBe(realpathSync(source))
     expect(existsSync(record)).toBe(false)
@@ -94,10 +95,10 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(JSON.parse(readFileSync(source, 'utf8'))).toEqual({ model: 'opus', effortLevel: 'high' })
 
     // Idempotent on subsequent launches.
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('unchanged')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('unchanged')
   })
 
-  it('backs up account-only key deletions before linking', () => {
+  it('backs up account-only key deletions before linking', async () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -111,12 +112,12 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     // User deleted `model` only inside this account.
     writeFileSync(target, '{}')
 
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
     expect(readFileSync(backup, 'utf8')).toBe('{}')
   })
 
-  it('preserves the pre-link copy in a 0600 backup when migrating any regular file', () => {
+  it('preserves the pre-link copy in a 0600 backup when migrating any regular file', async () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -130,13 +131,13 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     const preLink = readFileSync(target, 'utf8')
     writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'high', addedKey: true }))
 
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
     expect(readFileSync(backup, 'utf8')).toBe(preLink)
     expect(statSync(backup).mode & 0o777).toBe(0o600)
   })
 
-  it('preserves an existing backup alongside a recreated copy on retry', () => {
+  it('preserves an existing backup alongside a recreated copy on retry', async () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -151,7 +152,7 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     const newerAccountEdit = JSON.stringify({ model: 'haiku', newEdit: true })
     writeFileSync(target, newerAccountEdit)
 
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
     expect(readFileSync(backup, 'utf8')).toBe(originalBackup)
     const secondary = readdirSync(profileRoot).find(
@@ -161,21 +162,21 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(readFileSync(join(profileRoot, secondary!), 'utf8')).toBe(newerAccountEdit)
   })
 
-  it('returns absent without creating a dangling link when personal settings are missing, and preserves user-owned symlinks', () => {
+  it('returns absent without creating a dangling link when personal settings are missing, and preserves user-owned symlinks', async () => {
     const source = join(dir, 'default', 'settings.json')
     const target = join(dir, 'profile', 'home', 'settings.json')
     const record = join(dir, 'profile', 'settings-sync.json')
     mkdirSync(join(dir, 'default'), { recursive: true })
     mkdirSync(join(dir, 'profile', 'home'), { recursive: true })
 
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('absent')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('absent')
     expect(existsSync(target)).toBe(false)
 
     const other = join(dir, 'other.json')
     writeFileSync(source, '{}')
     writeFileSync(other, '{}')
     symlinkSync(other, target, 'file')
-    expect(linkClaudeProfileSettings(source, target, record)).toBe('user-owned')
+    expect(await linkClaudeProfileSettings(source, target, record)).toBe('user-owned')
     expect(realpathSync(target)).toBe(realpathSync(other))
   })
 

@@ -287,6 +287,7 @@ export async function syncClaudeCodeThemeConfigDirs(
   const defaultDir = defaultClaudeConfigDir(
     router ? { CLAUDE_CONFIG_DIR: router.userConfigDir() } : process.env
   )
+  const canonicalDefaultDir = await realpath(defaultDir).catch(() => null)
   const canonicalDefaultSettings = await realpath(join(defaultDir, 'settings.json')).catch(
     () => null
   )
@@ -296,7 +297,8 @@ export async function syncClaudeCodeThemeConfigDirs(
     }
     // A migrated account's settings.json links to the default home; never revert it with a stale record.
     const skipSettingsRevert =
-      dir !== defaultDir &&
+      canonicalDefaultDir !== null &&
+      (await realpath(dir).catch(() => null)) !== canonicalDefaultDir &&
       canonicalDefaultSettings !== null &&
       (await isSettingsSymlink(dir)) &&
       (await realpath(join(dir, 'settings.json')).catch(() => null)) === canonicalDefaultSettings

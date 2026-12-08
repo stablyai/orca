@@ -8,11 +8,6 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 
-export {
-  isClaudeProfileSettingsLinkedTo,
-  linkClaudeProfileSettings
-} from './claude-profile-settings-link'
-
 // Digests, not values, so proxy keys in settings are not stored a second time.
 function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(

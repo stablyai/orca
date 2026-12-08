@@ -18,7 +18,8 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { linkClaudeProfileSettings, syncClaudeProfileSettings } from './claude-profile-settings'
+import { linkClaudeProfileSettings } from './claude-profile-settings-link'
+import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
