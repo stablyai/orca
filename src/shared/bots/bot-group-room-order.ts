@@ -40,13 +40,19 @@ export function botGroupRoomTimeline(
   if (!replies.length) {
     return ordered
   }
-  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
+  const posted = new Map<string, BotGroupPostedReply & Pick<Line, 'rootRequestId'>>(
+    replies.map((reply) => [reply.turn.operationId, reply])
+  )
   const loaded = new Set(messages.map(({ sequence }) => sequence))
   for (const message of messages) {
     for (const turn of message.turns) {
       const reply = posted.get(turn.operationId)
       if (reply) {
-        posted.set(turn.operationId, { ...reply, turn: { ...turn, reply: reply.turn.reply } })
+        posted.set(turn.operationId, {
+          ...reply,
+          rootRequestId: message.rootRequestId,
+          turn: { ...turn, reply: reply.turn.reply }
+        })
       }
     }
   }
@@ -76,7 +82,7 @@ export function botGroupRoomTimeline(
   return visible.flatMap((message, index) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
-      ({ order, turn }) => [
+      ({ order, turn, rootRequestId }) => [
         {
           id: `reply:${turn.operationId}`,
           groupId: message.groupId,
@@ -86,6 +92,7 @@ export function botGroupRoomTimeline(
           text: '',
           author: { kind: 'bot', id: turn.botId, name: turn.botName },
           turns: [turn],
+          ...(rootRequestId ? { rootRequestId } : {}),
           detached: true
         },
         ...(handoffs.get(turn.operationId) ?? [])

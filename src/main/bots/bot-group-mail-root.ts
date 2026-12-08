@@ -7,6 +7,8 @@ import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from './bot-item-dispatch-facts'
 
+type GroupMailRoot = BotGroupPeerScope & { peerReply?: true }
+
 /** The group request a message's turns serve: its own, or the human post it continues. */
 export const rootOf = (message: {
   id: string
@@ -97,7 +99,7 @@ export function mailRoot(
   groupId: string,
   member: BotGroupMember,
   mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
-): BotGroupPeerScope | null {
+): GroupMailRoot | null {
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
@@ -116,7 +118,11 @@ export function mailRoot(
     (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
     (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
   if (peerOperationId) {
-    return operationRoot(groups, groupId, member, mail.id, peerOperationId)
+    const root = operationRoot(groups, groupId, member, mail.id, peerOperationId)
+    const peer = root && db.getPeerMailMessage(mail.id)
+    return root && peer && db.getPeerMailConversation(peer.conversation_id)?.role === 'home'
+      ? { ...root, peerReply: true }
+      : root
   }
   // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
   const dispatch =

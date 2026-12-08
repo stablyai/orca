@@ -172,6 +172,7 @@ export function reserveGroupMailTurn(
   const asker = first.sourceSessionId === member.sessionId
   const mailFollowUp =
     fromItems ||
+    roots.some((root) => root.peerReply) ||
     (asker &&
       first.targetSessionId === member.sessionId &&
       mails.every((mail) => mail.type === 'worker_done'))

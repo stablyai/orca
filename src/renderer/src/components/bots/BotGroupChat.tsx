@@ -27,6 +27,7 @@ import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupOriginalRequestLink } from './BotGroupOriginalRequestLink'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
@@ -329,7 +330,11 @@ export function BotGroupChat({
                     </div>
                   ) : (
                     messages.map((message) => (
-                      <div key={message.id} className="space-y-5 empty:hidden">
+                      <div
+                        key={message.id}
+                        data-bot-group-message-id={message.id}
+                        className="space-y-5 empty:hidden"
+                      >
                         {message.detached ? null : ownerRows.has(message.id) ? (
                           <MessageRow
                             message={ownerRows.get(message.id)!}
@@ -341,6 +346,9 @@ export function BotGroupChat({
                         ) : message.fromItems && message.turns.length === 1 ? null : (
                           <BotGroupPeerRequestLine message={message} />
                         )}
+                        {message.detached && ownerRows.has(message.rootRequestId ?? '') ? (
+                          <BotGroupOriginalRequestLink message={message} follow={follow} />
+                        ) : null}
                         {message.turns.map((turn) => (
                           <BotGroupTurn
                             key={turn.operationId}

@@ -7,12 +7,15 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
+import { readBotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { readBotGroup } from './bot-group-delivery'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
@@ -125,6 +128,98 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
 }
 
 describe('ended group turn persistence and bounded room reads', () => {
+  it('reopens a paired-host reply at completion time without losing its original request', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const original = groups.store.append({
+      id: 'original-request',
+      groupId,
+      author: { kind: 'owner' },
+      text: 'Ask the paired bot for the result',
+      createdAt: 1,
+      turns: [{ ...TURN, operationId: 'original-operation' }]
+    })
+    const mailbox = `orca_session_id:${SESSION}`
+    const conversation = db.openHomePeerMailConversation({
+      environmentId: 'paired-host',
+      peerFingerprint: 'paired-host-fingerprint',
+      localParty: mailbox,
+      localPaneKey: null
+    })
+    groups.store.bindPeerMail('peer-question', 'original-operation')
+    db.insertPeerMailMessage({
+      conversationId: conversation.conversation_id,
+      remoteParty: 'orca_session_id:paired-bot',
+      message: {
+        id: 'peer-reply',
+        from: 'Paired bot',
+        to: mailbox,
+        subject: 'Re: Result',
+        type: 'status',
+        replyTo: 'peer-question'
+      }
+    })
+    reserveGroupMailTurn(groups, {
+      sessionId: SESSION,
+      dispatchId: null,
+      operationId: 'reply-operation',
+      expectedRuntimeFence: 1,
+      stillOwed: () => true,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox,
+            dispatchId: null,
+            messages: [{ messageId: 'peer-reply', runId: '', from: 'Paired bot' }]
+          }
+        }
+      }
+    })
+    const wake = groups.store.operationMessage('reply-operation')!
+    groups.store.append({
+      id: 'newer-post',
+      groupId,
+      author: { kind: 'owner' },
+      text: 'A separate request',
+      createdAt: wake.createdAt + 1,
+      turns: []
+    })
+    journal.mockResolvedValueOnce({
+      snapshot: turnSnapshot(
+        'reply-operation',
+        { outcome: 'success', completedAt: wake.createdAt + 2 },
+        say('The paired bot finished.')
+      )
+    })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'reply-operation')
+
+    db.close()
+    const reopened = openRuntime().groups
+    const page = await readBotGroupTranscript(
+      async (query) => reopened.read({ groupId, ...query }),
+      null
+    )
+    expect(page.messages.find((message) => message.id === wake.id)).toMatchObject({
+      rootRequestId: original.id,
+      rootSequence: original.sequence
+    })
+    expect(botGroupRoomTimeline(page.messages, page.replies).slice(-2)).toMatchObject([
+      { id: 'newer-post' },
+      {
+        detached: true,
+        rootRequestId: original.id,
+        turns: [{ operationId: 'reply-operation', reply: 'The paired bot finished.' }]
+      }
+    ])
+  })
+
   it('saves reply, outcome, and durationMs, notifies the room, bounds previews at 4,000 units, and survives empty journal windows', async () => {
     const { groups, changed } = openRuntime()
     seedGroup(groups)
