@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
@@ -205,6 +205,13 @@ function WorkspaceOptionsContent({
     .flatMap(({ options }) => options)
     .find((option) => option.key === pager.page)
   const pageControl = pageOption ? WORKSPACE_OPTION_CONTROLS[pageOption.key] : null
+  // A page whose option just disappeared (e.g. Projects after clearing its last filter) must still slide out.
+  const { page: pagedKey, close: closePage } = pager
+  useEffect(() => {
+    if (pagedKey !== null && !pageOption) {
+      closePage()
+    }
+  }, [closePage, pageOption, pagedKey])
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBackClaim(
     pageOption
