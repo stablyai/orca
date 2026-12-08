@@ -213,21 +213,23 @@ export function acpSessionUpdate(
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
-      const applyIdleWork = (call?: AgentJournalToolCallItem): void => {
+      const applyIdleWork = (call?: AgentJournalToolCallItem, forceTerminal = false): void => {
         if (!dialect.toolIdleWork) {
           return
         }
         context.idleWork.apply(
           update.toolCallId,
           dialect.toolIdleWork(update, call, at),
-          update.status === 'completed' || update.status === 'failed',
+          forceTerminal || update.status === 'completed' || update.status === 'failed',
           update.sessionUpdate === 'tool_call'
         )
       }
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
-        applyIdleWork(tools.backgroundedCall(update.toolCallId))
-        return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
+        if (backgrounded.settled) {
+          applyIdleWork(backgrounded.call, true)
+        }
+        return [...prefix, ...backgroundTasks.translate([backgrounded.task], join.join)]
       }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]

@@ -34,6 +34,13 @@ export type AcpToolBackgroundOptions = {
   at?: number
 }
 
+export type AcpBackgroundTaskUpdateResult = {
+  task: AcpBackgroundTaskUpdate
+  /** True only when this update transitions the handoff into a new terminal settlement. */
+  settled: boolean
+  call?: AgentJournalToolCallItem
+}
+
 export class AcpToolBackgroundHandoff {
   // Kept after settlement: the row is still Orca's inference, and settled verdicts latch.
   private readonly entries = new BoundedMap<string, BackgroundedCall>({ maxEntries: 128 })
@@ -85,11 +92,6 @@ export class AcpToolBackgroundHandoff {
     return this.entries.has(toolCallId)
   }
 
-  /** Retained call metadata (name, input, settled state) for a handed-off tool call. */
-  call(toolCallId: string): AgentJournalToolCallItem | undefined {
-    return this.entries.peek(toolCallId)?.call
-  }
-
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work so they never pin an idle session busy. */
   hidesFromChildWork(taskId: string): boolean {
     const entry = this.entries.peek(taskId)
@@ -103,18 +105,32 @@ export class AcpToolBackgroundHandoff {
     at: number,
     readOutput: (update: ToolCallUpdate) => string | undefined
   ): AcpBackgroundTaskUpdate | undefined {
+    return this.updateWithOutcome(raw, dialect, at, readOutput)?.task
+  }
+
+  /** Report a backgrounded call's task and whether this update accepted a new terminal settlement. */
+  updateWithOutcome(
+    raw: ToolCallUpdate,
+    dialect: AcpDialect,
+    at: number,
+    readOutput: (update: ToolCallUpdate) => string | undefined
+  ): AcpBackgroundTaskUpdateResult | undefined {
     const held = this.entries.get(raw.toolCallId)
     if (!held) {
       return undefined
     }
     if (held.state === 'settled' && held.update.state !== 'unverifiable') {
-      return held.update
+      return { task: held.update, settled: false }
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
     if (normalized.status !== 'completed' && normalized.status !== 'failed') {
-      return held.state === 'settled'
-        ? held.update
-        : { taskId: normalized.toolCallId, state: 'working' }
+      return {
+        task:
+          held.state === 'settled'
+            ? held.update
+            : { taskId: normalized.toolCallId, state: 'working' },
+        settled: false
+      }
     }
     const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
     const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
@@ -137,10 +153,13 @@ export class AcpToolBackgroundHandoff {
     this.entries.set(normalized.toolCallId, {
       state: 'settled',
       update: settled,
-      liveInTurn,
-      ...(settledCall ? { call: settledCall } : {})
+      liveInTurn
     })
-    return settled
+    return {
+      task: settled,
+      settled: true,
+      ...(settledCall ? { call: settledCall } : {})
+    }
   }
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */

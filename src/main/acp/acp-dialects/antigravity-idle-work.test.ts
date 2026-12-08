@@ -523,5 +523,133 @@ describe('Antigravity idle work tracking', () => {
     expect(translator.idleWork.activeIds(10_000 + 120_000 + 60_000)).toEqual([
       'schedule:sched-cron-handoff'
     ])
+
+    // Trailing statusless or duplicate completed updates must not reopen an expired timer.
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'sched-timer-handoff',
+        content: [{ type: 'content', content: { type: 'text', text: 'Trailing timer chunk.' } }]
+      },
+      200_000
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'sched-timer-handoff',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'Duplicate timer done.' } }]
+      },
+      205_000
+    )
+    expect(translator.idleWork.activeIds(205_000)).toEqual(['schedule:sched-cron-handoff'])
+
+    // Clearing the cron via manage_task must not be undone by a trailing update on the settled call.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'list-clear-cron',
+        name: 'manage_task',
+        title: 'List tasks',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { Action: 'list' },
+        content: [{ type: 'content', content: { type: 'text', text: 'No running tasks.' } }]
+      },
+      210_000
+    )
+    expect(translator.idleWork.hasActive(210_000)).toBe(false)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'sched-cron-handoff',
+        content: [{ type: 'content', content: { type: 'text', text: 'Trailing cron chunk.' } }]
+      },
+      220_000
+    )
+    expect(translator.idleWork.hasActive(220_000)).toBe(false)
+  })
+
+  it('applies idle work once on a late terminal report after an unverifiable in-turn settlement', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 1_000)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-unverifiable',
+        name: 'run_command',
+        title: 'npm run build',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'npm run build', WaitMsBeforeAsync: 500 }
+      },
+      2_000
+    )
+    // Hand off mid-turn into live in-turn background tracking.
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Running build in background.' }
+      },
+      2_500
+    )
+    // Abnormal turn end (non-cancelled) settles in-turn background task as unverifiable while retaining call metadata.
+    translator.promptResult('m1', { stopReason: 'max_tokens' }, 3_000)
+    expect(translator.idleWork.hasActive(3_500)).toBe(false)
+
+    // A non-terminal update while unverifiable does not apply completion idle work.
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-unverifiable',
+        content: [{ type: 'content', content: { type: 'text', text: 'still starting...' } }]
+      },
+      4_000
+    )
+    expect(translator.idleWork.hasActive(4_500)).toBe(false)
+
+    // The first terminal completion after unverifiable applies idle work with retained metadata.
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-unverifiable',
+        status: 'completed',
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-late',
+          exitCode: 0
+        }
+      },
+      5_000
+    )
+    expect(translator.idleWork.activeIds(5_500)).toEqual(['conv/task-late'])
+
+    // Settle via wakeup, then ensure a trailing update on the latched call does not reopen it.
+    notify(
+      {
+        sessionUpdate: 'user_message_chunk',
+        content: {
+          type: 'text',
+          text: '<SYSTEM_MESSAGE>\n[Message] sender=conv/task-late content=Task id "conv/task-late" finished with result:\nCommand exited with code 0.\n</SYSTEM_MESSAGE>'
+        }
+      },
+      6_000
+    )
+    expect(translator.idleWork.hasActive(6_500)).toBe(false)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-unverifiable',
+        status: 'completed',
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-late',
+          exitCode: 0
+        }
+      },
+      7_000
+    )
+    expect(translator.idleWork.hasActive(7_500)).toBe(false)
   })
 })
