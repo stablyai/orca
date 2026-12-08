@@ -209,6 +209,7 @@
         "kimiConfigInvalid": "A configuração do Kimi é inválida. Verifique a configuração do modelo e do provedor no host de execução antes de tentar novamente.",
         "kimiContinueSessionConflict": "Kimi recebeu opções conflitantes: --continue, --session. Corrija a receita de geração de texto ou os argumentos da CLI antes de tentar novamente.",
         "commandTemplateEmptyDictationCleanup": "O modelo de comando para a revisão do ditado está vazio.",
+        "claudeCliCannotRunToolFree": "O Claude Code precisa de uma atualização.",
         "dictationCleanupAgentUnsupported": "Escolha um agente compatível com a revisão por IA em Configurações -> Voz -> Revisão. Agentes compatíveis: {{agents}}, ou Comando personalizado.",
         "agentCannotGenerateDictationCleanup": "O agente \"{{agent}}\" não é compatível com a revisão do ditado. Agentes compatíveis: {{agents}}, ou Comando personalizado."
       },
@@ -2262,6 +2263,7 @@
       "modelListFallback": "Lista integrada. O Orca não conseguiu obter uma lista de modelos deste host.",
       "chatUnavailableOnWindows": "O {{value0}} Chat ainda não está disponível no Windows, então o {{value0}} abre em um terminal neste host. Chats em um host macOS ou Linux continuam funcionando.",
       "undetectedCommandHint": "Se a CLI do {{agent}} estiver instalada fora do PATH, informe o caminho completo do executável neste host.",
+      "chatCommandTerminalOnly": "A configuração Comando só se aplica quando {{agent}} abre na CLI. Os chats iniciam {{agent}} com {{command}}.",
       "agentActions": "Ações de {{agent}}",
       "newAgentsTitle": "Novos agentes",
       "permissionMixed": "Misto",
@@ -3637,7 +3639,6 @@
           "localBaseRefNotUpdatedDirty": "Alterações não confirmadas em {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits apenas locais em {{value0}}.",
           "localBaseRefNotUpdatedError": "Erro do Git.",
-          "0216895fb5": "Falha ao excluir a branch",
           "c6cf133786": "Este espaço de trabalho não está mais disponível.",
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
@@ -4032,11 +4033,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nova Aba do Navegador"
-            }
-          },
           "availability": {
             "desktopOnly": "Somente no app para desktop."
           }
@@ -5917,8 +5913,6 @@
           "0c7f915b01": "Usar credenciais da Gemini CLI",
           "973741a871": "Configure as opções do provedor Gemini.",
           "0c64dc2a64": "Gemini",
-          "db209ee572": "Remover",
-          "8a0f870153": "Reautenticar",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
           "e74831fb6b": "Ativo",
@@ -11673,7 +11667,10 @@
           "unknownHost": "Host desconhecido"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
+          "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
+          "keyStoredOnHostHelpNoName": "A chave fica armazenada no servidor remoto. Para consultar o saldo, esse servidor só envia a chave para api.deepseek.com. A chave salva tem prioridade sobre DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "O Orca lê DEEPSEEK_API_KEY do ambiente do servidor remoto. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
+          "notConfiguredOnHostHelpNoName": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no servidor remoto."
         }
       },
       "right": {
@@ -13817,11 +13814,7 @@
                 "e61d78054f": "Excluindo branches locais: {{value0}}",
                 "1e1a5f6763": "Branches locais excluídas: {{value0}}",
                 "43d9395605": "{{value0}} excluída(s), {{value1}} não excluída(s)",
-                "d42f1f14e0_one": "Tentar Novamente {{count}} Branch",
-                "d42f1f14e0_other": "Tentar Novamente {{count}} Branches",
-                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches",
                 "cea24c2b7d": "{{count}} espaços de trabalho removidos",
-                "d42f1f14e0": "Tentar {{count}} Branches Novamente",
                 "0e0379f24a_one": "{{count}} branch mantida",
                 "0e0379f24a_other": "{{count}} branches mantidas",
                 "0e0379f24a_many": "{{count}} branches mantidas",
@@ -20744,8 +20737,7 @@
             "bbc177f98f": "Ativar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
-            "2a3c5ddf5e": "Ativar orquestração",
-            "8b14ba6c17": "Nova Aba do Navegador"
+            "2a3c5ddf5e": "Ativar orquestração"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espaço de trabalho flutuante",
@@ -21189,7 +21181,6 @@
         "0037b21794": "Não Salvar",
         "21295c6b8c": "Alterações Não Salvas",
         "5c1d2a32bb": "Carregando editor...",
-        "f0600556b3": "Falha ao criar o arquivo markdown sem título.",
         "37da0d736f": "Nova Aba do Navegador",
         "a2a279b32a": "O salvamento expirou ou falhou. Corrija os erros antes de fechar.",
         "46e08bc5c8": "Este arquivo tem alterações não salvas.",
@@ -22483,7 +22474,8 @@
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "de {{before}} tokens",
         "compactionTokensAfter": "agora {{after}} tokens",
-        "idleCompaction": "Contexto compactado enquanto ocioso"
+        "idleCompaction": "Contexto compactado enquanto ocioso",
+        "harnessSwitched": "Mudou de {{from}} para {{to}}"
       },
       "composer": {
         "planMode": "Planejar",
@@ -24498,6 +24490,9 @@
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
       }
     },
     "tab": {
@@ -25851,7 +25846,6 @@
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
-      "markdownCreateFailed": "Falha ao criar o arquivo markdown sem título.",
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
@@ -26525,12 +26519,6 @@
     },
     "rename": {
       "action": "Renomear",
-      "title": "Renomear conta",
-      "description": "Só muda o nome que o Orca mostra. Deixe em branco para mostrar {{email}}.",
-      "label": "Nome de exibição",
-      "reset": "Restaurar padrão",
-      "cancel": "Cancelar",
-      "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
     },
     "lastSignedInTooltip": "Último login: {{value0}}",
@@ -27833,8 +27821,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "noChat": "Sem chat para {{agent}}",
-    "noTerminal": "Sem terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
     "openAsTerminal": "Abrir como terminal"
   },
@@ -28004,6 +27990,18 @@
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
       "finishPending": "Uma movimentação anterior para o host {{distro}} já foi concluída lá. O Orca a conclui aqui quando reiniciar, ou agora com Verificar novamente."
+    },
+    "bridgePrompt": {
+      "label": "Mover projetos para o host {{distro}}",
+      "titleOne": "Mover 1 projeto para o host {{distro}}",
+      "titleMany": "Mover {{n}} projetos para o host {{distro}}",
+      "why": "O Git e os terminais ficam mais rápidos e confiáveis.",
+      "waits": "Se algo ainda estiver em execução nesses projetos, a mudança espera por isso. O Orca não interrompe nada por você.",
+      "move": "Mover…",
+      "notNow": "Agora não",
+      "dontAskAgain": "Não perguntar novamente",
+      "choiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+      "choiceBusy": "Não foi possível salvar essa escolha enquanto {{distro}} está ocupado. Tente novamente em instantes."
     }
   },
   "automations": {
@@ -28692,6 +28690,9 @@
         "cancelRunning": "Cancelar geração",
         "edit": "Editar descrição",
         "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
+        "signIn": "Entrar",
+        "signInAgent": "Entrar em {{agent}}",
+        "signInToGenerate": "Entre para gerar…",
         "usageLimit": "{{agent}} atingiu o limite de uso. Tente mais tarde.",
         "noImage": "{{agent}} não gerou uma imagem. Tente reformular a descrição.",
         "timedOut": "{{agent}} demorou demais. Tente de novo.",
@@ -30336,6 +30337,7 @@
         "linkOnce": "(funciona uma vez).",
         "tryIt": "Teste em qualquer canal ou DM",
         "connectAnother": "Conectar outro workspace do Slack",
+        "continue": "Continuar a configuração",
         "connect": "Conectar Slack",
         "openInSlack": "Enviar mensagem no Slack"
       },
@@ -32353,6 +32355,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
       "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
     }
   }

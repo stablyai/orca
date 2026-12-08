@@ -65,8 +65,12 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
-export async function stopReplacedPanePty(deps: PtyKillIpcDeps, id: string): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, 'replaced')
+export async function stopReplacedPanePty(
+  deps: PtyKillIpcDeps,
+  id: string,
+  options?: { resumesAgent?: boolean }
+): Promise<void> {
+  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
 }
 
 /** Settle only after shutdown is observed or synthesized. */

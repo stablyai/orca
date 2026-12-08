@@ -439,6 +439,8 @@
       "moreActions": "Más acciones"
     },
     "messageActionsSheet": {
+      "editAndResend": "Editar y reenviar",
+      "copyAndStartNewChat": "Copiar y crear un chat",
       "clipboardRejected": "El portapapeles rechazó el texto.",
       "copyFailed": "No se pudo copiar",
       "copyMessage": "Copiar mensaje",
@@ -889,6 +891,15 @@
       "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
       "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
       "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
+    },
+    "newChat": {
+      "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentar iniciar un chat con {{agent}}.",
+      "fullMessageUnavailable": "No se pudo cargar el mensaje completo.",
+      "imageCopyFailed": "No se pudo copiar la imagen de este mensaje.",
+      "imagesNotCopied": "No se pudieron copiar algunas imágenes al chat nuevo.",
+      "terminalImagesNotCopied": "No se pudieron copiar las imágenes al terminal.",
+      "draftAdded": "Se añadió el mensaje al chat nuevo.",
+      "draftNotAdded": "El chat nuevo ya tiene un borrador. No se añadió el mensaje."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",
@@ -5054,6 +5065,7 @@
       "planModelWithoutThinking": "El modelo «{{model}}» no admite un nivel de esfuerzo de razonamiento.",
       "planThinkingLevelInvalid": "El nivel de razonamiento «{{level}}» no es válido para {{model}}.",
       "commandTemplateEmptyDictationCleanup": "La plantilla de comando para la corrección del dictado está vacía.",
+      "claudeCliCannotRunToolFree": "Claude Code necesita una actualización.",
       "dictationCleanupAgentUnsupported": "Elige un agente compatible para la corrección con IA en Ajustes -> Voz -> Corrección. Agentes compatibles: {{agents}}, o Comando personalizado.",
       "agentCannotGenerateDictationCleanup": "El agente «{{agent}}» no admite la corrección del dictado. Agentes compatibles: {{agents}}, o Comando personalizado.",
       "promptTooLargeForArgument": "El prompt de {{label}} es demasiado grande para pasarlo como un único argumento de línea de comandos. Prepara menos cambios y vuelve a intentarlo.",
@@ -6652,6 +6664,8 @@
         "needsYouCount_many": "{{count}} te necesitan",
         "workingCount_many": "{{count}} trabajando"
       },
+      "closeThread": "Cerrar hilo",
+      "closedThreads": "Hilos cerrados",
       "newThreadTab": "Nuevo hilo",
       "newThreadHint": "empieza de cero",
       "newThread": "Nuevo hilo en {{name}}",

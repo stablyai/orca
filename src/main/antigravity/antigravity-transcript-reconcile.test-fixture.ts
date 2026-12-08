@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
   type AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -193,7 +194,7 @@ export async function seedCompletedNativeTurn(
   input: {
     sessionId: string
     clientMessageId: string
-    prompt: string
+    prompt: string | AgentJournalMessageItem
     reply: string
     toolCall?: { id: string; name: string }
     turnIndex: number
@@ -201,7 +202,9 @@ export async function seedCompletedNativeTurn(
 ) {
   const userItem = await journal.appendItem(
     { provider: 'orca', clientMessageId: input.clientMessageId },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: input.prompt }] },
+    typeof input.prompt === 'string'
+      ? { kind: 'message', role: 'user', blocks: [{ type: 'text', text: input.prompt }] }
+      : input.prompt,
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   const turnKey = `p:${TEST_PROVIDER_SESSION_ID}:prompt:${input.clientMessageId}`

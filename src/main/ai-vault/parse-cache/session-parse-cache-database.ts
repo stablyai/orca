@@ -66,7 +66,19 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'cursor_metadata_title_rows_version',
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
   ],
-  ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"]
+  ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"],
+  [
+    'opencode_cache_tokens_rows_version',
+    `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0`
+  ],
+  [
+    'claude_response_usage_rows_version',
+    `instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0`
+  ],
+  [
+    'tool_result_title_rows_version',
+    `((instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND instr(rows.session, '"titleKind":"fallback"') > 0) OR instr(rows.session, '"agent":"droid"') > 0 OR instr(rows.session, '"agent":"jcode"') > 0`
+  ]
 ]
 const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
   ''

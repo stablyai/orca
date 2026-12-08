@@ -1,4 +1,5 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
@@ -53,6 +54,12 @@ async function clipboardImageSaveArgs(
   return { ok: true, args: { runtimeEnvironmentId: environmentId, agentSessionAttachment } }
 }
 
+/** IPC cannot clone a Blob, so desktop sends the paste event's picture as bytes. */
+async function eventImageBytes(image: Blob): Promise<Uint8Array> {
+  assertClipboardImageByteLengthWithinLimit(image.size)
+  return new Uint8Array(await image.arrayBuffer())
+}
+
 /** `serverTooOld`: the chat's paired server keeps no attachments, so it could never take one. */
 export type NativeChatClipboardImageFailureCause = 'serverTooOld' | 'failed'
 
@@ -87,23 +94,33 @@ export async function saveNativeChatClipboardImage(
     report.ready?.()
     const web = isWebClientLocation()
     const eventImage = report.eventImage
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first (notes images send their own PNG bytes).
-    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      report.png
-        ? { ...target.args, png: report.png }
-        : web && eventImage
-          ? { ...target.args, eventImage }
-          : target.args
-    )
-    if (!tempPath && !report.png && !web && eventImage) {
-      // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
-      assertClipboardImageByteLengthWithinLimit(eventImage.size)
+    let args = target.args
+    if (report.png) {
+      args = { ...args, png: report.png }
+    } else if (web && eventImage) {
+      args = { ...args, eventImage }
+    } else if (eventImage?.type === 'image/png') {
+      // The clipboard can change during the await above; save the pasted picture, not a later one.
+      args = { ...args, eventImageBytes: await eventImageBytes(eventImage) }
+    }
+    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(args)
+    if (!tempPath && args === target.args && eventImage) {
+      // A non-PNG event image reads the native clipboard first; if that holds no picture, save the event's own.
       tempPath = await window.api.ui.saveClipboardImageAsTempFile({
         ...target.args,
-        eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
+        eventImageBytes: await eventImageBytes(eventImage)
       })
     }
     if (tempPath) {
+      // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
+      if (!web && owner.kind === 'runtime-session' && report.png) {
+        seedCommittedAttachmentImageBlob({
+          storedPath: tempPath,
+          blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),
+          environmentId: owner.environmentId,
+          pairingRevision: owner.pairingRevision
+        })
+      }
       return { status: 'saved', tempPath }
     }
     // Its chip is dropped, so say why instead of losing the picture silently.
