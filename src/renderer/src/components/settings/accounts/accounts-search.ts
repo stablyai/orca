@@ -33,7 +33,14 @@ export const getColabSearchEntries = createLocalizedCatalog(() => [
       'colabSettings.description',
       'Manage Colab accounts, compute units, training runs and results.'
     ),
-    keywords: ['gpu', 'credits', 'checkpoints', 'metrics', 'training']
+    keywords: [
+      ...translateSearchKeyword('settings.appearance.reduceVisualEffects.keywords.gpu', 'gpu'),
+      ...translateSearchKeyword('auto.components.stats.stats.search.d6e9f0a1b2', 'credits'),
+      ...translateSearchKeyword('colabSettings.metrics', 'Read metrics', {
+        aliases: ['metrics', 'checkpoints']
+      }),
+      ...translateSearchKeyword('colabSettings.training', 'Training')
+    ]
   }
 ])
 
