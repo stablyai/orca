@@ -74,4 +74,21 @@ describe('createStructuredChatNamingPromptWindow', () => {
     expect(prompts.includes(text(1000))).toBe(false)
     expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
   })
+
+  it('retains a bounded prefix of a 4000-character opening prompt when subsequent 4000-character prompts overflow', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const first = `OPENING-MARKER-${'a'.repeat(4000 - 'OPENING-MARKER-'.length)}`
+    const second = `SECOND-MARKER-${'b'.repeat(4000 - 'SECOND-MARKER-'.length)}`
+    const third = `THIRD-MARKER-${'c'.repeat(4000 - 'THIRD-MARKER-'.length)}`
+    window.add(first)
+    window.add(second)
+    window.add(third)
+    const prompts = window.prompts()
+    const joined = joinStructuredChatNamingPrompts(prompts)
+    expect(prompts[0]?.startsWith('OPENING-MARKER-')).toBe(true)
+    expect(prompts.at(-1)).toBe(third)
+    expect(joined.includes('OPENING-MARKER-')).toBe(true)
+    expect(joined.includes('THIRD-MARKER-')).toBe(true)
+    expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+  })
 })
