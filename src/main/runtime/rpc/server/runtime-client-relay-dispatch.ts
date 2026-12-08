@@ -26,7 +26,7 @@ export async function relayRuntimeClientCall(
   call: {
     request: RpcRequest
     raw: string
-    reply: (response: string) => void
+    reply: (response: string, method?: string) => void
     sendBinary: RpcBinarySender
     device: DeviceEntry
     callerScope: RpcCallerScope
@@ -35,35 +35,61 @@ export async function relayRuntimeClientCall(
 ): Promise<boolean> {
   const { relay } = deps
   const { request, authenticatedSocket: socket, device } = call
-  const admission = await admitRuntimeClientRelay({
-    request,
-    device,
-    callerScope: call.callerScope,
-    encrypted: socket !== undefined,
-    isOwnWslHost: relay
-      ? (environmentId) => relay.runtimeHosts.owns(environmentId, socket?.connectionId)
-      : null,
-    methodPolicy: deps.methodPolicy
-  })
-  if (admission.kind === 'run-here') {
-    return false
-  }
-  if (admission.kind === 'refused' || !relay || !socket) {
-    const refusal =
-      admission.kind === 'refused'
-        ? admission
-        : {
-            code: 'remote_runtime_unavailable',
-            message: 'This computer does not relay'
-          }
-    call.reply(JSON.stringify(deps.buildError(request.id, refusal.code, refusal.message)))
+  // Before the first await: a Close the client sends while this call is routed is kept for its claim.
+  const settled =
+    relay && socket && request.executionHost !== undefined
+      ? relay.binaryLanes.expect(socket.connectionId, request.binaryChannel)
+      : () => {}
+  let forwarding: Promise<void> | null = null
+  try {
+    const admission = await admitRuntimeClientRelay({
+      request,
+      device,
+      callerScope: call.callerScope,
+      encrypted: socket !== undefined,
+      isOwnWslHost: relay
+        ? (environmentId) => relay.runtimeHosts.owns(environmentId, socket?.connectionId)
+        : null,
+      methodPolicy: deps.methodPolicy
+    })
+    if (admission.kind === 'run-here') {
+      return false
+    }
+    if (admission.kind === 'refused' || !relay || !socket) {
+      const refusal =
+        admission.kind === 'refused'
+          ? admission
+          : {
+              code: 'remote_runtime_unavailable',
+              message: 'This computer does not relay'
+            }
+      call.reply(JSON.stringify(deps.buildError(request.id, refusal.code, refusal.message)))
+      return true
+    }
+    forwarding = forwardRelayedCall(relay, socket, admission.environmentId, deps, call)
     return true
+  } finally {
+    // The lane is claimed inside forward, once its link is found.
+    if (forwarding) {
+      void forwarding.finally(settled)
+    } else {
+      settled()
+    }
   }
+}
+
+function forwardRelayedCall(
+  relay: MobileDesktopRelay,
+  socket: AuthenticatedMobileSocket,
+  environmentId: string,
+  deps: RuntimeClientRelayDeps,
+  call: Parameters<typeof relayRuntimeClientCall>[1]
+): Promise<void> {
+  const { request, device } = call
   // Listed before the sync the link runs, so the host mints this client's runtime child.
   const browser = call.callerScope.kind === 'runtime-paired' && call.callerScope.browser === true
-  const { environmentId } = admission
   const phoneKey = deps.clients.add(environmentId, device.deviceId, browser, socket.connectionId)
-  void relay.forward(
+  return relay.forward(
     {
       delegatedScope: 'runtime',
       phoneKey,
@@ -71,18 +97,19 @@ export async function relayRuntimeClientCall(
       deviceId: device.deviceId,
       deviceToken: socket.device.clientId,
       clientCapabilities: () => socket.clientCapabilities,
-      reply: call.reply,
+      connected: () => socket.ws.readyState === socket.ws.OPEN,
+      reply: (response, method) => call.reply(response, method ?? 'other'),
       sendBinary: (bytes) => {
         call.sendBinary(bytes, {
-          compressible: readTerminalStreamFrameId(bytes) !== null
+          compressible: readTerminalStreamFrameId(bytes) !== null,
+          method: 'other'
         })
       }
     },
-    admission.environmentId,
+    environmentId,
     request,
     call.raw
   )
-  return true
 }
 
 /** Per-connection, on status.get: only an encrypted, directly paired desktop/web socket on a

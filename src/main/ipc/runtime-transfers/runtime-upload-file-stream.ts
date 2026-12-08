@@ -35,7 +35,7 @@ export async function streamExternalFileToRuntime(
     signal: args.signal,
     maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
     limitLabel: 'per-file remote import limit',
-    writeSlice: (contentBase64, offset) => sendChunk(args, contentBase64, offset > 0)
+    writeSlice: (bytes, offset) => sendChunk(args, bytes.toString('base64'), offset > 0)
   })
 }
 
@@ -49,8 +49,10 @@ export type ExternalFileSliceStreamArgs = {
   maxFileBytes: number
   /** Names the ceiling in the refusal, e.g. "per-file remote import limit". */
   limitLabel: string
-  /** Sends one base64 slice; `offset` is in source bytes. An empty file sends one empty slice. */
-  writeSlice: (contentBase64: string, offset: number) => Promise<void>
+  /** Fixed frame size and buffer ring for a windowed transfer. */
+  frames?: { byteLength: number; window: number }
+  /** Sends one slice; `offset` is in source bytes. An empty file sends one empty slice. */
+  writeSlice: (bytes: Buffer, offset: number) => Promise<void>
 }
 
 /** Recheck staged source identity while streaming; refuse changes before committing the temporary destination. */
@@ -97,18 +99,28 @@ export async function streamExternalFileSlices(
     }
     if (totalBytes === 0) {
       // Empty sources still need a temporary destination for commitUpload to rename.
-      await args.writeSlice('', 0)
+      await args.writeSlice(Buffer.alloc(0), 0)
     } else {
-      const buffer = Buffer.allocUnsafe(Math.min(RUNTIME_UPLOAD_SLICE_BYTES, totalBytes))
+      const sliceBytes = args.frames?.byteLength ?? RUNTIME_UPLOAD_SLICE_BYTES
+      const buffers = Array.from(
+        { length: Math.min(args.frames?.window ?? 1, Math.ceil(totalBytes / sliceBytes)) },
+        () => Buffer.allocUnsafe(Math.min(sliceBytes, totalBytes))
+      )
       let offset = 0
-      while (offset < totalBytes) {
+      for (let index = 0; offset < totalBytes; index += 1) {
         args.signal?.throwIfAborted()
-        const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, offset)
-        if (bytesRead === 0) {
-          throw new Error(`File truncated during upload: '${displayPath}'`)
-        }
-        await args.writeSlice(buffer.subarray(0, bytesRead).toString('base64'), offset)
-        offset += bytesRead
+        const buffer = buffers[index % buffers.length]!
+        const length = Math.min(buffer.byteLength, totalBytes - offset)
+        let read = 0
+        do {
+          const { bytesRead } = await handle.read(buffer, read, length - read, offset + read)
+          if (bytesRead === 0) {
+            throw new Error(`File truncated during upload: '${displayPath}'`)
+          }
+          read += bytesRead
+        } while (args.frames && read < length)
+        await args.writeSlice(buffer.subarray(0, read), offset)
+        offset += read
       }
     }
 

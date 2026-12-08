@@ -2,10 +2,12 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import { readBrowserHistorySqlite } from './readers/browser-history'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
+import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -23,6 +25,10 @@ export function handleForeignSqliteReaderRequest(
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
       case 'openCodeGoCredential':
         return { id, ok: true, value: readOpenCodeGoStoredCredential(request.dbPath) }
+      case 'codexStateThreadInfo':
+        return { id, ok: true, value: readCodexStateThreadInfo(request.dbPath, request.threadId) }
+      case 'browserHistory':
+        return { id, ok: true, value: readBrowserHistorySqlite(request.dbPath, request.format) }
     }
     return unknownKind(id, kind)
   } catch (err) {

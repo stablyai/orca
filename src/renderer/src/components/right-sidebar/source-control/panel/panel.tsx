@@ -8,6 +8,7 @@ import { perforceWorkspaceKey } from '../../../../runtime/runtime-perforce-clien
 import { SourceControlPanelReady } from './panel-ready'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useSourceControlPanelModel } from './use-panel-model'
+import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 
 export const SourceControlPanel = memo(function SourceControlPanel() {
   const t = useTranslate()
@@ -21,6 +22,15 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     activeWorktree?.hostId
   )
   const { isPerforce } = usePerforceWorkspace(perforceTarget, isFolder)
+  const hasMultiRepoMembers =
+    isFolder &&
+    Boolean(activeWorktree?.taskFolderRoot) &&
+    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
+    activeWorktree && hasMultiRepoMembers
+      ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
+      : null
+  )
 
   if (!activeWorktree || !activeRepo || !worktreePath) {
     return (
@@ -44,16 +54,12 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     )
   }
   if (isFolder) {
-    const hasLocalMultiRepoMembers =
-      Boolean(activeWorktree.taskFolderRoot) &&
-      (activeWorktree.taskFolderMembers?.some((member) => member.kind === 'git') ?? false) &&
-      (!activeWorktree.hostId || activeWorktree.hostId === 'local')
-    if (hasLocalMultiRepoMembers && activeWorktree.taskFolderRoot) {
+    if (taskFolderRoute && activeWorktree.taskFolderRoot) {
       return (
         <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
           <TaskFolderUnifiedSourceControl
             key={activeWorktree.id}
-            worktreeId={activeWorktree.id}
+            route={taskFolderRoute}
             taskFolderRoot={activeWorktree.taskFolderRoot}
             members={activeWorktree.taskFolderMembers ?? []}
             anchorCheckoutPath=""
