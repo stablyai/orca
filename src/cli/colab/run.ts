@@ -1,7 +1,9 @@
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { readRun, runLog, saveRun, type ColabRun, type RunPhase } from '../../shared/colab/history'
+import { withColabAccount } from '../../shared/colab/accounts'
 import { withColab, type Colab } from '../../shared/colab/colab-client'
 import { inputFile, workspacePath } from '../../shared/colab/workspace-files'
-import { existsSync } from 'node:fs'
+import { existsSync, watch, watchFile, unwatchFile, type FSWatcher } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -164,12 +166,22 @@ sys.path.insert(0, sys._orca_script_dir)
       retain = true
       await cli(['new', '-s', id, ...(plan.gpu ? ['--gpu', plan.gpu] : [])])
       const controller = new AbortController()
+      const stopFile = path.join(dir, 'stop-requested')
       const checkStop = () => {
-        if (existsSync(path.join(dir, 'stop-requested'))) {
+        if (existsSync(stopFile)) {
           controller.abort()
         }
       }
-      const timer = setInterval(checkStop, 250)
+      let watcher: FSWatcher | undefined
+      const pollStopFile = () =>
+        watchFile(stopFile, { persistent: false, interval: 500 }, checkStop)
+      try {
+        watcher = watch(dir, { persistent: false }, checkStop)
+        watcher.once('error', pollStopFile)
+      } catch {
+        // Some workspace hosts keep profile data on filesystems without native watch support.
+        pollStopFile()
+      }
       const execute: Colab = (args, options) => cli(args, { ...options, signal: controller.signal })
       try {
         checkStop()
@@ -180,7 +192,9 @@ sys.path.insert(0, sys._orca_script_dir)
           throw error
         }
       } finally {
-        clearInterval(timer)
+        watcher?.removeListener('error', pollStopFile)
+        watcher?.close()
+        unwatchFile(stopFile, checkStop)
       }
       await phase('releasing')
       await cli(['stop', '-s', id])
@@ -194,7 +208,7 @@ sys.path.insert(0, sys._orca_script_dir)
     throw error
   } finally {
     if (record) {
-      output.flush()
+      await output.flush()
     }
     try {
       if (!retain) {
@@ -222,20 +236,17 @@ export async function finishRun(base: string, id: string, recover: boolean) {
     try {
       return await lockfile.lock(dir, { realpath: false })
     } catch (error) {
-      if (recover || (error as NodeJS.ErrnoException).code !== 'ELOCKED') {
+      if (recover || errnoCodeOrUnknown(error) !== 'ELOCKED') {
         throw error
       }
       try {
         const run: Run = JSON.parse(await readFile(path.join(dir, 'run.json'), 'utf8'))
-        await withColab(run.credentials, path.join(dir, 'sessions.json'), async (_, email) => {
+        await withColabAccount(base, run.credentials, async (_, email) => {
           verifyRunAccount(run, email)
           await writeFile(path.join(dir, 'stop-requested'), '', { flag: 'a', mode: 0o600 })
         })
       } catch (writeError) {
-        if (
-          (writeError as NodeJS.ErrnoException).code !== 'ENOENT' ||
-          existsSync(path.join(dir, 'run.json'))
-        ) {
+        if (errnoCodeOrUnknown(writeError) !== 'ENOENT' || existsSync(path.join(dir, 'run.json'))) {
           throw writeError
         }
       }
