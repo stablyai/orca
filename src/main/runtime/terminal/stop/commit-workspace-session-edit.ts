@@ -8,11 +8,10 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import type { WrittenWorkspaceScope } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistence/loading-store/workspace-sessions/terminal-session-cleanup'
+import { sessionPatchWrittenScope } from '../../../persistence/window-session-written-workspaces'
 import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
 
@@ -26,11 +25,6 @@ export type SessionEditPorts = {
   ) => void
   runDurableMutation: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
 }
-
-const SCOPED_RESUME_FIELDS = new Set<string>([
-  'sleepingAgentSessionsByPaneKey',
-  'terminalPtyIncarnationsByPaneKey'
-])
 
 function diffTopLevelPatch(
   previous: WorkspaceSessionState,
@@ -55,53 +49,6 @@ function diffTopLevelPatch(
   return { patch: patch as WorkspaceSessionPatch, hasDeletedField }
 }
 
-function writtenScopeForResumePatch(
-  previous: WorkspaceSessionState,
-  next: WorkspaceSessionState,
-  patch: WorkspaceSessionPatch
-): WrittenWorkspaceScope | undefined {
-  const fields = Object.keys(patch)
-  if (fields.length === 0 || !fields.every((field) => SCOPED_RESUME_FIELDS.has(field))) {
-    return undefined
-  }
-  const workspaces = new Set<string>()
-  const refs = new Set<string>()
-  const addPaneRef = (paneKey: string, tabId?: string) => {
-    const resolvedTabId = tabId ?? parsePaneKey(paneKey)?.tabId
-    if (resolvedTabId) {
-      refs.add(rowShareRef(resolvedTabId))
-    }
-  }
-  if (Object.hasOwn(patch, 'sleepingAgentSessionsByPaneKey')) {
-    const prevMap = previous.sleepingAgentSessionsByPaneKey ?? {}
-    const nextMap = next.sleepingAgentSessionsByPaneKey ?? {}
-    for (const paneKey of new Set([...Object.keys(prevMap), ...Object.keys(nextMap)])) {
-      const before = prevMap[paneKey]
-      const after = nextMap[paneKey]
-      if (before === after) {
-        continue
-      }
-      if (before?.worktreeId) {
-        workspaces.add(before.worktreeId)
-      }
-      if (after?.worktreeId) {
-        workspaces.add(after.worktreeId)
-      }
-      addPaneRef(paneKey, after?.tabId ?? before?.tabId)
-    }
-  }
-  if (Object.hasOwn(patch, 'terminalPtyIncarnationsByPaneKey')) {
-    const prevMap = previous.terminalPtyIncarnationsByPaneKey ?? {}
-    const nextMap = next.terminalPtyIncarnationsByPaneKey ?? {}
-    for (const paneKey of new Set([...Object.keys(prevMap), ...Object.keys(nextMap)])) {
-      if (prevMap[paneKey] !== nextMap[paneKey]) {
-        addPaneRef(paneKey)
-      }
-    }
-  }
-  return { workspaces, ...(refs.size > 0 ? { refs } : {}) }
-}
-
 /** Durably replaces a host partition's session with `edit`'s result: null skips, an Error refuses. */
 export async function commitWorkspaceSessionEditOnStore(
   getPorts: () => SessionEditPorts | null,
@@ -116,7 +63,11 @@ export async function commitWorkspaceSessionEditOnStore(
     // SAFETY: Keep the original late lookup and failure if this capability disappears.
     const live = getPorts()!
     const stored = live.read(hostId)
-    const session = ORCA_LAYOUT_OWNER_IS_MAIN ? stored : cloneWorkspaceSessionState(stored)
+    const session = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? import.meta.env.MODE === 'test' || import.meta.env.MODE === 'e2e'
+        ? Object.freeze(stored)
+        : stored
+      : cloneWorkspaceSessionState(stored)
     const next = edit(session)
     if (next instanceof Error) {
       return { value: next, persist: false }
@@ -127,7 +78,7 @@ export async function commitWorkspaceSessionEditOnStore(
     if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
       const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
       if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
-        const written = writtenScopeForResumePatch(session, next, patch)
+        const written = sessionPatchWrittenScope(session, patch)
         live.writePatch(patch, hostId, written)
       } else {
         live.writeFull(next, hostId)

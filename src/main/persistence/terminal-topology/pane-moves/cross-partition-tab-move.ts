@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
@@ -80,6 +81,7 @@ export function moveTabAcrossPartitions(
   command: CommandOf<'moveTabToWorkspace'>,
   visibility?: LayoutClientVisibility
 ): CrossPartitionTabMove {
+  recordLayoutFallback('cross_partition_move.whole_partition_load')
   const loadedFrom = loadWorkspaceLayoutWithoutReport(from.hostId, from.session, loadContext(from))
   const loadedTo = loadWorkspaceLayoutWithoutReport(to.hostId, to.session, loadContext(to))
   if (!loadedFrom.layout.workspaces[command.workspace]) {

@@ -1,4 +1,5 @@
 import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
+import { normalizeBotChatFolds } from '../bots/bot-chat-tree'
 import { normalizeBotSidebarView } from '../bots/bot-sidebar-view'
 import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
@@ -191,6 +192,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
     out.botsVisibleHostIds = null
   } else if (Array.isArray(raw.botsVisibleHostIds)) {
     out.botsVisibleHostIds = normalizeVisibleExecutionHostIds(raw.botsVisibleHostIds)
+  }
+  if (isPlainRecord(raw.botChatFolds)) {
+    out.botChatFolds = normalizeBotChatFolds(raw.botChatFolds)
   }
   const collapsedGroups = parseCollapsedGroups(raw.collapsedGroups)
   if (collapsedGroups !== undefined) {
