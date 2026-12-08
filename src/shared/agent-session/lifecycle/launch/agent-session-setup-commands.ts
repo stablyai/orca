@@ -45,6 +45,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     remoteLoginCommand: ['copilot', 'login', '--device-code'],
     installCommand: 'curl -fsSL https://gh.io/copilot-install | bash'
   },
+  {
+    agent: 'doubao',
+    loginCommand: ['doubao', 'login'],
+    installCommand: 'npm install -g @bytedance/doubao-cli --foreground-scripts'
+  },
   // `kimi login` is already a device-code login.
   {
     agent: 'kimi',

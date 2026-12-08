@@ -78,6 +78,17 @@ export function peekSessionHostMcpDelivered(sessionId: string): ReadonlySet<stri
   return delivered.peek(sessionId)
 }
 
+/** A session can leave out servers its agent cannot open. */
+export function noteUndeliveredHostMcpServers(
+  sessionId: string,
+  skipped: ReadonlySet<string>
+): void {
+  const names = delivered.peek(sessionId)
+  if (names) {
+    delivered.set(sessionId, new Set([...names].filter((name) => !skipped.has(name))))
+  }
+}
+
 /** The agent's answer with the servers this session got from the host's list under Orca's group. */
 export function withOrcaMcpSource(
   sessionId: string,

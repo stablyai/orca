@@ -20,6 +20,7 @@ import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-ses
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+import type { AcpSessionMcpOpener } from '../session/start/acp-session-mcp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
   Implementation,
@@ -256,6 +257,8 @@ export type AcpLaunchSpec = {
   /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
    *  Orca sends the path it finds and leaves out a server whose command it can't find. */
   absoluteMcpCommands?: true
+  /** Adapts the MCP servers to what this agent accepts on a session open or reopen. */
+  openSessionWithMcp?: AcpSessionMcpOpener
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery

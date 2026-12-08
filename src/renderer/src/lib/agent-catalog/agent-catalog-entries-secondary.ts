@@ -97,6 +97,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://docs.factory.ai/cli/getting-started/quickstart'
     },
     {
+      id: 'doubao',
+      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao CLI'),
+      cmd: 'doubao',
+      searchAliases: ['豆包'],
+      homepageUrl: 'https://www.npmjs.com/package/@bytedance/doubao-cli'
+    },
+    {
       id: 'kimi',
       label: translate('auto.lib.agent.catalog.28810273af', 'Kimi'),
       cmd: 'kimi',
