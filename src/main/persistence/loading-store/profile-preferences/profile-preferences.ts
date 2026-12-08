@@ -115,6 +115,7 @@ export class ProfilePreferences {
       )
       return {
         value: undefined,
+        writtenHostIds: [],
         rollback: () => {
           const currentEntries = new Map(Object.entries(runtime.state.settings))
           const nextEntries = new Map(Object.entries(next))

@@ -93,6 +93,9 @@ export async function commitWorkspaceSessionEditOnStore(
       let notifiedScopedPatch = false
       if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
         const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
+        if (!hasDeletedField && Object.keys(patch).length === 0) {
+          return { value: undefined, persist: 'if-dirty', writtenHostIds: [] }
+        }
         if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
           const written = sessionPatchWrittenScope(session, patch)
           live.writePatch(patch, hostId, written)
