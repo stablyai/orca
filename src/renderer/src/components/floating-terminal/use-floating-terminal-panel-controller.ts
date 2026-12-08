@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createFloatingTerminalPanelFocusSelector } from './state/floating-terminal-panel-inputs'
@@ -105,6 +105,19 @@ export function useFloatingTerminalPanelController({
     ...maximize
   })
   const orchestrationDismissal = useFloatingTerminalOrchestrationDismissal(localState)
+  const { dragRef } = localState
+  const { commitUserBounds } = geometry
+  // A drag the panel closed under never sees its release; finish it so reopening starts clean.
+  useEffect(() => {
+    const drag = dragRef.current
+    if (open || !drag) {
+      return
+    }
+    dragRef.current = null
+    if (drag.moved) {
+      commitUserBounds()
+    }
+  }, [commitUserBounds, dragRef, open])
 
   return {
     open,
