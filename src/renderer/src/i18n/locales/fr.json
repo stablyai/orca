@@ -14088,7 +14088,9 @@
           "resets": "Réinitialisation {{when}}",
           "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
           "usageLabel": "Utilisation",
-          "usageTitle": "Crédits IA"
+          "usageTitle": "Crédits IA",
+          "ghMismatch": "La session GitHub CLI est ouverte avec @{{ghLogin}}. Le cache Copilot CLI de @{{copilotLogin}} est utilisé.",
+          "staleUsage": "Dernière utilisation connue. La dernière actualisation a échoué ({{reason}})"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
