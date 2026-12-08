@@ -3452,11 +3452,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "New Browser Tab"
-            }
-          },
           "availability": {
             "desktopOnly": "Only in the desktop app."
           }
@@ -5359,7 +5354,6 @@
         "0037b21794": "Don't Save",
         "21295c6b8c": "Unsaved Changes",
         "5c1d2a32bb": "Loading editor...",
-        "f0600556b3": "Failed to create untitled markdown file.",
         "37da0d736f": "New Browser Tab",
         "a2a279b32a": "Save timed out or failed. Fix errors before closing.",
         "46e08bc5c8": "This file has unsaved changes.",
@@ -18282,8 +18276,7 @@
             "bbc177f98f": "Enable",
             "adc281394d": "Dismiss",
             "8cf80db43b": "Set up the Orca CLI and agent skill so agents can coordinate through Orca.",
-            "2a3c5ddf5e": "Enable orchestration",
-            "8b14ba6c17": "New Browser Tab"
+            "2a3c5ddf5e": "Enable orchestration"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Show floating workspace",
@@ -25738,7 +25731,6 @@
       "filesDropFailed": "Failed to drop files.",
       "filesUploadFailed": "Failed to upload files.",
       "filesResolveDroppedFailed": "Failed to resolve dropped files.",
-      "markdownCreateFailed": "Failed to create untitled markdown file.",
       "markdownOpenFailed": "Failed to open markdown file.",
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
