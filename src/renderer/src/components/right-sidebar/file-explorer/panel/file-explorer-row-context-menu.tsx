@@ -235,7 +235,7 @@ export function FileExplorerRowContextMenu({
             }}
           >
             <CloudUpload />
-            {t('fileExplorer.runOnColab', 'Run on Colab…')}
+            {t('colabSettings.launch', 'Run on Colab…')}
           </ContextMenuItem>
         )}
       {shouldShowViewFileAction(node) && (
