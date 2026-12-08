@@ -200,6 +200,26 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
   return row?.pending === 1
 }
 
+/** Whether an answered question of the Dispatch got its answer after `sequence`. */
+export function answeredSinceSequence(
+  this: OrchestrationDb,
+  dispatchId: string,
+  sequence: number | undefined
+): boolean {
+  if (sequence === undefined) {
+    return false
+  }
+  const row = this.db
+    .prepare(
+      `SELECT EXISTS (
+         SELECT 1 FROM question_threads q JOIN messages answer ON answer.id = q.answer_message_id
+          WHERE q.dispatch_id = ? AND q.status = 'answered' AND answer.sequence > ?
+       ) AS answered`
+    )
+    .get(dispatchId, sequence)
+  return row?.answered === 1
+}
+
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
@@ -223,6 +243,7 @@ export type QuestionThreadsMethods = {
   getQuestionRaw: typeof getQuestionRaw
   answerQuestion: typeof answerQuestion
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
+  answeredSinceSequence: typeof answeredSinceSequence
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
 }
 
@@ -233,6 +254,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     getQuestionRaw,
     answerQuestion,
     awaitsAnswerToLatestQuestion,
+    answeredSinceSequence,
     closeQuestionsForDispatch
   })
 }

@@ -164,6 +164,8 @@ export function isDeliberateRest(
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     (stop.reason === 'finished' &&
       (db.awaitsAnswerToLatestQuestion(dispatchId) ||
+        // An answer that landed after this turn began is still the worker's next turn (#60908).
+        db.answeredSinceSequence(dispatchId, stop.turnStartedAfterSequence) ||
         rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
         hasOutboundCoordinatorReport(db, target, stop) ||
         (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))))
