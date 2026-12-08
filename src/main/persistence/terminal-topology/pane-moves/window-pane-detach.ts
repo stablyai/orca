@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { loadPaneCommandLayout } from '../pane-admission/pane-admission-slice-load'
 import { leafHeldByOtherTab } from './terminal-leaf-move'
 import {
   isTerminalOwnerPartition,
@@ -45,8 +46,14 @@ export function resolveWindowPaneDetach(
     if (!holderIds.includes(hostId)) {
       return []
     }
-    const workspace = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-      .layout.workspaces[command.workspace]
+    const loaded = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? loadPaneCommandLayout(hostId, session, {
+          workspace: command.workspace,
+          tabIds: [command.tabId, command.windowDetach.tabId],
+          leafIds: [leafId]
+        }).loaded
+      : loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+    const workspace = loaded.layout.workspaces[command.workspace]
     const tab = workspace && findTerminal(workspace, command.tabId)
     return tab && layoutContainsLeafId(tab.panes.root, leafId)
       ? [

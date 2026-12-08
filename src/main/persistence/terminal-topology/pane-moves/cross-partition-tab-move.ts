@@ -8,6 +8,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -24,6 +25,13 @@ import {
   heldLayoutOfModel,
   type PartitionHeldLayout
 } from '../../loading-store/workspace-sessions/held-layouts'
+import { withSliceViews } from '../pane-admission/layout-command-slice'
+import { patchSlicedSession } from '../pane-admission/pane-admission-change'
+import {
+  loadPaneCommandSlice,
+  type PaneCommandIds
+} from '../pane-admission/pane-admission-slice-load'
+import { isReplayingFullSlicedOracle } from '../pane-admission/sliced-command-load-oracle'
 
 type PartitionSession = {
   hostId: WorkspaceSessionPartitionId
@@ -60,18 +68,44 @@ function withLoadedWorkspace(
   return { ...model, workspaces }
 }
 
+/** Load only the workspaces this move touches when main owns layout; fall back past the cap or for lone choosers. */
+function loadPartitionForMove(
+  partition: PartitionSession,
+  ids: PaneCommandIds
+): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
+  const context = loadContext(partition)
+  const forceFull =
+    !ORCA_LAYOUT_OWNER_IS_MAIN ||
+    ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isReplayingFullSlicedOracle())
+  if (!forceFull && !context.emptyGroupKeys?.().includes(ids.workspace)) {
+    const slice = loadPaneCommandSlice(partition.hostId, partition.session, ids, {
+      ...context,
+      emptyGroupKeys: () => []
+    })
+    if (slice) {
+      return { loaded: slice.loaded, sliced: true }
+    }
+  }
+  return {
+    loaded: loadWorkspaceLayoutWithoutReport(partition.hostId, partition.session, context),
+    sliced: false
+  }
+}
+
 /** Patch changed loaded records back into stored form. */
 function written(
   stored: WorkspaceSessionState,
   loaded: LoadedWorkspaceLayout,
-  after: WorkspaceLayoutModel
+  after: WorkspaceLayoutModel,
+  sliced: boolean
 ): WorkspaceSessionState {
   const layout = updateLegacyPersistence(loaded.layout, after)
-  return patchStoredSession(
-    stored,
-    saveWorkspaceLayout(loaded),
-    saveWorkspaceLayout({ ...loaded, layout })
-  )
+  const before = saveWorkspaceLayout(loaded)
+  const saved = saveWorkspaceLayout({ ...loaded, layout })
+  return sliced
+    ? patchSlicedSession(stored, before, saved)
+    : patchStoredSession(stored, before, saved)
 }
 
 export function moveTabAcrossPartitions(
@@ -80,8 +114,19 @@ export function moveTabAcrossPartitions(
   command: CommandOf<'moveTabToWorkspace'>,
   visibility?: LayoutClientVisibility
 ): CrossPartitionTabMove {
-  const loadedFrom = loadWorkspaceLayoutWithoutReport(from.hostId, from.session, loadContext(from))
-  const loadedTo = loadWorkspaceLayoutWithoutReport(to.hostId, to.session, loadContext(to))
+  const fromLoad = loadPartitionForMove(from, {
+    workspace: command.workspace,
+    tabIds: command.tabs.map((move) => move.tabId),
+    leafIds: []
+  })
+  const toLoad = loadPartitionForMove(to, {
+    workspace: command.toWorkspace,
+    tabIds: command.tabs.map((move) => move.newTabId),
+    leafIds: [],
+    groupIds: [command.groupId]
+  })
+  const loadedFrom = fromLoad.loaded
+  const loadedTo = toLoad.loaded
   if (!loadedFrom.layout.workspaces[command.workspace]) {
     return { value: { ok: false, code: 'workspace_not_found' }, sessions: null }
   }
@@ -120,11 +165,20 @@ export function moveTabAcrossPartitions(
   return {
     value,
     sessions: {
-      from: written(from.session, loadedFrom, fromAfter),
-      to: written(to.session, loadedTo, toAfter)
+      from: written(from.session, loadedFrom, fromAfter, fromLoad.sliced),
+      to: written(to.session, loadedTo, toAfter, toLoad.sliced)
     },
     ...(from.views && to.views
-      ? { views: { from: heldLayoutOfModel(fromAfter), to: heldLayoutOfModel(toAfter) } }
+      ? {
+          views: {
+            from: fromLoad.sliced
+              ? withSliceViews(from.views, loadedFrom.layout, heldLayoutOfModel(fromAfter))
+              : heldLayoutOfModel(fromAfter),
+            to: toLoad.sliced
+              ? withSliceViews(to.views, loadedTo.layout, heldLayoutOfModel(toAfter))
+              : heldLayoutOfModel(toAfter)
+          }
+        }
       : {})
   }
 }

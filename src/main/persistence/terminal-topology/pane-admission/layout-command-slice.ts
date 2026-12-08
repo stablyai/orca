@@ -110,19 +110,71 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
       }
     case 'promotePreviewTab':
       return { workspace, tabIds: [command.tabId], leafIds: [] }
+    case 'setDefaultTabsApplied':
+      return { workspace, tabIds: [], leafIds: [] }
     case 'applyDefaultTabs':
+      return {
+        workspace,
+        tabIds: command.tabs.map((tab) => tab.tabId),
+        leafIds: command.tabs.map((tab) => tab.leafId)
+      }
     case 'closeBrowserPage':
-    case 'movePaneToNewTab':
-    case 'moveTabToWorkspace':
+    case 'setBrowserTabProfile':
+      return { workspace, tabIds: [command.browserTabId], leafIds: [] }
     case 'openBrowserPage':
+      return {
+        workspace,
+        tabIds: [command.browserTabId],
+        leafIds: [],
+        pageIds: [command.pageId]
+      }
+    case 'replaceTabContent':
+      return {
+        workspace,
+        tabIds: [command.replacement.browserTabId],
+        leafIds: [],
+        pageIds: [command.replacement.pageId, command.replacement.newPageId]
+      }
     case 'openBrowserTab':
+      return {
+        workspace,
+        tabIds: [command.tabId, command.browserTabId, command.pageId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId],
+        pageIds: [command.pageId]
+      }
     case 'openRoomTab':
     case 'openSimulatorTab':
+      return {
+        workspace,
+        tabIds: [command.tabId],
+        leafIds: [],
+        groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId]
+      }
+    case 'movePaneToNewTab':
+      return {
+        workspace,
+        tabIds: [command.tabId, command.windowDetach?.tabId],
+        leafIds: [command.leafId],
+        groupIds: [command.groupId]
+      }
+    case 'moveTabToWorkspace':
+      return {
+        workspace,
+        extraWorkspaces: [command.toWorkspace],
+        tabIds: command.tabs.flatMap((move) => [move.tabId, move.newTabId]),
+        leafIds: [],
+        groupIds: [command.groupId]
+      }
     case 'renameEditorFiles':
-    case 'replaceTabContent':
-    case 'setBrowserTabProfile':
-    case 'setDefaultTabsApplied':
-      return null
+      return {
+        workspace,
+        extraWorkspaces: (command.alsoIn ?? []).map((part) => part.workspace),
+        tabIds: [command, ...(command.alsoIn ?? [])].flatMap((part) =>
+          part.renames.flatMap((rename) => [rename.fileId, rename.newFileId])
+        ),
+        leafIds: []
+      }
   }
 }
 
@@ -140,10 +192,12 @@ export function loadLayoutCommand(
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isReplayingFullSlicedOracle()
   // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
-  const ids =
-    !forceFull && !context.emptyGroupKeys?.().includes(command.workspace)
-      ? layoutCommandSliceIds(command)
-      : null
+  const emptyKeys = context.emptyGroupKeys?.() ?? []
+  const rawIds = !forceFull ? layoutCommandSliceIds(command) : null
+  const targetsEmpty =
+    rawIds !== null &&
+    [rawIds.workspace, ...(rawIds.extraWorkspaces ?? [])].some((key) => emptyKeys.includes(key))
+  const ids = targetsEmpty ? null : rawIds
   const slice = ids
     ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
     : null
