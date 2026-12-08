@@ -9,6 +9,7 @@ import {
   type StructuredAgentCommandSettings
 } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
+import { managedAgentCli } from '../managed-agent-cli/managed-agent-cli-registry'
 import { PI_RPC_MINIMUM_VERSIONS } from './rpc/launch/rpc-launch-resolution'
 import { createPiModelCatalogProbe } from './rpc/options/rpc-model-catalog-probe'
 import { PI_SESSION_HISTORY } from './transcripts/pi-session-history'
@@ -54,7 +55,8 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     resolve: async (env, commandSettings) => ({
       ...(await resolvePiRpcCommandAsync(env, commandSettings)),
       env
-    })
+    }),
+    installable: () => managedAgentCli('pi').available()
   },
   resolveAccountHome: async ({ launchEnv }) =>
     agentSessionAccountHome(
