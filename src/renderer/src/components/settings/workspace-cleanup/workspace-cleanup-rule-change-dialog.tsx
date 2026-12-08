@@ -51,7 +51,15 @@ export function WorkspaceCleanupRuleChangeDialog({
   const rows = shownRequest?.rows ?? []
   const disablingProtection = shownRequest?.kind === 'disable-ignored-files'
   const enabling = shownRequest?.kind === 'enable'
-  const deleted = rows.filter((row) => !kept.has(workspaceCleanupRowKey(row)))
+  const heldFolders = new Set(
+    rows
+      .filter((row) => row.folderKey && kept.has(workspaceCleanupRowKey(row)))
+      .map((row) => row.folderKey)
+  )
+  const isHeld = (row: WorkspaceCleanupPreviewRow): boolean =>
+    kept.has(workspaceCleanupRowKey(row)) ||
+    (row.folderKey !== undefined && heldFolders.has(row.folderKey))
+  const deleted = rows.filter((row) => !isHeld(row))
   const deletedBytes = deleted.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
 
   const toggleKeep = (row: WorkspaceCleanupPreviewRow): void => {
@@ -188,7 +196,7 @@ export function WorkspaceCleanupRuleChangeDialog({
                   <span
                     className={cn(
                       'w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-                      keep && 'line-through decoration-muted-foreground/70'
+                      isHeld(row) && 'line-through decoration-muted-foreground/70'
                     )}
                   >
                     {row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : null}
