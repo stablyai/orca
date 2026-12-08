@@ -6,7 +6,10 @@ import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../../../shared/agent-session/failures/agent-session-availability'
-import type { AntigravityAccountUsage } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityAccountUsage,
+  RateLimitRuntimeTarget
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -120,7 +123,10 @@ export function activeManagedSignInAccountId(
 export function activeSignInAccountLabel(
   state: {
     settings: GlobalSettings | null | undefined
-    rateLimits: { antigravityAccounts?: readonly AntigravityAccountUsage[] }
+    rateLimits: {
+      antigravityTarget?: RateLimitRuntimeTarget
+      antigravityAccounts?: readonly AntigravityAccountUsage[]
+    }
   },
   input: { agent: string; target: RuntimeClientTarget },
   accountId: string | null
@@ -129,6 +135,9 @@ export function activeSignInAccountLabel(
     return undefined
   }
   if (input.agent === 'antigravity') {
+    if (state.rateLimits.antigravityTarget?.runtime === 'wsl') {
+      return undefined
+    }
     const accounts = state.rateLimits.antigravityAccounts ?? []
     const active = accounts.find((a) => a.active) ?? accounts.find((a) => a.selected)
     return active ? getOptionalEmailAccountInlineLabel(active, '') || undefined : undefined

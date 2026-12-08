@@ -74,9 +74,7 @@ function NamedAccountNotices() {
         <Composer
           agentLabel="Antigravity"
           setup={{
-            signIn: null,
-            install: null,
-            host: { kind: 'local' },
+            ...managedBase,
             signInAccountLabel: 'Team',
             switchedToSignInAccount: true
           }}

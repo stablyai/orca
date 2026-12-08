@@ -296,10 +296,13 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const accountId = useAppStore((s) => activeManagedSignInAccountId(s.settings, input))
-  const signInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
+  const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
   const signIn = useNativeChatSignIn(input, terminal, accountId)
+  // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
+  const signInAccountLabel =
+    input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
   const { target } = input
