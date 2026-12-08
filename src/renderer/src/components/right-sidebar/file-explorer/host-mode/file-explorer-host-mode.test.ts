@@ -58,7 +58,7 @@ describe('hasDesktopHostBrowseApi', () => {
   })
 
   it('is false in the web client, whose fallback api answers any member with a function', () => {
-    const api = withFallback({ fs: { listFiles } }, [])
+    const api: { fs: Record<string, unknown> } = withFallback({ fs: { listFiles } }, [])
     vi.stubGlobal('window', { __ORCA_WEB_CLIENT__: true, api })
     expect(typeof api.fs.browseHostDir, 'the fallback proxy itself is callable').toBe('function')
     expect(hasDesktopHostBrowseApi()).toBe(false)
