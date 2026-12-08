@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   collectLayoutLeafIdsInOrder,
   layoutContainsLeafId
@@ -45,6 +46,7 @@ export function resolveWindowPaneDetach(
     if (!holderIds.includes(hostId)) {
       return []
     }
+    recordLayoutFallback('window_pane_detach.whole_partition_load')
     const workspace = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
       .layout.workspaces[command.workspace]
     const tab = workspace && findTerminal(workspace, command.tabId)

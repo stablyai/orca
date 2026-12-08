@@ -2,6 +2,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { resolveWorktreeId } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-records'
 import {
   leafShareRef,
@@ -87,9 +88,12 @@ export function loadPaneCommandLayout(
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): { loaded: LoadedWorkspaceLayout; slice?: WorkspaceSessionState } {
-  return (
-    loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext()) ?? {
-      loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-    }
-  )
+  const sliced = loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext())
+  if (sliced) {
+    return sliced
+  }
+  recordLayoutFallback('pane_admission.slice_fallback')
+  return {
+    loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  }
 }

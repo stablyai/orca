@@ -12,6 +12,7 @@ import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persis
 import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
 import { loadRenamesLayout, slicedRecords } from './layout-command-slice'
 import { runWithSlicedOracle, shouldStartSlicedOracle } from './sliced-command-load-oracle'
@@ -50,6 +51,9 @@ export function applyRenamesToSession(
     )
   }
   const { loaded, sliced } = loadRenamesLayout(hostId, session, renames, nameBasedLoadContext())
+  if (!sliced) {
+    recordLayoutFallback('batch_rename.whole_partition_load')
+  }
   let layout = loaded.layout
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
   for (const rename of renames) {

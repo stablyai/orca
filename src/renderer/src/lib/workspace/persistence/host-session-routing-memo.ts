@@ -1,5 +1,6 @@
 // The last host routing, kept while its inputs are the same records.
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -89,6 +90,7 @@ export function memoizedHostSessionRouting(
     }
     return last.routing
   }
+  recordLayoutFallback('renderer_save.host_routing_rebuild')
   const routing = build(inputs)
   last = { inputs, routing }
   return routing

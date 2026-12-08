@@ -319,7 +319,8 @@ export async function installMainTelemetryProbe(mainClient) {
       ipcIn: new Map(),
       fsWriteBytes: 0,
       fsWriteCalls: 0,
-      layoutCommits: 0
+      layoutCommits: 0,
+      fallbackBaseline: null
     };
     state.delay.enable();
     const TICK = 50;
@@ -399,6 +400,7 @@ export async function installMainTelemetryProbe(mainClient) {
         state.wallStart = performance.now();
         state.ipcOut.clear();
         state.ipcIn.clear();
+        state.fallbackBaseline = globalThis.__orcaLayoutFallbacks?.snapshot?.() ?? null;
       },
       snapshot() {
         const wallMs = Math.max(1, performance.now() - state.wallStart);
@@ -411,6 +413,9 @@ export async function installMainTelemetryProbe(mainClient) {
         );
         const top = (m) => Object.fromEntries([...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 15));
         const sum = (m, k) => [...m.values()].reduce((a, r) => a + r[k], 0);
+        const fb = globalThis.__orcaLayoutFallbacks;
+        const layoutFallbacks = fb ? fb.diff(state.fallbackBaseline) : {};
+        const layoutFallbackTotal = Object.values(layoutFallbacks).reduce((a, n) => a + n, 0);
         return {
           wallMs: Math.round(wallMs),
           mainCpuMs: Math.round(cpuMs),
@@ -434,7 +439,9 @@ export async function installMainTelemetryProbe(mainClient) {
           ipcInCount: sum(state.ipcIn, 'n'),
           ipcInBytes: sum(state.ipcIn, 'bytes'),
           topIpcOut: top(state.ipcOut),
-          topIpcIn: top(state.ipcIn)
+          topIpcIn: top(state.ipcIn),
+          layoutFallbackTotal,
+          layoutFallbacks
         };
       }
     };
@@ -456,7 +463,8 @@ export async function installRendererTelemetryProbe(rendererClient) {
       maxFrameMs: 0,
       frameCount: 0,
       rafId: null,
-      lastFrameAt: 0
+      lastFrameAt: 0,
+      fallbackBaseline: null
     };
     const ltObs = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -490,8 +498,12 @@ export async function installRendererTelemetryProbe(rendererClient) {
         state.maxFrameMs = 0;
         state.frameCount = 0;
         state.lastFrameAt = 0;
+        state.fallbackBaseline = globalThis.__orcaLayoutFallbacks?.snapshot?.() ?? null;
       },
       snapshot() {
+        const fb = globalThis.__orcaLayoutFallbacks;
+        const layoutFallbacks = fb ? fb.diff(state.fallbackBaseline) : {};
+        const layoutFallbackTotal = Object.values(layoutFallbacks).reduce((a, n) => a + n, 0);
         return {
           longTasks: state.longTasks,
           longTaskMs: Math.round(state.longTaskMs),
@@ -499,7 +511,9 @@ export async function installRendererTelemetryProbe(rendererClient) {
           longFrames50: state.longFrames50,
           longFrames100: state.longFrames100,
           maxFrameMs: Math.round(state.maxFrameMs),
-          frameCount: state.frameCount
+          frameCount: state.frameCount,
+          layoutFallbackTotal,
+          layoutFallbacks
         };
       }
     };

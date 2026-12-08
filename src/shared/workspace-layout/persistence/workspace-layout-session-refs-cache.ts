@@ -3,6 +3,7 @@
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
 
@@ -255,6 +256,7 @@ export function cachedSessionRefs(
     const local = buildFreshSessionRefs(session, keys, refsOf)
     return local ? { refs: local, keys: () => keys } : null
   }
+  recordLayoutFallback('session_refs_cache.full_scan')
   const prevSession = lastSession
   const refs: SessionRefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
   const membership = sameMaps && prevSession ? lastMembership : new Map<string, number>()
