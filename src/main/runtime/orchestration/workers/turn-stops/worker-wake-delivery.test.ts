@@ -167,7 +167,7 @@ describe('reliable worker wake delivery', () => {
       refusal: null,
       behindPrompt: false,
       turnRunning: false,
-      failedTurn: { usageLimit: { state: 'off', off: 'setting', resetsAt: Date.now() + 60_000 } }
+      failedTurn: { usageLimit: { state: 'off', off: 'setting', resetsAt: 1_700_000_060_000 } }
     }
     const result = await runWake(admit)
 
