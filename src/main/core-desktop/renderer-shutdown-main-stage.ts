@@ -3,6 +3,7 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
 import type { SleepingAgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
@@ -52,15 +53,38 @@ function withQuitSleepRecords(
   return { session: current, workspaces }
 }
 
+function isUnchangedFullSession(
+  stored: WorkspaceSessionState,
+  next: WorkspaceSessionState
+): boolean {
+  const storedFields: Readonly<Record<string, unknown>> = stored
+  const nextFields: Readonly<Record<string, unknown>> = next
+  for (const key of new Set([...Object.keys(storedFields), ...Object.keys(nextFields)])) {
+    const prevValue = storedFields[key]
+    const nextValue = nextFields[key]
+    if (prevValue === nextValue) {
+      continue
+    }
+    if (
+      prevValue === undefined ||
+      nextValue === undefined ||
+      !structuralValuesEqual(prevValue, nextValue)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Keep main's layout, write the window's view record (scrollback included) and apply main's quit capture. */
 export function stagedSessionForMain(
-  store: Store,
+  store: Pick<Store, 'getWorkspaceSession'>,
   state: WorkspaceSessionState,
   hostId: ExecutionHostId | undefined,
   view: WindowViewRecord | undefined,
   quitResumeRecordsFor: QuitResumeRecordsFor,
   reconnectFactsFor: ReconnectFactsFor | undefined
-): { session: WorkspaceSessionState; written?: WrittenWorkspaceScope } {
+): { session: WorkspaceSessionState; written?: WrittenWorkspaceScope; unchanged: boolean } {
   const session = store.getWorkspaceSession(hostId)
   const quitRecords = quitResumeRecordsFor(session)
   const quitApplied =
@@ -75,18 +99,26 @@ export function stagedSessionForMain(
     reconnectFactsFor,
     store
   )
+  const unchanged =
+    quitRecords.length === 0 &&
+    touched !== null &&
+    touched.size === 0 &&
+    isUnchangedFullSession(session, nextSession)
+  if (unchanged) {
+    return { session, written: { workspaces: new Set() }, unchanged: true }
+  }
   const saveWritten = touched
     ? windowWrittenWorkspacesForFullSave(quitApplied.session, nextSession, touched)
     : undefined
   if (!saveWritten || !quitApplied.workspaces) {
-    return { session: nextSession }
+    return { session: nextSession, unchanged: false }
   }
   if (quitApplied.workspaces.size === 0) {
-    return { session: nextSession, written: saveWritten }
+    return { session: nextSession, written: saveWritten, unchanged: false }
   }
   const workspaces = new Set(saveWritten.workspaces)
   for (const ws of quitApplied.workspaces) {
     workspaces.add(ws)
   }
-  return { session: nextSession, written: { ...saveWritten, workspaces } }
+  return { session: nextSession, written: { ...saveWritten, workspaces }, unchanged: false }
 }

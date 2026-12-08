@@ -35,7 +35,10 @@ import type {
 
 /** Adds multi-window ownership, layout-ready tracking, and PTY ownership binding to the runtime. */
 export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClosedTabReopen {
-  readonly windowOwnership = new WindowOwnershipService()
+  readonly windowOwnership = new WindowOwnershipService(
+    {},
+    { onQuitAborted: () => this.restoreHeadlessGraphIfDetached() }
+  )
   /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
   readonly splitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: this.windowOwnership,
@@ -52,6 +55,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected abstract getOwnershipLayoutStream(): WorkspaceLayouts.WorkspaceLayoutStream
   protected abstract getOwnershipWorkspaceRows(): WorkspaceRowsProducer | null
   protected abstract getOwnershipPairedServerRows(): PairedServerRowsProducer | null
+
+  protected override isFrozenForQuit(): boolean {
+    return this.windowOwnership.isFrozenForQuit()
+  }
 
   protected setOwnStoreInstallationId(id: string): void {
     if (this.ownStoreInstallationId === id) {

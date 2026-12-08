@@ -284,6 +284,18 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.releaseAgentSenderHistoryIfUnobserved()
   }
 
+  protected restoreHeadlessGraphIfDetached(): void {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      this.headlessGraphFallbackAvailable &&
+      this.authoritativeWindowId === null &&
+      !this.hasAuthoritativeWindow()
+    ) {
+      this.pendingHeadlessPromotionWindowId = null
+      this.restoreHeadlessGraphAuthority()
+    }
+  }
+
   // Renderer browser rows are listed only while their window exists; a version bump lets every client apply the drop.
   private republishBrowserSessionTabs(): Set<string> {
     const republished = new Set<string>()

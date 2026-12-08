@@ -55,7 +55,7 @@ export function workspaceFromPartitionLoad(
 }
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_RELOADED_WORKSPACES = 64
+export const MAX_RELOADED_WORKSPACES = 64
 
 const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
   record !== undefined && Object.keys(record).length > 0
@@ -109,7 +109,8 @@ export function reloadWorkspaces(
   previous: PartitionLoad,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
-  context: WorkspaceLayoutLoadContext
+  context: WorkspaceLayoutLoadContext,
+  viewOnlyKeys?: readonly string[]
 ): {
   load: PartitionLoad
   workspaces: ReadonlyMap<string, WorkspaceLayout>
@@ -121,7 +122,14 @@ export function reloadWorkspaces(
   }
   const direct = projectCommittedSliceRecords(hostId, refs, session, written, context)
   if (direct) {
-    const pending = buildPendingMerge(previous, session, direct.slices, refs.byKey, false)
+    const pending = buildPendingMerge(
+      previous,
+      session,
+      direct.slices,
+      refs.byKey,
+      false,
+      viewOnlyKeys
+    )
     for (const [key, all] of direct.nextRefs) {
       refs.byKey.set(key, all)
       refs.membership.set(key, workspaceMembership(session, key))
@@ -134,11 +142,15 @@ export function reloadWorkspaces(
       }
     }
     const load = makeDeferredPartitionLoad(refs, pending)
-    recordLoadDelta(load, previous, direct.keys, false)
+    const deltaKeys =
+      viewOnlyKeys && viewOnlyKeys.length > 0
+        ? [...new Set([...direct.keys, ...viewOnlyKeys])]
+        : direct.keys
+    recordLoadDelta(load, previous, deltaKeys, false)
     return {
       load,
       workspaces: direct.workspaces,
-      keys: direct.keys
+      keys: deltaKeys
     }
   }
   const tied = tiedWorkspaces(refs, session, written)
@@ -219,7 +231,7 @@ export function reloadWorkspaces(
   for (const key of removedKeys) {
     slicesByKey.set(key, null)
   }
-  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved)
+  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved, viewOnlyKeys)
   refs.rank = rank
   for (const key of removedKeys) {
     refs.byKey.delete(key)
@@ -245,9 +257,11 @@ export function reloadWorkspaces(
     }
   }
   const keys = removedKeys.length > 0 ? [...sortedPresentKeys, ...removedKeys] : sortedPresentKeys
+  const deltaKeys =
+    viewOnlyKeys && viewOnlyKeys.length > 0 ? [...new Set([...keys, ...viewOnlyKeys])] : keys
   const load = makeDeferredPartitionLoad(refs, pending)
-  recordLoadDelta(load, previous, keys, moved)
-  return { load, workspaces: workspacesByKey, keys }
+  recordLoadDelta(load, previous, deltaKeys, moved)
+  return { load, workspaces: workspacesByKey, keys: deltaKeys }
 }
 
 /** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */
