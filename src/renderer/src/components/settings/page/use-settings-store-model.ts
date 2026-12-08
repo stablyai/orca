@@ -181,6 +181,7 @@ export function useSettingsStoreModel() {
   const [hasUnsavedCommitPromptChanges, setHasUnsavedCommitPromptChanges] = useState(false)
   const [hasUnsavedBranchPromptChanges, setHasUnsavedBranchPromptChanges] = useState(false)
   const [hasUnsavedChatPromptChanges, setHasUnsavedChatPromptChanges] = useState(false)
+  const [hasUnsavedGlobalRulesChanges, setHasUnsavedGlobalRulesChanges] = useState(false)
   const [sourceControlAiPromptDiscardSignal, setSourceControlAiPromptDiscardSignal] = useState(0)
   const confirm = useConfirmationDialog()
   // Option-click unlocks hidden experiments for this session only.
@@ -294,6 +295,8 @@ export function useSettingsStoreModel() {
     setHasUnsavedBranchPromptChanges,
     hasUnsavedChatPromptChanges,
     setHasUnsavedChatPromptChanges,
+    hasUnsavedGlobalRulesChanges,
+    setHasUnsavedGlobalRulesChanges,
     sourceControlAiPromptDiscardSignal,
     setSourceControlAiPromptDiscardSignal,
     confirm,

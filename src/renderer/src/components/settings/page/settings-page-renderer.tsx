@@ -1,3 +1,4 @@
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
@@ -15,6 +16,7 @@ import {
   renderAccountsSettingsSection,
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
+  renderGlobalRulesSettingsSection,
   renderLinearSettingsSection,
   renderMcpServersSettingsSection,
   renderOrchestrationSettingsSection
@@ -168,7 +170,21 @@ export function renderSettingsPage(
               <SettingsHostScopePicker
                 scope={model.settingsHostScope}
                 environments={model.runtimeEnvironments}
-                onChoose={model.setSettingsHostChoice}
+                onChoose={(choice) => {
+                  if (
+                    runtimeTargetEnvironmentId(choice) ===
+                    runtimeTargetEnvironmentId(model.settingsHostScope.target)
+                  ) {
+                    return
+                  }
+                  void interactions
+                    .confirmDiscardSourceControlAiPromptChanges()
+                    .then((confirmed) => {
+                      if (confirmed) {
+                        model.setSettingsHostChoice(choice)
+                      }
+                    })
+                }}
               />
             ) : null
           }
@@ -205,6 +221,7 @@ export function renderSettingsPage(
                     value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
                   >
                     {renderAgentsSettingsSection(context, t)}
+                    {renderGlobalRulesSettingsSection(context, t)}
                     {renderMcpServersSettingsSection(context, t)}
                     {renderAccountsSettingsSection(context, t)}
                     {renderOrchestrationSettingsSection(context, t)}
