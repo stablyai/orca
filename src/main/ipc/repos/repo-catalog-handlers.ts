@@ -24,7 +24,8 @@ import {
   assertWslMoveReposWritable,
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
   listHostRepoCatalogSnapshots
@@ -49,8 +50,12 @@ export function registerRepoCatalogHandlers(
   })
 
   // The local rows `repos:list` hides once their WSL host owns them; read-only, for their chats.
+  // Startup hydration calls this first, so it also records them for when those rows are gone.
   ipcMain.handle('repos:listWslMoved', () =>
-    listWslMovedProjects(store.getRepos(), store.getFolderWorkspaces())
+    listAndRecordWslMovedProjects(getAppEnvironment().getPath('userData'), () => ({
+      repos: store.getRepos(),
+      folderWorkspaces: store.getFolderWorkspaces()
+    }))
   )
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
@@ -76,7 +81,11 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-    return store.updateProject(args.projectId, args.updates)
+    const updated = store.updateProject(args.projectId, args.updates)
+    if (updated) {
+      notifyReposChanged(mainWindow)
+    }
+    return updated
   })
 
   ipcMain.handle('projectHostSetups:list', () => {

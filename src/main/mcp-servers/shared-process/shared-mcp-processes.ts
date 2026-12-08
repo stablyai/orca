@@ -78,8 +78,11 @@ const fingerprintOf = (server: McpCommandServer): string =>
     .update(JSON.stringify([server.command, server.args, server.env ?? {}]))
     .digest('hex')
 
-/** The user's login-shell environment with the server's own env over it, run from the home folder. */
-async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch> {
+/** The user's login-shell environment with the server's own env over it, run from `cwd`. */
+export async function prepareMcpCommandLaunch(
+  server: Pick<McpCommandServer, 'command' | 'args' | 'env'>,
+  cwd = homedir()
+): Promise<SharedMcpLaunch> {
   const env = structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
@@ -88,13 +91,12 @@ async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch>
   dropInheritedOrcaIdentityEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
-  const cwd = homedir()
   const expanded =
     server.command.startsWith('~/') ||
     (process.platform === 'win32' && server.command.startsWith('~\\'))
-      ? resolvePath(cwd, server.command.slice(2))
+      ? resolvePath(homedir(), server.command.slice(2))
       : server.command
-  // A relative path (`./bin/server`) is from the home folder it runs in, as an agent's is from its workspace.
+  // A relative path (`./bin/server`) is from the folder it runs in, as an agent's is from its workspace.
   const command =
     isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
@@ -115,7 +117,7 @@ export class SharedMcpProcesses {
   constructor(deps: Partial<Deps> = {}) {
     this.deps = {
       servers: sharedMcpProcessServers,
-      prepare: prepareLaunch,
+      prepare: (server) => prepareMcpCommandLaunch(server),
       ...deps
     }
   }
