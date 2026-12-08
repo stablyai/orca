@@ -6,7 +6,9 @@ import {
   mapCheckRunRESTStatus,
   mapCheckRunRESTConclusion,
   mapCommitStatusRESTStatus,
-  mapCommitStatusRESTConclusion
+  mapCommitStatusRESTConclusion,
+  mapCheckStatus,
+  mapCheckConclusion
 } from '../../api/github-read-response'
 import {
   isPendingApprovalSuiteWithoutRuns,
@@ -51,11 +53,11 @@ function mapGraphQLStatusContext(
   }
   const url = nullableString(context.targetUrl)
   const workflowRunId = parseActionsRunId(url)
-  const status = mapCommitStatusRESTStatus(context.state ?? '')
+  const status = mapCheckStatus(context.state ?? '')
   return {
     name,
     status,
-    conclusion: mapCommitStatusRESTConclusion(context.state ?? ''),
+    conclusion: mapCheckConclusion(context.state ?? ''),
     url,
     ...commitStatusTimes(status, context.createdAt),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
