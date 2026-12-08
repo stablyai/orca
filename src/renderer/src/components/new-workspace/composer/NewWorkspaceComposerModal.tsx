@@ -35,9 +35,12 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
+  composerAgentSetupAvailable,
+  composerFolderTarget,
   composerLaunchWorkspace,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -109,7 +112,6 @@ function ComposerModalBody({
           modalData={modalData}
           onClose={onClose}
           isSubmissionCancelled={isSubmissionCancelled}
-          active
         />
       </DialogContent>
     </Dialog>
@@ -119,13 +121,11 @@ function ComposerModalBody({
 function QuickTabBody({
   modalData,
   onClose,
-  isSubmissionCancelled,
-  active
+  isSubmissionCancelled
 }: {
   modalData: ComposerModalData
   onClose: () => void
   isSubmissionCancelled: () => boolean
-  active: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
@@ -176,7 +176,7 @@ function QuickTabBody({
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
+    Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget,
     { wakeOnOpen: true }
   )
@@ -288,23 +288,14 @@ function QuickTabBody({
     modalData,
     cardProps
   ])
-  const {
-    addProjectOpen,
-    addProjectMounted,
-    nestedDialogCount,
-    addProjectController,
-    handleNestedDialogOpenChange,
-    handleOpenAddProject,
-    handleOpenAddProjectEntryRequest
-  } = useComposerHostedAddProject({
+  const addProject = useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -312,25 +303,22 @@ function QuickTabBody({
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen = agentSettingsOpen || addProjectOpen || nestedDialogCount > 0
+  const nestedDialogOpen =
+    agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
   useEffect(() => {
-    if (!active || nestedDialogOpen) {
+    if (nestedDialogOpen) {
       // Nested dialogs own input; never submit the underlying composer through this capture handler.
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // Creation uses the screen submit chord, outside configurable app commands.
-      if (!isScreenSubmitShortcut(event)) {
-        return
-      }
-      const target = event.target
-      if (!(target instanceof HTMLElement)) {
-        return
-      }
-      if (!shouldAllowComposerEnterSubmitTarget(target, composerRef.current)) {
-        return
-      }
-      if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
+      if (
+        !isScreenSubmitShortcut(event) ||
+        !(event.target instanceof HTMLElement) ||
+        !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||
+        createDisabled ||
+        composerRef.current?.hasAttribute('data-sparse-preset-editing')
+      ) {
         return
       }
       event.preventDefault()
@@ -338,11 +326,15 @@ function QuickTabBody({
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
+  }, [composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
+  const composerExecutionHostId =
+    observation.model.state === 'settled'
+      ? observation.model.pickerContext?.executionHostId
+      : launchWorkspace.executionHostId
 
   return (
     <>
@@ -373,7 +365,12 @@ function QuickTabBody({
         agentPickerDraft={pickerDraft}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
-          observation.model.pickerContext?.executionHostId !== 'local'
+          !composerAgentSetupAvailable({
+            executionHostId: composerExecutionHostId,
+            hostCapabilities: observation.hostCapabilities,
+            folderTarget: composerFolderTarget(isFolderWorkspaceTarget, launchWorkspace.kind),
+            hostOnline: observation.hostOnline
+          })
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
@@ -398,9 +395,9 @@ function QuickTabBody({
           setAgentSettingsOpen(true)
         }}
         onCreate={() => void handleCreate()}
-        onAddProjectOverride={handleOpenAddProject}
-        onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
-        onNestedDialogOpenChange={handleNestedDialogOpenChange}
+        onAddProjectOverride={addProject.handleOpenAddProject}
+        onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
+        onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}
         onManageProjects={handleManageProjects}
         onManageHosts={handleManageHosts}
       />
@@ -409,6 +406,7 @@ function QuickTabBody({
           <AgentSettingsDialog
             open={agentSettingsOpen}
             onOpenChange={setAgentSettingsOpen}
+            hostTarget={structuredAgentSessionTargetForHost(composerExecutionHostId) ?? undefined}
             onCloseAutoFocus={(event) => {
               const invoker = agentSettingsInvoker.current
               agentSettingsInvoker.current = null
@@ -417,9 +415,9 @@ function QuickTabBody({
           />
         </Suspense>
       ) : null}
-      {addProjectMounted ? (
+      {addProject.addProjectMounted ? (
         <Suspense fallback={null}>
-          <HostedAddRepoDialog hosted={addProjectController} />
+          <HostedAddRepoDialog hosted={addProject.addProjectController} />
         </Suspense>
       ) : null}
     </>

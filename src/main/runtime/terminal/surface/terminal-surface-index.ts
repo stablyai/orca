@@ -217,7 +217,11 @@ export class TerminalSurfaceIndex {
       })
       if (updated) {
         this.projectedFrom = [...loaded]
+        if (updated.routes) {
+          this.routes = updated.routes
+        }
         this.projectedHomes = this.routes
+        this.incremental.shareIndexByKey = updated.shareIndexByKey
         if (updated.current !== this.current) {
           this.current = updated.current
           this.incremental.assembledFrom = updated.assembledFrom
@@ -266,12 +270,8 @@ export class TerminalSurfaceIndex {
 
   /** Saved rows from their owning partition, with or without a window or main surface graph. */
   sessionTabsOf(worktreeId: string): ProjectedSessionTabs | null {
-    return savedSessionTabsOf(
-      worktreeId,
-      (key) => this.homeOf(key),
-      this.deps.savedSession,
-      this.deps.cacheOwner?.()
-    )
+    const { savedSession, cacheOwner } = this.deps
+    return savedSessionTabsOf(worktreeId, (key) => this.homeOf(key), savedSession, cacheOwner?.())
   }
 
   /** A workspace main owned at the last projection. */
@@ -279,13 +279,11 @@ export class TerminalSurfaceIndex {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
       : undefined
-    const partition = found
+    const p = found
       ? this.projectedFrom[this.projectedPartitionByWorktree.get(worktreeId) ?? -1]
       : undefined
-    return found &&
-      partition &&
-      (found.desktopView !== partition.desktopView || found.facts !== partition.facts)
-      ? { ...found, desktopView: partition.desktopView, facts: partition.facts }
+    return found && p && (found.desktopView !== p.desktopView || found.facts !== p.facts)
+      ? { ...found, desktopView: p.desktopView, facts: p.facts }
       : found
   }
 

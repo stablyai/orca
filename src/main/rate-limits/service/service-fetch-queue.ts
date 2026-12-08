@@ -7,7 +7,12 @@ type FetchCycle = (signal: AbortSignal) => Promise<void>
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
-    if (options?.force || !this.isFetching || !this.antigravityFetchStartedRecently()) {
+    // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
+    if (
+      options?.force ||
+      !this.isFetching ||
+      !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
+    ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
     if (this.isFetching) {
@@ -168,9 +173,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
   }
 
-  // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
-  private antigravityFetchStartedRecently(): boolean {
-    const elapsed = Date.now() - this.antigravityFetchStartedAt
+  protected isWithinRefetchLimit(since: number): boolean {
+    const elapsed = Date.now() - since
     return elapsed >= 0 && elapsed < MIN_REFETCH_MS
   }
 
@@ -212,7 +216,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         // Re-read every flag after each cycle: a request can queue while any cycle runs.
         cycle = this.takeQueuedFetchCycle()
       }
+      this.fetchThrewAt = 0
     } catch (error) {
+      this.fetchThrewAt = Date.now()
       this.clearSharedQueuedFetches()
       const waiters = this.fetchIdleWaiters
       this.fetchIdleWaiters = []

@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
@@ -114,5 +115,12 @@ export function removeWorktreeMetaRowsBatch(
   }
   // Removal may release identity collisions that previously blocked unrelated metadata pruning.
   invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
-  scheduleSave(scheduling, saved.WORKTREE_METADATA_REMOVAL_DOMAINS)
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Session partitions were already scheduled with scoped workspace sets above.
+    scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+      removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
+    })
+  } else {
+    scheduleSave(scheduling, saved.WORKTREE_METADATA_REMOVAL_DOMAINS)
+  }
 }

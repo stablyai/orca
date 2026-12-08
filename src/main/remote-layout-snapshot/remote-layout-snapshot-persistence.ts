@@ -35,6 +35,22 @@ function writeSnapshotEntry<T>(entries: Record<string, T>, id: string, value: T)
   })
 }
 
+function cloneSnapshotRecord<T>(
+  source: Record<string, T> | undefined,
+  omitKey?: string
+): Record<string, T> {
+  const next: Record<string, T> = {}
+  if (!source) {
+    return next
+  }
+  for (const key of Object.keys(source)) {
+    if (key !== omitKey) {
+      writeSnapshotEntry(next, key, source[key]!)
+    }
+  }
+  return next
+}
+
 function clearCoalesceTimer(context: RemoteLayoutSnapshotPersistenceContext): void {
   if (context.coalesceTimer !== undefined) {
     clearTimeout(context.coalesceTimer)
@@ -134,20 +150,22 @@ export class RemoteLayoutSnapshotPersistence {
     save: 'now' | 'later'
   ): void {
     const context = this[remoteLayoutSnapshotPersistenceContext]
-    const snapshots = (context.runtime.state.remoteLayoutSnapshots ??= {})
-    const hasExisting = Object.hasOwn(snapshots, environmentId)
+    const snapshots = context.runtime.state.remoteLayoutSnapshots
+    const hasExisting = Boolean(snapshots && Object.hasOwn(snapshots, environmentId))
     if (snapshot === null) {
       if (!hasExisting) {
         return
       }
-      delete snapshots[environmentId]
+      context.runtime.state.remoteLayoutSnapshots = cloneSnapshotRecord(snapshots, environmentId)
       saveRemoteLayoutSnapshots(context, save, true)
       return
     }
-    if (hasExisting && JSON.stringify(snapshots[environmentId]) === JSON.stringify(snapshot)) {
+    if (hasExisting && JSON.stringify(snapshots![environmentId]) === JSON.stringify(snapshot)) {
       return
     }
-    writeSnapshotEntry(snapshots, environmentId, snapshot)
+    const nextSnapshots = cloneSnapshotRecord(snapshots)
+    writeSnapshotEntry(nextSnapshots, environmentId, snapshot)
+    context.runtime.state.remoteLayoutSnapshots = nextSnapshots
     saveRemoteLayoutSnapshots(context, save)
   }
 
@@ -158,22 +176,29 @@ export class RemoteLayoutSnapshotPersistence {
     save: 'now' | 'later'
   ): void {
     const context = this[remoteLayoutSnapshotPersistenceContext]
-    const snapshots = (context.runtime.state.remoteLayoutSnapshots ??= {})
-    const hasEnvironment = Object.hasOwn(snapshots, environmentId)
-    const workspaces = hasEnvironment ? snapshots[environmentId].workspaces : {}
-    const hasWorkspace = Object.hasOwn(workspaces, worktreeId)
+    const snapshots = context.runtime.state.remoteLayoutSnapshots
+    const hasEnvironment = Boolean(snapshots && Object.hasOwn(snapshots, environmentId))
+    const currentWorkspaces = hasEnvironment ? snapshots![environmentId].workspaces : undefined
+    const hasWorkspace = Boolean(currentWorkspaces && Object.hasOwn(currentWorkspaces, worktreeId))
+    let nextWorkspaces: Record<string, RemoteLayoutSnapshotWorkspace>
     if (workspace === null) {
       if (!hasWorkspace) {
         return
       }
-      delete workspaces[worktreeId]
+      nextWorkspaces = cloneSnapshotRecord(currentWorkspaces, worktreeId)
     } else {
-      if (hasWorkspace && JSON.stringify(workspaces[worktreeId]) === JSON.stringify(workspace)) {
+      if (
+        hasWorkspace &&
+        JSON.stringify(currentWorkspaces![worktreeId]) === JSON.stringify(workspace)
+      ) {
         return
       }
-      writeSnapshotEntry(workspaces, worktreeId, workspace)
+      nextWorkspaces = cloneSnapshotRecord(currentWorkspaces)
+      writeSnapshotEntry(nextWorkspaces, worktreeId, workspace)
     }
-    writeSnapshotEntry(snapshots, environmentId, { workspaces })
+    const nextSnapshots = cloneSnapshotRecord(snapshots)
+    writeSnapshotEntry(nextSnapshots, environmentId, { workspaces: nextWorkspaces })
+    context.runtime.state.remoteLayoutSnapshots = nextSnapshots
     saveRemoteLayoutSnapshots(context, save)
   }
 }

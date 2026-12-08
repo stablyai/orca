@@ -180,7 +180,7 @@ function ProjectWindowAggregateStatus({
         className="inline-flex items-center gap-1 text-agent-working-text"
         data-project-marker-status="working"
       >
-        <AgentWorkingSpinner className="size-2.5 border-[1.5px] border-agent-working-text/25 border-t-agent-working-text motion-reduce:border-agent-working-text" />
+        <AgentWorkingSpinner size={10} />
         <span>
           {t('sidebar.windowMarker.aggregateWorking', '{{count}} working', {
             count: counts.working

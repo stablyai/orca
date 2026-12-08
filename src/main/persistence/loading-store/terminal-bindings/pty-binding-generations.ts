@@ -44,12 +44,12 @@ export function bumpPtyBindingGeneration(
     runtime.ptyBindingGenerations,
     (generationVersions.get(runtime.ptyBindingGenerations) ?? 0) + 1
   )
-  let hostVersions = generationVersionsByHost.get(runtime.ptyBindingGenerations)
-  if (!hostVersions) {
-    hostVersions = new Map()
-    generationVersionsByHost.set(runtime.ptyBindingGenerations, hostVersions)
+  let versionsByHost = generationVersionsByHost.get(runtime.ptyBindingGenerations)
+  if (!versionsByHost) {
+    versionsByHost = new Map()
+    generationVersionsByHost.set(runtime.ptyBindingGenerations, versionsByHost)
   }
-  hostVersions.set(hostId, (hostVersions.get(hostId) ?? 0) + 1)
+  versionsByHost.set(hostId, (versionsByHost.get(hostId) ?? 0) + 1)
 }
 
 /** Undefined until this process writes the pane binding. */
@@ -69,7 +69,7 @@ export function ptyBindingGenerationsForHost(
   return generationsByHost.get(runtime.ptyBindingGenerations)?.get(hostId)
 }
 
-/** Monotonic version advancing on every bumpPtyBindingGeneration call (global, or per host when `hostId` is given); 0 until the first bump. */
+/** Monotonic version advancing on every bumpPtyBindingGeneration call (global or scoped to `hostId`); 0 until the first bump. */
 export function ptyBindingGenerationVersion(
   runtime: GenerationRuntime,
   hostId?: WorkspaceSessionPartitionId

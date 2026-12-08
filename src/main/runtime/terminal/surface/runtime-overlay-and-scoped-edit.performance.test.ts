@@ -231,6 +231,10 @@ describe('runtime overlay per-host binding generations and scoped session edit c
     h.projection.projectChanged(true)
     expect(readLayoutFallbackCounter('runtime_overlay.unindexed_scan')).toBe(0)
 
+    // Host reconnect replacing the partition session while generations persist stays exact.
+    h.setSession('ssh:target-2', structuredClone(h.sessions.get('ssh:target-2')!))
+    h.projection.projectChanged(true)
+
     // Full-recompute oracle: every host's overlaid layout matches a fresh whole load.
     for (const hostId of HOST_IDS) {
       const cached = h.projection.loaded(hostId, true)
@@ -246,15 +250,21 @@ describe('runtime overlay per-host binding generations and scoped session edit c
     }
   })
 
-  it('keeps commitWorkspaceSessionEditOnStore scoped on both no-op and mutating edits without wiping all 8 partitions', async () => {
+  it('keeps commitWorkspaceSessionEditOnStore scoped on no-op, empty-patch, and mutating edits without wiping all 8 partitions', async () => {
     const h = buildMultiHostHarness(40)
     h.projection.projectChanged(true)
     resetLayoutFallbackCounters()
 
-    const observedWrittenHostIds: (readonly WorkspaceSessionPartitionId[] | null)[] = []
+    const observedResults: {
+      writtenHostIds: readonly WorkspaceSessionPartitionId[] | null
+      persist: boolean | 'if-dirty' | undefined
+    }[] = []
+    let writePatchCalls = 0
+    let writeFullCalls = 0
     const ports = {
       read: (hostId: WorkspaceSessionPartitionId) => h.sessions.get(hostId)!,
       writeFull: (next: WorkspaceSessionState, hostId: WorkspaceSessionPartitionId) => {
+        writeFullCalls += 1
         h.setSession(hostId, next)
       },
       writePatch: (
@@ -262,18 +272,20 @@ describe('runtime overlay per-host binding generations and scoped session edit c
         hostId: WorkspaceSessionPartitionId,
         written?: WrittenWorkspaceScope
       ) => {
+        writePatchCalls += 1
         h.setSession(hostId, { ...h.sessions.get(hostId)!, ...patch }, written)
       },
       runDurableMutation: async <T>(
         mutate: () => {
           value: T
+          persist?: boolean | 'if-dirty'
           writtenHostIds?: readonly WorkspaceSessionPartitionId[]
           writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
         }
       ): Promise<T> => {
         const result = mutate()
         const hostIds = result.writtenHostIds ?? null
-        observedWrittenHostIds.push(hostIds)
+        observedResults.push({ writtenHostIds: hostIds, persist: result.persist })
         notifyWorkspaceSessionOperationEnded(h.runtime, hostIds, result.writtenWorkspaces)
         return result.value
       }
@@ -287,11 +299,27 @@ describe('runtime overlay per-host binding generations and scoped session edit c
     )
     h.projection.projectChanged(true)
 
-    expect(observedWrittenHostIds[0]).toEqual([])
+    expect(observedResults[0]).toEqual({ writtenHostIds: [], persist: false })
+    expect(writePatchCalls).toBe(0)
+    expect(writeFullCalls).toBe(0)
     expect(readLayoutFallbackCounter('projection.partition_whole_refresh')).toBe(0)
     expect(readLayoutFallbackCounter('projection.full_route')).toBe(0)
 
-    // 2. Mutating edit to one sleeping record must scope to ['local'] and stay incremental.
+    // 2. Empty-patch edit (returns new object with identical top-level refs) must skip writePatch/writeFull and fence via 'if-dirty'.
+    await commitWorkspaceSessionEditOnStore(
+      () => ports,
+      LOCAL_EXECUTION_HOST_ID,
+      (session) => ({ ...session })
+    )
+    h.projection.projectChanged(true)
+
+    expect(observedResults[1]).toEqual({ writtenHostIds: [], persist: 'if-dirty' })
+    expect(writePatchCalls).toBe(0)
+    expect(writeFullCalls).toBe(0)
+    expect(readLayoutFallbackCounter('projection.partition_whole_refresh')).toBe(0)
+    expect(readLayoutFallbackCounter('projection.full_route')).toBe(0)
+
+    // 3. Mutating edit to one sleeping record delivers scoped patch once and avoids a second unscoped fan-out.
     const paneKey = `tab-local-0:${makeLeafId(0, 0)}`
     await commitWorkspaceSessionEditOnStore(
       () => ports,
@@ -312,7 +340,9 @@ describe('runtime overlay per-host binding generations and scoped session edit c
     )
     h.projection.projectChanged(true)
 
-    expect(observedWrittenHostIds[1]).toEqual([LOCAL_EXECUTION_HOST_ID])
+    expect(writePatchCalls).toBe(1)
+    expect(writeFullCalls).toBe(0)
+    expect(observedResults[2]?.writtenHostIds).toEqual([])
     expect(readLayoutFallbackCounter('projection.partition_whole_refresh')).toBe(0)
     expect(readLayoutFallbackCounter('projection.full_route')).toBe(0)
     expect(readLayoutFallbackCounter('runtime_overlay.unindexed_scan')).toBe(0)

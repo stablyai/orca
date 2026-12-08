@@ -31,6 +31,10 @@ import {
   pickPrimaryHostForClaims
 } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { indexWorkspaceRuntimeHostOwnership } from '../ownership/workspace-runtime-host-ownership'
+import {
+  tryUpdateRoutingIndexesIncrementally,
+  type RoutingInternalIndexes
+} from './host-session-routing-incremental'
 import type { HostPersistenceState, HostSessionRouting } from './workspace-session-host-persistence'
 
 /** Everything routing reads; the memo holds only these, never the whole store state. */
@@ -74,7 +78,11 @@ const ROUTING_FIELDS = [
   'contestedHostWorkspaceSessions'
 ] as const satisfies readonly (keyof HostRoutingState)[]
 
-let last: { inputs: HostRoutingState; routing: HostSessionRouting } | null = null
+let last: {
+  inputs: HostRoutingState
+  routing: HostSessionRouting
+  indexes: RoutingInternalIndexes | null
+} | null = null
 
 export function memoizedHostSessionRouting(
   state: HostPersistenceState,
@@ -90,9 +98,25 @@ export function memoizedHostSessionRouting(
     }
     return last.routing
   }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && last?.indexes && build === buildHostSessionRoutingFresh) {
+    const nextIndexes = tryUpdateRoutingIndexesIncrementally(last.inputs, last.indexes, inputs)
+    if (nextIndexes) {
+      const routing = createHostSessionRoutingFromIndexes(inputs, nextIndexes)
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyMemoizedHostRouting(inputs, routing, build)
+      }
+      last = { inputs, routing, indexes: nextIndexes }
+      return routing
+    }
+  }
   recordLayoutFallback('renderer_save.host_routing_rebuild')
+  if (build === buildHostSessionRoutingFresh) {
+    const built = buildHostSessionRoutingWithIndexes(inputs)
+    last = { inputs, routing: built.routing, indexes: built.indexes }
+    return built.routing
+  }
   const routing = build(inputs)
-  last = { inputs, routing }
+  last = { inputs, routing, indexes: null }
   return routing
 }
 
@@ -144,18 +168,17 @@ function buildRepoHostById(
   return repoHostById
 }
 
-/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
-export function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
-  const worktreesByRepo = selectWorktreesByRepo(state)
-  const repoHostById = buildRepoHostById(state.repos)
-  const claims = indexWorktreeHostClaims(worktreesByRepo, repoHostById)
-  const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()
-  for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
-    restoredPrimaryByWorktreeId.set(normalizeWorkspaceSessionKeyToWorktreeId(key), hostId)
-  }
-  const { repoIdByWorktreeId, runtimeHostIdByWorktreeId } =
-    indexWorkspaceRuntimeHostOwnership(worktreesByRepo)
-
+function createHostSessionRoutingFromIndexes(
+  state: HostRoutingState,
+  indexes: RoutingInternalIndexes
+): HostSessionRouting {
+  const {
+    repoHostById,
+    claims,
+    restoredPrimaryByWorktreeId,
+    repoIdByWorktreeId,
+    runtimeHostIdByWorktreeId
+  } = indexes
   const resolveHostId = (worktreeId: string): ExecutionHostId => {
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
@@ -204,4 +227,35 @@ export function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessi
     return hostId
   }
   return { hostIdByWorktreeId, claims }
+}
+
+function buildHostSessionRoutingWithIndexes(state: HostRoutingState): {
+  routing: HostSessionRouting
+  indexes: RoutingInternalIndexes
+} {
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const repoHostById = buildRepoHostById(state.repos)
+  const claims = new Map<string, Set<ExecutionHostId>>()
+  for (const [id, hosts] of indexWorktreeHostClaims(worktreesByRepo, repoHostById)) {
+    claims.set(id, new Set(hosts))
+  }
+  const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()
+  for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
+    restoredPrimaryByWorktreeId.set(normalizeWorkspaceSessionKeyToWorktreeId(key), hostId)
+  }
+  const { repoIdByWorktreeId, runtimeHostIdByWorktreeId } =
+    indexWorkspaceRuntimeHostOwnership(worktreesByRepo)
+  const indexes: RoutingInternalIndexes = {
+    repoHostById,
+    claims,
+    restoredPrimaryByWorktreeId,
+    repoIdByWorktreeId,
+    runtimeHostIdByWorktreeId
+  }
+  return { routing: createHostSessionRoutingFromIndexes(state, indexes), indexes }
+}
+
+/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
+export function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
+  return buildHostSessionRoutingWithIndexes(state).routing
 }

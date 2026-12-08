@@ -143,9 +143,17 @@ export function refreshProjectedPartition(args: {
       overlay.loneEmptyGroupKeys
     )
     const prevLoaded = cached.cachedLoaded()
+    const carriedDelta = !prevLoaded ? cached.previousDeltaOf() : undefined
     const previousDelta: PreviousOverlayDelta | undefined =
-      prevLoaded && !baseDelta.moved && !loneEmptyChanged
-        ? { loaded: prevLoaded, changedKeys: dirtyList }
+      !baseDelta.moved && !loneEmptyChanged
+        ? prevLoaded
+          ? { loaded: prevLoaded, changedKeys: dirtyList }
+          : carriedDelta && carriedDelta.changedKeys !== null
+            ? {
+                loaded: carriedDelta.loaded,
+                changedKeys: [...new Set([...carriedDelta.changedKeys, ...dirtyList])]
+              }
+            : undefined
         : undefined
     next = cached.updated({
       session,

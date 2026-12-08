@@ -158,10 +158,11 @@ describe('StructuredConversationLabelChanges twin-repo reroute scoping', () => {
       const addedScope = windowWrittenWorkspaces(before, patch, touched, entries)
       expect(addedScope?.workspaces.has('wt-twin'), `add ${field}`).toBe(true)
       if (!layout) {
-        // Whole-field non-entries write falls back to undefined (full reconcile).
-        expect(windowWrittenWorkspaces(before, patch, new Map(), undefined), `whole ${field}`).toBe(
-          undefined
-        )
+        // Whole-field non-entries write diffs against `before` and scopes to the claimed workspace.
+        expect(
+          windowWrittenWorkspaces(before, patch, new Map(), undefined)?.workspaces.has('wt-twin'),
+          `whole ${field}`
+        ).toBe(true)
       }
       sessions.set(REMOTE_1, { ...before, ...patch })
       expect(

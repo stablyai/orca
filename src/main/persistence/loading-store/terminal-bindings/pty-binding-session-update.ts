@@ -66,8 +66,8 @@ export function applyPtyBinding(
   const tabs = rows?.[bindingWorktreeId]
   const tab = tabs?.find((t) => t.id === args.tabId)
   if (tab) {
-    // Replace, never edit, saved entries: incremental saves compare entries by identity but re-read
-    // container keys, so swapping the one entry in its map is enough.
+    // Replace every container on the path, never edit in place: incremental saves reuse unchanged
+    // containers and compare entries by identity.
     const boundTab = {
       ...tab,
       ...(args.correctStartupCwd !== undefined ? { startupCwd: args.correctStartupCwd } : {}),

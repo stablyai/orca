@@ -226,7 +226,8 @@ export function createRendererShutdownCheckpointService(
                   senderWindowKey,
                   ownershipFence.ownerOf,
                   secondaryClaims,
-                  ownershipFence.shareOf
+                  ownershipFence.shareOf,
+                  store
                 )
               : parsedView
             const staged = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -238,7 +239,17 @@ export function createRendererShutdownCheckpointService(
                   quitResumeRecordsFor,
                   reconnectFactsFor
                 )
-              : { session: fencedState, written: undefined }
+              : { session: fencedState, written: undefined, unchanged: false }
+            if (ORCA_LAYOUT_OWNER_IS_MAIN && staged.unchanged) {
+              recordSessionWriteTrace({
+                op: 'shutdown-stage',
+                hostId,
+                outcome: 'unchanged',
+                sender: attribution,
+                rejectedForeign
+              })
+              continue
+            }
             seenHosts.add(resolvedHost)
             pending.push({
               hostId,

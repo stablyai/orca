@@ -38,6 +38,10 @@ export type StateWriteOptions = {
   preservesWorktreeMetaKeys?: boolean
   /** Set only when a worktree metadata write leaves every workspace's title fields (`displayName`, host identity) unchanged. */
   preservesWindowTitleFields?: boolean
+  /** Exact worktree IDs deleted from `worktreeMeta`, so listeners can invalidate only those rows instead of every workspace. */
+  removedWorktreeMetaIds?: ReadonlySet<string>
+  /** Set only when a catalog write cannot re-home any surviving workspace's session partition. */
+  preservesRoutingCatalog?: boolean
 }
 
 type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
