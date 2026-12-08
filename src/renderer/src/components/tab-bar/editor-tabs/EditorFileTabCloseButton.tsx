@@ -25,6 +25,8 @@ export function EditorFileTabCloseButton({
       data-tab-close-button="true"
       aria-label={t('auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e', 'Close tab')}
       onPointerDown={(e) => e.stopPropagation()}
+      // Why: a focused button would make its pane active before onClick closes the tab.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
         e.stopPropagation()
         onClose()

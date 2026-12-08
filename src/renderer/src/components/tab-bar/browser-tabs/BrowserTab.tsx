@@ -199,6 +199,8 @@ export default function BrowserTab({
               : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
           }`}
           onPointerDown={(e) => e.stopPropagation()}
+          // Why: a focused button would make its pane active before onClick closes the tab.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation()
             onClose()

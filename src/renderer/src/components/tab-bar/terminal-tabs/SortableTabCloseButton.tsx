@@ -33,6 +33,8 @@ export function SortableTabCloseButton({
         }
       }}
       onMouseDown={(e) => {
+        // Why: a focused button would make its pane active before onClick closes the tab.
+        e.preventDefault()
         if (e.button === 0) {
           e.stopPropagation()
         }
