@@ -103,7 +103,12 @@ async function readSingleCodex(
     return null
   }
   const fresh = await host.fetchCodexForHome(account, home, signal)
-  if (fresh && !signal.aborted && isStillCurrent()) {
+  if (
+    fresh &&
+    !signal.aborted &&
+    isStillCurrent() &&
+    fresh.usageMetadata?.failureKind !== 'stale-token'
+  ) {
     host.applyCodexReading(account.id, fresh)
   }
   return fresh
@@ -126,7 +131,7 @@ async function readSingleClaude(
     ...host.claudeReadContext(),
     signal
   })
-  if (!signal.aborted && isStillCurrent()) {
+  if (!signal.aborted && isStillCurrent() && fresh.usageMetadata?.failureKind !== 'stale-token') {
     host.applyClaudeReading(account.id, fresh, before, startedAt)
   }
   return fresh
