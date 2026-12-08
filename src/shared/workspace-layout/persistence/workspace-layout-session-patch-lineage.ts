@@ -59,6 +59,10 @@ export function consumeLatestDeltaSession(session: WorkspaceSessionState): void 
   }
 }
 
+export function clearLatestDeltaSession(): void {
+  latestDeltaSession = null
+}
+
 /** Collect keys touched between `previous` and `current` along a single bounded lineage; null on fork, cap overflow, or unknown write. */
 export function patchDeltaKeysBetween(
   previous: WorkspaceSessionState,

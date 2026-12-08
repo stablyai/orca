@@ -8,6 +8,7 @@ import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
 import {
+  clearLatestDeltaSession,
   consumeLatestDeltaSession,
   hasPendingSessionPatchDeltaFor,
   MAX_SESSION_PATCH_DELTA_CHAIN,
@@ -115,6 +116,16 @@ function touchSlot(slotKey: string, slot: SessionRefsSlot): CachedSessionRefs {
     }
   }
   return { refs: slot.refs, keys: lazyKeys(slot) }
+}
+
+/** Drop cached refs slot(s) after a partition rollback so restored objects cannot hit stale entries. */
+export function invalidateCachedSessionRefs(partitionId?: WorkspaceSessionPartitionId): void {
+  if (partitionId === undefined) {
+    cachedSlots.clear()
+  } else {
+    cachedSlots.delete(partitionId)
+  }
+  clearLatestDeltaSession()
 }
 
 export function cachedSessionRefs(
