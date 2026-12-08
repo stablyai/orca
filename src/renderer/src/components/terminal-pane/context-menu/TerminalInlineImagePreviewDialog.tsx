@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { useTranslate } from '@/i18n/use-translate'
 
 export default function TerminalInlineImagePreviewDialog({
   canvas,
-  onClose
+  onClose,
+  onRestoreFocus
 }: {
   canvas: HTMLCanvasElement
   onClose: () => void
+  onRestoreFocus: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const dismissed = useRef(false)
   const [result, setResult] = useState<{ canvas: HTMLCanvasElement; src: string | null }>()
   const src = result?.canvas === canvas ? result.src : undefined
   useEffect(() => {
@@ -40,7 +43,15 @@ export default function TerminalInlineImagePreviewDialog({
       open
       onOpenChange={(open) => {
         if (!open) {
+          dismissed.current = true
           onClose()
+        }
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        // A tab switch or pane teardown can unmount the dialog without a dismissal.
+        if (dismissed.current) {
+          onRestoreFocus()
         }
       }}
       src={src}

@@ -12,14 +12,17 @@ import { useCallback, useRef } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { useTerminalPaneSplitActions } from '../layout/split/use-terminal-pane-split-actions'
-import { useTerminalContextMenuTrigger } from './use-terminal-context-menu-trigger'
+import {
+  useTerminalContextMenuTrigger,
+  type TerminalMenuInlineImage
+} from './use-terminal-context-menu-trigger'
 import { resetTerminalInputModes } from '../input/terminal-input-mode-reset'
 import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 
 type TerminalMenuState = {
   open: boolean
   setOpen: (open: boolean) => void
-  inlineImage: HTMLCanvasElement | null
+  inlineImage: TerminalMenuInlineImage | null
   point: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   paneCount: number

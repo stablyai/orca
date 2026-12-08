@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useTerminalInlineImageMenu } from './use-terminal-inline-image-menu'
+import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigger'
 import {
   Clipboard,
   Copy,
@@ -46,7 +47,7 @@ import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCop
 
 type TerminalContextMenuProps = {
   open: boolean
-  inlineImage?: HTMLCanvasElement | null
+  inlineImage?: TerminalMenuInlineImage | null
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
@@ -108,7 +109,11 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
       <DropdownMenu
         open={open}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen && Date.now() - menuOpenedAtRef.current < 100) {
+          if (
+            !nextOpen &&
+            !imagePreview.hasPendingPreview() &&
+            Date.now() - menuOpenedAtRef.current < 100
+          ) {
             return
           }
           onOpenChange(nextOpen)
@@ -130,6 +135,9 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           onCloseAutoFocus={(e) => {
             // Keep xterm focused instead of Radix's hidden trigger.
             e.preventDefault()
+            if (imagePreview.openAfterMenuClose()) {
+              return
+            }
             // Outside clicks release terminal focus; only reclaim after Escape or item selection.
             if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
               onRestoreTerminalFocus()

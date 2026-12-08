@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
+import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { paneIsCoveredByNativeChat } from '../chat/native-chat-covered-pane'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPasteSource } from '../input/paste/terminal-paste-model'
@@ -18,10 +21,15 @@ type UseTerminalContextMenuTriggerDeps = {
   ) => Promise<void>
 }
 
+export type TerminalMenuInlineImage = {
+  canvas: HTMLCanvasElement
+  restoreFocus: () => void
+}
+
 type TerminalContextMenuTrigger = {
   open: boolean
   setOpen: (open: boolean) => void
-  inlineImage: HTMLCanvasElement | null
+  inlineImage: TerminalMenuInlineImage | null
   point: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   onContextMenuCapture: (event: React.MouseEvent<HTMLDivElement>) => void
@@ -38,7 +46,7 @@ export function useTerminalContextMenuTrigger({
 }: UseTerminalContextMenuTriggerDeps): TerminalContextMenuTrigger {
   const menuOpenedAtRef = useRef(0)
   const [open, setMenuOpen] = useState(false)
-  const [inlineImage, setInlineImage] = useState<HTMLCanvasElement | null>(null)
+  const [inlineImage, setInlineImage] = useState<TerminalMenuInlineImage | null>(null)
   const setOpen = useCallback((nextOpen: boolean) => {
     if (!nextOpen) {
       setInlineImage(null)
@@ -97,14 +105,43 @@ export function useTerminalContextMenuTrigger({
       return
     }
 
+    const paneId = clickedPane?.id
+    const container = clickedPane?.container
     const terminal = clickedPane?.terminal
     const position =
       inlineImageAllowed && terminal?.element?.contains(event.target as Node)
         ? getTerminalBufferPositionForMouseEvent(terminal, event.nativeEvent)
         : null
-    setInlineImage(
+    const canvas =
       terminal && position
         ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
+        : null
+    setInlineImage(
+      canvas && terminal && container && paneId !== undefined
+        ? {
+            canvas,
+            restoreFocus: () => {
+              // A menu can outlive its pane, and another pane can reuse its numeric id.
+              if (
+                managerRef.current === manager &&
+                useAppStore.getState().activeModal === 'none' &&
+                container.isConnected &&
+                terminal.element?.checkVisibility({ checkVisibilityCSS: true }) &&
+                !container.closest('[inert]') &&
+                !paneIsCoveredByNativeChat({ container }) &&
+                manager
+                  .getPanes()
+                  .some(
+                    (pane) =>
+                      pane.id === paneId &&
+                      pane.terminal === terminal &&
+                      pane.container === container
+                  )
+              ) {
+                focusPaneIfFocusUnclaimed({ container, terminal })
+              }
+            }
+          }
         : null
     )
     menuOpenedAtRef.current = Date.now()
