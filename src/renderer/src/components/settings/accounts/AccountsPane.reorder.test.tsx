@@ -491,7 +491,7 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
         weekly: null,
         updatedAt: 1,
         status: 'error',
-        error: 'Your access token could not be refreshed',
+        error: 'backend-api/wham/usage failed: 401',
         usageMetadata: {
           attemptedAccount: { accountId: 'codex-stale', runtime: 'host', wslDistro: null }
         }

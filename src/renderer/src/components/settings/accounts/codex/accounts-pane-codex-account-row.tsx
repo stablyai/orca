@@ -221,7 +221,7 @@ export function renderCodexAccountRow(
       actions={
         <>
           {/* Keep maintenance actions lighter so account selection remains primary in dense lists. */}
-          {needsReauthentication ? (
+          {rowNeedsSignIn ? (
             <Button
               type="button"
               size="xs"
@@ -245,7 +245,7 @@ export function renderCodexAccountRow(
               onRename: () => setRenameTarget(renameTargetFor('codex', account, accountRuntimeView))
             }}
             signInAgain={
-              needsReauthentication
+              rowNeedsSignIn
                 ? undefined
                 : {
                     label: signInAgainLabel,
