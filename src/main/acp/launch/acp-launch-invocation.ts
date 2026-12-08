@@ -86,6 +86,7 @@ export async function resolveAcpLaunchUserOverrides(
       (basis.permissionMode === 'own' &&
         (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
   const configuredModel =
+    allowUserOverrides &&
     !agentSessionProviderHandleChainHead(basis.record.providerHandleChain) &&
     !basis.record.options?.model
       ? await spec.configuredModel?.(env)

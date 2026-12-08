@@ -44,6 +44,20 @@ export function resolveConfiguredModelSelection(input: {
   return { model: targetModel, ...(targetEffort !== undefined ? { effort: targetEffort } : {}) }
 }
 
+function isHandshakePassthroughError(
+  error: unknown,
+  connection: Pick<AcpStructuredConnection, 'exited' | 'closed'>,
+  signal?: AbortSignal
+): boolean {
+  return (
+    Boolean(signal?.aborted) ||
+    connection.exited ||
+    connection.closed ||
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error)
+  )
+}
+
 export async function applyAcpConfiguredModel(
   input: {
     launch: AcpStructuredLaunch
@@ -98,6 +112,9 @@ export async function applyAcpConfiguredModel(
       }
     }
   } catch (error) {
+    if (isHandshakePassthroughError(error, connection, bound.signal)) {
+      throw error
+    }
     deps.logger?.warn('ACP configured default model was not applied', {
       scope: 'acp-configured-model',
       agent: launch.spec.agent,
@@ -157,17 +174,11 @@ export async function restoreReplacementModel(
   ) {
     throw unavailable()
   }
-  const passthrough = (error: unknown) =>
-    signal.aborted ||
-    connection.exited ||
-    connection.closed ||
-    error instanceof AcpAuthRequiredError ||
-    isAcpAuthenticateFailure(error)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
     } catch (error) {
-      throw passthrough(error) ? error : unavailable(error)
+      throw isHandshakePassthroughError(error, connection, signal) ? error : unavailable(error)
     }
     if (options.read().current[key] !== value) {
       throw unavailable()
