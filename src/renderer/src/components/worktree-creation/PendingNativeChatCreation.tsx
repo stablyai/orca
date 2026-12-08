@@ -115,7 +115,7 @@ export default function PendingNativeChatCreation({
           ...(connectionId ? { connectionId } : {})
         }))
         const scope = pendingCreationChatDraftScopeKey(creationId)
-        // The first message opens the chat; later ones wait behind it as the chat's queue.
+        // The first message opens the chat; later ones wait here and join its first turn once it opens.
         if (pendingCreationHeldChatMessage(current) !== null) {
           holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
           store.updatePendingWorktreeCreation(creationId, {

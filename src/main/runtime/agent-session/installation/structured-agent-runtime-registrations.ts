@@ -14,7 +14,10 @@ import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
-import { nameChatFromClaudeRename } from '../naming/claude-user-rename'
+import {
+  acpConversationTitleSyncDeps,
+  nameChatFromClaudeRename
+} from '../naming/claude-user-rename'
 import { claudeAtRestDiscovery, codexAtRestSkillRoots } from './structured-agent-at-rest-discovery'
 import { acpListsCommandsAtRest } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -232,7 +235,8 @@ function createAcpAdapter(
       keptWork: async (sessionId) => {
         const work = await context.host()?.currentWork(sessionId)
         // The oldest unanswered send is the prompt the agent owes; later ones are queued behind it.
-        const send = work?.restatedSubmissions()[0]
+        const sends = work?.restatedSubmissions() ?? []
+        const send = sends[0]
         const turn = work?.activeTurn()
         const body = turn?.item.body
         const sentAt =
@@ -240,6 +244,7 @@ function createAcpAdapter(
         return {
           turnId: turn?.turnId ?? null,
           unansweredSendId: send?.clientMessageId ?? null,
+          unansweredSendIds: sends.map((s) => s.clientMessageId),
           sentAt: sentAt ?? null
         }
       },
@@ -252,6 +257,12 @@ function createAcpAdapter(
         })
       },
       logger: deps.logger,
+      ...acpConversationTitleSyncDeps({
+        source: spec.agent,
+        store: context.store,
+        naming: deps.conversationNaming,
+        logger: deps.logger
+      }),
       onEvent: context.deliverLifecycle
     })
   }

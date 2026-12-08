@@ -21,6 +21,7 @@ export type MarkdownLinkTarget =
       relativePath: string
       line?: number
       column?: number
+      anchor?: string
     }
   | {
       kind: 'file'
@@ -74,6 +75,10 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -124,6 +129,9 @@ export function resolveMarkdownLinkTarget(
   const hashParsed = parseLineHashFragment(resolved.hash)
   // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
   const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
+  if (trailing.line !== undefined && hasEmptyBasename(pathForClassification)) {
+    return null
+  }
   const line = hashParsed?.line ?? trailing.line
   const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
 
@@ -138,7 +146,9 @@ export function resolveMarkdownLinkTarget(
       absolutePath: pathForClassification,
       relativePath,
       line,
-      column
+      column,
+      // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+      anchor: hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
     }
   }
 

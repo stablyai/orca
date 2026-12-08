@@ -96,7 +96,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     nextOrdinal: number | null
   }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
-  observer(input: JournalObserverRead): Promise<JournalObserverResult>
+  observer(
+    input: JournalObserverRead,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalObserverResult>
   work(input: JournalSqlWorkRead, options?: { signal?: AbortSignal }): Promise<JournalSqlWorkResult>
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>

@@ -1,19 +1,18 @@
-import { accountsAfterInOrder } from '../../../shared/agent-accounts/next-account-in-order'
-import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap,
-  type AutomaticAccountSwitchProvider
+  restoreAutomaticAccountSwitchProviderMap
 } from '../../../shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
   collectAgyGroupResets,
   isAgyCredentialSignedIn,
   parseEligibleAgySwitchCut,
   pickAgySwitchCandidate,
+  readAgySwitchBackups,
   type AgyQuotaGroup
 } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
@@ -22,14 +21,12 @@ import {
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from '../../antigravity/antigravity-transcript-import'
+import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import {
   AntigravitySelectionSuperseded,
   isDefinitePrePublishFailure
 } from '../../antigravity/native-account-selection-commit'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
-import { antigravityOAuthGrant } from '../../antigravity/native-account-usage-schema'
 import {
   usageLimitCutLaunch,
   sameAccountHome
@@ -46,16 +43,15 @@ import {
   automaticSwitchCutIdentity,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
-  type AccountSwitchStatePatch,
-  type AutomaticAccountSwitchCut,
-  type AutomaticAccountSwitchRequest
+  type AccountSwitchStatePatch
 } from './automatic-account-switch'
+import type {
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
+  HostAutomaticAccountSwitchRequest
+} from './automatic-switch-adapter'
 
-export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchRequest, 'provider'> & {
-  provider: AutomaticAccountSwitchProvider
-  hostId: string
-}
-export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
+export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
@@ -94,13 +90,18 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  const sameSettings = () => sameAutomaticSwitchSettings('antigravity', settings, deps.settings())
+  const sameSettings = (latest = deps.settings()) =>
+    sameAutomaticSwitchSettings('antigravity', settings, latest) &&
+    latest.antigravityChatAuth === settings.antigravityChatAuth &&
+    latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+    latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
   if (!(await service.automaticSelectionReady()) || !sameSettings()) {
     return undefined
   }
   const signIn = antigravityChatSignIn.get().revision
   const environmentRevision = hostShellEnvironmentRevision()
   const cooldowns = settings.accountCooldowns?.antigravity
+  const paused = readPausedAccountIds(settings, 'antigravity')
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
 
   const stillValid = () =>
@@ -109,43 +110,9 @@ export async function switchAntigravityAfterLimit(
     antigravityChatSignIn.get().revision === signIn &&
     hostShellEnvironmentRevision() === environmentRevision
 
-  const snapshot = await service.runPromptFreeUsageOp(async (readDeps) => {
-    const vault = await readDeps.store.read()
-    const sourceAccount =
-      !vault.pendingAutomaticSelection && vault.selectedAccountId && vault.accounts.length > 1
-        ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
-        : undefined
-    if (!sourceAccount) {
-      return undefined
-    }
-    let sourceGrant: string | undefined
-    try {
-      sourceGrant = antigravityOAuthGrant(readDeps.parseCredential(sourceAccount.credentials))
-    } catch {
-      return undefined
-    }
-    const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-    const backups: {
-      account: AntigravityAccountVault['accounts'][number]
-      parsed: ReturnType<typeof readDeps.parseCredential>
-    }[] = []
-    for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
-      if (sourceAccount.subject && sourceAccount.subject === account.subject) {
-        continue
-      }
-      try {
-        const parsed = readDeps.parseCredential(account.credentials)
-        const grant = antigravityOAuthGrant(parsed)
-        if (
-          isAgyCredentialSignedIn(parsed, now) &&
-          !(sourceGrant && grant && sourceGrant === grant)
-        ) {
-          backups.push({ account, parsed })
-        }
-      } catch {}
-    }
-    return backups.length > 0 ? { selectedAccountId: vault.selectedAccountId!, backups } : undefined
-  })
+  const snapshot = await service.runPromptFreeUsageOp(async (readDeps) =>
+    readAgySwitchBackups(await readDeps.store.read(), readDeps.parseCredential, paused, now)
+  )
   if (!snapshot || !stillValid()) {
     return undefined
   }
@@ -172,6 +139,7 @@ export async function switchAntigravityAfterLimit(
     return found
   }
 
+  const reasons: AutomaticAccountSwitchSkip[] = []
   for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
     const { cut, home } = trigger
     if (
@@ -181,24 +149,30 @@ export async function switchAntigravityAfterLimit(
     ) {
       continue
     }
+    if (!snapshot.backups.length) {
+      reasons.push({ cut: trigger, reason: snapshot.noBackupReason })
+      continue
+    }
     const candidate = pickCandidate(group)
     if (!candidate) {
+      reasons.push({ cut: trigger, reason: 'all-cooling-down' })
       continue
     }
     const current = () => stillValid() && input.isCurrent(trigger)
-    const store = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
+    const transcript = await findAntigravitySessionTranscript({
+      sessionId: trigger.id,
+      providerSessionId: handle.nativeId,
       accountHome: home,
       launchEnv: env
     })
-    const transcript = store
-      ? await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
-          providerSessionId: handle.nativeId,
-          store,
-          launchEnv: env,
-          workspaceCwd: ''
-        })
-      : null
-    if (!transcript || !current()) {
+    if (!stillValid()) {
+      return undefined
+    }
+    if (!input.isCurrent(trigger)) {
+      continue
+    }
+    if (!transcript) {
+      reasons.push({ cut: trigger, reason: 'history-cannot-move' })
       continue
     }
     const { resetAt, handledIds, groupResets } = collectAgyGroupResets(
@@ -266,7 +240,22 @@ export async function switchAntigravityAfterLimit(
           }
         )
         committed = selected?.activeAccountId === candidate.accountId
-        return committed ? { ...trigger, movedTo: candidate.label } : undefined
+        if (!committed) {
+          return undefined
+        }
+        const handledSet = new Set(handledIds)
+        const handled = eligibleCuts
+          .map((entry) => entry.trigger)
+          .filter((entry) => handledSet.has(automaticSwitchCutIdentity(entry.id, entry.cut)))
+        const skippedReasons = reasons.filter(
+          (entry) => !handledSet.has(automaticSwitchCutIdentity(entry.cut.id, entry.cut.cut))
+        )
+        return {
+          ...trigger,
+          movedTo: candidate.label,
+          handled,
+          ...(skippedReasons.length ? { skippedReasons } : {})
+        }
       } catch (error) {
         definiteUnpublished = isDefinitePrePublishFailure(error)
         if (!(error instanceof AntigravitySelectionSuperseded)) {
@@ -297,5 +286,5 @@ export async function switchAntigravityAfterLimit(
       }
     })
   }
-  return undefined
+  return reasons.length && stillValid() ? { reasons } : undefined
 }

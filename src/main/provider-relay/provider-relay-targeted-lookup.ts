@@ -16,6 +16,7 @@ import {
   noteProviderRelayFilterSupport,
   noteTargetedProviderRelayObservation,
   providerRelayFilterSupport,
+  providerRelayListingInvalidatedSince,
   reusableProviderRelayInstanceListing,
   startProviderRelayInstanceListing,
   type InstanceListing
@@ -34,13 +35,25 @@ type TargetedProbeOutcome =
   | { kind: 'failed' }
 
 /** Single-flight first targeted probe per daemon start while filter support is unknown. */
-const targetedProbes = new Map<string, Promise<TargetedProbeOutcome>>()
+const targetedProbes = new Map<
+  string,
+  { relayId: string; promise: Promise<TargetedProbeOutcome> }
+>()
 
-/** Invalidates cached listings and in-flight probes after a shared relay hand-back/exit. */
+/** Invalidates cached listings and in-flight probes scoped to the affected relay or instance. */
 export function invalidateProviderRelayLookup(instance?: string, relayId?: string): void {
   invalidateProviderRelayInstanceListing(instance, relayId)
   if (instance !== undefined) {
-    targetedProbes.delete(instance)
+    const probe = targetedProbes.get(instance)
+    if (probe && (relayId === undefined || probe.relayId === relayId)) {
+      targetedProbes.delete(instance)
+    }
+  } else if (relayId !== undefined) {
+    for (const [key, probe] of targetedProbes) {
+      if (probe.relayId === relayId) {
+        targetedProbes.delete(key)
+      }
+    }
   } else {
     targetedProbes.clear()
   }
@@ -124,7 +137,10 @@ export async function lookupProviderRelayInstance(
   let retriedAfterInvalidation = false
   const finishEntry = async (entry: InstanceListing) => {
     const resolved = await resolveFromListing(entry, relayId, observe)
-    if (!entry.invalidated) {
+    if (
+      !entry.invalidated &&
+      !providerRelayListingInvalidatedSince(entry.startedAtEpoch, instance, relayId)
+    ) {
       return { done: true as const, value: resolved }
     }
     if (retriedAfterInvalidation) {
@@ -134,7 +150,7 @@ export async function lookupProviderRelayInstance(
     return { done: false as const }
   }
   const finishTargeted = async (outcome: Extract<TargetedProbeOutcome, { kind: 'targeted' }>) => {
-    const stale = () => outcome.epoch !== currentProviderRelayListingEpoch()
+    const stale = () => providerRelayListingInvalidatedSince(outcome.epoch, instance, relayId)
     if (!stale() && outcome.info && !observe) {
       await keepListedProviderRelays(providerRelayChannel(client), instance, [outcome.info])
     }
@@ -151,7 +167,7 @@ export async function lookupProviderRelayInstance(
     return { done: false as const }
   }
   for (;;) {
-    const cached = reusableProviderRelayInstanceListing(instance, fresh)
+    const cached = reusableProviderRelayInstanceListing(instance, fresh, relayId)
     if (cached) {
       const settled = await finishEntry(cached)
       if (settled.done) {
@@ -160,7 +176,9 @@ export async function lookupProviderRelayInstance(
       continue
     }
     if (providerRelayFilterSupport(instance) === 'unsupported') {
-      const settled = await finishEntry(startProviderRelayInstanceListing(client, instance, fresh))
+      const settled = await finishEntry(
+        startProviderRelayInstanceListing(client, instance, fresh, relayId)
+      )
       if (settled.done) {
         return settled.value
       }
@@ -168,7 +186,7 @@ export async function lookupProviderRelayInstance(
     }
     const inFlightProbe = targetedProbes.get(instance)
     if (inFlightProbe) {
-      const probe = await inFlightProbe
+      const probe = await inFlightProbe.promise
       if (probe.kind === 'adopted') {
         const settled = await finishEntry(probe.entry)
         if (settled.done) {
@@ -191,11 +209,11 @@ export async function lookupProviderRelayInstance(
     let query = querySingleRelay(client, instance, relayId)
     if (needsProbe) {
       const tracked = query.finally(() => {
-        if (targetedProbes.get(instance) === tracked) {
+        if (targetedProbes.get(instance)?.promise === tracked) {
           targetedProbes.delete(instance)
         }
       })
-      targetedProbes.set(instance, tracked)
+      targetedProbes.set(instance, { relayId, promise: tracked })
       query = tracked
     }
     const outcome = await query

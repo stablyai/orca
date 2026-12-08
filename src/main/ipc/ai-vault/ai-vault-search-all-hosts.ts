@@ -88,8 +88,10 @@ export async function searchAllExecutionHosts(
   await Promise.all(
     walks.map((walk) => fetchHostPage(walk, resumed?.hosts[walk.executionHostId] ?? null))
   )
-  const hits = await drainMergedPage(walks, limit, sort)
-  return mergedSearchResponse(walks, { limit, sort, key }, hits, Date.now() - startedAt)
+  const hits = await drainMergedPage(walks, limit, sort, resumed?.after)
+  // An empty page took no turn, so it keeps the turn it started from.
+  const after = sort === 'relevance' ? (hits.at(-1)?.executionHostId ?? resumed?.after) : undefined
+  return mergedSearchResponse(walks, { limit, sort, key, after }, hits, Date.now() - startedAt)
 }
 
 /** Every leg answers in the merged order; the cursor and debug are this merge's own. */
@@ -195,10 +197,16 @@ async function advanceHostWalk(walk: HostWalk): Promise<void> {
 async function drainMergedPage(
   walks: readonly HostWalk[],
   limit: number,
-  sort: MergedSort
+  sort: MergedSort,
+  after: string | undefined
 ): Promise<AiVaultSearchHit[]> {
   const hits: AiVaultSearchHit[] = []
-  let turn = 0
+  // Walks are in host-id order and the last turn's host may have run out, so compare ids.
+  const resumeAt =
+    after === undefined
+      ? 0
+      : walks.findIndex((walk) => walk.executionHostId.localeCompare(after) > 0)
+  let turn = Math.max(resumeAt, 0)
   while (hits.length < limit) {
     // Every head must be known before picking, so a lagging host is never skipped.
     for (const walk of walks) {
@@ -240,7 +248,7 @@ function mostRecentWalk(walks: readonly HostWalk[]): HostWalk | null {
 
 function mergedSearchResponse(
   walks: readonly HostWalk[],
-  query: { limit: number; sort: MergedSort; key: string },
+  query: { limit: number; sort: MergedSort; key: string; after?: string },
   hits: AiVaultSearchHit[],
   durationMs: number
 ): AiVaultSearchResponse {
