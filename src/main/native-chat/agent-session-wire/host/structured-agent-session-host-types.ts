@@ -217,7 +217,12 @@ export type StructuredAgentSessionHostDeps = {
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: {
+    enabled: () => boolean
+    thresholdTokens?: (provider: AgentSessionRecord['provider']) => number | null
+    /** Delay after turn completion before threshold compaction fires; defaults to 1.5s. */
+    thresholdDelayMs?: number
+  }
   usageLimitAutoContinue?: UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

@@ -84,6 +84,32 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
     ]
   },
+  autoCompactThresholds: {
+    targetSectionId: 'chat-auto-compact-thresholds',
+    title: translate(
+      'components.settings.nativeChat.autoCompactTitle',
+      'Auto-compact by context size'
+    ),
+    description: translate(
+      'components.settings.nativeChat.autoCompactCopy',
+      'Automatically runs /compact after a turn finishes once a chat reaches the configured token threshold, keeping the prompt cache warm and avoiding higher context pricing tiers.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.autoCompactSearchAutoCompact',
+        'auto compact'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.autoCompactSearchThreshold',
+        'threshold'
+      ),
+      ...translateSearchKeyword('components.settings.nativeChat.autoCompactSearchTokens', 'tokens'),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.autoCompactSearchContext',
+        'context'
+      )
+    ]
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
