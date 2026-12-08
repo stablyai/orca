@@ -183,8 +183,7 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || switchesTo !== undefined || targetsOtherAgent) &&
-      session.agentWorking
+      ...((message.body.command !== undefined || targetsOtherAgent) && session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
@@ -269,22 +268,18 @@ export function queuedMessagesQueuePause(
 
 /** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands and cross-agent cards never steer. */
 export function queuedMessageCardSteers(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'switchesTo' | 'targetsOtherAgent'>
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>
 ): boolean {
   return (
-    card.hold !== 'paused' &&
-    card.hold !== 'returned' &&
-    !card.command &&
-    !card.switchesTo &&
-    !card.targetsOtherAgent
+    card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
   )
 }
 
-/** The first waiting card that will move the chat to another agent, or null. */
+/** The first eligible waiting card that will move the chat to another agent, or null. */
 export function queuedAgentSwitch(
   cards: readonly QueuedMessageCard[]
 ): { agent: string; messageId: string } | null {
-  const match = cards.find((card) => card.state === 'waiting' && card.switchesTo !== undefined)
+  const match = cards.find((card) => card.resumeEligible && card.switchesTo !== undefined)
   return match?.switchesTo ? { agent: match.switchesTo, messageId: match.messageId } : null
 }
 
