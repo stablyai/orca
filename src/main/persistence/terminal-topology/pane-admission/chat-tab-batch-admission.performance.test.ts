@@ -316,7 +316,7 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
     const batched = applyChatTabBatchToSession(LOCAL_EXECUTION_HOST_ID, initial, steps, views)
     expect(batched.session).not.toBeNull()
 
-    const cached = cachedSessionRefsForSession(batched.session!)
+    const cached = cachedSessionRefsForSession(batched.session!, LOCAL_EXECUTION_HOST_ID)
     const fresh = buildFreshSessionRefsForSession(batched.session!)
     expect(cached).not.toBeNull()
     expect(fresh).not.toBeNull()
@@ -439,7 +439,7 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
       expect(JSON.stringify(batched.views ?? initialViews)).toBe(JSON.stringify(seqViews))
 
       if (batched.session) {
-        const cached = cachedSessionRefsForSession(batched.session)
+        const cached = cachedSessionRefsForSession(batched.session, LOCAL_EXECUTION_HOST_ID)
         const fresh = buildFreshSessionRefsForSession(batched.session)
         expect(cached).not.toBeNull()
         expect(fresh).not.toBeNull()

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
@@ -63,7 +64,7 @@ describe.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(ORCA_LAYOUT_OWNER_IS_MAIN).toBe(false)
       const session = makeSession()
 
-      const first = tieWorkspaces([session], [WS_A], [])
+      const first = tieWorkspaces([session], [WS_A], [], LOCAL_EXECUTION_HOST_ID)
       expect(first).not.toBeNull()
       expect([...first!.tied]).toEqual([WS_A])
 
@@ -80,12 +81,12 @@ describe.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         ptyId: null
       })
 
-      const second = tieWorkspaces([session], [WS_A], [])
+      const second = tieWorkspaces([session], [WS_A], [], LOCAL_EXECUTION_HOST_ID)
       expect(second).not.toBeNull()
       expect(second!.refs).not.toBe(first!.refs)
       expect(second!.tied.has(WS_B)).toBe(true)
 
-      const third = cachedSessionRefsForSession(session)
+      const third = cachedSessionRefsForSession(session, LOCAL_EXECUTION_HOST_ID)
       expect(third).not.toBeNull()
       expect(third!.refs).not.toBe(second!.refs)
     })

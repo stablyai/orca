@@ -230,7 +230,9 @@ export function removeWorkspaceSessionOwnersInPartition(
   ]
   const forgot = forgetHeldWorktrees(runtime, resolved, ownerKeys)
   const current = owner.getWorkspaceSession(resolved)
-  const cachedRefs = ORCA_LAYOUT_OWNER_IS_MAIN ? cachedSessionRefsForSession(current) : null
+  const cachedRefs = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? cachedSessionRefsForSession(current, resolved)
+    : null
   const writtenScope: WrittenWorkspaceScope | undefined = (() => {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !cachedRefs) {
       return undefined

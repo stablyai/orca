@@ -1,12 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  savedSessionPartitionIds,
-  type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
-import { assignWorkspaceSessionPartition } from '../../terminal-topology/pane-ownership/terminal-topology-membership'
-import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
+import {
+  capturePartitionRefs,
+  invalidateChangedPartitionRefs,
+  partitionRefsChanged,
+  restorePartitionRefs
+} from './durable-mutation-partition-refs'
 import type { DurableMutationBatchRunner } from './durable-mutation-single'
 import type {
   AdmittedDurableMutation,
@@ -14,21 +12,12 @@ import type {
   QueuedDurableMutationBatch,
   QueuedDurableMutationEntry
 } from './primary-state-write-context'
-import {
-  stopAfterFailedPrimaryStateMutation,
-  type PrimaryStateWriteOperationsRuntime
-} from './primary-state-write-runtime'
+import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 /** Bound group-commit batches by count and apply time so bursts yield without blocking main. */
 export const MAX_DURABLE_MUTATION_BATCH_SIZE = 64
 export const MAX_DURABLE_MUTATION_BATCH_APPLY_MS = 50
-
-type PartitionRefSnapshot = {
-  local: WorkspaceSessionState
-  remote: Map<WorkspaceSessionPartitionId, WorkspaceSessionState>
-  held: Map<WorkspaceSessionPartitionId, PartitionHeldLayout>
-}
 
 type AppliedBatchEntry = {
   entry: QueuedDurableMutationEntry
@@ -38,65 +27,6 @@ type AppliedBatchEntry = {
 type CommitChunkFailure = {
   error: unknown
   replayEntries: readonly QueuedDurableMutationEntry[]
-}
-
-function capturePartitionRefs(runtime: PrimaryStateWriteOperationsRuntime): PartitionRefSnapshot {
-  const remote = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
-  const byHost = runtime.state.workspaceSessionsByHostId
-  if (byHost) {
-    for (const hostId of savedSessionPartitionIds(byHost)) {
-      if (hostId === LOCAL_EXECUTION_HOST_ID) {
-        continue
-      }
-      const session = byHost[hostId]
-      if (session !== undefined) {
-        remote.set(hostId, session)
-      }
-    }
-  }
-  return { local: runtime.state.workspaceSession, remote, held: new Map(runtime.heldLayouts) }
-}
-
-function partitionRefsChanged(
-  runtime: PrimaryStateWriteOperationsRuntime,
-  before: PartitionRefSnapshot
-): boolean {
-  if (runtime.state.workspaceSession !== before.local) {
-    return true
-  }
-  const byHost = runtime.state.workspaceSessionsByHostId
-  for (const [hostId, session] of before.remote) {
-    if (byHost?.[hostId] !== session) {
-      return true
-    }
-  }
-  if (runtime.heldLayouts.size !== before.held.size) {
-    return true
-  }
-  for (const [hostId, views] of before.held) {
-    if (runtime.heldLayouts.get(hostId) !== views) {
-      return true
-    }
-  }
-  return false
-}
-
-function restorePartitionRefs(
-  runtime: PrimaryStateWriteOperationsRuntime,
-  before: PartitionRefSnapshot
-): void {
-  if (runtime.state.workspaceSession !== before.local) {
-    assignWorkspaceSessionPartition(runtime.state, LOCAL_EXECUTION_HOST_ID, before.local)
-  }
-  for (const [hostId, session] of before.remote) {
-    if (runtime.state.workspaceSessionsByHostId?.[hostId] !== session) {
-      assignWorkspaceSessionPartition(runtime.state, hostId, session)
-    }
-  }
-  runtime.heldLayouts.clear()
-  for (const [hostId, views] of before.held) {
-    runtime.heldLayouts.set(hostId, views)
-  }
 }
 
 export function canJoinDurableMutationBatch(
@@ -128,6 +58,7 @@ async function commitAppliedChunk(
     if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
       const hasRollback = applied.some(({ mutation }) => mutation.rollback !== undefined)
       if (hasRollback) {
+        const beforeRollback = capturePartitionRefs(runtime)
         try {
           runner.runAdmittedCallback('rollback', () => {
             for (let index = applied.length - 1; index >= 0; index--) {
@@ -140,6 +71,8 @@ async function commitAppliedChunk(
             entry.reject(rollbackError)
           }
           throw rollbackError
+        } finally {
+          invalidateChangedPartitionRefs(runtime, beforeRollback)
         }
       }
       const replayEntries: QueuedDurableMutationEntry[] = []

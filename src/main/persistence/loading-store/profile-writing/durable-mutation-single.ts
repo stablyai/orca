@@ -1,3 +1,4 @@
+import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
@@ -55,6 +56,14 @@ export async function executeSingleDurableMutation<T>(
       } catch (rollbackError) {
         await stopAfterFailedPrimaryStateMutation(runtime, rollbackError)
         throw rollbackError
+      } finally {
+        if (mutation.writtenHostIds) {
+          for (const hostId of mutation.writtenHostIds) {
+            invalidateCachedSessionRefs(hostId)
+          }
+        } else {
+          invalidateCachedSessionRefs()
+        }
       }
     }
     throw error

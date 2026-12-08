@@ -233,7 +233,7 @@ it('keeps partial reload and session patch delta chains bounded after 40 writes'
     expect(hasPendingSessionPatchDeltaFor(sessions[i]!)).toBe(false)
   }
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(true)
-  expect(tieWorkspaces([latestSession], [key(40 % 12)], [])).not.toBeNull()
+  expect(tieWorkspaces([latestSession], [key(40 % 12)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(false)
   // Two consecutive commands overwrite the single slot without chaining.
   const step41 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestSession, {
@@ -253,7 +253,7 @@ it('keeps partial reload and session patch delta chains bounded after 40 writes'
   }).session!
   expect(hasPendingSessionPatchDeltaFor(step41)).toBe(false)
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(true)
-  expect(tieWorkspaces([step42], [key(4)], [])).not.toBeNull()
+  expect(tieWorkspaces([step42], [key(4)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(false)
 })
 

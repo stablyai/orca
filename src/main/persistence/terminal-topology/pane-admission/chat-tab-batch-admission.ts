@@ -84,10 +84,10 @@ export function applyChatTabBatchToSession(
   const testing = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
   const forceFullLoad = !ORCA_LAYOUT_OWNER_IS_MAIN || (testing && isReplayingFullSlicedOracle())
   const initialCached =
-    !forceFullLoad && steps.length > 1 ? cachedSessionRefsForSession(session) : null
+    !forceFullLoad && steps.length > 1 ? cachedSessionRefsForSession(session, hostId) : null
 
   let fast: FastBatchState | null = initialCached
-    ? createFastBatchState(session, views, initialCached.refs)
+    ? createFastBatchState(session, views, initialCached.refs, hostId)
     : null
   let currentSession = session
   let currentViews = views

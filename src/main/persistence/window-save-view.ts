@@ -115,7 +115,9 @@ function storedWithViewRecord(
     effectiveRecord = { workspaces: missingOwners }
   }
   const context = nameBasedLoadContext()
-  const tied = tieWorkspaces([stored], effectiveRecord.workspaces, [], { adaptiveCap: true })
+  const tied = tieWorkspaces([stored], effectiveRecord.workspaces, [], partition, {
+    adaptiveCap: true
+  })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
   if (!slice) {
     recordLayoutFallback('window_view_save.whole_partition_load')

@@ -82,7 +82,7 @@ export function collectPartitionedTabAndLeafIds(
   const seedRefs = [...recordTabIds.map(rowShareRef), ...recordLeafIds.map(leafShareRef)]
   let seedWorkspaces: readonly string[] | null = record.workspaces
   if (record.workspaces.length > MAX_SLICED_WORKSPACES && hints) {
-    const cached = cachedSessionRefsForSession(stored)
+    const cached = cachedSessionRefsForSession(stored, partition)
     const allLeavesIndexed =
       cached !== null &&
       recordLeafIds.every((leafId) => cached.refs.keysFor(leafShareRef(leafId)).size > 0)
@@ -100,7 +100,7 @@ export function collectPartitionedTabAndLeafIds(
     }
   }
   const tied = seedWorkspaces
-    ? tieWorkspaces([stored], seedWorkspaces, seedRefs, { adaptiveCap: true })
+    ? tieWorkspaces([stored], seedWorkspaces, seedRefs, partition, { adaptiveCap: true })
     : null
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
   if (!sliced) {

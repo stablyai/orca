@@ -24,6 +24,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export type FastBatchState = {
+  hostId: WorkspaceSessionPartitionId
   working: Record<string, unknown>
   clonedMaps: Set<string>
   emptiedFields: Set<string>
@@ -39,9 +40,11 @@ export type FastBatchState = {
 export function createFastBatchState(
   session: WorkspaceSessionState,
   views: PartitionHeldLayout | undefined,
-  sourceRefs: SessionRefsIndex
+  sourceRefs: SessionRefsIndex,
+  hostId: WorkspaceSessionPartitionId
 ): FastBatchState {
   return {
+    hostId,
     working: { ...session },
     clonedMaps: new Set(),
     emptiedFields: new Set(),
@@ -112,7 +115,7 @@ export function applyFullStepToFastBatch(
   if (appliedWorkspaces && refreshBatchRefsForKeys(fast, nextSession, appliedWorkspaces)) {
     return true
   }
-  const rebuilt = cachedSessionRefsForSession(nextSession)
+  const rebuilt = cachedSessionRefsForSession(nextSession, fast.hostId)
   if (!rebuilt) {
     return false
   }

@@ -75,7 +75,12 @@ function finishTiedPaneSlice(
     return null
   }
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyCachedSessionRefsIndex(session, tied.refs, () => buildFreshSessionRefsForSession(session))
+    verifyCachedSessionRefsIndex(
+      session,
+      tied.refs,
+      () => buildFreshSessionRefsForSession(session),
+      tied.orderedKeys
+    )
   }
   const sliced = loadTiedSlice(hostId, session, tied, context)
   return sliced ? { ...sliced, tied: tied.tied } : null
@@ -92,7 +97,12 @@ export function loadBatchCommandSlice(
     ...new Set(items.flatMap((item) => [item.workspace, ...(item.extraWorkspaces ?? [])]))
   ]
   const refs = items.flatMap((item) => commandRefs(session, item))
-  return finishTiedPaneSlice(hostId, session, tieWorkspaces([session], workspaces, refs), context)
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspaces([session], workspaces, refs, hostId),
+    context
+  )
 }
 
 /** The sliced load using a caller-owned `SessionRefsIndex` (checked by the cache oracle in test/e2e). */

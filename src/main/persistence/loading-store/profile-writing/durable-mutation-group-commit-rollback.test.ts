@@ -532,7 +532,7 @@ describe('durable mutation group commit rollback and bounds', () => {
         [remoteHost, remoteWs, 'chat-gc-remote']
       ] as const) {
         const session = harness.store.getWorkspaceSession(hostId)
-        const cached = cachedSessionRefsForSession(session)
+        const cached = cachedSessionRefsForSession(session, hostId)
         const fresh = buildFreshSessionRefsForSession(session)
         expect(cached).not.toBeNull()
         expect(fresh).not.toBeNull()

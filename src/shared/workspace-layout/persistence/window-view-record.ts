@@ -111,7 +111,9 @@ function loadWindowWorkspaces(
   if (options?.skipSlice) {
     return loadWorkspaceLayoutWithoutReport(hostId, session, context)
   }
-  const tied = workspaces ? tieWorkspaces([session], workspaces, [], { adaptiveCap: true }) : null
+  const tied = workspaces
+    ? tieWorkspaces([session], workspaces, [], hostId, { adaptiveCap: true })
+    : null
   const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
   if (!slice) {
     recordLayoutFallback('window_view_record.whole_loader_load')
