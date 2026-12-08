@@ -88,9 +88,9 @@ export function WorktreeTitleInlineRename({
         return
       }
 
-      measureTitleTruncated(node)
       const updateTitleTruncated = () => measureTitleTruncated(node)
       if (typeof ResizeObserver === 'undefined') {
+        updateTitleTruncated()
         window.addEventListener('resize', updateTitleTruncated)
         removeTitleResizeListenerRef.current = () =>
           window.removeEventListener('resize', updateTitleTruncated)

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefCallback } from 'react'
+import { flushSync } from 'react-dom'
 import type { UsageRowWidths } from './status-bar-usage-collapse'
 
 function widthOf(element: Element | null): number {
@@ -73,29 +74,31 @@ const MEASURED_ELEMENTS = '[data-measure-chip],[data-measure-unit],[data-measure
 export function useUsageRowWidths(): [RefCallback<HTMLElement>, UsageRowWidths | null] {
   const [area, setArea] = useState<HTMLElement | null>(null)
   const [widths, setWidths] = useState<UsageRowWidths | null>(null)
-  // Why layout: the first read lands before paint, so a narrow bar never flashes the full row.
   useLayoutEffect(() => {
     if (!area || typeof ResizeObserver !== 'function') {
       return
     }
     const read = (): void => {
       const next = readUsageRowWidths(area)
-      setWidths((previous) => (sameWidths(previous, next) ? previous : next))
+      // Commit the compact row before paint so a narrow bar never flashes the full row.
+      flushSync(() => setWidths((previous) => (sameWidths(previous, next) ? previous : next)))
     }
     const resize = new ResizeObserver(read)
     resize.observe(area)
-    for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
+    const elements = area.querySelectorAll(MEASURED_ELEMENTS)
+    const measured = new WeakSet(elements)
+    for (const element of elements) {
       resize.observe(element)
     }
-    // Why: providers joining or leaving add measuring elements the resize observer hasn't seen.
     const mutations = new MutationObserver(() => {
       for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
-        resize.observe(element)
+        if (!measured.has(element)) {
+          measured.add(element)
+          resize.observe(element)
+        }
       }
-      read()
     })
     mutations.observe(area, { childList: true, subtree: true })
-    read()
     return () => {
       resize.disconnect()
       mutations.disconnect()

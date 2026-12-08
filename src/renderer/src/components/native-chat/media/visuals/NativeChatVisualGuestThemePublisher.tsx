@@ -8,17 +8,23 @@ import { useNativeChatStoreAppearanceStyle } from '../../appearance/use-native-c
 import { readNativeChatVisualTheme } from './use-native-chat-visual-theme'
 
 let published: string | null = null
+let probe: HTMLDivElement | null = null
+let probeStyle: string | null = null
 
-/** Resolve the same chat scope even when Open or session restore has no mounted transcript. */
-export function publishNativeChatVisualGuestTheme(): void {
-  const publish = window.api?.nativeChat?.publishVisualGuestTheme
-  if (!publish) {
-    return
+function prepareThemeProbe(): HTMLDivElement {
+  if (!probe) {
+    probe = document.createElement('div')
+    probe.hidden = true
+    probe.className = NATIVE_CHAT_APPEARANCE_ROOT_CLASS
+    document.body.appendChild(probe)
   }
   const style = nativeChatAppearanceStyle(useAppStore.getState().settings)
-  const probe = document.createElement('div')
-  probe.hidden = true
-  probe.className = NATIVE_CHAT_APPEARANCE_ROOT_CLASS
+  const snapshot = JSON.stringify(style)
+  if (snapshot === probeStyle) {
+    return probe
+  }
+  probeStyle = snapshot
+  probe.removeAttribute('style')
   for (const [name, value] of Object.entries(style)) {
     if (name.startsWith('--')) {
       probe.style.setProperty(name, String(value))
@@ -30,10 +36,19 @@ export function publishNativeChatVisualGuestTheme(): void {
   if (style.colorScheme) {
     probe.style.colorScheme = style.colorScheme
     probe.dataset.nativeChatScheme = style.colorScheme
+  } else {
+    delete probe.dataset.nativeChatScheme
   }
-  document.body.appendChild(probe)
-  const theme = readNativeChatVisualTheme(probe)
-  probe.remove()
+  return probe
+}
+
+/** Resolve the same chat scope even when Open or session restore has no mounted transcript. */
+export function publishNativeChatVisualGuestTheme(): void {
+  const publish = window.api?.nativeChat?.publishVisualGuestTheme
+  if (!publish) {
+    return
+  }
+  const theme = readNativeChatVisualTheme(prepareThemeProbe())
   const snapshot = JSON.stringify(theme)
   if (snapshot !== published) {
     publish(theme)
@@ -45,13 +60,40 @@ export function publishNativeChatVisualGuestTheme(): void {
 export function NativeChatVisualGuestThemePublisher(): null {
   const style = useNativeChatStoreAppearanceStyle()
   useEffect(() => {
-    publishNativeChatVisualGuestTheme()
-    const observer = new MutationObserver(publishNativeChatVisualGuestTheme)
+    let frame: number | null = null
+    let afterFrame: number | null = null
+    const schedule = (): void => {
+      if (
+        frame !== null ||
+        afterFrame !== null ||
+        !window.api?.nativeChat?.publishVisualGuestTheme
+      ) {
+        return
+      }
+      frame = requestAnimationFrame(() => {
+        frame = null
+        prepareThemeProbe()
+        afterFrame = window.setTimeout(() => {
+          afterFrame = null
+          publishNativeChatVisualGuestTheme()
+        }, 0)
+      })
+    }
+    schedule()
+    const observer = new MutationObserver(schedule)
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class', 'style']
     })
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (frame !== null) {
+        cancelAnimationFrame(frame)
+      }
+      if (afterFrame !== null) {
+        clearTimeout(afterFrame)
+      }
+    }
   }, [style])
   return null
 }

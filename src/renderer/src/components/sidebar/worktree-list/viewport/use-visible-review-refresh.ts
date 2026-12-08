@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { useAppStore } from '@/store'
@@ -15,43 +15,13 @@ export function installWorktreeVisibleRefreshVisibilityListener(onChange: () => 
   return () => document.removeEventListener('visibilitychange', onChange)
 }
 
-export function installVisibleReviewCardScrollListener(
-  scroll: Pick<HTMLElement, 'addEventListener' | 'removeEventListener'>,
-  update: () => void
-): () => void {
-  let frame: number | null = null
-  const onScroll = (): void => {
-    if (frame !== null) {
-      return
-    }
-    frame = requestAnimationFrame(() => {
-      frame = null
-      update()
-    })
-  }
-  scroll.addEventListener('scroll', onScroll, { passive: true })
-  return () => {
-    scroll.removeEventListener('scroll', onScroll)
-    if (frame !== null) {
-      cancelAnimationFrame(frame)
-    }
-  }
-}
-
 export function visibleReviewCardIds(args: {
   renderRows: RenderRow[]
   virtualItems: readonly VirtualItem[]
-  viewportTop: number
-  viewportHeight: number
 }): string[] {
-  const { renderRows, virtualItems, viewportTop, viewportHeight } = args
-  const bottom = viewportTop + viewportHeight
+  const { renderRows, virtualItems } = args
   const ids: string[] = []
-  for (let i = 0; i < virtualItems.length; i += 1) {
-    const item = virtualItems[i]
-    if (item.start >= bottom || item.end <= viewportTop) {
-      continue
-    }
+  for (const item of virtualItems) {
     const row = renderRows[item.index]
     if (
       row?.type === 'item' &&
@@ -76,7 +46,9 @@ export function useVisiblePrRefreshReporting(args: {
   virtualItems: readonly VirtualItem[]
   scrollRef: React.RefObject<HTMLDivElement | null>
 }): void {
+  const { renderRows, virtualItems, scrollRef } = args
   const { setVisibleReviewCardWorktreeIds: publish } = getAppStoreState()
+  const syncCards = useRef<((candidates: string[]) => void) | null>(null)
   const cardProps = useAppStore((s) => s.worktreeCardProperties)
   const enabled =
     args.groupBy === 'pr-status' ||
@@ -85,43 +57,73 @@ export function useVisiblePrRefreshReporting(args: {
       : cardProps.includes('pr') || cardProps.includes('ci'))
 
   useEffect(() => {
+    const scroll = scrollRef.current
+    if (!enabled || !scroll) {
+      publish(EMPTY_VISIBLE_REVIEW_IDS)
+      return
+    }
+
+    let candidates = EMPTY_VISIBLE_REVIEW_IDS
+    const observed = new Map<Element, { id: string; intersects: boolean }>()
     const update = (): void => {
-      const scroll = args.scrollRef.current
-      if (!enabled || !scroll || document.visibilityState !== 'visible') {
-        publish(EMPTY_VISIBLE_REVIEW_IDS)
-        return
+      const intersectingIds = new Set<string>()
+      for (const { id, intersects } of observed.values()) {
+        if (intersects) {
+          intersectingIds.add(id)
+        }
       }
-      const candidates = visibleReviewCardIds({
-        renderRows: args.renderRows,
-        virtualItems: args.virtualItems,
-        viewportTop: scroll.scrollTop,
-        viewportHeight: scroll.clientHeight
-      })
-      if (candidates.length === 0) {
-        publish(EMPTY_VISIBLE_REVIEW_IDS)
-        return
-      }
-      const viewport = scroll.getBoundingClientRect()
-      const mountedOptions = getMountedWorktreeOptionsById(candidates, scroll)
       publish(
-        candidates.filter((id) =>
-          mountedOptions.get(id)?.some((option) => {
-            const surface = option.querySelector('[data-worktree-card-surface]')
-            const bounds = (surface?.firstElementChild ?? option).getBoundingClientRect()
-            return bounds.height > 0 && bounds.top < viewport.bottom && bounds.bottom > viewport.top
-          })
-        )
+        document.visibilityState === 'visible'
+          ? candidates.filter((id) => intersectingIds.has(id))
+          : EMPTY_VISIBLE_REVIEW_IDS
       )
     }
-    update()
-    const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
-    const scroll = args.scrollRef.current
-    const stopScroll = scroll ? installVisibleReviewCardScrollListener(scroll, update) : () => {}
-    return () => {
-      stopVisibility()
-      stopScroll()
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const card = observed.get(entry.target)
+          if (card) {
+            card.intersects = entry.intersectionRect.height > 0 && entry.intersectionRatio > 0
+          }
+        }
+        update()
+      },
+      // Edge contact can have isIntersecting=true with no visible pixels.
+      { root: scroll, threshold: Number.EPSILON }
+    )
+    syncCards.current = (ids) => {
+      candidates = ids
+      const mounted = new Set<Element>()
+      for (const [id, options] of getMountedWorktreeOptionsById(ids, scroll)) {
+        for (const option of options) {
+          const target =
+            option.querySelector('[data-worktree-card-surface]')?.firstElementChild ?? option
+          mounted.add(target)
+          if (!observed.has(target)) {
+            observed.set(target, { id, intersects: false })
+            observer.observe(target)
+          }
+        }
+      }
+      for (const target of observed.keys()) {
+        if (!mounted.has(target)) {
+          observer.unobserve(target)
+          observed.delete(target)
+        }
+      }
+      update()
     }
-  }, [enabled, args.renderRows, args.virtualItems, args.scrollRef, publish])
+    const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
+    return () => {
+      syncCards.current = null
+      observer.disconnect()
+      stopVisibility()
+    }
+  }, [enabled, scrollRef, publish])
+
+  useEffect(() => {
+    syncCards.current?.(visibleReviewCardIds({ renderRows, virtualItems }))
+  }, [enabled, renderRows, virtualItems, scrollRef, publish])
 
   useEffect(() => () => publish(EMPTY_VISIBLE_REVIEW_IDS), [publish])
 }
