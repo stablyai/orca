@@ -85,7 +85,9 @@ export class WorkspaceCleanupProgress {
   }
 
   private async restore(): Promise<LastRun | null> {
-    const { buffer } = await readNodeFileWithinLimit(this.file, MAX_FILE_BYTES)
+    const { buffer } = await readNodeFileWithinLimit(this.file, MAX_FILE_BYTES, {
+      regularFileOnly: true
+    })
     const { lastRun, readBudget, rows } = ProgressSchema.parse(JSON.parse(buffer.toString('utf8')))
     const now = Date.now()
     if (lastRun && (lastRun.startedAt > lastRun.finishedAt || lastRun.finishedAt > now)) {
