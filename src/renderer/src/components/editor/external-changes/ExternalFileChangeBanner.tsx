@@ -131,6 +131,12 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
         notifyEditorFileCacheStale(tab.id)
       }
     }
+    if (modelDirty) {
+      // Dirty checks compare the buffer with loaded text, which must be the disk text the new baseline names.
+      for (const tab of editorModelSiblingTabs(current, liveFile)) {
+        notifyEditorFileCacheStale(tab.id, result.content)
+      }
+    }
   })
   trackEditorBaselineRestamp(file.id, restamp)
 }
