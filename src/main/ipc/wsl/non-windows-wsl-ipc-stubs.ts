@@ -12,7 +12,8 @@ const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
 const NON_WINDOWS_FALSE_CHANNELS = ['wslMove:isRunning', 'wslMove:cancel'] as const
 const NON_WINDOWS_VOID_CHANNELS = [
   'wslMoveOrchestrator:projectOpened',
-  'wslMoveOrchestrator:answerSleptPanes'
+  'wslMoveOrchestrator:answerSleptPanes',
+  'wslMoveOrchestrator:sleptPanesReady'
 ] as const
 
 const NON_WINDOWS_ALL_CHANNELS = [
