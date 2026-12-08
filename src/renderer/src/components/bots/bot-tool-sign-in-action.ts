@@ -1,6 +1,7 @@
 // A tool's sign-in as every surface shows it (the Connectors row, Settings › Tools, the chat's
 // tool-added card): one status, one line and one action, whether Orca signs in or the agent's CLI.
 import type { BotRef } from '@/lib/bot-hosts'
+import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { toast } from 'sonner'
@@ -119,7 +120,12 @@ export function useBotToolSignInAction(
   }
   // The host's page can be opened again as it is; any other sign-in starts afresh.
   const hostedUrl = hosted?.paste ? hosted.url : null
-  const openAgain = hostedUrl ? () => openBotToolSignInPage(hostedUrl) : () => run()
+  const routedUrl = hosted && !hosted.paste ? hosted.url : null
+  const openAgain = hostedUrl
+    ? () => openBotToolSignInPage(hostedUrl)
+    : routedUrl
+      ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
+      : () => run()
   const signIn = t('bots.toolApp.signIn', 'Sign in')
   const picksBrowser = face === 'needs-sign-in' || face === 'sign-in-again'
   const actionLabel = picksBrowser
