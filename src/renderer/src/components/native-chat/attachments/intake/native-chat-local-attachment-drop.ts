@@ -79,14 +79,29 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         owner.kind === 'local' &&
         !!owner.structuredSessionId &&
         !browserFile &&
-        isAgentInlineImagePath(entry.path) &&
-        !isCommittedAgentSessionAttachmentPath(entry.path)
+        isAgentInlineImagePath(entry.path)
       try {
         if (preserveImage) {
+          const access = userNamedFileAccess()
+          if (isCommittedAgentSessionAttachmentPath(entry.path)) {
+            // Exports can look like store files. Only the owning desktop can certify membership.
+            const { isLocalChatAttachment } = await window.api.fs.stat({
+              filePath: entry.path,
+              access,
+              checkLocalChatAttachment: true
+            })
+            if (isAbandoned() || !ownerStillCurrent()) {
+              break
+            }
+            if (isLocalChatAttachment) {
+              readable.push(entry)
+              continue
+            }
+          }
           // The selected file can be a clipboard temporary file. Only the chat's snapshot
           // survives its removal, and copying the original keeps alpha and animation intact.
           const read = await readRuntimeFileBytes(
-            { target: { kind: 'local' }, filePath: entry.path, access: userNamedFileAccess() },
+            { target: { kind: 'local' }, filePath: entry.path, access },
             AGENT_SESSION_ATTACHMENT_MAX_BYTES
           )
           if (isAbandoned() || !ownerStillCurrent()) {

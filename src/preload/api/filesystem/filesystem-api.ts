@@ -1,6 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
-import type { PathStat } from '../../../shared/file-access/path-stat'
+import type { LocalPathStatRequest, PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
 import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
@@ -191,12 +191,7 @@ export type FilesystemApi = {
         permanent?: boolean
       } & SshMutationExpectation
     ) => Promise<void>
-    stat: (args: {
-      filePath: string
-      connectionId?: string
-      access?: LocalFileAccess
-      wakeWslDistro?: boolean
-    }) => Promise<PathStat>
+    stat: (args: LocalPathStatRequest) => Promise<PathStat>
     /** Saves a converted JPEG, or original inline image bytes for a local structured chat. */
     saveConvertedImage: (args: AgentImageSaveArgs) => Promise<string>
     /** Removes temp copies once their upload or staging settled. */

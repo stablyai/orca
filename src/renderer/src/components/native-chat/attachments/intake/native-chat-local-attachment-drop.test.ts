@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AgentSessionAttachmentStore } from '../../../../../../main/native-chat/agent-session-attachments/agent-session-attachment-store'
+import { isCurrentChatAttachment } from '../../../../../../main/native-chat/agent-session-attachments/agent-session-attachment-store-membership'
 import { setAgentSessionAttachmentStore } from '../../../../../../main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { saveConvertedAgentImage } from '../../../../../../main/native-chat/image-conversion/converted-agent-image-save'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
@@ -30,9 +31,8 @@ afterEach(async () => {
 async function fixture() {
   root = await mkdtemp(path.join(tmpdir(), 'orca-local-chat-attachment-'))
   const storeRoot = path.join(root, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
-  setAgentSessionAttachmentStore(
-    new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
-  )
+  const attachmentStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
+  setAgentSessionAttachmentStore(attachmentStore)
   const source = path.join(root, 'clipboard.png')
   await writeFile(source, PNG)
   const save = vi.fn(saveConvertedAgentImage)
@@ -50,9 +50,23 @@ async function fixture() {
   vi.stubGlobal('window', {
     api: {
       fs: {
-        stat: async ({ filePath }: { filePath: string }) => {
+        stat: async ({
+          filePath,
+          checkLocalChatAttachment
+        }: {
+          filePath: string
+          checkLocalChatAttachment?: boolean
+        }) => {
           const info = await stat(filePath)
-          return { size: info.size, isDirectory: info.isDirectory(), mtime: info.mtimeMs }
+          return {
+            size: info.size,
+            isDirectory: info.isDirectory(),
+            mtime: info.mtimeMs,
+            isLocalChatAttachment:
+              checkLocalChatAttachment && info.isFile()
+                ? await isCurrentChatAttachment(storeRoot, filePath)
+                : undefined
+          }
         },
         readFileChunk: readChunk,
         saveConvertedImage: save
@@ -98,6 +112,25 @@ describe('local structured chat image attachment intake', () => {
     expect(path.dirname(path.dirname(attached!))).toBe(storeRoot)
     await rm(source)
     expect(await readFile(attached!)).toEqual(PNG)
+  })
+
+  it('copies an exported image with the same layout as the current store', async () => {
+    const { source, storeRoot } = await fixture()
+    const exported = path.join(
+      path.dirname(source),
+      'export',
+      AGENT_SESSION_ATTACHMENTS_DIR_NAME,
+      '11111111-2222-4333-8444-555555555555',
+      'clipboard.png'
+    )
+    await mkdir(path.dirname(exported), { recursive: true })
+    await writeFile(exported, PNG)
+
+    const { chips } = await attach(exported, { kind: 'local', structuredSessionId: 'chat' })
+    const attached = chips.resolve.mock.calls[0][1]
+    await rm(exported)
+    expect(path.dirname(path.dirname(attached))).toBe(storeRoot)
+    expect(await readFile(attached)).toEqual(PNG)
   })
 
   it('does not copy an already stored image or a terminal-backed chat image', async () => {

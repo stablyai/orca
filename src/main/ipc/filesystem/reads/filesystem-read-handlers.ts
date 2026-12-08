@@ -11,7 +11,7 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
-import type { PathStat } from '../../../../shared/file-access/path-stat'
+import type { LocalPathStatRequest, PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
@@ -38,6 +38,7 @@ import {
   guardWslUncPathAccess
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
+import { isCurrentChatAttachment } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-membership'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
@@ -189,36 +190,31 @@ export function registerFilesystemReadHandlers(
     }
   )
 
-  ipc.handle(
-    'fs:stat',
-    async (
-      _event,
-      args: {
-        filePath: string
-        connectionId?: string
-        access?: LocalFileAccess
-        wakeWslDistro?: boolean
-      }
-    ): Promise<PathStat> => {
-      if (args.connectionId) {
-        throw new SshHostNotServedError(args.connectionId)
-      }
-      return guardWslUncPathAccess(
-        args.filePath,
-        async () => {
-          const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-          const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return {
-            size: stats.size,
-            isDirectory: stats.isDirectory(),
-            mtime: stats.mtimeMs,
-            mode: stats.mode & 0o777
-          }
-        },
-        { wake: args.wakeWslDistro === true }
-      )
+  ipc.handle('fs:stat', async (_event, args: LocalPathStatRequest): Promise<PathStat> => {
+    if (args.connectionId) {
+      throw new SshHostNotServedError(args.connectionId)
     }
-  )
+    return guardWslUncPathAccess(
+      args.filePath,
+      async () => {
+        const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+        const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+        const isLocalChatAttachment =
+          args.checkLocalChatAttachment === true &&
+          args.access?.kind === 'user-file' &&
+          stats.isFile() &&
+          (await isCurrentChatAttachment(getAgentSessionAttachmentStore()?.rootDir, args.filePath))
+        return {
+          size: stats.size,
+          isDirectory: stats.isDirectory(),
+          mtime: stats.mtimeMs,
+          mode: stats.mode & 0o777,
+          ...(isLocalChatAttachment ? { isLocalChatAttachment: true as const } : {})
+        }
+      },
+      { wake: args.wakeWslDistro === true }
+    )
+  })
 
   // The renderer sends image bytes, never a source path. Main validates the format, limit and destination.
   ipc.handle('fs:saveConvertedImage', async (_event, args: AgentImageSaveArgs) => {
