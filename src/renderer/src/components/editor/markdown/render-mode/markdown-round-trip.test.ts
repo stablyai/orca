@@ -311,6 +311,22 @@ describe('rich markdown multi-line setext heading', () => {
     ).toBe('a  \n<span title="a\n- b">x</span>\n===')
   })
 
+  it.each([
+    ['    # title', '\\# title  \nbar\n==='],
+    ['  # title', '\\# title  \nbar\n==='],
+    ['    - x', '\\- x  \nbar\n==='],
+    ['    2. x', '2\\. x  \nbar\n==='],
+    ['    Foo', 'Foo  \nbar\n===']
+  ])('escapes the block start of an indented first line %j', (first, expected) => {
+    const saved = markdownOfBlock({
+      type: 'heading',
+      attrs: { level: 1 },
+      content: [{ type: 'text', text: first }, { type: 'hardBreak' }, { type: 'text', text: 'bar' }]
+    })
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   const twoLineHeading = (level: number): JSONContent => ({
     type: 'heading',
     attrs: { level },

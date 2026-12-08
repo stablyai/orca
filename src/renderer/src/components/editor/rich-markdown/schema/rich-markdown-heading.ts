@@ -14,13 +14,14 @@ export const RichMarkdownHeading = Heading.extend({
     // so list items keep the ATX output (#60091).
     if (underline && !ctx?.level && atx.includes('\n')) {
       // An ATX heading ends at its first line break, so multi-line text needs the setext form.
-      // Why: escape before trimming so the raw-node line mask still matches the rendered lines.
-      const text = escapeParagraphBlockStarts(
-        helpers.renderChildren(node.content ?? []),
-        node.content,
-        helpers,
-        { setext: true }
-      ).replace(/^[ \t\n]+|[ \t\n]+$/g, '')
+      // Why: escape before trimming so the raw-node line mask still matches the rendered lines. Drop leading
+      // indentation first (keeping its newlines) so a 4-space `    # x` is escaped like the `# x` it becomes.
+      const rendered = helpers
+        .renderChildren(node.content ?? [])
+        .replace(/^[ \t\n]+/, (lead) => lead.replace(/[^\n]/g, ''))
+      const text = escapeParagraphBlockStarts(rendered, node.content, helpers, {
+        setext: true
+      }).replace(/^[ \t\n]+|[ \t\n]+$/g, '')
       if (text.includes('\n')) {
         return `${text}\n${underline}`
       }
