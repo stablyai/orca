@@ -44,7 +44,9 @@ function subscribe(onChange: () => void): () => void {
   return () => listeners.delete(onChange)
 }
 
-const hasRelay = (): boolean => typeof window !== 'undefined' && 'api' in window
+// Test and web shells may lack window.api.ui; they never report inactive.
+const hasRelay = (): boolean =>
+  typeof window !== 'undefined' && typeof window.api?.ui?.onWindowActiveChanged === 'function'
 
 /** Main's last whole-window report (webview focus cannot fool it); null until main answers. */
 export function readWindowActive(): boolean | null {
