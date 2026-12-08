@@ -20757,7 +20757,10 @@
         "resumedOne": "已恢復 {{name}}",
         "resumedMany_other": "已恢復 {{count}} 個代理程式",
         "needYou_other": "{{count}} 個需要你",
-        "resumedCount_other": "已恢復 {{count}} 個"
+        "resumedCount_other": "已恢復 {{count}} 個",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢復 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",
@@ -22656,6 +22659,8 @@
         "signedIn": "已登入。請重新傳送。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
+        "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
+        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
         "signIn": "登入",
         "signsInClaudeAccount": "登入此 Claude 帳戶",

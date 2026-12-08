@@ -947,7 +947,9 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen."
+        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen.",
+        "copilotToggleDescription": "Verbleibendes KI-Guthaben für dein GitHub Copilot CLI-Konto anzeigen.",
+        "deepseekToggleDescription": "DeepSeek-API-Prepaid-Guthaben anzeigen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -2152,7 +2154,9 @@
       "teamDisabled": "„Computer wach halten“ ist vom Team ausgeschaltet."
     },
     "artifacts": {
-      "teamDisabled": "Das Teilen von Artefakten ist vom Team ausgeschaltet."
+      "teamDisabled": "Das Teilen von Artefakten ist vom Team ausgeschaltet.",
+      "hostReadFailed": "Die Einstellungen zur Veröffentlichung von Artefakten konnten von {{host}} nicht geladen werden.",
+      "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
     },
     "navigation": {
       "accounts": {
@@ -6250,7 +6254,9 @@
             "addAnotherAccount": "Weiteres Konto hinzufügen…",
             "windowWeeks": "{{value0}} Wo.",
             "museUsageMenu": "Muse-Nutzung",
-            "antigravityUsageMenu": "Antigravity-Nutzung"
+            "antigravityUsageMenu": "Antigravity-Nutzung",
+            "copilotUsageMenu": "Copilot-Nutzung",
+            "deepseekUsageMenu": "DeepSeek-Guthaben"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -6684,6 +6690,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Guthaben",
+            "currencyBalance": "Guthaben ({{currency}})",
+            "granted": "Gewährt: {{amount}}",
+            "insufficientBalance": "Nicht genügend Guthaben für API-Aufrufe",
+            "insufficientShort": "Guthaben reicht nicht aus",
+            "noBalanceEntries": "Kein Guthaben gemeldet",
+            "splitShort": "(Aufgeladen: {{toppedUp}} · Gewährt: {{granted}})",
+            "toppedUp": "Aufgeladen: {{amount}}"
           }
         }
       },
@@ -14216,7 +14232,14 @@
           "08db7947d8": "Eingebettete Bilder"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden"
+          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden",
+          "aicRemaining": "Verbleibendes KI-Guthaben",
+          "noAllowance": "Copilot hat für dieses Konto kein KI-Guthabenkontingent gemeldet.",
+          "refreshUsage": "Nutzung aktualisieren",
+          "resets": "Zurücksetzung: {{when}}",
+          "usageDescription": "Die Statusleiste zeigt dein verbleibendes KI-Guthaben. Chat und Completions findest du in den Nutzungsdetails.",
+          "usageLabel": "Nutzung",
+          "usageTitle": "KI-Guthaben"
         },
         "CursorAccountsSection": {
           "source": {
@@ -20994,7 +21017,7 @@
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
         "resumedAutomatically": "Automatisch fortgesetzt.",
-        "changeInSettings": "In den Einstellungen ändern",
+        "changeInSettings": "Einstellungen",
         "dismissAll": "Alle verwerfen",
         "open": "Öffnen",
         "dismiss": "Verwerfen",
@@ -21013,7 +21036,13 @@
         "needYou_one": "{{count}} braucht dich",
         "needYou_other": "{{count}} brauchen dich",
         "resumedCount_one": "Fortgesetzt: {{count}}",
-        "resumedCount_other": "Fortgesetzt: {{count}}"
+        "resumedCount_other": "Fortgesetzt: {{count}}",
+        "groupNeedsYou_one": "Braucht dich · {{count}}",
+        "groupNeedsYou_other": "Brauchen dich · {{count}}",
+        "groupResuming_one": "Wird fortgesetzt · {{count}}",
+        "groupResuming_other": "Werden fortgesetzt · {{count}}",
+        "groupStopped_one": "Angehalten · {{count}}",
+        "groupStopped_other": "Angehalten · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",
@@ -22963,6 +22992,8 @@
         "signedIn": "Angemeldet. Erneut senden.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
+        "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",
+        "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist nicht angemeldet.",
         "opensAntigravitySettings": "Öffnet Einstellungen → Konten → Antigravity",
         "signIn": "Anmelden",
         "signsInClaudeAccount": "Meldet dieses Claude-Konto an",
@@ -24216,7 +24247,7 @@
           "pinned": "Angeheftet",
           "noRuleMatched": "Keine Regel trifft zu",
           "recentlyActive": "In der letzten Stunde verwendet",
-          "activeWorkspace": "Gerade geöffnet",
+          "activeWorkspace": "Aktuell geöffnet",
           "agentRunning": "Agent läuft",
           "terminalRunning": "Terminal führt einen Prozess aus",
           "terminalUnknown": "Terminalstatus unbekannt",
