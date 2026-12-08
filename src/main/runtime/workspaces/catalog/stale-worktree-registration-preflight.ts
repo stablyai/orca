@@ -75,7 +75,9 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
-    await args.stopPtys()
+    if (!args.requireMissingCheckout) {
+      await args.stopPtys()
+    }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
     removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: args.registeredWorktree.path,
@@ -92,6 +94,11 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     removalCompleted = true
   } finally {
     await gate.finish(removalCompleted)
+  }
+  if (args.requireMissingCheckout) {
+    await args.stopPtys().catch((error) => {
+      console.warn('[worktrees] Post-unregister session stop failed:', error)
+    })
   }
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,

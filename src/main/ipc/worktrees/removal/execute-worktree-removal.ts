@@ -173,10 +173,14 @@ export async function executeWorktreeRemoval(
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
     let removalResult: RemoveWorktreeResult
-    try {
-      await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+    const stopSessions = () =>
+      stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })
+    try {
+      if (!args.requireMissingCheckout) {
+        await stopSessions()
+      }
       removalResult = await removeStaleLocalWorktreeRegistration({
         canonicalWorktreePath,
         repoPath: repo.path,
@@ -192,6 +196,11 @@ export async function executeWorktreeRemoval(
       removalCompleted = true
     } finally {
       await removalGate.finish(removalCompleted)
+    }
+    if (args.requireMissingCheckout) {
+      await stopSessions().catch((error) => {
+        console.warn('[worktrees] Post-unregister session stop failed:', error)
+      })
     }
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,

@@ -26,15 +26,14 @@ installRealWorkerThreadChildProcesses()
 let scratchDir = ''
 const restoreChmodPaths: string[] = []
 
-const gitEnv = {
-  ...process.env,
-  GIT_AUTHOR_NAME: 'Test',
-  GIT_AUTHOR_EMAIL: 'test@example.invalid',
-  GIT_COMMITTER_NAME: 'Test',
-  GIT_COMMITTER_EMAIL: 'test@example.invalid'
-}
 const git = async (args: string[], cwd: string) =>
-  (await execFileAsync('git', args, { cwd, env: gitEnv })).stdout.trim()
+  (
+    await execFileAsync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args],
+      { cwd }
+    )
+  ).stdout.trim()
 const rmDir = (dir: string) => rm(dir, { recursive: true, force: true })
 const addWt = (repoPath: string, wtPath: string, branch: string, ...flags: string[]) =>
   git(['worktree', 'add', '-q', ...flags, wtPath, '-b', branch], repoPath)
@@ -59,6 +58,8 @@ const makeRepo = (path: string): Repo => ({
   badgeColor: '',
   addedAt: 0
 })
+const noop = () => {}
+const resolved = Promise.resolve()
 const createScanStore = (repo: Repo) =>
   partialRuntimeStore({
     getRepos: () => [repo],
@@ -69,19 +70,13 @@ const createScanStore = (repo: Repo) =>
     getSettings: () => ({}),
     getGitHubCache: () => ({ pr: {}, issue: {} })
   })
-const noop = () => {}
-const resolved = Promise.resolve()
 function createRemovalContext(repo: Repo): WorktreeIpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context provides only the members read by executeWorktreeRemoval.
   return {
     mainWindow: { isDestroyed: () => true },
     store: {
-      getWorktreeMeta: noop,
+      ...createScanStore(repo),
       removeWorktreeMeta: noop,
-      getAllWorktreeMeta: () => ({}),
-      getRepos: () => [repo],
-      getRepo: () => repo,
-      getSettings: () => ({}),
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
@@ -272,36 +267,32 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
     expect(await git(['rev-parse', 'refs/heads/feat/target'], repoPath)).toBe(targetHead)
 
     // Registered or unregistered existing directory must stay untouched when requireMissingCheckout is set.
-    await writeFile(join(repairedWt, 'kept.txt'), 'repaired checkout\n')
+    await writeFile(join(repairedWt, 'kept.txt'), 'repaired\n')
     expect(await removeMissing(repairedWt, true)).toEqual({ replacementCheckoutAtPath: true })
-    expect(await readFile(join(repairedWt, 'kept.txt'), 'utf8')).toBe('repaired checkout\n')
+    expect(await readFile(join(repairedWt, 'kept.txt'), 'utf8')).toBe('repaired\n')
     expect(await isRegistered(repairedWt)).toBe(true)
 
-    const restoredUnregistered = join(scratchDir, 'wt-restored-unregistered')
-    await mkdir(restoredUnregistered, { recursive: true })
-    await writeFile(join(restoredUnregistered, 'backup.txt'), 'restored backup\n')
-    expect(await removeMissing(restoredUnregistered, true)).toEqual({
-      replacementCheckoutAtPath: true
-    })
-    expect(await readFile(join(restoredUnregistered, 'backup.txt'), 'utf8')).toBe(
-      'restored backup\n'
-    )
+    const restored = join(scratchDir, 'wt-restored')
+    await mkdir(restored, { recursive: true })
+    await writeFile(join(restored, 'backup.txt'), 'backup\n')
+    expect(await removeMissing(restored, true)).toEqual({ replacementCheckoutAtPath: true })
+    expect(await readFile(join(restored, 'backup.txt'), 'utf8')).toBe('backup\n')
 
     // Detached-HEAD commits on an absent worktree are parked onto a branch before disposal.
     const detachedWt = join(scratchDir, 'wt-detached')
     await git(['worktree', 'add', '-q', '--detach', detachedWt, 'main'], repoPath)
-    const detachedHead = await commitFile(detachedWt, 'detached.txt', 'detached commit\n')
+    const detachedHead = await commitFile(detachedWt, 'detached.txt', 'detached\n')
     await rmDir(detachedWt)
 
-    const detachedResult = await removeMissing(detachedWt)
-    expect(detachedResult.preservedBranch).toEqual({
+    const { preservedBranch } = await removeMissing(detachedWt)
+    expect(preservedBranch).toEqual({
       branchName: expect.stringMatching(/^detached-wt-detached-/),
       head: detachedHead,
       reason: 'detached-commits'
     })
-    expect(
-      await git(['rev-parse', `refs/heads/${detachedResult.preservedBranch!.branchName}`], repoPath)
-    ).toBe(detachedHead)
+    expect(await git(['rev-parse', `refs/heads/${preservedBranch!.branchName}`], repoPath)).toBe(
+      detachedHead
+    )
     expect(await isRegistered(detachedWt)).toBe(false)
   })
 })
