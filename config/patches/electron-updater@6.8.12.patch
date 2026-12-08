@@ -50,3 +50,86 @@ index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f53
      };
      return [executable, args, options];
  }
+diff --git a/out/MacUpdater.js b/out/MacUpdater.js
+index 78b89a7ac91d2158583f642f6c608cbef8d5e711..f038a09b5ff68f296398f300ffd0dfd7204e0906 100644
+--- a/out/MacUpdater.js
++++ b/out/MacUpdater.js
+@@ -7,6 +7,7 @@ const fs_1 = require("fs");
+ const path = require("path");
+ const http_1 = require("http");
+ const AppUpdater_1 = require("./AppUpdater");
++const GenericProvider_1 = require("./providers/GenericProvider");
+ const Provider_1 = require("./providers/Provider");
+ const child_process_1 = require("child_process");
+ const crypto_1 = require("crypto");
+@@ -83,6 +84,13 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+             throw (0, builder_util_runtime_1.newError)(`ZIP file not provided: ${(0, builder_util_runtime_1.safeStringifyJson)(files)}`, "ERR_UPDATER_ZIP_FILE_NOT_FOUND");
+         }
+         const provider = downloadUpdateOptions.updateInfoAndProvider.provider;
++        // Orca provides a resolver only for a pinned official release. Keep the provider's file descriptor and checksums.
++        const mirrorUrl = isArm64Mac && provider instanceof GenericProvider_1.GenericProvider
++            ? provider.resolveMacZipMirror?.(zipFileInfo, downloadUpdateOptions.updateInfoAndProvider.info.version)
++            : undefined;
++        if (mirrorUrl != null) {
++            downloadUpdateOptions = { ...downloadUpdateOptions, disableDifferentialDownload: true };
++        }
+         const CURRENT_MAC_APP_ZIP_FILE_NAME = "update.zip";
+         return this.executeDownload({
+             fileExtension: "zip",
+@@ -102,7 +110,13 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+                     differentialDownloadFailed = await this.differentialDownloadInstaller(zipFileInfo, downloadUpdateOptions, destinationFile, provider, CURRENT_MAC_APP_ZIP_FILE_NAME);
+                 }
+                 if (differentialDownloadFailed) {
+-                    await this.httpExecutor.download(zipFileInfo.url, destinationFile, downloadOptions);
++                    const transferOptions = mirrorUrl == null
++                        ? downloadOptions
++                        : { ...downloadOptions, headers: undefined, rejectRedirects: true };
++                    await this.httpExecutor.download(mirrorUrl ?? zipFileInfo.url, destinationFile, transferOptions);
++                    if (mirrorUrl != null && (await (0, fs_extra_1.stat)(destinationFile)).size !== zipFileInfo.info.size) {
++                        throw (0, builder_util_runtime_1.newError)("Mirrored macOS ZIP size does not match the official update manifest", "ERR_UPDATER_MIRROR_SIZE_MISMATCH");
++                    }
+                 }
+             },
+             done: async (event) => {
+diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
+index b7013119d9623bcbd6c101bf11261c0716c9cce2..51d2840a9139c4c0b0eb9ff0f49101410bfac34d 100644
+--- a/out/electronHttpExecutor.js
++++ b/out/electronHttpExecutor.js
+@@ -19,7 +19,7 @@ class ElectronHttpExecutor extends builder_util_runtime_1.HttpExecutor {
+         return await options.cancellationToken.createPromise((resolve, reject, onCancel) => {
+             const requestOptions = {
+                 headers: options.headers || undefined,
+-                redirect: "manual",
++                redirect: options.rejectRedirects ? "error" : "manual",
+             };
+             (0, builder_util_runtime_1.configureRequestUrl)(url, requestOptions);
+             (0, builder_util_runtime_1.configureRequestOptions)(requestOptions);
+@@ -55,7 +55,15 @@ class ElectronHttpExecutor extends builder_util_runtime_1.HttpExecutor {
+             ...options,
+             session: this.cachedSession,
+         });
+-        request.on("response", callback);
++        request.on("response", response => {
++            if (options.redirect === "error" && (response.statusCode !== 200 || response.headers.location != null)) {
++                response.on("error", () => { });
++                request.abort();
++                request.emit("error", (0, builder_util_runtime_1.newError)(`Mirrored macOS ZIP requires a direct HTTP 200 response (received ${response.statusCode})`, "ERR_UPDATER_MIRROR_RESPONSE"));
++                return;
++            }
++            callback(response);
++        });
+         if (this.proxyLoginCallback != null) {
+             request.on("login", this.proxyLoginCallback);
+         }
+diff --git a/out/providers/GenericProvider.js b/out/providers/GenericProvider.js
+index e267c2bc1a699a00ffc5b7926f050d9d593add74..8e990169cfe3e8ec722619c77f18f5a2b93f33f1 100644
+--- a/out/providers/GenericProvider.js
++++ b/out/providers/GenericProvider.js
+@@ -10,6 +10,7 @@ class GenericProvider extends Provider_1.Provider {
+         this.configuration = configuration;
+         this.updater = updater;
+         this.baseUrl = (0, util_1.newBaseUrl)(this.configuration.url);
++        this.resolveMacZipMirror = configuration.resolveMacZipMirror;
+     }
+     get channel() {
+         const result = this.updater.channel || this.configuration.channel;
