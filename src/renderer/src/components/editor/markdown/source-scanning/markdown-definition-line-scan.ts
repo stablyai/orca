@@ -3,6 +3,7 @@ import { isMarkdownReferenceLabelWhitespace as isWhitespace } from './markdown-r
 export type MarkdownDefinitionKind = 'footnote' | 'reference'
 
 const UNCLOSED_DOUBLE_QUOTED_TITLE = /^(?:\\"?|[^"\\])*$/
+const HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/g
 
 // Same line starts as `^` in a multiline regex.
 function isLineBreak(code: number): boolean {
@@ -69,6 +70,17 @@ function findDefinitionBodyStart(
   return kind === 'footnote' || index < content.length ? index : -1
 }
 
+/** The rich editor swaps inline HTML for a space-free placeholder before it parses. */
+function withInlineHtmlCollapsed(line: string): string {
+  // Only text before the last `-->` can hold a whole comment, which keeps the lazy match linear.
+  const commentsEnd = line.lastIndexOf('-->') + 3
+  const collapsed =
+    commentsEnd < 3
+      ? line
+      : line.slice(0, commentsEnd).replace(/<!--.*?-->/g, 'x') + line.slice(commentsEnd)
+  return collapsed.replace(HTML_TAG, 'x')
+}
+
 /** Whether a destination, then at most a title, fills the rest of the line. */
 function endsLikeReferenceDefinition(content: string, bodyStart: number): boolean {
   let start = bodyStart
@@ -80,10 +92,12 @@ function endsLikeReferenceDefinition(content: string, bodyStart: number): boolea
   while (end < content.length && !isLineBreak(content.charCodeAt(end))) {
     end += 1
   }
-  const rest = content.slice(start, end)
-  if (rest.startsWith('<') && rest.includes('>')) {
+  // The parser trims the line, no-break spaces included.
+  const line = content.slice(start, end).trimEnd()
+  if (line.startsWith('<') && line.includes('>')) {
     return true
   }
+  const rest = withInlineHtmlCollapsed(line)
   const afterDestination = rest.replace(/^\S+[ \t]*/, '')
   if (afterDestination === '') {
     return rest !== ''
@@ -105,15 +119,28 @@ function endsLikeReferenceDefinition(content: string, bodyStart: number): boolea
 /** First `]` at or after `close` that no backslash escapes, or Infinity when the rest has none. */
 function findUnescapedClose(content: string, close: number): number {
   for (let index = close; index !== -1; index = content.indexOf(']', index + 1)) {
-    let backslashes = 0
-    while (content.charCodeAt(index - backslashes - 1) === 92) {
-      backslashes += 1
-    }
-    if (backslashes % 2 === 0) {
+    if (!isEscaped(content, index)) {
       return index
     }
   }
   return Infinity
+}
+
+/** Last unescaped `[` in `[floor, before)`, or -1: the parser's label holds none. */
+function findLastUnescapedOpen(content: string, before: number, floor: number): number {
+  let index = content.lastIndexOf('[', before - 1)
+  while (index >= floor && isEscaped(content, index)) {
+    index = content.lastIndexOf('[', index - 1)
+  }
+  return index >= floor ? index : -1
+}
+
+function isEscaped(content: string, index: number): boolean {
+  let backslashes = 0
+  while (content.charCodeAt(index - backslashes - 1) === 92) {
+    backslashes += 1
+  }
+  return backslashes % 2 === 1
 }
 
 type LabelClose = { index: number; bodyStart: number; endsLikeDefinition: boolean | null }
@@ -131,7 +158,8 @@ function closesDefinition(content: string, close: LabelClose, confirm: boolean):
 
 /**
  * Linear form of `^<containers>\[label\]:\s+\S`: one closing-bracket search serves every line before it.
- * A label ends at its first `]` (the encoder's rule) or its first unescaped `]` (the parser's rule).
+ * A label ends at its first `]` (the encoder's rule), or at its first unescaped `]` when no
+ * unescaped `[` comes before it (the parser's rule).
  * `confirmBehindContainers` is for callers with no parser to confirm a match: a definition behind a
  * container marker must then also end like one, so `- [Fixed]: crash on start` stays prose.
  */
@@ -142,6 +170,7 @@ export function hasMarkdownDefinitionLine(
 ): boolean {
   const first: LabelClose = { index: -1, bodyStart: -1, endsLikeDefinition: null }
   const unescaped: LabelClose = { index: -1, bodyStart: -1, endsLikeDefinition: null }
+  let lastOpen = -1
   let lineStart = 0
   while (lineStart < content.length) {
     const open = skipContainerPrefix(content, lineStart)
@@ -164,11 +193,15 @@ export function hasMarkdownDefinitionLine(
         unescaped.index = findUnescapedClose(content, first.index)
         unescaped.bodyStart = findDefinitionBodyStart(content, unescaped.index, kind)
         unescaped.endsLikeDefinition = null
+        lastOpen =
+          unescaped.bodyStart === -1
+            ? -1
+            : findLastUnescapedOpen(content, unescaped.index, labelStart)
       }
       const confirm = confirmBehindContainers && kind === 'reference' && open !== lineStart
       if (
         closesDefinition(content, first, confirm) ||
-        closesDefinition(content, unescaped, confirm)
+        (lastOpen < labelStart && closesDefinition(content, unescaped, confirm))
       ) {
         return true
       }

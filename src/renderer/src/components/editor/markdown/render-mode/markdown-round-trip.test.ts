@@ -154,13 +154,19 @@ describe('rich markdown round trip', () => {
     for (const definition of [
       '  [docs]: https://example.com/docs\n',
       '> [q]: <https://example.com/a b> "Title"\n',
-      '> [q]:\n> https://example.com/q\n'
+      '> [q]:\n> https://example.com/q\n',
+      '> [q]: https://example.com/q<span class="x">\n'
     ]) {
       expect(getMarkdownRichModeUnsupportedReason(filler + definition)).toBe('reference-links')
     }
     expect(
       getMarkdownRichModeUnsupportedReason(
         `${filler}- [Fixed]: crash on start\n- [Fixed]: Crash (#123) on start\n`
+      )
+    ).toBeNull()
+    expect(
+      getMarkdownRichModeUnsupportedReason(
+        `${filler}- [Fixed]: crash on <kbd>start</kbd>\n- [a\\] [b]: value\n`
       )
     ).toBeNull()
   })
