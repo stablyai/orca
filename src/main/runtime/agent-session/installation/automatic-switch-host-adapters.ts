@@ -97,6 +97,8 @@ export function createHostAutomaticSwitchAdapters(
         if (!selection?.accountMutationIdle()) {
           return
         }
+        const store = deps.requireStore()
+        const rateLimits = deps.usageRateLimits()
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
           releaseFlight = resolve
@@ -108,7 +110,6 @@ export function createHostAutomaticSwitchAdapters(
           }
           releaseFlight()
         }
-        const store = deps.requireStore()
         const [
           { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit },
           { structuredSessionRecoveryOptions }
@@ -127,7 +128,7 @@ export function createHostAutomaticSwitchAdapters(
             saveState: (patch) => {
               store.updateSettings?.(patch)
             },
-            rateLimits: deps.usageRateLimits(),
+            rateLimits,
             liveAccountHomes: () =>
               liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
             markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
