@@ -116,6 +116,18 @@ describe('a local webhook call', () => {
     const refused = z.object({ callId: z.string() }).parse(await second.json())
     await expect.poll(async () => (await store.call(refused.callId))?.state).toBe('refused')
     expect((await service.card(hook.hookId)).pendingCalls).toBe(0)
+
+    // A call Orca Cloud delivers while local webhooks are on is refused, never taken and lost.
+    refuse = false
+    deliver.receive = (delivery, event) => webhooks.receiveFromCloud(delivery, event)
+    const third = await fetch(`http://127.0.0.1:${port}/hooks/${hook.hookId}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${hook.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ deploy: 'cloud' })
+    })
+    const fromCloud = z.object({ callId: z.string() }).parse(await third.json())
+    await expect.poll(async () => (await store.call(fromCloud.callId))?.state).toBe('refused')
+    expect(started).toHaveLength(1)
   })
 
   it('keeps local calls not yet started in their own ledger across a switch to the cloud', async () => {

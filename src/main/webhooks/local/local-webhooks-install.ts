@@ -99,6 +99,8 @@ export function installLocalWebhooks(deps: {
   let server: Server | null = null
   let listening: string | null = null
   let bindRetries = 0
+  // One pending retry, for the address Settings name now.
+  let bindRetry: ReturnType<typeof setTimeout> | undefined
   // Off or moved: open keep-alive connections end too, so nothing is served on the old address.
   const close = (): void => {
     server?.close()
@@ -137,7 +139,9 @@ export function installLocalWebhooks(deps: {
           listening = null
           if (bindRetries < BIND_RETRIES) {
             bindRetries++
-            setTimeout(apply, deps.bindRetryMs ?? BIND_RETRY_MS).unref()
+            clearTimeout(bindRetry)
+            bindRetry = setTimeout(apply, deps.bindRetryMs ?? BIND_RETRY_MS)
+            bindRetry.unref?.()
           }
         }
       })
@@ -156,6 +160,7 @@ export function installLocalWebhooks(deps: {
       return
     }
     bindRetries = 0
+    clearTimeout(bindRetry)
     apply()
     if ((config() !== null) !== on) {
       on = !on
@@ -178,6 +183,7 @@ export function installLocalWebhooks(deps: {
       if (retry) {
         clearTimeout(retry)
       }
+      clearTimeout(bindRetry)
       unsubscribe()
       close()
       listening = null

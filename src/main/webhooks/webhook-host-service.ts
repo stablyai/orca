@@ -35,6 +35,7 @@ import { webhookNoticeText } from './webhook-notice-text'
 import { WebhookHostLedger } from './webhook-host-ledger'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 import { switchedWebhookCalls, type LocalWebhookCalls } from './local/local-webhook-routes'
+import { LocalWebhookSettlement } from './local/local-webhook-settlement'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
@@ -86,6 +87,10 @@ export type WebhookHostServiceDeps = {
 export class WebhookHostService {
   private readonly ledger: WebhookHostLedger
   private readonly routes: WebhookCloudCalls
+  private readonly settlement = new LocalWebhookSettlement(
+    () => this.routes,
+    () => this.ledger
+  )
   private readonly hooks: WebhookHooks
   private readonly runs: WebhookCallRuns
   private readonly sweep: WebhookRecoverySweep
@@ -97,7 +102,7 @@ export class WebhookHostService {
       deps.userDataPath,
       deps.account,
       deps.newerAgentBotIds,
-      (callId, change) => void this.routes.settled?.(callId, change).catch(() => {})
+      (callId, change) => this.settlement.settle(callId, change)
     )
     const cloud = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.routes = deps.local ? switchedWebhookCalls(cloud, deps.local) : cloud
@@ -138,31 +143,26 @@ export class WebhookHostService {
   start(): Promise<void> {
     this.ledger.refile()
     this.runs.resume()
-    void this.hooks.reconcile()
+    void Promise.all([this.hooks.reconcile(), this.settlement.reconcile()])
     return this.sweep.start()
   }
 
   stop(): void {
     this.runs.stop()
     this.sweep.stop()
+    this.settlement.stop()
   }
 
   /** Signed out of Orca, so no event or webhook call reaches this host's bots. */
   signedOut(): boolean {
-    if (this.local()) {
-      return false
-    }
-    return orcaCloudNeedsSignIn(this.deps.cloud()?.status?.())
+    return !this.local() && orcaCloudNeedsSignIn(this.deps.cloud()?.status?.())
   }
 
   /** Whether this host's Orca Cloud takes webhooks; until a hello says, assume it does and let the mint decide. */
   advertised(): boolean {
-    if (this.local()) {
-      return true
-    }
     // No connector at all (a build without Orca Cloud): nothing would take a hook's calls.
     const cloud = this.deps.cloud()
-    return cloud ? (cloud.cloudFeatures()?.has(CLOUD_WEBHOOKS_FEATURE) ?? true) : false
+    return this.local() || (cloud?.cloudFeatures()?.has(CLOUD_WEBHOOKS_FEATURE) ?? Boolean(cloud))
   }
 
   /** Local webhooks are on: hooks live on this host, and the hello lists none of their rules. */
@@ -204,6 +204,7 @@ export class WebhookHostService {
   /** Local webhooks went on or off: the other ledger is active, so its waiting calls go again. */
   modeChanged(): void {
     this.runs.resume()
+    void this.settlement.reconcile()
     this.changed()
   }
 
@@ -229,6 +230,11 @@ export class WebhookHostService {
       this.deps.notifyOwner(bot, automation, webhookNoticeText(delivery, automation, bot.name))
     }
     return true
+  }
+
+  /** A call Orca Cloud delivered: refused while local webhooks are on, as their ledger can't run it. */
+  receiveFromCloud(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
+    return !this.local() && this.receive(delivery, event)
   }
 
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {

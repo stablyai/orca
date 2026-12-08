@@ -173,6 +173,58 @@ describe('installLocalWebhooks', () => {
     await expect.poll(reach).toBe(401)
   })
 
+  it('keeps one bind retry, for the address Settings name now', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      dir = mkdtempSync(join(tmpdir(), 'local-webhooks-install-'))
+      busy = createServer()
+      const first = await listenOnLoopback(busy)
+      const other = createServer()
+      const second = await listenOnLoopback(other)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const tries = (port: number) =>
+        warn.mock.calls.filter(([message]) => String(message).endsWith(`:${port}`)).length
+      // Bind errors arrive as I/O, not timers.
+      const io = async () => {
+        for (let i = 0; i < 50; i++) {
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      }
+      let port = first
+      let changed: (updates: Record<string, unknown>) => void = () => {}
+      installed = installLocalWebhooks({
+        userDataPath: dir,
+        settings: () => ({ localWebhooksEnabled: true, localWebhooksPort: port }),
+        onSettingsChanged: (listener) => {
+          changed = listener
+          return () => {}
+        },
+        automations: () => [],
+        bots: () => [],
+        modeChanged: () => {},
+        bindRetryMs: 1000
+      })
+      await io()
+      expect(tries(first)).toBe(1)
+      await vi.advanceTimersByTimeAsync(500)
+      port = second
+      changed({ localWebhooksPort: second })
+      await io()
+      expect(tries(second)).toBe(1)
+      // The first address's retry was due now; only the second's, 1000 ms after its failure, runs.
+      await vi.advanceTimersByTimeAsync(600)
+      await io()
+      expect(tries(second)).toBe(1)
+      await vi.advanceTimersByTimeAsync(400)
+      await io()
+      expect(tries(second)).toBe(2)
+      expect(tries(first)).toBe(1)
+      other.close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves a queued call queued when local webhooks go off during a pass', async () => {
     dir = mkdtempSync(join(tmpdir(), 'local-webhooks-install-'))
     const store = new LocalWebhookStore(dir)

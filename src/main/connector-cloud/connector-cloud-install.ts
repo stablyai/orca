@@ -56,7 +56,7 @@ export type ConnectorCloudHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   webhooks: Pick<
     WebhookHostService,
-    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
+    'receiveFromCloud' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
   > &
     Partial<Pick<WebhookHostService, 'local'>>
   google: ConnectorBotGoogle
@@ -179,7 +179,7 @@ export function createConnectorCloud({
           {
             automations: store.listAutomations(),
             bots: store.getBots?.() ?? [],
-            webhook: (call, event) => webhooks.receive(call, event),
+            webhook: (call, event) => webhooks.receiveFromCloud(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
           delivery
