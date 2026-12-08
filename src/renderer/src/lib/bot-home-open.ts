@@ -77,13 +77,16 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   let activatedSessionId: string | null = null
   if (callerCurrent()) {
     homeOpened = openHomeNow()
+    const knownSessionId = bot.chatSessionId
     if (
       homeOpened &&
       !shared &&
-      bot.chatSessionId &&
-      activateStructuredAgentSessionById({ worktreeId, sessionId: bot.chatSessionId })
+      knownSessionId &&
+      intent.navigate(() =>
+        activateStructuredAgentSessionById({ worktreeId, sessionId: knownSessionId })
+      )
     ) {
-      activatedSessionId = bot.chatSessionId
+      activatedSessionId = knownSessionId
     }
   }
   const pickFence = watchChatOpenPickFence({ worktreeId })
@@ -127,7 +130,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         }
       } else if (
         chatSessionId !== activatedSessionId &&
-        !activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
+        !intent.navigate(() =>
+          activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
+        )
       ) {
         pickFence.resetBaseline()
         await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
