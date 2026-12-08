@@ -71,6 +71,7 @@ const composer: NativeChatComposerHandle = {
   insertTypedText: () => false,
   acceptsText: () => true,
   appendText: () => {},
+  appendQuote: () => {},
   handlePasteEvent: () => {},
   pasteFromClipboard: () => {},
   contains: () => false,

@@ -59,15 +59,15 @@ function selectText(text: string): void {
 
 it('adds a selection in item activity to the comment box as a chat quote', async () => {
   const added: string[] = []
-  render(<ItemPage box={{ acceptsText: () => true, appendText: (text) => added.push(text) }} />)
+  render(<ItemPage box={{ acceptsText: () => true, appendQuote: (text) => added.push(text) }} />)
   selectText(COMMENT)
   fireEvent.click(await screen.findByRole('button', { name: 'Add to chat' }))
-  expect(added).toEqual([`> ${COMMENT}\n> Then rebase.\n\n`])
+  expect(added).toEqual([`${COMMENT}\nThen rebase.`])
 })
 
 it('offers nothing for text outside the activity', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  render(<ItemPage box={{ acceptsText: () => true, appendText: () => {} }} />)
+  render(<ItemPage box={{ acceptsText: () => true, appendQuote: () => {} }} />)
   selectText('Item title outside the activity')
   act(() => vi.runAllTimers())
   expect(screen.queryByRole('button', { name: 'Add to chat' })).toBeNull()

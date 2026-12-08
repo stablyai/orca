@@ -7,7 +7,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { SIDE_CHAT_NODE } from './native-chat-side-chat-node'
+import { SIDE_CHAT_NODE } from './native-chat-prompt-document-text'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { appendNativeChatDraftCache } from '../../drafts/native-chat-draft-views'
 

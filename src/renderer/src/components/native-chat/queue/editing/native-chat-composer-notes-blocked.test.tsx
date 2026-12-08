@@ -23,6 +23,7 @@ function notesBlocked(options: { disabled?: boolean; acceptsImages?: boolean }) 
     insertTypedText: () => false,
     acceptsText: () => true,
     appendText: noop,
+    appendQuote: noop,
     handlePasteEvent: noop,
     pasteFromClipboard: noop,
     contains: () => false

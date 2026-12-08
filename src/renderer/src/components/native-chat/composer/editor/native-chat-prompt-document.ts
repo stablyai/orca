@@ -190,6 +190,15 @@ export function fileReferenceContent(path: string): JSONContent {
   }
 }
 
+export function stagePromptPastedText(editor: Editor, token: string): void {
+  const pill = { type: NativeChatFileReference.name, attrs: { token } }
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  editor.view.dispatch(
+    editor.state.tr.replaceSelectionWith(editor.schema.nodeFromJSON(pill), false)
+  )
+  editor.view.dispatch(closeHistory(editor.state.tr))
+}
+
 /** A pill reads as its token and a hard break as a newline, so the text is what the agent receives. */
 export function promptLeafText(node: ProseMirrorNode): string {
   return promptLeafString(node.type.name, node.attrs, node.text)
