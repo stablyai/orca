@@ -36,6 +36,9 @@ export function createTerminalPredictiveEchoOverlay(
   let activeCount = 0
   let metrics: CellMetrics | null = null
   let lastRevision = -1
+  let lastLiveCursorRow = -1
+  let lastLiveCursorCol = -1
+  let lastLiveBaseY = -1
   let lastTypographyKey = ''
   let lastForeground = '#ffffff'
   let lastBackground = '#000000'
@@ -154,6 +157,9 @@ export function createTerminalPredictiveEchoOverlay(
   }
 
   const hide = (): void => {
+    lastLiveCursorRow = -1
+    lastLiveCursorCol = -1
+    lastLiveBaseY = -1
     if (cursorMaskEl) {
       cursorMaskEl.style.display = 'none'
     }
@@ -213,14 +219,28 @@ export function createTerminalPredictiveEchoOverlay(
       if (disposed) {
         return
       }
-      if (state.revision === lastRevision && state.visible === visible) {
-        return
-      }
-      lastRevision = state.revision
       if (!state.visible) {
+        if (state.revision === lastRevision && !visible) {
+          return
+        }
+        lastRevision = state.revision
         hide()
         return
       }
+      const buf = terminal.buffer.active
+      if (
+        state.revision === lastRevision &&
+        visible &&
+        buf.cursorY === lastLiveCursorRow &&
+        buf.cursorX === lastLiveCursorCol &&
+        buf.baseY === lastLiveBaseY
+      ) {
+        return
+      }
+      lastRevision = state.revision
+      lastLiveCursorRow = buf.cursorY
+      lastLiveCursorCol = buf.cursorX
+      lastLiveBaseY = buf.baseY
       const root = ensureLayer()
       if (!root) {
         return
