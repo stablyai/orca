@@ -87,6 +87,7 @@ export type ProjectUpdateArgs = {
       | 'members'
       | 'config'
       | 'localWindowsRuntimePreference'
+      | 'cloudTarget'
     >
   >
 }

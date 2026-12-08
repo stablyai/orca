@@ -43,6 +43,7 @@ import {
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   type ProjectHostSetupTarget
 } from '../../../shared/project/host-setup/project-host-setup-target'
+import { noteProjectUpdatedForCloud } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
 
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   getStore: () => RuntimeStore | null
@@ -89,6 +90,7 @@ export class RuntimeProjectHostSetupController {
     }
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
+    noteProjectUpdatedForCloud(project)
     return project
   }
 

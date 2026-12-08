@@ -13,6 +13,7 @@ import {
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
+import { noteProjectUpdatedForCloud } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import {
@@ -84,6 +85,7 @@ export function registerRepoCatalogHandlers(
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
       notifyReposChanged(mainWindow)
+      noteProjectUpdatedForCloud(updated)
     }
     return updated
   })

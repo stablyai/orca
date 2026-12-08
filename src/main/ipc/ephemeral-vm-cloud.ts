@@ -20,6 +20,7 @@ import {
   listRecipes,
   type EphemeralVmRecipeListResult
 } from './ephemeral-vm/ephemeral-vm-recipe-context'
+import { registerOrcaCloudProjectHandlers } from './cloud-environments/orca-cloud-project-handlers'
 
 export { noteCloudCreatePhase, noteCloudCreateProvisionChunk } from './cloud-create-phase-timing'
 export { refuseOrcaCloudWithoutGithub } from '../hosted-sandbox/hosted-sandbox-recipe'
@@ -44,6 +45,7 @@ export type EphemeralVmProvisionArgs = {
 export function registerEphemeralVmCloudHandlers(store: Store): void {
   registerCloudCreatePhaseNotes()
   installHostedSandbox(store)
+  registerOrcaCloudProjectHandlers(store)
   if (getHostedSandboxControlPlaneClient()) {
     installCloudBotWork(getAppEnvironment().getPath('userData'))
   }

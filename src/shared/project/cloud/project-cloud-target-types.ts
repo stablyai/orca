@@ -18,6 +18,9 @@ export type ProjectCloudExternalVaultConfig =
 /** Cloud execution target metadata attached to a unified Project.
  * Replaces standalone Cloud `environments` and `CloudApiProject` wrappers. */
 export type ProjectCloudTarget = {
+  /** Set when the project runs on Orca Cloud: `projectId` is its Cloud project (`env_…`). */
+  kind?: 'orca-cloud'
+  projectId?: string
   machineSize: ProjectCloudMachineSize
   region?: string
   activeBuildId?: string

@@ -8,6 +8,7 @@ import { exposeLayoutOwner } from './renderer/layout-owner-bridge'
 import { appApi } from './api/app-bridge'
 import { orcaProfilesApi } from './api/profiles/orca-profiles-bridge'
 import { orcaCloudEnvironmentsApi } from './api/orca-cloud-environments-bridge'
+import { orcaCloudProjectsApi } from './api/orca-cloud-projects-bridge'
 import { platformApi } from './api/platform-bridge'
 import { wslApi } from './api/wsl/wsl-bridge'
 import { wslMoveApi } from './api/wsl/wsl-move-bridge'
@@ -136,6 +137,7 @@ const api = {
   app: appApi,
   orcaProfiles: orcaProfilesApi,
   orcaCloudEnvironments: orcaCloudEnvironmentsApi,
+  orcaCloudProjects: orcaCloudProjectsApi,
   platform: platformApi,
   wsl: wslApi,
   wslMove: wslMoveApi,
