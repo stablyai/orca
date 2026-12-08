@@ -15,7 +15,7 @@ export function resolveWindowsCliBinary(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): string {
-  if (platform !== 'win32' || /[\\/]/.test(binary) || /\.[a-z0-9]+$/i.test(binary)) {
+  if (platform !== 'win32' || /[\\/:]/.test(binary) || /\.[a-z0-9]+$/i.test(binary)) {
     return binary
   }
   const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path')
@@ -35,7 +35,8 @@ export function resolveWindowsCliBinary(
 
   for (const rawDir of rawPath.split(';')) {
     const dir = rawDir.trim().replace(/^"(.*)"$/, '$1')
-    if (!dir) {
+    // Skip empty and relative PATH entries (e.g. '.') so cwd is never searched.
+    if (!dir || !path.win32.isAbsolute(dir)) {
       continue
     }
     for (const ext of exts) {

@@ -14,6 +14,7 @@ import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   buildUpdatedCliVaultEntry,
   buildUpsertedCliVaultEntry,
+  isSameResyncSourceConfig,
   prepareAdmittedCliUse,
   sealCliVaultBundle,
   unsealCliVaultBundle,
@@ -33,19 +34,13 @@ export const CLI_VAULT_FILE = 'cli-vault.json'
 export type { CliVaultAdmitResult, CliVaultUpsertBundleInput }
 
 export function cliVaultDirectory(): string {
-  return join(
-    getBrowserPasswordVaultProfileDirectory() ?? app.getPath('userData'),
-    CLI_VAULT_DIRECTORY
-  )
-}
-
-function defaultFilePath(): string {
-  return join(cliVaultDirectory(), CLI_VAULT_FILE)
+  const dir = getBrowserPasswordVaultProfileDirectory() ?? app.getPath('userData')
+  return join(dir, CLI_VAULT_DIRECTORY)
 }
 
 export class CliVaultStore {
   constructor(
-    private readonly filePath: () => string = defaultFilePath,
+    private readonly filePath: () => string = () => join(cliVaultDirectory(), CLI_VAULT_FILE),
     private readonly now: () => number = Date.now,
     private readonly newId: () => string = randomUUID,
     private readonly openFile: (path: string) => CliVaultFileHandle = cliVaultFile
@@ -153,11 +148,54 @@ export class CliVaultStore {
   }
 
   /** Re-seals refreshed OAuth/session files back into an existing profile without altering rules. */
-  refreshBundle(
+  async refreshBundle(
     id: string,
     files: CliVaultBundleFiles,
     expectedBundleRevision?: number
   ): Promise<CliVaultStoreResult<true>> {
+    const saved = await this.replaceBundleById(id, files, (existing) => {
+      const currentRevision = existing.bundleRevision ?? existing.updatedAt
+      if (expectedBundleRevision !== undefined && currentRevision !== expectedBundleRevision) {
+        return {
+          ok: false,
+          reason: 'stale',
+          message: 'Credential bundle was superseded by a newer update.'
+        }
+      }
+      return { ok: true, entry: existing }
+    })
+    return saved.ok ? { ok: true, value: true } : saved
+  }
+
+  /** Commits resynced credentials against an existing ID, preserving current policy fields. */
+  resyncBundle(input: {
+    id: string
+    expectedProvider: CliVaultEntry['provider']
+    expectedCustomConfig?: CliVaultEntry['customConfig']
+    files: CliVaultBundleFiles
+    sourceKind?: 'file' | 'directory'
+  }): Promise<CliVaultSaveResult> {
+    return this.replaceBundleById(input.id, input.files, (existing) => {
+      if (!isSameResyncSourceConfig(existing, input.expectedProvider, input.expectedCustomConfig)) {
+        return {
+          ok: false,
+          reason: 'stale',
+          message: 'Profile configuration changed during resync. Please retry.'
+        }
+      }
+      const customConfig =
+        existing.provider === 'custom' && existing.customConfig && input.sourceKind
+          ? { ...existing.customConfig, sourceKind: input.sourceKind }
+          : existing.customConfig
+      return { ok: true, entry: customConfig ? { ...existing, customConfig } : existing }
+    })
+  }
+
+  private replaceBundleById(
+    id: string,
+    files: CliVaultBundleFiles,
+    prepare: (existing: CliVaultEntry) => CliVaultSaveResult
+  ): Promise<CliVaultSaveResult> {
     return this.inOrder(async (file) => {
       const read = await file.read()
       if (!read.ok) {
@@ -167,33 +205,25 @@ export class CliVaultStore {
       if (!existing) {
         return { ok: false, reason: 'not-found' }
       }
-      const currentRevision = existing.bundleRevision ?? existing.updatedAt
-      if (expectedBundleRevision !== undefined && currentRevision !== expectedBundleRevision) {
-        return {
-          ok: false,
-          reason: 'stale',
-          message: 'Credential bundle was superseded by a newer update.'
-        }
+      const prepared = prepare(existing)
+      if (!prepared.ok) {
+        return prepared
       }
-      const sealed = sealCliVaultBundle(id, files)
+      const sealed = sealCliVaultBundle(existing.id, files)
       if (!sealed.ok) {
         return sealed
       }
-      const at = this.now()
-      const nextRevision = (existing.bundleRevision ?? 0) + 1
-      return file.write({
-        entries: read.value.entries.map((entry) =>
-          entry.id === id
-            ? {
-                ...entry,
-                fileNames: sealed.value.fileNames,
-                bundleRevision: nextRevision,
-                updatedAt: at
-              }
-            : entry
-        ),
-        bundles: { ...read.value.bundles, [id]: sealed.value.sealed }
+      const entry: CliVaultEntry = {
+        ...prepared.entry,
+        fileNames: sealed.value.fileNames,
+        bundleRevision: (existing.bundleRevision ?? 0) + 1,
+        updatedAt: this.now()
+      }
+      const written = await file.write({
+        entries: read.value.entries.map((c) => (c.id === existing.id ? entry : c)),
+        bundles: { ...read.value.bundles, [existing.id]: sealed.value.sealed }
       })
+      return written.ok ? { ok: true, entry } : written
     })
   }
 
@@ -217,11 +247,7 @@ export class CliVaultStore {
         return checked
       }
       const { normalizedName, scope } = checked.value
-      if (
-        read.value.entries.some(
-          (candidate) => candidate.id !== input.id && candidate.name === normalizedName
-        )
-      ) {
+      if (read.value.entries.some((c) => c.id !== input.id && c.name === normalizedName)) {
         return {
           ok: false,
           reason: 'duplicate',
@@ -247,10 +273,7 @@ export class CliVaultStore {
         return { ok: false, reason: 'not-found' }
       }
       const { [id]: _removed, ...bundles } = read.value.bundles
-      return file.write({
-        entries: read.value.entries.filter((entry) => entry.id !== id),
-        bundles
-      })
+      return file.write({ entries: read.value.entries.filter((e) => e.id !== id), bundles })
     })
   }
 

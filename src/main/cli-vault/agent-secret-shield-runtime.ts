@@ -76,7 +76,8 @@ function readRuntimePathsFromDiskSync(): void {
     return
   }
   try {
-    const rec = JSON.parse(fsSync.readFileSync(filePath, 'utf8')) as Record<string, unknown> | null
+    const raw = fsSync.readFileSync(filePath, 'utf8')
+    const rec = JSON.parse(raw) as Record<string, unknown> | null
     if (rec && typeof rec === 'object') {
       if (Array.isArray(rec.orcaVaultDirs)) {
         snapshot.orcaVaultDirs = rec.orcaVaultDirs.filter(
@@ -88,6 +89,7 @@ function readRuntimePathsFromDiskSync(): void {
       }
     }
     snapshot.runtimePathsMtimeMs = mtimeMs
+    snapshot.lastPersistedRuntimePathsJson = raw
   } catch {
     // Optional cross-process cache; built-in defaults still apply.
   }

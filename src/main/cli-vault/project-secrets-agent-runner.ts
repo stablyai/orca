@@ -242,11 +242,10 @@ export async function runWithProjectSecretsForAgent(
         cwd: params.cwd,
         projectRoots: roots
       })
+      const merged = mergeLayeredPlainAndSecretEnv(layeredPlain, resolved)
       const unresolved = resolved.entries.filter(
         (entry) =>
-          entry.required &&
-          entry.status !== 'resolved' &&
-          !Object.hasOwn(layeredPlain.env, entry.name)
+          entry.required && entry.status !== 'resolved' && !Object.hasOwn(merged.env, entry.name)
       )
       if (unresolved.length > 0) {
         return {
@@ -254,7 +253,6 @@ export async function runWithProjectSecretsForAgent(
           detail: `Required secrets are not resolved: ${unresolved.map((e) => e.name).join(', ')}`
         }
       }
-      const merged = mergeLayeredPlainAndSecretEnv(layeredPlain, resolved)
       const secretValues = merged.injectedSecretNames.map((name) => resolved.resolvedEnv[name]!)
       for (const value of secretValues) {
         rememberKnownSecretValue(value)

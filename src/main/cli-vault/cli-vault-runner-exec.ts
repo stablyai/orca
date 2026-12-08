@@ -149,9 +149,14 @@ export async function executeAdmittedCliRun(
     )
 
     let result: CliVaultRunResult = runOutcome
-    if (runOutcome.status === 'ok' && warnings.length > 0) {
-      const combined = [runOutcome.warning, ...warnings].filter(Boolean).join(' ')
-      result = { ...runOutcome, warning: combined }
+    if (warnings.length > 0) {
+      if (runOutcome.status === 'ok') {
+        const combined = [runOutcome.warning, ...warnings].filter(Boolean).join(' ')
+        result = { ...runOutcome, warning: combined }
+      } else {
+        const combined = [runOutcome.detail, ...warnings].filter(Boolean).join(' ')
+        result = { ...runOutcome, detail: combined }
+      }
     }
     return { result, auditResult }
   } catch (error) {

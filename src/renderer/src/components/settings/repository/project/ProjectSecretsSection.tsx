@@ -97,6 +97,12 @@ export function ProjectSecretsSection({
     useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
     project.config
 
+  const saveFailedMessage = (name: string): string =>
+    t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', { name })
+
+  const runProjectMutation = <T,>(task: () => Promise<T>): Promise<T> =>
+    runSerializedScope(`project:${project.id}`, task)
+
   const handleToggleAgentExposure = async (
     name: string,
     pathScope?: string,
@@ -104,7 +110,7 @@ export function ProjectSecretsSection({
   ): Promise<void> => {
     const targetExposure = currentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
     try {
-      await runSerializedScope(`project:${project.id}`, async () => {
+      await runProjectMutation(async () => {
         const latestConfig = getLatestConfig()
         const existing = latestConfig?.secretDeclarations ?? []
         const matches = (d: { name: string; pathScope?: string }) =>
@@ -119,11 +125,7 @@ export function ProjectSecretsSection({
           config: { ...latestConfig, secretDeclarations: nextDeclarations }
         })
         if (updated === false) {
-          toast.error(
-            t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
-              name
-            })
-          )
+          toast.error(saveFailedMessage(name))
         }
       })
     } catch (error) {
@@ -132,30 +134,29 @@ export function ProjectSecretsSection({
   }
 
   const handleImportDotenv = async (batch: DotenvImportBatch): Promise<void> => {
-    const runImport = (): Promise<void> =>
+    await runSerializedScope(batch.scope === 'global' ? 'global' : `project:${project.id}`, () =>
       applyDotenvImportBatch({
         batch,
         project,
         latestConfig: getLatestConfig(),
         updateProject,
         saveBinding: state.saveBinding,
-        existingBindingKeys: new Set(state.bindings.map((b) => b.name)),
-        deleteBinding: state.clearValueOnActiveHost
+        hostId: state.activeHostId,
+        onBindingDeleted: state.clearValueOnActiveHost
       })
-    await (batch.scope === 'global'
-      ? runImport()
-      : runSerializedScope(`project:${project.id}`, runImport))
+    )
+    const counts = { secrets: batch.secrets.length, env: Object.keys(batch.envVars).length }
     toast.success(
       batch.scope === 'global'
         ? t(
             'settings.cliVault.globalImported',
             'Imported {{secrets}} global secret(s) and {{env}} global env var(s).',
-            { secrets: batch.secrets.length, env: Object.keys(batch.envVars).length }
+            counts
           )
         : t(
             'settings.project.secrets.dotenvImportedToast',
             'Imported {{secrets}} secret(s) and {{env}} env var(s). You can now remove your local .env file.',
-            { secrets: batch.secrets.length, env: Object.keys(batch.envVars).length }
+            counts
           )
     )
   }
@@ -165,36 +166,40 @@ export function ProjectSecretsSection({
       return
     }
     try {
-      const latestConfig = getLatestConfig()
-      const existing = latestConfig?.secretDeclarations ?? []
-      const updated = await updateProject(project.id, {
-        config: {
-          ...latestConfig,
-          secretDeclarations: existing.filter(
-            (d) => !(d.name === name && (d.pathScope ?? '') === (pathScope ?? ''))
+      await runProjectMutation(async () => {
+        const latestConfig = getLatestConfig()
+        const existing = latestConfig?.secretDeclarations ?? []
+        const updated = await updateProject(project.id, {
+          config: {
+            ...latestConfig,
+            secretDeclarations: existing.filter(
+              (d) => !(d.name === name && (d.pathScope ?? '') === (pathScope ?? ''))
+            )
+          }
+        })
+        if (updated === false) {
+          toast.error(
+            t(
+              'settings.project.secrets.removeFailed',
+              'Could not remove secret {{name}}. Try again.',
+              { name }
+            )
+          )
+          return
+        }
+        const failedHosts = await state.clearValueOnAllHosts(
+          scopedSecretBindingKey(name, pathScope)
+        )
+        if (failedHosts.length > 0) {
+          toast.warning(
+            t(
+              'settings.project.secrets.removePartialHosts',
+              'Removed {{name}}, but could not clear stored values on: {{hosts}}',
+              { name, hosts: failedHosts.join(', ') }
+            )
           )
         }
       })
-      if (updated === false) {
-        toast.error(
-          t(
-            'settings.project.secrets.removeFailed',
-            'Could not remove secret {{name}}. Try again.',
-            { name }
-          )
-        )
-        return
-      }
-      const failedHosts = await state.clearValueOnAllHosts(scopedSecretBindingKey(name, pathScope))
-      if (failedHosts.length > 0) {
-        toast.warning(
-          t(
-            'settings.project.secrets.removePartialHosts',
-            'Removed {{name}}, but could not clear stored values on: {{hosts}}',
-            { name, hosts: failedHosts.join(', ') }
-          )
-        )
-      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
@@ -207,32 +212,30 @@ export function ProjectSecretsSection({
     name: string
     binding: SecretBindingSaveInput | null
   }): Promise<void> => {
-    let syncedConfig: ProjectConfig | undefined
-    if (dialogState?.mode === 'create') {
-      const latestConfig = getLatestConfig()
-      const existing = latestConfig?.secretDeclarations ?? []
-      if (!existing.some((d) => d.name === name)) {
-        const nextConfig: ProjectConfig = {
-          ...latestConfig,
-          secretDeclarations: [...existing, { name, required: true }]
+    const currentDialog = dialogState
+    await runProjectMutation(async () => {
+      let syncedConfig: ProjectConfig | undefined
+      if (currentDialog?.mode === 'create') {
+        const latestConfig = getLatestConfig()
+        const existing = latestConfig?.secretDeclarations ?? []
+        if (!existing.some((d) => d.name === name)) {
+          const nextConfig: ProjectConfig = {
+            ...latestConfig,
+            secretDeclarations: [...existing, { name, required: true }]
+          }
+          if ((await updateProject(project.id, { config: nextConfig })) === false) {
+            throw new Error(saveFailedMessage(name))
+          }
+          syncedConfig = nextConfig
         }
-        const updated = await updateProject(project.id, { config: nextConfig })
-        if (updated === false) {
-          throw new Error(
-            t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
-              name
-            })
-          )
-        }
-        syncedConfig = nextConfig
+        // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
+        setDialogState({ sessionId: currentDialog.sessionId, mode: 'edit', name })
       }
-      // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
-      setDialogState({ sessionId: dialogState.sessionId, mode: 'edit', name })
-    }
-    if (binding) {
-      await state.saveBinding(binding, syncedConfig)
-    }
-    setDialogState(null)
+      if (binding) {
+        await state.saveBinding(binding, syncedConfig)
+      }
+      setDialogState(null)
+    })
   }
 
   const sectionTitle = t('settings.project.secrets.secretsTitle', 'Secrets')

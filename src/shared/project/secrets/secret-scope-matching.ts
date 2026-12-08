@@ -95,7 +95,7 @@ export function matchSecretPathScopeSpecificity(
 ): number {
   const normalizedScope = normalizeSecretPathScope(pathScope)
   if (!normalizedScope) {
-    return 0
+    return pathScope?.trim() ? -1 : 0
   }
   if (!cwd?.trim()) {
     return -1

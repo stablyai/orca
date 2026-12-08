@@ -1,4 +1,5 @@
 import { chmod, lstat, mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import {
   CLI_VAULT_MAX_BUNDLE_FILES,
@@ -15,11 +16,15 @@ import { extractSecretsFromCredentialBytes } from '../../shared/cli-vault/cli-va
 import { isSafeVaultRelativePath, type CliVaultBundleFiles } from './cli-vault-file'
 import {
   chooseEphemeralBaseDir,
+  getPendingCliVaultCleanupDirs,
   isErrnoCode,
-  isPathWithinBase,
   openVerifiedSubdirectory,
   readFileBounded,
+  readFileBoundedInDir,
+  retryPendingCliVaultCleanups,
   shredDirectory,
+  sweepOrphanedCliVaultDirs,
+  type PinnedDirectory,
   type ShredDirectoryResult
 } from './cli-vault-materializer-io'
 
@@ -84,16 +89,18 @@ export async function collectCredentialFilesFromDir(
 
   async function walk(
     currentDir: string,
-    prefixPosix: string
+    prefixPosix: string,
+    parentDir?: PinnedDirectory,
+    entryName?: string
   ): Promise<Extract<CollectCredentialBundleResult, { ok: false }> | null> {
-    const opened = await openVerifiedSubdirectory(currentDir, rootReal)
+    const opened = await openVerifiedSubdirectory(currentDir, rootReal, parentDir, entryName)
     if (!opened.ok) {
       return { ok: false, reason: 'read-error', message: opened.message }
     }
     try {
       let entries
       try {
-        entries = await readdir(opened.realDir, { withFileTypes: true })
+        entries = await readdir(opened.dir.accessDir, { withFileTypes: true })
       } catch (error) {
         return {
           ok: false,
@@ -109,17 +116,10 @@ export async function collectCredentialFilesFromDir(
         if (!isSafeVaultRelativePath(relPosix)) {
           continue
         }
-        const fullPath = path.join(opened.realDir, entry.name)
-        if (!isPathWithinBase(fullPath, rootReal)) {
-          return {
-            ok: false,
-            reason: 'read-error',
-            message: `Refused redirected path: ${relPosix}`
-          }
-        }
+        const childTarget = path.join(opened.dir.accessDir, entry.name)
         let childInfo
         try {
-          childInfo = await lstat(fullPath)
+          childInfo = await lstat(childTarget)
         } catch (error) {
           if (isErrnoCode(error, 'ENOENT')) {
             continue
@@ -138,7 +138,7 @@ export async function collectCredentialFilesFromDir(
           }
         }
         if (childInfo.isDirectory()) {
-          const subErr = await walk(fullPath, relPosix)
+          const subErr = await walk(childTarget, relPosix, opened.dir, entry.name)
           if (subErr) {
             return subErr
           }
@@ -154,7 +154,7 @@ export async function collectCredentialFilesFromDir(
             message: `Credential bundle exceeds ${CLI_VAULT_MAX_BUNDLE_FILES} files.`
           }
         }
-        const read = await readFileBounded(fullPath, CLI_VAULT_MAX_FILE_BYTES, rootReal)
+        const read = await readFileBoundedInDir(opened.dir, entry.name, CLI_VAULT_MAX_FILE_BYTES)
         if (!read.ok) {
           return read
         }
@@ -170,7 +170,7 @@ export async function collectCredentialFilesFromDir(
       }
       return null
     } finally {
-      await opened.close()
+      await opened.dir.close()
     }
   }
 
@@ -218,6 +218,8 @@ export type MaterializedCliContext = {
 }
 
 let warnedDiskBackedStorage = false
+let sweptOrphanDirs = false
+const activeMaterializedDirs = new Set<string>()
 
 /** Unseals a CLI credential bundle into a private `0700` ephemeral dir, runs `run`, and shreds it. */
 export async function withMaterializedCliBundle<T>(
@@ -230,13 +232,21 @@ export async function withMaterializedCliBundle<T>(
   onCleanupError?: (result: ShredDirectoryResult) => void
 ): Promise<T> {
   const { dir: baseDir, ramBacked } = await chooseEphemeralBaseDir()
+  if (getPendingCliVaultCleanupDirs().length > 0) {
+    void retryPendingCliVaultCleanups()
+  }
+  if (!sweptOrphanDirs) {
+    sweptOrphanDirs = true
+    void sweepOrphanedCliVaultDirs([baseDir, os.tmpdir()], activeMaterializedDirs)
+  }
   if (!ramBacked && !warnedDiskBackedStorage) {
     warnedDiskBackedStorage = true
     console.warn(
       `[cli-vault] RAM-backed /dev/shm is unavailable; materializing ephemeral CLI credentials in disk-backed temp dir (${baseDir}) with post-run shredding.`
     )
   }
-  const rootDir = await mkdtemp(path.join(baseDir, 'orca-clivault-'))
+  const rootDir = await mkdtemp(path.join(baseDir, `orca-clivault-${process.pid}-`))
+  activeMaterializedDirs.add(rootDir)
   try {
     if (process.platform !== 'win32') {
       await chmod(rootDir, 0o700)
@@ -286,6 +296,7 @@ export async function withMaterializedCliBundle<T>(
     }
     return result
   } finally {
+    activeMaterializedDirs.delete(rootDir)
     const cleanup = await shredDirectory(rootDir, rootDir)
     if (!cleanup.removed) {
       if (onCleanupError) {

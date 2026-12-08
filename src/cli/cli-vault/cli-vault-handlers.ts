@@ -21,19 +21,43 @@ import {
 } from '../arguments/flags'
 import { trailingCommand } from '../arguments/trailing-command'
 import { printResult } from '../output/command-result-output'
+import { getActiveProfileStateLocation } from '../profiles/profile-state-location'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-function localOrcaVaultDirs(userDataPath: string | undefined): string[] {
+function localOrcaVaultDirs(
+  userDataPath: string | undefined,
+  shieldHiddenPaths: readonly string[] = []
+): string[] {
   if (!userDataPath) {
     return []
   }
-  return [
-    path.join(userDataPath, 'cli-vault'),
-    path.join(userDataPath, 'api-keys'),
-    path.join(userDataPath, 'browser-passwords'),
-    path.join(userDataPath, 'global-secrets-config.json'),
-    path.join(userDataPath, 'project-secret-bindings.json')
-  ]
+  const root = path.resolve(userDataPath)
+  const vaultNames = ['cli-vault', 'api-keys', 'browser-passwords']
+  const dirs = new Set<string>([
+    ...vaultNames.map((name) => path.join(root, name)),
+    path.join(root, 'global-secrets-config.json'),
+    path.join(root, 'project-secret-bindings.json')
+  ])
+  try {
+    const location = getActiveProfileStateLocation(root)
+    if (location) {
+      const profileDir = path.dirname(location.databaseFile)
+      dirs.add(profileDir)
+      for (const name of vaultNames) {
+        dirs.add(path.join(profileDir, name))
+      }
+    }
+  } catch {
+    // Fall back to root-level vault paths + desktop-reported hidden paths.
+  }
+  for (const hiddenPath of shieldHiddenPaths) {
+    const resolved = path.resolve(hiddenPath)
+    const rel = path.relative(root, resolved)
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      dirs.add(resolved)
+    }
+  }
+  return [...dirs]
 }
 
 function assertLocalRuntime({ client }: HandlerContext): void {
@@ -232,6 +256,7 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
     process.exitCode = response.result.exitCode
   },
   'sandbox run': async (context) => {
+    assertLocalRuntime(context)
     const command = trailingCommand()
     if (!command || command.length === 0 || !command[0]) {
       throw new RuntimeClientError(
@@ -243,7 +268,7 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
     const extraHomeSubpaths = (shield.result.homePathOptions ?? []).map((opt) => opt.subpath)
     const wrapped = await wrapCommandInAgentSecretSandbox(
       command,
-      localOrcaVaultDirs(context.client.userDataPath),
+      localOrcaVaultDirs(context.client.userDataPath, shield.result.hiddenPaths),
       {
         config: shield.result.config,
         cwd: context.cwd,
@@ -263,10 +288,8 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
       stdio: 'inherit'
     })
     const forward = (signal: NodeJS.Signals) => () => child.kill(signal)
-    const onInt = forward('SIGINT')
-    const onTerm = forward('SIGTERM')
-    process.on('SIGINT', onInt)
-    process.on('SIGTERM', onTerm)
+    const [onInt, onTerm] = [forward('SIGINT'), forward('SIGTERM')]
+    process.on('SIGINT', onInt).on('SIGTERM', onTerm)
     process.exitCode = await new Promise<number>((resolve) => {
       child.on('error', (error: NodeJS.ErrnoException) => {
         process.stderr.write(
@@ -275,8 +298,7 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
         resolve(126)
       })
       child.on('close', (code, signal) => {
-        process.off('SIGINT', onInt)
-        process.off('SIGTERM', onTerm)
+        process.off('SIGINT', onInt).off('SIGTERM', onTerm)
         resolve(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 1) : 1))
       })
     })

@@ -278,3 +278,23 @@ export function prepareAdmittedCliUse(
     }
   }
 }
+
+export function isSameResyncSourceConfig(
+  existing: CliVaultEntry,
+  expectedProvider: CliVaultEntry['provider'],
+  expectedCustomConfig?: CliVaultEntry['customConfig']
+): boolean {
+  if (existing.provider !== expectedProvider) {
+    return false
+  }
+  if (expectedProvider !== 'custom') {
+    return true
+  }
+  const cur = existing.customConfig
+  return (
+    cur?.binary === expectedCustomConfig?.binary &&
+    cur?.nativePath === expectedCustomConfig?.nativePath &&
+    cur?.configEnvVar === expectedCustomConfig?.configEnvVar &&
+    cur?.materializedSubdir === expectedCustomConfig?.materializedSubdir
+  )
+}
