@@ -110,7 +110,11 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   'profile-state-writer-worker-entry': 1024 * 1024,
-  'codex-project-trust-worker-entry': 1024 * 1024
+  'codex-project-trust-worker-entry': 1024 * 1024,
+  'codex-history-disk-usage-worker-entry': 1024 * 1024,
+  'parcel-watcher-process-entry': 1024 * 1024,
+  'wsl-transcript-fs-process-entry': 1024 * 1024,
+  'stt-worker': 1024 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
@@ -121,11 +125,11 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
     number
   >
 > = {
-  'runtime-environment-store-worker-entry': 2300 * 1024,
-  'bots-db-worker-entry': 2300 * 1024,
-  'foreign-sqlite-reader-entry': 3800 * 1024,
-  'journal-sql-worker-entry': 3800 * 1024,
-  'journal-sql-reader-entry': 3800 * 1024,
+  'runtime-environment-store-worker-entry': 1650 * 1024,
+  'bots-db-worker-entry': 1700 * 1024,
+  'foreign-sqlite-reader-entry': 1800 * 1024,
+  'journal-sql-worker-entry': 2850 * 1024,
+  'journal-sql-reader-entry': 2850 * 1024,
   'orca-profiles/profile-index-store': 3000 * 1024
 }
 
