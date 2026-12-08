@@ -2920,11 +2920,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Yeni Tarayıcı Sekmesi"
-            }
-          },
           "availability": {
             "desktopOnly": "Yalnızca masaüstü uygulamasında kullanılabilir."
           }
@@ -4811,7 +4806,6 @@
         "0037b21794": "Kaydetme",
         "21295c6b8c": "Kaydedilmemiş Değişiklikler",
         "5c1d2a32bb": "Düzenleyici yükleniyor…",
-        "f0600556b3": "Adsız markdown dosyası oluşturulamadı.",
         "37da0d736f": "Yeni Tarayıcı Sekmesi",
         "a2a279b32a": "Kaydetme zaman aşımına uğradı veya başarısız oldu. Kapatmadan önce hataları düzeltin.",
         "46e08bc5c8": "Bu dosyada kaydedilmemiş değişiklikler var.",
@@ -9138,8 +9132,6 @@
           "0c7f915b01": "Gemini CLI kimlik bilgilerini kullan",
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
-          "db209ee572": "Kaldır",
-          "8a0f870153": "Yeniden kimlik doğrula",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
           "e74831fb6b": "Etkin",
@@ -17447,8 +17439,7 @@
             "bbc177f98f": "Etkinleştir",
             "adc281394d": "Kapat",
             "8cf80db43b": "Ajanların Orca üzerinden koordinasyon sağlayabilmesi için Orca CLI'yi ve ajan becerisini kurun.",
-            "2a3c5ddf5e": "Orkestrasyonu etkinleştir",
-            "8b14ba6c17": "Yeni Tarayıcı Sekmesi"
+            "2a3c5ddf5e": "Orkestrasyonu etkinleştir"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Yüzen çalışma alanını göster",
@@ -24747,7 +24738,6 @@
       "filesDropFailed": "Sürükleyip bıraktığınız dosyalar eklenemedi.",
       "filesUploadFailed": "Dosyalar yüklenemedi.",
       "filesResolveDroppedFailed": "Bırakılan dosyaların konumları belirlenemedi.",
-      "markdownCreateFailed": "Adsız markdown dosyası oluşturulamadı.",
       "markdownOpenFailed": "Markdown dosyası açılamadı.",
       "fileDuplicateFailed": "“{{name}}” çoğaltılamadı.",
       "fileCreateFailed": "“{{name}}” oluşturulamadı.",
@@ -26095,12 +26085,6 @@
     },
     "rename": {
       "action": "Yeniden adlandır",
-      "title": "Hesabı yeniden adlandır",
-      "description": "Yalnızca Orca’da görünen ad değişir. {{email}} adresinin görünmesi için bu alanı boş bırakın.",
-      "label": "Görünen Ad",
-      "reset": "Varsayılana sıfırla",
-      "cancel": "İptal",
-      "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
     },
     "lastSignedInTooltip": "Son oturum açma: {{value0}}",

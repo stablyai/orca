@@ -2140,15 +2140,6 @@
           }
         }
       },
-      "floating": {
-        "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新浏览器选项卡"
-            }
-          }
-        }
-      },
       "launch": {
         "agent": {
           "in": {
@@ -3981,7 +3972,6 @@
         "0037b21794": "不保存",
         "21295c6b8c": "未保存的更改",
         "5c1d2a32bb": "正在加载编辑器...",
-        "f0600556b3": "无法创建无标题 Markdown 文件",
         "37da0d736f": "新浏览器选项卡",
         "a2a279b32a": "保存超时或失败，关闭前修复错误",
         "46e08bc5c8": "该文件有未保存的更改",
@@ -8204,8 +8194,6 @@
           "0c7f915b01": "使用 Gemini CLI 凭据",
           "973741a871": "配置 Gemini 提供商设置",
           "0c64dc2a64": "Gemini CLI（旧版）",
-          "db209ee572": "移除",
-          "8a0f870153": "重新验证",
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
           "e74831fb6b": "当前",
@@ -16565,8 +16553,7 @@
             "bbc177f98f": "启用",
             "adc281394d": "关闭",
             "8cf80db43b": "设置 Orca CLI 和代理技能，以便代理可以通过 Orca 进行协调",
-            "2a3c5ddf5e": "启用编排",
-            "8b14ba6c17": "新浏览器选项卡"
+            "2a3c5ddf5e": "启用编排"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "显示浮动工作区",
@@ -23660,7 +23647,6 @@
       "filesDropFailed": "拖放文件失败",
       "filesUploadFailed": "上传文件失败",
       "filesResolveDroppedFailed": "解析拖放的文件失败",
-      "markdownCreateFailed": "创建无标题 Markdown 文件失败",
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
@@ -25628,12 +25614,6 @@
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
     "rename": {
       "action": "重命名",
-      "title": "重命名账户",
-      "description": "只会更改 Orca 中显示的名称，留空则显示 {{email}}",
-      "label": "显示名称",
-      "reset": "重置为默认",
-      "cancel": "取消",
-      "save": "保存",
       "unsupportedHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置"
     },
     "selection": {

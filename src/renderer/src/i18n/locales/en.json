@@ -2072,7 +2072,14 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
-      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access."
+      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
+      "discordStatus": {
+        "checking": "Checking",
+        "unknown": "Can’t check",
+        "linkDiscord": "Link Discord",
+        "notInstalled": "Not installed"
+      },
+      "noDiscordBots": "No bots on Discord yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -3445,11 +3452,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "New Browser Tab"
-            }
-          },
           "availability": {
             "desktopOnly": "Only in the desktop app."
           }
@@ -5352,7 +5354,6 @@
         "0037b21794": "Don't Save",
         "21295c6b8c": "Unsaved Changes",
         "5c1d2a32bb": "Loading editor...",
-        "f0600556b3": "Failed to create untitled markdown file.",
         "37da0d736f": "New Browser Tab",
         "a2a279b32a": "Save timed out or failed. Fix errors before closing.",
         "46e08bc5c8": "This file has unsaved changes.",
@@ -9788,8 +9789,6 @@
           "0c7f915b01": "Use Gemini CLI credentials",
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
-          "db209ee572": "Remove",
-          "8a0f870153": "Re-authenticate",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
           "589eba1eee": "Needs re-auth",
           "e74831fb6b": "Active",
@@ -18277,8 +18276,7 @@
             "bbc177f98f": "Enable",
             "adc281394d": "Dismiss",
             "8cf80db43b": "Set up the Orca CLI and agent skill so agents can coordinate through Orca.",
-            "2a3c5ddf5e": "Enable orchestration",
-            "8b14ba6c17": "New Browser Tab"
+            "2a3c5ddf5e": "Enable orchestration"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Show floating workspace",
@@ -25182,7 +25180,19 @@
         "folderSetupDescription": "Local and shared scripts that run after a new workspace is created.",
         "folderArchiveDescription": "Local and shared scripts that run before a workspace is removed.",
         "folderSetupFieldDescription": "Runs after a new workspace is created; create child worktrees, install deps, copy env files.",
-        "folderArchiveFieldDescription": "Runs before a workspace is removed."
+        "folderArchiveFieldDescription": "Runs before a workspace is removed.",
+        "orcaYamlApprovalTitle": "orca.yaml scripts",
+        "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
+        "orcaYamlApproved": "Approved",
+        "orcaYamlNeedsApproval": "Needs approval",
+        "approveOrcaYaml": "Approve",
+        "approveOrcaYamlAria": "Approve orca.yaml scripts",
+        "revokeOrcaYamlApproval": "Revoke",
+        "revokeOrcaYamlApprovalAria": "Revoke approval of orca.yaml scripts",
+        "keywordApprove": "approve",
+        "keywordApproval": "approval",
+        "keywordTrust": "trust",
+        "keywordRevoke": "revoke"
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",
@@ -25222,14 +25232,14 @@
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Temporary workspaces a bot created, once its work is finished and nothing local would be lost."
+          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept."
         },
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -25733,7 +25743,6 @@
       "filesDropFailed": "Failed to drop files.",
       "filesUploadFailed": "Failed to upload files.",
       "filesResolveDroppedFailed": "Failed to resolve dropped files.",
-      "markdownCreateFailed": "Failed to create untitled markdown file.",
       "markdownOpenFailed": "Failed to open markdown file.",
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
@@ -27190,6 +27199,7 @@
       "personalOrganization": "Personal"
     },
     "codex": {
+      "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
       "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."
@@ -27236,12 +27246,7 @@
     },
     "rename": {
       "action": "Rename",
-      "title": "Rename account",
-      "description": "Only the name Orca shows changes. Leave it blank to show {{email}}.",
-      "label": "Display name",
-      "reset": "Reset to default",
-      "cancel": "Cancel",
-      "save": "Save",
+      "inputLabel": "Account name",
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
@@ -27267,6 +27272,11 @@
     "pause": {
       "pause": "Pause account from auto switching",
       "resume": "Resume account for auto switching"
+    },
+    "rowMenu": {
+      "moreActions": "More actions",
+      "moreActionsFor": "More actions for {{label}}",
+      "remove": "Remove…"
     }
   },
   "fileSearch": {
@@ -27313,6 +27323,12 @@
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
+    "archiveTrust": {
+      "deletedApproveTitle": "Approve archive script from {{repo}}?",
+      "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
+      "inspectionFailed": "Couldn't load orca.yaml for approval.",
+      "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again."
+    },
     "archiveWarning": {
       "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
       "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
@@ -27324,10 +27340,12 @@
       "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
       "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
       "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "orManualHowToRun": "Or run the archive script manually from the repository.",
       "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
       "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
       "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
-      "openSettings": "Project settings"
+      "openSettings": "Project settings",
+      "reviewAndApprove": "Review & approve"
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
@@ -29874,7 +29892,8 @@
       "emptyNote": "Let people reach {{name}} in Slack, GitHub and Linear, and let it work in your Google and other apps.",
       "add": "Add",
       "needYou_one": "{{count}} needs you",
-      "needYou_other": "{{count}} need you"
+      "needYou_other": "{{count}} need you",
+      "addAnotherServer": "Add another server"
     },
     "files": {
       "tab": "Files"
@@ -30236,6 +30255,7 @@
       "confirmGoogle": "Use your Google account",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmLinear": "Update Linear issues as you",
+      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
       "whoCanAsk": "Who can ask {{name}}",
       "summaryOnlyYou": "Only you can ask {{name}}.",
       "summaryOne": "You and {{person}} can ask {{name}}.",
@@ -30261,6 +30281,7 @@
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -31850,7 +31871,8 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
-        "intercom": "Search conversations, contacts and articles"
+        "intercom": "Search conversations, contacts and articles",
+        "discord": "Channels, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -32217,7 +32239,8 @@
       "eventsChat": "{{source}} events need Orca Cloud sign-in. I’ll save this rule once you’re in.",
       "webhooksHostChat": "Webhooks need {{host}} signed in to Orca Cloud. I’ll make it once it is.",
       "eventsHostChat": "{{source}} events need {{host}} signed in to Orca Cloud. I’ll save this rule once it is.",
-      "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet."
+      "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet.",
+      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue."
     },
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
@@ -32841,7 +32864,8 @@
     "offline": "Offline",
     "discord": {
       "connect": {
-        "linked": "Discord linked."
+        "linked": "Discord linked.",
+        "waiting": "Finish linking Discord in your browser…"
       },
       "errors": {
         "off": "Discord isn’t available yet.",
@@ -32858,7 +32882,80 @@
         "signedOut": "Sign in to Orca Cloud to connect Discord.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
       },
-      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue."
+      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue.",
+      "setup": {
+        "title": "Add {{name}} to Discord",
+        "workspaceCap": "{{name}} is using {{used}} of {{limit}} connector workspace slots across Linear, GitHub, and Discord (Discord also uses 1 slot for direct messages). Remove a workspace before adding another server.",
+        "isOn": "{{name}} is in Discord",
+        "connectTitle": "Connect Discord",
+        "checking": "Checking Discord…",
+        "close": "Close",
+        "retry": "Try again",
+        "tryIt": "Try it in any channel Orca can see",
+        "doneNote": "Only you can ask {{name}} right now. Add people or Discord roles anytime in Connectors.",
+        "finish": "Done",
+        "copyInvite": "Copy invite link",
+        "inviteNoteUntil": "Works once, until {{time}}. Orca leaves any unrecognized server automatically.",
+        "stillWaiting": "Still waiting for Discord install…",
+        "waitingInstall": "Finish adding Orca to your server in Discord…",
+        "newLink": "Get a new link",
+        "step1Title": "Link your Discord account",
+        "step1Desc": "Sign in with Discord in your own browser so Orca knows which Discord account owns {{name}}. This step is personal and cannot be shared.",
+        "step2Title": "Add to Discord",
+        "step2Desc": "Install the Orca app into a server, or share a one-time invite with a server admin.",
+        "existingServers": "Already installed in",
+        "addToServer": "Add",
+        "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
+        "preparingLink": "Preparing invite link…",
+        "back": "Back",
+        "cancel": "Cancel",
+        "addToDiscord": "Add to Discord",
+        "linkButton": "Link Discord"
+      },
+      "connection": {
+        "installedBy": "installed by {{name}}",
+        "yourDefaultHere": "Your default here: {{name}}",
+        "removeSharedNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.",
+        "removeLastNote": "People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Orca disconnects {{server}} from your account and stays in Discord if another Orca account still uses it.",
+        "removeConfirm": "Remove",
+        "disconnectRetryHint": "{{error}} You can retry disconnecting {{server}} in Settings › Discord.",
+        "finishSetup": "Finish setup",
+        "unlinked": "Link your Discord account to answer in {{server}}.",
+        "notInstalled": "Orca is not installed in {{server}}.",
+        "keptOnOtherComputer": "Kept {{server}} connected — still used on another computer."
+      },
+      "whoCanAsk": {
+        "deletedRole": "Deleted role",
+        "roleTag": "Discord role",
+        "roleNote": "Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.",
+        "addOneRole": "Add 1 role",
+        "addSelected": "Add {{count}}",
+        "searchIn": "Search Discord roles or people in {{server}}",
+        "rolesHeading": "Discord roles",
+        "peopleIn": "Seen in {{server}}",
+        "add": "Add people or Discord roles",
+        "noMatch": "No role or person matching “{{query}}”",
+        "noMatchDetail": "Discord roles and people Orca has seen in {{server}} can be added. Anyone else gets a reply to ask you.",
+        "outsiders": "Everyone else in {{server}} gets a reply to ask you.",
+        "needsSetup": "Finish setup to link Discord and install Orca in {{server}}, then pick roles or people here.",
+        "you": "you"
+      },
+      "account": {
+        "title": "Discord",
+        "descriptionOnHost": "Your personal default when you mention @Orca without naming one on {{host}}.",
+        "description": "Your personal default when you mention @Orca without naming one, per server and for direct messages.",
+        "disconnectTitle": "Disconnect {{server}}?",
+        "disconnectNote": "Disconnects {{server}} from your Orca account. Make sure no other computer on your account still uses it. Orca stays in Discord if another Orca account still uses it.",
+        "disconnect": "Disconnect",
+        "dmAndFallback": "Direct messages and fallback",
+        "linkedAs": "Linked as @{{username}}",
+        "globalDefaultLabel": "Your default for direct messages and fallback",
+        "noBotsInServer": "No bots in this server",
+        "yourDefaultHere": "Your default in this server",
+        "serverDefaultLabel": "Your default in {{server}}",
+        "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
+        "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
+      }
     }
   },
   "plugins": {

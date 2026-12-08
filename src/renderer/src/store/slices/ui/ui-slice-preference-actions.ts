@@ -43,7 +43,6 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
-import { getGroupByChoiceUpdate } from '../../../../../shared/workspace-view/workspace-view-options'
 import { isPairingLocalCollapsedGroup } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-usage-toggle-sync'
 
@@ -55,15 +54,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
     groupBy: 'repo',
-    groupByHost: false,
-    // Why: group keys are mode-specific, so clear them on mode switch; host and Bot folds hold in every mode.
+    // Why: group keys are mode-specific, so clear them on mode switch; Bot folds stay pairing-local.
     setGroupBy: (g) => {
-      const choice = getGroupByChoiceUpdate(g)
-      const collapsedGroups = [...get().collapsedGroups].filter(
-        (key) => key.startsWith('host:') || isPairingLocalCollapsedGroup(key)
-      )
-      window.api.ui.set({ ...choice, collapsedGroups }).catch(console.error)
-      set({ ...choice, collapsedGroups: new Set(collapsedGroups) })
+      const collapsedGroups = [...get().collapsedGroups].filter(isPairingLocalCollapsedGroup)
+      window.api.ui.set({ groupBy: g, collapsedGroups }).catch(console.error)
+      set({ groupBy: g, collapsedGroups: new Set(collapsedGroups) })
     },
 
     sortBy: 'recent',

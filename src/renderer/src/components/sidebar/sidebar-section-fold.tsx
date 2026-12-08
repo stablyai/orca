@@ -66,7 +66,9 @@ export function SidebarSectionFoldChevron({
       className={cn(
         'pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 transition-[color,background-color,opacity] peer-hover:bg-accent/50 peer-hover:text-foreground',
         // Why: an expanded section needs no fold hint at rest; collapsed keeps it so hidden content stays discoverable.
+        // Delay only the reveal (opacity, last in the transition list), not the hover highlight.
         !collapsed && SIDEBAR_HEADER_FOLD_REVEAL_CLASS,
+        !collapsed && 'can-hover:sidebar-header-hover:delay-[0ms,0ms,150ms]',
         // Bot panel section headers have no sidebar-header group; their own fold button reveals it.
         !collapsed && 'can-hover:peer-hover:opacity-100 can-hover:peer-focus-visible:opacity-100'
       )}

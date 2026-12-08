@@ -192,7 +192,7 @@ export function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
-        variant === 'pill' && 'h-7 py-0 text-[12.5px]',
+        variant === 'pill' && 'h-full py-0 text-[13px]',
         variant === 'picker' && 'h-full py-0 text-[13px]',
         variant === 'switcher' &&
           'h-9 min-w-0 flex-1 rounded-none py-0 text-[13px] leading-[18.57px]',
@@ -225,7 +225,7 @@ export function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
-          variant === 'pill' && 'mr-1.5 size-3.5 text-muted-foreground opacity-70',
+          variant === 'pill' && 'mr-2 size-3.5 text-muted-foreground opacity-70',
           variant === 'switcher' && 'mr-0 size-3.5 opacity-50',
           variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
