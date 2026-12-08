@@ -8,6 +8,8 @@ describe('commandProgramIndex', () => {
       ['wsl.exe --distribution Ubuntu --cd /repo -u dev --exec codex resume sess-1', 'codex'],
       ['C:\\Windows\\System32\\wsl.exe -d Ubuntu --shell-type login gemini --resume 1', 'gemini'],
       ['wsl -d Ubuntu -- env -u CODEX_HOME codex resume sess-1', 'codex'],
+      ['wsl ~ -d Ubuntu claude --resume s', 'claude'],
+      ['wsl.exe ~ codex resume s', 'codex'],
       ['wsl --distribution-id {0d6c0a4c-3a8e-4f4e-9d4b-1c2d3e4f5a6b} claude --resume s', 'claude']
     ]
     for (const [command, expectedProgram] of cases) {

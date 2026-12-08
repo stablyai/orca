@@ -131,9 +131,14 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
+  let launcherIndex = -1
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     if (ASSIGNMENT.test(word)) {
+      continue
+    }
+    // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
+    if (word === '~' && index === launcherIndex + 1 && launcher.startsWith('wsl')) {
       continue
     }
     if (launcher && word.startsWith('-')) {
@@ -149,6 +154,7 @@ export function commandProgramIndex(words: readonly string[]): number {
       return index
     }
     launcher = name
+    launcherIndex = index
   }
   return -1
 }
