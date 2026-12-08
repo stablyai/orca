@@ -40,7 +40,13 @@ export function webhookAutomation(
 
 /** Listens on a free loopback port and returns it. */
 export async function listenOnLoopback(server: Server): Promise<number> {
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
   const address = server.address()
   return typeof address === 'object' && address ? address.port : 0
 }

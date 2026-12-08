@@ -159,21 +159,35 @@ const SETTLED_UNSTARTED: readonly WebhookCallState[] = [
   'unverifiable'
 ]
 
-/** Records the host's outcome for a handed-over call it never started; others stay as they are. */
-export function settleUnstarted(
+/**
+ * The state the host's outcome gives a call here, or null to keep it: an unstarted call's end (it
+ * then waits no longer), or how a started call's run ended. A fold's run never ran this call, so a
+ * settled call keeps no run id and a start for it is refused.
+ */
+export function settledState(
+  call: LocalCall | undefined,
+  outcome: LocalSettledOutcome
+): WebhookCallState | null {
+  const unstarted = SETTLED_UNSTARTED.find((entry) => entry === outcome.state)
+  if (unstarted) {
+    return call?.state === 'delivered' && !call.runId ? unstarted : null
+  }
+  const ended = outcome.state === 'completed' || outcome.state === 'failed' ? outcome.state : null
+  return ended && call?.state === 'started' && call.runId === outcome.runId ? ended : null
+}
+
+/** Records the host's outcome for a call, as settledState says. */
+export function settleCall(
   data: StoredLocalWebhooks,
   callId: string,
   outcome: LocalSettledOutcome
 ): void {
   const call = data.calls.find((entry) => entry.callId === callId)
-  const state = SETTLED_UNSTARTED.find((entry) => entry === outcome.state)
-  if (call?.state !== 'delivered' || call.runId || !state) {
+  const state = settledState(call, outcome)
+  if (!call || !state) {
     return
   }
   call.state = state
-  if (outcome.runId) {
-    call.runId = outcome.runId
-  }
   const hook = data.hooks.find((entry) => entry.hookId === call.hookId)
   if (hook?.lastCall?.callId === callId) {
     hook.lastCall.state = state
