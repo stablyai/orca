@@ -9,7 +9,10 @@ import { withAttachPerson } from './structured-agent-session-create-tab-person'
 import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
-import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalError,
+  refuse
+} from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
@@ -32,6 +35,8 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import { createWithLaunchClaudeAccount } from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
+import { AgentLaunchSessionAlreadyExistsError } from '../../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
@@ -90,15 +95,38 @@ export async function handleStructuredAgentSessionCreate(
       reason: 'requestMalformed'
     })
   }
-  if ('worktree' in params && params.forkFrom) {
-    await ensureHostInstalled(ctx, params.agent)
-    return requireHost(ctx, params.agent).serializeCreateIntent(
-      callerFor(ctx).callerKey,
-      params.envelope,
-      () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
-    )
+  // `orca agent launch --account` binds a caller-named id before its chat commits; a create of the
+  // same id waits its turn rather than make a chat that would launch on that account.
+  try {
+    return await createWithLaunchClaudeAccount({
+      db: null,
+      sessionId: params.envelope.sessionId,
+      accountId: undefined,
+      create: async () => {
+        if ('worktree' in params && params.forkFrom) {
+          await ensureHostInstalled(ctx, params.agent)
+          return requireHost(ctx, params.agent).serializeCreateIntent(
+            callerFor(ctx).callerKey,
+            params.envelope,
+            () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+          )
+        }
+        return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+      }
+    })
+  } catch (error) {
+    if (error instanceof AgentLaunchSessionAlreadyExistsError) {
+      return {
+        ok: false as const,
+        refusal: refuse(
+          'agent_session_conflict',
+          { reason: 'chatStarting' },
+          'The chat is still starting.'
+        )
+      }
+    }
+    throw error
   }
-  return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
 }
 
 async function resolveAndCommitStructuredAgentSessionCreate(

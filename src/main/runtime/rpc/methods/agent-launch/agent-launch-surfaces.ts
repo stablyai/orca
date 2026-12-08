@@ -93,12 +93,14 @@ export function agentLaunchSurfaceFactory(
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
             true)
-      const createChat = () =>
+      const createChat = (bind: () => void) =>
         createStructuredAgentSessionForWorktree({
           runtime: context.runtime,
           ensureHost: async () => {
             await context.runtime.ensureStructuredAgentSessionHost()
-            return requireInstalledHost()
+            const host = requireInstalledHost()
+            bind()
+            return host
           },
           caller: operationCallerKey
             ? { callerKey: operationCallerKey }
