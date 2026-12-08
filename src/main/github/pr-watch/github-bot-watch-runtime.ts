@@ -129,7 +129,9 @@ export function bindGitHubPRWatchesToAutomations(
             baseline: {
               ...observation.snapshot,
               ci: observation.problem ? watch.baseline.ci : observation.snapshot.ci,
-              conflict: observation.snapshot.conflict ?? watch.baseline.conflict
+              conflict:
+                observation.snapshot.conflict ??
+                (observation.snapshot.head === watch.baseline.head ? watch.baseline.conflict : null)
             }
           })
         }

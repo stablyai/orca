@@ -261,6 +261,11 @@ async function readHeadCI(
   head: string,
   options: WatchReadOptions
 ): Promise<{ fingerprint: string; conclusion: string | null }> {
+  // A workflow can wait for approval before it appears in the PR's check contexts.
+  const runs = (
+    await readHeadWorkflowRuns(repository, head, options, true, MAX_CHECK_PAGES)
+  ).filter((run) => run.event === 'pull_request' || run.event === 'push')
+  // Confirm the PR is still on this head after reading its Actions runs.
   const pages = await readGraphQLPRCheckPages(repository, number, options, {
     detailed: true,
     headSha: head,
@@ -269,10 +274,6 @@ async function readHeadCI(
   if (pages.headSha !== head) {
     throw new Error('The pull request head changed while checking CI.')
   }
-  // A workflow can wait for approval before it appears in the PR's check contexts.
-  const runs = (
-    await readHeadWorkflowRuns(repository, head, options, true, MAX_CHECK_PAGES)
-  ).filter((run) => run.event === 'pull_request' || run.event === 'push')
   const rows = prCheckRollupRows(pages)
   const rollup = classifyPRCheckRollupResult([...rows, ...runs], true)
   const representedSuites = new Set(

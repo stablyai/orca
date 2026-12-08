@@ -13,6 +13,7 @@ import { connectorTriggers } from '../../connector-cloud/connector-triggers'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { RuntimeAutomationController } from '../../runtime/integrations/automations/runtime-automation-controller'
 import { bindGitHubPRWatchesToAutomations } from './github-bot-watch-runtime'
+import { githubPRWatchEvent } from './github-bot-watch-event'
 import { armGitHubPRWatch, observeGitHubPRWatch } from './github-bot-watch-read'
 
 vi.mock('./github-bot-watch-read', () => ({
@@ -120,4 +121,48 @@ it('reconciles a saved upstream wait after restart and spends it only once', asy
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
   }
+})
+
+it('does not carry a known conflict forward after the PR moves to a different head', () => {
+  const now = Date.UTC(2030, 0, 1, 12)
+  const subject = 'example/project#12'
+  const baseline = {
+    head: 'a'.repeat(40),
+    state: 'OPEN' as const,
+    conflict: true,
+    ci: 'first',
+    recent: []
+  }
+  const watch: GitHubPRWatch = {
+    subject,
+    account: 'contributor',
+    armedAt: now,
+    repositoryId: 'repository-1',
+    pullRequestId: 'pull-12',
+    baseline
+  }
+  const automation = {
+    on: [{ id: 'conflict', source: 'github' as const, event: 'pr_conflicted' as const, subject }],
+    createdAt: now,
+    missedRunGraceMinutes: 15
+  }
+  const observation = {
+    repositoryId: watch.repositoryId,
+    pullRequestId: watch.pullRequestId,
+    snapshot: baseline,
+    discussion: [],
+    conclusion: null
+  }
+  expect(githubPRWatchEvent(automation, watch, observation, now)).toBeNull()
+  expect(
+    githubPRWatchEvent(
+      automation,
+      watch,
+      {
+        ...observation,
+        snapshot: { ...baseline, head: 'b'.repeat(40) }
+      },
+      now
+    )?.event
+  ).toBe('pr_conflicted')
 })

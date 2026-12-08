@@ -22,7 +22,9 @@ export function githubPRWatchEvent(
   const change =
     snapshot.state !== 'OPEN' && snapshot.state !== baseline.state
       ? { kind: snapshot.state === 'MERGED' ? 'pr_merged' : 'pr_closed', key: snapshot.state }
-      : snapshot.state === 'OPEN' && snapshot.conflict && !baseline.conflict
+      : snapshot.state === 'OPEN' &&
+          snapshot.conflict &&
+          (!baseline.conflict || snapshot.head !== baseline.head)
         ? { kind: 'pr_conflicted', key: `conflict:${snapshot.head}` }
         : discussion
           ? discussion
