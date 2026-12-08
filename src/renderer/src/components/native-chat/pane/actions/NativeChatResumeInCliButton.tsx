@@ -21,7 +21,7 @@ import {
   type NativeChatTabSession
 } from '../../../tab-bar/session-actions/tab-session-history-switch'
 
-function createExecutionHostSelector(
+export function createExecutionHostSelector(
   tabId: string,
   worktreeId: string,
   sessionId: string,
@@ -31,6 +31,9 @@ function createExecutionHostSelector(
   let folders: AppState['folderWorkspaces'] | undefined
   let groups: AppState['projectGroups'] | undefined
   let repos: AppState['repos'] | undefined
+  let projects: AppState['projects'] | undefined
+  let settings: AppState['settings'] | undefined
+  let runtimeStatuses: AppState['runtimeStatusByEnvironmentId'] | undefined
   let scope: NativeChatCliForkIdentity['executionHostScope'] | null = null
   return (state: AppState) => {
     const nextWorktrees = selectWorktreesByRepo(state)
@@ -39,7 +42,10 @@ function createExecutionHostSelector(
       worktrees !== nextWorktrees ||
       folders !== nextFolders ||
       groups !== state.projectGroups ||
-      repos !== state.repos
+      repos !== state.repos ||
+      projects !== state.projects ||
+      settings !== state.settings ||
+      runtimeStatuses !== state.runtimeStatusByEnvironmentId
     ) {
       scope =
         resolveNativeChatCliForkIdentity(state, {
@@ -50,6 +56,9 @@ function createExecutionHostSelector(
       folders = nextFolders
       groups = state.projectGroups
       repos = state.repos
+      projects = state.projects
+      settings = state.settings
+      runtimeStatuses = state.runtimeStatusByEnvironmentId
     }
     return scope
   }

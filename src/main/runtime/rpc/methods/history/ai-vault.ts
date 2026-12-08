@@ -157,8 +157,13 @@ export const AI_VAULT_METHODS = [
     handler: async (params, { runtime }) => {
       if ('sourceChat' in params) {
         await runtime.ensureStructuredAgentSessionHost()
-        return prepareStructuredChatCliFork(params, (args) =>
-          runtime.prepareAiVaultSessionResume(args)
+        return prepareStructuredChatCliFork(
+          params,
+          (args) => runtime.prepareAiVaultSessionResume(args),
+          {
+            resolveTerminalLaunchRuntime: ({ workspaceId, agent }) =>
+              runtime.resolveStructuredChatCliForkLaunchRuntime(workspaceId, agent)
+          }
         )
       }
       const args: AiVaultPrepareSessionResumeArgs = {
