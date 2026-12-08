@@ -1,7 +1,10 @@
 import type { z } from 'zod'
 import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
+import {
+  PLUGIN_GIT_AUTHOR_MAX_LENGTH,
+  PLUGIN_GIT_SUBJECT_MAX_LENGTH
+} from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostRpc } from './plugin-host-runtime-call'
@@ -55,6 +58,7 @@ type RuntimeStatusAnswer = {
   }
 }
 type RuntimeCompareAnswer = {
+  summary: { commitOid: string; parentOid: string | null; status: string }
   entries: { path: string; status: string; oldPath?: string; added?: number; removed?: number }[]
 }
 type RuntimeDiffAnswer = {
@@ -85,7 +89,9 @@ export function projectGitHistoryAnswer(answer: RuntimeHistoryAnswer) {
     commits: answer.items.map((item) => ({
       sha: item.id,
       parents: item.parentIds,
-      author: item.author ?? null,
+      // An author longer than the result accepts would fail the whole page's check, so it is cut here.
+      author:
+        typeof item.author === 'string' ? item.author.slice(0, PLUGIN_GIT_AUTHOR_MAX_LENGTH) : null,
       timestamp: item.timestamp ?? null,
       // A subject longer than the result accepts would fail the whole page's check, so it is cut here.
       subject: item.subject.slice(0, PLUGIN_GIT_SUBJECT_MAX_LENGTH),
@@ -176,6 +182,8 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       repo: '',
       method: 'worktree.scanGitRepos',
       params: {},
+      // A folder workspace has no repository of its own, but its contents can hold repositories.
+      allowFolderWorkspace: true,
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
     return { repos: answer.repos, revision: answer.revision }
@@ -249,22 +257,55 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
   'git.diff': bind(api['git.diff'], async (params, ctx) => {
     const signal = ctx.scope.signal
     const path = requireDiffPath(params.path)
-    const answer =
-      params.target === 'WIP'
-        ? await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
-            workspaceId: params.workspaceId,
-            repo: params.repo,
-            method: 'git.diff',
-            params: { filePath: path, staged: params.staged === true, compareAgainstHead: true },
-            ...(signal ? { signal } : {})
-          })
-        : await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
-            workspaceId: params.workspaceId,
-            repo: params.repo,
-            method: 'git.commitDiff',
-            params: { commitOid: params.target, filePath: path },
-            ...(signal ? { signal } : {})
-          })
+    const oldPath = params.oldPath ? params.oldPath : undefined
+    if (params.target === 'WIP') {
+      // A staged rename's original lives at `oldPath`; without it the read falls back to HEAD and
+      // reports the whole file as an addition.
+      const answer = await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
+        workspaceId: params.workspaceId,
+        repo: params.repo,
+        method: 'git.diff',
+        params: {
+          filePath: path,
+          staged: params.staged === true,
+          compareAgainstHead: true,
+          ...(oldPath ? { oldPath } : {})
+        },
+        ...(signal ? { signal } : {})
+      })
+      return {
+        kind: answer.kind,
+        originalContent: answer.originalContent,
+        modifiedContent: answer.modifiedContent,
+        path
+      }
+    }
+    // The runtime treats an absent parent as an empty original, so a commit diff must resolve the
+    // parent first — otherwise every modified file reads as a whole-file addition.
+    const compare = await callGitOnWorkspace<RuntimeCompareAnswer>(gitHostDeps(ctx), {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commitCompare',
+      params: { commitId: params.target },
+      ...(signal ? { signal } : {})
+    })
+    if (compare.summary.status !== 'ready') {
+      throw new PluginHostCallError('invalid_params', 'target is not a commit of this repository')
+    }
+    const renamedFrom = compare.entries.find((entry) => entry.path === path)?.oldPath
+    const renameSource = renamedFrom ?? oldPath
+    const answer = await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commitDiff',
+      params: {
+        commitOid: params.target,
+        filePath: path,
+        parentOid: compare.summary.parentOid,
+        ...(renameSource ? { oldPath: renameSource } : {})
+      },
+      ...(signal ? { signal } : {})
+    })
     return {
       kind: answer.kind,
       originalContent: answer.originalContent,

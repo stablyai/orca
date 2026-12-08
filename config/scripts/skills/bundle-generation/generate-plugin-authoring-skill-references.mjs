@@ -219,6 +219,10 @@ function renderHostApi(sources, { frame, worker }) {
       ),
       spec.surfaces.join(', '),
       `since ${hostVersion(sources, spec.since)}`,
+      // A field added after the method itself is refused by older hosts, so its own floor is stated.
+      ...Object.entries(spec.paramsSince ?? {}).map(
+        ([param, minor]) => `${code(param)} since ${hostVersion(sources, minor)}`
+      ),
       ...(spec.deprecatedSince === undefined
         ? []
         : [`deprecated ${hostVersion(sources, spec.deprecatedSince)}`]),

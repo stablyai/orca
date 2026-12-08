@@ -71,7 +71,12 @@ export class RuntimeGitStatusCommands {
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
-    const provider = requireRuntimeGitProvider(target)
+    // Why: shared-link filtering belongs to the workspace root repository. A nested repository has
+    // its own config, and applying the enclosing list would hide its own files that share a name.
+    const provider = requireRuntimeGitProvider(
+      target,
+      repoPath ? { nestedRepository: true } : undefined
+    )
     const statusOptions: GitProviderStatusOptions | undefined = target.worktree.pushTarget
       ? { ...options, pushTarget: target.worktree.pushTarget }
       : options

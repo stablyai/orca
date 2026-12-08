@@ -355,7 +355,7 @@ Lists the files one commit changed, on the host that owns the workspace.
 Reads one file of a commit or of the working tree as its two sides, on the host that owns the workspace.
 
 ```ts
-(params: { workspaceId: string; repo: string; target: string; path: string; staged?: boolean }) => { kind: "text" | "binary"; originalContent: string; modifiedContent: string; path: string }
+(params: { workspaceId: string; repo: string; target: string; path: string; staged?: boolean; oldPath?: string }) => { kind: "text" | "binary"; originalContent: string; modifiedContent: string; path: string }
 ```
 
 ### `project.setHidden`

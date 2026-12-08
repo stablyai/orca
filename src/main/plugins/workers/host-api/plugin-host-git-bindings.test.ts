@@ -144,3 +144,145 @@ it('TC-013-2 an over-long subject is cut before the answer leaves the host', () 
 
   expect(answer.commits[0].subject).toHaveLength(PLUGIN_GIT_SUBJECT_MAX_LENGTH)
 })
+
+/** The git.diff binding plus the runtime calls it makes, for one prepared call. */
+function gitDiff(routes: Record<string, unknown>) {
+  const runtimeRpc = vi.fn(async (method: string) => {
+    if (!(method in routes)) {
+      throw new Error(`unexpected runtime method ${method}`)
+    }
+    return routes[method]
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+  const services = { runtimeRpc } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = PLUGIN_GIT_HOST_HANDLERS['git.diff'].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  const callOf = (method: string) =>
+    runtimeRpc.mock.calls.filter(([called]) => called === method).map(([, params]) => params)
+  return { runtimeRpc, run, callOf }
+}
+
+describe('git.diff', () => {
+  const diffAnswer = { kind: 'text', originalContent: 'old', modifiedContent: 'new' }
+
+  it('resolves the commit parent before reading a commit diff', async () => {
+    const { run, callOf } = gitDiff({
+      'git.commitCompare': {
+        summary: { commitOid: 'c'.repeat(40), parentOid: 'p'.repeat(40), status: 'ready' },
+        entries: [{ path: 'src/a.ts', status: 'M' }]
+      },
+      'git.commitDiff': diffAnswer
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', target: 'c'.repeat(40), path: 'src/a.ts' })
+    ).resolves.toEqual({
+      value: { kind: 'text', originalContent: 'old', modifiedContent: 'new', path: 'src/a.ts' }
+    })
+    expect(callOf('git.commitDiff')).toEqual([
+      {
+        worktree: 'id:ws-1',
+        commitOid: 'c'.repeat(40),
+        filePath: 'src/a.ts',
+        parentOid: 'p'.repeat(40)
+      }
+    ])
+  })
+
+  it('passes the rename source from the commit comparison', async () => {
+    const { run, callOf } = gitDiff({
+      'git.commitCompare': {
+        summary: { commitOid: 'c'.repeat(40), parentOid: 'p'.repeat(40), status: 'ready' },
+        entries: [{ path: 'src/new.ts', status: 'R', oldPath: 'src/old.ts' }]
+      },
+      'git.commitDiff': diffAnswer
+    })
+
+    await run({ workspaceId: 'ws-1', repo: '', target: 'c'.repeat(40), path: 'src/new.ts' })
+
+    expect(callOf('git.commitDiff')[0]).toMatchObject({ oldPath: 'src/old.ts' })
+  })
+
+  it('keeps a root commit parentless instead of inventing one', async () => {
+    const { run, callOf } = gitDiff({
+      'git.commitCompare': {
+        summary: { commitOid: 'c'.repeat(40), parentOid: null, status: 'ready' },
+        entries: [{ path: 'src/a.ts', status: 'A' }]
+      },
+      'git.commitDiff': diffAnswer
+    })
+
+    await run({ workspaceId: 'ws-1', repo: '', target: 'c'.repeat(40), path: 'src/a.ts' })
+
+    expect(callOf('git.commitDiff')[0]).toMatchObject({ parentOid: null })
+    expect(callOf('git.commitDiff')[0]).not.toHaveProperty('oldPath')
+  })
+
+  it('refuses a target that is not a commit and never reads a diff', async () => {
+    const { run, callOf } = gitDiff({
+      'git.commitCompare': {
+        summary: { commitOid: 'c'.repeat(40), parentOid: null, status: 'invalid-commit' },
+        entries: []
+      }
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', target: 'c'.repeat(40), path: 'src/a.ts' })
+    ).rejects.toMatchObject({ code: 'invalid_params' })
+    expect(callOf('git.commitDiff')).toEqual([])
+  })
+
+  it('forwards the caller-supplied oldPath for a staged rename WIP diff', async () => {
+    const { run, callOf } = gitDiff({ 'git.diff': diffAnswer })
+
+    await run({
+      workspaceId: 'ws-1',
+      repo: '',
+      target: 'WIP',
+      path: 'src/new.ts',
+      staged: true,
+      oldPath: 'src/old.ts'
+    })
+
+    expect(callOf('git.diff')).toEqual([
+      {
+        worktree: 'id:ws-1',
+        filePath: 'src/new.ts',
+        staged: true,
+        compareAgainstHead: true,
+        oldPath: 'src/old.ts'
+      }
+    ])
+  })
+})
+
+it('TC-013-3 an over-long author is cut before the answer leaves the host', () => {
+  const long = 'a'.repeat(600)
+  const answer = projectGitHistoryAnswer({
+    items: [{ id: 'a'.repeat(40), parentIds: [], subject: 's', author: long, references: [] }],
+    hasMore: false
+  })
+
+  expect(answer.commits[0].author).toHaveLength(512)
+})
+
+it('TC-013-4 a crowded commit keeps every decoration instead of failing the page', () => {
+  const refs = Array.from({ length: 300 }, (_, index) => ({ name: `tag-${index}` }))
+  const answer = projectGitHistoryAnswer({
+    items: [{ id: 'a'.repeat(40), parentIds: [], subject: 's', references: refs }],
+    hasMore: false
+  })
+
+  expect(answer.commits[0].refs).toHaveLength(300)
+})

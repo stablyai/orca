@@ -252,7 +252,7 @@ declare module 'orca/host' {
     }
     /** Reads one file of a commit or of the working tree as its two sides, on the host that owns the workspace. Since host API 1.11. */
     "git.diff": {
-      params: { workspaceId: string; repo: string; target: string; path: string; staged?: boolean }
+      params: { workspaceId: string; repo: string; target: string; path: string; staged?: boolean; oldPath?: string }
       result: { kind: "text" | "binary"; originalContent: string; modifiedContent: string; path: string }
       surfaces: "worker"
     }
