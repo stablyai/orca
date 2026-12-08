@@ -306,6 +306,38 @@ describe('local webhook listener, keys and replays', () => {
     expect(await store.call(callId)).toMatchObject({ state: 'refused' })
   })
 
+  it('reads the hook as it is once the body is read: a new key is scrubbed, a resume is live', async () => {
+    const authenticate = store.authenticate.bind(store)
+    let keyChecked: () => void = () => {}
+    const checked = new Promise<void>((resolve) => (keyChecked = resolve))
+    vi.spyOn(store, 'authenticate').mockImplementation(async (hookId, key) => {
+      const opened = await authenticate(hookId, key)
+      keyChecked()
+      return opened
+    })
+    await store.setState(hook.hookId, 'paused')
+    const req = request(`${base}/hooks/${hook.hookId}/${hook.key}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' }
+    })
+    const answer = new Promise<string>((resolve) =>
+      req.on('response', (res) => {
+        let text = ''
+        res.on('data', (chunk) => (text += chunk))
+        res.on('end', () => resolve(text))
+      })
+    )
+    req.write('{"a":')
+    await checked
+    await store.setState(hook.hookId, 'live')
+    await store.rotate(hook.hookId, 'r-4', false)
+    const newKey = (await store.hook(hook.hookId))?.key ?? ''
+    req.end(`"${newKey}"}`)
+    const { callId } = JSON.parse(await answer)
+    expect(await store.call(callId)).toMatchObject({ state: 'delivered' })
+    expect(JSON.stringify(await store.envelope(callId))).not.toContain(newKey)
+  })
+
   it('never hands over a call a stop-now rotation cancels, also one still running at handoff', async () => {
     const call = await store.admit(hook, { receivedAt: 1, state: 'queued' }, null)
     if (!call || call === 'queue_full') {
