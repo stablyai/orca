@@ -198,3 +198,20 @@ describe('rich markdown round trip', () => {
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
   })
 })
+
+describe('rich markdown inline html beside destinations', () => {
+  it('still reads inline html outside a link destination', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor('a <span>b</span> [x](<my file.pdf>)', codec)
+    expect(encoded).toContain(codec.transport.create('inline-html', '<span>'))
+    expect(encoded.endsWith('[x](<my file.pdf>)')).toBe(true)
+    for (const destination of [
+      '[x](<my file.pdf>)',
+      '![a](<my pic.png>)',
+      '[x](<my file.pdf> "t")'
+    ]) {
+      expect(encodeRawMarkdownHtmlForRichEditor(destination, codec)).toBe(destination)
+    }
+    expect(roundTripMarkdown('a <span>b</span>')).toBe('a <span>b</span>')
+  })
+})

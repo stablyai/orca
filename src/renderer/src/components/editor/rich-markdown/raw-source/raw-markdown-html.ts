@@ -15,6 +15,8 @@ import {
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
+const LINK_DESTINATION_PATTERN = /<(?:[^<>\n\\]|\\.)*>(?=[ \t]*\)|[ \t]+["'(])/y
+
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
   for (let i = index - 1; i >= 0 && content[i] === '\\'; i -= 1) {
@@ -233,6 +235,17 @@ function encodeMarkdownSource(
       index += authoredOccurrence.length
       envelopeEnds?.push({ encoded: result.length, source: index })
       continue
+    }
+
+    if (source[index] === '<' && source.startsWith('](', index - 2)) {
+      // A <...> right after "](" is a link or image destination, not inline html.
+      LINK_DESTINATION_PATTERN.lastIndex = index
+      const destination = LINK_DESTINATION_PATTERN.exec(source)?.[0]
+      if (destination) {
+        result += destination
+        index += destination.length
+        continue
+      }
     }
 
     if (source[index] === '<' && !isEscaped(source, index)) {
