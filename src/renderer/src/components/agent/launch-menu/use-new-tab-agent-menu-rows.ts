@@ -1,4 +1,5 @@
 import {
+  agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
   useAgentMenuLaunchFacts
 } from './agent-menu-launch-facts'
@@ -234,8 +235,7 @@ export function useAgentMenuObservation(
     offerAgentSetup: options?.offerAgentSetup,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
-  const { hostOnline, ...identityFacts } = facts
-  const contextKey = JSON.stringify([workspace, launchCwd, identityFacts])
+  const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',
@@ -254,14 +254,14 @@ export function useAgentMenuObservation(
           pairingRevision: facts.pairingRevision,
           runtimeId: facts.runtimeId,
           settings,
-          key: contextKey
+          key: acquisitionKey
         }
       }
   const { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices } = settings ?? {}
   return {
     model,
     hostCapabilities: input.hostCapabilities,
-    hostOnline,
+    hostOnline: facts.hostOnline,
     preferences: { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices },
     preferencesPending,
     preferencesInherited: hostPreferences.inherited,
