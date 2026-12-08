@@ -55,7 +55,7 @@ function setup() {
       type: 'item',
       rowKey: id,
       sectionKey: 'review',
-      worktree: makeWorktree({ id, branch: 'refs/heads/review' }),
+      worktree: makeWorktree({ id, repoId: 'repo', branch: 'refs/heads/review' }),
       repo: undefined,
       depth: 0,
       groupDepth: 0,
