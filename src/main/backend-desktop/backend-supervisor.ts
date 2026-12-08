@@ -106,15 +106,10 @@ export class BackendSupervisor {
     }
   }
 
-  getConnectionState(): BackendConnectionState {
-    return this.connectionTracker.current
-  }
-  onConnectionStateChanged(listener: (state: BackendConnectionState) => void): () => void {
-    return this.connectionTracker.onChange(listener)
-  }
-  restart(): Promise<void> {
-    return this.ensureReady(true)
-  }
+  getConnectionState = (): BackendConnectionState => this.connectionTracker.current
+  onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
+    this.connectionTracker.onChange(listener)
+  restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
     return {
@@ -127,31 +122,34 @@ export class BackendSupervisor {
   }
 
   /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
-  callRuntimeControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
-    return this.invokeControl(method, params, signal, false)
-  }
-  callControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
-    return this.invokeControl(method, params, signal, true)
-  }
+  callRuntimeControl = (
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    options?: { idleExempt?: boolean }
+  ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
+  callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
+    this.invokeControl(method, params, signal, true)
   private async invokeControl(
     method: string,
     params: unknown,
     signal: AbortSignal | undefined,
-    ensureStart: boolean
+    ensureStart: boolean,
+    options?: { idleExempt?: boolean }
   ): Promise<unknown> {
     this.idleStop.clear()
     this.activeControlCalls += 1
     try {
       const ready = ensureStart ? this.ensureReady(true) : this.ready
       const control = this.control
-      if (!this.desiredRunning || !ready || !control) {
+      if (!ready) {
         throw new Error(backendRoleMessages(this.role).disconnected)
       }
       await ready
-      if (!this.desiredRunning || this.control !== control) {
+      if (!this.desiredRunning || !control || this.control !== control) {
         throw new Error(backendRoleMessages(this.role).disconnected)
       }
-      return await control.call(method, params, signal)
+      return await control.call(method, params, signal, options)
     } finally {
       this.activeControlCalls -= 1
       this.scheduleIdleStopIfUnused()

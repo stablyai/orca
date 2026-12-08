@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -17,22 +16,16 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
-import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
-import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
-import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
+import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
-import type { createUsageService } from './usage-service'
 
 export type DesktopBackendRuntimeHost = {
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
@@ -54,7 +47,6 @@ export async function startDesktopBackendRuntimeHost(args: {
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
   let activatedRuntime: OrcaRuntimeService | undefined
-  let activatedStore: Store | undefined
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   registerCleanup(async () => {
@@ -76,9 +68,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       runQuitHandlers,
       onProgress: progress,
-      exposeRuntime(runtime, store) {
+      exposeRuntime(runtime) {
         activatedRuntime = runtime
-        activatedStore = store
       }
     },
     registerCleanup,
@@ -87,11 +78,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       closeObservability = close
     }
   )
-  if (!activatedRuntime || !activatedStore) {
-    throw new Error('Backend runtime activation did not expose runtime and store.')
+  if (!activatedRuntime) {
+    throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
-  const store = activatedStore
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const dispatchOptions = (connectionId: string, signal: AbortSignal) => ({
     signal,
@@ -100,52 +90,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     clientKind: 'runtime' as const,
     connectionId,
     clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-  })
-
-  const usageWorktrees = new UsageWorktreeHistory(
-    store,
-    join(config.paths.userData, 'orca-usage-worktree-history.json')
-  )
-  let usagePromise: Promise<ReturnType<typeof createUsageService>> | null = null
-  const ensureUsage = (): Promise<ReturnType<typeof createUsageService>> => {
-    if (abortSignal.aborted) {
-      return Promise.reject(new Error('Orca backend is stopping.'))
-    }
-    if (!usagePromise) {
-      const pending = import('./usage-service').then(async ({ createUsageService }) => {
-        const service = createUsageService({
-          signal: abortSignal,
-          userDataPath: config.paths.userData,
-          readCatalog: () => readUsageWorktreeCatalog(usageWorktrees),
-          claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
-          openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
-          telemetry: {
-            isEnabled: async () =>
-              (await control.call('usage.telemetry.enabled', undefined, abortSignal)) === true,
-            capture: async (totals) =>
-              (await control.call(
-                'usage.telemetry.captureDaily',
-                agentTokenUsageDailySchema.parse(totals),
-                abortSignal
-              )) === true
-          }
-        })
-        await service.ready
-        return service
-      })
-      usagePromise = pending
-      pending.catch(() => {
-        if (usagePromise === pending) {
-          usagePromise = null
-        }
-      })
-    }
-    return usagePromise
-  }
-  registerCleanup(async () => {
-    await (await usagePromise?.catch(() => null))?.stop()
-    usageWorktrees.dispose()
-    await usageWorktrees.flush()
   })
 
   return {
@@ -173,7 +117,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
         const rpc = BackendRuntimeSubscribeParamsSchema.parse(params)
         let emittedError = false
-        let lastEventDelivery: Promise<unknown> = Promise.resolve()
+        // Serialize per-subscription frames so bursts use at most 1 stream credit and never drop frames.
+        let eventTail: Promise<void> = Promise.resolve()
         await dispatcher.dispatchStreamingObjects(
           {
             id: rpc.subscriptionId,
@@ -185,18 +130,27 @@ export async function startDesktopBackendRuntimeHost(args: {
             if (!response.ok) {
               emittedError = true
             }
-            lastEventDelivery = control
-              .call(
-                BACKEND_RUNTIME_STREAM_EVENT_METHOD,
-                { subscriptionId: rpc.subscriptionId, response },
-                signal
-              )
-              .catch(() => {})
+            eventTail = eventTail.then(async () => {
+              if (signal.aborted) {
+                return
+              }
+              try {
+                await control.call(
+                  BACKEND_RUNTIME_STREAM_EVENT_METHOD,
+                  {
+                    connectionId: rpc.connectionId,
+                    subscriptionId: rpc.subscriptionId,
+                    response
+                  },
+                  signal
+                )
+              } catch {}
+            })
           },
           dispatchOptions(rpc.connectionId, signal)
         )
         if (emittedError) {
-          await lastEventDelivery
+          await eventTail
           return null
         }
         // Hold streaming calls open until cancelled so listener-installing dispatchers detect disconnects.
@@ -207,16 +161,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         return null
       }
-      const usage = await ensureUsage()
       if (method === BACKEND_PUBLIC_USAGE_METHOD) {
-        const call = UsageCallParams.parse(params)
-        return usage.invoke(call.method, call.params, false, signal)
+        return invokeHostUsageAnalytics(UsageCallParams.parse(params))
       }
-      return usage.invoke(method, params, true, signal)
+      return invokeHostUsageAnalytics({ method, params })
     },
-    async invokeDocument(_binding, method, params, signal) {
-      const usage = await ensureUsage()
-      return usage.invoke(method, params, false, signal)
+    async invokeDocument(_binding, method, params) {
+      return invokeHostUsageAnalytics({ method, params })
     }
   }
 }

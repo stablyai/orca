@@ -432,6 +432,9 @@ describe('BackendSupervisor runtime role state machine', () => {
     await expect(restartPromise).resolves.toBeUndefined()
     expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
     await stopSupervisorWithFakeTimers(supervisor)
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
+      'Orca is shutting down.'
+    )
   })
 
   it('escalates SIGKILL and only restarts after confirming death when a killed startup child misses exit', async () => {

@@ -58,10 +58,15 @@ export type BackendRuntimeSubscribeParams = z.infer<typeof BackendRuntimeSubscri
 
 export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
   z
-    .object({ subscriptionId: z.string().min(1).max(256), response: RuntimeRpcEnvelopeSchema })
+    .object({
+      connectionId: z.string().min(1).max(256),
+      subscriptionId: z.string().min(1).max(256),
+      response: RuntimeRpcEnvelopeSchema
+    })
     .strip()
 )
 export type BackendRuntimeStreamEventParams = {
+  connectionId: string
   subscriptionId: string
   response: RuntimeRpcResponse<unknown>
 }

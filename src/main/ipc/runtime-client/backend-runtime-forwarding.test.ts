@@ -109,7 +109,8 @@ function createRpcPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const forwarder = createBackendRuntimeForwarder({
-    callRuntimeControl: (method, params, signal) => mainRpc.call(method, params, signal)
+    callRuntimeControl: (method, params, signal, options) =>
+      mainRpc.call(method, params, signal, options)
   })
   forwarderControl = forwarder.handleRuntimeControl
   forwarder.register()
@@ -208,6 +209,7 @@ describe('createBackendRuntimeForwarder', () => {
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
         const req = BackendRuntimeSubscribeParamsSchema.parse(params)
         await pair.backendRpc.call(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
+          connectionId: req.connectionId,
           subscriptionId: req.subscriptionId,
           response: {
             id: req.subscriptionId,
@@ -249,6 +251,7 @@ describe('createBackendRuntimeForwarder', () => {
     expect(pair.forwarder.activeStreamCount()).toBe(0)
     // Late event after unsubscribe must be dropped and no unavailable error emitted.
     await pair.forwarder.handleRuntimeControl(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
+      connectionId: 'desktop-renderer:20:1',
       subscriptionId: 'sub-missed',
       response: { id: 'sub-missed', ok: true, result: { seq: 2 }, _meta: { runtimeId: 'rt-1' } }
     })
@@ -292,6 +295,113 @@ describe('createBackendRuntimeForwarder', () => {
       })
     })
     pair.closeAll()
+  })
+
+  it('delivers 300-frame bursts in order without drops, suppresses duplicate error after ok:false, and sends zero idle probes on held subscriptions', async () => {
+    const pings: unknown[] = []
+    const { port1, port2 } = new MessageChannel()
+    const basePort1 = nodePort(port1)
+    const spyingPort1: BackendPort = {
+      ...basePort1,
+      postMessage: (message) => {
+        if (message && typeof message === 'object' && 'ping' in message) {
+          pings.push(message)
+        }
+        basePort1.postMessage(message)
+      }
+    }
+    let forwarderControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
+    const mainRpc = new BackendPortRpc(
+      spyingPort1,
+      'desktop',
+      async (method, params) => forwarderControl!(method, params),
+      undefined,
+      undefined,
+      { limits: BACKEND_RUNTIME_RPC_LIMITS, stallTimeoutMs: 50, probeTimeoutMs: 50 }
+    )
+    const backendRpc = new BackendPortRpc(
+      nodePort(port2),
+      'backend-1',
+      async (method, params, signal) => {
+        if (method !== BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
+          return null
+        }
+        const req = BackendRuntimeSubscribeParamsSchema.parse(params)
+        if (req.method === 'burst.subscribe') {
+          let tail = Promise.resolve()
+          for (let i = 0; i < 300; i += 1) {
+            const seq = i
+            tail = tail.then(async () => {
+              if (!signal.aborted) {
+                await backendRpc.call(
+                  BACKEND_RUNTIME_STREAM_EVENT_METHOD,
+                  {
+                    connectionId: req.connectionId,
+                    subscriptionId: req.subscriptionId,
+                    response: {
+                      id: req.subscriptionId,
+                      ok: true,
+                      result: { seq },
+                      _meta: { runtimeId: 'rt-1' }
+                    }
+                  },
+                  signal
+                )
+              }
+            })
+          }
+          await tail
+        }
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        )
+        return null
+      },
+      undefined,
+      undefined,
+      { limits: BACKEND_RUNTIME_RPC_LIMITS }
+    )
+    const forwarder = createBackendRuntimeForwarder({
+      callRuntimeControl: (method, params, signal, options) =>
+        mainRpc.call(method, params, signal, options)
+    })
+    forwarderControl = forwarder.handleRuntimeControl
+    forwarder.register()
+
+    const sender = new FakeWebContents(30)
+    const subscribe = ipcState.handlers.get('runtime:subscribe')!
+    subscribe(
+      { sender, senderFrame: sender.mainFrame },
+      { subscriptionId: 'sub-burst', method: 'burst.subscribe' }
+    )
+    await vi.waitFor(() => expect(sender.sent).toHaveLength(300))
+    // Advance fake timers across 10 simulated quiet minutes: idleExempt subscription must emit zero pings.
+    vi.useFakeTimers()
+    try {
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(pings).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    // Delivering an ok:false frame followed by backend crash must not emit a second backend_unavailable frame.
+    await forwarder.handleRuntimeControl(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
+      connectionId: 'desktop-renderer:30:1',
+      subscriptionId: 'sub-burst',
+      response: {
+        id: 'sub-burst',
+        ok: false,
+        error: { code: 'stream_failed', message: 'boom' },
+        _meta: { runtimeId: 'rt-1' }
+      }
+    })
+    backendRpc.close()
+    await vi.waitFor(() => expect(forwarder.activeStreamCount()).toBe(0))
+    expect(sender.sent).toHaveLength(301)
+
+    forwarder.dispose()
+    mainRpc.close()
+    backendRpc.close()
   })
 })
 

@@ -12,7 +12,12 @@ import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-st
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
-  callRuntimeControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>
+  callRuntimeControl(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    options?: { idleExempt?: boolean }
+  ): Promise<unknown>
 }
 
 export type BackendRuntimeForwarder = {
@@ -46,12 +51,13 @@ export function createBackendRuntimeForwarder(
   })
 
   const releaseStream = (
+    streamKey: string,
     subscriptionId: string,
     entry: ActiveStream,
     senderSubscriptions: Map<string, AbortController>
   ): void => {
-    if (activeStreams.get(subscriptionId) === entry) {
-      activeStreams.delete(subscriptionId)
+    if (activeStreams.get(streamKey) === entry) {
+      activeStreams.delete(streamKey)
     }
     if (senderSubscriptions.get(subscriptionId) === entry.controller) {
       senderSubscriptions.delete(subscriptionId)
@@ -104,6 +110,7 @@ export function createBackendRuntimeForwarder(
           const { subscriptionId } = args
           const senderSubscriptions = senders.subscriptionsFor(sender)
           const connectionId = senders.connectionIdFor(sender)
+          const streamKey = `${connectionId}:${subscriptionId}`
           senderSubscriptions.get(subscriptionId)?.abort()
           const controller = new AbortController()
           senderSubscriptions.set(subscriptionId, controller)
@@ -111,15 +118,18 @@ export function createBackendRuntimeForwarder(
           let terminalSent = false
           const deliver = (response: RuntimeRpcResponse<unknown>): void => {
             if (!controller.signal.aborted && !sender.isDestroyed()) {
+              if (!response.ok) {
+                terminalSent = true
+              }
               sender.send(channel, response)
             }
           }
           const entry: ActiveStream = { sender, controller, deliver }
-          activeStreams.set(subscriptionId, entry)
+          activeStreams.set(streamKey, entry)
           // Release immediately on abort so a lost or delayed backend cancel reply never leaks.
           controller.signal.addEventListener(
             'abort',
-            () => releaseStream(subscriptionId, entry, senderSubscriptions),
+            () => releaseStream(streamKey, subscriptionId, entry, senderSubscriptions),
             { once: true }
           )
           void backend
@@ -131,7 +141,8 @@ export function createBackendRuntimeForwarder(
                 params: args.params,
                 connectionId
               },
-              controller.signal
+              controller.signal,
+              { idleExempt: true }
             )
             .catch(() => {
               if (!terminalSent) {
@@ -140,7 +151,7 @@ export function createBackendRuntimeForwarder(
               }
             })
             .finally(() => {
-              releaseStream(subscriptionId, entry, senderSubscriptions)
+              releaseStream(streamKey, subscriptionId, entry, senderSubscriptions)
             })
           return { subscribed: true }
         }
@@ -161,7 +172,7 @@ export function createBackendRuntimeForwarder(
       if ('_keepalive' in parsed.response) {
         return null
       }
-      activeStreams.get(parsed.subscriptionId)?.deliver(parsed.response)
+      activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
       return null
     },
 

@@ -91,7 +91,6 @@ export async function initializeBackendOwnedMainProcessReady(
     () => {},
     () => console.warn('[proxy] Failed to apply network proxy settings')
   )
-  installElectronProxyRequestGuard(session.defaultSession)
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
