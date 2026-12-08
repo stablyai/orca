@@ -121,11 +121,11 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
     number
   >
 > = {
-  'runtime-environment-store-worker-entry': 2300 * 1024,
-  'bots-db-worker-entry': 2300 * 1024,
-  'foreign-sqlite-reader-entry': 3800 * 1024,
-  'journal-sql-worker-entry': 3800 * 1024,
-  'journal-sql-reader-entry': 3800 * 1024,
+  'runtime-environment-store-worker-entry': 1650 * 1024,
+  'bots-db-worker-entry': 1700 * 1024,
+  'foreign-sqlite-reader-entry': 1800 * 1024,
+  'journal-sql-worker-entry': 3550 * 1024,
+  'journal-sql-reader-entry': 3550 * 1024,
   'orca-profiles/profile-index-store': 3000 * 1024
 }
 
