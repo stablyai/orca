@@ -10,6 +10,7 @@ import type { ContextualTourId } from '../../../../../shared/feature-education/c
 import type { OrcaHookTrustKind } from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { SettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorktreeNavHistoryEntry } from './workspace-navigation-history'
 import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
 
 export type WorktreeCardsIntroChoice = 'classic' | 'v1' | 'v2'
@@ -20,6 +21,8 @@ export type UISliceContextual = {
   settingsNavigationTarget: SettingsNavigationTarget | null
   /** A Settings pane Back/Forward is replaying; the Settings page applies and clears it. */
   settingsHistorySectionRequest: string | null
+  /** The history entry a Back/Forward replay left to enter Settings; closing Settings returns to it. */
+  historyEntryBeforeSettings: WorktreeNavHistoryEntry | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
   /** Entry keys retain last-pick order so regrouping resolves aliases. Renderer-only; never persisted. */

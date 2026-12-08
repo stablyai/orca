@@ -1,5 +1,10 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import {
+  appendHistoryEntry,
+  getHistoryEntryKey,
+  rewindHistoryIndexPastView,
+  type WorktreeNavHistoryEntry
+} from './workspace-navigation-history'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 
@@ -11,6 +16,8 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       set((state) => ({
         activeView: 'settings',
         settingsHistorySectionRequest: null,
+        historyEntryBeforeSettings:
+          state.activeView === 'settings' ? state.historyEntryBeforeSettings : null,
         // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
         previousViewBeforeSettings:
           state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
@@ -18,14 +25,40 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     },
     closeSettingsPage: () =>
       set((state) => {
+        const index = rewindHistoryIndexPastView(state, 'settings')
+        const left = state.historyEntryBeforeSettings
+        const entries = state.worktreeNavHistory
+        const isLeft = (entry?: WorktreeNavHistoryEntry): boolean =>
+          entry !== undefined &&
+          left !== null &&
+          getHistoryEntryKey(entry) === getHistoryEntryKey(left)
+        // Why: look past this Settings' panes for the view a replayed Settings left.
+        const skip = (entry?: WorktreeNavHistoryEntry): boolean =>
+          entry !== undefined &&
+          !isLeft(entry) &&
+          typeof entry === 'object' &&
+          entry.kind === 'settings'
+        let ahead = state.worktreeNavHistoryIndex + 1
+        while (skip(entries[ahead])) {
+          ahead++
+        }
+        // Why: a replayed Settings closes to the view it left, which need not be the entry behind it.
+        const history =
+          left === null || isLeft(entries[index])
+            ? { worktreeNavHistoryIndex: index }
+            : isLeft(entries[ahead])
+              ? { worktreeNavHistoryIndex: ahead }
+              : appendHistoryEntry(state, left)
         return {
-          worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'settings'),
+          ...history,
           activeView: state.previousViewBeforeSettings,
-          settingsHistorySectionRequest: null
+          settingsHistorySectionRequest: null,
+          historyEntryBeforeSettings: null
         }
       }),
     settingsNavigationTarget: null,
     settingsHistorySectionRequest: null,
+    historyEntryBeforeSettings: null,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {
         if (import.meta.env.DEV) {

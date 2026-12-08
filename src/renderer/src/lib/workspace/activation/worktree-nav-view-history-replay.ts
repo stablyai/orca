@@ -28,6 +28,8 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
         : {
             activeView: 'settings',
             previousViewBeforeSettings: state.activeView,
+            historyEntryBeforeSettings:
+              state.worktreeNavHistory[state.worktreeNavHistoryIndex] ?? null,
             settingsHistorySectionRequest: entry.sectionId
           }
     )

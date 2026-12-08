@@ -100,7 +100,7 @@ function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
   return entry === 'tasks' || (typeof entry === 'object' && entry.kind === 'task-detail')
 }
 
-function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
+export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
   }
