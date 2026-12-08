@@ -30,6 +30,8 @@ export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
   private readonly retryBaseMs: number
   private readonly inFlight = new Set<string>()
+  private readonly running = new Map<string, Promise<void>>()
+  private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
 
@@ -40,6 +42,7 @@ export class LarkReplyDrainer {
 
   stop(): void {
     this.inFlight.clear()
+    this.again.clear()
     for (const timer of this.retryTimers.values()) {
       clearTimeout(timer)
     }
@@ -48,6 +51,7 @@ export class LarkReplyDrainer {
   }
 
   clearApp(appId: string): void {
+    this.again.delete(appId)
     const timer = this.retryTimers.get(appId)
     if (timer) {
       clearTimeout(timer)
@@ -62,9 +66,25 @@ export class LarkReplyDrainer {
       return
     }
     const appIds = onlyAppId ? [onlyAppId] : this.deps.listConnectedAppIds()
-    for (const appId of appIds) {
-      await this.drainApp(journal, appId)
+    await Promise.all(appIds.map((appId) => this.drainAppSingleFlight(journal, appId)))
+  }
+
+  private drainAppSingleFlight(journal: ConnectorReplyJournal, appId: string): Promise<void> {
+    const existing = this.running.get(appId)
+    if (existing) {
+      this.again.add(appId)
+      return existing
     }
+    const run = (async () => {
+      do {
+        this.again.delete(appId)
+        await this.drainApp(journal, appId)
+      } while (this.again.has(appId))
+    })().finally(() => {
+      this.running.delete(appId)
+    })
+    this.running.set(appId, run)
+    return run
   }
 
   private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
@@ -89,11 +109,14 @@ export class LarkReplyDrainer {
       const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
       groups.set(key, [...(groups.get(key) ?? []), { ...row, fill: row.fill }])
     }
-    let hadFailure = false
+    const claimed: { head: FilledRow; ids: string[] }[] = []
     for (const group of groups.values()) {
-      const head = group[0]!
       const ids = group.map((r) => r.deliveryId)
       ids.forEach((id) => this.inFlight.add(id))
+      claimed.push({ head: group[0]!, ids })
+    }
+    let hadFailure = false
+    for (const { head, ids } of claimed) {
       try {
         await this.sendGroup(client, appId, head)
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))

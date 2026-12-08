@@ -399,7 +399,13 @@ describe('LarkHostService + LarkBridge', () => {
       ).toBe(true)
     )
 
-    // turn-ended clears active turn entry so a later non-Lark turn-ended does not post stale cards.
+    // Turn 1 ending preserves turn 2's active slot and status card so turn 2's prompt card still posts (B2).
+    const secondStatusReply = server.ops.find(
+      (op) =>
+        op.kind === 'reply' &&
+        op.messageId !== statusReply.messageId &&
+        op.content?.includes('Thinking')
+    )!
     fake.emit({
       kind: 'turn-ended',
       conversation: { source: 'lark', externalId },
@@ -410,7 +416,28 @@ describe('LarkHostService + LarkBridge', () => {
       stateOnly: true,
       at: 1_700_000_005_000
     })
-    const repliesAfterFirstEnd = server.ops.filter((op) => op.kind === 'reply').length
+    fake.emit({
+      kind: 'prompt',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:1',
+      prompt: {
+        promptId: 'prompt_turn2',
+        kind: 'approval',
+        tool: 'Bash',
+        summary: '`pnpm test`',
+        options: [{ id: 'allow', label: 'Allow' }],
+        raisedBy: 'conversation'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Approve Bash'))).toBe(true)
+    )
+    expect(
+      server.ops.some((op) => op.kind === 'delete' && op.messageId === secondStatusReply.messageId)
+    ).toBe(false)
+
+    // Turn 2 ends -> recalls turn 2's status card and removes the conversation slot cleanly (T1).
     fake.emit({
       kind: 'turn-ended',
       conversation: { source: 'lark', externalId },
@@ -418,10 +445,42 @@ describe('LarkHostService + LarkBridge', () => {
       paneKey: 'pane:1',
       turnId: 2,
       stopReason: 'success',
+      stateOnly: true,
+      at: 1_700_000_008_000
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) => op.kind === 'delete' && op.messageId === secondStatusReply.messageId
+        )
+      ).toBe(true)
+    )
+
+    // Subsequent Orca-typed turn-ended must NOT post to Lark; flush with a sentinel DM so async handlers finish.
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:1',
+      turnId: 3,
+      stopReason: 'success',
       lastAssistantMessage: 'should not leak from cleared turn',
       at: 1_700_000_010_000
     })
-    expect(server.ops.filter((op) => op.kind === 'reply')).toHaveLength(repliesAfterFirstEnd)
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_flush_after_cleanup',
+        chat_id: 'oc_dm_flush',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'flush cleanup' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts.some((s) => s.prompt === 'flush cleanup')).toBe(true))
+    expect(server.ops.some((op) => op.content?.includes('should not leak from cleared turn'))).toBe(
+      false
+    )
   })
 
   it('delivers answers from shared journal outbox across transient send failures and restarts', async () => {
@@ -504,6 +563,63 @@ describe('LarkHostService + LarkBridge', () => {
         server.ops.some((op) => op.content?.includes('Survived restart via shared outbox.'))
       ).toBe(true)
     )
+
+    // Overlapping drains send each owed answer exactly once (B3).
+    let releaseGate: (() => void) | undefined
+    const firstGate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    let gatedOnce = true
+    vi.spyOn(LarkRestClient.prototype, 'sendMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      if (gatedOnce) {
+        gatedOnce = false
+        await firstGate
+      }
+      return originalSend.call(this, input)
+    })
+    replyOutbox.rows.push(
+      {
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_overlap_1',
+        conversation: { source: 'lark', externalId },
+        sessionId: 'sess_1',
+        epoch: 'ep_1',
+        messageId: 'm_3',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: 'om_overlap_1',
+          prose: 'Overlap answer one.',
+          tookMs: 1_000,
+          filledAt: 1_700_000_010_000
+        }
+      },
+      {
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_overlap_2',
+        conversation: { source: 'lark', externalId },
+        sessionId: 'sess_1',
+        epoch: 'ep_1',
+        messageId: 'm_4',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: 'om_overlap_2',
+          prose: 'Overlap answer two.',
+          tookMs: 1_000,
+          filledAt: 1_700_000_011_000
+        }
+      }
+    )
+    const p1 = restarted.bridge.drainReplies(APP_SCOUT)
+    const p2 = restarted.bridge.drainReplies(APP_SCOUT)
+    releaseGate?.()
+    await Promise.all([p1, p2])
+    expect(server.ops.filter((op) => op.content?.includes('Overlap answer one.'))).toHaveLength(1)
+    expect(server.ops.filter((op) => op.content?.includes('Overlap answer two.'))).toHaveLength(1)
   })
 
   it('falls back to plain reply and logs when reply_in_thread is rejected, remembering fallback for later sends', async () => {
@@ -564,12 +680,25 @@ describe('LarkHostService + LarkBridge', () => {
     expect(service.wsManager.getConnectionState(APP_SCOUT)).toBe('disconnected')
     await vi.waitFor(() => expect(service.wsManager.getConnectionState(APP_PIP)).toBe('connected'))
 
-    // Isolate connect failures: one failing app does not abort the rest, and retries with backoff.
-    let failScoutOnce = true
+    // Isolate connect failures: one failing app does not abort the rest, and retries back off exponentially (B1).
+    let remainingFailures = 3
+    const scheduledDelays: number[] = []
+    const realSetTimeout = globalThis.setTimeout
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spy wrapper forwards all arguments to real setTimeout and preserves its return type
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      if (typeof delay === 'number' && delay >= 20 && delay <= 200) {
+        scheduledDelays.push(delay)
+      }
+      return realSetTimeout(fn, delay, ...args)
+    }) as typeof setTimeout)
     const realConnect = service.wsManager.connectApp.bind(service.wsManager)
     vi.spyOn(service.wsManager, 'connectApp').mockImplementation(async (cfg) => {
-      if (cfg.appId === APP_SCOUT && failScoutOnce) {
-        failScoutOnce = false
+      if (cfg.appId === APP_SCOUT && remainingFailures > 0) {
+        remainingFailures -= 1
         throw new Error('connect_blip')
       }
       return realConnect(cfg)
@@ -580,5 +709,6 @@ describe('LarkHostService + LarkBridge', () => {
     await vi.waitFor(() =>
       expect(service.wsManager.getConnectionState(APP_SCOUT)).toBe('connected')
     )
+    expect(scheduledDelays.slice(0, 3)).toEqual([20, 40, 80])
   })
 })

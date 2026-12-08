@@ -59,7 +59,7 @@ export class LarkBridge {
   private readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
-  private readonly turns = new Map<string, ActiveLarkTurnUi>()
+  private readonly turns = new Map<string, ActiveLarkTurnUi[]>()
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -76,10 +76,10 @@ export class LarkBridge {
       replyJournal: deps.replyJournal,
       replyInThreadDisabled: this.replyInThreadDisabled,
       recallStatusCard: async (client, externalId) => {
-        const turn = this.turns.get(externalId)
-        if (turn?.statusMessageId) {
-          await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
-          turn.statusMessageId = undefined
+        const head = this.turns.get(externalId)?.[0]
+        if (head?.statusMessageId) {
+          await client.deleteMessage(head.statusMessageId).catch(() => undefined)
+          head.statusMessageId = undefined
         }
       },
       retryBaseMs: deps.outboxRetryBaseMs
@@ -178,12 +178,16 @@ export class LarkBridge {
         }).catch(() => null)
       )?.messageId
     }
-    // Recall any superseded status card for this conversation before replacing the active turn slot.
-    const previous = this.turns.get(externalId)
-    if (previous?.statusMessageId && previous.statusMessageId !== turn.statusMessageId) {
-      void client.deleteMessage(previous.statusMessageId).catch(() => undefined)
+    // Recall earlier live status cards while keeping per-turn slots in FIFO order so turn 1 ending preserves turn 2.
+    const queue = this.turns.get(externalId) ?? []
+    for (const prev of queue) {
+      if (prev.statusMessageId && prev.statusMessageId !== turn.statusMessageId) {
+        void client.deleteMessage(prev.statusMessageId).catch(() => undefined)
+        prev.statusMessageId = undefined
+      }
     }
-    this.turns.set(externalId, turn)
+    queue.push(turn)
+    this.turns.set(externalId, queue)
 
     const asker = buildConnectorAsker(routed)
     const reply = { account: larkReplyAccount(routed.app.appId) }
@@ -254,23 +258,25 @@ export class LarkBridge {
     const { externalId } = event.conversation
     const parsed = parseLarkConversationExternalId(externalId)
     const client = parsed ? this.deps.getClient(parsed.appId) : null
-    const turn = this.turns.get(externalId)
-    if (!client || !turn) {
+    const queue = this.turns.get(externalId)
+    const turn = queue?.[0]
+    if (!client || !queue || !turn) {
       return
     }
     if (event.kind === 'activity') {
+      const cardTurn = queue.at(-1)
       const now = this.now()
-      if (!turn.statusMessageId || now - turn.lastPatchedAt < this.patchThrottleMs) {
+      if (!cardTurn?.statusMessageId || now - cardTurn.lastPatchedAt < this.patchThrottleMs) {
         return
       }
-      turn.lastPatchedAt = now
+      cardTurn.lastPatchedAt = now
       const card = buildStatusCard({
         statusText: event.text ?? 'Working…',
-        botName: turn.botName,
+        botName: cardTurn.botName,
         canStop: true,
         stopValue: { action: 'stop', externalId }
       })
-      await client.patchCardMessage(turn.statusMessageId, card).catch(() => undefined)
+      await client.patchCardMessage(cardTurn.statusMessageId, card).catch(() => undefined)
       return
     }
     if (event.kind === 'prompt' && !event.answered) {
@@ -287,16 +293,19 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'turn-ended') {
-      this.turns.delete(externalId)
-      if (turn.statusMessageId) {
-        await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
-        turn.statusMessageId = undefined
+      const ended = queue.shift()!
+      if (queue.length === 0) {
+        this.turns.delete(externalId)
+      }
+      if (ended.statusMessageId) {
+        await client.deleteMessage(ended.statusMessageId).catch(() => undefined)
+        ended.statusMessageId = undefined
       }
       // Outbox-answered turns deliver via drainReplies(); deliver directly only for non-outboxed turns.
       const markdown = !event.stateOnly ? event.lastAssistantMessage?.trim() : undefined
       if (markdown) {
-        const tookSec = Math.max(1, Math.round((this.now() - turn.startedAt) / 1_000))
-        await deliverLarkAnswer(client, turn, markdown, `${turn.botName} · Took ${tookSec}s`, {
+        const tookSec = Math.max(1, Math.round((this.now() - ended.startedAt) / 1_000))
+        await deliverLarkAnswer(client, ended, markdown, `${ended.botName} · Took ${tookSec}s`, {
           replyInThreadDisabled: this.replyInThreadDisabled
         }).catch((error: unknown) =>
           console.warn('[lark-bridge] direct turn-end delivery failed', error)
