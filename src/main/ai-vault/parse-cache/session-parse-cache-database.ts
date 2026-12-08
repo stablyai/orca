@@ -12,11 +12,8 @@ import type {
   SessionScopeCwdLookup,
   SessionScopeCwdStamp
 } from './session-parse-cache-store'
-import {
-  ensureScopeCwdsTable,
-  readScopeCwdRows,
-  writeScopeCwdRows
-} from './session-scope-cwds-table'
+import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
+import { ensureSideTables } from './session-resume-points-table'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
@@ -74,7 +71,12 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'claude_response_usage_rows_version',
     `instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0`
-  ]
+  ],
+  [
+    'tool_result_title_rows_version',
+    `((instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND instr(rows.session, '"titleKind":"fallback"') > 0) OR instr(rows.session, '"agent":"droid"') > 0 OR instr(rows.session, '"agent":"jcode"') > 0`
+  ],
+  ['dsh_salvaged_prefix_rows_version', "rows.session = 'null' AND rows.path GLOB '*.jsonl.zstd'"]
 ]
 const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
   ''
@@ -252,6 +254,9 @@ export class SessionParseCacheDatabase {
     } catch {}
   }
 
+  sql<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+    return this.run(operation, fallback, 1)
+  }
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
   private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
@@ -302,7 +307,7 @@ function openDatabase(path: string): SyncDatabase {
     sql: `${SCHEMA_SQL}${ROWS_REPAIR_SQL}`,
     directoryMode: PRIVATE_DIRECTORY_MODE,
     pageSize: PAGE_SIZE,
-    afterSchema: ensureScopeCwdsTable
+    afterSchema: ensureSideTables
   })
   hardenSqliteDatabaseFiles(path)
   return db

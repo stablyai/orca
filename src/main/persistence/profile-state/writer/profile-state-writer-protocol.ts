@@ -8,6 +8,8 @@ export type ProfileStateWriterInitialization = {
   databasePath: string
   profileId: string
   revision: number
+  /** Idle reopens skip startup catch-up so multi-MB legacy refreshes stay bounded to hourly intervals. */
+  skipLegacyCatchUp?: boolean
 }
 
 export type ProfileStateWriterCommand =
@@ -68,7 +70,8 @@ export function isProfileStateWriterInitialization(
     value.databasePath.length > 0 &&
     typeof value.profileId === 'string' &&
     value.profileId.length > 0 &&
-    isProfileStateRevision(value.revision)
+    isProfileStateRevision(value.revision) &&
+    (value.skipLegacyCatchUp === undefined || typeof value.skipLegacyCatchUp === 'boolean')
   )
 }
 

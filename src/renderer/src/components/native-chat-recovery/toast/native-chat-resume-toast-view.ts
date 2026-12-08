@@ -1,3 +1,9 @@
+import type { Bot } from '../../../../../shared/bot-types'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
 import {
   resumeFailureGuidance,
@@ -35,6 +41,21 @@ export type ResumeToastView = Readonly<{
   interruptedByUpdate: boolean
   startedBy: ResumeRunStarter | null
 }>
+
+/** The bot whose chat a resumed row is, among `bots` of `hostId`, the host the report came from. */
+export function resumeRowBot(
+  bots: readonly Bot[],
+  candidate: Pick<ResumeCandidate, 'workspaceId' | 'surface' | 'executionHostId'>,
+  hostId: ExecutionHostId
+): Bot | null {
+  if (
+    candidate.surface === 'terminal' ||
+    (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== hostId
+  ) {
+    return null
+  }
+  return resolveWorkspaceAgent(bots, candidate.workspaceId, hostId)?.agent ?? null
+}
 
 /** A lone agent's line says it all; Details stays for several agents, the offer, or a failure. */
 export function resumeToastShowsDetails(view: ResumeToastView): boolean {

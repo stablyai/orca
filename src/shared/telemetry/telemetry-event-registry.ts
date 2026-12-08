@@ -144,6 +144,7 @@ import {
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
+  wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
   wslMoveUndoSchema,
   wslMoveSchema
@@ -281,6 +282,7 @@ export const eventSchemas = {
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
   wsl_move_undo: wslMoveUndoSchema,
+  wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 

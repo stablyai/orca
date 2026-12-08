@@ -19,6 +19,8 @@ export type StructuredAgentSessionPendingSend = {
   usageLimitContinuationOfTurnItemId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'
+  /** Set when `phase === 'recorded'`: whether the host held it as a queued card or dispatched it directly. */
+  recordedDisposition?: 'queued' | 'dispatched'
   /** Waiting on staged attachment uploads (its own or an earlier send's) before dispatching. */
   uploadState?: 'uploading' | 'failed'
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
