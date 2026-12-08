@@ -7,7 +7,7 @@ import {
   speechDownload,
   type SpeechAvailabilityStatus
 } from '@orca/expo-two-way-audio'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -153,6 +153,7 @@ export function VoiceTranscribeOnSection() {
       <ListRow
         key="automatic"
         title={t('settings.voiceTranscribeOn.automatic', 'Automatic')}
+        role="radio"
         selected={preference === 'automatic'}
         onPress={() => choose('automatic')}
       />
@@ -160,6 +161,7 @@ export function VoiceTranscribeOnSection() {
         key="phone"
         title={t('settings.voiceTranscribeOn.phone', 'This phone')}
         subtitle={phoneStatusText(phone, t, intlLocale)}
+        role="radio"
         selected={preference === 'phone'}
         disabled={phone?.status === 'unsupported'}
         onPress={() => choose('phone')}
@@ -167,6 +169,7 @@ export function VoiceTranscribeOnSection() {
       <ListRow
         key="computer"
         title={t('settings.voiceTranscribeOn.computer', 'Computer')}
+        role="radio"
         selected={preference === 'computer'}
         onPress={() => choose('computer')}
       />
@@ -177,8 +180,8 @@ export function VoiceTranscribeOnSection() {
           subtitle={downloadSize}
           // The row's default label is its title alone; screen readers need the size before the tap too.
           accessibilityLabel={downloadSize ? `${downloadTitle}, ${downloadSize}` : downloadTitle}
-          busy={phone.status === 'downloading'}
-          onPress={download}
+          // Ignores taps while downloading, without dimming the row.
+          onPress={phone.status === 'downloading' ? undefined : download}
         />
       ) : null}
     </SettingsSection>

@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { Package } from 'lucide-react-native'
 import { loadHosts } from '../host-catalog/host-store'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
 import {
   useMobileWebBundleProbe,
   type MobileWebBundleProbeState
@@ -11,8 +8,12 @@ import {
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { useThemedStyles } from '../theme/themed-styles'
+import { ListRow as DetailListRow } from '../components/list/ListGroup'
+import { SettingsSection } from '../settings/settings-screen-frame'
+import { Button } from '../ui/components/Button'
+import { ListRow } from '../ui/components/ListRow'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 
 function buttonLabel(
   state: MobileWebBundleProbeState,
@@ -28,11 +29,15 @@ function buttonLabel(
 }
 
 function ProbeLine({ label, detail, failed }: { label: string; detail: string; failed?: boolean }) {
-  const styles = useThemedStyles(troubleshootScreenStylesSheet)
   return failed === true ? (
-    <ListRow
+    // The old row: the failure detail wraps under the title, which Paper's ListRow can't.
+    <DetailListRow
       title={label}
-      detail={<Text style={[styles.checkDetail, styles.checkDetailFail]}>{detail}</Text>}
+      detail={
+        <Text variant="caption" tone="danger">
+          {detail}
+        </Text>
+      }
     />
   ) : (
     <ListRow title={label} value={detail} />
@@ -40,25 +45,24 @@ function ProbeLine({ label, detail, failed }: { label: string; detail: string; f
 }
 
 function ProbeResult({ state, hostName }: { state: MobileWebBundleProbeState; hostName: string }) {
-  const styles = useThemedStyles(troubleshootScreenStylesSheet)
   const t = useMobileTranslation()
   if (state.status === 'idle' || state.status === 'running') {
     return null
   }
   if (state.status === 'failed') {
     return (
-      <ListGroup style={styles.group}>
+      <SettingsSection>
         <ProbeLine
           key="bundle"
           label={t('diagnostics.mobileWebBundleProbeRow.bundle', 'Bundle')}
           detail={state.detail}
           failed
         />
-      </ListGroup>
+      </SettingsSection>
     )
   }
   return (
-    <ListGroup style={styles.group}>
+    <SettingsSection>
       <ProbeLine
         key="host"
         label={t('diagnostics.mobileWebBundleProbeRow.host', 'Host')}
@@ -86,15 +90,13 @@ function ProbeResult({ state, hostName }: { state: MobileWebBundleProbeState; ho
           elapsedMs: state.elapsedMs
         })}
       />
-    </ListGroup>
+    </SettingsSection>
   )
 }
 
 // Dev-only end-to-end bundle fetch; troubleshoot.tsx gates this behind __DEV__. It neither caches nor renders the bundle.
 // Troubleshoot has no selected host, so probe the first paired host and name it explicitly.
 export function MobileWebBundleProbeRow() {
-  const styles = useThemedStyles(troubleshootScreenStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [hosts, setHosts] = useState<readonly HostProfile[]>([])
   useEffect(() => {
@@ -112,24 +114,16 @@ export function MobileWebBundleProbeRow() {
   const { state, run, awaitingHost } = useMobileWebBundleProbe(host?.id ?? null)
 
   return (
-    <View>
-      <Pressable
-        style={({ pressed }) => [
-          styles.diagnosticButton,
-          pressed && styles.diagnosticButtonPressed,
-          state.status === 'running' && styles.diagnosticButtonDisabled
-        ]}
+    <View className="pt-6">
+      <Button
+        label={buttonLabel(state, awaitingHost, t)}
+        variant="secondary"
+        size="lg"
+        icon={Package}
+        loading={state.status === 'running'}
         testID="mobile-web-bundle-probe"
         onPress={run}
-        disabled={state.status === 'running'}
-      >
-        {state.status === 'running' ? (
-          <ActivityIndicator size="small" color={colors.textPrimary} />
-        ) : (
-          <Package size={16} color={colors.textPrimary} />
-        )}
-        <Text style={styles.diagnosticButtonLabel}>{buttonLabel(state, awaitingHost, t)}</Text>
-      </Pressable>
+      />
       <ProbeResult
         state={state}
         hostName={

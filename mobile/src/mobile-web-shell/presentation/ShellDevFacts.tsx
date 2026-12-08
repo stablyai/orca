@@ -1,6 +1,5 @@
-import { Text, View } from 'react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
 import {
   formatMobileWebShellDevFacts,
@@ -14,13 +13,15 @@ export function ShellDevFacts({
   state: Extract<MobileWebShellSessionState, { kind: 'ready' }>
   droppedBinaryFrames: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   if (!isDevelopmentBuild()) {
     return null
   }
   return (
-    <View style={styles.devFacts} pointerEvents="none">
-      <Text style={styles.devFactsText} testID="mobile-web-shell-dev-facts">
+    <View
+      className="absolute bottom-2 left-2 rounded-full bg-card px-2 py-0.5"
+      pointerEvents="none"
+    >
+      <Text variant="caption" tone="muted" testID="mobile-web-shell-dev-facts">
         {formatMobileWebShellDevFacts({
           buildId: state.buildId,
           totalBytes: state.totalBytes,
@@ -31,19 +32,3 @@ export function ShellDevFacts({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  devFacts: {
-    position: 'absolute',
-    left: spacing.sm,
-    bottom: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgPanel
-  },
-  devFactsText: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted
-  }
-}))

@@ -7,14 +7,16 @@ import {
   useRef,
   useState
 } from 'react'
-import { AppState, Pressable, Text, View } from 'react-native'
+import { AppState } from 'react-native'
 import {
   createTerminalAccessoryRepeatController,
   TERMINAL_ACCESSORY_REPEAT_DELAY_MS,
   TERMINAL_ACCESSORY_REPEAT_INTERVAL_MS
 } from '../../terminal/key-input/terminal-accessory-repeat'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -48,7 +50,7 @@ export const TerminalDirectionPad = forwardRef<
     onInteractionStart: () => void
   }
 >(function TerminalDirectionPad({ enabled, width, onKey, onInteractionStart }, ref) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [repeat] = useState(() => createTerminalAccessoryRepeatController<DirectionKey>())
   const delivery = useRef({ enabled, onKey })
@@ -92,7 +94,7 @@ export const TerminalDirectionPad = forwardRef<
       )}
       accessibilityState={{ disabled: !enabled }}
       disabled={!enabled}
-      style={({ pressed }) => [styles.key, pressed && styles.pressed, !enabled && styles.disabled]}
+      className="grow"
       onPressIn={(event) => {
         onInteractionStart()
         repeat.cancel()
@@ -124,12 +126,22 @@ export const TerminalDirectionPad = forwardRef<
         }
       }}
     >
-      <Text style={styles.glyph}>{direction.glyph}</Text>
+      {({ pressed }) => (
+        <MotionSurface
+          className="h-11 items-center justify-center rounded-md"
+          style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+        >
+          <Text variant="mono" tone={enabled ? 'muted' : 'faint'}>
+            {direction.glyph}
+          </Text>
+        </MotionSurface>
+      )}
     </Pressable>
   )
   return (
     <View
-      style={[styles.pad, { width }]}
+      className="gap-1 self-center py-1"
+      style={{ width }}
       onTouchCancel={cancel}
       onTouchMove={(event) => {
         if (
@@ -143,7 +155,7 @@ export const TerminalDirectionPad = forwardRef<
       }}
     >
       {button(DIRECTIONS[0])}
-      <View style={styles.middle}>
+      <View className="flex-row gap-1">
         {button(DIRECTIONS[1])}
         {button(DIRECTIONS[2])}
       </View>
@@ -151,23 +163,3 @@ export const TerminalDirectionPad = forwardRef<
     </View>
   )
 })
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  pad: { alignSelf: 'center', gap: spacing.xs, paddingVertical: spacing.xs },
-  middle: { flexDirection: 'row', gap: spacing.xs },
-  key: {
-    flexGrow: 1,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderRadius: radii.control
-  },
-  pressed: { backgroundColor: colors.borderSubtle },
-  disabled: { opacity: 0.45 },
-  glyph: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    fontFamily: typography.monoFamily
-  }
-}))

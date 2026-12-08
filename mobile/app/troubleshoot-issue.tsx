@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+// The old row: numbered steps that wrap have no Paper ListRow equivalent.
 import { ListRow } from '../src/components/list/ListGroup'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { troubleshootCommonIssues } from '../src/diagnostics/troubleshoot-common-issues'
@@ -27,7 +28,7 @@ export default function TroubleshootIssueScreen() {
       onBack={() => router.back()}
     >
       {issue ? (
-        <SettingsSection first>
+        <SettingsSection>
           {issue.steps.map((step, index) => (
             <ListRow key={step} marker={String(index + 1)} title={step} wrapTitle />
           ))}

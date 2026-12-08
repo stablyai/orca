@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, Text, View } from 'react-native'
+import { AppState } from 'react-native'
 import {
   Keyboard,
   ChevronDown,
@@ -20,9 +20,11 @@ import {
   TERMINAL_ACCESSORY_REPEAT_INTERVAL_MS
 } from '../../terminal/key-input/terminal-accessory-repeat'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, ScrollView, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { TerminalDirectionPad, type TerminalDirectionPadHandle } from './terminal-direction-pad'
 import type {
   BridgeTerminalToolbar,
@@ -30,7 +32,8 @@ import type {
   BridgeTerminalKeyRail
 } from '../bridge/native-capabilities/bridge-terminal-key'
 
-const KEY_HEIGHT = 40
+// The pad's inset from the strip's edges.
+const PAD_INSET = 8
 
 const ARROW_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'] as const
 // The same rows the page's key bar shows, so the rail is that bar stood on end.
@@ -96,9 +99,14 @@ export function TerminalKeyRail({
   toolbar?: BridgeTerminalToolbar
   inputOwner?: string | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
+  const keyInk = (key: { active?: boolean; disabled?: boolean }) =>
+    key.disabled
+      ? colors.faintForeground
+      : key.active
+        ? colors.primaryForeground
+        : colors.mutedForeground
   const [repeat] = useState(() => createTerminalAccessoryRepeatController<BridgeTerminalKeyId>())
   const padRef = useRef<TerminalDirectionPadHandle | null>(null)
   const strip = useSideRailStrip()
@@ -233,16 +241,16 @@ export function TerminalKeyRail({
       <TerminalDirectionPad
         ref={padRef}
         enabled={toolbar.canSend}
-        width={Math.min(68, strip.width - spacing.sm * 2)}
+        width={Math.min(68, strip.width - PAD_INSET * 2)}
         onKey={onKey}
         onInteractionStart={cancelGesture}
       />
     ) : null
   return (
-    <View style={styles.viewport}>
+    <View className="flex-1">
       <ScrollView
-        style={styles.viewport}
-        contentContainerStyle={styles.rail}
+        className="flex-1"
+        contentContainerClassName="items-stretch gap-1 px-2 py-1"
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
         onScrollBeginDrag={cancelGesture}
@@ -261,13 +269,6 @@ export function TerminalKeyRail({
         {renderedKeys.map((key) => (
           <Pressable
             key={key.id}
-            style={({ pressed }) => [
-              styles.key,
-              key.held && styles.keyHeld,
-              key.active && styles.keyActive,
-              pressed && styles.keyPressed,
-              key.disabled && styles.keyDisabled
-            ]}
             disabled={key.disabled}
             onPressIn={(event) => {
               repeat.cancel()
@@ -308,29 +309,46 @@ export function TerminalKeyRail({
                 : undefined
             }
           >
-            {key.id === 'toggleKeyboard' ? (
-              <View style={styles.keyboardGlyph}>
-                <Keyboard size={16} color={colors.textSecondary} />
-                {toolbar?.keyboardVisible && <ChevronDown size={10} color={colors.textSecondary} />}
-              </View>
-            ) : key.id === 'toggleDisplayMode' ? (
-              toolbar?.phoneDisplayMode ? (
-                <Monitor size={16} color={colors.textSecondary} />
-              ) : (
-                <Smartphone size={16} color={colors.textSecondary} />
-              )
-            ) : key.id === 'toggleInputMode' ? (
-              <ChevronsRight size={16} color={key.active ? colors.bgBase : colors.textSecondary} />
-            ) : key.id === 'moreKeys' ? (
-              <Ellipsis size={18} color={colors.textSecondary} />
-            ) : (
-              <Text
-                style={[styles.keyText, key.active && styles.keyTextActive]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
+            {({ pressed }) => (
+              <MotionSurface
+                className={cn(
+                  'h-10 items-center justify-center rounded-md px-1',
+                  key.held && 'border border-foreground'
+                )}
+                style={
+                  key.active
+                    ? pressFillStyle(pressed, colors.primary, colors.primary)
+                    : pressFillStyle(pressed, colors.fillPressed, colors.fill)
+                }
               >
-                {key.label}
-              </Text>
+                {key.id === 'toggleKeyboard' ? (
+                  <View className="items-center">
+                    <Icon icon={Keyboard} size={16} color={keyInk(key)} />
+                    {toolbar?.keyboardVisible && (
+                      <Icon icon={ChevronDown} size={16} color={keyInk(key)} />
+                    )}
+                  </View>
+                ) : key.id === 'toggleDisplayMode' ? (
+                  <Icon
+                    icon={toolbar?.phoneDisplayMode ? Monitor : Smartphone}
+                    size={16}
+                    color={keyInk(key)}
+                  />
+                ) : key.id === 'toggleInputMode' ? (
+                  <Icon icon={ChevronsRight} size={16} color={keyInk(key)} />
+                ) : key.id === 'moreKeys' ? (
+                  <Icon icon={Ellipsis} size={20} color={keyInk(key)} />
+                ) : (
+                  <Text
+                    variant="mono"
+                    tone={key.disabled ? 'faint' : key.active ? 'onPrimary' : 'muted'}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {key.label}
+                  </Text>
+                )}
+              </MotionSurface>
             )}
           </Pressable>
         ))}
@@ -339,36 +357,3 @@ export function TerminalKeyRail({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  viewport: {
-    flex: 1
-  },
-  rail: {
-    alignItems: 'stretch',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs
-  },
-  key: {
-    height: KEY_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  keyActive: { backgroundColor: colors.textPrimary },
-  keyHeld: { borderWidth: 1, borderColor: colors.textPrimary },
-  keyDisabled: { opacity: feedback.disabledOpacity },
-  keyboardGlyph: { alignItems: 'center' },
-  keyPressed: {
-    backgroundColor: colors.translucentFill
-  },
-  keyText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontFamily: typography.monoFamily
-  },
-  keyTextActive: { color: colors.bgBase }
-}))

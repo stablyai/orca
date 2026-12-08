@@ -1,17 +1,16 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/page-geometry/bridge-safe-area-insets'
 import { DetailCardHostProvider } from '../src/components/detail-cards/detail-card-host'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { usePageBridgeClient } from '../src/transport/connection/client-context.web'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
+import { View } from '../src/ui/primitives'
 import { isOverlayPageRoute } from '../src/new-workspace/overlay-page-route'
 
 // Provide shell insets below ExpoRoot (WebView CSS env insets are zero); pad only sides to avoid DefaultNavigator’s duplicate all-edge SafeAreaView.
 export default function PageRootLayout() {
-  const styles = useThemedStyles(stylesSheet)
   const client = usePageBridgeClient()
   const insets = useSyncExternalStore(
     client.onSafeAreaInsetsUpdate,
@@ -23,7 +22,7 @@ export default function PageRootLayout() {
   return (
     <SafeAreaFrameContext.Provider value={frame}>
       <SafeAreaInsetsContext.Provider value={insets}>
-        <View style={[styles.root, transparent && styles.transparent]}>
+        <View className={transparent ? 'flex-1 bg-transparent' : 'flex-1 bg-background'}>
           <DetailCardHostProvider>
             <SideSafeArea>
               <Slot />
@@ -34,13 +33,3 @@ export default function PageRootLayout() {
     </SafeAreaFrameContext.Provider>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  transparent: {
-    backgroundColor: 'transparent'
-  }
-}))

@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications'
 import { ArrowLeft, CircleCheck, Download, ExternalLink } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NumberedStepsPanel, type NumberedStep } from '../components/list/NumberedStepsPanel'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
@@ -10,9 +10,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { openExternalLink } from '../platform/external-links/external-link'
-import { feedback, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Button } from '../ui/components/Button'
+import { IconButton } from '../ui/components/IconButton'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { cn, ScrollView, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   keepRetiredApp,
   openDownloadFromPlayScreen,
@@ -72,8 +75,7 @@ function readLaunchedFromNotification(): boolean {
 /** Full-screen, blocking move guide for the retired GitHub Android app; Back never dismisses it. */
 export function AppMoveScreen() {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const insets = useSafeAreaInsets()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { screen, cameFromPlay } = useAppMoveState()
@@ -114,42 +116,38 @@ export function AppMoveScreen() {
   }
   return (
     <View
-      style={[
-        styles.root,
-        {
-          paddingTop: insets.top,
-          paddingBottom: insets.bottom,
-          paddingLeft: insets.left,
-          paddingRight: insets.right
-        }
-      ]}
+      className="absolute inset-0 bg-background"
+      style={{
+        paddingTop: insets.top,
+        paddingBottom: insets.bottom,
+        paddingLeft: insets.left,
+        paddingRight: insets.right
+      }}
       accessibilityViewIsModal
     >
       {cameFromPlay ? (
-        <View style={styles.top}>
-          <Pressable
-            accessibilityRole="button"
+        <View className="h-11 flex-row items-center px-1">
+          <IconButton
+            icon={ArrowLeft}
             accessibilityLabel={t('common.back', 'Back')}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
             onPress={returnToPlayScreen}
-          >
-            <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-          </Pressable>
+          />
         </View>
       ) : null}
       <ScrollView
-        contentContainerStyle={[styles.scroll, !cameFromPlay && styles.scrollNoTopBar, column]}
+        contentContainerClassName={cn('grow justify-center px-4', !cameFromPlay && 'pt-6')}
+        contentContainerStyle={column || undefined}
         onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setContentHeight(height)}
       >
-        <View style={styles.hero}>
+        <View className="mb-6 items-center px-2">
           <OrcaLogo size={44} />
-          <Text style={styles.title} accessibilityRole="header">
+          <Text variant="display" accessibilityRole="header" className="mt-5 mb-2 text-center">
             {play
               ? t('appMove.play.title', 'Orca is now on Google Play')
               : t('appMove.download.title', 'Get the new Orca app')}
           </Text>
-          <Text style={styles.body}>
+          <Text tone="muted" className="text-center">
             {play
               ? t(
                   'appMove.play.description',
@@ -162,9 +160,9 @@ export function AppMoveScreen() {
           </Text>
         </View>
         <NumberedStepsPanel steps={moveSteps(t, screen)} />
-        <View style={styles.reassurance}>
-          <CircleCheck size={20} color={colors.statusGreen} strokeWidth={2} />
-          <Text style={styles.reassuranceText}>
+        <View className="flex-row items-start gap-2 px-1 pt-3">
+          <Icon icon={CircleCheck} size={20} color={colors.successText} />
+          <Text variant="subhead" tone="muted" className="min-w-0 flex-1">
             {t(
               'appMove.dataKept',
               "Your agents, chats and workspaces are saved on your computer, so you'll see them all in the new app."
@@ -173,43 +171,36 @@ export function AppMoveScreen() {
         </View>
       </ScrollView>
       <View
-        style={[styles.actions, contentHeight > viewportHeight && styles.actionsOverScroll, column]}
+        className="gap-1 border-separator px-4 pt-3 pb-4"
+        style={[
+          // A hairline marks that the guide scrolls on under the pinned buttons (long languages, small phones).
+          contentHeight > viewportHeight && { borderTopWidth: StyleSheet.hairlineWidth },
+          column
+        ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: downloading }}
-          disabled={downloading}
-          style={({ pressed }) => [
-            styles.cta,
-            pressed && styles.pressed,
-            downloading && styles.disabled
-          ]}
-          onPress={play ? () => openExternalLink(NEW_APP_PLAY_URL) : download}
-        >
-          {play ? (
-            <ExternalLink size={18} color={colors.onAccent} strokeWidth={2.2} />
-          ) : (
-            <Download size={18} color={colors.onAccent} strokeWidth={2.2} />
-          )}
-          <Text style={styles.ctaLabel}>
-            {play
+        <Button
+          size="lg"
+          label={
+            play
               ? t('appMove.play.openGooglePlay', 'Open Google Play')
-              : t('appMove.download.download', 'Download')}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-          onPress={play ? openDownloadFromPlayScreen : keepRetiredApp}
-        >
-          <Text style={styles.secondaryLabel}>
-            {play
+              : t('appMove.download.download', 'Download')
+          }
+          icon={play ? ExternalLink : Download}
+          disabled={downloading}
+          onPress={play ? () => openExternalLink(NEW_APP_PLAY_URL) : download}
+        />
+        <Button
+          size="lg"
+          variant="tertiary"
+          label={
+            play
               ? t('appMove.play.cantUseGooglePlay', "I can't use Google Play")
-              : t('appMove.download.keepThisVersion', 'Keep this version')}
-          </Text>
-        </Pressable>
+              : t('appMove.download.keepThisVersion', 'Keep this version')
+          }
+          onPress={play ? openDownloadFromPlayScreen : keepRetiredApp}
+        />
         {play ? null : (
-          <Text style={styles.finePrint}>
+          <Text variant="footnote" tone="muted" className="text-center">
             {t(
               'appMove.download.keepThisVersionNote',
               "You'll miss security fixes. We'll remind you in a week."
@@ -220,76 +211,3 @@ export function AppMoveScreen() {
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase },
-  top: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: spacing.lg },
-  scrollNoTopBar: { paddingTop: spacing.xl },
-  hero: { alignItems: 'center', paddingHorizontal: spacing.sm, marginBottom: spacing.xl },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginTop: 20,
-    marginBottom: 10
-  },
-  body: { fontSize: 17, lineHeight: 24, color: colors.textSecondary, textAlign: 'center' },
-  reassurance: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingTop: 14,
-    paddingLeft: 6,
-    paddingRight: spacing.xs
-  },
-  reassuranceText: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.textSecondary
-  },
-  actions: {
-    gap: spacing.xs,
-    paddingTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 18
-  },
-  // A hairline marks that the guide scrolls on under the pinned buttons (long languages, small phones).
-  actionsOverScroll: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
-  },
-  cta: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.accentBlue
-  },
-  ctaLabel: { fontSize: 16, fontWeight: '600', color: colors.onAccent },
-  secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  secondaryLabel: { fontSize: 16, fontWeight: '500', color: colors.textSecondary },
-  finePrint: {
-    marginTop: -6,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textMuted,
-    textAlign: 'center'
-  },
-  pressed: { opacity: feedback.pressedOpacity },
-  disabled: { opacity: feedback.disabledOpacity }
-}))
