@@ -31,6 +31,7 @@ import {
 } from '../startup/runtime-startup/main-process-runtime-service'
 import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
+import { startProjectOrderFileSync } from '../project-order-file/project-order-file-sync'
 import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
@@ -233,6 +234,14 @@ export async function composeDesktopCore(
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
   }
+  core.projectOrderFileSync = await startProjectOrderFileSync(
+    {
+      homePath: paths.home,
+      store,
+      onStoreManualOrderApplied: () => runtime.notifyReposChangedForRemoteClients()
+    },
+    deps.registerCleanup
+  )
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.quitResumeRecordsFor(session),

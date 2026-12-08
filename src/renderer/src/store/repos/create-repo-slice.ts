@@ -52,6 +52,8 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     setFloatingWorkspacePath: (path) =>
       set((s) => (s.floatingWorkspacePath === path ? s : { floatingWorkspacePath: path })),
     activeRepoId: null,
+    canonicalProjectOrder: [],
+    applyCanonicalProjectOrderState: repoOrdering.applyCanonicalProjectOrderState,
     reposFetchGeneration: 0,
     pendingSshRepoReadoptions: [],
     recordSshRepoReadoptions: repoCatalogActions.recordSshRepoReadoptions,

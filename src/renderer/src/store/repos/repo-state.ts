@@ -38,6 +38,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import type { ConfirmedUnsavedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { HostCatalogIdentity } from '../host-catalog/host-catalog-fence'
+import type { ProjectOrderFileState } from '../../../../shared/project-order-file/canonical-project-order'
 
 export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId
@@ -201,6 +202,9 @@ export type RepoSlice = {
   floatingWorkspacePath: string | null
   setFloatingWorkspacePath: (path: string) => void
   activeRepoId: string | null
+  /** Global canonical project keys loaded from ~/.orca/project-order.json (empty when opt-in file is absent). */
+  canonicalProjectOrder: readonly string[]
+  applyCanonicalProjectOrderState: (state: ProjectOrderFileState) => void
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
   pendingSshRepoReadoptions: readonly SshRepoReadoption[]

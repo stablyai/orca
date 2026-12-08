@@ -2,10 +2,8 @@ import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { AppState } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
-import {
-  applyManualRepoOrder,
-  normalizeManualRepoOrder
-} from '../../../../../shared/repository/manual-repo-order'
+import { normalizeManualRepoOrder } from '../../../../../shared/repository/manual-repo-order'
+import { applyRepoOrder } from '../../../../../shared/project-order-file/canonical-project-order'
 import { normalizeWorkspaceCleanupBrowseState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-browse-state'
 import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
@@ -75,7 +73,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
     hydratePersistedUI: (ui, source = 'sync') =>
       set((s) => {
         const manualRepoOrder = normalizeManualRepoOrder(ui.manualRepoOrder)
-        const orderedRepos = applyManualRepoOrder(s.repos, manualRepoOrder)
+        const orderedRepos = applyRepoOrder(s.repos, manualRepoOrder, s.canonicalProjectOrder)
         const listedRepoIds = new Set(s.repos.map((repo) => repo.id))
         // An empty catalog keeps everything; otherwise a moved repo whose host has not loaded stays.
         const validRepoIds =

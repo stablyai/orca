@@ -27,6 +27,7 @@ import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import type { createCodexSessionMigrationScheduler } from '../codex/history/backfill/codex-session-migration-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { RendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
+import type { ProjectOrderFileSync } from '../project-order-file/project-order-file-sync'
 import { ServeReadinessPublisher } from '../server/serve-readiness'
 import { beginProfileShutdownCheckpoint } from '../persistence/profile-shutdown-checkpoint'
 
@@ -77,6 +78,7 @@ export class DesktopCore {
   emulatorBridge: EmulatorBridge | null = null
   skillTransactionRecovery: Promise<unknown> = Promise.resolve()
   rendererCheckpoint: RendererShutdownCheckpointService | null = null
+  projectOrderFileSync: ProjectOrderFileSync | null = null
 
   private profileCheckpoint: Promise<void> | null = null
 

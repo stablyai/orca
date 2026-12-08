@@ -42,6 +42,7 @@ import type {
 } from '../../../shared/repository/repo-types'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
 import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { ProjectOrderFileState } from '../../../shared/project-order-file/canonical-project-order'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
@@ -60,6 +61,9 @@ export type RepositoryApi = {
     orderedIds: string[]
     hostId: string
   }) => Promise<{ status: 'applied' | 'rejected' }>
+  getProjectOrderFile?: () => Promise<ProjectOrderFileState>
+  recordProjectOrderFile?: (args: { orderedKeys: string[] }) => Promise<ProjectOrderFileState>
+  onProjectOrderFileChanged?: (callback: (state: ProjectOrderFileState) => void) => () => void
   update: (args: {
     repoId: string
     hostId?: ExecutionHostId

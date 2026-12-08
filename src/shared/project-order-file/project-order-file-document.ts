@@ -1,0 +1,120 @@
+import {
+  PROJECT_ORDER_FILE_VERSION,
+  normalizeCanonicalProjectOrder
+} from './canonical-project-order'
+
+export type ProjectOrderDocumentFormat = {
+  bom: boolean
+  indent: string
+  eol: '\r\n' | '\n'
+  trailingNewline: boolean
+}
+
+export type ParsedProjectOrderDocument = {
+  version: number
+  projects: string[]
+  extraFields: Record<string, unknown>
+  format: ProjectOrderDocumentFormat
+}
+
+export type ParseProjectOrderDocumentResult =
+  | { ok: true; document: ParsedProjectOrderDocument }
+  | { ok: false; error: string }
+
+const DEFAULT_FORMAT: ProjectOrderDocumentFormat = {
+  bom: false,
+  indent: '  ',
+  eol: '\n',
+  trailingNewline: true
+}
+
+function detectFormat(rawText: string): ProjectOrderDocumentFormat {
+  const bom = rawText.startsWith('\uFEFF')
+  const text = bom ? rawText.slice(1) : rawText
+  const eol: '\r\n' | '\n' = text.includes('\r\n') ? '\r\n' : '\n'
+  const trailingNewline = text.endsWith('\n')
+  const indentMatch = /\r?\n([ \t]+)"/.exec(text)
+  const indent = indentMatch?.[1] ?? DEFAULT_FORMAT.indent
+  return { bom, indent, eol, trailingNewline }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDocumentResult {
+  const format = detectFormat(rawText)
+  const stripped = format.bom ? rawText.slice(1) : rawText
+  const trimmed = stripped.trim()
+  if (!trimmed) {
+    return {
+      ok: true,
+      document: {
+        version: PROJECT_ORDER_FILE_VERSION,
+        projects: [],
+        extraFields: {},
+        format
+      }
+    }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stripped)
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Invalid JSON'
+    }
+  }
+
+  if (!isPlainObject(parsed)) {
+    return { ok: false, error: 'Project order file root must be a JSON object' }
+  }
+
+  if (parsed.projects !== undefined && !Array.isArray(parsed.projects)) {
+    return { ok: false, error: '"projects" must be an array of project keys' }
+  }
+
+  const version =
+    typeof parsed.version === 'number' && Number.isInteger(parsed.version) && parsed.version >= 1
+      ? parsed.version
+      : PROJECT_ORDER_FILE_VERSION
+
+  const extraFields: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(parsed)) {
+    if (key !== 'version' && key !== 'projects') {
+      extraFields[key] = value
+    }
+  }
+
+  return {
+    ok: true,
+    document: {
+      version,
+      projects: normalizeCanonicalProjectOrder(parsed.projects ?? []),
+      extraFields,
+      format
+    }
+  }
+}
+
+export function formatProjectOrderDocument(
+  projects: readonly string[],
+  existing?: ParsedProjectOrderDocument
+): string {
+  const format = existing?.format ?? DEFAULT_FORMAT
+  const payload: Record<string, unknown> = {
+    version: existing?.version ?? PROJECT_ORDER_FILE_VERSION,
+    projects: normalizeCanonicalProjectOrder(projects),
+    ...existing?.extraFields
+  }
+  let serialized = JSON.stringify(payload, null, format.indent)
+  if (format.eol === '\r\n') {
+    serialized = serialized.replace(/\n/g, '\r\n')
+  }
+  if (format.trailingNewline) {
+    serialized += format.eol
+  }
+  return format.bom ? `\uFEFF${serialized}` : serialized
+}
