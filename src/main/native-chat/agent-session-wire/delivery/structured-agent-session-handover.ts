@@ -35,6 +35,7 @@ import {
   withProviderHandoffContext
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
+import { openingTurnCheckpoint } from './structured-agent-session-opening-turn-checkpoint'
 import {
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
@@ -122,11 +123,7 @@ export async function beginSubmissionHandover(
     ctx.journal,
     clientMessageId,
     ctx.workChanged,
-    {
-      close: (cause) => {
-        closing = cause
-      }
-    }
+    { close: (cause) => void (closing = cause) }
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
@@ -185,14 +182,7 @@ export async function beginSubmissionHandover(
   return {
     run: async (commit) => {
       try {
-        // A message that opens a turn gets a file checkpoint first, taken before the agent can
-        // write; one that joins a running turn would snapshot the agent mid-edit, so it gets none.
-        if (turnScope.kind === 'thread' && ctx.captureTurnCheckpoint && !attempt?.signal.aborted) {
-          releaseCheckpoint = await ctx.captureTurnCheckpoint(
-            agentJournalSubmissionKey(clientMessageId),
-            attempt?.signal
-          )
-        }
+        releaseCheckpoint = await openingTurnCheckpoint(ctx, turnScope, clientMessageId, attempt)
         let outcome: AgentSessionDispatchOutcome | null
         try {
           for (;;) {

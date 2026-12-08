@@ -229,9 +229,7 @@ export class RuntimeRpcState {
   }
 
   /** Imports the lazy RPC handler groups ahead of the first call. Never rejects; that call retries. */
-  preloadRpcMethods(): Promise<void> {
-    return this.dispatcher.preloadMethods()
-  }
+  preloadRpcMethods = (): Promise<void> => this.dispatcher.preloadMethods()
 
   protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
     const observer = this.onRemoteRuntimeClientReady

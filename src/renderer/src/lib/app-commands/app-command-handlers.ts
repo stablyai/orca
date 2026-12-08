@@ -113,11 +113,8 @@ export function createAppCommandHandlers(
       })
     }
     // A plugin command may replace the action; it falls back to `run`.
-    if (builtInOnly) {
-      run()
-    } else {
-      runBuiltInOrReplacement(actionId, run)
-    }
+    const runAction = builtInOnly ? run : () => runBuiltInOrReplacement(actionId, run)
+    runAction()
     return true
   }
   const revealRightSidebarTab = (

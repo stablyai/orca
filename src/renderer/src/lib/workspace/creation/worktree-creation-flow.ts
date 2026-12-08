@@ -223,7 +223,8 @@ async function retryCreatedWorktreeChat(
   worktreeId: string,
   request: WorktreeCreationRequest
 ): Promise<void> {
-  const { launchStructuredWorktreeSession } = await import('./worktree-creation-structured-session')
+  const { launchStructuredWorktreeSession } =
+    await import('./worktree-creation-structured-session-cloud')
   const result = await launchStructuredWorktreeSession({
     creationId,
     worktreeId,

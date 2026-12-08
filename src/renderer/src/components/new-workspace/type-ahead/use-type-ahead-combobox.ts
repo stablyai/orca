@@ -47,7 +47,7 @@ export function useTypeAheadCombobox(
     : rowKeys.length > 0
       ? 0
       : -1
-  const armedIndex = explicitIndex >= 0 ? explicitIndex : defaultIndex
+  const armedIndex = explicitIndex !== -1 ? explicitIndex : defaultIndex
   const resolvedKey = armedIndex >= 0 ? (rowKeys[armedIndex] ?? null) : null
 
   React.useEffect(() => {

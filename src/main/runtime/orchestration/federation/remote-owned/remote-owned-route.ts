@@ -31,10 +31,9 @@ import {
   paramsForServer,
   serverNeverAnswered
 } from './remote-owned-answers'
-import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
+import { remoteWorkerShow, preparedWorkerServer, wokenRemoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
-import { prepareCloudWorkerServer } from '../../../../cloud-workspaces/cloud-worker-server-prep'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
@@ -156,15 +155,9 @@ async function routeServerCall(
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(on)
+  const server = await preparedWorkerServer(runtime, on, request.method, values)
   const db = runtime.getOrchestrationDb()
   if (request.method === 'orchestration.workerStart') {
-    // An Orca Cloud workspace is woken, and its agent's sign-in checked, before it is asked anything.
-    await prepareCloudWorkerServer({
-      environmentId: server.environmentId,
-      serverName: server.name,
-      agent: stringField(values, 'agent')
-    })
     if (
       holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
       !(await serverOwnsPlacedWorkers(runtime, server))
@@ -280,12 +273,8 @@ async function forwardToLink(
 ): Promise<unknown> {
   const { link, dispatchId } = subject
   const db = runtime.getOrchestrationDb()
-  const server = await remoteServerName(runtime, link.environment_id)
+  const server = await wokenRemoteServerName(runtime, link.environment_id, method, access, values)
   const params = paramsForServer(access, values)
-  if (isOrchestrationMutation(method, params)) {
-    // A worker's Orca Cloud workspace may have slept since it started: wake it for a send or stop.
-    await prepareCloudWorkerServer({ environmentId: link.environment_id, serverName: server })
-  }
   try {
     const answer = await callRemoteOwnedServer(runtime, link, {
       method,

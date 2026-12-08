@@ -59,10 +59,8 @@ import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-
 import { useWindowWidth } from './layout/use-window-width'
 import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import {
-  selectVmBuildSurfaceShown,
-  selectWorktreeCreationSurfaceShown
-} from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectRightSidebarOpenBesideVmBuild } from './visibility/right-sidebar-open-beside-vm-build'
 
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
@@ -76,8 +74,7 @@ function RightSidebarInner(): React.JSX.Element {
   })
   const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   // A VM build fills the window with its sheet; the empty panel would only squeeze it.
-  const vmBuildShown = useAppStore(selectVmBuildSurfaceShown)
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen) && !vmBuildShown
+  const rightSidebarOpen = useAppStore(selectRightSidebarOpenBesideVmBuild)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
   const routeFocusesVaultSearch = useAppStore((s) => s.rightSidebarRouteFocusesVaultSearch)

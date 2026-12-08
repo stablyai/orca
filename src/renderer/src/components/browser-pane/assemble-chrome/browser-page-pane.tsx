@@ -343,7 +343,6 @@ export function BrowserPagePane({
         openExternal={sshRouted ? openExternalUrl : undefined}
       />
       <BrowserPageChromeHeaderOrCloudDesktop
-        viewportContainer={pageViewportContainer}
         chromeHeaderRef={chromeHeaderRef}
         browserTab={browserTab}
         workspaceId={workspaceId}

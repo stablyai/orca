@@ -1,4 +1,3 @@
-import { ORCA_CLOUD_HOST_RUNTIME_CAPABILITY } from '../../../shared/hosted-sandbox/orca-cloud-host-capability'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -19,7 +18,7 @@ import {
   googleRuntimeCapabilities,
   hasGoogleConnectInstalled
 } from '../../google/google-connect-slot'
-import { cloudDelegationRuntimeCapabilities } from '../../cloud-bots/delegation/cloud-delegation-service'
+import { withCloudRuntimeCapabilities } from './runtime-status-cloud'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
@@ -142,8 +141,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
-    const isOrcaCloudHost = process.env.ORCA_IS_CLOUD === '1'
-    const cloudDelegationCapabilities = cloudDelegationRuntimeCapabilities()
 
     const settings = this.store?.getSettings?.()
     const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
@@ -176,9 +173,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (olderUnreadHost ? 1 << 21 : 0) |
       (mobileWebBundle ? 1 << 22 : 0) |
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
-      (floatingWorkspaceEnabled ? 1 << 24 : 0) |
-      (isOrcaCloudHost ? 1 << 25 : 0) |
-      (cloudDelegationCapabilities.length > 0 ? 1 << 26 : 0)
+      (floatingWorkspaceEnabled ? 1 << 24 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -211,9 +206,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
-      if (isOrcaCloudHost) {
-        capabilities.push(ORCA_CLOUD_HOST_RUNTIME_CAPABILITY)
-      }
       if (hasOffscreen || hasHeadlessCommands) {
         capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
       }
@@ -236,7 +228,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       }
       capabilities.push(
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
-        ...cloudDelegationCapabilities,
         ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
         ...(hasManagedServer
           ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
@@ -308,7 +299,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       liveLeafCount: this.leaves.size,
       runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-      capabilities,
+      capabilities: withCloudRuntimeCapabilities(capabilities),
       ...(degradations ? { degradations } : {}),
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),

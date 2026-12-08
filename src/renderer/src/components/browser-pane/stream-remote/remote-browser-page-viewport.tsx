@@ -189,6 +189,7 @@ export function RemoteBrowserPageViewport({
     worktreeId
   })
 
+  const pendingInitialOpen = useRemoteBrowserPendingInitialOpen(browserTab.id)
   // Orca Cloud: no stream exists, so its placeholder and "does not support streaming" notice would mislead.
   if (sandboxOnly.screencastSupported === false) {
     return (
@@ -209,7 +210,7 @@ export function RemoteBrowserPageViewport({
   const phoneDriven = pageDriver?.driver.kind === 'mobile'
   const showNewTabPage = shouldShowRemoteBrowserNewTabPage(
     isBlankBrowserUrl(browserTab.url),
-    useRemoteBrowserPendingInitialOpen(browserTab.id)
+    pendingInitialOpen
   )
 
   return (

@@ -68,9 +68,7 @@ export async function createWebRuntimeSessionTerminalResult(
   )
 }
 
-async function createHostTerminal(
-  args: CreateWebRuntimeSessionTerminalOnHostArgs
-): Promise<CreatedWebRuntimeSessionTerminal> {
+const createHostTerminal: typeof createWebRuntimeSessionTerminalResult = async (args) => {
   const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return {

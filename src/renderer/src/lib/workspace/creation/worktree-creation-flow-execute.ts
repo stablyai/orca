@@ -19,10 +19,8 @@ import {
   worktreeCreationAgentLaunchOptions,
   windowStartupAfterCreate
 } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
-import {
-  launchStructuredWorktreeSession,
-  type WorktreeCreationStructuredSessionResult
-} from '@/lib/workspace/creation/worktree-creation-structured-session'
+import type { WorktreeCreationStructuredSessionResult } from '@/lib/workspace/creation/worktree-creation-structured-session'
+import { launchStructuredWorktreeSession } from '@/lib/workspace/creation/worktree-creation-structured-session-cloud'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'

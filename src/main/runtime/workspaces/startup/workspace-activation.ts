@@ -292,18 +292,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
   /** Hold submits to a fresh launch of `agent` until its composer is up (launch-composer-watch.ts). */
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void {
-    watchLaunchComposer(
-      this.launchComposerReadyByPtyId,
-      this.freshComposerPtyHost(),
-      ptyId,
-      agent,
-      {
-        readLaunchedAgentForeground: (id, launched) =>
-          this.readLaunchedAgentForeground(id, launched),
-        subscribeToTerminalData: (id, listener) => this.subscribeToTerminalData(id, listener),
-        readRecentTerminalOutput: (id) => this.readRecentTerminalOutput(id)
-      }
-    )
+    // `this` is the exit watch's runtime: it settles the watch when the agent exits to its shell.
+    const host = this.freshComposerPtyHost()
+    watchLaunchComposer(this.launchComposerReadyByPtyId, host, ptyId, agent, this)
   }
 
   private freshComposerPtyHost(): FreshComposerPtyHost {

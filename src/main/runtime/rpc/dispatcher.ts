@@ -24,6 +24,7 @@ import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { preloadLazyRpcMethodGroups, rejectOnGroupLoadFailure } from './dispatch/lazy-group-preload'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -61,20 +62,9 @@ export class RpcDispatcher {
     return await this.lazyLoader.loadMethod(methodName)
   }
 
-  /** Imports every lazy group's handler modules now, so the first call does not wait on them.
-   *  Registration still happens on that call. Never rejects; a failed import retries on first use. */
-  async preloadMethods(): Promise<void> {
-    await Promise.all(
-      this.lazyGroups.map((group) =>
-        group.load().then(
-          () => undefined,
-          (error: unknown) => {
-            const reason = error instanceof Error ? error.message : String(error)
-            console.warn(`[runtime] RPC methods failed to load: ${reason}`)
-          }
-        )
-      )
-    )
+  /** Imports every lazy group's handler modules ahead of the first call. Never rejects. */
+  preloadMethods(): Promise<void> {
+    return preloadLazyRpcMethodGroups(this.lazyGroups)
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
@@ -215,11 +205,8 @@ export class RpcDispatcher {
         options,
         isTransportSupported
       )
-    // A failed group import answers this call with an error; the next call retries the import.
     return loadPending
-      ? loadPending.then(runAdmit, (error: unknown) => ({
-          rejected: mapDispatcherError(request, meta, error)
-        }))
+      ? loadPending.then(runAdmit, rejectOnGroupLoadFailure(request, meta))
       : runAdmit()
   }
 

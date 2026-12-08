@@ -19,9 +19,8 @@ import {
 import { buildQuickCreationRequest, type QuickSubmitOptions } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 import { composerCreateLaunchRoute } from '../composer-create-launch-route'
-import { ORCA_CLOUD_RECIPE_ID } from '../../../../../shared/hosted-sandbox/orca-cloud-recipe-id'
 import { parentWorktreeForRunOn } from '@/components/new-workspace/run-on/cloud-advanced-options'
-import { reportCloudStartAgentCoverage } from '@/lib/orca-cloud/cloud-first-start-agent-coverage'
+import { reportCloudStartAgentCoverageForRecipe } from '@/lib/orca-cloud/cloud-first-start-agent-coverage'
 
 export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
   const {
@@ -146,9 +145,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           ...(selectedRecipe?.checkoutMode ? { checkoutMode: selectedRecipe.checkoutMode } : {}),
           ...(selectedRecipe?.provider ? { provider: selectedRecipe.provider } : {})
         }
-        if (activeEphemeralVmRecipeId === ORCA_CLOUD_RECIPE_ID) {
-          reportCloudStartAgentCoverage(agent)
-        }
+        reportCloudStartAgentCoverageForRecipe(activeEphemeralVmRecipeId, agent)
       }
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
