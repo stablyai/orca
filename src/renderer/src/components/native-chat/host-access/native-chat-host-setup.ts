@@ -151,6 +151,8 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
+  /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
+  hasSignInNotice?: boolean
   failure: unknown
   startFailures: readonly { kind: string }[]
   journalItems: readonly AgentJournalRenderItem[]
@@ -305,19 +307,18 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
-  const { target } = input
   const unresolvedFailureRows = useNativeChatUnresolvedFailureRows(input.journalItems)
-  const structureRows = rowsBesideStreamedText(input.journalItems)
+  const rows = input.hasSignInNotice ? rowsBesideStreamedText(input.journalItems) : undefined
   const switchedToSignInAccount = useMemo(
-    () => didLatestAutomaticSwitchMoveTo(structureRows, signInAccountLabel),
-    [structureRows, signInAccountLabel]
+    () => didLatestAutomaticSwitchMoveTo(rows, signInAccountLabel),
+    [rows, signInAccountLabel]
   )
   return useMemo(
     () => ({
       signIn,
       install,
       update,
-      host: target,
+      host: input.target,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
       ...(switchedToSignInAccount ? { switchedToSignInAccount } : {})
@@ -326,7 +327,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       signIn,
       install,
       update,
-      target,
+      input.target,
       unresolvedFailureRows,
       signInAccountLabel,
       switchedToSignInAccount
