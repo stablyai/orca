@@ -25314,9 +25314,6 @@
           "deleteDescription": "Excluir remove o espaço de trabalho e a pasta dele.",
           "archive": "Arquivar",
           "delete": "Excluir",
-          "matchesCount": "Corresponde a {{count}} espaços de trabalho agora",
-          "hideMatches": "Ocultar",
-          "showMatches": "Mostrar",
           "merged": "Excluir espaços de trabalho com merge",
           "mergedDescription": "O pull request teve merge e tudo o que está no espaço de trabalho faz parte dele.",
           "unchanged": "Excluir espaços de trabalho sem alterações",
@@ -25330,9 +25327,6 @@
           "inactiveDescription_one": "Sem atividade há {{count}} dia.",
           "inactiveDescription_other": "Sem atividade há {{count}} dias.",
           "inactiveDescription_many": "Sem atividade há {{count}} dias.",
-          "matchesCount_one": "Corresponde a {{count}} espaço de trabalho agora",
-          "matchesCount_other": "Corresponde a {{count}} espaços de trabalho agora",
-          "matchesCount_many": "Corresponde a {{count}} espaços de trabalho agora",
           "checking": "Verificando quais espaços de trabalho correspondem…",
           "checkFailed": "Não foi possível verificar quais espaços de trabalho correspondem."
         },
@@ -25490,8 +25484,7 @@
         },
         "pinAndKeep": {
           "description": "Os espaços de trabalho selecionados serão fixados quando você confirmar. Espaços de trabalho fixados ficam fora da limpeza automática até você desafixá-los.",
-          "named": "Fixar e manter {{name}}",
-          "label": "Fixar e manter"
+          "named": "Fixar e manter {{name}}"
         },
         "chatHistory": {
           "title": "Histórico de chats"
@@ -25516,8 +25509,6 @@
         "workspaceCleanup": {
           "title": "Limpeza de espaços de trabalho",
           "description": "Regras apenas para {{name}}. Usar global segue Configurações / Limpeza de Espaços de Trabalho.",
-          "usingGlobal": "Usando global: {{rules}}",
-          "globalDefault": "Padrão global: {{rules}}",
           "useGlobal": "Usar global",
           "off": "Desativada",
           "custom": "Personalizada",
