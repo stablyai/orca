@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { describeCreatedWorktree } from '../../../git/worktrees/catalog/worktree-listing'
 import { listWorktreesSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 // Import directly because suites mock the worktree barrel wholesale.
@@ -20,6 +21,36 @@ export function findCreatedWorktree<T extends { path: string; branch?: string }>
   }
 
   return worktrees.find((worktree) => worktree.branch === `refs/heads/${branchName}`)
+}
+
+/** Git lists the physical checkout; the create request may keep the symlinked spelling. */
+export async function findCreatedWorktreeByPhysicalPath<T extends { path: string }>(
+  worktrees: readonly T[],
+  requestedPath: string,
+  platform = process.platform,
+  resolveRealpath: (path: string) => Promise<string> = realpath
+): Promise<T | undefined> {
+  let physicalRequested: string
+  try {
+    physicalRequested = await resolveRealpath(requestedPath)
+  } catch {
+    return undefined
+  }
+  if (physicalRequested === requestedPath) {
+    return undefined
+  }
+  for (const worktree of worktrees) {
+    try {
+      if (
+        areWorktreePathsEqual(await resolveRealpath(worktree.path), physicalRequested, platform)
+      ) {
+        return worktree
+      }
+    } catch {
+      // A checkout removed since the listing cannot match.
+    }
+  }
+  return undefined
 }
 
 export type CreatedWorktreeResolution = {
@@ -70,7 +101,9 @@ export async function resolveCreatedWorktree(
       ...options,
       timeout: options?.timeout ?? remainingMs
     })
-    const created = findCreatedWorktree(worktrees, worktreePath, branchName)
+    const created =
+      findCreatedWorktree(worktrees, worktreePath, branchName) ??
+      (await findCreatedWorktreeByPhysicalPath(worktrees, worktreePath))
     if (created) {
       return { created, worktrees, listingComplete: true }
     }
