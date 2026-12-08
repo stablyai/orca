@@ -38,6 +38,14 @@ function list(flags: Flags, name: string): string[] {
   return getRepeatedStringFlag(flags, name).flatMap((value) => splitAddresses(value))
 }
 
+function recipients(flags: Flags, name: string): string[] {
+  const addresses = list(flags, name)
+  if (flags.has(name) && addresses.length === 0) {
+    throw new RuntimeClientError('invalid_argument', `--${name} needs at least one email address.`)
+  }
+  return addresses
+}
+
 function optional(flags: Flags, names: string[]): Record<string, string> {
   return Object.fromEntries(
     names.flatMap((name) => {
@@ -95,9 +103,9 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     }
     const params = {
       ...googleCallParams(flags),
-      to: list(flags, 'to'),
-      cc: list(flags, 'cc'),
-      bcc: list(flags, 'bcc'),
+      to: recipients(flags, 'to'),
+      cc: recipients(flags, 'cc'),
+      bcc: recipients(flags, 'bcc'),
       ...optional(flags, ['subject', 'forward', 'draft']),
       ...(getOptionalStringFlag(flags, 'reply-to')
         ? { replyTo: getOptionalStringFlag(flags, 'reply-to') }
