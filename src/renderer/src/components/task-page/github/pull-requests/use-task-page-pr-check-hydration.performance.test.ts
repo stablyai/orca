@@ -6,7 +6,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { acquire, release } from '../../../../../../main/github/execution/github-operation-slots'
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import * as lookup from '@/lib/work-items/github/github-work-item-source-lookup'
 import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
@@ -145,9 +145,10 @@ it.each(['legacy', 'modern'] as const)(
 
 it('drops queued old-filter reads while list and count run, retaining sent permits across remount', async () => {
   setLocalRuntimeCapabilitiesForTests([])
+  const hostSlots = new PrioritySemaphore(4)
   const pending: { number: number; finish: () => void }[] = []
   const fetchPRChecks = vi.fn(async (_path: string, number: number) => {
-    await acquire()
+    const release = await hostSlots.acquire(0)
     try {
       await new Promise<void>((resolve) => {
         unfinished.add(resolve)
@@ -176,12 +177,12 @@ it('drops queued old-filter reads while list and count run, retaining sent permi
   })
   let listGranted = false
   let countGranted = false
-  const list = acquire().then(() => {
+  const list = hostSlots.acquire(0).then((release) => {
     listGranted = true
     release()
     first.result.current.setPages([[row(99)]])
   })
-  const count = acquire().then(() => {
+  const count = hostSlots.acquire(0).then((release) => {
     countGranted = true
     release()
   })
