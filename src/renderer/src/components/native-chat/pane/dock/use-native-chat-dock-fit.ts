@@ -35,6 +35,8 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   let queuedGrowthOnly = false
   let disposed = false
   let skipNextSelfResize = false
+  const boxHeights = new WeakMap<Element, number>()
+  let contentHeights = new WeakMap<Element, number>()
   const run = (growthOnly = false): void => {
     queued = false
     queuedGrowthOnly = false
@@ -45,6 +47,9 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
       const start = performance.now()
       runNativeChatDockFit(root, dock, from)
       const after = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
+      if (!after) {
+        contentHeights = new WeakMap()
+      }
       skipNextSelfResize = after !== before
       // Dev builds attribute the pass in the performance timeline; production records nothing.
       if (import.meta.env.DEV) {
@@ -63,19 +68,13 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
       queuedGrowthOnly = false
     }
   }
-  const heights = new WeakMap<Element, { box?: number; content?: number }>()
   // Resize callbacks run after layout and before paint, so a level change never shows a stale frame.
   const resize = new ResizeObserver((entries) => {
     let allGrew = entries.length > 0
     for (const entry of entries) {
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
-      const record = heights.get(entry.target)
-      const previous = record?.box
-      if (record) {
-        record.box = height
-      } else {
-        heights.set(entry.target, { box: height })
-      }
+      const previous = boxHeights.get(entry.target)
+      boxHeights.set(entry.target, height)
       if (entry.target === root || previous === undefined || height <= previous) {
         allGrew = false
       }
@@ -137,14 +136,9 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
       return
     }
     const height = field.scrollHeight
-    const record = heights.get(field)
-    const previous = record?.content
+    const previous = contentHeights.get(field)
     if (previous !== height) {
-      if (record) {
-        record.content = height
-      } else {
-        heights.set(field, { content: height })
-      }
+      contentHeights.set(field, height)
       schedule(previous !== undefined && height > previous)
     }
   }

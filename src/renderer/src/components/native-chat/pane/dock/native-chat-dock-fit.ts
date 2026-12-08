@@ -10,6 +10,7 @@ export const NATIVE_CHAT_DOCK_FIT_LEVELS = [
 ] as const
 
 export const NATIVE_CHAT_DOCK_FIT_ATTRIBUTE = 'data-native-chat-dock-fit'
+export const NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE = 'data-native-chat-dock-scrolls'
 const ROOT_SELECTOR = '[data-native-chat-root]'
 const DOCK_SELECTOR = '[data-native-chat-dock]'
 const PINNED_SELECTOR = '[data-native-chat-dock-pinned]'
@@ -143,7 +144,7 @@ export function nativeChatDockFits(dock: HTMLElement, allowCardScroll: boolean):
   return true
 }
 
-function setDockFitAttribute(root: HTMLElement, tokens: string): void {
+function setDockFitAttribute(root: HTMLElement, dock: HTMLElement, tokens: string): void {
   const current = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
   if (current === tokens) {
     return
@@ -152,6 +153,13 @@ function setDockFitAttribute(root: HTMLElement, tokens: string): void {
     root.setAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, tokens)
   } else {
     root.removeAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+  }
+  // Keep the dock's own child-shrink flag synchronized during the probe loop so leaving level 5
+  // lets shrinking direct children measure at levels 0..4 before React re-renders.
+  if (tokens.split(' ').includes('dock')) {
+    dock.setAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE, '')
+  } else {
+    dock.removeAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)
   }
 }
 
@@ -211,7 +219,7 @@ export function runNativeChatDockFit(
       continue
     }
     const tokens = NATIVE_CHAT_DOCK_FIT_LEVELS[level]!
-    setDockFitAttribute(root, tokens)
+    setDockFitAttribute(root, dock, tokens)
     if (level === last || nativeChatDockFits(dock, tokens.split(' ').includes('card'))) {
       return level
     }

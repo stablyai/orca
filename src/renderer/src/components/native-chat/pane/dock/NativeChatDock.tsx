@@ -1,7 +1,6 @@
 import { useRef } from 'react'
 import { useKeepFloatingTerminalTriggerClear } from '@/components/floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useNativeChatDockFit, useNativeChatDockFitToken } from './use-native-chat-dock-fit'
 
 /** Everything under the transcript: strips, queue, prompt cards and the composer, fitted to the pane's room. */
@@ -55,10 +54,7 @@ function NativeChatDockBox({
         scrolls ? t('components.native-chat.dock.label', 'Message box and prompts') : undefined
       }
       // Once the transcript gives up its floor, the dock reaches the pane top: clear the pane's title actions.
-      className={cn(
-        'scrollbar-sleek flex min-h-0 shrink flex-col focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [[data-native-chat-dock-fit~=transcript]_&]:pt-[var(--orca-pane-title-height,calc(var(--spacing)*6))] [[data-native-chat-dock-fit~=dock]_&]:overflow-y-auto',
-        scrolls && '[&>*]:shrink-0!'
-      )}
+      className="scrollbar-sleek flex min-h-0 shrink flex-col focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [[data-native-chat-dock-fit~=transcript]_&]:pt-[var(--orca-pane-title-height,calc(var(--spacing)*6))] [[data-native-chat-dock-fit~=dock]_&]:overflow-y-auto [&[data-native-chat-dock-scrolls]>*]:shrink-0!"
     >
       {children}
     </div>

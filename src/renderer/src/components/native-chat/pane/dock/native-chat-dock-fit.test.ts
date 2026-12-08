@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, runNativeChatDockFit } from './native-chat-dock-fit'
+import {
+  NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
+  NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE,
+  runNativeChatDockFit
+} from './native-chat-dock-fit'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -87,11 +91,17 @@ it('steps up one fallback at a time and back down when the pane has room again',
 })
 
 it('ends at the scrolling dock without measuring it when even the pinned parts cannot fit', () => {
-  const { root, dock } = dockOf(() => 120)
+  let pane = 120
+  const { root, dock } = dockOf(() => pane)
   expect(runNativeChatDockFit(root, dock)).toBe(5)
   expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(
     'queue composer card transcript dock'
   )
+  expect(dock.hasAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)).toBe(true)
+  // Leaving level 5 clears the dock's own scrolls attribute synchronously before measuring lower levels.
+  pane = 340
+  expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(dock.hasAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)).toBe(false)
 })
 
 it('waits while a card animates its height, leaving the level as it was', () => {
