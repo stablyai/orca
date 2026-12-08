@@ -27,8 +27,9 @@ const server = vi.hoisted(() => {
 })
 
 /** The first server the thread adds over a loaded one of the other kind. */
-function loadedClash(config: Record<string, unknown>): string | undefined {
-  for (const key of Object.keys(config)) {
+function loadedClash(config: unknown): string | undefined {
+  const keys = typeof config === 'object' && config !== null ? Object.keys(config) : []
+  for (const key of keys) {
     const [, name, kind] = /^mcp_servers\.([^.]+)\.(url|command)$/.exec(key) ?? []
     const own = name ? server.loaded[name] : null
     if (typeof own === 'object' && own !== null && !(kind in own)) {
@@ -54,7 +55,7 @@ vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
           return own
         }
         if (method === 'thread/start') {
-          const clash = loadedClash(params.config as Record<string, unknown>)
+          const clash = loadedClash(params.config)
           if (clash) {
             // Codex's own refusal of a URL and a command merged under one name, either way round.
             const text = `url is not supported for stdio\nin \`mcp_servers.${clash}\``
