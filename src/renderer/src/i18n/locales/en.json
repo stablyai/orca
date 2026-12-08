@@ -23306,7 +23306,8 @@
         "showLessRows": "Show less",
         "moreRows": "+{{value0}} more",
         "tooLongToSave": "Too long to save. Shorten it.",
-        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote.",
+        "switchesTo": "Switches to {{agent}}"
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -24283,7 +24284,8 @@
         "replyingToYouName": "Replying to <name>your message</name>"
       },
       "harnessSwitch": {
-        "pendingNextTurn": "Switches to {{agent}} for your next message"
+        "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "queuedMessageSwitchesTo": "Queued message switches to {{agent}}"
       },
       "sharedHeld": {
         "waiting": "Waiting for {{owner}}’s computer",
