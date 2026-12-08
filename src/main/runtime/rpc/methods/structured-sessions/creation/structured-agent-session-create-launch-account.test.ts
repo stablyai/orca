@@ -18,6 +18,7 @@ it('refuses a create of an id an --account launch is still creating, while no ch
   const recorded: string[] = []
   const launch = createWithLaunchClaudeAccount({
     db: {
+      getLaunchClaudeAccount: () => null,
       recordLaunchClaudeAccount: (sessionId, accountId) =>
         recorded.push(`${sessionId}=${accountId}`),
       deleteLaunchClaudeAccount: () => {}

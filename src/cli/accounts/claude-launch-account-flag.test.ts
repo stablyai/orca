@@ -27,7 +27,12 @@ it('prints the recovery command with the resolved id, not the label typed', () =
   const recovery = withClaudeAccountIdArgs(typed, 'id-1')
   expect(recovery).toEqual([...typed, '--account=id-1'])
   expect(parseArgs(recovery, COMMANDS).flags.get('account')).toBe('id-1')
-  expect(withClaudeAccountIdArgs(['--account=Work'], 'id-1')).toEqual(['--account=id-1'])
+  expect(
+    parseArgs(
+      withClaudeAccountIdArgs(['worktree', 'create', '--account=Work'], 'id-1'),
+      COMMANDS
+    ).flags.get('account')
+  ).toBe('id-1')
 })
 
 it('replays the command and its options however the typed --account was placed', () => {
