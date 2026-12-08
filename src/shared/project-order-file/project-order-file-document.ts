@@ -54,8 +54,8 @@ export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDoc
       document: {
         version: PROJECT_ORDER_FILE_VERSION,
         projects: [],
-        extraFields: {},
-        format
+        extraFields: Object.create(null),
+        format: { ...format, trailingNewline: true }
       }
     }
   }

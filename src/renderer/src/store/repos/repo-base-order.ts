@@ -114,3 +114,24 @@ export function applyRepoOrderPreservingCurrentRef(
     currentRepos
   )
 }
+
+export function projectUpdatedReposWithBaseOrder(
+  nextRepos: readonly Repo[],
+  state: {
+    repos: readonly Repo[]
+    baseRepoOrderIdentities: readonly string[]
+    manualRepoOrder: readonly ManualRepoOrderEntry[] | null | undefined
+    canonicalProjectOrder: readonly string[] | null | undefined
+  }
+): { repos: readonly Repo[]; baseRepoOrderIdentities: readonly string[] } {
+  const nextBaseRepos = restoreBaseRepoOrder(nextRepos, state.baseRepoOrderIdentities)
+  return {
+    repos: applyRepoOrderPreservingCurrentRef(
+      nextBaseRepos,
+      state.repos,
+      state.manualRepoOrder,
+      state.canonicalProjectOrder
+    ),
+    baseRepoOrderIdentities: captureBaseRepoOrderIdentities(nextBaseRepos)
+  }
+}
