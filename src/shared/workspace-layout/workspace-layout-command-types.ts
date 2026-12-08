@@ -163,6 +163,7 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
+  | (On & { type: 'clearEditorFileUntitled'; fileId: string })
   | (On & {
       type: 'openSimulatorTab'
       /** The window's id for the tab it drew; also the tab's entity. */

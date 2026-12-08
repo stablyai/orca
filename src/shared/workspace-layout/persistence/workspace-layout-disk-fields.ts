@@ -1,5 +1,6 @@
 // Map every disk field to one source; Loader diffs through these tables and fact-location tests mutate each source to verify ownership.
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import type { BrowserWorkspace } from '../../browser/workspaces/browser-workspace-types'
 import type { ClosedTerminalTabTombstone } from '../terminal-surfaces/closed-terminal-tab-tombstones'
@@ -199,9 +200,10 @@ const FILE = {
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
-  // Keep-name sends no layout command, so main's record would keep a stale flag.
-  isUntitled: 'unwritten',
-  deleteUntouchedOnClose: 'unwritten'
+  isUntitled: ORCA_LAYOUT_OWNER_IS_MAIN ? own('file', 'isUntitled') : 'unwritten',
+  deleteUntouchedOnClose: ORCA_LAYOUT_OWNER_IS_MAIN
+    ? own('file', 'deleteUntouchedOnClose')
+    : 'unwritten'
 } as const satisfies Record<keyof PersistedOpenFile, DiskFieldWritten>
 
 const BROWSER = {

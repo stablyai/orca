@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { EDITOR_DRAFT_FIELDS } from './workspace-layout-beside'
 import { childRecord, omitStoredFields, pickStoredFields } from './stored-record-fields'
 import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
@@ -57,13 +58,18 @@ export function loadEditorFiles(
     for (const tab of demoted) {
       delete tab.isPreview
     }
-    return omitStoredFields(file, [
-      ...EDITOR_DRAFT_FIELDS,
-      'isPreview',
-      'worktreeId',
-      'isUntitled',
-      'deleteUntouchedOnClose'
-    ])
+    return omitStoredFields(
+      file,
+      ORCA_LAYOUT_OWNER_IS_MAIN
+        ? [...EDITOR_DRAFT_FIELDS, 'isPreview', 'worktreeId']
+        : [
+            ...EDITOR_DRAFT_FIELDS,
+            'isPreview',
+            'worktreeId',
+            'isUntitled',
+            'deleteUntouchedOnClose'
+          ]
+    )
   })
 }
 

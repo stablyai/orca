@@ -1,5 +1,6 @@
 // Status echoes also publish activeTabId and must not steal focus (#5435). Follow it only for matching client create/activate intent, retained per worktree until a matching snapshot arrives.
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   webSessionIntentOwnerKey,
   type WebSessionIntentOwner
@@ -13,6 +14,8 @@ export type WebSessionFocusIntent = {
   expectedCurrentLocalTabId?: string | null
   /** With the tab: the intent yields if the viewer picked another pane in it meanwhile. */
   expectedCurrentLocalLeafId?: string | null
+  /** When the intent was recorded (main-owned frame path), used to expire stale intents. */
+  recordedAt?: number
 }
 
 export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
@@ -145,7 +148,8 @@ export function recordWebSessionFocusIntent(
     hostTabId: trimmed,
     ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
     ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
-    ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {})
+    ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
+    ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { recordedAt: Date.now() } : {})
   })
   while (pendingFocusByOwnerAndWorktree.size > MAX_WEB_SESSION_FOCUS_INTENTS) {
     const oldest = pendingFocusByOwnerAndWorktree.keys().next()

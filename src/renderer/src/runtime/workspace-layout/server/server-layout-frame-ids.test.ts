@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
+import { serverLayoutApplyFor } from './server-layout-apply'
+import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { applyLayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-commands'
+import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -100,5 +106,93 @@ describe('server layout frames: a bound server pane whose handle has not arrived
     // The timer is rescheduled (a handle change elsewhere) only after the deadline passed.
     clock += SERVER_HANDLE_WAIT_MS + 50
     expect(translator.handleWaitDeadline()).toBe(1_000 + SERVER_HANDLE_WAIT_MS)
+  })
+})
+
+describe('server layout apply routing: clearEditorFileUntitled', () => {
+  let stopRoute: (() => void) | null = null
+  afterEach(() => {
+    stopRoute?.()
+    stopRoute = null
+  })
+
+  it('routes Keep name to the paired server under the server’s unowned file id and clears server flags', () => {
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      worktreeId === WT
+        ? {
+            environmentId: ENV,
+            serverTabId: (id) => id,
+            desktopTabId: (id) => id,
+            redraw: () => {}
+          }
+        : null
+    )
+    const filePath = '/work/untitled.md'
+    const desktopFileId = ownedEditorFileId(filePath, WT, ENV)
+    const expectedServerFileId = ownedEditorFileId(filePath, WT, undefined)
+
+    const routedOpen = serverLayoutApplyFor(ENV, WT, {
+      type: 'openEditorTab',
+      tabId: 'tab-note',
+      fileId: desktopFileId,
+      contentType: 'editor',
+      file: {
+        filePath,
+        relativePath: 'untitled.md',
+        language: 'markdown',
+        runtimeEnvironmentId: ENV,
+        isUntitled: true,
+        deleteUntouchedOnClose: false
+      }
+    })
+    expect(routedOpen).not.toBeNull()
+
+    const emptyServerModel: WorkspaceLayoutModel = {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaces: {},
+      records: {},
+      legacy: { terminalRowOwners: {} }
+    }
+    const ctx = {
+      mintId: () => 'mint-1',
+      mintLeafId: () => '00000000-0000-4000-8000-000000000001',
+      now: () => 1
+    }
+    const opened = applyLayoutCommand(
+      emptyServerModel,
+      { ...routedOpen!.command, workspace: WT },
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    expect(opened.model.workspaces[WT]?.editorFiles?.[0]).toMatchObject({
+      filePath,
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
+
+    const routedClear = serverLayoutApplyFor(ENV, WT, {
+      type: 'clearEditorFileUntitled',
+      fileId: desktopFileId
+    })
+    expect(routedClear?.route.environmentId).toBe(ENV)
+    expect(routedClear?.command).toEqual({
+      type: 'clearEditorFileUntitled',
+      fileId: expectedServerFileId
+    })
+
+    const cleared = applyLayoutCommand(
+      opened.model,
+      { ...routedClear!.command, workspace: WT },
+      ctx
+    )
+    expect(cleared.ok).toBe(true)
+    if (!cleared.ok) {
+      return
+    }
+    expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.isUntitled).toBeUndefined()
+    expect(cleared.model.workspaces[WT]?.editorFiles?.[0]?.deleteUntouchedOnClose).toBeUndefined()
   })
 })

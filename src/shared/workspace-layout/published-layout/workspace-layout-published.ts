@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 // Explicit layout.subscribe wire projection includes terminal startup inputs and permits live pane titles/status. Persistence-only records and view selection stay private.
 
@@ -99,6 +100,8 @@ export type PublishedEditorFile = Pick<
   | 'language'
   | 'readOnly'
   | 'liveTail'
+  | 'isUntitled'
+  | 'deleteUntouchedOnClose'
   | 'runtimeEnvironmentId'
   | 'externalSshTargetId'
 >
@@ -147,12 +150,19 @@ export function publishEditorFile(file: LayoutEditorFile): PublishedEditorFile {
     filePath: file.filePath,
     relativePath: file.relativePath,
     language: file.language,
-    ...pickStoredFields(file, [
-      'readOnly',
-      'liveTail',
-      'runtimeEnvironmentId',
-      'externalSshTargetId'
-    ])
+    ...pickStoredFields(
+      file,
+      ORCA_LAYOUT_OWNER_IS_MAIN
+        ? [
+            'readOnly',
+            'liveTail',
+            'isUntitled',
+            'deleteUntouchedOnClose',
+            'runtimeEnvironmentId',
+            'externalSshTargetId'
+          ]
+        : ['readOnly', 'liveTail', 'runtimeEnvironmentId', 'externalSshTargetId']
+    )
   }
 }
 

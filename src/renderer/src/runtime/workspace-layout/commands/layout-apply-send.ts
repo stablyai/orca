@@ -132,6 +132,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
+  | { type: 'clearEditorFileUntitled'; fileId: string }
   | {
       type: 'openRoomTab'
       tabId: string

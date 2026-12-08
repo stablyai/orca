@@ -179,6 +179,11 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     agent: 'claude'
   },
   promotePreviewTab: { type: 'promotePreviewTab', workspace: WS, tabId: 'tab-missing' },
+  clearEditorFileUntitled: {
+    type: 'clearEditorFileUntitled',
+    workspace: WS,
+    fileId: '/workspace/missing.md'
+  },
   openSimulatorTab: { type: 'openSimulatorTab', workspace: WS, tabId: 'tab-simulator' },
   openRoomTab: { type: 'openRoomTab', workspace: WS, tabId: 'tab-room', botGroupId: 'room-1' },
   moveTabToWorkspace: {

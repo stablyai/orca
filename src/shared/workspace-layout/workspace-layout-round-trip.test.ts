@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
@@ -79,16 +80,38 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+  it('round-trips untitled note flags when main owns layout, and keeps switch-off stripping them', () => {
     const stored = localDesktopSession()
     const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
-    expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
-      'isUntitled'
-    )
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      expect(loaded.changes).toEqual([])
+      expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
+        isUntitled: true,
+        deleteUntouchedOnClose: false
+      })
+      expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
+        isUntitled: true,
+        deleteUntouchedOnClose: false
+      })
+    } else {
+      expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
+      expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
+        'isUntitled'
+      )
+    }
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
+
+    const legacy = localDesktopSession()
+    const legacyRoundTrip = roundTrip(LOCAL_EXECUTION_HOST_ID, legacy)
+    expect(legacyRoundTrip.loaded.changes).toEqual([])
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('isUntitled')
+    expect(
+      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
+    ).not.toHaveProperty('deleteUntouchedOnClose')
   })
 
   it('keeps one record per tab and per-view state out of the model', () => {
