@@ -34,6 +34,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
+  /** A running workflow's phase progress, read out in the row's accessible label. */
+  progress?: string
 }
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
@@ -125,7 +127,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
-  const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  // A workflow's phase progress, else a worker's own progress note with its age.
+  const progress = row?.progress || (progressNote ? `${progressNote} ${progressAge}` : '')
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
