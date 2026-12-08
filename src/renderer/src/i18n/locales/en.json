@@ -23356,7 +23356,8 @@
         "showLessRows": "Show less",
         "moreRows": "+{{value0}} more",
         "tooLongToSave": "Too long to save. Shorten it.",
-        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote.",
+        "switchesTo": "Switches to {{agent}}"
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -24336,6 +24337,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
         "updateHostToSwitch": "Update Orca on {{host}} to switch to {{agent}}",
         "hostOff": "{{host}} can't switch agents yet",
