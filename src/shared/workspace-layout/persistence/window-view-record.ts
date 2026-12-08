@@ -122,7 +122,7 @@ function loadWindowWorkspaces(
   if (alreadySliced) {
     return loadWorkspaceLayoutWithoutReport(hostId, session, context)
   }
-  const tied = workspaces ? tieWorkspaces([session], workspaces, []) : null
+  const tied = workspaces ? tieWorkspaces([session], workspaces, [], hostId) : null
   const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
   if (!slice) {
     recordLayoutFallback('window_view_record.whole_loader_load')

@@ -85,10 +85,11 @@ function freshSingleSessionRefs(session: WorkspaceSessionState): CachedSessionRe
 }
 
 export function cachedSessionRefsForSession(
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  partitionId?: WorkspaceSessionPartitionId
 ): CachedSessionRefs | null {
   return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? cachedSessionRefs(session, memoizedWorkspaceRefs)
+    ? cachedSessionRefs(session, memoizedWorkspaceRefs, partitionId)
     : freshSingleSessionRefs(session)
 }
 
@@ -143,12 +144,13 @@ export type TiedWorkspaces = {
 export function tieWorkspaces(
   sessions: readonly WorkspaceSessionState[],
   seedKeys: readonly string[],
-  seedRefs: readonly string[]
+  seedRefs: readonly string[],
+  partitionId?: WorkspaceSessionPartitionId
 ): TiedWorkspaces | null {
   const single =
     sessions.length === 1
       ? ORCA_LAYOUT_OWNER_IS_MAIN
-        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs)
+        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs, partitionId)
         : freshSingleSessionRefs(sessions[0]!)
       : null
   const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)

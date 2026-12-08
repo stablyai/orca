@@ -485,28 +485,12 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(readLayoutFallbackCounter('command_load.slice_fallback')).toBe(0)
     })
 
-    it('matches full recompute across interleaved multi-partition mutations', () => {
-      const makeSmallPartition = (
+    it('matches full recompute across interleaved multi-partition mutations including large partitions and membership changes', () => {
+      const assertMatchesFresh = (
+        session: WorkspaceSessionState,
         hostId: ExecutionHostId
-      ): { ws: string; session: WorkspaceSessionState } => {
-        const full = profile.sessionsByHost.get(hostId)!
-        const ws = profile.worktreesByHost.get(hostId)![0]!
-        const safe = hostId.replace(/[^a-zA-Z0-9_-]/g, '_')
-        const tabId = `tab-${safe}-0`
-        return {
-          ws,
-          session: {
-            ...full,
-            tabsByWorktree: { [ws]: full.tabsByWorktree[ws]! },
-            terminalLayoutsByTabId: { [tabId]: full.terminalLayoutsByTabId[tabId]! },
-            unifiedTabs: { [ws]: full.unifiedTabs![ws]! },
-            tabGroups: { [ws]: full.tabGroups![ws]! },
-            tabGroupLayouts: { [ws]: full.tabGroupLayouts![ws]! }
-          }
-        }
-      }
-      const assertMatchesFresh = (session: WorkspaceSessionState): void => {
-        const cached = cachedSessionRefsForSession(session)
+      ): void => {
+        const cached = cachedSessionRefsForSession(session, hostId)
         const fresh = buildFreshSessionRefsForSession(session)
         expect(cached).not.toBeNull()
         expect(fresh).not.toBeNull()
@@ -516,21 +500,35 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           expect([...(cached!.refs.get(key) ?? [])].sort()).toEqual([...fresh!.get(key)!].sort())
         }
       }
-      const local = makeSmallPartition(LOCAL_EXECUTION_HOST_ID)
-      const ssh1 = makeSmallPartition('ssh:target-1')
-      const ssh2 = makeSmallPartition('ssh:target-2')
+
+      // Full Jinjing-scale partitions (local + ssh:target-1) plus a small partition (ssh:target-2).
       const partitions: {
         hostId: ExecutionHostId
         ws: string
         session: WorkspaceSessionState
         safe: string
       }[] = [
-        { hostId: LOCAL_EXECUTION_HOST_ID, ...local, safe: 'local' },
-        { hostId: 'ssh:target-1', ...ssh1, safe: 'ssh_target-1' },
-        { hostId: 'ssh:target-2', ...ssh2, safe: 'ssh_target-2' }
+        {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          ws: localWts[0]!,
+          session: profile.sessionsByHost.get(LOCAL_EXECUTION_HOST_ID)!,
+          safe: 'local'
+        },
+        {
+          hostId: 'ssh:target-1',
+          ws: ssh1Wts[0]!,
+          session: profile.sessionsByHost.get('ssh:target-1')!,
+          safe: 'ssh_target-1'
+        },
+        {
+          hostId: 'ssh:target-2',
+          ws: profile.worktreesByHost.get('ssh:target-2')![0]!,
+          session: profile.sessionsByHost.get('ssh:target-2')!,
+          safe: 'ssh_target-2'
+        }
       ]
 
-      // Warm all 3 partitions, then interleave create/split/close mutations and check full-recompute parity.
+      // Warm all 3 partitions.
       for (const p of partitions) {
         const res = applyCommandToSession(p.hostId, p.session, {
           type: 'renameTab',
@@ -541,9 +539,11 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         })
         expect(res.value).toMatchObject({ ok: true })
         p.session = res.session!
-        assertMatchesFresh(p.session)
+        assertMatchesFresh(p.session, p.hostId)
       }
       resetLayoutFallbackCounters()
+
+      // Interleave create + close (including closing a workspace's sole tab -> membership change).
       for (const p of partitions) {
         const created = applyCommandToSession(p.hostId, p.session, {
           type: 'createTerminalTab',
@@ -554,54 +554,119 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
         })
         expect(created.value).toMatchObject({ ok: true })
         p.session = created.session!
-        assertMatchesFresh(p.session)
+        assertMatchesFresh(p.session, p.hostId)
       }
       for (const p of partitions) {
         const closed = applyCommandToSession(p.hostId, p.session, {
           type: 'closeTabs',
           workspace: p.ws,
-          tabIds: [`tab-${p.safe}-extra`]
+          tabIds: [`tab-${p.safe}-extra`, `tab-${p.safe}-0`]
         })
         expect(closed.value).toMatchObject({ ok: true })
         p.session = closed.session!
-        assertMatchesFresh(p.session)
+        assertMatchesFresh(p.session, p.hostId)
       }
       expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+
+      // Same-maps layout-only replacement (no lineage) still matches full recompute.
+      const localP = partitions[0]!
+      const nextLocalTab = 'tab-local-1'
+      const sameMapsLayoutUpdate: WorkspaceSessionState = {
+        ...localP.session,
+        terminalLayoutsByTabId: {
+          ...localP.session.terminalLayoutsByTabId,
+          [nextLocalTab]: {
+            ...localP.session.terminalLayoutsByTabId[nextLocalTab]!,
+            ptyIdsByLeafId: { 'leaf-local-1': 'pty-same-maps-1' }
+          }
+        }
+      }
+      assertMatchesFresh(sameMapsLayoutUpdate, LOCAL_EXECUTION_HOST_ID)
     })
 
-    it('bounds session_refs_cache eviction to LRU when >MAX_CACHED_SESSION_SLOTS cold partitions load', () => {
+    it('reuses a partition slot on unannotated replacements without evicting other partitions and bounds LRU by partition id', () => {
       const baseLocal = profile.sessionsByHost.get(LOCAL_EXECUTION_HOST_ID)!
-      const distinctSessions = Array.from({ length: MAX_CACHED_SESSION_SLOTS + 1 }, () => ({
-        ...baseLocal,
-        tabsByWorktree: { ...baseLocal.tabsByWorktree }
-      }))
-      for (const candidate of distinctSessions) {
-        applyCommandToSession(LOCAL_EXECUTION_HOST_ID, candidate, {
+      const ssh1Session = profile.sessionsByHost.get('ssh:target-1')!
+
+      // Warm ssh:target-1 and local.
+      applyCommandToSession('ssh:target-1', ssh1Session, {
+        type: 'renameTab',
+        workspace: ssh1Wts[0]!,
+        tabId: 'tab-ssh_target-1-0',
+        kind: 'custom',
+        title: 'Warm SSH1'
+      })
+      const initialLocalRefs = cachedSessionRefsForSession(baseLocal, LOCAL_EXECUTION_HOST_ID)?.refs
+      expect(initialLocalRefs).toBeDefined()
+
+      // Replace local 20 times (> MAX_CACHED_SESSION_SLOTS) with brand-new tabsByWorktree maps and no lineage.
+      let latestLocal = baseLocal
+      for (let i = 0; i < MAX_CACHED_SESSION_SLOTS + 4; i += 1) {
+        latestLocal = {
+          ...baseLocal,
+          tabsByWorktree: { ...baseLocal.tabsByWorktree }
+        }
+        const res = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestLocal, {
           type: 'renameTab',
           workspace: localWts[0]!,
           tabId: 'tab-local-0',
           kind: 'custom',
-          title: 'Fill slot'
+          title: `Unannotated ${i}`
+        })
+        expect(res.value).toMatchObject({ ok: true })
+      }
+      // Local reused its own partition slot in place instead of spawning stale slots.
+      expect(cachedSessionRefsForSession(latestLocal, LOCAL_EXECUTION_HOST_ID)?.refs).toBe(
+        initialLocalRefs
+      )
+
+      // ssh:target-1 must still be hot (0 full scans), not evicted by local's unannotated writes.
+      resetLayoutFallbackCounters()
+      const sshAfter = applyCommandToSession('ssh:target-1', ssh1Session, {
+        type: 'renameTab',
+        workspace: ssh1Wts[0]!,
+        tabId: 'tab-ssh_target-1-0',
+        kind: 'custom',
+        title: 'Still Warm SSH1'
+      })
+      expect(sshAfter.value).toMatchObject({ ok: true })
+      expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
+
+      // Loading > MAX_CACHED_SESSION_SLOTS distinct partition ids evicts only the oldest partition.
+      const distinctPartitions: ExecutionHostId[] = [
+        LOCAL_EXECUTION_HOST_ID,
+        ...Array.from(
+          { length: MAX_CACHED_SESSION_SLOTS },
+          (_, idx): ExecutionHostId => `ssh:lru-slot-${idx}`
+        )
+      ]
+      for (const hostId of distinctPartitions) {
+        applyCommandToSession(hostId, baseLocal, {
+          type: 'renameTab',
+          workspace: localWts[0]!,
+          tabId: 'tab-local-0',
+          kind: 'custom',
+          title: `Fill ${hostId}`
         })
       }
       resetLayoutFallbackCounters()
-      // The 16 most-recent slots hit with 0 full scans; the oldest evicted slot triggers 1 full scan.
-      for (let i = 1; i < distinctSessions.length; i += 1) {
-        applyCommandToSession(LOCAL_EXECUTION_HOST_ID, distinctSessions[i]!, {
+      // The 16 most-recent partitions hit with 0 full scans; the oldest evicted partition triggers 1 full scan.
+      for (let i = 1; i < distinctPartitions.length; i += 1) {
+        applyCommandToSession(distinctPartitions[i]!, baseLocal, {
           type: 'renameTab',
           workspace: localWts[0]!,
           tabId: 'tab-local-0',
           kind: 'custom',
-          title: 'Warm hit'
+          title: 'Warm Partition Hit'
         })
       }
       expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(0)
-      applyCommandToSession(LOCAL_EXECUTION_HOST_ID, distinctSessions[0]!, {
+      applyCommandToSession(distinctPartitions[0]!, baseLocal, {
         type: 'renameTab',
         workspace: localWts[0]!,
         tabId: 'tab-local-0',
         kind: 'custom',
-        title: 'Evicted miss'
+        title: 'Evicted Partition Miss'
       })
       expect(readLayoutFallbackCounter('session_refs_cache.full_scan')).toBe(1)
     })

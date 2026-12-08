@@ -73,7 +73,7 @@ export function collectPartitionedTabAndLeafIds(
   }
   const ctx = nameBasedLoadContext()
   const seedRefs = [...recordTabIds.map(rowShareRef), ...recordLeafIds.map(leafShareRef)]
-  const tied = tieWorkspaces([stored], record.workspaces, seedRefs)
+  const tied = tieWorkspaces([stored], record.workspaces, seedRefs, partition)
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
   if (!sliced) {
     recordLayoutFallback('window_view_fence.partition_ids_whole_load')

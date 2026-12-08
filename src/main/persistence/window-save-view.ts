@@ -76,7 +76,7 @@ function storedWithViewRecord(
 ): { session: WorkspaceSessionState; joined: WorkspaceSessionState; sliced: boolean } {
   const saved = { ...stored, ...save }
   const context = nameBasedLoadContext()
-  const tied = tieWorkspaces([stored], record.workspaces, [])
+  const tied = tieWorkspaces([stored], record.workspaces, [], partition)
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
   if (!slice) {
     recordLayoutFallback('window_view_save.whole_partition_load')

@@ -232,7 +232,7 @@ export function fenceSplitWorkspaceViews(
   }
   const ctx = nameBasedLoadContext()
   const splitKeys = split.map(([key]) => key)
-  const tied = tieWorkspaces([stored], splitKeys, [])
+  const tied = tieWorkspaces([stored], splitKeys, [], partition)
   // Load only the split workspaces (and any workspace sharing refs with them) instead of the whole partition.
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
   if (!sliced) {

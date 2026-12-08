@@ -62,7 +62,7 @@ export function loadBatchCommandSlice(
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
   const workspaces = [...new Set(items.map((item) => item.workspace))]
   const refs = items.flatMap((item) => commandRefs(session, item))
-  const tied = tieWorkspaces([session], workspaces, refs)
+  const tied = tieWorkspaces([session], workspaces, refs, hostId)
   if (!tied) {
     return null
   }
