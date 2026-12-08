@@ -5,10 +5,10 @@ import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { LayoutRectangle } from 'react-native'
 import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
+import { Button } from '../../../../ui/components/Button'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { MobileNativeChatPendingDisc } from '../MobileNativeChatPendingDisc'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import {
@@ -29,7 +29,6 @@ import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
-import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import {
   agentMessagePrimarySender,
   agentMessageSenderCanOpen
@@ -42,7 +41,6 @@ import {
   MobileNativeChatQueueAbovePromptContext,
   useMobileNativeChatLowerRegion
 } from '../../lower-region/mobile-native-chat-lower-region-context'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Use NUL-prefixed header keys because message ids cannot contain NUL.
 // Resume and Clear all share one key: a Resume would send the cards a Clear is deleting.
@@ -114,8 +112,6 @@ export function MobileNativeChatQueuedMessages({
   agentWorking = false,
   steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
-  const styles = useThemedStyles(queuedMessageStylesSheet)
-  const colors = useMobileColors()
   const lowerRegion = useMobileNativeChatLowerRegion()
   useLayoutEffect(() => lowerRegion?.layoutChanged())
   const t = useMobileTranslation()
@@ -217,34 +213,35 @@ export function MobileNativeChatQueuedMessages({
   const deleteAllAction = pause && (
     <>
       {onClearAll ? (
-        <MobilePendingButton
-          label={t('chat.queuedMessages.deleteAll', 'Delete all')}
-          icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
-          spinnerColor={colors.textPrimary}
-          pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
-          disabled={clearBusy}
-          onPress={clearAll}
-        />
+        busyIds.get(QUEUE_KEY) === 'deleteAll' ? (
+          <MobileNativeChatPendingDisc
+            label={t('chat.queuedMessages.deleteAll', 'Delete all')}
+            variant="plain"
+          />
+        ) : (
+          <IconButton
+            icon={Trash2}
+            accessibilityLabel={t('chat.queuedMessages.deleteAll', 'Delete all')}
+            disabled={clearBusy}
+            onPress={clearAll}
+          />
+        )
       ) : null}
     </>
   )
-  const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
   // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
   const headerActions = pause ? (
     <>
-      <MobilePendingButton
+      <Button
         label={t('chat.queuedMessages.resume', 'Resume')}
         accessibilityLabel={t(
           'chat.queuedMessages.resumeSending',
           'Resume sending the queued messages'
         )}
-        icon={<Play size={12} color={colors.textPrimary} strokeWidth={2} />}
-        style={pausedActionStyle}
-        labelStyle={[styles.actionLabel, { fontWeight: '600' }]}
-        spinnerColor={colors.textPrimary}
-        pending={busyIds.get(QUEUE_KEY) === 'resume'}
+        variant="secondary"
+        size="sm"
+        icon={Play}
+        loading={busyIds.get(QUEUE_KEY) === 'resume'}
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
@@ -307,7 +304,6 @@ export function MobileNativeChatQueuedMessages({
           actions={headerActions}
           sendAll={
             sendAll && {
-              style: pause ? pausedActionStyle : styles.headerAction,
               accessibilityHint: actionReason,
               pending: sendingAll,
               disabled: Boolean(actionReason) || busyIds.size > 0,

@@ -1,12 +1,13 @@
 import { useContext, useState } from 'react'
-import { Text, View } from 'react-native'
 import { Timer } from 'lucide-react-native'
 import { approvalRecordTool } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import { workerApprovalTimeLeft } from '../../../../../../src/shared/orchestration/approvals/worker-approval-time-left'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot'
@@ -14,7 +15,6 @@ import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptSt
 import type { MobileWorkerApproval, MobileWorkerApprovals } from './use-mobile-worker-approvals'
 import { pairedServerAskSlot } from './MobilePairedServerAsk'
 import { useMobilePromptTypingDeferral } from './use-mobile-prompt-typing-deferral'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type WorkerApprovalSlot = {
   card: React.JSX.Element | null
@@ -46,7 +46,6 @@ function useWorkerApprovalCard(
   notice: string | null | undefined,
   deferWhileTyping: boolean
 ): WorkerApprovalSlot {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
   // The chat's own sender opener, as an agent message's name opens its sender.
@@ -114,9 +113,9 @@ function useWorkerApprovalCard(
         }}
         note={
           waiting > 1 || expiresAt ? (
-            <View style={styles.notes}>
+            <View className="gap-1">
               {waiting > 1 ? (
-                <Text style={styles.noteText}>
+                <Text variant="caption" tone="muted" className="shrink tabular-nums">
                   {t('chat.workerApproval.waiting', '{{count}} workers waiting · oldest first', {
                     count: waiting
                   })}
@@ -163,14 +162,13 @@ export function dispatchOpener(
 
 /** Claude's own deadline, ticking each second here alone; gone once it passes. */
 function WorkerApprovalCountdown({ expiresAt }: { expiresAt: string }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const timeLeft = workerApprovalTimeLeft(expiresAt, useNow(1_000))
   return timeLeft ? (
-    <View style={styles.countdown}>
-      <Timer size={14} strokeWidth={2.2} color={colors.textSecondary} />
-      <Text style={styles.noteText}>
+    <View className="flex-row items-center gap-1">
+      <Icon icon={Timer} size={16} color={colors.mutedForeground} />
+      <Text variant="caption" tone="muted" className="shrink tabular-nums">
         {t(
           'chat.workerApproval.countdown',
           'Claude denies it on its own in {{time}} if nobody answers.',
@@ -180,14 +178,3 @@ function WorkerApprovalCountdown({ expiresAt }: { expiresAt: string }) {
     </View>
   ) : null
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  notes: { gap: spacing.xs },
-  countdown: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  noteText: {
-    flexShrink: 1,
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  }
-}))

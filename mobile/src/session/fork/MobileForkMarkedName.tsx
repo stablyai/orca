@@ -1,19 +1,17 @@
 import { Fragment } from 'react'
-import { Text } from 'react-native'
+import { Text } from '../../ui/primitives'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { mobileForkMark, mobileForkMarkedNameParts } from './mobile-fork-marked-name'
 
 /** Nested in a title's Text: the muted "Fork ·" mark and the name, in the locale's order. */
 export function MobileForkMarkedName({ name }: { name: string }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <>
       {mobileForkMarkedNameParts(t).map((part) => (
         <Fragment key={part.key}>
           {part.kind === 'mark' ? (
-            <Text style={styles.mark}>{mobileForkMark(t)}</Text>
+            <Text className="text-muted-foreground">{mobileForkMark(t)}</Text>
           ) : part.kind === 'name' ? (
             name
           ) : (
@@ -24,7 +22,3 @@ export function MobileForkMarkedName({ name }: { name: string }): React.JSX.Elem
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  mark: { color: colors.textMuted }
-}))

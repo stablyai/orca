@@ -1,17 +1,48 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
-import { Pressable, Text, View } from 'react-native'
+import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { formatTimeAgo } from '../../../../worktree/agent-lineage/agent-row-display'
 import type { ComposerMenuRow, MentionBotRow } from './MobileNativeChatComposerMenu'
 
 type BotRow = Extract<MentionBotRow, { kind: 'bot' }>
+
+// Paper menu rows: 44 tall, 16 inset, 12 between the leading mark and the text.
+const ROW_CLASS = 'min-h-11 flex-row items-center gap-3 px-4'
+const MAIN_CLASS = 'flex-1 flex-row items-center gap-3 self-stretch py-[11px]'
+
+function PressRow({
+  className,
+  children,
+  ...props
+}: {
+  className: string
+  children: ReactNode
+  accessibilityLabel?: string
+  accessibilityState?: { disabled?: boolean }
+  disabled?: boolean
+  hitSlop?: number
+  onPress: () => void
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable accessibilityRole="button" {...props} className="self-stretch">
+      {({ pressed }) => (
+        <MotionSurface className={className} style={pressFillStyle(pressed, colors.fillPressed)}>
+          {children}
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}
 
 export function MobileNativeChatComposerBotRow({
   row,
@@ -22,8 +53,7 @@ export function MobileNativeChatComposerBotRow({
   onPick: (row: ComposerMenuRow) => void
   onOpenChats?: (row: BotRow) => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const now = useNow(30_000, row.kind === 'bot-chat')
   const { bot } = row
@@ -35,58 +65,57 @@ export function MobileNativeChatComposerBotRow({
           ? t('bots.chat.mentionOwnChats', 'Your other chats')
           : null
       return (
-        <View style={[styles.row, bot.paused && styles.dimmed]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
-            accessibilityState={{ disabled: bot.paused }}
-            disabled={bot.paused}
-            style={({ pressed }) => [styles.main, pressed && styles.pressed]}
-            onPress={() => onPick(row)}
-          >
-            <MobileBotAvatar avatar={bot.avatar} size={20} />
-            <View style={styles.body}>
-              <Text style={styles.name} numberOfLines={1}>
-                {bot.name}
-              </Text>
-              {note ? (
-                <Text style={styles.muted} numberOfLines={1}>
-                  {note}
+        <View className="min-h-11 flex-row items-center">
+          <View className="flex-1">
+            <PressRow
+              className={cn(MAIN_CLASS, 'px-4')}
+              accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
+              accessibilityState={{ disabled: bot.paused }}
+              disabled={bot.paused}
+              onPress={() => onPick(row)}
+            >
+              <MobileBotAvatar avatar={bot.avatar} size={20} />
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text tone={bot.paused ? 'faint' : 'foreground'} numberOfLines={1}>
+                  {bot.name}
                 </Text>
-              ) : null}
-            </View>
-          </Pressable>
+                {note ? (
+                  <Text variant="subhead" tone={bot.paused ? 'faint' : 'muted'} numberOfLines={1}>
+                    {note}
+                  </Text>
+                ) : null}
+              </View>
+            </PressRow>
+          </View>
           {row.chats && onOpenChats ? (
-            <Pressable
-              accessibilityRole="button"
+            <PressRow
+              className="flex-row items-center gap-1 self-stretch px-4"
               accessibilityLabel={`${bot.name}, ${t('components.native-chat.composer.botChats', 'Chats')}`}
               hitSlop={4}
-              style={({ pressed }) => [styles.chats, pressed && styles.pressed]}
               onPress={() => onOpenChats(row)}
             >
-              <Text style={styles.muted}>
+              <Text variant="subhead" tone="muted">
                 {t('components.native-chat.composer.botChats', 'Chats')}
               </Text>
-              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
+              <Icon icon={ChevronRight} size={16} color={colors.faintForeground} />
+            </PressRow>
           ) : null}
         </View>
       )
     }
     case 'bot-back':
       return (
-        <Pressable
-          accessibilityRole="button"
+        <PressRow
+          className={cn(ROW_CLASS, 'py-[11px]')}
           accessibilityLabel={t('components.native-chat.composer.backToBots', 'Back to bots')}
-          style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
           onPress={() => onPick(row)}
         >
-          <ChevronLeft size={16} color={colors.textSecondary} strokeWidth={2} />
+          <Icon icon={ChevronLeft} size={20} color={colors.mutedForeground} />
           <MobileBotAvatar avatar={bot.avatar} size={20} />
-          <Text style={[styles.name, styles.body]} numberOfLines={1}>
+          <Text numberOfLines={1} className="min-w-0 flex-1">
             {bot.name}
           </Text>
-        </Pressable>
+        </PressRow>
       )
     case 'bot-chat': {
       const { chat } = row
@@ -95,27 +124,26 @@ export function MobileNativeChatComposerBotRow({
         : chat.title || t('bots.chats.untitled', 'New chat')
       const line = chat.lastSaid ?? chat.lastAsked
       return (
-        <Pressable
-          accessibilityRole="button"
+        <PressRow
+          className={cn(ROW_CLASS, 'py-[11px]')}
           accessibilityLabel={title}
-          style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
           onPress={() => onPick(row)}
         >
           <ChatBadgedIcon chat={{ origin: chat.home ? 'home' : 'side', live: 'idle' }} />
-          <View style={styles.body}>
-            <Text style={styles.name} numberOfLines={1}>
-              {title}
-            </Text>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text numberOfLines={1}>{title}</Text>
             {line ? (
-              <Text style={styles.muted} numberOfLines={1}>
+              <Text variant="subhead" tone="muted" numberOfLines={1}>
                 {line}
               </Text>
             ) : null}
           </View>
           {chat.lastActivityAt > 0 ? (
-            <Text style={styles.muted}>{formatTimeAgo(chat.lastActivityAt, now, t)}</Text>
+            <Text variant="footnote" tone="muted">
+              {formatTimeAgo(chat.lastActivityAt, now, t)}
+            </Text>
           ) : null}
-        </Pressable>
+        </PressRow>
       )
     }
     case 'bot-chats-state': {
@@ -130,71 +158,24 @@ export function MobileNativeChatComposerBotRow({
               ? t('components.native-chat.composer.noOtherChats', 'No other chats')
               : t('components.native-chat.composer.noMatchingChats', 'No matching chats')
       return (
-        <View style={styles.row}>
-          <Text style={[styles.muted, styles.body]}>{text}</Text>
+        <View className={ROW_CLASS}>
+          <Text variant="subhead" tone="muted" className="min-w-0 flex-1">
+            {text}
+          </Text>
           {row.state === 'error' ? (
-            <Pressable
-              accessibilityRole="button"
+            <PressRow
+              className="flex-row items-center gap-1 self-stretch px-1"
               hitSlop={4}
-              style={({ pressed }) => [styles.chats, pressed && styles.pressed]}
               onPress={() => onPick(row)}
             >
-              <RotateCcw size={13} color={colors.textSecondary} strokeWidth={2} />
-              <Text style={styles.retry}>
+              <Icon icon={RotateCcw} size={16} color={colors.mutedForeground} />
+              <Text variant="subhead" tone="muted">
                 {t('components.native-chat.composer.retryChats', 'Retry')}
               </Text>
-            </Pressable>
+            </PressRow>
           ) : null}
         </View>
       )
     }
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: spacing.lg,
-    minHeight: 44
-  },
-  main: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    alignSelf: 'stretch',
-    paddingVertical: spacing.sm
-  },
-  pressed: {
-    backgroundColor: colors.translucentFill
-  },
-  dimmed: {
-    opacity: 0.5
-  },
-  body: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2
-  },
-  name: {
-    ...type.rowTitle,
-    color: colors.textPrimary
-  },
-  muted: {
-    ...type.rowSubtitle,
-    color: colors.textMuted
-  },
-  chats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    alignSelf: 'stretch',
-    paddingHorizontal: spacing.xs
-  },
-  retry: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary
-  }
-}))

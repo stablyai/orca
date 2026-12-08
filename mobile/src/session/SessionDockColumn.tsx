@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View } from '../ui/primitives'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated'
 import { mobilePrSidebarStylesSheet } from '../source-control/review/pull-request/mobile-pr-sidebar-styles'
@@ -34,9 +34,9 @@ export function SessionDockColumn({
       {/* Dedicated drag handle over the dock's left border — a leaf overlay so the
           inner ScrollView can't intercept the gesture on Android. The native session has no
           gesture root above this column, so the strip brings its own. */}
-      <GestureHandlerRootView style={styles.resizeHandle}>
+      <GestureHandlerRootView style={RESIZE_HANDLE}>
         <GestureDetector gesture={resizeGesture}>
-          <View style={StyleSheet.absoluteFill} />
+          <View className="absolute inset-0" />
         </GestureDetector>
       </GestureHandlerRootView>
       {/* The column frame paints at once; its panel fills in from local disk with no spinner. */}
@@ -57,15 +57,14 @@ export function SessionDockColumn({
 
 const RESIZE_EDGE_WIDTH = 24
 
-const styles = StyleSheet.create({
-  // Elevate the absolute grab strip so Android scroll content cannot steal its drag.
-  resizeHandle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: RESIZE_EDGE_WIDTH,
-    zIndex: 20,
-    elevation: 20
-  }
-})
+// Elevate the absolute grab strip so Android scroll content cannot steal its drag. The gesture root
+// takes no className.
+const RESIZE_HANDLE = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: 0,
+  width: RESIZE_EDGE_WIDTH,
+  zIndex: 20,
+  elevation: 20
+} as const

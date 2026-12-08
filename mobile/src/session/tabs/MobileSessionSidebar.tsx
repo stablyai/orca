@@ -1,24 +1,16 @@
 import { useCallback, useEffect, useRef } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance,
-  type ScrollViewInstance
-} from 'react-native'
-import { MotionView } from '../../components/motion/css-transition'
+import type { HostInstance, ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../platform/haptics/haptics'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { Text } from '../../ui/components/Text'
+import { ScrollView, View } from '../../ui/primitives'
+import { controlHeights } from '../../ui/theme/tokens'
+import { useSidebarGround } from './MobileSessionSidebarRow'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionOtherWorkspaces } from './MobileSessionOtherWorkspaces'
@@ -35,7 +27,10 @@ import {
 } from './MobileSessionTabStopConfirm'
 import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
 
-const PILL_HEIGHT = 48
+// The New tab button: Paper's default 44 control.
+const PILL_HEIGHT = controlHeights.default
+const GAP = 12
+const SECTION_GAP = 16
 
 /** The sidebar's contents: the workspace, its places, its tabs (what needs you first), other workspaces. */
 export function MobileSessionSidebar({
@@ -53,8 +48,7 @@ export function MobileSessionSidebar({
   place: string
   connectionIssue: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const ground = useSidebarGround()
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const tabs = useTabSummaries(summaries)
@@ -99,14 +93,13 @@ export function MobileSessionSidebar({
   )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
-  const pillBottom = insets.bottom + spacing.md
-  const reduceMotion = useReduceMotion()
+  const pillBottom = insets.bottom + GAP
   // Opening on a long list shows the current tab: scrolled to a third of the way down, once.
   const scrollRef = useRef<ScrollViewInstance>(null)
   const contentRef = useRef<HostInstance>(null)
   const frame = useRef({ height: 0, top: 0, covered: 0 })
-  frame.current.top = insets.top + spacing.md
-  frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
+  frame.current.top = insets.top + GAP
+  frame.current.covered = pillBottom + PILL_HEIGHT + SECTION_GAP
   const revealed = useRef(false)
   const revealCurrent = useCallback((row: HostInstance) => {
     if (revealed.current) {
@@ -130,31 +123,31 @@ export function MobileSessionSidebar({
     })
   }, [])
   return (
-    <View style={styles.panel}>
+    <View className="flex-1" style={{ backgroundColor: ground }}>
       <ScrollView
         ref={scrollRef}
         onLayout={(event) => {
           frame.current.height = event.nativeEvent.layout.height
         }}
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingTop: insets.top + spacing.md,
-            paddingBottom: pillBottom + PILL_HEIGHT + spacing.lg
-          }
-        ]}
+        // Row fills run 8 pt in from the panel's left and 4 from its right, so marks sit 20 pt in.
+        contentContainerClassName="pr-1 pl-2"
+        contentContainerStyle={{
+          paddingTop: insets.top + GAP,
+          paddingBottom: pillBottom + PILL_HEIGHT + SECTION_GAP
+        }}
         showsVerticalScrollIndicator={false}
       >
         <View ref={contentRef}>
-          <View style={styles.title}>
-            <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+          {/* A drawer's title, not a page's, with the repository under it. */}
+          <View className="gap-0.5 pr-2 pl-3">
+            <Text variant="title" numberOfLines={2} accessibilityRole="header">
               {worktreeName || t('session.header.terminalTitle', 'Terminal')}
             </Text>
-            <View style={styles.placeRow}>
+            <View className="min-w-0 flex-row items-center gap-1.5">
               {connectionIssue ? (
                 <StatusDot state={statusDot.state} verdict={statusDot.verdict} />
               ) : null}
-              <Text style={styles.placeText} numberOfLines={1}>
+              <Text variant="subhead" tone="muted" numberOfLines={1} className="shrink">
                 {place}
               </Text>
             </View>
@@ -178,70 +171,23 @@ export function MobileSessionSidebar({
           />
         </View>
       </ScrollView>
-      <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
-      <Pressable
-        style={[styles.pillAnchor, { bottom: pillBottom }]}
-        disabled={createDisabled}
-        onPress={() => {
-          // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.
-          if (!sidebar.docked) {
-            sidebar.close()
-          }
-          handleOpenNewTab()
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: createDisabled }}
-      >
-        {({ pressed }) => (
-          <MotionView
-            style={[
-              styles.pill,
-              pressFeedbackStyle('surface', pressed, {
-                fill: colors.translucentFill,
-                reduceMotion
-              }),
-              createDisabled && styles.pillDisabled
-            ]}
-          >
-            <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
-            <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
-          </MotionView>
-        )}
-      </Pressable>
+      <SidebarFade height={pillBottom + PILL_HEIGHT + 24} />
+      {/* The sidebar's one create action: Paper's primary button. */}
+      <View className="absolute right-4" style={{ bottom: pillBottom }}>
+        <Button
+          label={t('session.sheets.newTab', 'New tab')}
+          icon={Plus}
+          disabled={createDisabled}
+          onPress={() => {
+            // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.
+            if (!sidebar.docked) {
+              sidebar.close()
+            }
+            handleOpenNewTab()
+          }}
+        />
+      </View>
       {stopConfirm.confirm}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
-  panel: {
-    flex: 1,
-    backgroundColor: scheme === 'dark' ? colors.bgPanel : colors.bgRaised
-  },
-  // Row fills run 8 pt in from the panel's left and 4 from its right, so marks sit 20 pt in.
-  content: { paddingLeft: spacing.sm, paddingRight: spacing.xs },
-  // A drawer's title, not a page's: 18 pt, with the repository under it.
-  title: { paddingLeft: spacing.md, paddingRight: spacing.sm, gap: spacing.xxs },
-  titleText: { ...type.detailTitle, color: colors.textPrimary },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
-  placeText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
-  pillAnchor: { position: 'absolute', right: spacing.lg },
-  // Home's create button, as a labelled pill: the app's one create colour.
-  pill: {
-    height: PILL_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.lgx,
-    borderRadius: radii.pill,
-    backgroundColor: colors.createActionFill,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 6
-  },
-  pillDisabled: { opacity: feedback.disabledOpacity },
-  pillText: { ...type.button, color: colors.onCreateActionFill }
-}))

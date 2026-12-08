@@ -220,6 +220,15 @@ export function Menu({ visible, anchorRef, groups, align = 'end', onClose }: Men
     setClosedOn(null)
   }
 
+  // The pressed rows go with the menu's window, so a closed menu retains no action closures.
+  useEffect(() => {
+    if (visible || !closedOn) {
+      return
+    }
+    const timer = setTimeout(() => setClosedOn(null), duration.fast)
+    return () => clearTimeout(timer)
+  }, [visible, closedOn])
+
   // An action that opens its own sheet runs once the menu's window is gone; iOS can't present over it.
   useEffect(() => {
     if (visible || !pending.current) {

@@ -1,4 +1,3 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
 import type {
   AgentSessionMcpOperation,
@@ -12,23 +11,31 @@ import {
   groupAgentSessionMcpServers,
   ORCA_MCP_SOURCE
 } from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { spacing } from '../../../theme/mobile-theme'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { queuedMessageStylesSheet } from '../input/queued-messages/mobile-native-chat-queued-message-styles'
-import { trayStripStylesSheet } from '../input/tasks/mobile-native-chat-tray-strip-styles'
+import { IconButton } from '../../../ui/components/IconButton'
+import { Switch } from '../../../ui/components/Switch'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import {
+  ActivityIndicator,
+  MotionSurface,
+  Pressable,
+  ScrollView,
+  View
+} from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { DOCK_TAB_CLASS } from '../input/mobile-native-chat-dock-classes'
 import {
   mobileMcpServerStatusLine,
   mobileMcpSourceLabel,
   mobileMcpTraySummary
 } from './mobile-native-chat-mcp-server-copy'
-import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
+import { MCP_CLASS } from './mobile-native-chat-mcp-panel-styles'
 import { McpStatusMark as StatusMark } from './mobile-native-chat-mcp-status-mark'
 import { McpButton } from './mobile-native-chat-mcp-button'
 import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
-import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
 import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdateNotice'
 
@@ -52,49 +59,49 @@ export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
 
 /** The `/mcp` tray on the composer's top edge: a summary line over the chat's MCP servers. */
 export function MobileNativeChatMcpPanel(props: MobileNativeChatMcpPanelProps): React.JSX.Element {
-  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const listed = props.result?.status === 'ok' && props.servers.length > 0
   const summary = listed ? mobileMcpTraySummary(props.servers, props.signIn, t) : []
   return (
-    <View
-      style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
-      testID="native-chat-mcp-tray"
-    >
-      <View style={styles.header}>
-        <Text style={styles.headerText} numberOfLines={1}>
-          <Text style={styles.title}>{t('chat.mcp.title', 'MCP servers')}</Text>
+    <View className={DOCK_TAB_CLASS} testID="native-chat-mcp-tray">
+      <View className={MCP_CLASS.header}>
+        <Text variant="caption" tone="muted" numberOfLines={1} className="min-w-0 flex-1">
+          <Text variant="caption" weight="semibold">
+            {t('chat.mcp.title', 'MCP servers')}
+          </Text>
           {summary.map((part) => (
-            <Text key={part.text}>
-              <Text style={styles.summary}>{' · '}</Text>
-              <Text style={[styles.summary, part.attention && styles.summaryAttention]}>
+            <Text key={part.text} variant="caption" tone="muted">
+              {' · '}
+              <Text variant="caption" tone={part.attention ? 'warning' : 'muted'}>
                 {part.text}
               </Text>
             </Text>
           ))}
         </Text>
-        {props.result === null ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
-        <Pressable
-          accessibilityRole="button"
+        {props.result === null ? (
+          <ActivityIndicator size="small" color={colors.mutedForeground} />
+        ) : null}
+        <IconButton
+          icon={X}
           accessibilityLabel={t('common.close', 'Close')}
-          hitSlop={spacing.xs}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
           onPress={props.onClose}
-        >
-          <X size={16} color={colors.textMuted} strokeWidth={2} />
-        </Pressable>
+        />
       </View>
       <McpTrayBody {...props} t={t} />
       {props.onManage ? (
-        <Pressable
-          accessibilityRole="link"
-          style={({ pressed }) => [styles.footer, pressed && styles.pressed]}
-          onPress={props.onManage}
-        >
-          <Text style={styles.footerText}>{t('chat.mcp.manage', 'Manage MCP servers')}</Text>
-          <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+        <Pressable accessibilityRole="link" onPress={props.onManage}>
+          {({ pressed }) => (
+            <MotionSurface
+              className={MCP_CLASS.footer}
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Text variant="footnote" weight="medium" tone="muted">
+                {t('chat.mcp.manage', 'Manage MCP servers')}
+              </Text>
+              <Icon icon={ChevronRight} size={16} color={colors.mutedForeground} />
+            </MotionSurface>
+          )}
         </Pressable>
       ) : null}
     </View>
@@ -140,15 +147,14 @@ function McpTrayBody(props: MobileNativeChatMcpPanelProps & { t: Translate }) {
 }
 
 function McpServerList(props: MobileNativeChatMcpPanelProps & { t: Translate }) {
-  const trayStripStyles = useThemedStyles(trayStripStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const { servers, t } = props
   const groups = groupAgentSessionMcpServers(servers)
   const withOrca = groups.some((group) => group.source === ORCA_MCP_SOURCE)
   return (
     <ScrollView
-      style={[styles.list, { maxHeight: props.listMaxHeight }]}
-      contentContainerStyle={styles.listContent}
+      className={MCP_CLASS.list}
+      style={{ maxHeight: props.listMaxHeight }}
+      contentContainerClassName="pb-1"
       keyboardShouldPersistTaps="handled"
       nestedScrollEnabled
     >
@@ -156,7 +162,7 @@ function McpServerList(props: MobileNativeChatMcpPanelProps & { t: Translate }) 
         <View key={group.source ?? ''}>
           {/* Servers the agent reports no source for are its own; under Orca's, say whose. */}
           {group.source === null && !withOrca ? null : (
-            <Text style={[trayStripStyles.groupLabel, styles.groupLabel]}>
+            <Text variant="footnote" tone="muted" className={MCP_CLASS.groupLabel}>
               {group.source === null ? props.agentLabel : mobileMcpSourceLabel(group.source, t)}
             </Text>
           )}
@@ -187,10 +193,11 @@ function McpHostUpdateNotice({ t }: { t: Translate }) {
 }
 
 function Notice({ text, action }: { text: string; action?: React.ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.notice} accessibilityLiveRegion="polite">
-      <Text style={styles.noticeText}>{text}</Text>
+    <View className={MCP_CLASS.notice} accessibilityLiveRegion="polite">
+      <Text variant="caption" tone="muted" className="flex-1">
+        {text}
+      </Text>
       {action}
     </View>
   )
@@ -208,7 +215,6 @@ function McpServerRow({
   signInWithOrca,
   t
 }: MobileNativeChatMcpPanelProps & { server: AgentSessionMcpServer; t: Translate }) {
-  const styles = useThemedStyles(stylesSheet)
   const mine = pending !== null && pending.server === server.name ? pending : null
   const signingIn = signIn?.server === server.name ? signIn : null
   const busy = pending !== null
@@ -235,19 +241,18 @@ function McpServerRow({
   ) : null
   return (
     <View>
-      <View style={styles.row}>
-        <View style={styles.mark}>
+      <View className={MCP_CLASS.row}>
+        <View className={MCP_CLASS.mark}>
           <StatusMark status={signingIn ? 'pending' : agentSessionMcpShownStatus(server)} />
         </View>
-        <Text style={styles.name} numberOfLines={1}>
+        <Text variant="subhead" weight="medium" numberOfLines={1} className="max-w-[45%] shrink">
           {agentSessionMcpServerDisplayName(server)}
         </Text>
         <Text
-          style={[
-            styles.statusLine,
-            !signingIn && agentSessionMcpShownStatus(server) === 'failed' && styles.statusLineFailed
-          ]}
+          variant="footnote"
+          tone={!signingIn && agentSessionMcpShownStatus(server) === 'failed' ? 'danger' : 'muted'}
           numberOfLines={1}
+          className="min-w-0 flex-1"
         >
           {copying
             ? '' // The phone can't open this link, so nothing here offers to; Copy link does.
@@ -297,7 +302,7 @@ function McpServerRow({
               />
             ) : null}
             {server.canToggle && server.orcaChange !== 'removed' ? (
-              <MobileSwitch
+              <Switch
                 value={enabled}
                 disabled={busy}
                 accessibilityLabel={t('chat.mcp.toggleLabel', 'Use {{name}}', {
@@ -312,7 +317,7 @@ function McpServerRow({
         )}
       </View>
       {copying && signingIn.finish === 'external' ? (
-        <Text style={styles.rowHint}>
+        <Text variant="caption" tone="muted" className={MCP_CLASS.underName}>
           {t(
             'chat.mcp.finishInBrowser',
             'Open the copied link in your browser, finish there, then tap Done.'
@@ -320,12 +325,22 @@ function McpServerRow({
         </Text>
       ) : null}
       {linkCopy.copyFailed ? (
-        <Text style={styles.rowFailure} accessibilityLiveRegion="polite">
+        <Text
+          variant="caption"
+          tone="danger"
+          className={MCP_CLASS.underName}
+          accessibilityLiveRegion="polite"
+        >
           {t('chat.mcp.copyFailed', 'Couldn’t copy the link.')}
         </Text>
       ) : null}
       {refusal ? (
-        <Text style={styles.rowFailure} accessibilityLiveRegion="polite">
+        <Text
+          variant="caption"
+          tone="danger"
+          className={MCP_CLASS.underName}
+          accessibilityLiveRegion="polite"
+        >
           {refusal.kind === 'signInUnfinished'
             ? copying
               ? t(

@@ -1,16 +1,13 @@
-import { Pressable, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { MobileNativeChatOptionThumbnail } from '../session-options/MobileNativeChatOptionThumbnail'
-import { radii, spacing, type, pressedStyle } from '../../../../theme/mobile-theme'
-import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
-import {
-  mobileNativeChatAskStylesSheet,
-  PROMPT_CARD_MARK_SLOT,
-  PROMPT_CARD_TEXT_INSET
-} from './MobileNativeChatAsk.styles'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { ASK_CLASS } from './MobileNativeChatAsk.styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { StatusBadge } from '../../../../ui/components/Badge'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
 
 /** One choice in the card's group: a radio (or a check for pick-several), its title and hint. */
@@ -36,9 +33,7 @@ export function MobileNativeChatAskOptionRow({
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const card = useThemedStyles(mobileNativeChatAskStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const hasPreview = Boolean(preview && onPreview)
   // Agents mark their pick inline ("Tabs (Recommended)"); the answer keeps the full label.
@@ -48,96 +43,55 @@ export function MobileNativeChatAskOptionRow({
       <Pressable
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: selected, disabled }}
-        style={({ pressed }) => [
-          card.row,
-          description ? card.rowTwoLine : null,
-          pressed && pressedStyle
-        ]}
         disabled={disabled}
         onPress={onPress}
       >
-        <View
-          style={[
-            styles.mark,
-            multi ? styles.markSquare : styles.markRound,
-            selected && styles.markOn,
-            selected && multi && styles.markSquareOn
-          ]}
-        >
-          {selected ? (
-            multi ? (
-              <Check size={14} color={colors.bgBase} strokeWidth={3} />
-            ) : (
-              <View style={styles.dot} />
-            )
-          ) : null}
-        </View>
-        <View style={card.rowBody}>
-          <View style={styles.titleLine}>
-            <Text style={[card.rowTitle, styles.title]}>{shown.shown}</Text>
-            {recommended || shown.recommended ? (
-              <Text style={styles.badge}>{t('chat.ask.recommended', 'Recommended')}</Text>
-            ) : null}
-          </View>
-          {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}
-          {description ? (
-            <Text style={card.rowSubtitle} numberOfLines={selected ? undefined : 3}>
-              {description}
-            </Text>
-          ) : null}
-        </View>
+        {({ pressed }) => (
+          <MotionSurface
+            className={cn(ASK_CLASS.row, description ? ASK_CLASS.rowTwoLine : null)}
+            style={pressFillStyle(pressed, colors.fillPressed)}
+          >
+            {/* A radio, or a check for pick-several: a 1.5 ring, filled in foreground once chosen. */}
+            <View
+              className={cn(
+                'size-5 items-center justify-center border-[1.5px]',
+                multi ? 'rounded-sm' : 'rounded-full',
+                selected ? 'border-foreground' : 'border-muted-foreground',
+                selected && multi && 'bg-foreground'
+              )}
+            >
+              {selected ? (
+                multi ? (
+                  <Icon icon={Check} size={16} color={colors.background} strokeWidth={2} />
+                ) : (
+                  <View className="size-2.5 rounded-full bg-foreground" />
+                )
+              ) : null}
+            </View>
+            <View className={ASK_CLASS.rowBody}>
+              <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <Text weight="medium" className="shrink">
+                  {shown.shown}
+                </Text>
+                {recommended || shown.recommended ? (
+                  <StatusBadge label={t('chat.ask.recommended', 'Recommended')} tone="success" />
+                ) : null}
+              </View>
+              {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}
+              {description ? (
+                <Text variant="subhead" tone="muted" numberOfLines={selected ? undefined : 3}>
+                  {description}
+                </Text>
+              ) : null}
+            </View>
+          </MotionSurface>
+        )}
       </Pressable>
       {hasPreview ? (
-        <View style={styles.previewInset}>
+        <View className="mr-4 mb-3 ml-12">
           <MobileNativeChatOptionThumbnail label={label} preview={preview!} onPress={onPreview!} />
         </View>
       ) : null}
     </View>
   )
 }
-
-const DOT_SIZE = 10
-const RING_WIDTH = 1.5
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  mark: {
-    width: PROMPT_CARD_MARK_SLOT,
-    height: PROMPT_CARD_MARK_SLOT,
-    borderWidth: RING_WIDTH,
-    borderColor: colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  markRound: { borderRadius: radii.pill },
-  markSquare: { borderRadius: radii.mark },
-  markOn: { borderColor: colors.textPrimary },
-  markSquareOn: { backgroundColor: colors.textPrimary },
-  dot: {
-    width: DOT_SIZE,
-    height: DOT_SIZE,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  titleLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xsm,
-    rowGap: spacing.xxs
-  },
-  title: { flexShrink: 1 },
-  badge: {
-    ...type.badge,
-    overflow: 'hidden',
-    color: colors.statusGreen,
-    backgroundColor: colors.choiceSelectedFill,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.xsm,
-    paddingVertical: spacing.xxs
-  },
-  previewInset: {
-    marginLeft: PROMPT_CARD_TEXT_INSET,
-    marginRight: LIST_ROW_PADDING,
-    marginBottom: spacing.md
-  }
-}))

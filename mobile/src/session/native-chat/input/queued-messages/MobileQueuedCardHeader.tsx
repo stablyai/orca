@@ -1,16 +1,22 @@
-import type { ComponentProps, ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import {
-  QUEUE_ICON_SIZE,
-  queuedMessageStylesSheet
-} from './mobile-native-chat-queued-message-styles'
+import { Button } from '../../../../ui/components/Button'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, Pressable, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import { QUEUE_CLASS } from './mobile-native-chat-queued-message-styles'
+
+/** Send all's state, which the header draws as a Paper compact button. */
+export type MobileQueuedSendAll = {
+  pending: boolean
+  disabled: boolean
+  onPress: () => void
+  /** Why Send all waits, read under the header. */
+  accessibilityHint?: string
+}
 
 export function MobileQueuedCardHeader({
   count,
@@ -30,32 +36,29 @@ export function MobileQueuedCardHeader({
   /** A message needs attention, which a folded card says aloud. */
   attention: boolean
   actions: ReactNode
-  sendAll?: Pick<
-    ComponentProps<typeof MobilePendingButton>,
-    'style' | 'pending' | 'disabled' | 'onPress' | 'accessibilityHint'
-  >
+  sendAll?: MobileQueuedSendAll
   onToggle: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(queuedMessageStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const controls = sendAll ? (
     <>
-      <MobilePendingButton
-        {...sendAll}
+      <Button
         label={t('chat.queuedMessages.sendAll', 'Send all')}
-        icon={paused && <Send size={12} color={colors.textPrimary} strokeWidth={2} />}
-        labelStyle={styles.actionLabel}
-        spinnerColor={colors.textPrimary}
+        variant="secondary"
+        size="sm"
+        icon={paused ? Send : undefined}
+        loading={sendAll.pending}
+        disabled={sendAll.disabled}
+        accessibilityHint={sendAll.accessibilityHint}
+        onPress={sendAll.onPress}
       />
       {actions}
     </>
   ) : (
     actions
   )
-  const stateStyle = [styles.headerLabel, paused && styles.headerLabelPaused, { flexShrink: 1 }]
-  const reasonStyle = [styles.headerLabel, { paddingHorizontal: spacing.md }]
   const reason = sendAll?.accessibilityHint
   const state = paused
     ? t('chat.queuedMessages.pausedState', 'Paused')
@@ -73,7 +76,7 @@ export function MobileQueuedCardHeader({
   }`
   return (
     <>
-      <View testID="queued-header" style={[styles.header, paused && styles.headerPaused]}>
+      <View testID="queued-header" className={cn(QUEUE_CLASS.header, paused && 'bg-fill')}>
         {/* A polite region, as the app's other notices: React Native has no status role. */}
         <Pressable
           testID="queued-fold-toggle"
@@ -84,16 +87,26 @@ export function MobileQueuedCardHeader({
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}
           accessibilityLiveRegion="polite"
-          style={({ pressed }) => [styles.headerFold, pressed && foldable && pressedStyle]}
+          className={cn(QUEUE_CLASS.headerFold, foldable && 'active:opacity-85')}
           onPress={onToggle}
         >
-          <Text numberOfLines={1} style={stateStyle}>
+          <Text
+            variant="caption"
+            weight={paused ? 'medium' : 'semibold'}
+            tone={paused ? 'foreground' : 'muted'}
+            numberOfLines={1}
+            className="shrink py-2"
+          >
             {state}
           </Text>
           {count > 0 ? (
             <>
-              <Text style={styles.headerCount}>·</Text>
-              <Text style={styles.headerCount}>{count}</Text>
+              <Text variant="caption" tone="muted" className="shrink-0 py-2 tabular-nums">
+                ·
+              </Text>
+              <Text variant="caption" tone="muted" className="shrink-0 py-2 tabular-nums">
+                {count}
+              </Text>
             </>
           ) : null}
         </Pressable>
@@ -106,22 +119,24 @@ export function MobileQueuedCardHeader({
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
             aria-hidden
-            style={({ pressed }) => [styles.foldChevron, pressed && pressedStyle]}
+            className={cn(QUEUE_CLASS.foldChevron, 'active:opacity-85')}
             onPress={onToggle}
           >
-            {open ? (
-              <ChevronDown size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            ) : (
-              <ChevronUp size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            )}
+            <Icon icon={open ? ChevronDown : ChevronUp} size={16} color={colors.mutedForeground} />
           </Pressable>
         ) : null}
       </View>
       {largeText && controls ? (
-        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
+        <View className={cn(QUEUE_CLASS.headerActionsLine, paused && 'bg-fill')}>{controls}</View>
       ) : null}
       {reason && (
-        <Text style={reasonStyle} accessibilityLiveRegion="polite">
+        <Text
+          variant="caption"
+          weight="semibold"
+          tone="muted"
+          className="shrink-0 px-3 py-2"
+          accessibilityLiveRegion="polite"
+        >
           {reason}
         </Text>
       )}

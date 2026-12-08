@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { View, type LayoutChangeEvent } from 'react-native'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import type { LayoutChangeEvent } from 'react-native'
+import { cn, View } from '../../../../ui/primitives'
 import {
   useMobileNativeChatLowerGeometry,
   useMobileNativeChatLowerRegion
@@ -20,20 +20,25 @@ export function MobileNativeChatPromptCardSlot({
   onLayout?: (event: LayoutChangeEvent) => void
   children: ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const lower = useMobileNativeChatLowerRegion()
   const { allocationHeight } = useMobileNativeChatLowerGeometry()
   return (
     <View
-      style={
+      // Leave the conversation visible above the question, as desktop caps its card; a rising card
+      // clips to its own slot so it never draws over the composer.
+      className={
         collapsed
-          ? styles.collapsed
-          : [
-              styles.shown,
-              answering && styles.answering,
-              lower && { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) },
-              arriving && styles.arriving
-            ]
+          ? 'hidden'
+          : cn(
+              'min-h-0 shrink',
+              !lower && (answering ? 'max-h-full' : 'max-h-[60%]'),
+              arriving && 'overflow-hidden'
+            )
+      }
+      style={
+        !collapsed && lower
+          ? { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) }
+          : undefined
       }
       onLayout={
         onLayout &&
@@ -48,12 +53,3 @@ export function MobileNativeChatPromptCardSlot({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  collapsed: { display: 'none' },
-  // Clips the rising card to its own slot so it never draws over the composer.
-  arriving: { overflow: 'hidden' },
-  // Leave the conversation visible above the question, as desktop caps its card.
-  shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  answering: { maxHeight: '100%' }
-}))

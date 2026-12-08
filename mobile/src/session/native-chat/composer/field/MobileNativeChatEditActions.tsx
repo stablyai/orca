@@ -1,12 +1,5 @@
-import { Pressable, Text } from 'react-native'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { Button } from '../../../../ui/components/Button'
 
 /** Cancel and Save for a queued message being edited, in Send's place. */
 export function MobileNativeChatEditActions({
@@ -21,33 +14,23 @@ export function MobileNativeChatEditActions({
   onCancel: () => void
   onSave: () => void
 }): React.JSX.Element {
-  const inputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
+      <Button
+        label={t('common.cancel', 'Cancel')}
         accessibilityLabel={t('chat.composer.cancelEditing', 'Cancel editing')}
-        style={({ pressed }) => [inputStyles.ghostLabelButton, pressed && inputStyles.pressed]}
+        variant="secondary"
+        className="shrink"
         onPress={onCancel}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-      >
-        <Text style={{ color: colors.textSecondary }} numberOfLines={1}>
-          {t('common.cancel', 'Cancel')}
-        </Text>
-      </Pressable>
-      <MobilePendingButton
+      />
+      <Button
         label={t('common.save', 'Save')}
         accessibilityLabel={t('chat.composer.saveEditedMessage', 'Save edited message')}
-        style={inputStyles.sendLabelButton}
-        labelStyle={{ color: canSave ? colors.bgBase : colors.textMuted }}
-        disabledStyle={inputStyles.sendButtonDisabled}
-        spinnerColor={colors.bgBase}
-        pending={saving}
+        className="shrink"
+        loading={saving}
         disabled={!canSave}
         onPress={onSave}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       />
     </>
   )

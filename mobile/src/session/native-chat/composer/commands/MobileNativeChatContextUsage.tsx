@@ -1,21 +1,17 @@
 import { memo } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import { ListGroup, ListRow, SectionHeader } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import {
-  pressedStyle,
-  radii,
-  spacing,
-  typography,
-  type MobilePalette
-} from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Button } from '../../../../ui/components/Button'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
+import { Text, type TextTone } from '../../../../ui/components/Text'
+import { cn, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+import type { UiColorName } from '../../../../ui/theme/tokens'
 
 /** Below this share used, context is not worth a line in the composer. */
 const NEAR_LIMIT_PERCENTAGE = 80
@@ -37,12 +33,14 @@ export function mobileNativeChatContextNearLimit(
   return usage !== null && usage.percentage >= NEAR_LIMIT_PERCENTAGE
 }
 
-function contextTint(percentage: number, colors: MobilePalette): string {
+type ContextTint = { tone: TextTone; color: UiColorName; fill: string }
+
+function contextTint(percentage: number): ContextTint {
   return percentage >= NEAR_LIMIT_PERCENTAGE + 10
-    ? colors.statusRed
+    ? { tone: 'danger', color: 'dangerText', fill: 'bg-danger' }
     : percentage >= NEAR_LIMIT_PERCENTAGE
-      ? colors.statusAmber
-      : colors.textSecondary
+      ? { tone: 'warning', color: 'warningText', fill: 'bg-warning' }
+      : { tone: 'muted', color: 'mutedForeground', fill: 'bg-muted-foreground' }
 }
 
 /** The composer's one context line, shown only near the window's end; the options sheet has the rest. */
@@ -50,22 +48,25 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
   usage,
   onCompact
 }: MobileNativeChatContext): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   if (!usage || !mobileNativeChatContextNearLimit(usage)) {
     return null
   }
   const { filled } = contextUsageRingReadout(usage)
-  const tint = contextTint(usage.percentage, colors)
+  const tint$ = contextTint(usage.percentage)
+  const tint = colors[tint$.color]
   const left = String(Math.max(0, 100 - Math.round(filled)))
   return (
-    <View style={styles.line} testID="native-chat-context-usage">
+    <View
+      className="mb-2 min-h-[22px] flex-row items-center gap-2 px-1.5"
+      testID="native-chat-context-usage"
+    >
       <Svg
         width={RING_SIZE}
         height={RING_SIZE}
         viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-        style={ringStyles.ring}
+        style={{ transform: [{ rotate: '-90deg' }] }}
         pointerEvents="none"
       >
         <Circle
@@ -89,104 +90,60 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
           strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
         />
       </Svg>
-      <Text style={[styles.lineText, { color: tint }]} numberOfLines={1}>
+      <Text
+        variant="subhead"
+        weight="medium"
+        tone={tint$.tone}
+        numberOfLines={1}
+        className="min-w-0 flex-1"
+      >
         {t('chat.contextUsage.left', '{{percent}}% context left', { percent: left })}
       </Text>
       {onCompact ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={HIT_SLOP}
+        <Button
+          label={t('chat.contextUsage.compact', 'Compact')}
+          variant="tertiary"
+          size="sm"
           onPress={onCompact}
-          style={({ pressed }) => pressed && pressedStyle}
-        >
-          <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
-        </Pressable>
+        />
       ) : null}
     </View>
   )
 })
-
-// The line is 22 pt tall; the slop grows Compact to a 44 pt target.
-const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
 /** The options sheet's Context section: the share used with its bar, then Compact. */
 export function MobileNativeChatContextSection({
   usage,
   onCompact
 }: MobileNativeChatContext): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   if (!usage) {
     return null
   }
   const { filled } = contextUsageRingReadout(usage)
   return (
-    <>
-      <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
-      <ListGroup>
-        <ListRow
-          key="usage"
-          title={t('chat.contextUsage.used', '{{percent}}% used', {
+    <ListSection header={t('chat.contextUsage.title', 'Context')}>
+      <View key="usage" className="gap-2 px-4 py-3">
+        <Text>
+          {t('chat.contextUsage.used', '{{percent}}% used', {
             percent: String(Math.round(filled))
           })}
-          detail={
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-                ]}
-              />
-            </View>
-          }
-        />
-        {onCompact ? (
-          <ListRow
-            key="compact"
-            title={t('chat.contextUsage.compact', 'Compact')}
-            accent
-            onPress={onCompact}
+        </Text>
+        <View className="h-1 overflow-hidden rounded-full bg-fill">
+          <View
+            className={cn('h-full rounded-full', contextTint(usage.percentage).fill)}
+            style={{ width: `${filled}%` }}
           />
-        ) : null}
-      </ListGroup>
-    </>
+        </View>
+      </View>
+      {onCompact ? (
+        <ListRow
+          key="compact"
+          title={t('chat.contextUsage.compact', 'Compact')}
+          tone="action"
+          onPress={onCompact}
+        />
+      ) : null}
+    </ListSection>
   )
 }
-
-const ringStyles = StyleSheet.create({
-  ring: { transform: [{ rotate: '-90deg' }] }
-})
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 22,
-    paddingHorizontal: 6,
-    marginBottom: spacing.sm
-  },
-  lineText: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  },
-  compact: {
-    color: colors.accentBlue,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  },
-  track: {
-    height: 4,
-    marginTop: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    overflow: 'hidden'
-  },
-  fill: {
-    height: '100%',
-    borderRadius: radii.pill
-  }
-}))

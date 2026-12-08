@@ -1,16 +1,15 @@
 // Callback sign-in address paste box for the `/mcp` tray.
 import { useState } from 'react'
-import { Text, View } from 'react-native'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpSignIn
 } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import { TextField } from '../../../components/composer-input/TextField'
-import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { Text } from '../../../ui/components/Text'
+import { TextField } from '../../../ui/components/TextField'
+import { View } from '../../../ui/primitives'
 import { McpButton } from './mobile-native-chat-mcp-button'
-import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
+import { MCP_CLASS } from './mobile-native-chat-mcp-panel-styles'
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
@@ -30,8 +29,6 @@ export function MobileNativeChatMcpPasteBox({
   run: (operation: McpAction) => void
   t: Translate
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const [address, setAddress] = useState('')
   const callbackUrl = address.trim()
   const finish = (): void => {
@@ -40,8 +37,8 @@ export function MobileNativeChatMcpPasteBox({
     }
   }
   return (
-    <View style={styles.pasteBox}>
-      <Text style={styles.pasteHint}>
+    <View className={MCP_CLASS.pasteBox}>
+      <Text variant="caption" tone="muted">
         {copying
           ? t(
               'chat.mcp.pasteHintCopyLink',
@@ -52,13 +49,13 @@ export function MobileNativeChatMcpPasteBox({
               "When the browser lands on a page that won't load, copy its address and paste it here."
             )}
       </Text>
-      <View style={styles.pasteRow}>
+      <View className="flex-row items-end gap-2">
         <TextField
-          style={[composerInputStyles.filledField, styles.pasteField]}
+          className="flex-1"
+          label={t('chat.mcp.pasteLabel', 'Sign-in page address')}
           value={address}
           onChangeText={setAddress}
           placeholder={t('chat.mcp.pastePlaceholder', 'Paste address')}
-          accessibilityLabel={t('chat.mcp.pasteLabel', 'Sign-in page address')}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"

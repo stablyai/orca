@@ -1,23 +1,25 @@
-import { View } from 'react-native'
 import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
+import { cn, View } from '../../../ui/primitives'
+
+const DOT_CLASS = 'size-2 rounded-full'
 
 /** A `/mcp` tray row's status dot. */
 export function McpStatusMark({ status }: { status: AgentSessionMcpServer['status'] }) {
-  const styles = useThemedStyles(stylesSheet)
   switch (status) {
     case 'connected':
-      return <View style={[styles.dot, styles.dotConnected]} />
+      return <View className={cn(DOT_CLASS, 'bg-success')} />
     case 'needs-auth':
-      return <View style={[styles.dot, styles.dotNeedsAuth]} />
+      return <View className={cn(DOT_CLASS, 'bg-warning')} />
     case 'failed':
-      return <View style={[styles.dot, styles.dotFailed]} />
+      return <View className={cn(DOT_CLASS, 'bg-danger')} />
     case 'disabled':
     case 'not-started':
     case 'unreported':
-      return <View style={[styles.dot, styles.dotDisabled]} />
+      return <View className={cn(DOT_CLASS, 'bg-faint-foreground')} />
     case 'pending':
-      return <View style={styles.dotPending} />
+      // An open ring, as on desktop: the server is still connecting.
+      return (
+        <View className="size-2.5 rounded-full border-2 border-muted-foreground border-t-transparent" />
+      )
   }
 }

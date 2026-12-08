@@ -5,13 +5,12 @@ import {
   SHEET_CURVE
 } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
-import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import {
-  COMPOSER_BOX_EDGE,
-  COMPOSER_PILL_GAP,
-  mobileNativeChatComposerStylesSheet as stylesSheet
+  COMPOSER_CONTROL,
+  COMPOSER_PILL_FIELD_LEFT,
+  COMPOSER_PILL_FIELD_TOP,
+  COMPOSER_PILL_GAP
 } from './mobile-native-chat-composer-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const EASE_MS = 200
 const FADE_MS = 150
@@ -26,11 +25,9 @@ type Phase = 'rest' | 'start' | 'run'
  * toggle mid-way heads to the new height from wherever the box is.
  */
 export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
-  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled() === true
-  const edges = 2 * COMPOSER_BOX_EDGE
   // The pill's field stops short of the send slot, which holds the mic, or the mic and Stop.
-  const [slotWidth, setSlotWidth] = useState(COMPOSER_CONTROL_SIZE)
+  const [slotWidth, setSlotWidth] = useState<number>(COMPOSER_CONTROL)
   const [phase, setPhase] = useState<Phase>('rest')
   const [height, setHeight] = useState<number | null>(null)
   const [shown, setShown] = useState(collapsed)
@@ -39,7 +36,7 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
     setShown(collapsed)
     if (contentHeight.current !== null) {
       if (phase === 'rest') {
-        setHeight(contentHeight.current + edges)
+        setHeight(contentHeight.current)
       }
       setPhase('start')
     }
@@ -59,7 +56,7 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
     const next = event.nativeEvent.layout.height
     contentHeight.current = next
     if (phase !== 'rest') {
-      setHeight(next + edges)
+      setHeight(next)
       setPhase('run')
     }
   }
@@ -88,6 +85,15 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
             transitionTimingFunction: 'ease-out'
           }
         : null
-  const field = collapsed ? [styles.pillField, { right: slotWidth + 2 * COMPOSER_PILL_GAP }] : null
+  // Over the action row, whose leading side would otherwise take the field's taps.
+  const field = collapsed
+    ? {
+        position: 'absolute' as const,
+        left: COMPOSER_PILL_FIELD_LEFT,
+        top: COMPOSER_PILL_FIELD_TOP,
+        zIndex: 1,
+        right: slotWidth + 2 * COMPOSER_PILL_GAP
+      }
+    : null
   return { frame, fade, field, onContentLayout, onSlotWidth: setSlotWidth }
 }

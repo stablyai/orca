@@ -95,6 +95,22 @@ vi.mock('../../ui/primitives', async () => {
     cn: (...parts: unknown[]) => parts.filter(Boolean).join(' ')
   }
 })
+
+// The worker dock's sheet: its header and rows while shown.
+vi.mock('../../ui/components/Sheet', () => {
+  const React = require('react')
+  return {
+    Sheet: ({
+      visible,
+      header,
+      children
+    }: {
+      visible: boolean
+      header?: unknown
+      children?: unknown
+    }) => (visible ? React.createElement('Sheet', null, header, children) : null)
+  }
+})
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => {
   const React = require('react')
   return {
@@ -418,7 +434,9 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
     act(() => {
       scrollView.props.onLayout({ nativeEvent: { layout: { width } } })
     })
-    const tabs = tree!.root.findAll((node) => node.props.accessibilityRole === 'tab')
+    const tabs = tree!.root.findAll(
+      (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'tab'
+    )
     const minWidths = tabs.map((tab) => {
       const style: unknown = tab.props.style
       return typeof style === 'object' &&
@@ -508,7 +526,9 @@ describe('worker accessibility labels across native chat dock and both Links sur
     act(() => {
       tree = create(createElement(MobileNativeChatWorkerDock, { rows, approvals }))
     })
-    const stripButton = tree!.root.find((node) => node.props.accessibilityRole === 'button')
+    const stripButton = tree!.root.find(
+      (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button'
+    )
     act(() => {
       stripButton.props.onPress()
     })

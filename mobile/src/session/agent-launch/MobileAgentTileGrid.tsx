@@ -1,8 +1,9 @@
-import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
 
 const AGENT_GRID_COLUMNS = 3
@@ -18,7 +19,7 @@ export function MobileAgentTileGrid({
   showCliOnly: boolean
   onPick: (option: MobileNewTabAgentOption) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // Short last rows keep empty slots so every tile stays a third of the row wide.
   const rows: { options: MobileNewTabAgentOption[]; emptySlots: string[] }[] = []
@@ -31,69 +32,53 @@ export function MobileAgentTileGrid({
     rows.push({ options: rowOptions, emptySlots })
   }
   return (
-    <View style={styles.grid}>
+    <View className="gap-2">
       {rows.map((row) => (
-        <View key={row.options.map((option) => option.agent).join(':')} style={styles.gridRow}>
+        <View key={row.options.map((option) => option.agent).join(':')} className="flex-row gap-2">
           {row.options.map((option) => (
             <Pressable
               key={option.agent}
               onPress={() => onPick(option)}
               accessibilityRole="button"
               accessibilityLabel={option.label}
-              style={styles.tile}
+              className="min-w-0 flex-1"
             >
               {({ pressed }) => (
-                <>
-                  {pressed ? <View style={styles.tilePressed} /> : null}
-                  <MobileAgentIcon agentId={option.agent} size={22} />
-                  <Text style={styles.tileLabel} numberOfLines={1}>
+                // A grouped section's card, pressed like a row.
+                <MotionSurface
+                  className="h-20 items-center justify-center gap-2 overflow-hidden rounded-lg px-2"
+                  style={pressFillStyle(pressed, colors.fillPressed, colors.card)}
+                >
+                  <MobileAgentIcon agentId={option.agent} size={24} />
+                  <Text
+                    variant="footnote"
+                    weight="semibold"
+                    numberOfLines={1}
+                    className="max-w-full"
+                  >
                     {option.label}
                   </Text>
                   {showCliOnly && option.cliOnly ? (
-                    <Text style={styles.tileNote} numberOfLines={1}>
+                    // Sits in the tile's gap, so a noted tile keeps the others' height.
+                    <Text
+                      variant="caption"
+                      tone="muted"
+                      numberOfLines={1}
+                      className="-mt-1 max-w-full"
+                    >
                       {t('session.sheets.cliOnly', 'CLI only')}
                     </Text>
                   ) : null}
-                </>
+                </MotionSurface>
               )}
             </Pressable>
           ))}
           {row.emptySlots.map((slot) => (
-            <View key={slot} style={styles.tileSpacer} />
+            // Padded like a tile: flex shares space after padding, so a bare spacer would widen its row's tiles.
+            <View key={slot} className="flex-1 px-2" />
           ))}
         </View>
       ))}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  grid: { gap: spacing.sm },
-  gridRow: { flexDirection: 'row', gap: spacing.sm },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    height: 78,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm
-  },
-  // Same wash as a pressed ListRow, laid over the tile so its own fill stays underneath.
-  tilePressed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
-  },
-  tileLabel: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary, maxWidth: '100%' },
-  // Sits in the tile's gap, so a noted tile keeps the others' height.
-  tileNote: { fontSize: 11, color: colors.textMuted, marginTop: -spacing.xs, maxWidth: '100%' },
-  // Padded like a tile: flex shares space after padding, so a bare spacer would widen its row's tiles.
-  tileSpacer: { flex: 1, paddingHorizontal: spacing.sm }
-}))

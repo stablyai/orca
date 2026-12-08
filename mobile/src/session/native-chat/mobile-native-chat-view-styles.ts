@@ -2,71 +2,12 @@ import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
+// The transcript's load-earlier header (another area) still reads these; the chat view's own
+// styles are Paper classes on its views.
 export const stylesSheet = themedStyleSheet((colors) => ({
-  hidden: { display: 'none' },
-  root: {
-    flex: 1,
-    backgroundColor: colors.chatCanvas
-  },
-  inputLockStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xs
-  },
-  inputLockStatus: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  sendError: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs
-  },
-  sendErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sendErrorText: {
-    flexShrink: 1,
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  floatingControls: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: FLOATING_CONTROLS_BOTTOM,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  listWrap: {
-    flex: 1,
-    position: 'relative'
-  },
-  // Clear of the edge fades at either end.
-  listContent: {
-    paddingVertical: spacing.lg,
-    flexGrow: 1
-  },
-  fab: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
-  },
   loadEarlier: {
     alignItems: 'center',
     justifyContent: 'center',

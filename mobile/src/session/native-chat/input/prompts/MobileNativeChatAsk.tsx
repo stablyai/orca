@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
+import { Keyboard } from 'react-native'
 import { Check, MessageCircleQuestion } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
@@ -16,9 +16,11 @@ import {
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { cn, Pressable, ScrollView, View } from '../../../../ui/primitives'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import {
@@ -26,7 +28,7 @@ import {
   MobileNativeChatPromptCardSend,
   MobileNativeChatPromptCardTitle
 } from './MobileNativeChatPromptCardTitle'
-import { ListGroup } from '../../../../components/list/ListGroup'
+import { MobileNativeChatPromptCardGroup } from './MobileNativeChatPromptCardGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
   useMobileNativeChatAskAnswers,
@@ -34,13 +36,8 @@ import {
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
-import {
-  mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
-} from './MobileNativeChatAsk.styles'
+import { ASK_CLASS, TITLE_GLYPH_SIZE } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -96,8 +93,7 @@ export function MobileNativeChatAsk({
   files: askFiles = null,
   onStepChange
 }: Props): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
   const [index, setIndex] = useState(0)
@@ -283,34 +279,39 @@ export function MobileNativeChatAsk({
     askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
 
   return (
-    <View style={styles.card}>
+    <View className={ASK_CLASS.card}>
       {total > 1 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={styles.tabs}
-          contentContainerStyle={styles.tabsContent}
+          className={ASK_CLASS.tabs}
+          contentContainerClassName={ASK_CLASS.tabsContent}
           keyboardShouldPersistTaps="always"
         >
           {prompt.questions.map((qq, i) => (
             <Pressable
               // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
               key={i}
-              style={({ pressed }) => [
-                styles.tab,
-                i === index && styles.tabActive,
-                pressed && pressedStyle
-              ]}
+              className={cn(
+                ASK_CLASS.tab,
+                i === index ? 'border-foreground' : 'border-transparent',
+                'active:opacity-85'
+              )}
               disabled={submitting}
               onPress={() => {
                 showStep(() => i)
               }}
             >
-              <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
+              <Text
+                variant="subhead"
+                weight="semibold"
+                tone={i === index ? 'foreground' : 'muted'}
+                numberOfLines={1}
+              >
                 {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
               </Text>
               {isAnswered(i) ? (
-                <Check size={11} color={colors.statusGreen} strokeWidth={3} />
+                <Icon icon={Check} size={16} color={colors.successText} strokeWidth={2} />
               ) : null}
             </Pressable>
           ))}
@@ -320,22 +321,18 @@ export function MobileNativeChatAsk({
       <ScrollView
         ref={scrollRef}
         onLayout={onViewportLayout}
-        style={styles.scroll}
+        className={ASK_CLASS.scroll}
         keyboardShouldPersistTaps="always"
       >
         <MobileNativeChatPromptCardTitle
           icon={
-            <MessageCircleQuestion
-              size={TITLE_GLYPH_SIZE}
-              color={colors.agentQuestion}
-              strokeWidth={2}
-            />
+            <Icon icon={MessageCircleQuestion} size={TITLE_GLYPH_SIZE} color={colors.warningText} />
           }
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>
         {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
-          <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
+          <MobileNativeChatPromptCardGroup>
             {q.options.map((opt, optIndex) => (
               <MobileNativeChatAskOptionRow
                 key={`${optIndex}:${opt.label}`}
@@ -364,13 +361,14 @@ export function MobileNativeChatAsk({
                 onPress={() => toggle(index, OTHER, q.multiSelect)}
               />
             ) : null}
-          </ListGroup>
+          </MobileNativeChatPromptCardGroup>
         ) : null}
         {otherSelected || typesOnly(index) ? (
           <MessageBox
             inputRef={inputRef}
             onFocus={revealReply}
-            style={styles.other}
+            // MessageBox takes no className: the margin and Paper's soft fill as values.
+            style={{ marginTop: 8, backgroundColor: colors.fill }}
             value={otherText[index] ?? ''}
             onChangeText={(v) => setOther(index, hidden.stripEdit(otherText[index] ?? '', v))}
             placeholder={
@@ -387,7 +385,7 @@ export function MobileNativeChatAsk({
         {askFiles?.strip(submitting)}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View className={ASK_CLASS.footer}>
         <MobileNativeChatPromptCardNotNow
           // Folding writes nothing; a card that can't fold declines instead.
           onFold={collapse}
@@ -398,11 +396,17 @@ export function MobileNativeChatAsk({
           disabled={sending}
         />
         {(notice ?? askFiles?.notice ?? hidden.removal) ? (
-          <Text style={styles.notice} accessibilityRole="alert">
+          // A failed answer, quiet in the bar rather than a banner over the card.
+          <Text
+            variant="caption"
+            tone="danger"
+            className="shrink text-center"
+            accessibilityRole="alert"
+          >
             {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
         ) : total > 1 ? (
-          <Text style={styles.progress}>
+          <Text variant="caption" tone="muted" className="tabular-nums">
             {index + 1}/{total}
           </Text>
         ) : null}

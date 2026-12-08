@@ -7,7 +7,8 @@ import {
   useRef,
   useState
 } from 'react'
-import { View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
+import { View } from '../../../../ui/primitives'
 import {
   useMobileNativeChatLowerGeometry,
   useMobileNativeChatLowerRegion
@@ -102,7 +103,8 @@ export function MobileNativeChatComposerMenuReservation() {
       ref={allocation.reserveRef}
       pointerEvents="none"
       testID="native-chat-composer-menu-reservation"
-      style={{ height: allocation.reservation, flexShrink: 0 }}
+      className="shrink-0"
+      style={{ height: allocation.reservation }}
     />
   ) : null
 }

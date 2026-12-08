@@ -13,7 +13,7 @@ import {
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
 import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
@@ -44,7 +44,7 @@ type Props = {
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
   const {
@@ -122,7 +122,11 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
               'Browse and resume agent sessions'
             ),
             renderIcon: () => (
-              <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
+              <MobileAgentSessionHistoryIcon
+                size={20}
+                color={colors.foreground}
+                strokeWidth={1.5}
+              />
             ),
             onPress: openAgentSessionHistory
           }

@@ -6,6 +6,10 @@ import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 
+vi.mock('../../../../components/motion/css-transition', async () => ({
+  MotionView: (await vi.importActual<{ View: unknown }>('react-native-web')).View,
+  cssTransition: () => ({})
+}))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('react-native-svg', () => ({ default: 'svg', Svg: 'svg', Path: 'path' }))
 vi.mock('@react-native-async-storage/async-storage', () => ({

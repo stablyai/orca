@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from 'react'
-import { View, type TextInputInstance } from 'react-native'
-import { mobileNativeChatComposerStylesSheet as stylesSheet } from '../field/mobile-native-chat-composer-styles'
+import type { TextInputInstance } from 'react-native'
+import { View } from '../../../../ui/primitives'
 import { isStructuredAgentSessionHostCommand } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -18,7 +18,6 @@ import {
 import type { MobileNativeChatSteerHead } from '../menus/use-mobile-native-chat-composer-tray'
 import { useMobileNativeChatSteerChordPreview } from '../field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
  *  once a draft exists, beside Stop where Send can't deliver, or beside a held Cmd/Ctrl preview. */
@@ -67,7 +66,6 @@ export function MobileNativeChatComposerSendSlot({
   /** The slot's width, which the idle pill's field stops short of. */
   onWidth: (width: number) => void
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const dictationFailed = useMobileNativeChatDictationFailed()
   const steerChord = useMobileNativeChatSteerChordPreview({
     fieldRef,
@@ -114,7 +112,7 @@ export function MobileNativeChatComposerSendSlot({
   const control = stopping ? 'stop' : mic !== null && micHoldsSlot ? null : 'send'
   return (
     <View
-      style={styles.trailingControls}
+      className="flex-row items-center gap-2"
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >
       {/* Always first, so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}

@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Animated, Easing, Platform, type LayoutChangeEvent } from 'react-native'
 import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSendHooks,
@@ -76,7 +75,6 @@ export function MobileNativeChatPromptCard({
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
@@ -144,7 +142,8 @@ export function MobileNativeChatPromptCard({
     >
       <Animated.View
         pointerEvents={arrival.arriving ? 'none' : 'auto'}
-        style={[styles.arrivalLayer, arrival.style]}
+        // Passes the slot's height cap through to the card, so a tall card still scrolls inside it.
+        style={[ARRIVAL_LAYER, arrival.style]}
       >
         <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
           {card}
@@ -268,7 +267,5 @@ function usePromptCardArrival(arrivalKey: string | null) {
   return { arriving: activeTravel !== 0, onLayout, style }
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  // Passes the slot's height cap through to the card, so a tall card still scrolls inside it.
-  arrivalLayer: { flexShrink: 1, minHeight: 0 }
-}))
+// Animated takes no className; layout only.
+const ARRIVAL_LAYER = { flexShrink: 1, minHeight: 0 } as const

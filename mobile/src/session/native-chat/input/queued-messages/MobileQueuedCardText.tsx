@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { Text } from '../../../../ui/components/Text'
+import { Pressable, View } from '../../../../ui/primitives'
 
 // A clipped message opens in place on tap, inside the queue's own capped scroller.
 export function MobileQueuedCardText({
@@ -18,13 +16,12 @@ export function MobileQueuedCardText({
   expanded: boolean
   onToggle: () => void
 }): React.JSX.Element {
-  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [clipped, setClipped] = useState(false)
   const measure = (
     <Text
-      style={[queuedMessageStyles.bodyText, styles.measure]}
+      variant="subhead"
+      className="absolute right-0 left-0 opacity-0"
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -34,16 +31,17 @@ export function MobileQueuedCardText({
     </Text>
   )
   const shown = (
-    <Text style={queuedMessageStyles.bodyText} numberOfLines={expanded ? undefined : lines}>
+    <Text variant="subhead" numberOfLines={expanded ? undefined : lines}>
       {text}
     </Text>
   )
   return (
-    <View style={styles.probeBounds}>
+    // Clip the full-text probe so it cannot stretch the queue's scroll range.
+    <View className="overflow-hidden">
       {measure}
       {clipped || expanded ? (
         <Pressable
-          style={({ pressed }) => pressed && pressedStyle}
+          className="active:opacity-85"
           testID="queued-card-text"
           accessibilityRole="button"
           accessibilityState={{ expanded }}
@@ -62,16 +60,3 @@ export function MobileQueuedCardText({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // Clip the full-text probe so it cannot stretch the queue's scroll range.
-  probeBounds: {
-    overflow: 'hidden'
-  },
-  measure: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    opacity: 0
-  }
-}))

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './MobileNativeChatComposerPillPlaceholder'
@@ -34,7 +34,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
   dictationPreview,
   ...fieldProps
 }: Props) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const promptSuggestion =
     rawPromptSuggestion &&
@@ -93,8 +93,8 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
                 ? t('chat.composer.promptSuggestionHint', 'Swipe right to accept suggestion')
                 : undefined
             }
-            placeholderTextColor={colors.textMuted}
-            selectionColor={colors.accentBlue}
+            placeholderTextColor={colors.faintForeground}
+            selectionColor={colors.brand}
             multiline
             // Why: never revoke `editable` — iOS resigns first responder on a focused
             // field, so a transient lock would yank the keyboard mid-typing (#10681).

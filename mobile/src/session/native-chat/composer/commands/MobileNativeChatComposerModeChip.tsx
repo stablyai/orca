@@ -1,17 +1,17 @@
-import { Pressable, Text } from 'react-native'
 import { X, type LucideIcon } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  COMPOSER_CONTROL_SIZE,
-  composerInputStylesSheet
-} from '../../../../components/composer-input/composer-input-styles'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../../../ui/components/Text'
+import { Icon } from '../../../../ui/icon'
+import { MotionSurface, Pressable } from '../../../../ui/primitives'
+import { pressScaleStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
+
+// Paper's compact control: 32 tall, grown to a 44 target.
+const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 0, right: 0 }
 
 /** Touch has no hover, so the exit affordance always shows. */
 export function MobileNativeChatComposerModeChip({
-  icon: Icon,
+  icon,
   label,
   exitLabel,
   testID,
@@ -25,46 +25,35 @@ export function MobileNativeChatComposerModeChip({
   disabled?: boolean
   onExit: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={exitLabel}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-      style={({ pressed }) => [
-        styles.chip,
-        disabled && composerInputStyles.disabled,
-        pressed && composerInputStyles.pressed
-      ]}
+      hitSlop={CHIP_HIT_SLOP}
       onPress={onExit}
       testID={testID}
+      className="shrink-0"
     >
-      <Icon size={15} color={colors.textPrimary} strokeWidth={2} />
-      <Text style={styles.label}>{label}</Text>
-      <X size={14} color={colors.textMuted} strokeWidth={2} />
+      {({ pressed }) => (
+        <MotionSurface
+          className="h-8 flex-row items-center gap-1 rounded-full bg-fill pr-2 pl-3"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <Icon
+            icon={icon}
+            size={16}
+            color={disabled ? colors.faintForeground : colors.foreground}
+          />
+          <Text variant="subhead" weight="medium" tone={disabled ? 'faint' : 'foreground'}>
+            {label}
+          </Text>
+          <Icon icon={X} size={16} color={colors.mutedForeground} />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  chip: {
-    height: COMPOSER_CONTROL_SIZE,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    flexShrink: 0
-  },
-  label: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
-  }
-}))

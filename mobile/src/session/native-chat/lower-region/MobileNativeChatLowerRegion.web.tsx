@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
+import type { HostInstance, ScrollViewInstance } from 'react-native'
+import { ScrollView, View } from '../../../ui/primitives'
 import {
   MobileNativeChatLowerRegionContext,
   MobileNativeChatLowerGeometryContext,
@@ -72,8 +73,8 @@ export function MobileNativeChatLowerRegion({
           <ScrollView
             ref={scrollRef}
             testID="native-chat-lower-scroll"
-            style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
-            contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end' }}
+            className="min-h-0 shrink grow-0"
+            contentContainerClassName="grow justify-end"
             keyboardShouldPersistTaps="always"
             nestedScrollEnabled
           >

@@ -1,13 +1,16 @@
-import { Square } from 'lucide-react-native'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import Svg, { Rect } from 'react-native-svg'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../../platform/haptics/haptics'
-import { MobilePendingButton } from '../../../components/controls/MobilePendingButton'
-import {
-  COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStylesSheet
-} from '../../../components/composer-input/composer-input-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { IconButton } from '../../../ui/components/IconButton'
+import type { UiIcon } from '../../../ui/icon'
+import { MobileNativeChatPendingDisc } from './MobileNativeChatPendingDisc'
+
+// A filled stop square centred on the 24 grid.
+const StopGlyph: UiIcon = ({ size = 24, color }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Rect x={7} y={7} width={10} height={10} rx={2} fill={color} />
+  </Svg>
+)
 
 // held tracks this phone’s in-flight Stop request, not the host’s stopping status.
 export function MobileNativeChatStopButton({
@@ -17,21 +20,20 @@ export function MobileNativeChatStopButton({
   onStop?: () => void
   held: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
+  if (held) {
+    return (
+      <MobileNativeChatPendingDisc
+        label={t('chat.stopButton.stoppingState', 'Stopping…')}
+        variant="tonal"
+      />
+    )
+  }
   return (
-    <MobilePendingButton
-      label={
-        held
-          ? t('chat.stopButton.stoppingState', 'Stopping…')
-          : t('chat.stopButton.stopAgent', 'Stop the agent')
-      }
-      iconOnly
-      icon={
-        <Square size={13} color={colors.textPrimary} strokeWidth={2.4} fill={colors.textPrimary} />
-      }
-      pending={held}
+    <IconButton
+      icon={StopGlyph}
+      variant="tonal"
+      accessibilityLabel={t('chat.stopButton.stopAgent', 'Stop the agent')}
       onPress={() => {
         // Every Stop press sends; a terminal chat's Stop ends the turn at once, so it has no wait to show.
         if (onStop) {
@@ -39,9 +41,6 @@ export function MobileNativeChatStopButton({
           onStop()
         }
       }}
-      style={styles.controlButton}
-      spinnerColor={colors.textPrimary}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     />
   )
 }

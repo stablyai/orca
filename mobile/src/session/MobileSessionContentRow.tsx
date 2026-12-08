@@ -1,20 +1,18 @@
 import { memo, useContext, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
-import { AlertTriangle, X } from 'lucide-react-native'
+import { X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
 import { useSidebarContentSwipe } from './tabs/use-sidebar-content-swipe'
 import { dismissMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import { pressedStyle } from '../theme/mobile-theme'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Banner } from '../ui/components/Banner'
+import { IconButton } from '../ui/components/IconButton'
+import { View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
-import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 
@@ -24,8 +22,6 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
 }: {
   controller: MobileSessionController
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const {
     hostId,
@@ -54,11 +50,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
       controller.activeSessionTab?.type === 'terminal'
   )
   return (
-    <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
+    <View className="flex-1 flex-row" onLayout={handleSessionContentRowLayout}>
+      <View ref={swipeOpensSidebar} className="min-w-0 flex-1">
         {createWarning.setupUpdate ? (
-          <View style={styles.createWarningNotice}>
-            <View style={styles.createWarningNoticeRow}>
+          // The update notice in the banner's place: its row, then the same dismiss.
+          <View className="flex-row items-center border-b-[0.5px] border-separator bg-card pr-1">
+            <View className="min-w-0 flex-1">
               <HostUpdateNotice
                 variant="row"
                 feature={t(
@@ -78,21 +75,20 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           </View>
         ) : null}
         {createWarning.text ? (
-          <View style={styles.createWarningBanner}>
-            <AlertTriangle size={16} color={colors.statusAmber} strokeWidth={2.2} />
-            <Text style={styles.createWarningText}>{createWarning.text}</Text>
-            <CreateWarningDismiss
-              label={t(
-                'session.contentRow.dismissCreationWarning',
-                'Dismiss workspace creation warning'
-              )}
-              onPress={() =>
-                setCreateWarningState((current) =>
-                  dismissMobileSessionCreateWarningState(current, 'text')
-                )
-              }
-            />
-          </View>
+          <Banner
+            tone="warning"
+            title={createWarning.text}
+            className="mx-3 mt-2"
+            dismissAccessibilityLabel={t(
+              'session.contentRow.dismissCreationWarning',
+              'Dismiss workspace creation warning'
+            )}
+            onDismiss={() =>
+              setCreateWarningState((current) =>
+                dismissMobileSessionCreateWarningState(current, 'text')
+              )
+            }
+          />
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
@@ -126,16 +122,5 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
 })
 
 function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
-      onPress={props.onPress}
-      accessibilityLabel={props.label}
-      hitSlop={8}
-    >
-      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-    </Pressable>
-  )
+  return <IconButton icon={X} accessibilityLabel={props.label} onPress={props.onPress} />
 }

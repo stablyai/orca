@@ -1,6 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { Button } from '../../../../ui/components/Button'
+import { Text } from '../../../../ui/components/Text'
+import { cn, ScrollView, View } from '../../../../ui/primitives'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
@@ -27,21 +27,21 @@ export function MobileNativeChatTerminalAsk({
   prompt: AskPrompt
   onAnswerInTerminal?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const hasQuestions = prompt.questions.length > 0
   return (
-    <View style={styles.card}>
+    // Shrinks under the prompt slot's cap so the question list scrolls instead of the card overflowing.
+    <View className="min-h-0 shrink gap-2 border-t-[0.5px] border-separator bg-card p-3">
       {hasQuestions ? (
         /* Scrolls inside the slot's height cap, so the way to answer stays in view. */
         <ScrollView
-          style={styles.questions}
-          contentContainerStyle={styles.questionsContent}
+          className="shrink grow-0"
+          contentContainerClassName="gap-2"
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
         >
           {occurrenceEntries(prompt.questions, (q) => q.question).map(({ key, item: question }) => (
-            <View key={key} style={styles.question}>
+            <View key={key} className="min-w-0">
               {question.question ? (
                 <MobileNativeChatQuestionText
                   tone="medium"
@@ -53,19 +53,22 @@ export function MobileNativeChatTerminalAsk({
                 ({ key: optionKey, item: option }) => {
                   const shown = nativeChatQuestionOptionLabel(option.label)
                   return (
-                    <View key={optionKey} style={styles.optionBlock}>
-                      <Text style={styles.option}>
+                    <View key={optionKey} className="mt-0.5">
+                      <Text variant="subhead" tone="muted" className="shrink">
                         {'•  '}
                         {shown.shown}
                         {option.recommended || shown.recommended ? (
-                          <Text style={styles.recommended}>
+                          // The phone's Recommended tag, as on the answerable ask's options.
+                          <Text variant="caption" weight="semibold" tone="success">
                             {'  '}
                             {t('chat.ask.recommended', 'Recommended')}
                           </Text>
                         ) : null}
                       </Text>
                       {option.description ? (
-                        <Text style={styles.optionDescription}>{option.description}</Text>
+                        <Text variant="caption" tone="muted" className="mt-px ml-3">
+                          {option.description}
+                        </Text>
                       ) : null}
                     </View>
                   )
@@ -75,69 +78,19 @@ export function MobileNativeChatTerminalAsk({
           ))}
         </ScrollView>
       ) : null}
-      <View style={[styles.footer, hasQuestions && styles.footerSeparated]}>
-        <Text style={styles.explanation}>
+      <View
+        className={cn('shrink-0 gap-2', hasQuestions && 'border-t-[0.5px] border-separator pt-2')}
+      >
+        <Text variant="subhead">
           {t('chat.promptCard.terminalExplanation', 'Answer this OMP question in the terminal.')}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          accessibilityState={{ disabled: !onAnswerInTerminal }}
+        <Button
+          label={t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
           disabled={!onAnswerInTerminal}
           onPress={onAnswerInTerminal}
-          style={({ pressed }) => [styles.terminalButton, pressed && pressedStyle]}
-        >
-          <Text style={styles.terminalButtonText}>
-            {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          </Text>
-        </Pressable>
+          className="self-start"
+        />
       </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Shrinks under the prompt slot's cap so the question list scrolls instead of the card overflowing.
-  card: {
-    flexShrink: 1,
-    minHeight: 0,
-    backgroundColor: colors.chatPanel,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  questions: { flexGrow: 0, flexShrink: 1 },
-  questionsContent: { gap: spacing.sm },
-  question: { minWidth: 0 },
-  optionBlock: { marginTop: 2 },
-  option: { color: colors.textSecondary, fontSize: typography.bodySize, flexShrink: 1 },
-  optionDescription: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    marginLeft: spacing.md,
-    marginTop: 1
-  },
-  // The phone's Recommended tag, as on the answerable ask's options.
-  recommended: { color: colors.statusGreen, fontSize: 11, fontWeight: '700' },
-  footer: { flexShrink: 0, gap: spacing.sm },
-  footerSeparated: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    paddingTop: spacing.sm
-  },
-  explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
-  terminalButton: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.md
-  },
-  terminalButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  }
-}))
