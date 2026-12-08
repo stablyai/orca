@@ -4,7 +4,8 @@ import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-/** `claudeAccount`: the account every chat runs on; absent follows the host selection. */
+/** `claudeAccount`: the bot's Claude account pin, which its Claude launches use; absent follows the
+ *  host selection. */
 export type BotChatsResult = { bot: string; claudeAccount?: string; chats: BotChatRow[] }
 
 function formatChat(chat: BotChatRow, address: string, now: number): string {
@@ -40,8 +41,9 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
   }
   const address = botAddressArgument(result.bot)
   return [
+    // Quoted, so a label with a newline cannot pass for a chat row of its own.
     ...(result.claudeAccount
-      ? [`Claude chats run on Claude account: ${result.claudeAccount}`]
+      ? [`Bot's Claude account pin: ${JSON.stringify(result.claudeAccount)}`]
       : []),
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
