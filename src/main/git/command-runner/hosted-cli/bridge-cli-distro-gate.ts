@@ -21,7 +21,10 @@ export async function withBridgeCliDistroSlot<T>(
   if (gate.active >= BRIDGE_CLI_DISTRO_CAP) {
     await new Promise<void>((resolve, reject) => {
       const onAbort = (): void => {
-        gate.waiters.splice(gate.waiters.indexOf(admit), 1)
+        const index = gate.waiters.indexOf(admit)
+        if (index !== -1) {
+          gate.waiters.splice(index, 1)
+        }
         reject(createAbortError())
       }
       const admit = (): void => {

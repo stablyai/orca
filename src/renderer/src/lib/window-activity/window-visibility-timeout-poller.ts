@@ -15,6 +15,8 @@ export function installWindowVisibilityTimeoutPoller(args: {
   /** Keep one eligible return while a request runs; the caller decides whether its completion can satisfy it. */
   replayVisibilityWhileInFlight?: () => boolean
   cooldownMs?: number
+  /** Also pause timed runs while the window is visible but unfocused (legacy WSL bridge, #53572). */
+  pauseWhileBlurred?: () => boolean
   setTimeoutFn?: (callback: () => void, delayMs: number) => WindowVisibilityTimeoutPollerTimer
   clearTimeoutFn?: (handle: WindowVisibilityTimeoutPollerTimer) => void
 }): (() => void) & { refresh: () => void; replan: () => void } {
@@ -30,6 +32,13 @@ export function installWindowVisibilityTimeoutPoller(args: {
   let inFlight = false
   let visibilityPending = false
   let lastRunAt = -Infinity
+  let blurPaused = false
+  // Why: each bridge wsl.exe leaks a wslhost.exe (#53572); delete with the bridge.
+  const pausedForBlur = (): boolean =>
+    args.pauseWhileBlurred?.() === true &&
+    typeof document !== 'undefined' &&
+    typeof document.hasFocus === 'function' &&
+    !document.hasFocus()
 
   const clearScheduledPoll = (): void => {
     if (timeoutId === null) {
@@ -44,6 +53,11 @@ export function installWindowVisibilityTimeoutPoller(args: {
     if (disposed || !isWindowVisible()) {
       return
     }
+    if (pausedForBlur()) {
+      blurPaused = true
+      return
+    }
+    blurPaused = false
     const delayMs = args.getDelayMs()
     if (delayMs === null) {
       return
@@ -58,6 +72,11 @@ export function installWindowVisibilityTimeoutPoller(args: {
     if (disposed || !isWindowVisible()) {
       return
     }
+    if (trigger !== 'refresh' && pausedForBlur()) {
+      blurPaused = true
+      return
+    }
+    blurPaused = false
     if (inFlight) {
       if (trigger === 'visibility' && args.replayVisibilityWhileInFlight?.()) {
         visibilityPending = true
@@ -114,7 +133,19 @@ export function installWindowVisibilityTimeoutPoller(args: {
   // Focus without a visibility change (the user switched apps) is the user coming back: run when a
   // timer is wanted, or when only a setting stopped it. The run keeps the cooldown and in-flight
   // guards, and schedules no timer afterwards while the delay stays null.
+  // A blur-paused poller resumes on any regained focus, including a return from an embedded webview.
+  const resumeAfterBlur = (): boolean => {
+    if (!blurPaused || pausedForBlur()) {
+      return false
+    }
+    blurPaused = false
+    reconcileVisibility()
+    return true
+  }
   const reconcileFocus = (): void => {
+    if (resumeAfterBlur()) {
+      return
+    }
     if (args.getDelayMs() !== null || args.refreshOnFocusWhileStopped?.() === true) {
       reconcileVisibility()
     }
@@ -123,6 +154,9 @@ export function installWindowVisibilityTimeoutPoller(args: {
   runAndSchedule('install')
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('focus', reconcileFocus)
+  }
+  if (args.pauseWhileBlurred && typeof document !== 'undefined') {
+    document.addEventListener('focusin', resumeAfterBlur)
   }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', reconcileVisibility)
@@ -134,6 +168,9 @@ export function installWindowVisibilityTimeoutPoller(args: {
     clearScheduledPoll()
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('focus', reconcileFocus)
+    }
+    if (args.pauseWhileBlurred && typeof document !== 'undefined') {
+      document.removeEventListener('focusin', resumeAfterBlur)
     }
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', reconcileVisibility)

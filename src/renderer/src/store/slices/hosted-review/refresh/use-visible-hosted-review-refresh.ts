@@ -4,7 +4,10 @@ import { useAppStore } from '@/store/index'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createVisibleHostedReviewRefreshScheduler } from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-scheduler'
-import { pauseBridgeTargetsWhileBlurred } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
+import {
+  pauseBridgeTargetsWhileBlurred,
+  trackWindowFocus
+} from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 import { followOwningHostCadence } from '@/store/slices/hosted-review/refresh/owning-host-cadence-replan'
 import { createWorkspaceReferenceRefreshTargetsSelector } from '@/components/sidebar/workspace-card/review/workspace-reference-refresh-targets'
 import {
@@ -60,19 +63,15 @@ export function useVisibleHostedReviewRefresh({ enabled }: { enabled: boolean })
       update(visibleHostedReviewRefreshInputsChanged(state, previous))
     })
     const stopRevisionChanges = onRuntimeEnvironmentRevisionsChanged(() => update(true))
-    const focusChanged = (): void => bridgePause.setFocused(document.hasFocus())
-    focusChanged()
+    const stopTrackingFocus = trackWindowFocus(bridgePause.setFocused)
     visibilityChanged()
     document.addEventListener('visibilitychange', visibilityChanged)
-    window.addEventListener('focus', focusChanged)
-    window.addEventListener('blur', focusChanged)
     return () => {
       unsubscribe()
       stopRevisionChanges()
       stopFollowingCadence()
       document.removeEventListener('visibilitychange', visibilityChanged)
-      window.removeEventListener('focus', focusChanged)
-      window.removeEventListener('blur', focusChanged)
+      stopTrackingFocus()
       scheduler.dispose()
     }
   }, [enabled])

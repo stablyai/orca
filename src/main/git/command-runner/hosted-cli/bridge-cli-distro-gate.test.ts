@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from './gh-exec-file'
 import { glabExecFileAsync } from './glab-exec-file'
-import { BRIDGE_CLI_DISTRO_CAP } from './bridge-cli-distro-gate'
+import { BRIDGE_CLI_DISTRO_CAP, withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
 
 const mocks = vi.hoisted(() => ({
   resolveCommand: vi.fn(),
@@ -121,5 +121,20 @@ describe('bridge gh/glab per-distro cap', () => {
       await settle()
     }
     expect(mocks.execFileCaptureToTermination).toHaveBeenCalledTimes(BRIDGE_CLI_DISTRO_CAP)
+  })
+
+  it('frees the slot when the bridge call rejects', async () => {
+    for (let i = 0; i < BRIDGE_CLI_DISTRO_CAP; i++) {
+      await expect(
+        withBridgeCliDistroSlot('Fedora', undefined, () => Promise.reject(new Error('boom')))
+      ).rejects.toThrow('boom')
+    }
+    const run = vi.fn(async () => 'ran')
+    await expect(withBridgeCliDistroSlot('Fedora', undefined, run)).resolves.toBe('ran')
+    const blocked = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      withBridgeCliDistroSlot('Fedora', undefined, () => Promise.reject(new Error('boom')))
+    )
+    await Promise.allSettled(blocked)
+    await expect(withBridgeCliDistroSlot('Fedora', undefined, run)).resolves.toBe('ran')
   })
 })
