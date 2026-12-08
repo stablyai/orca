@@ -10,9 +10,13 @@ import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
+  BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
+  BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeSubscribeParamsSchema
+  BackendRuntimeSubscribeParamsSchema,
+  BackendRuntimeTerminalInvokeParamsSchema,
+  BackendRuntimeTerminalNotifyParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -25,6 +29,7 @@ import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { activateBackendRuntime } from './core-runtime-activation'
+import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -53,6 +58,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
+  const terminalIpcHost = createBackendTerminalIpcHost()
+  registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()
     closeObservability = () => Promise.resolve()
@@ -86,6 +93,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
+  terminalIpcHost.attachRuntime(runtime)
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const dispatchOptions = (connectionId: string, signal: AbortSignal) => ({
     signal,
@@ -99,8 +107,20 @@ export async function startDesktopBackendRuntimeHost(args: {
   return {
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        const { connectionId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
+        const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
         runtime.cleanupSubscriptionsForConnection(connectionId)
+        if (senderId !== undefined) {
+          terminalIpcHost.cleanupSender(senderId)
+        }
+        return null
+      }
+      if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
+        const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)
+        return terminalIpcHost.invoke(invoke, signal)
+      }
+      if (method === BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD) {
+        const notify = BackendRuntimeTerminalNotifyParamsSchema.parse(params)
+        terminalIpcHost.notify(notify)
         return null
       }
       if (method === BACKEND_RUNTIME_CALL_METHOD) {
