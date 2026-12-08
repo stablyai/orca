@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { NativeChatCommandSourceContext } from './markdown/code/native-chat-command-source'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NativeChatVisualOwnerContext,
@@ -62,9 +64,23 @@ export function NativeChatTabTranscriptScope({
   const visualOwner = useNativeChatTabVisualOwner(target ?? null, sessionId, tabId)
   const existence = useNativeChatTabFileLinkExistence(tabId)
   const image = useNativeChatTabMarkdownImageOwner(tabId, isVisible, sessionId)
+  const host = image.runtimeContext
+  const worktreeId = host?.worktreeId
+  const cwd = image.fileLinkContext?.pathBase ?? host?.worktreePath
+  const environmentId = host ? runtimeTargetEnvironmentId(host.target) : null
+  const hostMatches = !target || runtimeTargetEnvironmentId(target) === environmentId
+  const commandSource = useMemo(
+    () =>
+      isVisible && worktreeId && cwd && hostMatches
+        ? { tabId, worktreeId, cwd, environmentId }
+        : null,
+    [isVisible, tabId, worktreeId, cwd, environmentId, hostMatches]
+  )
   return (
     <NativeChatTranscriptScope value={{ visualOwner, image, existence }}>
-      {children}
+      <NativeChatCommandSourceContext.Provider value={commandSource}>
+        {children}
+      </NativeChatCommandSourceContext.Provider>
     </NativeChatTranscriptScope>
   )
 }

@@ -9,6 +9,7 @@ import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
+import { NativeChatRunCommandButton } from './NativeChatRunCommandButton'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 
@@ -19,6 +20,7 @@ export function NativeChatCodeBlock({
   sourceLine,
   fenceClosed = false,
   plain = false,
+  runnable = false,
   deferHighlight = false
 }: {
   children?: React.ReactNode
@@ -26,6 +28,7 @@ export function NativeChatCodeBlock({
   sourceLine?: number
   fenceClosed?: boolean
   plain?: boolean
+  runnable?: boolean
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
   deferHighlight?: boolean
 }): React.JSX.Element {
@@ -52,6 +55,9 @@ export function NativeChatCodeBlock({
   const actions = code ? (
     <>
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      {runnable && fenceClosed && language ? (
+        <NativeChatRunCommandButton language={language} code={code} />
+      ) : null}
       <NativeChatCopyButton
         platformLineEndings
         text={code}
@@ -184,6 +190,12 @@ export function NativeChatPlainCodeBlock(props: {
   sourceLine?: number
 }): React.JSX.Element {
   return <NativeChatCodeBlock {...props} plain />
+}
+
+export function NativeChatAssistantCodeBlock(
+  props: React.ComponentProps<typeof NativeChatCodeBlock>
+): React.JSX.Element {
+  return <NativeChatCodeBlock {...props} runnable />
 }
 
 function extractCodeText(node: React.ReactNode): string {
