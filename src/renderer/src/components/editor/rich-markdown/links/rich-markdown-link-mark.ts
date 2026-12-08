@@ -42,7 +42,12 @@ export const RichMarkdownLink = Link.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
-      wrapsImage: { default: false, rendered: false, parseHTML: () => false }
+      // Why: the flag has to survive HTML clipboard transfer, or a pasted link around an image links the text after it.
+      wrapsImage: {
+        default: false,
+        parseHTML: (element) => element.getAttribute('data-wraps-image') === 'true',
+        renderHTML: (attributes) => (attributes.wrapsImage ? { 'data-wraps-image': 'true' } : {})
+      }
     }
   },
   parseMarkdown: parseLinkMarkdown,
