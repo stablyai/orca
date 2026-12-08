@@ -1,9 +1,9 @@
 // Use agent.launch for surface/model/effort; older hosts fall back to the create startup terminal.
 import {
   assertClaudeLaunchAccountCapability,
-  readClaudeLaunchAccountFlag,
-  withClaudeAccountIdArgs
+  readClaudeLaunchAccountFlag
 } from '../accounts/claude-launch-account-flag'
+import { withClaudeAccountIdArgs } from '../accounts/claude-account-id-args'
 
 import {
   folderSetupUnsupportedWarning,
