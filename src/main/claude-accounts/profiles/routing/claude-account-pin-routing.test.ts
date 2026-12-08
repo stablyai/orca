@@ -11,6 +11,8 @@ import { claudeStateFile } from '../../sign-in/claude-account-folder'
 import { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeRoutedHomeAsync } from './claude-profile-routed-home'
 import { preparePinnedClaudeLaunch } from './claude-profile-pinned-launch'
+import { installClaudeProfileRouter } from './claude-profile-installed-router'
+import { prepareClaudeLaunchAccount } from '../../../claude/structured/launch/claude-launch-account'
 
 const NOW = 1_800_000_000_000
 let root: string
@@ -18,7 +20,10 @@ let settings: ReturnType<typeof getDefaultSettings>
 let router: ClaudeProfileRouter
 
 /** Saved accounts `work` and `personal`; the host selects `personal`. Only `signedIn` have a login. */
-async function setUp(signedIn: readonly string[]): Promise<void> {
+async function setUp(
+  signedIn: readonly string[],
+  refresh: 'hangs' | 'fails' = 'hangs'
+): Promise<void> {
   settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = ['work', 'personal'].map((id) => ({
     id,
@@ -37,7 +42,10 @@ async function setUp(signedIn: readonly string[]): Promise<void> {
     env: {},
     refreshWaitMs: 1,
     // A prepared folder only refreshes in the background; the refresh never needs to finish here.
-    runSetup: () => new Promise<never>(() => {})
+    runSetup: () =>
+      refresh === 'hangs'
+        ? new Promise<never>(() => {})
+        : Promise.reject(new Error('refresh is not under test'))
   })
   for (const id of ['work', 'personal']) {
     const home = router.accountHome(id)
@@ -57,6 +65,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  installClaudeProfileRouter(undefined)
   await rm(root, { recursive: true, force: true })
 })
 
@@ -99,4 +108,35 @@ it('refuses a signed-out or removed pinned account instead of falling back to th
   )
   await expect(preparePinnedClaudeLaunch(router, 'work', 1)).rejects.toMatchObject(refused)
   await expect(claudeRoutedHomeAsync(router, 'checked', 'work')).rejects.toMatchObject(refused)
+})
+
+it("drops a selection pointer the chat's launch env inherited, so nested claude stays on the pin", async () => {
+  // A failed refresh returns at once, so the launch does not wait out its refresh window.
+  await setUp(['work', 'personal'], 'fails')
+  const env: Record<string, string> = { [CLAUDE_PROFILE_POINTER_ENV]: router.pointerPath }
+  const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
+  expect(recipe).toMatchObject({
+    route: 'managed',
+    accountId: 'work',
+    home: router.accountHome('work')
+  })
+  expect(env[CLAUDE_PROFILE_POINTER_ENV]).toBeUndefined()
+  expect(env.CLAUDE_CONFIG_DIR).toBe(router.accountHome('work'))
+})
+
+it('runs a pinned account covered by System default there, not in a folder the env still names', async () => {
+  // work has no login of its own; System default is signed in as work.
+  await setUp(['personal'], 'fails')
+  const systemHome = router.systemDefaultHome()
+  const systemLogin = claudeStateFile(router.userConfigDir(), root)
+  await mkdir(dirname(systemLogin), { recursive: true })
+  await writeFile(
+    systemLogin,
+    JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
+  )
+  installClaudeProfileRouter(router)
+  // An earlier launch of this chat left personal's folder in its env.
+  const env: Record<string, string> = { CLAUDE_CONFIG_DIR: router.accountHome('personal') }
+  const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
+  expect(recipe.home).toBe(systemHome)
 })

@@ -93,7 +93,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
       "Only its owner can change it: a bot's own chat is refused."
     ],
-    examples: ['orca bot set --bot ranger --claude-account work@example.com']
+    examples: ['orca bot set --bot ranger --claude-account Work']
   },
   {
     path: ['bot', 'chats', 'open'],
