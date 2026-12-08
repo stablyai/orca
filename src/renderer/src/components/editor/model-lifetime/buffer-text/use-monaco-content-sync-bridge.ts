@@ -15,7 +15,7 @@ export type MonacoContentSyncBridge = {
   isApplyingProgrammaticContentRef: MutableRefObject<boolean>
 }
 
-function withProgrammaticContentSync(
+export function withProgrammaticContentSync(
   modelKey: string,
   isApplyingRef: { current: boolean },
   run: () => void
