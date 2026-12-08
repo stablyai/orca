@@ -70,6 +70,19 @@ export function paneOfPty(
   }
 }
 
+/** Main's surfaces → their panes with a non-null bound terminal, in leaf order; surfaces are replaced, never edited. */
+const boundLeavesOf = new WeakMap<MainTerminalSurfaces, MainTerminalSurfaces['leaves']>()
+
+/** Only the panes in `surfaces` that bind a non-null terminal, in leaf order. */
+export function mainBoundLeaves(surfaces: MainTerminalSurfaces): MainTerminalSurfaces['leaves'] {
+  let bound = boundLeavesOf.get(surfaces)
+  if (!bound) {
+    bound = surfaces.leaves.filter((leaf) => leaf.ptyId !== null)
+    boundLeavesOf.set(surfaces, bound)
+  }
+  return bound
+}
+
 /** Main's surfaces → their panes by bound terminal, in leaf order; surfaces are replaced, never edited. */
 const leavesByPtyOf = new WeakMap<
   MainTerminalSurfaces,
@@ -84,7 +97,7 @@ export function mainLeavesBindingPty(
   let byPty = leavesByPtyOf.get(surfaces)
   if (!byPty) {
     const index = new Map<string, MainTerminalSurfaces['leaves']>()
-    for (const leaf of surfaces.leaves) {
+    for (const leaf of mainBoundLeaves(surfaces)) {
       if (leaf.ptyId) {
         const bucket = index.get(leaf.ptyId)
         if (bucket) {

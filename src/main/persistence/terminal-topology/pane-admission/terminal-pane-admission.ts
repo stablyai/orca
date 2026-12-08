@@ -29,6 +29,7 @@ import {
 } from '../pane-moves/pane-remote-session-follow'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission'
 import { loadPaneChange } from './pane-admission-change'
 import {
@@ -240,6 +241,7 @@ export function applyRenamesToSession(
   session: WorkspaceSessionState,
   renames: readonly CommandOf<'renameTab'>[]
 ): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
+  recordLayoutFallback('batch_rename.whole_partition_load')
   const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   let layout = loaded.layout
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
