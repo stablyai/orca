@@ -115,7 +115,7 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(readFileSync(backup, 'utf8')).toBe('{}')
   })
 
-  it('migrates a stale synced copy without writing an unnecessary backup', () => {
+  it('preserves the pre-link copy in a 0600 backup when migrating any regular file', () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
     const target = join(profileRoot, 'home', 'settings.json')
@@ -126,12 +126,13 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
 
     writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'low' }))
     expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
-    // Only ~/.claude/settings.json changed (modified + added key); account copy has no account-only edits.
+    const preLink = readFileSync(target, 'utf8')
     writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'high', addedKey: true }))
 
     expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)
-    expect(existsSync(backup)).toBe(false)
+    expect(readFileSync(backup, 'utf8')).toBe(preLink)
+    expect(statSync(backup).mode & 0o777).toBe(0o600)
   })
 
   it('updates a stale backup on retry when a prior migration did not finish linking', () => {

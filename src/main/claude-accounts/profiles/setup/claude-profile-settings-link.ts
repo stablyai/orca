@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   mkdirSync,
@@ -13,7 +13,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
-import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
+import { readClaudeProfileObject } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -21,42 +21,6 @@ import {
 } from '../claude-profile-report'
 
 const PRE_LINK_BACKUP_FILENAME = 'settings-before-link.json'
-
-function digestValue(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
-}
-
-function hasAccountOnlyEdits(
-  defaults: Record<string, unknown>,
-  current: ClaudeProfileRead<Record<string, unknown>>,
-  lastSync: ClaudeProfileRead<Record<string, unknown>>
-): boolean {
-  if (current.kind === 'unavailable') {
-    return Boolean(current.text?.trim())
-  }
-  if (current.kind !== 'present') {
-    return false
-  }
-  const last = lastSync.kind === 'present' ? lastSync.value : null
-  for (const [key, value] of Object.entries(current.value)) {
-    if (Object.hasOwn(defaults, key) && JSON.stringify(defaults[key]) === JSON.stringify(value)) {
-      continue
-    }
-    if (last && Object.hasOwn(last, key) && last[key] === digestValue(value)) {
-      continue
-    }
-    return true
-  }
-  for (const [key, value] of Object.entries(defaults)) {
-    if (Object.hasOwn(current.value, key)) {
-      continue
-    }
-    if (!last || (Object.hasOwn(last, key) && last[key] === digestValue(value))) {
-      return true
-    }
-  }
-  return false
-}
 
 function replaceDanglingSymlinkAtomically(source: string, target: string): void {
   mkdirSync(dirname(target), { recursive: true })
@@ -82,30 +46,10 @@ function createSettingsSymlink(source: string, target: string): void {
   }
 }
 
-function promoteToBackup(staged: string, backupPath: string): void {
-  chmodSync(staged, 0o600)
-  renameSync(staged, backupPath)
-}
-
-function parseProfileObjectBytes(rawBytes: Buffer): ClaudeProfileRead<Record<string, unknown>> {
-  const text = rawBytes.toString('utf8')
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new SyntaxError('Expected a profile JSON object')
-    }
-    return { kind: 'present', value: parsed as Record<string, unknown> }
-  } catch (error) {
-    return { kind: 'unavailable', error, text }
-  }
-}
-
 function migrateSettingsCopyToLink(
   source: string,
   target: string,
-  record: string,
-  defaults: Record<string, unknown>,
-  lastSync: ClaudeProfileRead<Record<string, unknown>>
+  record: string
 ): ClaudeProfileSurfaceOutcome {
   const backupPath = join(dirname(record), PRE_LINK_BACKUP_FILENAME)
   try {
@@ -118,47 +62,24 @@ function migrateSettingsCopyToLink(
     rmSync(record, { force: true })
     return 'linked'
   }
-  const staged = `${backupPath}.${process.pid}.${randomUUID()}.migrating.tmp`
-  mkdirSync(dirname(staged), { recursive: true })
-  let moved = false
-  let promoted = false
-  let linked = false
+  mkdirSync(dirname(backupPath), { recursive: true })
+  // Move target itself to backupPath so it keeps the original inode (captures open-fd writes, zero ENOSPC).
+  renameSync(target, backupPath)
   try {
-    renameSync(target, staged)
-    moved = true
-    const rawBytes = readFileSync(staged)
-    if (hasAccountOnlyEdits(defaults, parseProfileObjectBytes(rawBytes), lastSync)) {
-      // Rename staged itself so backupPath keeps the original inode (captures open-fd writes, no ENOSPC).
-      promoteToBackup(staged, backupPath)
-      promoted = true
-    }
+    chmodSync(backupPath, 0o600)
     createSettingsSymlink(source, target)
-    linked = true
-    if (!promoted && !readFileSync(staged).equals(rawBytes)) {
-      promoteToBackup(staged, backupPath)
-      promoted = true
-    }
     rmSync(record, { force: true })
     return 'linked'
-  } finally {
-    if (moved && !promoted) {
-      if (linked) {
-        rmSync(staged, { force: true })
-      } else {
-        try {
-          publishFileWithoutOverwrite(staged, target)
-          rmSync(staged, { force: true })
-        } catch {
-          // Keep staged on disk so the sole surviving copy is never deleted on restore failure.
-        }
+  } catch (error) {
+    try {
+      if (publishFileWithoutOverwrite(backupPath, target)) {
+        // Drop the backup link once restored so target and backupPath never share hard-linked names.
+        rmSync(backupPath, { force: true })
       }
-    } else if (promoted && !linked) {
-      try {
-        publishFileWithoutOverwrite(backupPath, target)
-      } catch {
-        // Backup remains intact at backupPath.
-      }
+    } catch {
+      // Keep backupPath intact on disk if restore fails.
     }
+    throw error
   }
 }
 
@@ -182,7 +103,7 @@ export function isClaudeProfileSettingsLinkedTo(source: string, target: string):
 
 /**
  * Link the profile's settings.json to the user's personal settings.json on POSIX (macOS/Linux/WSL).
- * Migrates existing regular-file copies and keeps a backup of account-only edits beside the
+ * Migrates existing regular-file copies by moving them to a one-time 0600 backup beside the
  * profile marker, without writing into the user's ~/.claude/settings.json.
  */
 export function linkClaudeProfileSettings(
@@ -228,18 +149,10 @@ export function linkClaudeProfileSettings(
     if (!entry.isFile()) {
       return 'user-owned'
     }
-    const input = readClaudeProfileObject(source)
-    if (input.kind === 'unavailable') {
+    if (readClaudeProfileObject(source).kind === 'unavailable') {
       throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
     }
-    const defaults = input.kind === 'present' ? input.value : {}
-    return migrateSettingsCopyToLink(
-      source,
-      target,
-      record,
-      defaults,
-      readClaudeProfileObject(record)
-    )
+    return migrateSettingsCopyToLink(source, target, record)
   }
 
   createSettingsSymlink(source, target)
