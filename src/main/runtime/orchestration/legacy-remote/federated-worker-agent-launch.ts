@@ -6,7 +6,10 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { executeAgentLaunch } from '../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { resolveUnattendedSetupDecision } from '../../../workspace-hooks/effective-hook-config'
+import {
+  readUnattendedSetupTrustContext,
+  resolveUnattendedSetupLaunch
+} from '../../../workspace-hooks/effective-hook-config'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
@@ -82,7 +85,11 @@ export async function launchFederatedWorkerAgent(args: {
           stage: 'worktree_creating'
         })
         const repoInfo = await runtime.showRepo(repo)
-        const setupDecision = resolveUnattendedSetupDecision(repoInfo, params.setup)
+        const setupLaunch = resolveUnattendedSetupLaunch(
+          repoInfo,
+          params.setup,
+          readUnattendedSetupTrustContext(runtime)
+        )
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
@@ -101,7 +108,10 @@ export async function launchFederatedWorkerAgent(args: {
           comment: params.comment,
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
-          setupDecision,
+          setupDecision: setupLaunch.decision,
+          ...(setupLaunch.approvedSetupHashes?.length
+            ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
+            : {}),
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true,
           createdWithAgent: agent,
@@ -140,7 +150,7 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
-          effective: setupDecision,
+          effective: result.setupTrustMismatch ? 'skip' : setupLaunch.decision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',
