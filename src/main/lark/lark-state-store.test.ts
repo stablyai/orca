@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LARK_SEEN_MESSAGE_TTL_MS, LarkStateStore } from './lark-state-store'
 
@@ -88,5 +91,47 @@ describe('LarkStateStore', () => {
 
     expect(store.listThreadsForApp('cli_a1b2c3d4e5f60002')).toHaveLength(1)
     expect(store.listSeenPeople('cli_a1b2c3d4e5f60002')).toHaveLength(1)
+  })
+
+  it('persists threads, seen people, and message dedup across restarts', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-state-'))
+    const filePath = join(dir, 'lark-state.json')
+    try {
+      const first = new LarkStateStore(filePath)
+      stores.push(first)
+      await first.load()
+      first.upsertThread({
+        appId: 'cli_a1b2c3d4e5f60001',
+        threadId: 'omt_1',
+        rootMessageId: 'om_root_1',
+        chatId: 'oc_1',
+        botId: 'bot-scout',
+        now: 1_700_000_000_000
+      })
+      first.recordSeenPerson('cli_a1b2c3d4e5f60001', 'ou_maya', 'Maya Lin', 1_700_000_000_100)
+      expect(first.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_dup', 1_700_000_000_200)).toBe(true)
+      await first.flush()
+
+      const reopened = new LarkStateStore(filePath)
+      stores.push(reopened)
+      await reopened.load()
+      expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
+        botId: 'bot-scout',
+        rootMessageId: 'om_root_1'
+      })
+      expect(reopened.listSeenPeople('cli_a1b2c3d4e5f60001')).toEqual([
+        {
+          appId: 'cli_a1b2c3d4e5f60001',
+          openId: 'ou_maya',
+          name: 'Maya Lin',
+          lastSeenAt: 1_700_000_000_100
+        }
+      ])
+      expect(reopened.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_dup', 1_700_000_001_000)).toBe(
+        false
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

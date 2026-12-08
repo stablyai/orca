@@ -1,5 +1,9 @@
-// Local SQLite state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
-import SyncDatabase from '../sqlite/sync-database'
+// Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import * as z from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
@@ -21,80 +25,138 @@ export type LarkSeenPerson = {
   lastSeenAt: number
 }
 
-function asString(value: unknown): string {
-  return typeof value === 'string' ? value : ''
+const LarkThreadRecordSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    threadId: z.string(),
+    rootMessageId: z.string(),
+    chatId: z.string(),
+    botId: z.string(),
+    createdAt: z.number(),
+    updatedAt: z.number()
+  })
+)
+
+const LarkSeenPersonSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    openId: z.string(),
+    name: z.string(),
+    lastSeenAt: z.number()
+  })
+)
+
+const LarkSeenMessageSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    messageId: z.string(),
+    seenAt: z.number()
+  })
+)
+
+const LarkStateSnapshotSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    threads: z.array(LarkThreadRecordSchema),
+    seenPeople: z.array(LarkSeenPersonSchema),
+    seenMessages: z.array(LarkSeenMessageSchema)
+  })
+)
+
+function pairKey(appId: string, id: string): string {
+  return `${appId}\0${id}`
 }
 
-function asNumber(value: unknown): number {
-  return typeof value === 'number' ? value : 0
+function isEnoent(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export class LarkStateStore {
-  private readonly db: SyncDatabase
+  private readonly filePath: string
+  private readonly threads = new Map<string, LarkThreadRecord>()
+  private readonly seenPeople = new Map<string, LarkSeenPerson>()
+  private readonly seenMessages = new Map<
+    string,
+    { appId: string; messageId: string; seenAt: number }
+  >()
   private insertsSincePrune = 0
+  private dirty = false
+  private closed = false
+  private flushChain: Promise<void> = Promise.resolve()
 
-  constructor(dbPath: string = ':memory:') {
-    this.db = new SyncDatabase(dbPath)
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS lark_threads (
-        app_id TEXT NOT NULL,
-        thread_id TEXT NOT NULL,
-        root_message_id TEXT NOT NULL,
-        chat_id TEXT NOT NULL,
-        bot_id TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (app_id, thread_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_lark_threads_root
-        ON lark_threads (app_id, root_message_id);
-      CREATE TABLE IF NOT EXISTS lark_seen_people (
-        app_id TEXT NOT NULL,
-        open_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        last_seen_at INTEGER NOT NULL,
-        PRIMARY KEY (app_id, open_id)
-      );
-      CREATE TABLE IF NOT EXISTS lark_seen_messages (
-        app_id TEXT NOT NULL,
-        message_id TEXT NOT NULL,
-        seen_at INTEGER NOT NULL,
-        PRIMARY KEY (app_id, message_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_lark_seen_messages_time
-        ON lark_seen_messages (seen_at);
-    `)
+  constructor(filePath: string = ':memory:') {
+    this.filePath = filePath
+  }
+
+  async load(): Promise<void> {
+    if (this.filePath === ':memory:') {
+      return
+    }
+    let raw: string
+    try {
+      raw = await readFile(this.filePath, 'utf8')
+    } catch (error) {
+      if (isEnoent(error)) {
+        return
+      }
+      console.warn('[lark] Failed to read state file:', error)
+      return
+    }
+    let parsedJson: unknown
+    try {
+      parsedJson = JSON.parse(raw)
+    } catch (error) {
+      console.warn('[lark] Ignoring corrupt state file:', error)
+      return
+    }
+    const parsed = LarkStateSnapshotSchema.safeParse(parsedJson)
+    if (!parsed.success) {
+      console.warn('[lark] Ignoring invalid state file schema')
+      return
+    }
+    for (const thread of parsed.data.threads) {
+      this.threads.set(pairKey(thread.appId, thread.threadId), thread)
+    }
+    for (const person of parsed.data.seenPeople) {
+      this.seenPeople.set(pairKey(person.appId, person.openId), person)
+    }
+    for (const seen of parsed.data.seenMessages) {
+      this.seenMessages.set(pairKey(seen.appId, seen.messageId), seen)
+    }
   }
 
   /** Returns true on first sight of `(appId, messageId)`, false on duplicate within 7-day TTL. */
   markMessageSeen(appId: string, messageId: string, now: number = Date.now()): boolean {
     const cutoff = now - LARK_SEEN_MESSAGE_TTL_MS
-    const existing = this.db
-      .prepare('SELECT seen_at FROM lark_seen_messages WHERE app_id = ? AND message_id = ?')
-      .get(appId, messageId)
-    if (existing && asNumber(existing.seen_at) >= cutoff) {
+    const key = pairKey(appId, messageId)
+    const existing = this.seenMessages.get(key)
+    if (existing && existing.seenAt >= cutoff) {
       return false
     }
-    this.db
-      .prepare(
-        `INSERT INTO lark_seen_messages (app_id, message_id, seen_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT (app_id, message_id) DO UPDATE SET seen_at = excluded.seen_at`
-      )
-      .run(appId, messageId, now)
+    this.seenMessages.set(key, { appId, messageId, seenAt: now })
     this.insertsSincePrune += 1
     if (this.insertsSincePrune >= PRUNE_EVERY_INSERTS) {
       this.insertsSincePrune = 0
       this.pruneSeenMessages(now)
+    } else {
+      this.schedulePersist()
     }
     return true
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
     const cutoff = now - LARK_SEEN_MESSAGE_TTL_MS
-    const result = this.db.prepare('DELETE FROM lark_seen_messages WHERE seen_at < ?').run(cutoff)
-    return Number(result.changes)
+    let removed = 0
+    for (const [key, entry] of this.seenMessages) {
+      if (entry.seenAt < cutoff) {
+        this.seenMessages.delete(key)
+        removed += 1
+      }
+    }
+    if (removed > 0) {
+      this.schedulePersist()
+    }
+    return removed
   }
 
   recordSeenPerson(
@@ -103,29 +165,26 @@ export class LarkStateStore {
     name: string = '',
     now: number = Date.now()
   ): void {
-    this.db
-      .prepare(
-        `INSERT INTO lark_seen_people (app_id, open_id, name, last_seen_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT (app_id, open_id) DO UPDATE SET
-           name = CASE WHEN excluded.name != '' THEN excluded.name ELSE lark_seen_people.name END,
-           last_seen_at = excluded.last_seen_at`
-      )
-      .run(appId, openId, name, now)
+    const key = pairKey(appId, openId)
+    const existing = this.seenPeople.get(key)
+    this.seenPeople.set(key, {
+      appId,
+      openId,
+      name: name !== '' ? name : (existing?.name ?? ''),
+      lastSeenAt: now
+    })
+    this.schedulePersist()
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {
-    const rows = this.db
-      .prepare(
-        'SELECT app_id, open_id, name, last_seen_at FROM lark_seen_people WHERE app_id = ? ORDER BY last_seen_at DESC'
-      )
-      .all(appId)
-    return rows.map((row) => ({
-      appId: asString(row.app_id),
-      openId: asString(row.open_id),
-      name: asString(row.name),
-      lastSeenAt: asNumber(row.last_seen_at)
-    }))
+    const out: LarkSeenPerson[] = []
+    for (const entry of this.seenPeople.values()) {
+      if (entry.appId === appId) {
+        out.push({ ...entry })
+      }
+    }
+    out.sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    return out
   }
 
   upsertThread(input: {
@@ -137,17 +196,18 @@ export class LarkStateStore {
     now?: number
   }): void {
     const now = input.now ?? Date.now()
-    this.db
-      .prepare(
-        `INSERT INTO lark_threads (app_id, thread_id, root_message_id, chat_id, bot_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (app_id, thread_id) DO UPDATE SET
-           root_message_id = excluded.root_message_id,
-           chat_id = excluded.chat_id,
-           bot_id = excluded.bot_id,
-           updated_at = excluded.updated_at`
-      )
-      .run(input.appId, input.threadId, input.rootMessageId, input.chatId, input.botId, now, now)
+    const key = pairKey(input.appId, input.threadId)
+    const existing = this.threads.get(key)
+    this.threads.set(key, {
+      appId: input.appId,
+      threadId: input.threadId,
+      rootMessageId: input.rootMessageId,
+      chatId: input.chatId,
+      botId: input.botId,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    })
+    this.schedulePersist()
   }
 
   findThread(
@@ -155,63 +215,106 @@ export class LarkStateStore {
     lookup: { threadId?: string; rootMessageId?: string }
   ): LarkThreadRecord | null {
     if (lookup.threadId) {
-      const byThread = this.db
-        .prepare(
-          'SELECT app_id, thread_id, root_message_id, chat_id, bot_id, created_at, updated_at FROM lark_threads WHERE app_id = ? AND thread_id = ?'
-        )
-        .get(appId, lookup.threadId)
+      const byThread = this.threads.get(pairKey(appId, lookup.threadId))
       if (byThread) {
-        return mapThreadRow(byThread)
+        return { ...byThread }
       }
     }
     if (lookup.rootMessageId) {
-      const byRoot = this.db
-        .prepare(
-          'SELECT app_id, thread_id, root_message_id, chat_id, bot_id, created_at, updated_at FROM lark_threads WHERE app_id = ? AND root_message_id = ? LIMIT 1'
-        )
-        .get(appId, lookup.rootMessageId)
-      if (byRoot) {
-        return mapThreadRow(byRoot)
+      for (const entry of this.threads.values()) {
+        if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
+          return { ...entry }
+        }
       }
     }
     return null
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {
-    return this.db
-      .prepare(
-        'SELECT app_id, thread_id, root_message_id, chat_id, bot_id, created_at, updated_at FROM lark_threads WHERE app_id = ? ORDER BY updated_at DESC'
-      )
-      .all(appId)
-      .map(mapThreadRow)
+    const out: LarkThreadRecord[] = []
+    for (const entry of this.threads.values()) {
+      if (entry.appId === appId) {
+        out.push({ ...entry })
+      }
+    }
+    out.sort((a, b) => b.updatedAt - a.updatedAt)
+    return out
   }
 
   purgeApp(appId: string): void {
-    this.db.exec('BEGIN')
-    try {
-      this.db.prepare('DELETE FROM lark_threads WHERE app_id = ?').run(appId)
-      this.db.prepare('DELETE FROM lark_seen_people WHERE app_id = ?').run(appId)
-      this.db.prepare('DELETE FROM lark_seen_messages WHERE app_id = ?').run(appId)
-      this.db.exec('COMMIT')
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
+    let changed = false
+    for (const [key, entry] of this.threads) {
+      if (entry.appId === appId) {
+        this.threads.delete(key)
+        changed = true
+      }
+    }
+    for (const [key, entry] of this.seenPeople) {
+      if (entry.appId === appId) {
+        this.seenPeople.delete(key)
+        changed = true
+      }
+    }
+    for (const [key, entry] of this.seenMessages) {
+      if (entry.appId === appId) {
+        this.seenMessages.delete(key)
+        changed = true
+      }
+    }
+    if (changed) {
+      this.schedulePersist()
     }
   }
 
-  close(): void {
-    this.db.close()
+  async flush(): Promise<void> {
+    if (this.dirty && this.filePath !== ':memory:') {
+      this.enqueuePersist()
+    }
+    await this.flushChain
   }
-}
 
-function mapThreadRow(row: Record<string, unknown>): LarkThreadRecord {
-  return {
-    appId: asString(row.app_id),
-    threadId: asString(row.thread_id),
-    rootMessageId: asString(row.root_message_id),
-    chatId: asString(row.chat_id),
-    botId: asString(row.bot_id),
-    createdAt: asNumber(row.created_at),
-    updatedAt: asNumber(row.updated_at)
+  close(): void {
+    this.closed = true
+  }
+
+  private schedulePersist(): void {
+    if (this.filePath === ':memory:' || this.closed) {
+      return
+    }
+    this.dirty = true
+    this.enqueuePersist()
+  }
+
+  private enqueuePersist(): void {
+    this.flushChain = this.flushChain
+      .then(async () => {
+        if (!this.dirty || this.filePath === ':memory:') {
+          return
+        }
+        this.dirty = false
+        await this.writeSnapshot()
+      })
+      .catch((error) => {
+        console.warn('[lark] Failed to persist state file:', error)
+      })
+  }
+
+  private async writeSnapshot(): Promise<void> {
+    const payload = JSON.stringify({
+      version: 1,
+      threads: [...this.threads.values()],
+      seenPeople: [...this.seenPeople.values()],
+      seenMessages: [...this.seenMessages.values()]
+    })
+    const dir = dirname(this.filePath)
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(tmpPath, payload, { encoding: 'utf8', mode: 0o600 })
+      await rename(tmpPath, this.filePath)
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => undefined)
+      throw error
+    }
   }
 }
