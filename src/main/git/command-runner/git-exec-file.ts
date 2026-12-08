@@ -46,6 +46,7 @@ import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-gi
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
+import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -108,6 +109,11 @@ async function gitExecFileAsyncUnlocked(
           effectiveOptions = { ...effectiveOptions, env }
         }
       }
+      const proxyBypassArgs =
+        classifyGitCommand(args) === 'network' && !resolved.wsl ? gitProxyBypassConfigArgs() : []
+      const spawnCommand = proxyBypassArgs.length
+        ? { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
+        : resolved
       const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || commandClass === 'network'
       const policy: {
@@ -218,7 +224,7 @@ async function gitExecFileAsyncUnlocked(
       const runCapturedCommand = async (): Promise<{ stdout: string; stderr: string }> => {
         let result: { stdout: string | Buffer; stderr: string | Buffer }
         try {
-          result = await capture(resolved)
+          result = await capture(spawnCommand)
         } catch (error) {
           if (
             directWslGitExitCode(error, resolved) !== null &&
@@ -233,7 +239,11 @@ async function gitExecFileAsyncUnlocked(
               throw createAbortError()
             }
             const fallback = resolveGitCommand(args, effectiveOptions, true, true)
-            result = await capture(fallback)
+            result = await capture(
+              proxyBypassArgs.length
+                ? { ...fallback, args: [...proxyBypassArgs, ...fallback.args] }
+                : fallback
+            )
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
             const { stdout, stderr } = result
