@@ -1,4 +1,5 @@
 import type { Repo } from '../repository/repo-types'
+import { isFolderRepo } from '../repository/repo-kind'
 import { composeWorktreeId, FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from './id'
 import {
   isPathInsideOrEqual,
@@ -113,3 +114,13 @@ export function getPerforceCopySourcePaths(path: string): string[] {
 // through the Perforce copy confirmation, which shows exactly that, never a generic worktree delete.
 export const PERFORCE_COPY_GENERIC_REMOVAL_MESSAGE =
   'This is a Perforce workspace copy. Delete it from the Orca sidebar (Delete Perforce copy), which shows what will be removed from this computer and from the Perforce server first.'
+
+/** Refuses a generic worktree delete of a Perforce copy of folder project `repo`. */
+export function assertNotPerforceCopyGenericRemoval(
+  repo: Pick<Repo, 'id' | 'path' | 'kind'>,
+  worktreeId: string
+): void {
+  if (isFolderRepo(repo) && isPerforceCopyWorktreeIdForRepo(repo, worktreeId)) {
+    throw new Error(PERFORCE_COPY_GENERIC_REMOVAL_MESSAGE)
+  }
+}
