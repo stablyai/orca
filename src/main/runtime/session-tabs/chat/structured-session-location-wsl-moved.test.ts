@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { WorktreeSet } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import {
   MOVED_REPO_PATH,
@@ -31,8 +33,8 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function movedRuntime() {
-  cleanups.push((await seedRecordedWslMove()).cleanup)
+async function movedRuntime(project?: Parameters<typeof seedRecordedWslMove>[0]) {
+  cleanups.push((await seedRecordedWslMove(project)).cleanup)
   const dir = mkdtempSync(join(tmpdir(), 'orca-moved-location-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   cleanups.push(closeTrackedTopologyStores)
@@ -98,4 +100,67 @@ it("applies a read acknowledgement for a moved chat's workspace without its row"
     expect.objectContaining({ worktree: expect.objectContaining({ executionHostId: 'local' }) }),
     undefined
   )
+})
+
+const MOVED_FOLDER_PATH = '\\\\wsl.localhost\\Ubuntu\\srv\\folder-1'
+
+function folderRow(executionHostId: FolderWorkspace['executionHostId'], folderPath: string) {
+  const row: FolderWorkspace = {
+    id: 'folder-1',
+    projectGroupId: 'group-1',
+    name: 'Folder one',
+    folderPath,
+    executionHostId,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0
+  }
+  return row
+}
+
+it("resolves a moved folder's chat with its rows gone, and never as its host twin", async () => {
+  const { store, runtime } = await movedRuntime({
+    kind: 'folder',
+    id: 'folder-1',
+    displayName: 'Folder one',
+    path: MOVED_FOLDER_PATH,
+    distro: 'Ubuntu'
+  })
+  // Set after load: load normalization would re-home a host folder row to this computer.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test only replaces the loaded folder rows.
+  const state = (store as unknown as { state: PersistedState }).state
+  const selector = 'id:folder:folder-1'
+
+  state.folderWorkspaces = [folderRow('local', MOVED_FOLDER_PATH)]
+  const resolve = vi.spyOn(runtime, 'resolveRuntimeFileTarget')
+  const target = {
+    worktree: { id: 'folder:folder-1', path: MOVED_FOLDER_PATH, repoId: '' },
+    executionHostId: 'local' as const
+  }
+  resolve.mockResolvedValueOnce(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the location reads only these target fields; the UNC folder is not on this machine.
+    target as Awaited<ReturnType<typeof runtime.resolveRuntimeFileTarget>>
+  )
+  const withRow = await runtime.location(selector)
+  resolve.mockRestore()
+
+  state.folderWorkspaces = []
+  await expect(runtime.location(selector)).resolves.toEqual(withRow)
+  expect(withRow).toEqual({
+    executionHostId: 'local',
+    wslDistro: 'Ubuntu',
+    workspaceId: 'folder:folder-1',
+    workspaceKind: 'folder'
+  })
+
+  // The host's twin row names the same key; the selector is its, never the moved local chat's.
+  state.folderWorkspaces = [folderRow('runtime:wsl-ubuntu', '/srv/folder-1')]
+  const twin = await runtime.location(selector).catch((error: unknown) => error)
+  expect(twin).not.toEqual(withRow)
 })

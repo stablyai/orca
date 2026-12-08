@@ -99,7 +99,11 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   private rowlessMovedSessionLocation(selector: string): AgentSessionExecutionLocation | null {
     const workspaceId = workspaceIdOfSelector(selector)
     const project = rowlessWslMovedProjectForWorkspace(this.store, workspaceId)
-    if (!project) {
+    // A folder key carries no path, so any row of that id (the host's twin) owns the selector.
+    const twin =
+      project?.kind === 'folder' &&
+      (this.store?.getFolderWorkspaces?.() ?? []).some((row) => row.id === project.id)
+    if (!project || twin) {
       return null
     }
     const { id, displayName, path } = project
