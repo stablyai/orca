@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  MAX_OPENAI_TRANSCRIPTION_KEYWORDS,
   OpenAiTranscriptionSession,
-  sanitizeOpenAiTranscriptionErrorMessage
+  sanitizeOpenAiTranscriptionErrorMessage,
+  sanitizeOpenAiTranscriptionKeywords
 } from './openai-transcription-client'
 
 describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
@@ -22,6 +24,34 @@ describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
   })
 })
 
+describe('sanitizeOpenAiTranscriptionKeywords', () => {
+  it('trims, deduplicates, drops values rejected by gpt-transcribe, and caps count', () => {
+    expect(
+      sanitizeOpenAiTranscriptionKeywords([
+        '  Orca  ',
+        '',
+        '   ',
+        'Orca',
+        'Vec<T>',
+        'a>b',
+        'line1\nline2',
+        'line1\rline2',
+        'torch.compile',
+        'C++'
+      ])
+    ).toEqual(['Orca', 'torch.compile', 'C++'])
+
+    const oversized = Array.from(
+      { length: MAX_OPENAI_TRANSCRIPTION_KEYWORDS + 25 },
+      (_, i) => `Term${i}`
+    )
+    const capped = sanitizeOpenAiTranscriptionKeywords(oversized)
+    expect(capped).toHaveLength(MAX_OPENAI_TRANSCRIPTION_KEYWORDS)
+    expect(capped[0]).toBe('Term0')
+    expect(capped.at(-1)).toBe(`Term${MAX_OPENAI_TRANSCRIPTION_KEYWORDS - 1}`)
+  })
+})
+
 describe('OpenAiTranscriptionSession', () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -38,6 +68,7 @@ describe('OpenAiTranscriptionSession', () => {
       expect(form.get('model')).toBe('gpt-transcribe')
       expect(form.getAll('languages[]')).toEqual(['de'])
       expect(form.has('language')).toBe(false)
+      expect(form.getAll('keywords[]')).toEqual(['Orca', 'FSDP2'])
       const file = form.get('file')
       if (!(file instanceof File)) {
         throw new Error('Expected WAV upload')
@@ -54,7 +85,8 @@ describe('OpenAiTranscriptionSession', () => {
         apiKey: 'test-key',
         label: 'OpenAI'
       }),
-      'de'
+      'de',
+      ['Orca', 'bad<tag>', 'FSDP2', 'Orca']
     )
     const input = new Float32Array([
       -2,
@@ -98,7 +130,8 @@ describe('OpenAiTranscriptionSession', () => {
         apiKey: '',
         label: '127.0.0.1:8000'
       }),
-      'es'
+      'es',
+      ['Orca', 'FSDP2']
     )
     session.feedAudio(new Float32Array(160), 16000)
 
@@ -109,6 +142,7 @@ describe('OpenAiTranscriptionSession', () => {
     }
     expect(form.get('language')).toBe('es')
     expect(form.has('languages[]')).toBe(false)
+    expect(form.has('keywords[]')).toBe(false)
     expect(sent?.headers).toEqual({})
   })
 })
