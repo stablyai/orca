@@ -55,3 +55,36 @@ it('leaves goal mode with the draft kept when goals are off, so the next send is
   expect(setObjective).toHaveBeenCalledTimes(1)
   expect(sendStructured).toHaveBeenCalledWith(draft, [])
 })
+
+it('reports the mention hold reason on Enter and keeps the draft unchanged', () => {
+  const draftScopeKey = 'mention-hold-enter'
+  const draft = '@bot hello'
+  updateNativeChatComposerDraft(draftScopeKey, { text: draft }, 'immediate')
+  const onError = vi.fn()
+  const sendStructured = vi.fn(async () => true)
+  const setDraft = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: held submit reads only onError.
+  const structuredTransport = { onError } as unknown as NativeChatStructuredComposerTransport
+  const { result } = renderHook(() =>
+    useNativeChatComposerSubmit({
+      structuredTransport,
+      agent: 'codex',
+      draftScopeKey,
+      draft,
+      caret: draft.length,
+      textareaRef: { current: null },
+      imageAttachments: [],
+      disabled: false,
+      held: true,
+      heldReason: "Checking the bot's chat…",
+      sendPty: () => {},
+      sendStructured,
+      setDraft,
+      setCaret: () => {}
+    })
+  )
+  act(() => result.current.send())
+  expect(onError).toHaveBeenCalledWith("Checking the bot's chat…")
+  expect(sendStructured).not.toHaveBeenCalled()
+  expect(setDraft).not.toHaveBeenCalled()
+})

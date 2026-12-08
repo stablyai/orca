@@ -59,6 +59,8 @@ export function useNativeChatComposerSubmit(args: {
   disabled: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
+  /** Reason shown on Enter when a picked bot chat holds Send. */
+  heldReason?: string
   /** An optional-prompt action still passes the shared paste and attachment admission. */
   submitEmpty?: () => void
   sendPty: () => void
@@ -74,6 +76,7 @@ export function useNativeChatComposerSubmit(args: {
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
+  const heldReason = args.heldReason
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
   const threadGoal = structuredTransport?.threadGoal
@@ -215,6 +218,9 @@ export function useNativeChatComposerSubmit(args: {
         return
       }
       if (held) {
+        if (heldReason) {
+          structuredTransport?.onError(heldReason)
+        }
         return
       }
       if (
@@ -255,6 +261,7 @@ export function useNativeChatComposerSubmit(args: {
       draft,
       draftScopeKey,
       held,
+      heldReason,
       imageAttachments,
       sendPty,
       sendStructured,

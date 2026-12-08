@@ -271,7 +271,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      held: mentions.sendHeld,
+      ...mentions.submitHold,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,

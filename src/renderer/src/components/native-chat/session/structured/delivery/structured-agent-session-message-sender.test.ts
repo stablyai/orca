@@ -169,6 +169,37 @@ describe('structured agent session message sender', () => {
     expect(await followUp.outcome).toBe('recorded')
   })
 
+  it('serializes concurrent staged launch reservations in reservation order even when the second finishes preparing first', async () => {
+    const calls = deferredCalls()
+    const first = reserveStructuredAgentSessionSend({ sessionId: SESSION, text: 'first launch' })
+    const second = reserveStructuredAgentSessionSend({ sessionId: SESSION, text: 'second launch' })
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+
+    // Second caller finishes preparing and calls send() before first caller.
+    expect(second!.send(target)).not.toBeNull()
+    await flush()
+    expect(calls).toHaveLength(0)
+
+    // First caller now dispatches immediately and arrives at the host first.
+    expect(first!.send(target)).not.toBeNull()
+    await flush()
+    expect(calls).toHaveLength(1)
+    expect(mocks.call.mock.calls[0]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'first launch' }] }
+    })
+
+    calls[0]!.resolve(okSubmission(first!.clientMessageId, 'accepted'))
+    expect(await first!.outcome).toBe('recorded')
+    await flush()
+    expect(calls).toHaveLength(2)
+    expect(mocks.call.mock.calls[1]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'second launch' }] }
+    })
+    calls[1]!.resolve(okSubmission(second!.clientMessageId, 'accepted'))
+    expect(await second!.outcome).toBe('recorded')
+  })
+
   it('renders chained pending sends after newly recorded host rows even with a +6s host timestamp and stale cursor', async () => {
     const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
     const owner = getStructuredAgentSessionReadOwner(SESSION, target)

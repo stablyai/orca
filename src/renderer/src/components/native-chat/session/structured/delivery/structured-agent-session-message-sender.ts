@@ -30,10 +30,10 @@ import {
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 import {
+  claimStructuredAgentSessionSendChain,
   clearStructuredAgentSessionSendChain,
   enqueueChainedSend,
-  shouldChainStructuredAgentSessionSend,
-  trackStructuredAgentSessionSendChain
+  shouldChainStructuredAgentSessionSend
 } from './structured-agent-session-upload-queue'
 import {
   beginSend,
@@ -81,25 +81,20 @@ export function sendStructuredAgentSessionMessage(
   }
   input.onCreated?.(entry.clientMessageId)
   const sent = dispatchStructuredAgentSessionSend(entry, input.target)
-  trackStructuredAgentSessionSendChain(input.sessionId, sent.outcome)
+  claimStructuredAgentSessionSendChain(input.sessionId, sent.outcome)
   return sent
 }
 
 export type { StructuredAgentSessionCreateSend, StructuredAgentSessionReservedSend }
 
 /** Reserve the launch prompt at click time so later typing cannot overtake it before chat creation. */
-export function reserveStructuredAgentSessionSend(
+export const reserveStructuredAgentSessionSend = (
   input: StructuredAgentSessionSendInput
-): StructuredAgentSessionReservedSend | null {
-  const reservation = createSendReservation(input)
-  if (reservation) {
-    trackStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
-  }
-  return reservation
-}
+): StructuredAgentSessionReservedSend | null => createSendReservation(input, true)
 
 function createSendReservation(
-  input: StructuredAgentSessionSendInput
+  input: StructuredAgentSessionSendInput,
+  chain = false
 ): StructuredAgentSessionReservedSend | null {
   const entry = takeStructuredAgentSessionSendSlot(input)
   if (!entry) {
@@ -107,6 +102,7 @@ function createSendReservation(
   }
   // Once sent, the entry is the send's: what it keeps after settling is not the reservation's.
   let sent = false
+  let dispatching = false
   let settleReservation = (_outcome: StructuredAgentSessionSendOutcome): void => {}
   const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
     settleReservation = (outcome) => {
@@ -114,6 +110,9 @@ function createSendReservation(
       resolve(outcome)
     }
   })
+  const predecessor = chain
+    ? claimStructuredAgentSessionSendChain(entry.sessionId, outcome)
+    : undefined
   const held = (): StructuredAgentSessionPendingSend | undefined =>
     sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
   const deadline = setTimeout(() => {
@@ -168,14 +167,28 @@ function createSendReservation(
     },
     send: (target) => {
       const current = held()
-      sent = true
-      reservations.delete(entry.clientMessageId)
-      clearTimeout(deadline)
-      const sending = current ? dispatchStructuredAgentSessionSend(current, target) : null
-      if (sending) {
-        void sending.outcome.then(settleReservation)
+      if (!current || dispatching) {
+        return null
       }
-      return sending
+      clearTimeout(deadline)
+      const dispatch = (pending: StructuredAgentSessionPendingSend) => {
+        sent = true
+        reservations.delete(entry.clientMessageId)
+        const sending = dispatchStructuredAgentSessionSend(pending, target)
+        void sending.outcome.then(settleReservation)
+        return sending
+      }
+      if (!predecessor) {
+        return dispatch(current)
+      }
+      dispatching = true
+      void predecessor.then(() => {
+        const pending = held()
+        if (pending) {
+          dispatch(pending)
+        }
+      })
+      return { clientMessageId: entry.clientMessageId, outcome }
     },
     create: (target) => {
       const current = held()

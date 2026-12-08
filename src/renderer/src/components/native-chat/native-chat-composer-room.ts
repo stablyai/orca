@@ -281,6 +281,7 @@ export function useNativeChatComposerMentions(
     /** Hover reason when a picked bot chat holds Send. */
     sendHeldReason,
     sendHold: { mentionHold: chosen.held !== null, mentionHoldReason: sendHeldReason },
+    submitHold: { held: chosen.held !== null, heldReason: sendHeldReason },
     chooser: chosen.chooser
   }
 }
