@@ -104,7 +104,9 @@ export class TerminalWorkerTurnStops {
     ) {
       const resolved = this.resolve(change.paneKey)
       if (resolved) {
-        observeWorker(resolved.db, resolved.target, { presence: 'working' }, this.deps)
+        // A move into working starts a turn of its own; a seed keeps the stored turn.
+        const turn = change.kind === 'moved' ? ({ newTurn: true } as const) : {}
+        observeWorker(resolved.db, resolved.target, { presence: 'working', ...turn }, this.deps)
       }
     }
   }
