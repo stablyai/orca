@@ -89,7 +89,7 @@ export async function verifyTaskFolderRootIdentity(
   return true
 }
 
-/** Windows accounts without symlink privilege get EPERM for file symlinks; a hard link still shares the anchor file. */
+/** Windows accounts without symlink privilege get EPERM for file symlinks; a hard link shares the anchor inode until a save replaces either name. */
 export async function linkLooseRootEntry(
   sourcePath: string,
   targetPath: string,
@@ -239,15 +239,12 @@ async function isSameFile(targetPath: string, sourcePath: string): Promise<boole
   // Windows file IDs exceed Number precision, so compare them as BigInt.
   const [target, source] = await Promise.all([
     fs.stat(targetPath, { bigint: true }).catch(() => null),
-    fs.stat(sourcePath, { bigint: true }).catch(() => null)
+    fs.lstat(sourcePath, { bigint: true }).catch(() => null)
   ])
-  return (
-    target !== null &&
-    source !== null &&
-    target.ino !== 0n &&
-    target.dev === source.dev &&
-    target.ino === source.ino
-  )
+  if (!target || !source || !source.isFile() || target.ino === 0n) {
+    return false
+  }
+  return target.dev === source.dev && target.ino === source.ino
 }
 
 /** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
