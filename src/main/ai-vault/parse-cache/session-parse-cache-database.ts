@@ -13,8 +13,8 @@ import type {
   SessionScopeCwdStamp
 } from './session-parse-cache-store'
 import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
+import { ensureSideTables } from './session-resume-points-table'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
-import * as resumePoints from './session-resume-points-table'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
@@ -119,7 +119,7 @@ export class SessionParseCacheDatabase {
               typeof row.skipped_records === 'string' ? JSON.parse(row.skipped_records) : undefined
           }
         ])
-        return entry ? resumePoints.withResumePoint(db, path, entry[1]) : undefined
+        return entry?.[1]
       },
       undefined,
       1
@@ -152,11 +152,9 @@ export class SessionParseCacheDatabase {
         const insert = db.prepare(
           `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        const writeResumePoint = resumePoints.resumePointWriter(db, keepExisting)
         db.exec('BEGIN IMMEDIATE')
         try {
           for (const [path, entry] of rows) {
-            writeResumePoint(path, entry.resumeSnapshot)
             insert.run(
               path,
               entry.mtimeMs,
@@ -186,7 +184,6 @@ export class SessionParseCacheDatabase {
       (db) => {
         db.prepare('DELETE FROM rows WHERE path = ?').run(path)
         db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
-        resumePoints.deleteResumePointRow(db, path)
       },
       undefined,
       1
@@ -212,16 +209,13 @@ export class SessionParseCacheDatabase {
     return this.run(
       (db) =>
         ['rows', 'scope_cwds']
-          .map(
-            (table) =>
-              Number(
-                db
-                  .prepare(`DELETE FROM ${table} WHERE seen_at < ? AND path GLOB ?`)
-                  .run(cutoff, glob).changes
-              ) > 0
+          .map((table) =>
+            Number(
+              db.prepare(`DELETE FROM ${table} WHERE seen_at < ? AND path GLOB ?`).run(cutoff, glob)
+                .changes
+            )
           )
-          .concat(resumePoints.deleteOrphanResumePoints(db))
-          .some((changed) => changed),
+          .some((changes) => changes > 0),
       false
     )
   }
@@ -260,6 +254,9 @@ export class SessionParseCacheDatabase {
     } catch {}
   }
 
+  sql<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+    return this.run(operation, fallback, 1)
+  }
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
   private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
@@ -310,7 +307,7 @@ function openDatabase(path: string): SyncDatabase {
     sql: `${SCHEMA_SQL}${ROWS_REPAIR_SQL}`,
     directoryMode: PRIVATE_DIRECTORY_MODE,
     pageSize: PAGE_SIZE,
-    afterSchema: resumePoints.ensureSideTables
+    afterSchema: ensureSideTables
   })
   hardenSqliteDatabaseFiles(path)
   return db

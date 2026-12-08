@@ -3,7 +3,7 @@ import {
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
-import { createHash } from 'node:crypto'
+import { createPrefixHasher } from '../parse-cache/session-resume-points'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -110,7 +110,7 @@ export async function readResumableTranscript(
   const prefixHash = canResume
     ? (resume.prefixHash?.copy() ?? null)
     : !archived && hasTranscriptConsumers()
-      ? createHash('sha256')
+      ? createPrefixHasher(args.candidate)
       : null
   const prefixOffsets =
     !canResume && prefixHash ? nonEmpty(transcriptResumableOffsets(args.candidate)) : undefined
@@ -187,9 +187,7 @@ export async function readResumableTranscript(
           canResume ? resume.skippedRecords : [],
           readResult.skippedRecords
         ),
-        prefixHash: readResult.prefixHash ?? null,
-        // An append keeps the leading bytes; a full read gets a fresh fingerprint from the cache.
-        ...(canResume && resume.head ? { head: resume.head } : {})
+        prefixHash: readResult.prefixHash ?? null
       }
     }
   } catch (error) {

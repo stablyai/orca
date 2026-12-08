@@ -1,4 +1,4 @@
-import type { Hash } from 'node:crypto'
+import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -7,7 +7,6 @@ import type { ResumableSessionParseState } from '../session-scanner-types'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
 import type { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
-import type { PersistedResumeSnapshot, TranscriptHead } from './session-resume-snapshot-row'
 
 // Keep listed rows hot: unlimited scans must not evict their own next hits; only unlisted rows are count-bounded.
 export const MAX_UNLISTED_ENTRIES = 512
@@ -42,11 +41,9 @@ export type SessionParseResumePoint = {
   // Accumulate budget skips across resumes; full reparsing starts a new list.
   skippedRecords: SkippedTranscriptRecord[]
   // Hash of bytes before byteOffset; null when the read that set this point did not hash.
-  prefixHash: Hash | null
+  prefixHash: PrefixHasher | null
   /** Present for multi-file chunked Antigravity transcripts. */
   chunkSeries?: ChunkSeriesResumePoint
-  /** Set only where the fold can persist, so a restarted scanner can verify the same file. */
-  head?: TranscriptHead
 }
 
 export type SessionParseCacheEntry = {
@@ -63,8 +60,6 @@ export type SessionParseCacheEntry = {
   skippedRecords?: SkippedTranscriptRecord[]
   // Parser identity is runtime-only; persisted sessions carry their agent.
   agent?: AiVaultAgent
-  // The fold a restarted scanner resumes from; only ever read back from the cold tier.
-  resumeSnapshot?: PersistedResumeSnapshot
 }
 
 // Omit parser state and duplicate fold results; sibling changes after restart pay one reparse.
@@ -294,8 +289,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
       platform: entry.platform,
       session: entry.session,
       skippedRecords: entry.skippedRecords,
-      ...(entry.sidecar === undefined ? {} : { sidecar: entry.sidecar }),
-      ...(entry.resumeSnapshot === undefined ? {} : { resumeSnapshot: entry.resumeSnapshot })
+      ...(entry.sidecar === undefined ? {} : { sidecar: entry.sidecar })
     })
   }
 }

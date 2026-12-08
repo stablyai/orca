@@ -46,7 +46,6 @@ import {
   readCodexNonUserOrigin,
   type CodexNonUserOrigin
 } from './session-scanner-codex-non-user-origin'
-import { codexParseStateSnapshot } from './session-scanner-codex-resume-snapshot'
 export async function parseCodexSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
@@ -84,7 +83,7 @@ export type CodexSessionParseState = {
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
-function createCodexParseState(
+export function createCodexParseState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): CodexSessionParseState {
@@ -102,7 +101,7 @@ function createCodexParseState(
     titleSource: null
   }
 }
-function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
+export function cloneCodexParseState(state: CodexSessionParseState): CodexSessionParseState {
   return {
     // previousTotals snapshots are replaced, never mutated, so sharing is safe.
     ...state,
@@ -250,18 +249,6 @@ async function finalizeCodexParseState(
   })
 }
 
-export function createCodexSessionResumeState(
-  file: FileWithMtime,
-  codexHome: string | null,
-  messages?: TranscriptMessageSink
-): ResumableSessionParseState {
-  return codexResumeStateFromParseState(
-    createCodexParseState(file, messages),
-    codexHome,
-    (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-  )
-}
-
 export function codexResumeStateFromParseState(
   state: CodexSessionParseState,
   codexHome: string | null,
@@ -287,7 +274,6 @@ export function codexResumeStateFromParseState(
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
-    snapshot: () => codexParseStateSnapshot(state),
     finalize: (platform, options?: ResumableParseFinalizeOptions) =>
       finalizeCodexParseState(state, platform, { codexHome, titleReader, ...options })
   }

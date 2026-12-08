@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { NO_TRANSCRIPT_MESSAGES } from '../../transcripts/session-transcript-consumers'
-import { createCodexSessionResumeState } from './session-scanner-codex-parser'
-import { restoreCodexSessionResumeState } from './session-scanner-codex-resume-restore'
+import {
+  createSnapshottableCodexResumeState,
+  restoreCodexSessionResumeState
+} from './session-scanner-codex-resume-restore'
 
 const FILE = {
   path: '/codex/sessions/rollout-2026-12-08T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl',
@@ -10,7 +12,7 @@ const FILE = {
 }
 
 function foldedSnapshot(): unknown {
-  const state = createCodexSessionResumeState(FILE, null)
+  const state = createSnapshottableCodexResumeState(FILE, null)
   state.consumeLine(
     JSON.stringify({
       timestamp: '2026-12-08T10:00:00.000Z',

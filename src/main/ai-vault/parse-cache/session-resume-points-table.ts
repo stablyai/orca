@@ -1,12 +1,12 @@
 import type SyncDatabase from '../../sqlite/sync-database'
-import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
 import { ensureScopeCwdsTable } from './session-scope-cwds-table'
 import {
   parsePersistedResumeSnapshot,
   type PersistedResumeSnapshot
 } from './session-resume-snapshot-row'
 
-// A side table, so adding it keeps every existing row instead of bumping the schema.
+// A side table keeps every parse row; its own version drops only resume points on a format change.
+const RESUME_POINTS_VERSION = '1'
 const RESUME_POINTS_SQL = `
 CREATE TABLE IF NOT EXISTS resume_points(
   path TEXT PRIMARY KEY,
@@ -18,20 +18,21 @@ CREATE TABLE IF NOT EXISTS resume_points(
 /** Tables beside `rows`, each created without touching existing rows. */
 export function ensureSideTables(db: SyncDatabase): void {
   ensureScopeCwdsTable(db)
+  const current = db.prepare("SELECT value FROM meta WHERE key = 'resume_points_version'").get()
+  if (current?.value !== RESUME_POINTS_VERSION) {
+    db.exec('DROP TABLE IF EXISTS resume_points')
+  }
   db.exec(RESUME_POINTS_SQL)
+  db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES ('resume_points_version', ?)").run(
+    RESUME_POINTS_VERSION
+  )
 }
 
-export function withResumePoint(
+export function readResumePointRow(
   db: SyncDatabase,
-  path: string,
-  entry: PersistedSessionParseCacheEntry
-): PersistedSessionParseCacheEntry {
-  const resumeSnapshot = readResumePointRow(db, path)
-  return resumeSnapshot ? { ...entry, resumeSnapshot } : entry
-}
-
-function readResumePointRow(db: SyncDatabase, path: string): PersistedResumeSnapshot | undefined {
-  const row = db.prepare('SELECT snapshot FROM resume_points WHERE path = ?').get(path)
+  key: string
+): PersistedResumeSnapshot | undefined {
+  const row = db.prepare('SELECT snapshot FROM resume_points WHERE path = ?').get(key)
   if (typeof row?.snapshot !== 'string') {
     return undefined
   }
@@ -42,28 +43,18 @@ function readResumePointRow(db: SyncDatabase, path: string): PersistedResumeSnap
   }
 }
 
-/** Runs inside the caller's row transaction so a row and its resume point never disagree. */
-export function resumePointWriter(
+export function writeResumePointRow(
   db: SyncDatabase,
-  keepExisting: boolean
-): (path: string, snapshot: PersistedResumeSnapshot | undefined) => void {
-  const insert = db.prepare(
-    `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO resume_points(path, snapshot) VALUES (?, ?)`
+  key: string,
+  snapshot: PersistedResumeSnapshot
+): void {
+  db.prepare('INSERT OR REPLACE INTO resume_points(path, snapshot) VALUES (?, ?)').run(
+    key,
+    JSON.stringify(snapshot)
   )
-  const remove = db.prepare('DELETE FROM resume_points WHERE path = ?')
-  return (path, snapshot) => {
-    if (snapshot !== undefined) {
-      insert.run(path, JSON.stringify(snapshot))
-    } else if (!keepExisting) {
-      remove.run(path)
-    }
-  }
 }
 
-export function deleteResumePointRow(db: SyncDatabase, path: string): void {
-  db.prepare('DELETE FROM resume_points WHERE path = ?').run(path)
-}
-
+/** Resume points outlive nothing: drop those whose parse row was pruned or repaired away. */
 export function deleteOrphanResumePoints(db: SyncDatabase): boolean {
   return (
     Number(
