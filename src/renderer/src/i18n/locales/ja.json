@@ -1128,7 +1128,6 @@
       "description": "名前、メモリー、オートメーションを持つ、あなたの AI チームメイトです。",
       "slackConnected": "接続済み",
       "permissionSameAsChats": "チャットと同じ",
-      "permissionSameAsChatsDescription": "チャットの権限設定に従い、新規チャットと同じ状態で開始します。",
       "enable": "ボットを有効にする",
       "enableDescription": "サーバー上のボットも含め、このコンピュータにボットを表示します。このコンピュータ上のボットはメッセージの受信とオートメーションの実行ができるようになります。オフにすると非表示になりますが、フォルダー、メモリー、チャットはそのまま残ります。",
       "slackStatus": {

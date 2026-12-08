@@ -1674,7 +1674,7 @@
       "reachHeading": "What {{name}} can reach",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachPermission": "New conversations start in {{mode}}",
-      "reachPermissionUnknown": "New conversations start from your chat permission setting",
+      "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
       "reject": "Reject",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
