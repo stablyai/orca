@@ -35,6 +35,7 @@ import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-s
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
@@ -111,6 +112,10 @@ export async function registerFilesystemGitStatusHandlers(
           noteWslDistroWokenForPath(args.worktreePath, wakeDistro)
         }
         return status
+      } catch (error) {
+        // Polls may be paused (hidden window); the running signal re-asks once the distro runs.
+        broadcastWhenRefusedWslDistroRuns(error)
+        throw error
       } finally {
         gitStatusCancellations.finish(event, args.requestToken, controller)
       }

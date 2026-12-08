@@ -12,6 +12,7 @@ import { splitPathSegments } from '../../../../../../shared/file-access/cross-pl
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 
 type UseFileExplorerTreeLoadEffectsParams = {
   /** The store worktree id, keying the user's own switches to this workspace. */
@@ -143,6 +144,8 @@ export function useFileExplorerTreeLoadEffects({
       retryAfterContactRef.current()
     )
   }, [runtimeEnvironmentId])
+  // A WSL distro that refused a read as stopped now runs, however it started: relist a failed root.
+  useEffect(() => subscribeWslDistroRunning(() => retryAfterContactRef.current()), [])
 
   useEffect(() => {
     if (

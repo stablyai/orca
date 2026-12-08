@@ -10,7 +10,7 @@ type HeldRead = {
   resolve: (listing: FileExplorerDirectoryListing) => void
   reject: (error: Error) => void
 }
-const reads = vi.hoisted(() => ({ pending: [] as HeldRead[] }))
+const reads = vi.hoisted((): { pending: HeldRead[] } => ({ pending: [] }))
 vi.mock('./file-explorer-directory-listing', async (importOriginal) => ({
   ...(await importOriginal<typeof DirectoryListingModule>()),
   readFileExplorerDirectory: (

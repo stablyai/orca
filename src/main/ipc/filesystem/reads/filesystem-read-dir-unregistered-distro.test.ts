@@ -20,8 +20,13 @@ vi.mock('../../../wsl/discovery/wsl-distro-registry-id', () => ({
   )
 }))
 vi.mock('../../../wsl/discovery/distro-catalog', () => ({ forgetUnregisteredWslDistro: vi.fn() }))
+vi.mock('../../preflight/preflight-wsl-refusal-retry', () => ({
+  broadcastWhenRefusedWslDistroRuns: vi.fn()
+}))
 
 const { guardWslUncPathAccess } = await import('../../../wsl/filesystem/wsl-unc-access-gate')
+const { broadcastWhenRefusedWslDistroRuns } =
+  await import('../../preflight/preflight-wsl-refusal-retry')
 
 beforeEach(() => {
   vi.stubGlobal('process', { ...process, platform: 'win32' })
@@ -45,4 +50,22 @@ it('reports a share read whose distro the registry no longer lists as not instal
       dirPath: '\\\\wsl.localhost\\Ubuntu\\home\\u\\project'
     })
   ).rejects.toThrow("WSL distro 'Ubuntu' is not installed.")
+})
+
+it('asks to hear when a distro that refused the read as stopped runs, so the explorer relists', async () => {
+  const handlers = new Map<string, IpcHandleListener>()
+  const ipc: IpcHandleRegistrar = { handle: (channel, listener) => handlers.set(channel, listener) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs:readDir reads the store only on a path the guard refused here.
+  const context = { store: {} } as FilesystemHandlerContext
+  registerFilesystemReadHandlers(context, ipc)
+  const refusal = new WslDistroStoppedError('Debian')
+  vi.mocked(guardWslUncPathAccess).mockRejectedValue(refusal)
+
+  await expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs:readDir never reads its event.
+    handlers.get('fs:readDir')?.({} as IpcMainInvokeEvent, {
+      dirPath: '\\\\wsl.localhost\\Debian\\home\\u\\project'
+    })
+  ).rejects.toBe(refusal)
+  expect(broadcastWhenRefusedWslDistroRuns).toHaveBeenCalledWith(refusal)
 })
