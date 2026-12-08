@@ -9,6 +9,7 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
 
@@ -32,29 +33,25 @@ export type RecoveryTranscriptReader = (
 ) => Promise<string | undefined>
 
 export async function collectRecoveryHistorySubjects(
-  affected: readonly {
-    record?: AgentSessionRecord
-    subject?: { kind: 'terminal'; resumes: boolean; transcriptPath?: string; model?: string }
-    home: AgentSessionAccountHome
-  }[],
+  affected: readonly AutomaticAccountSwitchCut[],
   transcript: RecoveryTranscriptReader,
   launchEnv: NodeJS.ProcessEnv,
   assertCurrent: () => void
 ): Promise<RecoveryHistorySubject[] | null> {
   const subjects: RecoveryHistorySubject[] = []
-  for (const entry of affected) {
+  for (const { record, subject, home } of affected) {
     assertCurrent()
-    if (entry.record) {
-      const transcriptPath = await transcript(entry.record, launchEnv, assertCurrent)
+    if (record) {
+      const transcriptPath = await transcript(record, launchEnv, assertCurrent)
       if (!transcriptPath) {
         return null
       }
-      subjects.push({ record: entry.record, transcriptPath })
-    } else if (entry.subject?.kind === 'terminal' && entry.subject.resumes) {
+      subjects.push({ record, transcriptPath })
+    } else if (subject?.kind === 'terminal' && subject.resumes) {
       subjects.push({
-        accountHome: entry.home,
-        transcriptPath: entry.subject.transcriptPath,
-        ...(entry.subject.model ? { model: entry.subject.model } : {})
+        accountHome: home,
+        transcriptPath: subject.transcriptPath,
+        ...(subject.model && { model: subject.model })
       })
     }
   }
