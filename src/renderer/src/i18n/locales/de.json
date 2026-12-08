@@ -948,7 +948,8 @@
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
         "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen.",
-        "copilotToggleDescription": "Verbleibendes KI-Guthaben für dein GitHub Copilot CLI-Konto anzeigen."
+        "copilotToggleDescription": "Verbleibendes KI-Guthaben für dein GitHub Copilot CLI-Konto anzeigen.",
+        "deepseekToggleDescription": "DeepSeek-API-Prepaid-Guthaben anzeigen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6252,7 +6253,8 @@
             "windowWeeks": "{{value0}} Wo.",
             "museUsageMenu": "Muse-Nutzung",
             "antigravityUsageMenu": "Antigravity-Nutzung",
-            "copilotUsageMenu": "Copilot-Nutzung"
+            "copilotUsageMenu": "Copilot-Nutzung",
+            "deepseekUsageMenu": "DeepSeek-Guthaben"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -6686,6 +6688,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Guthaben",
+            "currencyBalance": "Guthaben ({{currency}})",
+            "granted": "Gewährt: {{amount}}",
+            "insufficientBalance": "Nicht genügend Guthaben für API-Aufrufe",
+            "insufficientShort": "Guthaben reicht nicht aus",
+            "noBalanceEntries": "Kein Guthaben gemeldet",
+            "splitShort": "(Aufgeladen: {{toppedUp}} · Gewährt: {{granted}})",
+            "toppedUp": "Aufgeladen: {{amount}}"
           }
         }
       },

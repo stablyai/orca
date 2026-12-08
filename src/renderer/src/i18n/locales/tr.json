@@ -948,7 +948,8 @@
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
         "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster.",
-        "copilotToggleDescription": "GitHub Copilot CLI hesabınızın kalan yapay zekâ kredilerini gösterin."
+        "copilotToggleDescription": "GitHub Copilot CLI hesabınızın kalan yapay zekâ kredilerini gösterin.",
+        "deepseekToggleDescription": "DeepSeek API ön ödemeli bakiyesini gösterin."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6261,7 +6262,8 @@
             "windowWeeks": "{{value0}} hf",
             "museUsageMenu": "Muse kullanımı",
             "antigravityUsageMenu": "Antigravity Kullanımı",
-            "copilotUsageMenu": "Copilot kullanımı"
+            "copilotUsageMenu": "Copilot kullanımı",
+            "deepseekUsageMenu": "DeepSeek bakiyesi"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -6695,6 +6697,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Bakiye",
+            "currencyBalance": "Bakiye ({{currency}})",
+            "granted": "Verilen: {{amount}}",
+            "insufficientBalance": "API çağrıları için bakiye yetersiz",
+            "insufficientShort": "Bakiye yetersiz",
+            "noBalanceEntries": "Bakiye bildirilmedi",
+            "splitShort": "(Yüklenen: {{toppedUp}} · Verilen: {{granted}})",
+            "toppedUp": "Yüklenen: {{amount}}"
           }
         }
       },
