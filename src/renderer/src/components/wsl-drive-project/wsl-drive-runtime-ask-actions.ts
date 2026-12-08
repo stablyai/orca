@@ -1,48 +1,39 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  projectsPinnedBeforeGlobalSwitch,
-  snoozeWslDriveRuntimeAsk
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { snoozeWslDriveRuntimeAsk } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import type { AskWriteDeps } from './wsl-drive-runtime-ask-writes'
 
 export const WSL_DRIVE_ASK_CARD_CLASS =
   'mx-2 mb-2 shrink-0 rounded-md border border-border bg-worktree-sidebar-accent/40 p-2.5 text-worktree-sidebar-foreground'
 
-/** "Not now" writes only the snooze; the runtime and project stay exactly as they were. */
-export async function notNowWslDriveRuntimeAsk(
-  target: { projectId: string } | 'global-default'
-): Promise<void> {
-  const { settings, updateSettingsOrThrow } = useAppStore.getState()
-  const wslDriveRuntimeAsk = snoozeWslDriveRuntimeAsk(
-    settings?.wslDriveRuntimeAsk,
-    target,
-    Date.now()
-  )
-  await updateSettingsOrThrow({ wslDriveRuntimeAsk })
+/** The store's current state and writes, read at click time. */
+export function storeAskWriteDeps(): AskWriteDeps {
+  const state = useAppStore.getState()
+  return {
+    projects: state.projects,
+    repos: state.repos,
+    worktreePathsByRepo: Object.fromEntries(
+      Object.entries(selectWorktreesByRepo(state)).map(([repoId, worktrees]) => [
+        repoId,
+        worktrees.map((worktree) => worktree.path)
+      ])
+    ),
+    settings: state.settings,
+    updateProject: state.updateProject,
+    updateSettingsOrThrow: state.updateSettingsOrThrow,
+    warn: (message, error) => console.warn(message, error)
+  }
 }
 
-/** False when a write failed; the default then stays WSL, so the ask shows again. */
-export async function switchGlobalDefaultToWindows(): Promise<boolean> {
-  const { projects, repos, settings, updateProject, updateSettingsOrThrow } = useAppStore.getState()
-  try {
-    // Projects inheriting WSL keep it until their own ask; only new projects get Windows.
-    for (const pin of projectsPinnedBeforeGlobalSwitch(
-      projects,
-      repos,
-      settings?.localWindowsRuntimeDefault
-    )) {
-      const saved = await updateProject(
-        pin.projectId,
-        { localWindowsRuntimePreference: pin.preference },
-        LOCAL_EXECUTION_HOST_ID
-      )
-      if (saved === false) {
-        return false
-      }
-    }
-    await updateSettingsOrThrow({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
-    return true
-  } catch {
-    return false
-  }
+/** "Not now" writes only the snooze, which holds every one of these asks back. */
+export async function notNowWslDriveRuntimeAsk(): Promise<void> {
+  await useAppStore
+    .getState()
+    .updateSettingsOrThrow({ wslDriveRuntimeAsk: snoozeWslDriveRuntimeAsk(Date.now()) })
+}
+
+export function askSaveFailedToast(): void {
+  toast.error(translate('wslDriveRuntimeAsk.saveFailed', "Couldn't save your choice. Try again."))
 }

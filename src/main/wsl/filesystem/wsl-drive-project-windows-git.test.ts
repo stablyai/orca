@@ -4,6 +4,7 @@ import type { LocalWindowsRuntimePreference } from '../../../shared/execution-ho
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
+  alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
@@ -18,6 +19,7 @@ function setup(
     links?: string[]
     gitMissing?: boolean
     wslAvailable?: boolean
+    mappedIntoWsl?: boolean
   } = {}
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the conversion reads only these fields
@@ -59,7 +61,8 @@ function setup(
         availableWslDistros: ['Ubuntu']
       }),
     runWindowsGit,
-    readWorktreeLinks: async () => options.links ?? []
+    readWorktreeLinks: async () => options.links ?? [],
+    driveMapsIntoWsl: () => options.mappedIntoWsl === true
   }
   const writes = (): string[][] =>
     runWindowsGit.mock.calls.map(([args]) => args).filter((args) => !args.includes('--get'))
@@ -115,7 +118,8 @@ describe('converting a Windows-drive WSL project to Windows', () => {
   it.each([
     ['wsl-authored-worktrees', { links: ['/mnt/c/src/app-wt/.git'] }],
     ['worktree-folder-in-distro', { worktreeBasePath: '\\\\wsl.localhost\\Ubuntu\\home\\me' }],
-    ['windows-git-missing', { gitMissing: true }]
+    ['windows-git-missing', { gitMissing: true }],
+    ['not-windows-drive', { mappedIntoWsl: true }]
   ])('a %s blocker stops it without writing to the repo', async (kind, options) => {
     // Already on Windows Git, so only the Windows route reaches these checks.
     const preference = { kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' } as const
@@ -127,6 +131,43 @@ describe('converting a Windows-drive WSL project to Windows', () => {
     expect(result.ok).toBe(false)
     expect(!result.ok && result.blockers.map((blocker) => blocker.kind)).toEqual([kind])
     expect(writes().filter((args) => args[0] === 'config')).toEqual([])
+  })
+
+  it('writes no line endings itself; they follow only once the runtime is saved', async () => {
+    const { deps, writes } = setup()
+    const result = await convertWslDriveProjectToWindowsGit(deps, 'p1', {
+      alignLineEndings: true,
+      target: 'windows'
+    })
+    expect(result.ok).toBe(true)
+    expect(writes().filter((args) => args[0] === 'config')).toEqual([])
+    expect(await alignWslDriveProjectLineEndings(deps, 'p1')).toEqual(['r1'])
+    expect(writes().filter((args) => args[0] === 'config')).toEqual([
+      ['config', '--local', 'core.autocrlf', 'true']
+    ])
+  })
+
+  it("converts past another host's repo, which the Windows runtime leaves alone, but not past a WSL folder", async () => {
+    const { deps } = setup()
+    const sshRepo = { id: 'r2', path: '/srv/app', kind: 'git' as const, connectionId: 'ssh-1' }
+    const uncRepo = {
+      id: 'r3',
+      path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
+      kind: 'git' as const
+    }
+    const withRepo = (extra: Partial<Repo>): WslDriveProjectDeps => ({
+      ...deps,
+      getProjects: () =>
+        deps.getProjects().map((p) => ({ ...p, sourceRepoIds: ['r1', 'r2', 'r3'] })),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the conversion reads only these fields
+      getRepos: () => [...deps.getRepos(), extra as Repo]
+    })
+    const windows = { alignLineEndings: false, target: 'windows' } as const
+    expect((await convertWslDriveProjectToWindowsGit(withRepo(sshRepo), 'p1', windows)).ok).toBe(
+      true
+    )
+    const blocked = await convertWslDriveProjectToWindowsGit(withRepo(uncRepo), 'p1', windows)
+    expect(!blocked.ok && blocked.blockers).toEqual([{ kind: 'not-windows-drive', repoId: 'r3' }])
   })
 
   it('is idempotent: a project already on Windows converts again with no writes', async () => {

@@ -32001,18 +32001,21 @@
     "notNow": "Agora não",
     "global": {
       "title": "Tornar o Windows o ambiente padrão",
-      "why": "Novos projetos são executados no WSL por padrão. O Orca vai encerrar o suporte a agentes no WSL para projetos em unidades do Windows, então novos projetos devem ser executados no Windows. Projetos que usam WSL agora continuam assim até você escolher para cada um.",
+      "why": "Novos projetos são executados no WSL por padrão. O Orca vai encerrar o suporte a agentes no WSL para projetos em unidades do Windows, então novos projetos devem ser executados no Windows, onde os agentes podem precisar que você entre novamente. Projetos que usam WSL agora continuam assim, com os logins dos seus agentes, até você escolher para cada um.",
       "useWindows": "Usar Windows"
     },
     "project": {
       "title": "Executar {{name}} no Windows",
       "why": "{{name}} está em uma unidade do Windows, mas é executado em {{distro}}. O Orca vai encerrar esse suporte, então execute-o no Windows (recomendado). Os agentes podem precisar que você entre novamente no Windows.",
-      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela.",
-      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá.",
-      "review": "Novos terminais e agentes em {{name}} iniciam no Windows. Abas, chats e espaços de trabalho permanecem; terminais em execução continuam até você fechá-los.",
+      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela. Alterações não confirmadas não são copiadas.",
+      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá. Alterações não confirmadas não são copiadas.",
+      "review": "Novos terminais e agentes em {{name}} iniciam no Windows. Abas e espaços de trabalho permanecem, mas chats iniciados no WSL não podem ser retomados no Windows.",
       "runOnWindows": "Executar no Windows",
       "clone": "Clonar em {{distro}}",
-      "confirm": "Executar no Windows"
+      "confirm": "Executar no Windows",
+      "lineEndings": "Salvar também core.autocrlf=true neste repositório, para que o Git em um shell WSL concorde com o Git para Windows sobre finais de linha.",
+      "lineEndingsFailed": "O Orca não conseguiu definir core.autocrlf neste repositório.",
+      "wslFolder": "Parte de {{name}} está dentro de {{distro}}, então o projeto não pode mudar para o Windows por inteiro. Clone o repositório da unidade do Windows em {{distro}} ou remova primeiro a pasta do WSL do projeto."
     }
   },
   "wslDriveUnc": {

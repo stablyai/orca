@@ -1,0 +1,98 @@
+import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  saveWindowsRuntime,
+  switchGlobalDefaultToWindows,
+  type AskWriteDeps
+} from './wsl-drive-runtime-ask-writes'
+
+type ProjectUpdates = ProjectUpdateArgs['updates']
+
+function deps(overrides: Partial<AskWriteDeps> = {}) {
+  const calls: string[] = []
+  const base: AskWriteDeps = {
+    projects: [
+      {
+        id: 'a',
+        displayName: 'a',
+        sourceRepoIds: ['ra'],
+        localWindowsRuntimePreference: undefined
+      },
+      { id: 'b', displayName: 'b', sourceRepoIds: ['rb'], localWindowsRuntimePreference: undefined }
+    ],
+    repos: [
+      { id: 'ra', path: 'C:\\src\\a', connectionId: null },
+      { id: 'rb', path: 'C:\\src\\b', connectionId: null }
+    ],
+    worktreePathsByRepo: {},
+    settings: {
+      localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' },
+      localAccountRuntime: 'auto',
+      wslDriveLegacyGitRepoIds: ['ra', 'other']
+    },
+    updateProject: vi.fn(
+      async (projectId: string, updates: Partial<GlobalSettings> | ProjectUpdates) => {
+        calls.push(`project:${projectId}:${JSON.stringify(updates)}`)
+        return true
+      }
+    ),
+    updateSettingsOrThrow: vi.fn(async (updates: Partial<GlobalSettings> | ProjectUpdates) => {
+      calls.push(`settings:${JSON.stringify(updates)}`)
+    }),
+    warn: vi.fn(),
+    ...overrides
+  }
+  return { deps: base, calls }
+}
+
+describe('switchGlobalDefaultToWindows', () => {
+  it('pins every inheriting project before one save flips the default and holds the account target', async () => {
+    const { deps: d, calls } = deps()
+    expect(await switchGlobalDefaultToWindows(d)).toBe(true)
+    expect(calls).toEqual([
+      'project:a:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
+      'project:b:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
+      'settings:{"localAccountRuntime":"wsl","localAccountWslDistro":"Ubuntu","localWindowsRuntimeDefault":{"kind":"windows-host"}}'
+    ])
+  })
+
+  it('stops at a failed pin and never flips the default', async () => {
+    const { deps: d, calls } = deps({
+      updateProject: vi.fn(async (projectId: string) => {
+        calls.push(`project:${projectId}`)
+        return false
+      })
+    })
+    expect(await switchGlobalDefaultToWindows(d)).toBe(false)
+    expect(calls).toEqual(['project:a'])
+    expect(d.updateSettingsOrThrow).not.toHaveBeenCalled()
+  })
+})
+
+describe('saveWindowsRuntime', () => {
+  it('saves Windows explicitly, then drops only this project from the legacy Git split', async () => {
+    const { deps: d, calls } = deps()
+    expect(await saveWindowsRuntime(d, 'a')).toBe(true)
+    expect(calls).toEqual([
+      'project:a:{"localWindowsRuntimePreference":{"kind":"windows-host"}}',
+      'settings:{"wslDriveLegacyGitRepoIds":["other"]}'
+    ])
+  })
+
+  it('reports a failed legacy cleanup without undoing the saved runtime', async () => {
+    const { deps: d } = deps({
+      updateSettingsOrThrow: vi.fn(async () => {
+        throw new Error('disk full')
+      })
+    })
+    expect(await saveWindowsRuntime(d, 'a')).toBe(true)
+    expect(d.warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes nothing more when the runtime save fails', async () => {
+    const { deps: d } = deps({ updateProject: vi.fn(async () => false) })
+    expect(await saveWindowsRuntime(d, 'a')).toBe(false)
+    expect(d.updateSettingsOrThrow).not.toHaveBeenCalled()
+  })
+})

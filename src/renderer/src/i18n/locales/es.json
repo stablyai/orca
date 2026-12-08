@@ -27529,18 +27529,21 @@
     "notNow": "Ahora no",
     "global": {
       "title": "Usar Windows como entorno predeterminado",
-      "why": "Los proyectos nuevos se ejecutan en WSL de forma predeterminada. Orca dejará de admitir agentes en WSL para proyectos en unidades de Windows, así que los proyectos nuevos deberían ejecutarse en Windows. Los proyectos que ahora usan WSL lo mantienen hasta que elijas para cada uno.",
+      "why": "Los proyectos nuevos se ejecutan en WSL de forma predeterminada. Orca dejará de admitir agentes en WSL para proyectos en unidades de Windows, así que los proyectos nuevos deberían ejecutarse en Windows, donde es posible que los agentes necesiten que vuelvas a iniciar sesión. Los proyectos que ahora usan WSL lo mantienen, junto con los inicios de sesión de sus agentes, hasta que elijas para cada uno.",
       "useWindows": "Usar Windows"
     },
     "project": {
       "title": "Ejecutar {{name}} en Windows",
       "why": "{{name}} está en una unidad de Windows pero se ejecuta en {{distro}}. Orca dejará de admitirlo, así que ejecútalo en Windows (recomendado). Es posible que los agentes necesiten que vuelvas a iniciar sesión en Windows.",
-      "cloneOffer": "Para seguir trabajando en {{distro}}, clona el repositorio allí.",
-      "cloneLater": "Para seguir trabajando en {{distro}}, añádelo como host WSL en Configuración y clona el repositorio allí.",
-      "review": "Los terminales y agentes nuevos de {{name}} se inician en Windows. Sus pestañas, chats y espacios de trabajo se mantienen; los terminales en ejecución siguen hasta que los cierres.",
+      "cloneOffer": "Para seguir trabajando en {{distro}}, clona el repositorio allí. Los cambios sin confirmar no se copian.",
+      "cloneLater": "Para seguir trabajando en {{distro}}, añádelo como host WSL en Configuración y clona el repositorio allí. Los cambios sin confirmar no se copian.",
+      "review": "Los terminales y agentes nuevos de {{name}} se inician en Windows. Sus pestañas y espacios de trabajo se mantienen, pero los chats iniciados en WSL no se pueden reanudar en Windows.",
       "runOnWindows": "Ejecutar en Windows",
       "clone": "Clonar en {{distro}}",
-      "confirm": "Ejecutar en Windows"
+      "confirm": "Ejecutar en Windows",
+      "lineEndings": "Guardar también core.autocrlf=true en este repositorio, para que Git en un shell de WSL coincida con Git para Windows en los finales de línea.",
+      "lineEndingsFailed": "Orca no pudo establecer core.autocrlf en este repositorio.",
+      "wslFolder": "Parte de {{name}} está dentro de {{distro}}, así que no puede pasar a Windows por completo. Clona su repositorio de la unidad de Windows en {{distro}} o quita primero la carpeta de WSL del proyecto."
     }
   },
   "wslDriveUnc": {

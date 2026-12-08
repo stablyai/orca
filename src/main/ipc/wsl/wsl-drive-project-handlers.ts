@@ -1,8 +1,4 @@
-/**
- * IPC for converting a WSL-runtime project on a Windows drive to Windows Git (D1c) or to the Windows
- * runtime. Refused off Windows, and for Windows Git while the WSL hosts gate is closed, before
- * anything is read.
- */
+// WSL-runtime Windows-drive project -> Windows Git (D1c) or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -13,6 +9,11 @@ import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
+  isWslMappedDriveLastKnownInWsl,
+  wslMappedDriveAnswers
+} from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import {
+  alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
@@ -22,7 +23,9 @@ import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-p
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
-  'wslDriveProject:repairWorktrees'
+  'wslDriveProject:repairWorktrees',
+  'wslDriveProject:alignLineEndings',
+  'wslDriveProject:mappedDrives'
 ] as const
 
 export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRuntimeService): void {
@@ -30,6 +33,7 @@ export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRunti
     ipcMain.removeHandler(channel)
   }
   registerWslDriveUncConversionHandlers(store, runtime)
+  registerWindowsTargetHandlers(store)
   ipcMain.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(
@@ -51,11 +55,22 @@ export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRunti
   // A user's click only; Git for Windows rewrites just the named worktrees' links.
   ipcMain.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
-    return repairWslDriveProjectWorktrees(gatedDeps(store), {
+    const target = readTarget('target' in request ? request.target : undefined)
+    return repairWslDriveProjectWorktrees(gatedDeps(store, target), {
       projectId: requireId('projectId' in request ? request.projectId : undefined),
       repoId: requireId('repoId' in request ? request.repoId : undefined)
     })
   })
+}
+
+function registerWindowsTargetHandlers(store: Store): void {
+  ipcMain.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
+    alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
+  )
+  // Last-known answers only: reading a drive mapped to a distro share would boot the distro.
+  ipcMain.handle('wslDriveProject:mappedDrives', () =>
+    wslMappedDriveAnswers().map(({ letter, share }) => ({ letter, share }))
+  )
 }
 
 function requireId(value: unknown): string {
@@ -90,6 +105,7 @@ function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProject
     // Host Git on purpose: this checks whether Git for Windows can take the project over.
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true })).stdout,
-    readWorktreeLinks
+    readWorktreeLinks,
+    driveMapsIntoWsl: (path) => isWslMappedDriveLastKnownInWsl(path.slice(0, 1))
   }
 }

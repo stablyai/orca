@@ -31179,18 +31179,21 @@
     "notNow": "以后再说",
     "global": {
       "title": "将 Windows 设为默认运行环境",
-      "why": "新项目默认在 WSL 中运行。Orca 将停止支持在 WSL 中为 Windows 驱动器上的项目运行智能体，因此新项目应在 Windows 上运行。当前使用 WSL 的项目会保持不变，直到你逐个做出选择。",
+      "why": "新项目默认在 WSL 中运行。Orca 将停止支持在 WSL 中为 Windows 驱动器上的项目运行智能体，因此新项目应在 Windows 上运行，智能体可能需要你重新登录。当前使用 WSL 的项目会保留 WSL 及其智能体登录，直到你逐个做出选择。",
       "useWindows": "使用 Windows"
     },
     "project": {
       "title": "在 Windows 上运行 {{name}}",
       "why": "{{name}} 位于 Windows 驱动器上，却在 {{distro}} 中运行。Orca 将停止支持这种方式，请改为在 Windows 上运行（推荐）。智能体可能需要你在 Windows 上重新登录。",
-      "cloneOffer": "若要继续在 {{distro}} 中工作，请改为将仓库克隆到其中。",
-      "cloneLater": "若要继续在 {{distro}} 中工作，请在设置中将其添加为 WSL 主机，然后把仓库克隆到那里。",
-      "review": "{{name}} 中新的终端和智能体将在 Windows 上启动。其标签页、聊天和工作区保持不变；正在运行的终端会一直运行到你关闭为止。",
+      "cloneOffer": "若要继续在 {{distro}} 中工作，请改为将仓库克隆到其中。未提交的更改不会被复制。",
+      "cloneLater": "若要继续在 {{distro}} 中工作，请在设置中将其添加为 WSL 主机，然后把仓库克隆到那里。未提交的更改不会被复制。",
+      "review": "{{name}} 中新的终端和智能体将在 Windows 上启动。标签页和工作区保持不变，但在 WSL 中开始的聊天无法在 Windows 上继续。",
       "runOnWindows": "在 Windows 上运行",
       "clone": "克隆到 {{distro}}",
-      "confirm": "在 Windows 上运行"
+      "confirm": "在 Windows 上运行",
+      "lineEndings": "同时在此仓库中保存 core.autocrlf=true，让 WSL shell 中的 Git 与 Git for Windows 的换行处理一致。",
+      "lineEndingsFailed": "Orca 无法在此仓库中设置 core.autocrlf。",
+      "wslFolder": "{{name}} 的一部分位于 {{distro}} 中，因此无法整体切换到 Windows。请将其 Windows 驱动器上的仓库克隆到 {{distro}}，或先从项目中移除该 WSL 文件夹。"
     }
   },
   "wslDriveUnc": {

@@ -26695,18 +26695,21 @@
     "notNow": "後で",
     "global": {
       "title": "Windows を既定のランタイムにする",
-      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL のAgentを実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。現在 WSL を使っているプロジェクトは、個別に選ぶまでそのままです。",
+      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
       "useWindows": "Windows を使う"
     },
     "project": {
       "title": "{{name}} を Windows で実行",
       "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agentは Windows で再度サインインが必要になる場合があります。",
-      "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。",
-      "cloneLater": "{{distro}} で作業を続けるには、設定で WSL ホストとして追加し、そこにリポジトリをクローンしてください。",
-      "review": "{{name}} の新規ターミナルとAgentは Windows で起動します。タブ、チャット、ワークスペースはそのままで、実行中のターミナルは閉じるまで動き続けます。",
+      "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。コミットしていない変更はコピーされません。",
+      "cloneLater": "{{distro}} で作業を続けるには、設定で WSL ホストとして追加し、そこにリポジトリをクローンしてください。コミットしていない変更はコピーされません。",
+      "review": "{{name}} の新規ターミナルと Agent は Windows で起動します。タブとワークスペースはそのままですが、WSL で始めたチャットは Windows で再開できません。",
       "runOnWindows": "Windows で実行",
       "clone": "{{distro}} にクローン",
-      "confirm": "Windows で実行"
+      "confirm": "Windows で実行",
+      "lineEndings": "このリポジトリに core.autocrlf=true も保存し、WSL シェルの Git が改行コードについて Git for Windows と一致するようにします。",
+      "lineEndingsFailed": "このリポジトリに core.autocrlf を設定できませんでした。",
+      "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。"
     }
   },
   "wslDriveUnc": {

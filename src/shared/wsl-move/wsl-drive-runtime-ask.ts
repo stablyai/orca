@@ -1,27 +1,19 @@
-/**
- * The once-only ask for Windows-drive (`C:\…`) projects whose runtime is WSL, and for a WSL global
- * default: their agents ran through the WSL bridge, which is going away. Decided from saved state
- * only, so evaluating it never spawns wsl.exe or boots a distro. Answering is always a click.
- */
+// Once-only ask for Windows-drive projects running in WSL (bridge going away); reads saved state only, never wsl.exe.
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { resolveProjectExecutionRuntime } from '../execution-host/project-execution-runtime'
 import {
   normalizeGlobalWindowsRuntimeDefault,
-  type GlobalWindowsRuntimeDefault,
-  type LocalWindowsRuntimePreference
+  type GlobalWindowsRuntimeDefault
 } from '../execution-host/project-runtime-preference'
 import { parseWslUncPath } from '../file-access/wsl-paths'
 import type { Project } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 
-/** "Not now" holds the ask back this long. */
+/** "Not now" holds every one of these asks back this long. */
 export const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
-/** When each "Not now" lapses (epoch ms). Nothing else is stored: an answer changes the runtime. */
-export type WslDriveRuntimeAskState = {
-  projects?: Record<string, number>
-  globalDefault?: number
-}
+/** One snooze for all the asks, so a "Not now" never just reveals the next card. */
+export type WslDriveRuntimeAskState = { notNowUntil?: number }
 
 export type WslDriveRuntimeAskSetting = {
   /** "Not now" on the ask to move WSL-runtime Windows-drive projects to Windows. */
@@ -37,23 +29,57 @@ export type WslDriveRuntimeAskProject = {
   displayName: string
   /** Null when the WSL runtime names no distro (a global default left without one). */
   distro: string | null
+  /** The first Windows-drive repo's remote, for "Clone into <distro>". */
+  cloneUrl: string | null
+  /** A folder lives in WSL too, which the Windows runtime would break: only Clone is offered. */
+  hasWslFolder: boolean
 }
 
-type AskProject = Pick<
+export type AskProject = Pick<
   Project,
   'id' | 'displayName' | 'sourceRepoIds' | 'localWindowsRuntimePreference'
 >
-type AskRepo = Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
+export type AskRepo = Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> &
+  Partial<Pick<Repo, 'gitRemoteIdentity'>>
 
-function isWindowsDrivePath(path: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(path)
+/** Drive letter -> the share main last learned it maps to, without reading it; missing = unknown. */
+export type DriveShares = Readonly<Record<string, string | null>>
+
+const DRIVE_PATH = /^([A-Za-z]):[\\/]/
+
+/** A local drive (not one mapped to a `\\wsl.localhost` or `\\wsl$` share), known without a read. */
+export function isKnownWindowsDrivePath(path: string, shares: DriveShares): boolean {
+  const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase()
+  if (!letter) {
+    return false
+  }
+  if (letter === 'C') {
+    return true
+  }
+  // Unknown letters wait: reading a drive mapped to a distro share would boot that distro.
+  const share = shares[letter]
+  return share !== undefined && (share === null || parseWslUncPath(share) === null)
 }
 
-function snoozed(until: number | undefined, now: number): boolean {
-  return typeof until === 'number' && now < until
+/** A `\\wsl.localhost`/`\\wsl$` folder, or one on a drive last known mapped to such a share. */
+function isWslFolderPath(path: string, shares: DriveShares): boolean {
+  if (parseWslUncPath(path)) {
+    return true
+  }
+  const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase()
+  const share = letter ? shares[letter] : undefined
+  return typeof share === 'string' && parseWslUncPath(share) !== null
 }
 
-/** The WSL distro the project runs in, or undefined when its runtime isn't WSL. */
+/** True while a "Not now" holds; a lapse further away than the snooze means the clock went back. */
+export function wslDriveRuntimeAskSnoozed(
+  settings: WslDriveRuntimeAskSettings | null | undefined,
+  now: number
+): boolean {
+  const until = settings?.wslDriveRuntimeAsk?.notNowUntil
+  return typeof until === 'number' && now < until && until - now <= WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS
+}
+
 function wslDistroOf(
   project: AskProject,
   globalDefault: GlobalWindowsRuntimeDefault | undefined
@@ -71,104 +97,63 @@ function wslDistroOf(
   return resolution.runtime.kind === 'wsl' ? resolution.runtime.distro : undefined
 }
 
-/** Projects to ask about: every folder on a local Windows drive, runtime WSL, not held back. */
+/** Projects to ask about: every folder on a local Windows drive, runtime WSL, no "Not now" holding. */
 export function wslDriveRuntimeAskProjects(input: {
   isWindows: boolean
   projects: readonly AskProject[]
   repos: readonly AskRepo[]
+  driveShares: DriveShares
   settings: WslDriveRuntimeAskSettings | null | undefined
   now: number
 }): WslDriveRuntimeAskProject[] {
-  if (!input.isWindows || !input.settings) {
+  if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
     return []
   }
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
   const asks: WslDriveRuntimeAskProject[] = []
   for (const project of input.projects) {
-    if (snoozed(input.settings.wslDriveRuntimeAsk?.projects?.[project.id], input.now)) {
-      continue
-    }
-    const repos = project.sourceRepoIds.map((id) => reposById.get(id))
-    const onWindowsDrive =
-      repos.length > 0 &&
-      repos.every(
-        (repo) =>
-          repo !== undefined &&
-          getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-          isWindowsDrivePath(repo.path)
+    // Other hosts' repos don't follow this computer's runtime, so only local ones count.
+    const local = project.sourceRepoIds
+      .map((id) => reposById.get(id))
+      .filter(
+        (repo): repo is AskRepo =>
+          repo !== undefined && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
       )
-    if (!onWindowsDrive) {
+    const onDrive = local.filter((repo) => isKnownWindowsDrivePath(repo.path, input.driveShares))
+    const inWsl = local.filter((repo) => isWslFolderPath(repo.path, input.driveShares))
+    // A local folder of unknown kind waits until its drive is known.
+    if (onDrive.length === 0 || onDrive.length + inWsl.length !== local.length) {
       continue
     }
     const distro = wslDistroOf(project, input.settings.localWindowsRuntimeDefault)
     if (distro !== undefined) {
-      asks.push({ projectId: project.id, displayName: project.displayName, distro })
+      const remote = onDrive.find((repo) => repo.gitRemoteIdentity?.remoteUrl)?.gitRemoteIdentity
+      asks.push({
+        projectId: project.id,
+        displayName: project.displayName,
+        distro,
+        cloneUrl: remote?.remoteUrl ?? null,
+        hasWslFolder: inWsl.length > 0
+      })
     }
   }
   return asks
 }
 
-/** Whether to ask about a WSL global default. */
+/** Whether to ask about a WSL global default; one without a distro has nothing to switch from. */
 export function wslDriveRuntimeAsksGlobalDefault(input: {
   isWindows: boolean
   settings: WslDriveRuntimeAskSettings | null | undefined
   now: number
 }): boolean {
-  if (!input.isWindows || !input.settings) {
+  if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
     return false
   }
-  return (
-    normalizeGlobalWindowsRuntimeDefault(input.settings.localWindowsRuntimeDefault).kind ===
-      'wsl' && !snoozed(input.settings.wslDriveRuntimeAsk?.globalDefault, input.now)
-  )
+  const normalized = normalizeGlobalWindowsRuntimeDefault(input.settings.localWindowsRuntimeDefault)
+  return normalized.kind === 'wsl' && normalized.distro !== null
 }
 
 /** "Not now": the only write is the snooze itself. */
-export function snoozeWslDriveRuntimeAsk(
-  state: WslDriveRuntimeAskState | undefined,
-  target: { projectId: string } | 'global-default',
-  now: number
-): WslDriveRuntimeAskState {
-  const until = now + WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS
-  if (target === 'global-default') {
-    return { ...state, globalDefault: until }
-  }
-  return { ...state, projects: { ...state?.projects, [target.projectId]: until } }
-}
-
-/**
- * Switching the global default to Windows must not move a project behind the user's back: each local
- * one inheriting WSL keeps the distro it runs in now, explicitly, and a Windows-drive one gets its own
- * ask, whose blockers it hasn't passed yet.
- */
-export function projectsPinnedBeforeGlobalSwitch(
-  projects: readonly AskProject[],
-  repos: readonly AskRepo[],
-  globalDefault: GlobalWindowsRuntimeDefault | undefined
-): { projectId: string; preference: LocalWindowsRuntimePreference }[] {
-  const normalized = normalizeGlobalWindowsRuntimeDefault(globalDefault)
-  if (normalized.kind !== 'wsl' || !normalized.distro) {
-    return []
-  }
-  const reposById = new Map(repos.map((repo) => [repo.id, repo]))
-  const pins: { projectId: string; preference: LocalWindowsRuntimePreference }[] = []
-  for (const project of projects) {
-    const kind = project.localWindowsRuntimePreference?.kind
-    if (kind !== undefined && kind !== 'inherit-global') {
-      continue
-    }
-    const local = project.sourceRepoIds
-      .map((id) => reposById.get(id))
-      .filter(
-        (repo): repo is AskRepo =>
-          !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-      )
-    // With no saved runtime, a `\\wsl.localhost` folder runs in its own distro whatever the default.
-    const ownDistro = kind === undefined && local.some((repo) => parseWslUncPath(repo.path))
-    // No distro: it couldn't run in WSL anyway, so Windows moves nothing.
-    if (local.length > 0 && !ownDistro) {
-      pins.push({ projectId: project.id, preference: { kind: 'wsl', distro: normalized.distro } })
-    }
-  }
-  return pins
+export function snoozeWslDriveRuntimeAsk(now: number): WslDriveRuntimeAskState {
+  return { notNowUntil: now + WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS }
 }

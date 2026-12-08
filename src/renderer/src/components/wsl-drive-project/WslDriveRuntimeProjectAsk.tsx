@@ -7,15 +7,27 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
-import { notNowWslDriveRuntimeAsk, WSL_DRIVE_ASK_CARD_CLASS } from './wsl-drive-runtime-ask-actions'
+import { getProjectRuntimeSessionSummary } from '../settings/repository/runtime/repository-runtime-session-summary'
+import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
+import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
+import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import {
+  reportWslWorktreeRepair,
+  reportWslWorktreeRepairThrew
+} from '../wsl-move/wsl-worktree-repair-feedback'
+import {
+  askSaveFailedToast,
+  notNowWslDriveRuntimeAsk,
+  storeAskWriteDeps,
+  WSL_DRIVE_ASK_CARD_CLASS
+} from './wsl-drive-runtime-ask-actions'
+import { saveWindowsRuntime } from './wsl-drive-runtime-ask-writes'
 
 type Step =
   | { kind: 'ask' }
@@ -38,23 +50,14 @@ function useWslHostIdForDistro(distro: string | null): ExecutionHostId | null {
   })
 }
 
-/** Saves the explicit Windows runtime and drops the project's pre-rollout Git split, which no longer applies. */
-async function saveWindowsRuntime(projectId: string): Promise<boolean> {
-  const { projects, updateProject, updateSettings, settings } = useAppStore.getState()
-  const saved = await updateProject(
-    projectId,
-    { localWindowsRuntimePreference: { kind: 'windows-host' } },
-    LOCAL_EXECUTION_HOST_ID
+/** Live terminals and active tasks across the project's repos, as the runtime setting counts them. */
+function useSessionCount(
+  repoIds: readonly string[],
+  field: 'liveTerminalCount' | 'activeTaskCount'
+): number {
+  return useAppStore((s) =>
+    repoIds.reduce((sum, id) => sum + getProjectRuntimeSessionSummary(s, id)[field], 0)
   )
-  if (saved === false) {
-    return false
-  }
-  const repoIds = projects.find((project) => project.id === projectId)?.sourceRepoIds ?? []
-  const legacy = settings?.wslDriveLegacyGitRepoIds ?? []
-  if (legacy.some((id) => repoIds.includes(id))) {
-    void updateSettings({ wslDriveLegacyGitRepoIds: legacy.filter((id) => !repoIds.includes(id)) })
-  }
-  return true
 }
 
 export function WslDriveRuntimeProjectAsk({
@@ -64,13 +67,17 @@ export function WslDriveRuntimeProjectAsk({
 }): React.JSX.Element {
   const t = useTranslate()
   const [step, setStep] = useState<Step>({ kind: 'ask' })
-  const [alignLineEndings, setAlignLineEndings] = useState(true)
+  // Off by default: once on Windows, only a WSL shell in this repo would read the setting.
+  const [alignLineEndings, setAlignLineEndings] = useState(false)
   const hostId = useWslHostIdForDistro(ask.distro)
-  const { projectId, displayName: name } = ask
+  const { projectId, displayName: name, cloneUrl, hasWslFolder } = ask
+  const repoIds = useAppStore(
+    (s) => s.projects.find((project) => project.id === projectId)?.sourceRepoIds
+  )
+  const liveTerminalCount = useSessionCount(repoIds ?? [], 'liveTerminalCount')
+  const activeTaskCount = useSessionCount(repoIds ?? [], 'activeTaskCount')
+  const sessionWarning = getRuntimeSessionWarning({ liveTerminalCount, activeTaskCount }, t)
   const distro = ask.distro ?? 'WSL'
-  const failed = (): void => {
-    toast.error(t('wslDriveRuntimeAsk.saveFailed', "Couldn't save your choice. Try again."))
-  }
   const check = async (): Promise<void> => {
     setStep({ kind: 'checking' })
     try {
@@ -88,7 +95,7 @@ export function WslDriveRuntimeProjectAsk({
     try {
       const result = await window.api.wslDriveProject.convert({
         projectId,
-        alignLineEndings,
+        alignLineEndings: false,
         target: 'windows'
       })
       if (!result.ok) {
@@ -96,20 +103,52 @@ export function WslDriveRuntimeProjectAsk({
         return
       }
       // Success unmounts this card: the project no longer runs in WSL.
-      if (!(await saveWindowsRuntime(projectId))) {
+      if (!(await saveWindowsRuntime(storeAskWriteDeps(), projectId))) {
         setStep({ kind: 'review', preview })
-        failed()
+        askSaveFailedToast()
+        return
+      }
+      if (alignLineEndings) {
+        // Only now, so a failed runtime save never leaves the repo's config changed.
+        await window.api.wslDriveProject.alignLineEndings(projectId).catch(() => {
+          toast.error(
+            t(
+              'wslDriveRuntimeAsk.project.lineEndingsFailed',
+              'Orca could not set core.autocrlf in this repo.'
+            )
+          )
+        })
       }
     } catch {
       setStep({ kind: 'review', preview })
-      failed()
+      askSaveFailedToast()
+    }
+  }
+  // Git for Windows rewrites the WSL-made links, then the project is checked again.
+  const repairWorktrees = async (repoId: string): Promise<void> => {
+    try {
+      const result = await window.api.wslDriveProject.repairWorktrees({
+        projectId,
+        repoId,
+        target: 'windows'
+      })
+      if (reportWslWorktreeRepair(result, t)) {
+        await check()
+      }
+    } catch {
+      reportWslWorktreeRepairThrew(t)
     }
   }
   const clone = (): void => {
     if (hostId) {
-      useAppStore
-        .getState()
-        .openModal('add-repo', { entryRequest: { id: Date.now(), kind: 'clone', hostId } })
+      useAppStore.getState().openModal('add-repo', {
+        entryRequest: {
+          id: allocateEntryRequestId(),
+          kind: 'clone',
+          hostId,
+          ...(cloneUrl ? { cloneUrl } : {})
+        }
+      })
     }
   }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
@@ -135,39 +174,43 @@ export function WslDriveRuntimeProjectAsk({
               { name, distro }
             )}
           </p>
+          {hasWslFolder ? (
+            <p className="text-muted-foreground">
+              {t(
+                'wslDriveRuntimeAsk.project.wslFolder',
+                'Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.',
+                { name, distro }
+              )}
+            </p>
+          ) : null}
           {preview === null ? (
             <p className="text-muted-foreground">
               {hostId
                 ? t(
                     'wslDriveRuntimeAsk.project.cloneOffer',
-                    'To keep working in {{distro}}, clone the repository into it instead.',
+                    'To keep working in {{distro}}, clone the repository into it instead. Uncommitted work is not copied over.',
                     { distro }
                   )
                 : t(
                     'wslDriveRuntimeAsk.project.cloneLater',
-                    'To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there.',
+                    'To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there. Uncommitted work is not copied over.',
                     { distro }
                   )}
             </p>
           ) : null}
           {preview && preview.blockers.length > 0 ? (
-            <div role="alert" className="space-y-1 text-muted-foreground">
-              {preview.blockers.map((blocker) => (
-                <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
-                  {wslDriveProjectBlockerMessage(blocker, t)}
-                </p>
-              ))}
-            </div>
+            <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
           ) : null}
           {preview && preview.blockers.length === 0 ? (
             <>
               <p className="text-muted-foreground">
                 {t(
                   'wslDriveRuntimeAsk.project.review',
-                  'New terminals and agents in {{name}} start on Windows. Its tabs, chats and workspaces stay; running terminals keep going until you close them.',
+                  'New terminals and agents in {{name}} start on Windows. Its tabs and workspaces stay, but chats started in WSL can’t be resumed on Windows.',
                   { name }
                 )}
               </p>
+              {sessionWarning ? <p className="text-muted-foreground">{sessionWarning}</p> : null}
               {offersLineEndings ? (
                 <div className="flex items-start gap-2">
                   <Checkbox
@@ -177,8 +220,8 @@ export function WslDriveRuntimeProjectAsk({
                   />
                   <Label htmlFor={`wsl-drive-ask-line-endings-${projectId}`}>
                     {t(
-                      'wslDriveProject.lineEndings',
-                      'Also set core.autocrlf in this repo, so git in WSL terminals stops showing every file as changed.'
+                      'wslDriveRuntimeAsk.project.lineEndings',
+                      'Also save core.autocrlf=true in this repo, so Git run from a WSL shell agrees with Git for Windows on line endings.'
                     )}
                   </Label>
                 </div>
@@ -188,14 +231,16 @@ export function WslDriveRuntimeProjectAsk({
           <div className="flex flex-wrap gap-1.5">
             {preview === null ? (
               <>
-                <Button
-                  type="button"
-                  size="xs"
-                  disabled={step.kind === 'checking'}
-                  onClick={() => void check()}
-                >
-                  {t('wslDriveRuntimeAsk.project.runOnWindows', 'Run on Windows')}
-                </Button>
+                {hasWslFolder ? null : (
+                  <Button
+                    type="button"
+                    size="xs"
+                    disabled={step.kind === 'checking'}
+                    onClick={() => void check()}
+                  >
+                    {t('wslDriveRuntimeAsk.project.runOnWindows', 'Run on Windows')}
+                  </Button>
+                )}
                 {hostId ? (
                   <Button type="button" size="xs" variant="outline" onClick={clone}>
                     {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
@@ -206,7 +251,7 @@ export function WslDriveRuntimeProjectAsk({
                   size="xs"
                   variant="ghost"
                   disabled={step.kind === 'checking'}
-                  onClick={() => void notNowWslDriveRuntimeAsk({ projectId }).catch(failed)}
+                  onClick={() => void notNowWslDriveRuntimeAsk().catch(askSaveFailedToast)}
                 >
                   {t('wslDriveRuntimeAsk.notNow', 'Not now')}
                 </Button>
@@ -220,7 +265,12 @@ export function WslDriveRuntimeProjectAsk({
                     disabled={step.kind === 'converting'}
                     onClick={() => void convert(preview)}
                   >
-                    {t('wslDriveRuntimeAsk.project.confirm', 'Run on Windows')}
+                    {sessionWarning
+                      ? t(
+                          'auto.components.settings.ProjectWindowsRuntimeSetting.applyRuntimeChange',
+                          'Apply runtime change'
+                        )
+                      : t('wslDriveRuntimeAsk.project.confirm', 'Run on Windows')}
                   </Button>
                 ) : null}
                 <Button

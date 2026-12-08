@@ -1,29 +1,61 @@
-import React, { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import React, { useEffect, useMemo, useState } from 'react'
 import { MonitorCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
   wslDriveRuntimeAskProjects,
-  wslDriveRuntimeAsksGlobalDefault
+  wslDriveRuntimeAsksGlobalDefault,
+  type DriveShares
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {
+  askSaveFailedToast,
   notNowWslDriveRuntimeAsk,
-  switchGlobalDefaultToWindows,
+  storeAskWriteDeps,
   WSL_DRIVE_ASK_CARD_CLASS
 } from './wsl-drive-runtime-ask-actions'
+import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
+
+/** The clock and main's last-known mapped drives, read at mount and again on every window focus. */
+function useAskClockAndDrives(): { now: number; driveShares: DriveShares | null } {
+  const [now, setNow] = useState(() => Date.now())
+  const [driveShares, setDriveShares] = useState<DriveShares | null>(null)
+  useEffect(() => {
+    let live = true
+    const refresh = (): void => {
+      setNow(Date.now())
+      void window.api.wslDriveProject
+        .mappedDrives()
+        .then((answers) => {
+          if (live) {
+            setDriveShares(
+              Object.fromEntries(answers.map((a) => [a.letter.toUpperCase(), a.share]))
+            )
+          }
+        })
+        .catch(() => undefined)
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      live = false
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  return { now, driveShares }
+}
 
 function GlobalDefaultAsk(): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const switchToWindows = (): void => {
     setBusy(true)
-    void switchGlobalDefaultToWindows().then((saved) => {
+    void switchGlobalDefaultToWindows(storeAskWriteDeps()).then((saved) => {
       setBusy(false)
       if (!saved) {
-        toast.error(t('wslDriveRuntimeAsk.saveFailed', "Couldn't save your choice. Try again."))
+        askSaveFailedToast()
       }
     })
   }
@@ -42,7 +74,7 @@ function GlobalDefaultAsk(): React.JSX.Element {
           <p className="text-xs leading-snug text-muted-foreground">
             {t(
               'wslDriveRuntimeAsk.global.why',
-              'New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows. Projects that use WSL now keep it until you choose for each one.'
+              'New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows, where agents may need you to sign in again. Projects that use WSL now keep it, and keep their agent sign-ins, until you choose for each one.'
             )}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -54,13 +86,7 @@ function GlobalDefaultAsk(): React.JSX.Element {
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() =>
-                void notNowWslDriveRuntimeAsk('global-default').catch(() =>
-                  toast.error(
-                    t('wslDriveRuntimeAsk.saveFailed', "Couldn't save your choice. Try again.")
-                  )
-                )
-              }
+              onClick={() => void notNowWslDriveRuntimeAsk().catch(() => askSaveFailedToast())}
             >
               {t('wslDriveRuntimeAsk.notNow', 'Not now')}
             </Button>
@@ -71,28 +97,36 @@ function GlobalDefaultAsk(): React.JSX.Element {
   )
 }
 
-/** Sidebar asks: the global WSL default, then one Windows-drive WSL project at a time. */
+/** One card at a time: the global WSL default first, then each Windows-drive WSL project. */
 export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
   const projects = useAppStore((s) => s.projects)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  // A lapsed "Not now" shows on the next mount; nothing polls the clock.
-  const [now] = useState(() => Date.now())
+  const { now, driveShares } = useAskClockAndDrives()
   const askGlobal = useMemo(
     () => wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now }),
     [settings, now]
   )
   const project = useMemo(
-    () => wslDriveRuntimeAskProjects({ isWindows: true, projects, repos, settings, now })[0],
-    [projects, repos, settings, now]
+    () =>
+      driveShares
+        ? wslDriveRuntimeAskProjects({
+            isWindows: true,
+            projects,
+            repos,
+            driveShares,
+            settings,
+            now
+          })[0]
+        : undefined,
+    [projects, repos, driveShares, settings, now]
   )
-  if (!askGlobal && !project) {
+  const myTurn = useWslSidebarAskTurn('wsl-drive-runtime', askGlobal || project !== undefined)
+  if (!myTurn) {
     return null
   }
-  return (
-    <>
-      {askGlobal ? <GlobalDefaultAsk /> : null}
-      {project ? <WslDriveRuntimeProjectAsk key={project.projectId} ask={project} /> : null}
-    </>
-  )
+  if (askGlobal) {
+    return <GlobalDefaultAsk />
+  }
+  return project ? <WslDriveRuntimeProjectAsk key={project.projectId} ask={project} /> : null
 }
