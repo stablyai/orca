@@ -18,4 +18,4 @@ export const SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE = 'data-sidebar-fold-pinned'
  * header hover, keyboard focus anywhere in the header, or either one being pinned.
  */
 export const SIDEBAR_HEADER_FOLD_REVEAL_CLASS =
-  'can-hover:opacity-0 can-hover:sidebar-header-hover:opacity-100 can-hover:sidebar-header-hover:delay-150 can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100 can-hover:group-has-[[data-sidebar-fold-pinned]]/sidebar-header:opacity-100'
+  'can-hover:opacity-0 can-hover:sidebar-header-hover:opacity-100 can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100 can-hover:group-has-[[data-sidebar-fold-pinned]]/sidebar-header:opacity-100'
