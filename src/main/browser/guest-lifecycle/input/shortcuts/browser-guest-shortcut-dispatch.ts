@@ -97,6 +97,7 @@ export function forwardGuestShortcutInput(
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
+      (!page && action?.type === 'toggleRightSidebar') ||
       // Why: Orca claims a held tab chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
