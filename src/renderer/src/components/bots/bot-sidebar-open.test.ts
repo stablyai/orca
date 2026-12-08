@@ -205,4 +205,37 @@ describe('bot sidebar Home open', () => {
     hostActivate.resolve({})
     await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
   })
+
+  it('still runs onOpened and reveals Home after fallback host activation when opened from Activity view', async () => {
+    const hostActivate = Promise.withResolvers<unknown>()
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return { sessionId: 'home-chat' }
+      }
+      if (method === 'bots.list') {
+        return { bots: [BOT] }
+      }
+      if (method === 'session.tabs.activate') {
+        return hostActivate.promise
+      }
+      return {}
+    })
+
+    useAppStore.setState({ activeView: 'activity', activeWorktreeId: null })
+    const onOpened = vi.fn()
+    openBotHomePanelFromSidebar(BOT, onOpened)
+
+    await vi.waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.activate', {
+        worktree: `id:${HOME_KEY}`,
+        tabId: 'agent-session:home-chat'
+      })
+    )
+    expect(useAppStore.getState().activeView).toBe('terminal')
+    expect(onOpened).not.toHaveBeenCalled()
+
+    hostActivate.resolve({})
+    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+    expect(mocks.revealHome).toHaveBeenCalledOnce()
+  })
 })

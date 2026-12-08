@@ -47,16 +47,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     return true
   }
   const click = rowOpenClick
-  const start = useAppStore.getState()
-  const current = (): boolean => {
-    const now = useAppStore.getState()
-    return (
-      click === rowOpenClick &&
-      now.activeView === start.activeView &&
-      (now.activeWorktreeId === start.activeWorktreeId || now.activeWorktreeId === home)
-    )
-  }
-  startSidebarHomeOpen(bot, onOpened, current)
+  startSidebarHomeOpen(bot, onOpened, () => click === rowOpenClick)
   return true
 }
 
