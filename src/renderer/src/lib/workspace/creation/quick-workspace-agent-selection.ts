@@ -9,14 +9,30 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
-/** Whether Create worktree can honor full agent setup options (model, effort, permissions, args) on the target host. */
+export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
+
+export function composerFolderTarget(
+  isFolderWorkspaceTarget: boolean,
+  workspaceKind: ProspectiveWorkspace['kind']
+): ComposerFolderTarget {
+  return isFolderWorkspaceTarget
+    ? 'project-group'
+    : workspaceKind === 'folder'
+      ? 'folder-repo'
+      : null
+}
+
+/** Whether Create workspace can honor full agent setup options (model, effort, permissions, args) composed on the target host. */
 export function composerAgentSetupAvailable(args: {
   executionHostId: string | null | undefined
   hostCapabilities: readonly string[] | null | undefined
-  folderTarget: boolean
+  folderTarget: ComposerFolderTarget
   hostOnline?: boolean
 }): boolean {
   const host = parseExecutionHostId(args.executionHostId)
@@ -26,16 +42,17 @@ export function composerAgentSetupAvailable(args: {
   if (host.kind === 'local') {
     return true
   }
-  if (args.folderTarget) {
-    return false
-  }
   if (host.kind === 'ssh') {
-    return true
+    return args.folderTarget === null
   }
+  const requiredCapability =
+    args.folderTarget === 'project-group'
+      ? PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY
+      : WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
   return (
     args.hostOnline !== false &&
     !isUnresolvedOwnerHostId(host.id) &&
-    args.hostCapabilities?.includes(WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY) === true
+    args.hostCapabilities?.includes(requiredCapability) === true
   )
 }
 

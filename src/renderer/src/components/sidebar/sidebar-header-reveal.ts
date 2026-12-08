@@ -6,7 +6,7 @@
  * Pin a control while its menu or panel is open with `can-hover:opacity-100`.
  */
 export const SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS =
-  'transition-opacity can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:focus-within:opacity-100'
+  'transition-opacity duration-200 ease-out motion-reduce:transition-none can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-hover/sidebar-header:duration-300 can-hover:focus-within:opacity-100'
 
 /** Marks a fold control pinned visible (e.g. a tour points at it); its fold partner follows. */
 export const SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE = 'data-sidebar-fold-pinned'

@@ -20,6 +20,7 @@ import {
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
+  HOST_TEST_NOW,
   hostTestAttachParams,
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -30,7 +31,14 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
-import { closeFinishedBotChat, closeFinishedBotChatsOnStart } from './bot-finished-chat-close'
+import {
+  closeFinishedBotChat,
+  closeFinishedBotChatsOnStart,
+  createDailyQuietBotChatSweep,
+  QUIET_BOT_CHAT_CLOSE_MS,
+  QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
+} from './bot-finished-chat-close'
+import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -165,11 +173,11 @@ describe('closeFinishedBotChat', () => {
     rig = db = itemsStore = tmpDir = undefined
   })
 
-  async function setup(sessionId: OrcaSessionId = TASK_CHAT) {
+  async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
-    const r = (rig = await createQueuedMessageTestRig({ sessionId, location: botLoc() }))
+    const r = (rig = await createQueuedMessageTestRig({ sessionId, location: botLoc(), now }))
     setStructuredAgentSessionHost(r.host)
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
@@ -416,6 +424,143 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('closed')
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
+    expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
+  })
+
+  it('closes quiet no-task and background chats after 7 quiet days, guards owed work, and restarts the clock on reopen', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, db: d, store, bot, runtime } = await setup(NO_TASK_CHAT, () => clock)
+    expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    // Open task on TASK_CHAT keeps it open even past 7 quiet days.
+    addOpenItem(store, bot.id, TASK_CHAT)
+    const reader = readAgentSessionRecordStore()!
+
+    // Recent (< 7 days) chats stay open.
+    clock += QUIET_BOT_CHAT_CLOSE_MS - 60_000
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
+
+    // Advance past 7 quiet days.
+    clock += 120_000
+
+    // Chat with a live viewer stays open.
+    const unsubscribe = await r.host.subscribe({
+      id: 'sub-quiet-view',
+      sessionId: NO_TASK_CHAT,
+      emit: () => {}
+    })
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    unsubscribe()
+
+    // Chat with an active pending worker / Run stays open.
+    const run = d.createRun({
+      objective: 'worker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: NO_TASK_CHAT
+    })
+    const task = d.createTask({ runId: run.id, spec: 'do work' })
+    d.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_w2',
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+    d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
+    d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
+
+    // Host-start pass closes quiet tabbed + background chats that owe nothing, while keeping
+    // the open-task chat and Home Chat open.
+    const closedCount = await closeFinishedBotChatsOnStart(runtime)
+    expect(closedCount).toBe(2)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
+    expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
+
+    // Reopening a closed quiet chat restarts its 7-day quiet clock.
+    await r.host.setSessionTabVisibility(NO_TASK_CHAT, true)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(false)
+
+    // After another 7 quiet days with no new activity, it closes again.
+    clock += QUIET_BOT_CHAT_CLOSE_MS
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'quiet')).toBe(true)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+  })
+
+  it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, runtime, setLinked } = await setup(TASK_CHAT, () => clock)
+    expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-eligible-after-blocked')).toMatchObject({
+      ok: true
+    })
+    await r.host.setSessionTabVisibility(NO_TASK_CHAT, true)
+    // First two entries (TASK_CHAT and HOME) are persistently protected; NO_TASK_CHAT sits behind them.
+    setLinked([TASK_CHAT])
+    const reader = readAgentSessionRecordStore()!
+    const listAllSpy = vi.spyOn(r.host.deps.store, 'listConversations')
+    const listVisibleSpy = vi.spyOn(r.host.deps.store, 'listVisibleSessionIds')
+    const sweepQuiet = createDailyQuietBotChatSweep(
+      runtime,
+      QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
+      clock,
+      2
+    )
+    const emptySessions = Object.assign(new Map(), {
+      lastActivityAt: () => undefined,
+      touch: () => {}
+    })
+    const idleSweep = new StructuredAgentSessionIdleSweep({
+      sessions: emptySessions,
+      serialize: async (_id, task) => task(),
+      now: () => clock,
+      isDisposed: () => false,
+      deliveryActive: () => false,
+      childWorkOpen: () => false,
+      hasOpenDispatch: () => false,
+      providerHoldsDispatch: () => false,
+      confirmIdle: () => undefined,
+      store: { getConversation: () => null, replacedRuntime: () => undefined },
+      stopAgent: async () => {},
+      stopStartingAgent: async () => {},
+      startTimed: () => false,
+      closeConversation: async () => false,
+      logger: r.host.deps.logger,
+      onTick: async (now) => {
+        await sweepQuiet(now)
+      }
+    })
+
+    // Within 24h of host start: tick skips quiet sweep without touching the store.
+    clock += QUIET_BOT_CHAT_SWEEP_INTERVAL_MS - 1_000
+    await idleSweep.tick()
+    expect(listVisibleSpy).not.toHaveBeenCalled()
+    expect(listAllSpy).not.toHaveBeenCalled()
+
+    // Day 8: first daily pass hits limit=2 on TASK_CHAT + HOME (both protected), never scanning closed history.
+    clock += QUIET_BOT_CHAT_CLOSE_MS
+    await idleSweep.tick()
+    expect(listAllSpy).not.toHaveBeenCalled()
+    expect(listVisibleSpy).toHaveBeenCalledTimes(1)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('tab')
+
+    // Another tick 1 hour later does not scan again.
+    clock += 60 * 60 * 1000
+    await idleSweep.tick()
+    expect(listVisibleSpy).toHaveBeenCalledTimes(1)
+
+    // Next day: cursor rotates past the blocked prefix and closes NO_TASK_CHAT.
+    clock += QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
+    await idleSweep.tick()
+    expect(listAllSpy).not.toHaveBeenCalled()
+    expect(listVisibleSpy).toHaveBeenCalledTimes(2)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('tab')
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
   })
 })

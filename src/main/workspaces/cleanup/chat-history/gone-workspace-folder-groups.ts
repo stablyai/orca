@@ -1,4 +1,6 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { mergeCodexReconciliationSummaries } from '../../../codex/history/cleanup/codex-rollout-state-reconciliation'
 import {
   createFolderSiblingNames,
   goneFolderKey,
@@ -17,9 +19,10 @@ export type ChatHistorySweepResult = {
   deleted: number
   failed: number
   freedBytes: number
-  /** Chats left for a later sweep, neither deleted nor failed. */
   /** Chats left for a later try: an older Orca's copy of each is still being converted. */
   skipped?: string[]
+  /** Present when Codex SQLite state reconciliation was skipped or failed for one or more rollouts. */
+  codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
   /** Last finished folder key when a pass stopped on budget; omitted once the pass reaches the end. */
   resumeAfter?: string
 }
@@ -174,6 +177,12 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     result.deleted += removed.deleted
     result.failed += removed.failed
     result.freedBytes += removed.freedBytes
+    if (removed.codexReconciliation) {
+      result.codexReconciliation = mergeCodexReconciliationSummaries(
+        result.codexReconciliation,
+        removed.codexReconciliation
+      )
+    }
     for (const sessionId of removed.skipped ?? []) {
       ;(result.skipped ??= []).push(sessionId)
     }

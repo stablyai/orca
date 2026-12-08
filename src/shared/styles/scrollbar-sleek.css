@@ -65,3 +65,15 @@
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
+
+/* Opt-in: keep the thumb invisible at rest (including hover and classic scrollbars) until scrolling. */
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']),
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']):hover,
+.scrollbar-sleek-parent:hover
+  .scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true']) {
+  scrollbar-color: transparent transparent;
+}
+
+.scrollbar-sleek[data-scrollbar-on-scroll]:not([data-scrolling='true'])::-webkit-scrollbar-thumb {
+  background: transparent;
+}
