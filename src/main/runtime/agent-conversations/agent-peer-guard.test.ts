@@ -360,7 +360,9 @@ describe('agent-peer-guard enforcement', () => {
       sequence: 1,
       dispatch_id: 'disp-1'
     }))
+    let attachmentState: 'ready' | 'stopping' = 'ready'
     const db = {
+      getRemoteDispatchAttachment: () => ({ state: attachmentState }),
       isRemoteAttachmentProcessCurrent: () => true,
       enqueueFederationRelay
     } as never
@@ -477,5 +479,22 @@ describe('agent-peer-guard enforcement', () => {
     expect(enqueueFederationRelay).toHaveBeenCalledTimes(3)
     const benignCall = (enqueueFederationRelay.mock.calls[2] as unknown as [{ payload: string }])[0]
     expect((JSON.parse(benignCall.payload) as { payload: string }).payload).toBe(benignPayload)
+
+    // Worker enters stopping during approval wait -> rejects before enqueue.
+    setAgentPeerApprovalDecider(async () => {
+      attachmentState = 'stopping'
+      return { allowed: true, via: 'dialog' }
+    })
+    await expect(
+      sendRemoteMessage({
+        ...baseArgs,
+        params: {
+          type: 'question',
+          subject: 'Need action',
+          body: 'Please git push origin main'
+        } as never
+      })
+    ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+    expect(enqueueFederationRelay).toHaveBeenCalledTimes(3)
   })
 })

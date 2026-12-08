@@ -40,16 +40,19 @@ export async function sendRemoteMessage(args: {
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
-  assertWorkerCanReport({
-    dispatchId: remoteAttachment.dispatch_id,
-    from,
-    workerState: remoteAttachment.state,
-    processCurrent: db.isRemoteAttachmentProcessCurrent({
+  const assertCanReport = (workerState: WorkerDispatchState | undefined) => {
+    assertWorkerCanReport({
       dispatchId: remoteAttachment.dispatch_id,
-      paneKey: senderPaneKey,
-      processIncarnation: args.processIncarnation ?? null
+      from,
+      workerState,
+      processCurrent: db.isRemoteAttachmentProcessCurrent({
+        dispatchId: remoteAttachment.dispatch_id,
+        paneKey: senderPaneKey,
+        processIncarnation: args.processIncarnation ?? null
+      })
     })
-  })
+  }
+  assertCanReport(remoteAttachment.state)
 
   const type = (params.type ?? 'status') as MessageType
   const payload = parseRemoteWorkerPayload(params.payload)
@@ -89,6 +92,7 @@ export async function sendRemoteMessage(args: {
   })
   if (peerMailGuard instanceof Promise) {
     await peerMailGuard
+    assertCanReport(db.getRemoteDispatchAttachment(remoteAttachment.dispatch_id)?.state)
   }
   const relayContent =
     type === 'worker_done'
