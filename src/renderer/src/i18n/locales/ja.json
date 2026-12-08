@@ -21285,7 +21285,6 @@
         "imageCount_one": "画像 {{count}} 枚",
         "imageCount_other": "画像 {{count}} 枚",
         "queued": "キュー待ち",
-        "clearAll": "すべてクリア",
         "editReturned": "編集内容をチャットの入力欄に戻しました。",
         "commandsUnsupported": "キュー内のメッセージにはコマンドを保存できません。",
         "moveChanged": "移動の前にキューが変更されました。もう一度メッセージをドラッグしてください。",

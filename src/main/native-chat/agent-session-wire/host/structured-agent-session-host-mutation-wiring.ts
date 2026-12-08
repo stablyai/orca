@@ -35,6 +35,7 @@ import type * as conversation from '../delivery/structured-agent-session-host-de
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+import type { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
@@ -46,11 +47,12 @@ type Inputs = {
   runtimeState: StructuredAgentSessionHostRuntimeState
   attachContext: () => StructuredAgentSessionAttachContext
   serialize: StructuredAgentSessionMutationContext['serialize']
-  trackProviderOperation: NonNullable<
-    StructuredAgentSessionMutationContext['trackProviderOperation']
-  >
+  /** Provider operations are tracked as attaches, so close waits for them. */
+  tasks: Pick<StructuredAgentSessionTaskQueue, 'trackAttach'>
   now: () => number
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
+  /** Read per call: the usage-limit sweep starts after the first context is made. */
+  usageLimit?: StructuredAgentSessionMutationContext['usageLimit']
 }
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
@@ -95,7 +97,7 @@ export function createStructuredAgentSessionHostMutationContext(
     startFlights: input.runtimeState.startFlights,
     startupAttempts: input.runtimeState.startupAttempts,
     deliveryOrder: input.runtimeState.deliveryOrder,
-    trackProviderOperation: input.trackProviderOperation,
+    trackProviderOperation: (operation) => input.tasks.trackAttach(operation),
     joinChildClose: (sessionId) =>
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
@@ -103,6 +105,7 @@ export function createStructuredAgentSessionHostMutationContext(
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    usageLimit: input.usageLimit,
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)

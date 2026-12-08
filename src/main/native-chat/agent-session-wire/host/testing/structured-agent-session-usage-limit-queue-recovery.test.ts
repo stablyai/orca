@@ -169,6 +169,23 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
 })
 
+it('lets Resume deliver once a moved account has room, before the old reset', async () => {
+  const { current, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  const mail = await current.send('check the build', 'queue-if-active', {
+    internal: true,
+    from: { kind: 'agent', senders: [], orchestration: null }
+  }).result
+  if (!mail.ok || !('queued' in mail.value)) {
+    throw new Error('Expected mail to queue behind the failed turn')
+  }
+  const card = mail.value.queued.messageId
+  expect(await pass(25_000, reading(0, NOW + 25_000))).toEqual([])
+  expect(await pass(30_000, reading(0, NOW + 30_000))).toEqual([])
+  expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
+
 it('discards stale quota when the chat relaunches while its account is being resolved', async () => {
   const { host, pass, relaunch } = await relaunchedChat()
   const stale = reading(0, NOW - 1)

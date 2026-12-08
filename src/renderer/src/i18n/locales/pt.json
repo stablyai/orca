@@ -23490,7 +23490,6 @@
         "imageCount_other": "{{count}} imagens",
         "imageCount_many": "{{count}} imagens",
         "queued": "Na fila",
-        "clearAll": "Limpar tudo",
         "moveChanged": "A fila mudou antes desta movimentação. Tente arrastar a mensagem novamente.",
         "reorderHint": "Arraste para reordenar ou use as teclas de seta para cima e para baixo.",
         "reorderMessage": "Reordenar mensagem",

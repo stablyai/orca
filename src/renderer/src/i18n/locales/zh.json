@@ -21220,7 +21220,6 @@
         "imageCount_one": "{{count}} 张图片",
         "imageCount_other": "{{count}} 张图片",
         "queued": "已排队",
-        "clearAll": "全部清除",
         "imageCount": "{{count}} 张图片",
         "queuedCount_other": "{{count}} 条排队中",
         "couldNotSend": "无法发送",
@@ -21230,7 +21229,13 @@
         "editReturned": "你编辑的内容已放入聊天输入框",
         "commandsUnsupported": "排队的消息中无法保存命令",
         "tooLongToSave": "内容太长，无法保存。请缩短内容。",
-        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。"
+        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。",
+        "clear": "清除",
+        "autoResumes": "将自动继续",
+        "waitsForLimit": "等待额度恢复",
+        "pausedStopped": "已停止",
+        "pausedFailed": "失败",
+        "clearPartlyFailed": "未能清除全部消息。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",

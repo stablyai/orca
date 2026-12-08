@@ -18,6 +18,8 @@ import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageCo
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { useNativeChatDockFitToken } from '../pane/dock/use-native-chat-dock-fit'
 import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-native-chat-queue-room'
+import { nativeChatQueueTrayState } from './native-chat-queue-tray-state'
+import { useNativeChatUsageLimitShown } from '../usage/native-chat-usage-limit-shown-context'
 
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
@@ -49,6 +51,11 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
+  const tray = nativeChatQueueTrayState({
+    count: cards.length,
+    pause,
+    usageLimit: useNativeChatUsageLimitShown()
+  })
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -100,9 +107,13 @@ export function NativeChatQueuedMessageList({
   const offersMore = !editing && rowCap < NATIVE_CHAT_QUEUE_FULL_ROWS && hiddenCount > 0
   const shownCards = offersMore && !showAll ? cards.slice(0, rowCap) : cards
   const newest = cards.at(-1)
+  // A limit still in force: a send now fails at once, so rows keep only Edit and Delete.
+  const sendHeld = tray.kind === 'limit' && tray.waiting
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads ? headSteerableQueuedMessageCard(cards) : null
+    controller.queueCapable && !controller.mailLeads && !sendHeld
+      ? headSteerableQueuedMessageCard(cards)
+      : null
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
@@ -194,24 +205,26 @@ export function NativeChatQueuedMessageList({
     >
       {/* One chat-spacing unit, measured so row caps and the short-pane test scale with the chat's text size. */}
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
-      {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
-      {cards.length > 0 || pause ? (
+      {tray.kind !== 'hidden' ? (
         <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
-          <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
+          {/* The composer's radius and border, so the tray's edges match the boxes below it. */}
+          <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-xl border border-chat-composer-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
             <NativeChatQueueHeader
               foldRef={foldRef}
+              tray={tray}
               count={cards.length}
               attentionCaption={attentionCaption}
-              pause={pause}
               queuePending={controller.queuePending}
               clearCapable={controller.clearCapable}
               expanded={listShown}
               listId={listId}
               onToggle={toggle}
-              onClearAll={() => refocusAfter(controller.clear())}
+              onClear={() => refocusAfter(controller.clear())}
               onResume={() => refocusAfter(controller.resume())}
               sendAll={
-                sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                sendAll && !sendHeld
+                  ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                  : undefined
               }
             />
             {cards.length > 0 ? (
@@ -230,7 +243,7 @@ export function NativeChatQueuedMessageList({
                 hidden={!expanded}
                 aria-label={t('components.native-chat.queuedMessages.listLabel', 'Queued messages')}
                 className={cn(
-                  'scrollbar-sleek overflow-y-auto px-1.5 pb-1.5',
+                  'scrollbar-sleek overflow-y-auto px-1 pb-1.5',
                   editing ? 'max-h-72' : 'max-h-40',
                   // Folded for room unless the person opened it, is editing, or has focus in it.
                   '[[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden'
@@ -256,6 +269,7 @@ export function NativeChatQueuedMessageList({
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
                       steerHeld={steerHeld}
+                      sendHidden={sendHeld}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
@@ -310,7 +324,7 @@ export function NativeChatQueuedMessageList({
                   }
                   setShowAll(!showAll)
                 }}
-                className="mx-1 shrink-0 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-[1.5px] focus-visible:outline-foreground/45 [[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden"
+                className="mx-2 shrink-0 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-[1.5px] focus-visible:outline-foreground/45 [[data-native-chat-dock-fit~=queue]_[data-native-chat-queue]:not([data-user-open],[data-editing],[data-list-focus])_&]:hidden"
               >
                 {showAll
                   ? t('components.native-chat.queuedMessages.showLessRows', 'Show less')

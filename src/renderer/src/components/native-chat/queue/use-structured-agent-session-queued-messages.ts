@@ -1,8 +1,9 @@
 import { runWithFinally } from '@/lib/run-with-finally'
+import { queuedMessagesClearOutcome } from './native-chat-queue-clear-outcome'
 import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-session-queued-reorder'
 // Host owns durable queued drafts; this pane routes card/header actions and holds only open-edit typing.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -20,7 +21,8 @@ import type { QueuedEditTransport } from './editing/native-chat-queued-edit-sess
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import {
   headSteerableQueuedMessageCard,
-  projectQueuedMessageCards
+  projectQueuedMessageCards,
+  queuedMessagesClearTargets
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { useStructuredAgentSessionWaitingAgentMail } from './use-structured-agent-session-waiting-agent-mail'
 import {
@@ -131,11 +133,12 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     args.editTransport,
     capturePresentation
   )
-  // Clear all takes every message the host holds, waiting agent mail included, as it did as cards.
-  const heldRef = useRef(allCards)
-  useEffect(() => {
-    heldRef.current = allCards
-  }, [allCards])
+  // Clear takes only what the tray holds: agent mail the transcript draws stays, with its own Delete.
+  // Updated in the commit, so a click that lands before passive effects never reads a stale tray.
+  const shownRef = useRef({ cards, editing: editingMessageId !== undefined })
+  useLayoutEffect(() => {
+    shownRef.current = { cards, editing: editingMessageId !== undefined }
+  }, [cards, editingMessageId])
 
   // Kept with the chat tab: a view released mid-request returns still excluding what that request holds.
   // Read synchronously, so same-frame double clicks and chords are refused before disabled state renders.
@@ -234,15 +237,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [inFlight]
   )
 
-  const clearCapable = !allCards.some(
-    (card) => card.hold === 'sending' || inFlight.has(card.messageId)
-  )
+  const editingNow = editingMessageId !== undefined
+  const clearCapable = queuedMessagesClearTargets(cards, { editing: editingNow, inFlight }).capable
   const queuePending = inFlight.get(QUEUE_KEY) ?? null
   const sendAll = useStructuredAgentSessionQueueBatch(args, {
     cards,
     reordered,
-    editing: editingMessageId !== undefined,
-    busy: !clearCapable || queuePending !== null,
+    editing: editingNow,
+    busy:
+      allCards.some((card) => card.hold === 'sending' || inFlight.has(card.messageId)) ||
+      queuePending !== null,
     run: useCallback(
       (messageIds, action) =>
         readInFlight().size === 0
@@ -252,10 +256,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = heldRef.current
-      .filter((card) => card.hold !== 'sending')
-      .map((card) => card.messageId)
-    if (!clearCapable || messageIds.length === 0) {
+    // Decided again at the press, from what the tray holds now.
+    const { cards: shown, editing: editingShown } = shownRef.current
+    const targets = queuedMessagesClearTargets(shown, {
+      editing: editingShown,
+      inFlight: readInFlight()
+    })
+    const { messageIds, capable } = targets
+    if (!capable) {
       return false
     }
     const isCurrent = capturePresentation()
@@ -275,28 +283,22 @@ export function useStructuredAgentSessionQueuedMessages(args: {
             { messageId }
           )
       )
-      const dispatched = results.some(
-        (result) =>
-          result.status === 'fulfilled' &&
-          result.value.kind === 'done' &&
-          !result.value.value.deleted &&
-          result.value.value.disposition === 'dispatched'
-      )
-      const failure = results.find(
-        (result) => result.status === 'fulfilled' && result.value.kind === 'not-done'
-      )
-      if (isCurrent() && failure?.status === 'fulfilled' && failure.value.kind === 'not-done') {
-        toast.error(failure.value.notice)
+      const outcome = queuedMessagesClearOutcome(results)
+      if (isCurrent() && (outcome.notice !== null || outcome.partial)) {
+        toast.error(
+          outcome.notice ??
+            translate(
+              'components.native-chat.queuedMessages.clearPartlyFailed',
+              "Couldn't clear all messages."
+            )
+        )
       }
-      if (isCurrent() && dispatched) {
+      if (isCurrent() && outcome.dispatched) {
         alreadySentNotice()
       }
-      return (
-        !dispatched &&
-        results.every((result) => result.status === 'fulfilled' && result.value.kind === 'done')
-      )
+      return outcome.cleared
     })
-  }, [admit, capturePresentation, clearCapable, run])
+  }, [admit, capturePresentation, readInFlight, run])
 
   return {
     cards: reordered.cards,

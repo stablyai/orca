@@ -6,6 +6,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
+import { useNativeChatUsageLimitShown } from '../../usage/native-chat-usage-limit-shown-context'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 
@@ -44,6 +45,8 @@ export function NativeChatStructuredDockFooter({
   notices: ComposerProps['notices']
   messages: NonNullable<ComposerProps['recallSource']>['messages']
 }): React.JSX.Element {
+  // The head card's shortcut is a send too: none while a usage limit still holds.
+  const limitWaiting = useNativeChatUsageLimitShown()?.waiting === true
   return (
     <>
       <NativeChatDockStandaloneJoinedCardSlot />
@@ -67,7 +70,7 @@ export function NativeChatStructuredDockFooter({
           agent={pane.agent}
           {...composerStopControls}
           unavailableHint={install.unavailableHint}
-          steerHead={steerHead}
+          steerHead={limitWaiting ? undefined : steerHead}
           structuredTransport={transport}
           notices={notices}
           recallSource={{ messages, withoutImageMarkers: true }}
