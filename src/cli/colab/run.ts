@@ -1,16 +1,8 @@
-import { spawn } from 'node:child_process'
+import { readRun, runLog, saveRun, type ColabRun, type RunPhase } from '../../shared/colab/history'
+import { withColab, type Colab } from '../../shared/colab/colab-client'
+import { inputFile, workspacePath } from '../../shared/colab/workspace-files'
 import { randomUUID } from 'node:crypto'
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import lockfile from 'proper-lockfile'
 
@@ -19,95 +11,6 @@ type Run = {
   credentials: string
   email: string
   outputs: string[]
-}
-
-type Colab = (args: string[], options?: { capture?: boolean; input?: string }) => Promise<string>
-
-export function workspacePath(value: string): string {
-  const parts = value.replaceAll('\\', '/').split('/')
-  if (
-    parts.some(
-      (p) =>
-        !p ||
-        p === '.' ||
-        p === '..' ||
-        /[<>:"|?*\p{Cc}]/u.test(p) ||
-        /[. ]$/.test(p) ||
-        /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)
-    )
-  ) {
-    throw new Error(`Expected a relative workspace file path: ${value}`)
-  }
-  return parts.join('/')
-}
-
-export async function inputFile(root: string, relative: string): Promise<string> {
-  const file = await realpath(path.join(root, workspacePath(relative)))
-  const rel = path.relative(root, file)
-  if (path.isAbsolute(rel) || rel.startsWith(`..${path.sep}`) || !(await stat(file)).isFile()) {
-    throw new Error(`File must be inside the workspace: ${relative}`)
-  }
-  return file
-}
-
-export async function withColab<T>(
-  credentials: string,
-  config: string,
-  execute: (cli: Colab, email: string) => Promise<T>
-): Promise<T> {
-  const adc = JSON.parse(await readFile(credentials, 'utf8'))
-  if (
-    adc.type !== 'authorized_user' ||
-    ![adc.client_id, adc.client_secret, adc.refresh_token].every(
-      (s) => typeof s === 'string' && s.length
-    )
-  ) {
-    throw new Error('Select a Google user Application Default Credentials file.')
-  }
-  // The selected file can change during a run. Give every child the same private user credential.
-  const snapshot = path.join(path.dirname(config), 'active-adc.json')
-  try {
-    await rm(snapshot, { force: true })
-    await writeFile(
-      snapshot,
-      JSON.stringify({
-        type: 'authorized_user',
-        client_id: adc.client_id,
-        client_secret: adc.client_secret,
-        refresh_token: adc.refresh_token
-      }),
-      { mode: 0o600, flag: 'wx' }
-    )
-    const cli: Colab = (args, { capture = false, input } = {}) =>
-      new Promise((resolve, reject) => {
-        const child = spawn('colab', ['--auth', 'adc', '--config', config, ...args], {
-          env: { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: snapshot, PYTHONUNBUFFERED: '1' },
-          stdio: [input === undefined ? 'ignore' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit']
-        })
-        let output = ''
-        child.stdout?.setEncoding('utf8').on('data', (s: string) => {
-          output += s
-        })
-        child.on('error', reject)
-        child.on('close', (code, signal) => {
-          if (code === 0) {
-            resolve(output)
-          } else {
-            reject(new Error(`colab ${args[0]} failed (${signal ?? code}).`))
-          }
-        })
-        child.stdin?.on('error', reject)
-        child.stdin?.end(input)
-      })
-    const identity = await cli(['whoami'], { capture: true })
-    const email = /^Email:\s*([^\s<>]+@[^\s<>]+)[ \t]*\r?$/m.exec(identity)?.[1]
-    if (!email) {
-      throw new Error('Colab could not verify the signed-in email.')
-    }
-    return await execute(cli, email)
-  } finally {
-    await rm(snapshot, { force: true })
-  }
 }
 
 export type Plan = {
@@ -119,7 +22,12 @@ export type Plan = {
   gpu: string
 }
 
-async function collect(cli: Colab, session: string, run: Run) {
+async function collect(
+  cli: Colab,
+  session: string,
+  run: Run,
+  saved: (name: string, relative: string) => Promise<void>
+) {
   if (!run.outputs.length) {
     return
   }
@@ -133,6 +41,7 @@ async function collect(cli: Colab, session: string, run: Run) {
     try {
       await cli(['download', '-s', session, '--', `content/${relative}`, partial])
       await rename(partial, final)
+      await saved(relative, path.relative(run.workspace, final))
     } finally {
       await rm(partial, { force: true })
     }
@@ -156,6 +65,14 @@ export async function startRun(
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const unlock = await lockfile.lock(dir)
   let retain = false
+  let record: ColabRun | undefined
+  const output = runLog(base, id)
+  async function phase(next: RunPhase) {
+    if (record) {
+      record.phase = next
+      await saveRun(base, record)
+    }
+  }
   try {
     await withColab(credentials, path.join(dir, 'sessions.json'), async (cli, email) => {
       if (!(await confirm(email))) {
@@ -166,8 +83,23 @@ export async function startRun(
       console.log(
         `Session ${id} · ${email}\nRecover outputs: orca colab recover ${id}\nStop runtime: orca colab stop ${id}`
       )
+      const now = new Date().toISOString()
+      record = {
+        id,
+        workspace: plan.root,
+        email,
+        hardware: plan.gpu || 'CPU',
+        scripts: plan.scripts,
+        outputs,
+        artifacts: Object.create(null),
+        phase: 'provisioning',
+        startedAt: now,
+        updatedAt: now
+      }
+      await saveRun(base, record)
       retain = true
       await cli(['new', '-s', id, ...(plan.gpu ? ['--gpu', plan.gpu] : [])])
+      await phase('uploading')
       const parents = [
         ...new Set(uploads.map(({ name }) => path.posix.dirname(name)).filter((p) => p !== '.'))
       ]
@@ -188,7 +120,8 @@ export async function startRun(
             "import subprocess, sys\nsubprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', '/content/.orca-requirements.txt'])\n"
         })
       }
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
+        await phase(index === 0 ? 'training' : 'evaluating')
         let entry = file
         if (file.endsWith('.ipynb')) {
           // Colab writes a sibling output notebook; give it a fresh workspace directory.
@@ -197,13 +130,29 @@ export async function startRun(
           await copyFile(file, entry)
           console.log(`Notebook output directory: ${destination}`)
         }
-        await cli(['exec', '-s', id, '--timeout', '0', '-f', entry])
+        await cli(['exec', '-s', id, '--timeout', '0', '-f', entry], { onOutput: output.append })
       }
-      await collect(cli, id, run)
+      await phase('downloading')
+      await collect(cli, id, run, async (name, relative) => {
+        if (record) {
+          record.artifacts[name] = relative
+          await saveRun(base, record)
+        }
+      })
+      await phase('releasing')
       await cli(['stop', '-s', id])
       retain = false
+      await phase('completed')
     })
+  } catch (error) {
+    if (retain) {
+      await phase('interrupted')
+    }
+    throw error
   } finally {
+    if (record) {
+      output.flush()
+    }
     await unlock()
     if (!retain) {
       await rm(dir, { recursive: true, force: true })
@@ -224,11 +173,26 @@ export async function finishRun(base: string, id: string, recover: boolean) {
       if (email.toLowerCase() !== run.email.toLowerCase()) {
         throw new Error(`Restore credentials for ${run.email} to manage this run.`)
       }
+      const previous = await readRun(base, id).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') {
+          return undefined
+        }
+        throw e
+      })
       if (recover) {
-        await collect(cli, id, run)
+        await collect(cli, id, run, async (name, relative) => {
+          if (previous) {
+            previous.artifacts = { ...previous.artifacts, [name]: relative }
+            await saveRun(base, previous)
+          }
+        })
       }
       await cli(['stop', '-s', id])
       stopped = true
+      if (previous) {
+        previous.phase = 'stopped'
+        await saveRun(base, previous)
+      }
     })
   } finally {
     await unlock()
