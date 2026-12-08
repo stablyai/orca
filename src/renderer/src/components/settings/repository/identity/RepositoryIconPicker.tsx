@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   repoIconChoiceKey,
@@ -61,6 +62,7 @@ export function RepositoryIconPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
+  const [resetRevision, setResetRevision] = useState(0)
   const appearance = useRepoMarkAppearance(repo)
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
@@ -85,7 +87,7 @@ export function RepositoryIconPicker({
         <RepoMarkTile appearance={appearance} />
         <div className="min-w-0 flex-1">
           <Label className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
+            {t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
           </Label>
           <div className="mt-1 truncate text-xs text-muted-foreground">{currentIconLabel}</div>
         </div>
@@ -94,7 +96,11 @@ export function RepositoryIconPicker({
           variant="outline"
           size="sm"
           className="gap-2"
-          onClick={actions.resetToDefault}
+          onClick={() => {
+            // Reset also cancels a pending upload when the saved icon is already the default.
+            setResetRevision((revision) => revision + 1)
+            actions.resetToDefault()
+          }}
         >
           <RotateCcw className="size-3.5" />
           {t('auto.components.settings.RepositoryIconPicker.549d126081', 'Reset')}
@@ -105,7 +111,7 @@ export function RepositoryIconPicker({
 
       <RepositoryIconTabs
         key={repoMarkKey(repo)}
-        iconRevision={repoIconChoiceKey(repo.repoIcon)}
+        iconRevision={`${resetRevision}:${repoIconChoiceKey(repo.repoIcon)}`}
         initialTab={initialTab}
         lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}

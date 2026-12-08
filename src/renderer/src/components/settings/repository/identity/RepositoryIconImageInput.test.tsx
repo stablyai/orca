@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   repoIconChoiceKey,
   type RepoIcon
 } from '../../../../../../shared/repository/appearance/repo-icon'
 import type * as RepositoryIconImageModule from './repository-icon-image'
+import { makeRepo } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
+import { TooltipProvider } from '../../../ui/tooltip'
+import { RepositoryIconPicker } from './RepositoryIconPicker'
 import { RepositoryIconImageInput } from './RepositoryIconImageInput'
 
 const pendingConversions: {
@@ -92,4 +95,20 @@ it('an upload finishing with no newer choice keeps the existing save path', asyn
   expect(onImage).toHaveBeenCalledTimes(1)
   expect(onImage.mock.calls[0]?.[0]).toEqual(uploadIcon())
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('resetting an already-default icon discards an image still being decoded', async () => {
+  const repo = { ...makeRepo(), repoIcon: null }
+  const update = vi.fn(async () => true)
+  render(
+    <TooltipProvider>
+      <RepositoryIconPicker repo={repo} updateRepo={update} />
+    </TooltipProvider>
+  )
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Avatar' }), { key: 'Enter' })
+  await pasteImage()
+  expect(pendingConversions).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  await settle(pendingConversions[0]!)
+  expect(update.mock.calls).toEqual([[repo.id, { repoIcon: null }]])
 })
