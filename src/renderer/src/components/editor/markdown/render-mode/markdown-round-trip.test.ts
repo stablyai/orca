@@ -466,7 +466,7 @@ describe('fenced code after prose in a list item', () => {
     }
   }
 
-  function codeText(content: string): string[] {
+  function codeBlocks(content: string): { text: string; path: string }[] {
     const codec = createRichMarkdownEditorCodec()
     const editor = new Editor({
       element: null,
@@ -475,16 +475,27 @@ describe('fenced code after prose in a list item', () => {
       contentType: 'markdown'
     })
     try {
-      const texts: string[] = []
-      editor.state.doc.descendants((node) => {
+      const blocks: { text: string; path: string }[] = []
+      editor.state.doc.descendants((node, pos) => {
         if (node.type.name === 'codeBlock') {
-          texts.push(node.textContent)
+          const $pos = editor.state.doc.resolve(pos)
+          const names: string[] = []
+          for (let depth = 1; depth <= $pos.depth; depth += 1) {
+            names.push($pos.node(depth).type.name)
+          }
+          blocks.push({ text: node.textContent, path: names.join('>') })
         }
       })
-      return texts
+      return blocks
     } finally {
       editor.destroy()
     }
+  }
+
+  function expectOneCodeBlock(content: string, code: string, list: string): void {
+    const blocks = codeBlocks(content)
+    expect(blocks.map((block) => block.text)).toEqual([code])
+    expect(blocks[0].path.startsWith(`${list}>listItem`)).toBe(true)
   }
 
   it.each([
@@ -495,12 +506,14 @@ describe('fenced code after prose in a list item', () => {
     ['1. indented code', '1. a\n   ```py\n   if x:\n       y = 1\n   ```', 'if x:\n    y = 1'],
     ['bullet control', '- a\n  ```js\n  x = 1\n  ```', 'x = 1'],
     ['bullet blank-line control', '- a\n\n  ```js\n  x = 1\n  ```', 'x = 1'],
-    ['text before code on later lines', '1. a\n   b\n   ```js\n   x = 1\n   ```', 'x = 1']
+    ['text before code on later lines', '1. a\n   b\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['a shallow line before the fence', '1. a\n b\n   ```js\n   x\n     ```\n   after', 'x']
   ])('keeps the code of %s stable over two saves', (_name, markdown, code) => {
-    expect(codeText(markdown)).toEqual([code])
+    const list = markdown.startsWith('-') ? 'bulletList' : 'orderedList'
+    expectOneCodeBlock(markdown, code, list)
     const once = roundTripMarkdown(markdown)
     const twice = roundTripMarkdown(once)
-    expect(codeText(once)).toEqual([code])
+    expectOneCodeBlock(once, code, list)
     expect(twice).toBe(once)
   })
 
@@ -573,9 +586,18 @@ describe('fenced code after prose in a list item', () => {
       '  a:\n   b: 1'
     ]
   ])('keeps one code block after a task for %s over two saves', (_name, markdown, code) => {
-    expect(codeText(markdown)).toEqual([code])
+    expectOneCodeBlock(markdown, code, 'orderedList')
     const once = roundTripMarkdown(markdown)
-    expect(codeText(once)).toEqual([code])
+    expectOneCodeBlock(once, code, 'orderedList')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it('keeps the next task a sibling when a code line looks like a deeper closing fence', () => {
+    const markdown = '1. a\n   - [ ] one\n   ```\n         ```\n   x\n   ```\n   - [ ] two'
+    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
+    expect(textParents(markdown, 'two')).toEqual([sibling])
+    const once = roundTripMarkdown(markdown)
+    expect(textParents(once, 'two')).toEqual([sibling])
     expect(roundTripMarkdown(once)).toBe(once)
   })
 
@@ -595,7 +617,8 @@ describe('fenced code after prose in a list item', () => {
       '1. a\n   - [ ] one\n   - [ ] two\n\n   continuation',
       false
     ],
-    ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false]
+    ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false],
+    ['after a blank line below a shallow line', '1. a\n b\n   - [ ] one\n\n   continuation', false]
   ])(
     'puts text after a task of %s in the right block over two saves',
     (_name, markdown, inTask) => {
