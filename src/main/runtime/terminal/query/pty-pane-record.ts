@@ -19,7 +19,9 @@ export function ptyRecordForPaneKey(
   },
   context?: TerminalIdentityReadContext
 ): RuntimePtyWorktreeRecord | null {
-  if (source.ptys.size === 0) {
+  const ptyKeys = source.ptys.keys()
+  const firstPtyKey = ptyKeys.next()
+  if (firstPtyKey.done) {
     return null
   }
   const parsed = parsePaneKey(paneKey)
@@ -53,7 +55,7 @@ export function ptyRecordForPaneKey(
   let paneOf: PtyPaneOf | undefined
   const candidates = context
     ? context.ptysForPane(paneKey)
-    : (source.ptysForPane?.(paneKey) ?? source.ptys.keys())
+    : (source.ptysForPane?.(paneKey) ?? [firstPtyKey.value, ...ptyKeys])
   for (const ptyId of candidates) {
     const pty = source.ptys.get(ptyId)
     if (!pty) {

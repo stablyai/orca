@@ -260,7 +260,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
     const providerRows = this.getAgentProviderSessionSnapshotFn?.() ?? []
     const savedRecords = Object.values(session.sleepingAgentSessionsByPaneKey ?? {})
-    if (providerRows.length === 0 && (savedRecords.length === 0 || this.ptysById.size === 0)) {
+    if (providerRows.length === 0 && savedRecords.length === 0) {
       return []
     }
     // A saved-only pane quits only while its terminal runs; an asleep pane keeps its sleep record
@@ -268,14 +268,12 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     const context = this.createTerminalIdentityReadContext()
     const paneKeys = new Set([
       ...providerRows.map((row) => row.paneKey),
-      ...(this.ptysById.size === 0
-        ? []
-        : savedRecords
-            .filter(
-              (saved) =>
-                saved.origin !== 'live' && this.hasLiveTerminalForPaneKey(saved.paneKey, context)
-            )
-            .map((saved) => saved.paneKey))
+      ...savedRecords
+        .filter(
+          (saved) =>
+            saved.origin !== 'live' && this.hasLiveTerminalForPaneKey(saved.paneKey, context)
+        )
+        .map((saved) => saved.paneKey)
     ])
     if (paneKeys.size === 0) {
       return []
