@@ -28,6 +28,18 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
   deleteRuntimePath: (...args: unknown[]) => deleteRuntimePathMock(...args)
 }))
 
+const statRuntimePathMock = vi.fn()
+const isMissingRuntimePathErrorMock = vi.fn()
+vi.mock('@/runtime/files/metadata/runtime-file-metadata-client', () => ({
+  statRuntimePath: (...args: unknown[]) => statRuntimePathMock(...args),
+  isMissingRuntimePathError: (...args: unknown[]) => isMissingRuntimePathErrorMock(...args)
+}))
+
+const readRuntimeDirectoryMock = vi.fn()
+vi.mock('@/runtime/files/reads/runtime-directory-read', () => ({
+  readRuntimeDirectory: (...args: unknown[]) => readRuntimeDirectoryMock(...args)
+}))
+
 const deleteWithPermanentFallbackMock = vi.fn()
 vi.mock('./file-explorer-trash-fallback', () => ({
   deleteWithPermanentFallback: (...args: unknown[]) => deleteWithPermanentFallbackMock(...args)
@@ -112,6 +124,12 @@ beforeEach(() => {
   captureGuardMock.mockReturnValue(guardMock)
   runImportMock.mockResolvedValue([])
   deleteRuntimePathMock.mockResolvedValue(undefined)
+  // 每次撤销前都会重新核对目标状态；默认与注册时一致，未改动的用例保持原行为。
+  statRuntimePathMock.mockResolvedValue({ size: 10, isDirectory: false, mtime: 0 })
+  isMissingRuntimePathErrorMock.mockImplementation(
+    (error: unknown) => error instanceof Error && error.message.includes('ENOENT')
+  )
+  readRuntimeDirectoryMock.mockResolvedValue([])
   deleteWithPermanentFallbackMock.mockImplementation(
     async ({
       deletePath
@@ -563,6 +581,88 @@ describe('useFileExplorerPaste undo/redo op', () => {
     })
 
     expect(runImportMock.mock.calls[1][0].sourcePaths).toEqual(['/os/a.png'])
+  })
+})
+
+describe('useFileExplorerPaste undo destination guard', () => {
+  it('refuses undo when an imported file changed after the paste', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
+    statRuntimePathMock.mockResolvedValueOnce({ size: 10, isDirectory: false, mtime: 0 })
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    // 粘贴后其它进程又写入了内容：文件体积变化，撤销必须拒绝，不能连同新内容一起删掉。
+    statRuntimePathMock.mockResolvedValueOnce({ size: 12, isDirectory: false, mtime: 1 })
+    await expect(op.undo()).rejects.toThrow('changed after it was pasted')
+    expect(deleteWithPermanentFallbackMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses undo when a pasted directory gained an entry', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/dir'] }))
+    runImportMock.mockResolvedValueOnce([importedResult('/os/dir', '/repo/dir', 'directory')])
+    readRuntimeDirectoryMock.mockResolvedValueOnce([])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    readRuntimeDirectoryMock.mockResolvedValueOnce([
+      { name: 'new.txt', isDirectory: false, isSymlink: false }
+    ])
+    statRuntimePathMock.mockResolvedValueOnce({ size: 3, isDirectory: false, mtime: 2 })
+    await expect(op.undo()).rejects.toThrow('changed after it was pasted')
+    expect(deleteWithPermanentFallbackMock).not.toHaveBeenCalled()
+  })
+
+  it('deletes still-unchanged items and refreshes when nothing changed', async () => {
+    readClipboardContentMock.mockResolvedValue(clipboardSnapshot({ filePaths: ['/os/a.png'] }))
+    runImportMock.mockResolvedValueOnce([importedResult('/os/a.png', '/repo/a.png')])
+    const refreshDir = vi.fn()
+    const { result } = renderPasteHook({ refreshDir })
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    await op.undo()
+
+    expect(deleteWithPermanentFallbackMock).toHaveBeenCalledTimes(1)
+    expect(refreshDir).toHaveBeenCalledWith('/repo')
+  })
+
+  it('keeps a destination that already disappeared out of the delete and replay sets', async () => {
+    readClipboardContentMock.mockResolvedValue(
+      clipboardSnapshot({ filePaths: ['/os/a.png', '/os/b.png'] })
+    )
+    runImportMock.mockResolvedValueOnce([
+      importedResult('/os/a.png', '/repo/a.png'),
+      importedResult('/os/b.png', '/repo/b.png')
+    ])
+    const { result } = renderPasteHook()
+
+    await result.current.pasteInto('/repo')
+    const op = commitOpMock.mock.calls[0][0]
+
+    // a.png 已在磁盘上消失：无需删除；b.png 未变仍可删除。
+    statRuntimePathMock.mockImplementation(async (_context: unknown, path: string) => {
+      if (path === '/repo/a.png') {
+        throw new Error('ENOENT: no such file or directory')
+      }
+      return { size: 10, isDirectory: false, mtime: 0 }
+    })
+    await op.undo()
+
+    expect(deleteWithPermanentFallbackMock).toHaveBeenCalledTimes(1)
+    expect(deleteWithPermanentFallbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'b.png' })
+    )
+
+    // 重放集合只包含撤销真正删除过的来源。
+    runImportMock.mockResolvedValueOnce([importedResult('/os/b.png', '/repo/b.png')])
+    await op.redo()
+    expect(runImportMock.mock.calls[1][0].sourcePaths).toEqual(['/os/b.png'])
   })
 })
 
