@@ -11,6 +11,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   rmSync
 } from 'node:fs'
@@ -43,6 +44,15 @@ try {
   assert(version.status === 0, `orca --version failed:\n${version.stderr}`)
   console.log(`installed ${version.stdout.trim()}`)
 
+  const terminalHost = join(install, 'orcad', 'bin', 'orca-terminal-host')
+  const hostVersion = spawnSync(terminalHost, ['--version'], { encoding: 'utf8', timeout: 10_000 })
+  assert(
+    hostVersion.status === 0 &&
+      /^orca-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
+    `orca-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
+  )
+  console.log(`PASS ${hostVersion.stdout.trim()}`)
+
   const started = Date.now()
   const serve = run(
     [orca, 'serve', '--recipe-json', '--project-root', projectRoot, '--port', '0'],
@@ -74,6 +84,44 @@ try {
   console.log(
     `PASS a second profile paired and saw runtime ${result.runtime.runtimeId ?? ''} ready`
   )
+
+  const added = run(
+    [
+      orca,
+      '--pairing-code',
+      pairingCode,
+      'repo',
+      'add',
+      '--path',
+      projectRoot,
+      '--kind',
+      'folder',
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(added.status === 0, `repo add failed:\n${added.stderr}\n${added.stdout}`)
+  const term = run(
+    [
+      orca,
+      '--pairing-code',
+      pairingCode,
+      'terminal',
+      'create',
+      '--worktree',
+      `path:${projectRoot}`,
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(term.status === 0, `terminal create failed:\n${term.stderr}\n${term.stdout}`)
+  const handle = JSON.parse(term.stdout).result?.terminal?.handle
+  assert(typeof handle === 'string' && handle.length > 0, `no terminal handle: ${term.stdout}`)
+  const hostPid = findRunningTerminalHostPid(terminalHost, install)
+  assert(hostPid !== null, `no running orca-terminal-host child under ${install}`)
+  console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
 } finally {
   stopServersFrom(install)
   rmSync(work, { recursive: true, force: true })
@@ -107,6 +155,26 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   } finally {
     closeSync(fd)
   }
+}
+
+function findRunningTerminalHostPid(binaryPath, installDir) {
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) {
+      continue
+    }
+    try {
+      const args = readFileSync(`/proc/${entry}/cmdline`, 'utf8').split('\0')
+      if (args[0] !== binaryPath) {
+        continue
+      }
+      const statusText = readFileSync(`/proc/${entry}/status`, 'utf8')
+      const ppid = /^PPid:\s*(\d+)/m.exec(statusText)?.[1]
+      if (ppid && readFileSync(`/proc/${ppid}/cmdline`, 'utf8').includes(installDir)) {
+        return Number(entry)
+      }
+    } catch {}
+  }
+  return null
 }
 
 // --recipe-json leaves the server running on purpose; this smoke must not.
