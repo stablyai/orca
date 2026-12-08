@@ -25,7 +25,8 @@ let router: ClaudeProfileRouter
 /** Saved accounts `work` and `personal`; the host selects `personal`. Only `signedIn` have a login. */
 async function setUp(
   signedIn: readonly string[],
-  refresh: 'hangs' | 'fails' | 'signsOutWork' = 'hangs'
+  refresh: 'hangs' | 'fails' | 'signsOutWork' = 'hangs',
+  env: NodeJS.ProcessEnv = {}
 ): Promise<void> {
   settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = ['work', 'personal'].map((id) => ({
@@ -42,7 +43,7 @@ async function setUp(
     getSettings: () => settings,
     dataRoot: root,
     userHome: root,
-    env: {},
+    env,
     refreshWaitMs: 1,
     // A prepared folder only refreshes in the background; the refresh never needs to finish here.
     runSetup: async () => {
@@ -150,6 +151,23 @@ it('runs a pinned account covered by System default there, not in a folder the e
   // System default here has no configured folder, so plan reads and the child use the default.
   expect(recipe).toMatchObject({ route: 'system', configDir: null })
   expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
+})
+
+it("sets System default's configured folder as the user spelled it for a pinned launch it covers", async () => {
+  // Keychain lookups compare the folder literally, so the pin must not normalize it.
+  const spelled = `${join(root, 'system')}/`
+  await setUp(['personal'], 'fails', { CLAUDE_CONFIG_DIR: spelled })
+  const systemLogin = claudeStateFile(router.userConfigDir(), root)
+  await mkdir(dirname(systemLogin), { recursive: true })
+  await writeFile(
+    systemLogin,
+    JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
+  )
+  installClaudeProfileRouter(router)
+  const env: Record<string, string> = { CLAUDE_CONFIG_DIR: router.accountHome('personal') }
+  const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
+  expect(recipe).toMatchObject({ route: 'system', configDir: spelled })
+  expect(env.CLAUDE_CONFIG_DIR).toBe(spelled)
 })
 
 it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
