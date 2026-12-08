@@ -266,3 +266,9 @@ export function resolveFederatedWorkerLaunchReceipt(
     ? { requested: requested.requested, effective: { ...requested.requested } }
     : requested
 }
+
+// Why re-exported: the retry defaults import it with the launch preferences, keeping that file within max-lines.
+export {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './worker-recorded-launch-options'

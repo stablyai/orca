@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { refuseSurfaceTheServerDrops } from './worker-start-remote-surface'
-import { serverStartOptions } from '../../../../../../orchestration/federation/remote-owned/remote-owned-start'
+import { serverStartOptions } from '../../../../../../orchestration/federation/remote-owned/remote-owned-start-options'
 import type { WorkerStartInput } from '../worker-start-input'
 
 describe('worker-start --on a server that runs its own workers, with --surface', () => {

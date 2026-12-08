@@ -43,6 +43,7 @@ import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdow
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
 import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
@@ -83,10 +84,12 @@ export function createRichMarkdownExtensions({
       code: false,
       codeBlock: false,
       orderedList: false,
+      heading: false,
       paragraph: false,
       trailingNode: false
     }),
     RichMarkdownParagraph,
+    RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
@@ -255,13 +258,9 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({
-      nested: true
-    }),
+    RichMarkdownTaskItem.configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
-    RichMarkdownTable.configure({
-      resizable: false
-    }),
+    RichMarkdownTable.configure({ resizable: false }),
     TableRow,
     TableHeader,
     TableCell,

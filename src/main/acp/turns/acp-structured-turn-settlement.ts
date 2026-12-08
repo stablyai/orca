@@ -1,4 +1,5 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -12,12 +13,13 @@ export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
-  /** Buffered if a concurrent steer settles before the active prompt yields. */
+  /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
+   *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
 }
 
 export type AcpTurnSettlementSink = {
-  accept: (clientMessageId: string) => void
+  accept: (clientMessageId: string, joined?: AgentJournalItemIdentity) => void
   reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
@@ -32,6 +34,11 @@ export function openAcpPromptTurn(
   return opened
 }
 
+export type AcpEarlierPromptAnswer = (
+  received?: (response: PromptResponse) => void,
+  rejected?: (error: unknown) => void
+) => Promise<PromptResponse>
+
 export function sendAcpTurnPrompt(
   deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
   entry: AcpInFlightTurn,
@@ -40,7 +47,7 @@ export function sendAcpTurnPrompt(
     onResult: (result: PromptResponse) => void
     onError: (error: unknown) => void
   },
-  earlier?: Promise<PromptResponse>
+  earlier?: AcpEarlierPromptAnswer
 ): void {
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
@@ -61,11 +68,13 @@ export function sendAcpTurnPrompt(
     handlers.onError(error)
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
-  const answered =
-    earlier ??
-    (deps.dialect?.promptSteers
+  const answered = earlier
+    ? deps.dialect?.promptSteers
+      ? earlier(onResult, onError)
+      : earlier()
+    : deps.dialect?.promptSteers
       ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta))
+      : deps.connection.prompt(entry.send.prompt, meta)
   entry.sent = true
   answered.then(onResult, onError)
 }
@@ -113,6 +122,7 @@ export async function runAcpCompactTurn(
       send.requestedAt,
       command.turnId
     )
+    lane.apply(opened.events)
     begin(send, opened.promptId)
   } catch (error) {
     lane.forgetCommand(command.turnId)
@@ -126,14 +136,18 @@ export function rejectAcpPreOpenSend(
   clientMessageId: string,
   error: AcpAgentError
 ): void {
-  const detail = acpPromptErrorDetail(deps.dialect ?? GENERIC_ACP_DIALECT, error)
+  const dialect = deps.dialect ?? GENERIC_ACP_DIALECT
+  const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
-  sink.reject(clientMessageId, acpPromptRejection(detail, signedOut, noModel))
+  sink.reject(
+    clientMessageId,
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+  )
 }
 
 export function settleAcpActiveAgentFailure(
-  deps: Pick<AcpStructuredTurnsDeps, 'lane' | 'modelRefusal' | 'now'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: Pick<AcpTurnSettlementSink, 'accept' | 'reject'>,
   send: AcpTurnSend,
   error: AcpAgentError
@@ -173,7 +187,7 @@ export function settleAcpEndedTurns(
   ]
   for (const { entry, opened } of entries) {
     const { send } = entry
-    if (!opened && entry.settled?.ok) {
+    if (entry.settled?.ok) {
       sink.accept(send.clientMessageId)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {

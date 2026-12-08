@@ -12,7 +12,6 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import { admittedRecord } from './structured-agent-launch-admission'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   createNativeChatVisualsDelivery,
@@ -20,9 +19,11 @@ import {
   type PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
+import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
+  mergeSessionEnvironment,
   sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
@@ -38,8 +39,8 @@ export type StructuredAgentLaunchSources = {
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
-  /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentSessionRuntimeDeps.resolveAgentCopyLaunch`. */
   resolveAgentCopyLaunch?: (agent: string, copyId: string) => StructuredAgentCopyLaunch | null
@@ -70,6 +71,8 @@ export type StructuredAgentLaunchSources = {
   ) => Promise<SessionMcpTools>
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
+  /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
+  resolveOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
   /** The agent loaded fewer linked skills than its instructions said; this section replaces it. */
   reportLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
 }
@@ -93,6 +96,8 @@ export type StructuredAgentLaunchBasis = {
   toolServers(relays?: boolean): Promise<SessionMcpTools>
   /** The bot's linked-skills folder the chat loads beside the agent's own; none for any other chat. */
   linkedSkills(): Promise<LinkedSkills>
+  /** The bot's own skill folders; none for any other chat. */
+  ownSkills(): Promise<readonly string[]>
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
   commandSettings(): StructuredAgentCommandSettings
@@ -234,6 +239,9 @@ async function composedPart<L>(
         ? NO_LINKED_SKILLS
         : ((await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS)
     ),
+    ownSkills: once(async () =>
+      toolFree ? [] : ((await sources.resolveOwnSkills?.(record)) ?? [])
+    ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
     commandSettings: once(() => copy?.commandSettings ?? sources.resolveCommandSettings?.() ?? {}),
@@ -271,11 +279,15 @@ export function composeStructuredLaunch<L>(
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
       await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+    // Enforce scrubbed keys and Windows case precedence when project env merges after part().
+    const merged = mergeSessionEnvironment(sessionEnv, env, inheritedEnvToDelete)
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
-      env,
-      inheritedEnvToDelete,
+      env: merged.env,
+      inheritedEnvToDelete: merged.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     admittedRecord(definition, sources.store, identity.sessionId)
@@ -320,6 +332,7 @@ export function structuredAgentLaunchSources(
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
+    ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),
@@ -335,6 +348,7 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveSessionLinkedSkills
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
       : {}),
+    ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
     ...(deps.reportSessionLinkedSkills
       ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
       : {}),

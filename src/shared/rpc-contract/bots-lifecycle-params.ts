@@ -7,6 +7,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-c
 import {
   BOT_AGENTS,
   BOT_MAX_CONNECTOR_WORKSPACES,
+  BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
@@ -15,6 +16,7 @@ import {
   NewBotNameSchema,
   BotNotificationsSchema,
   BotGitHubSchema,
+  BotDiscordServerSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -59,6 +61,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatarColor: BotAvatarColorSchema.optional(),
     /** Absent, the mascot wears nothing. Any well-formed id, so a newer client's outfit is kept for it. */
     avatarOutfit: BotStoredOutfitSchema.optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
+    projectId: z.string().min(1).max(256).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -174,7 +178,10 @@ export const BotUpdate = lazyZodSchema(() =>
         linear: BotLinearSchema.nullable().optional(),
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
+        discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+        projectId: z.string().min(1).max(256).nullable().optional(),
+        projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.

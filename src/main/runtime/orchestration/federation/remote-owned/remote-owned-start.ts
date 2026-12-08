@@ -15,7 +15,7 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
+import { serverStartOptions } from './remote-owned-start-options'
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
@@ -40,7 +40,7 @@ import {
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
+import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
@@ -104,23 +104,6 @@ export async function forwardedChatLineage(
     : {}
 }
 
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    ...options
-  } = params
-  return options
-}
-
 /** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
 function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
@@ -150,7 +133,7 @@ export async function startRemoteOwnedWorker(
   if (startParams.terminal) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--terminal names a terminal on this Orca, so it cannot be used with --on. No effects were applied.',
+      '--on starts a fresh worker and cannot reuse a session; omit --terminal to start one with the Task and its brief. No effects were applied.',
       { effectsApplied: false }
     )
   }
@@ -163,11 +146,13 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
-  // This caller's workspace is here, so a server's new-child nests under it across machines.
-  const crossStoreParent =
-    params.worktree === 'new-child'
-      ? await resolveCrossMachineChildParent(runtime, params.from, ctx.orchestrationCaller)
-      : undefined
+  // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
+  const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
+    runtime,
+    params.worktree,
+    params.from,
+    ctx.orchestrationCaller
+  )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
@@ -220,7 +205,7 @@ export async function startRemoteOwnedWorker(
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
     adoptTaskId: task.id,
-    ...(crossStoreParent ? { crossStoreParent } : {}),
+    ...remoteLinkage,
     ...lineage
   }
   let retryWarning = launch.warning
@@ -228,6 +213,7 @@ export async function startRemoteOwnedWorker(
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: params,
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>

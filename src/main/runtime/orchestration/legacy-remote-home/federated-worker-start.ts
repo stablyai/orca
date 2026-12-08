@@ -20,7 +20,6 @@ import {
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
-import { refuseChatOnRemoteAttachment } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-remote-surface'
 import { startingDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
@@ -29,6 +28,7 @@ import {
 import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import {
   federatedFailedReceipt,
+  federatedFailedStartReason,
   federatedUnknownReceipt,
   isKnownRemoteStartFailure
 } from './federated-worker-start-receipts'
@@ -70,7 +70,6 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   assertWorkerLaunchPreferencesCreateTerminal(params)
   validateFederatedWorkerStartPlacement(params, createsWorktree)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on as string)
-  refuseChatOnRemoteAttachment(params, server.name)
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   const status = (await runtime.callOrchestrationWorkerServer(
@@ -180,6 +179,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     const called = await callRemoteStartWithRetryLaunchFallback({
       ...launchPlan,
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: { ...params, effectsApplied: true },
       onFallback: (dropped) => {
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
@@ -226,6 +226,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         'The worker server returned a different Dispatch attachment.'
       )
     }
+    warning = joinWorkerStartWarnings(warning, remote.warning)
     recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
     launch = resolveFederatedWorkerLaunchReceipt(
       remote.launch,
@@ -276,7 +277,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       const worker = db.failWorkerStart(
         started.dispatch.id,
         remote.failedStage ?? 'remote_attach',
-        remote.lastError ?? `The worker server returned ${remote.state}.`
+        federatedFailedStartReason(params, remote)
       )
       reportFailedWorkerStart(db, worker, notifyArrival)
       return federatedFailedReceipt(worker, { runId, taskId: taskForRemote.id }, server, {

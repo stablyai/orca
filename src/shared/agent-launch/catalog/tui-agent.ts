@@ -11,10 +11,12 @@ export type TuiAgent =
   | 'opencode'
   | 'opencode2' // OpenCode 2 beta
   | 'mimo-code'
+  | 'minimax-code' // MiniMax Code
   | 'pi' // Pi (pi.dev)
   | 'omp' // OMP (omp.sh)
   | 'qoder'
   | 'qoder-cn' // Qoder CLI China
+  | 'gemini'
   | 'antigravity'
   | 'aider'
   | 'goose'

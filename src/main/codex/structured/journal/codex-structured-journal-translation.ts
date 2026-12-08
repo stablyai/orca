@@ -184,6 +184,7 @@ function createCodexTranslation(
         if (event.method === CODEX_TOKEN_USAGE_METHOD) {
           const capturedAt = event.observedAt ?? deps.now?.() ?? Date.now()
           const { threadId, params } = event
+          compactions.observeUsage(threadId, params)
           contextUsage.recordPrimary(primaryThreadId, {
             activeTurns,
             attributionFor,
@@ -248,11 +249,17 @@ function createCodexTranslation(
         }
       }
       if (isCodexProviderRetryFrame(event)) {
+        const liveRetryShown =
+          event.threadId === primaryThreadId &&
+          Boolean(readCodexTurnId(event.params) ?? activeTurns.current(event.threadId))
         // Persist each retry as evidence and publish activity for the idle sweep.
         return publishActivity(
           event,
           genericFrames.appendFrameRow(event.threadId, event.params, {
-            body: codexProviderRetryRowBody(event.params),
+            body: codexProviderRetryRowBody(
+              event.params,
+              liveRetryShown ? { liveRetryShown: true } : undefined
+            ),
             classification: 'error-surface'
           })
         )

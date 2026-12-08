@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import { forwardedChatLineage, serverStartOptions } from './remote-owned-start'
+import { forwardedChatLineage } from './remote-owned-start'
+import { serverStartOptions } from './remote-owned-start-options'
 
 type Runtime = Parameters<typeof forwardedChatLineage>[0]
 type Params = Parameters<typeof forwardedChatLineage>[2]

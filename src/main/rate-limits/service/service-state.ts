@@ -1,5 +1,4 @@
 import type { BrowserWindow } from 'electron'
-import type { AutomaticAccountSwitchProvider } from '../../../shared/settings/host-owned-settings'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
@@ -21,6 +20,8 @@ import {
   type ClaudeOAuthUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
+  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -36,6 +37,7 @@ export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
     claude: null,
     codex: null,
+    gemini: null,
     opencodeGo: null,
     kimi: null,
     minimax: null,
@@ -59,6 +61,7 @@ export abstract class RateLimitServiceState {
   protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
+    gemini: 0,
     'opencode-go': 0,
     kimi: 0,
     minimax: 0,
@@ -74,6 +77,7 @@ export abstract class RateLimitServiceState {
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
+    gemini: 0,
     'opencode-go': 0,
     kimi: 0,
     minimax: 0,
@@ -90,6 +94,8 @@ export abstract class RateLimitServiceState {
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
+  // A thrown cycle saves no reading to pace the next automatic refresh.
+  protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
@@ -159,6 +165,7 @@ export abstract class RateLimitServiceState {
   protected zcodePlanConfigResolver:
     | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
     | null = null
+  protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
   protected deepSeekConfigResolver:
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
@@ -182,6 +189,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>
@@ -230,37 +238,27 @@ export abstract class RateLimitServiceState {
           : { home, provenance }
   }
 
-  private readonly switchUsageListeners = new Set<
-    (provider: AutomaticAccountSwitchProvider) => void
-  >()
-
-  onSwitchUsageChanged(listener: (provider: AutomaticAccountSwitchProvider) => void): () => void {
-    this.switchUsageListeners.add(listener)
-    return () => this.switchUsageListeners.delete(listener)
-  }
-
-  protected notifySwitchUsage(provider: AutomaticAccountSwitchProvider): void {
-    for (const listener of this.switchUsageListeners) {
-      listener(provider)
-    }
-  }
-
   protected updateState(next: InternalRateLimitState): void {
-    const previous = this.state
     this.state = next
-    if (this.switchUsageListeners.size) {
-      for (const provider of ['claude', 'codex', 'antigravity'] as const) {
-        const reading = next[provider]
-        if (
-          reading !== previous[provider] &&
-          reading?.status === 'ok' &&
-          reading.usageMetadata?.readingAccount?.runtime === 'host'
-        ) {
-          this.notifySwitchUsage(provider)
-        }
+    this.pushToRenderer()
+  }
+
+  protected pruneInactiveMap(
+    ids: readonly { id: string }[] | undefined,
+    cache: Map<string, ProviderRateLimits>,
+    fetching: Set<string>
+  ): void {
+    const currentIds = new Set((ids ?? []).map((account) => account.id))
+    for (const accountId of cache.keys()) {
+      if (!currentIds.has(accountId)) {
+        cache.delete(accountId)
       }
     }
-    this.pushToRenderer()
+    for (const accountId of fetching) {
+      if (!currentIds.has(accountId)) {
+        fetching.delete(accountId)
+      }
+    }
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {

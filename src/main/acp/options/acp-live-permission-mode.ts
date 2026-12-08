@@ -4,13 +4,10 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
-import {
-  ACP_OPTION_WRITE_TIMEOUT_MS,
-  type AcpStructuredSessionAdapterDeps
-} from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
@@ -26,50 +23,6 @@ export type AcpDeferredPermissionHooks = {
   isLive?: () => boolean
   onApplied?: () => void
   onFailed?: (mode: AgentChatPermissionMode, error: unknown) => void
-}
-
-/** Shared lifecycle hooks for deferred mode retries on a ready ACP child. */
-export function acpDeferredPermissionHooks(
-  session: Pick<
-    AcpStructuredSession,
-    | 'sessionId'
-    | 'fence'
-    | 'acquisitionGeneration'
-    | 'ended'
-    | 'closeRequested'
-    | 'journalClosed'
-    | 'connection'
-    | 'options'
-    | 'permissionModes'
-  > & { turns: Pick<AcpStructuredTurns, 'running' | 'whenIdle'> | null },
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'onEvent' | 'logger'>
-): AcpDeferredPermissionHooks {
-  return {
-    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-    ...(session.turns ? { turns: session.turns } : {}),
-    isLive: () =>
-      !session.ended &&
-      !session.closeRequested &&
-      session.journalClosed === null &&
-      !session.connection.closed &&
-      !session.connection.exited,
-    onApplied: () =>
-      deps.onEvent?.({
-        type: 'options-reported',
-        sessionId: session.sessionId,
-        fence: session.fence,
-        acquisitionGeneration: session.acquisitionGeneration,
-        reportedOptions: session.options.observedCurrent(session.permissionModes),
-        catalogListing: { models: session.options.read().models }
-      }),
-    onFailed: (mode, error) =>
-      deps.logger?.warn('applying deferred permission mode failed', {
-        scope: 'deferred-permission',
-        sessionId: session.sessionId,
-        mode,
-        error
-      })
-  }
 }
 
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
@@ -223,15 +176,16 @@ export function acpModeTakesLive(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice
 ): boolean {
-  const { kept } = session.connection
+  const sharedModes = acpSharedLivePermissionModes(session, mode)
   const liveCapable =
-    (kept != null && !kept.agentExited) ||
+    sharedModes !== undefined ||
+    session.connection.kept?.agentExited === false ||
     session.spec.permissionModeConfig?.reopenReportsEnforcedMode === true
   if (!liveCapable || mode === 'own' || unansweredModes.has(session) || refusedModes.has(session)) {
     return false
   }
   return session.spec.permissionModeConfig
-    ? session.permissionModes?.[mode] !== undefined
+    ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
     : !session.launchArgsGrantFullAccess && mode !== 'auto'
 }
 
@@ -294,11 +248,21 @@ async function writeAcpSessionMode(
   timeoutMs: number,
   expectedVersion?: number
 ): Promise<void> {
+  const modes = acpSharedLivePermissionModes(session, mode) ?? session.permissionModes
   // Own has no session mode to set, and a launch-granted mode has none either.
-  const value = mode === 'own' ? undefined : session.permissionModes?.[mode]
+  const value = mode === 'own' ? undefined : modes?.[mode]
   if (value === undefined) {
     return
   }
+  if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
+    assertAutoPermissionOffered(
+      session.options.configOptions,
+      session.options.permissionConfigId(),
+      value,
+      session.spec.agent
+    )
+  }
+  session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return

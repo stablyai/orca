@@ -101,6 +101,25 @@ export function isBotItemLive(item: Pick<BotItem, 'links'>): boolean {
   return item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
 }
 
+/** An item with a live worker or an active linked wait that will wake the bot for it. */
+export function botItemHasLiveWake(item: Pick<BotItem, 'links'>): boolean {
+  return item.links.some(
+    (link) =>
+      (link.kind === 'dispatch' && isLiveBotItemWorker(link.state)) ||
+      (link.kind === 'automation' && link.active)
+  )
+}
+
+/** An item with a live worker, active linked wait, or cached open/draft PR. */
+export const botItemHasOpenWork = (item: Pick<BotItem, 'links'>): boolean =>
+  botItemHasLiveWake(item) ||
+  item.links.some(
+    (l) =>
+      (l.kind === 'pr' || l.kind === 'dispatch') &&
+      l.pr?.shown === true &&
+      (l.pr.state === 'open' || l.pr.state === 'draft')
+  )
+
 export type BotItemPullRequest =
   | {
       shown: true
@@ -328,17 +347,22 @@ export function botItemPrRefOfUrl(url: string): string | null {
   return match ? `${match[1]}#${match[2]}` : null
 }
 
+/** `owner/repo#n` from that or from a link to the pull request or any page under it, such as its
+ *  /changes tab or one of its commits; null for anything else. */
+export function parseGitHubPrRefOrLink(raw: string): string | null {
+  const trimmed = raw.trim()
+  const match =
+    /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(trimmed) ??
+    /^(?:https?:\/\/(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/i.exec(
+      trimmed
+    )
+  return match ? `${match[1]}/${match[2]}#${match[3]}` : null
+}
+
 export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
-/** Planned items wait this many times longer before they are stale. */
-export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
-const DAY_MS = 24 * 60 * 60_000
-
-/** When a Needs you item untouched since `activityAt` goes stale. */
-export function botItemNeedsYouStaleAt(activityAt: number, staleDays: number): number {
-  return activityAt + staleDays * DAY_MS
-}
+export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000
 
 /** Snoozed is derived, never a status: an open item whose wake time hasn't come. */
 export function isBotItemSnoozed(
@@ -359,32 +383,30 @@ export function botItemActivityAt(
     : item.lastActivityAt
 }
 
+type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>
+
 /**
- * Stale is derived, never a status: Needs you, or In progress or Waiting with no live linked worker,
- * untouched for the bot's stale days; Planned for three times that. `null` days: never. A snoozed item is not stale.
+ * Stale is derived, never a status: Planned, In progress, or Waiting with no open work (live
+ * worker, active wait, or open/draft PR), untouched for the bot's stale days. `null` days: never.
+ * Needs you and snoozed items are never stale.
  */
-export function isBotItemStale(
-  item: Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>,
+export function isBotItemStale(item: StaleItem, staleDays: number | null, now: number): boolean {
+  return (
+    staleDays !== null &&
+    !isBotItemSnoozed(item, now) &&
+    (item.status === 'planned' || item.status === 'working' || item.status === 'waiting') &&
+    now - botItemActivityAt(item, now) >= staleDays * BOT_ITEM_DAY_MS &&
+    !botItemHasOpenWork(item)
+  )
+}
+
+/** Whole days since last activity (at least 1) when stale, else null. */
+export function botItemStaleAgeDays(
+  item: StaleItem,
   staleDays: number | null,
   now: number
-): boolean {
-  if (staleDays === null || isBotItemSnoozed(item, now)) {
-    return false
-  }
-  const idle = now - botItemActivityAt(item, now)
-  switch (item.status) {
-    case 'needs_you':
-      return idle >= staleDays * DAY_MS
-    case 'working':
-    case 'waiting':
-      return (
-        idle >= staleDays * DAY_MS &&
-        !item.links.some((link) => link.kind === 'dispatch' && isLiveBotItemWorker(link.state))
-      )
-    case 'planned':
-      return idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * DAY_MS
-    case 'done':
-    case 'canceled':
-      return false
-  }
+): number | null {
+  return isBotItemStale(item, staleDays, now)
+    ? Math.max(1, Math.floor((now - botItemActivityAt(item, now)) / BOT_ITEM_DAY_MS))
+    : null
 }

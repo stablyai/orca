@@ -21,10 +21,12 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './use-agent-launch-picker-inventory'
+import { searchAgentPickerSetups } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
-  filterAgentPickerEntries,
-  searchAgentPickerSetups
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+  isAgentMenuZeroReady,
+  listAgentPickerEntries
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { AgentInstallOffers } from './AgentInstallOffers'
 import {
   agentPickerEntryKey,
   type AgentPickerDraft,
@@ -140,7 +142,8 @@ export function AgentLaunchPickerMenu({
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
-  const visible = filterAgentPickerEntries(entries, query)
+  const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
+  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, value?.agent)
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => agentPickerEntryKey(entry) === activeSetup.entryKey)
@@ -246,66 +249,84 @@ export function AgentLaunchPickerMenu({
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
-          {visible.map((entry) => {
-            const source = draftForEntry?.(entry)
-            // A copy is launched, never picked as an agent or the default.
-            const base = !entry.copy
-            return (
-              <AgentPickerMenuRow
-                key={agentPickerEntryKey(entry)}
-                draftScope={draftScope}
-                entry={entry}
-                mode={mode}
-                searchDefault={showSearchDefault && entry === firstEntry}
-                source={source}
-                selected={base && value?.agent === entry.agent ? value : undefined}
-                setupDisabled={setupDisabled}
-                openSetup={openSetup}
-                onSetupOpenChange={setActiveSetup}
-                disabled={disabled}
-                terminalBlocked={terminalBlocked}
-                runLaunch={runLaunch}
-                onSelectAgent={onSelectAgent}
-                isDefault={base && defaultAgent === entry.agent}
-                onSetDefault={base ? onSetDefault : undefined}
-                shortcut={base && mode !== 'select' ? shortcutLabels?.get(entry.agent) : undefined}
-              />
-            )
-          })}
-          {setups.map((setup) => {
-            const source = draftForEntry?.(setup.entry)
-            return (
-              <AgentPickerMenuRow
-                key={`${agentPickerEntryKey(setup.entry)}:${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
-                draftScope={draftScope}
-                draftId={`${setup.entry.copy ? `${setup.entry.copy.id}:` : ''}${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
-                initialModel={setup.model.id}
-                initialEffort={setup.choices.options?.effort}
-                entry={setup.entry}
-                mode={mode}
-                setupDisabled={setupDisabled}
-                openSetup={openSetup}
-                onSetupOpenChange={setActiveSetup}
-                label={setup.label}
-                searchDefault={showSearchDefault && setup === firstSetup}
-                source={source}
-                selected={
-                  !setup.entry.copy && value?.agent === setup.entry.agent ? value : undefined
-                }
-                onSelectAgent={onSelectAgent}
-                disabled={disabled}
-                terminalBlocked={terminalBlocked}
-                runLaunch={runLaunch}
-              />
-            )
-          })}
+          {zeroReady ? (
+            <AgentInstallOffers
+              model={model}
+              entries={entries}
+              disabled={disabled}
+              runLaunch={runLaunch}
+              hideAgentSettings
+            />
+          ) : (
+            <>
+              {visible.map((entry) => {
+                const source = draftForEntry?.(entry)
+                // A copy is launched, never picked as an agent or the default.
+                const base = !entry.copy
+                return (
+                  <AgentPickerMenuRow
+                    key={agentPickerEntryKey(entry)}
+                    draftScope={draftScope}
+                    entry={entry}
+                    mode={mode}
+                    searchDefault={showSearchDefault && entry === firstEntry}
+                    source={source}
+                    selected={base && value?.agent === entry.agent ? value : undefined}
+                    setupDisabled={setupDisabled}
+                    openSetup={openSetup}
+                    onSetupOpenChange={setActiveSetup}
+                    disabled={disabled}
+                    terminalBlocked={terminalBlocked}
+                    runLaunch={runLaunch}
+                    onSelectAgent={onSelectAgent}
+                    isDefault={base && defaultAgent === entry.agent}
+                    onSetDefault={base ? onSetDefault : undefined}
+                    shortcut={
+                      base && mode !== 'select' ? shortcutLabels?.get(entry.agent) : undefined
+                    }
+                  />
+                )
+              })}
+              {setups.map((setup) => {
+                const source = draftForEntry?.(setup.entry)
+                return (
+                  <AgentPickerMenuRow
+                    key={`${agentPickerEntryKey(setup.entry)}:${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
+                    draftScope={draftScope}
+                    draftId={`${setup.entry.copy ? `${setup.entry.copy.id}:` : ''}${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
+                    initialModel={setup.model.id}
+                    initialEffort={setup.choices.options?.effort}
+                    entry={setup.entry}
+                    mode={mode}
+                    setupDisabled={setupDisabled}
+                    openSetup={openSetup}
+                    onSetupOpenChange={setActiveSetup}
+                    label={setup.label}
+                    searchDefault={showSearchDefault && setup === firstSetup}
+                    source={source}
+                    selected={
+                      !setup.entry.copy && value?.agent === setup.entry.agent ? value : undefined
+                    }
+                    onSelectAgent={onSelectAgent}
+                    disabled={disabled}
+                    terminalBlocked={terminalBlocked}
+                    runLaunch={runLaunch}
+                  />
+                )
+              })}
+            </>
+          )}
           {shownChoices.map((choice) => (
             <DropdownMenuItem key={choice.id} disabled={disabled} onSelect={choice.onSelect}>
               {choice.icon}
               {choice.label}
             </DropdownMenuItem>
           ))}
-          {!showBlankTerminal && !visible.length && !setups.length && !shownChoices.length ? (
+          {!zeroReady &&
+          !showBlankTerminal &&
+          !visible.length &&
+          !setups.length &&
+          !shownChoices.length ? (
             <DropdownMenuItem disabled>
               {t('auto.components.agent.AgentCombobox.579c768bde', 'No agents match your search.')}
             </DropdownMenuItem>

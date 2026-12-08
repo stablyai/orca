@@ -18,6 +18,7 @@ import {
   createWorkerLaunchReceipt,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
+import { refuseChatOnRemoteAttachment } from './worker-start-remote-surface'
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
@@ -29,6 +30,7 @@ export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
 ): void {
+  refuseChatOnRemoteAttachment(params, params.on ?? '')
   if (createsWorktree && !params.repo) {
     throw new OrchestrationError(
       'invalid_argument',
