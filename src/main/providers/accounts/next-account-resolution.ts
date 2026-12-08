@@ -25,7 +25,10 @@ import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
+import {
+  STALE_THRESHOLD_MS,
+  type SwitchAccountCheckResult
+} from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import {
   pickAutomaticSwitchSkipReason,
@@ -86,9 +89,14 @@ const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =
     ? 'fableWeekly'
     : undefined
 
+export type RejectedAccountCandidate = {
+  id: string
+  signedOutAt: number
+}
+
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate }
-  | { reason: AutomaticAccountSwitchSkipReason }
+  | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
+  | { reason: AutomaticAccountSwitchSkipReason; rejected?: RejectedAccountCandidate[] }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
@@ -103,6 +111,11 @@ export async function resolveNextHostAccount(input: {
   affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
   now: number
   assertCurrent?: () => void
+  verifyAccount?: (
+    accountId: string,
+    lastAuthenticatedAt: number
+  ) => Promise<SwitchAccountCheckResult>
+  liveAccountHomes?: readonly string[]
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
@@ -125,7 +138,36 @@ export async function resolveNextHostAccount(input: {
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
-  const flags = { historyBlocked: false, coolingDown: false, notSignedIn: false, paused: false }
+  const flags = {
+    historyBlocked: false,
+    coolingDown: false,
+    notSignedIn: false,
+    couldNotCheck: false,
+    paused: false
+  }
+  const rejected: RejectedAccountCandidate[] = []
+  let resolvedLiveHomes: Set<string> | undefined
+  const isLiveHome = async (candidateHome: string): Promise<boolean> => {
+    const raw = input.liveAccountHomes
+    if (!raw?.length) {
+      return false
+    }
+    if (!resolvedLiveHomes) {
+      resolvedLiveHomes = new Set<string>()
+      for (const live of raw) {
+        resolvedLiveHomes.add(normalizeRuntimePathForComparison(live))
+        const canon = await resolveHome(live)
+        if (canon) {
+          resolvedLiveHomes.add(canon)
+        }
+      }
+    }
+    if (resolvedLiveHomes.has(normalizeRuntimePathForComparison(candidateHome))) {
+      return true
+    }
+    const canon = await resolveHome(candidateHome)
+    return Boolean(canon && resolvedLiveHomes.has(canon))
+  }
 
   for (const account of candidates) {
     input.assertCurrent?.()
@@ -140,6 +182,10 @@ export async function resolveNextHostAccount(input: {
     }
     if (paused.has(account.id)) {
       flags.paused = true
+      continue
+    }
+    if (account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt) {
+      flags.notSignedIn = true
       continue
     }
     const login =
@@ -199,14 +245,49 @@ export async function resolveNextHostAccount(input: {
       flags.historyBlocked = true
       continue
     }
+    if (
+      input.verifyAccount &&
+      reading === null &&
+      !login.covered &&
+      !(await isLiveHome(login.home))
+    ) {
+      const check = await input.verifyAccount(account.id, account.lastAuthenticatedAt)
+      input.assertCurrent?.()
+      if (check.kind === 'rejected') {
+        rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
+        flags.notSignedIn = true
+        continue
+      }
+      if (check.kind === 'unchecked') {
+        flags.couldNotCheck = true
+        continue
+      }
+      if (check.kind === 'ok') {
+        if (subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined) {
+          flags.coolingDown = true
+          continue
+        }
+        if (
+          check.reading.usageMetadata?.failureKind === 'stale-token' &&
+          account.lastAuthenticatedAt <= check.reading.updatedAt
+        ) {
+          flags.notSignedIn = true
+          continue
+        }
+      }
+    }
     return {
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
-      }
+      },
+      ...(rejected.length ? { rejected } : {})
     }
   }
-  return { reason: pickAutomaticSwitchSkipReason(flags) }
+  return {
+    reason: pickAutomaticSwitchSkipReason(flags),
+    ...(rejected.length ? { rejected } : {})
+  }
 }
 
 export async function selectNextHostAccount(

@@ -21,6 +21,7 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
+  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -186,6 +187,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>

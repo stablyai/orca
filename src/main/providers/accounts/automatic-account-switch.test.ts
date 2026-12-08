@@ -1,0 +1,302 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import {
+  createManagedAuth,
+  encodeJwtPart
+} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
+import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import {
+  automaticSwitchCutIdentity,
+  MANAGED_ACCOUNT_LANES,
+  switchAccountAfterLimit,
+  type AutomaticAccountSwitchCut
+} from './automatic-account-switch'
+
+vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
+  readGrokAuthSession: () => ({ status: 'missing' })
+}))
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn()
+}))
+vi.mock('../../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: async () => false
+}))
+vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
+vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+
+const NOW = 1_800_000_000_000
+const HOUR = 60 * 60_000
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.mocked(fetchCodexRateLimits).mockReset()
+})
+
+function codexSubscription(email: string, accountId: string): string {
+  const idToken = [
+    encodeJwtPart({ alg: 'none', typ: 'JWT' }),
+    encodeJwtPart({
+      email,
+      'https://api.openai.com/auth': { workspace_account_id: `ws-${accountId}` }
+    }),
+    ''
+  ].join('.')
+  return JSON.stringify({
+    auth_mode: 'chatgpt',
+    tokens: {
+      account_id: `provider-${accountId}`,
+      access_token: 'fixture-access',
+      refresh_token: 'fixture-refresh',
+      id_token: idToken
+    }
+  })
+}
+
+function makeCodexFixture(root: string, ids: readonly string[]) {
+  installFakeAppEnvironment({ getPath: () => root })
+  const accounts: CodexManagedAccount[] = ids.map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    managedHomePath: createManagedAuth(root, id, codexSubscription(`${id}@example.test`, id)),
+    providerAccountId: `provider-${id}`,
+    workspaceAccountId: `ws-${id}`,
+    workspaceLabel: null,
+    createdAt: NOW - HOUR,
+    updatedAt: NOW - HOUR,
+    lastAuthenticatedAt: NOW - HOUR
+  }))
+  const rolloutDir = join(accounts[0].managedHomePath, 'sessions', '2026', '12', '07')
+  mkdirSync(rolloutDir, { recursive: true })
+  const transcriptPath = join(rolloutDir, 'rollout-2026-12-07T00-00-00-fixture.jsonl')
+  writeFileSync(transcriptPath, '{}\n')
+  const settings = {
+    ...getDefaultSettings(root),
+    automaticAccountSwitching: true,
+    codexManagedAccounts: accounts,
+    activeCodexManagedAccountId: ids[0],
+    activeCodexManagedAccountIdsByRuntime: { host: ids[0], wsl: {} },
+    providerAccountOrder: { codex: [...ids] }
+  }
+  return { settings, accounts, transcriptPath }
+}
+
+function makeRateLimits(accounts: readonly CodexManagedAccount[], activeId: string) {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  service.setInactiveCodexAccountsResolver(() =>
+    accounts
+      .filter((account) => account.id !== activeId)
+      .map((account) => ({
+        id: account.id,
+        readingAccount: { accountId: account.id, runtime: 'host' as const, wslDistro: null },
+        resolveHome: () => ({ kind: 'ready' as const, managedHomePath: account.managedHomePath })
+      }))
+  )
+  return service
+}
+
+function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAccountSwitchCut {
+  const home = { variable: 'CODEX_HOME' as const, path: homePath }
+  return {
+    id: 'chat-1',
+    record: agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      provider: 'codex',
+      accountHome: home
+    }),
+    home,
+    cut: {
+      chain: 0,
+      fence: 1,
+      turnItemId,
+      turnEndedAt: now - 1_000,
+      resetsAt: now + HOUR
+    }
+  }
+}
+
+it('checks an unchecked Codex candidate once, skips a dead login to the next account, persists signedOutAt, and does not re-check after restart', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-switch-dead-login-'))
+  try {
+    let { settings, transcriptPath } = makeCodexFixture(root, ['first', 'dead', 'third'])
+    const home = {
+      variable: 'CODEX_HOME' as const,
+      path: settings.codexManagedAccounts[0].managedHomePath
+    }
+    const checkedHomes: string[] = []
+    vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
+      const accountId = options?.readingAccount?.accountId ?? 'unknown'
+      checkedHomes.push(accountId)
+      if (accountId === 'dead') {
+        return {
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: NOW,
+          error: 'Your refresh token has expired. Please sign in again.',
+          status: 'error',
+          usageMetadata: { readingAccount: options?.readingAccount }
+        }
+      }
+      return {
+        provider: 'codex',
+        session: {
+          usedPercent: 10,
+          resetsAt: NOW + HOUR,
+          windowMinutes: 300,
+          resetDescription: null
+        },
+        weekly: null,
+        updatedAt: NOW,
+        error: null,
+        status: 'ok',
+        usageMetadata: { readingAccount: options?.readingAccount }
+      }
+    })
+
+    const runSwitch = (rateLimits: RateLimitService, turnItemId: string, now: number) =>
+      switchAccountAfterLimit(
+        {
+          provider: 'codex',
+          cuts: [makeCut(home.path, turnItemId, now)],
+          isCurrent: () => true,
+          commitAtCut: async (_cut, run) => run()
+        },
+        {
+          lane: MANAGED_ACCOUNT_LANES.codex,
+          settings: () => settings,
+          saveState: (patch) => {
+            settings = { ...settings, ...patch }
+          },
+          rateLimits,
+          markSignedOut: (accountId, signedOutAt) => {
+            settings = {
+              ...settings,
+              codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
+                a.id === accountId ? { ...a, signedOutAt } : a
+              )
+            }
+          },
+          launchEnv: () => ({}),
+          launchHome: async () => home,
+          transcript: async () => transcriptPath,
+          canPrepare: () => true,
+          select: async (id, beforeCommit) => {
+            beforeCommit(() => true)
+            settings = {
+              ...settings,
+              activeCodexManagedAccountId: id,
+              activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
+            }
+            return { activeAccountId: id }
+          },
+          now: () => now
+        }
+      )
+
+    const firstResult = await runSwitch(
+      makeRateLimits(settings.codexManagedAccounts, 'first'),
+      'turn-1',
+      NOW
+    )
+    expect(firstResult).toMatchObject({ movedTo: 'third@example.test' })
+    expect(checkedHomes).toEqual(['dead', 'third'])
+    expect(settings.codexManagedAccounts.find((a) => a.id === 'dead')?.signedOutAt).toBe(NOW)
+
+    // Simulate a restart (fresh RateLimitService) and a new cut on `first` 40 min later.
+    checkedHomes.length = 0
+    settings = {
+      ...settings,
+      activeCodexManagedAccountId: 'first',
+      activeCodexManagedAccountIdsByRuntime: { host: 'first', wsl: {} },
+      accountCooldowns: {}
+    }
+    const secondResult = await runSwitch(
+      makeRateLimits(settings.codexManagedAccounts, 'first'),
+      'turn-2',
+      NOW + 40 * 60_000
+    )
+    expect(secondResult).toMatchObject({ movedTo: 'third@example.test' })
+    expect(checkedHomes).toEqual(['third'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('retries a network check failure once after 2s, skips with could-not-check, and persists the handled cut', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const root = mkdtempSync(join(tmpdir(), 'orca-switch-network-'))
+  try {
+    let { settings, transcriptPath } = makeCodexFixture(root, ['first', 'flaky'])
+    const home = {
+      variable: 'CODEX_HOME' as const,
+      path: settings.codexManagedAccounts[0].managedHomePath
+    }
+    const firstAttempt = Promise.withResolvers<void>()
+    vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
+      firstAttempt.resolve()
+      return {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: 'error sending request',
+        status: 'error',
+        usageMetadata: {
+          readingAccount: options?.readingAccount,
+          failureKind: 'network'
+        }
+      }
+    })
+
+    const cut = makeCut(home.path, 'turn-net', NOW)
+    const runSwitch = (rateLimits: RateLimitService) =>
+      switchAccountAfterLimit(
+        {
+          provider: 'codex',
+          cuts: [cut],
+          isCurrent: () => true,
+          commitAtCut: async (_cut, run) => run()
+        },
+        {
+          lane: MANAGED_ACCOUNT_LANES.codex,
+          settings: () => settings,
+          saveState: (patch) => {
+            settings = { ...settings, ...patch }
+          },
+          rateLimits,
+          launchEnv: () => ({}),
+          launchHome: async () => home,
+          transcript: async () => transcriptPath,
+          canPrepare: () => true,
+          select: async () => undefined,
+          now: () => Date.now()
+        }
+      )
+
+    const pending = runSwitch(makeRateLimits(settings.codexManagedAccounts, 'first'))
+    await firstAttempt.promise
+    await vi.advanceTimersByTimeAsync(2_500)
+    const firstResult = await pending
+    expect(firstResult).toEqual({ reasons: [{ cut, reason: 'could-not-check' }] })
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+    expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
+      automaticSwitchCutIdentity(cut.id, cut.cut)
+    )
+
+    // Even after a restart, the same cut is handled and triggers no check.
+    const secondResult = await runSwitch(makeRateLimits(settings.codexManagedAccounts, 'first'))
+    expect(secondResult).toBeUndefined()
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
