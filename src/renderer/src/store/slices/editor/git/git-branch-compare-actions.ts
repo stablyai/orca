@@ -1,4 +1,4 @@
-import { setBoundedWorktreeRecordEntry } from '../bounded-worktree-record'
+import { omitWorktreeRecordKeys, selectEvictedWorktreeKeys } from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
@@ -82,25 +82,39 @@ export function createGitBranchCompareActions(
         if (entriesUnchanged && summaryUnchanged) {
           return s
         }
+        const evicted = selectEvictedWorktreeKeys(
+          s.gitBranchCompareSummaryByWorktree,
+          worktreeId,
+          MAX_GIT_BRANCH_COMPARE_WORKTREES,
+          s.activeWorktreeId
+        )
+        const nextChanges = entriesUnchanged
+          ? omitWorktreeRecordKeys(s.gitBranchChangesByWorktree, evicted)
+          : {
+              ...omitWorktreeRecordKeys(s.gitBranchChangesByWorktree, evicted),
+              [worktreeId]: result.entries
+            }
+        const nextSummary = summaryUnchanged
+          ? omitWorktreeRecordKeys(s.gitBranchCompareSummaryByWorktree, evicted)
+          : {
+              ...omitWorktreeRecordKeys(s.gitBranchCompareSummaryByWorktree, evicted),
+              [worktreeId]: result.summary
+            }
         return {
-          gitBranchChangesByWorktree: entriesUnchanged
-            ? s.gitBranchChangesByWorktree
-            : setBoundedWorktreeRecordEntry(
-                s.gitBranchChangesByWorktree,
-                worktreeId,
-                result.entries,
-                MAX_GIT_BRANCH_COMPARE_WORKTREES,
-                s.activeWorktreeId
-              ),
-          gitBranchCompareSummaryByWorktree: summaryUnchanged
-            ? s.gitBranchCompareSummaryByWorktree
-            : setBoundedWorktreeRecordEntry(
-                s.gitBranchCompareSummaryByWorktree,
-                worktreeId,
-                result.summary,
-                MAX_GIT_BRANCH_COMPARE_WORKTREES,
-                s.activeWorktreeId
-              )
+          gitBranchChangesByWorktree: nextChanges,
+          gitBranchCompareSummaryByWorktree: nextSummary,
+          ...(evicted.length > 0
+            ? {
+                gitBranchCompareRequestKeyByWorktree: omitWorktreeRecordKeys(
+                  s.gitBranchCompareRequestKeyByWorktree,
+                  evicted
+                ),
+                gitBranchCompareRequestStatusHeadByWorktree: omitWorktreeRecordKeys(
+                  s.gitBranchCompareRequestStatusHeadByWorktree,
+                  evicted
+                )
+              }
+            : {})
         }
       }),
     // Why: when the compare base resolves to "no base", drop any stale summary so the committed-changes section and "vs" row disappear instead of lingering.

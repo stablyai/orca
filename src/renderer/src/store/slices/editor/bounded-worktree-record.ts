@@ -7,27 +7,42 @@ export function omitWorktreeRecordKey<T>(
   return copy
 }
 
-/**
- * Updates a per-worktree record while bounding its retained key count using insertion-order LRU.
- * Never evicts `worktreeId` or `activeWorktreeId`.
- */
-export function setBoundedWorktreeRecordEntry<T>(
+export function omitWorktreeRecordKeys<T>(
   record: Record<string, T>,
+  keysToOmit: readonly string[]
+): Record<string, T> {
+  if (keysToOmit.length === 0) {
+    return record
+  }
+  let copy: Record<string, T> | undefined
+  for (const key of keysToOmit) {
+    if (Object.hasOwn(record, key)) {
+      copy ??= { ...record }
+      delete copy[key]
+    }
+  }
+  return copy ?? record
+}
+
+/**
+ * Selects oldest keys beyond `maxEntries` when inserting a new key, without mutating existing keys
+ * (preserving V8 fast-object mode). Never evicts `worktreeId` or `activeWorktreeId`.
+ */
+export function selectEvictedWorktreeKeys(
+  record: Record<string, unknown>,
   worktreeId: string,
-  value: T,
   maxEntries: number,
   activeWorktreeId?: string | null
-): Record<string, T> {
-  const next: Record<string, T> = { ...record }
-  if (Object.hasOwn(next, worktreeId)) {
-    delete next[worktreeId]
+): string[] {
+  if (Object.hasOwn(record, worktreeId)) {
+    return []
   }
-  next[worktreeId] = value
-  const keys = Object.keys(next)
-  if (keys.length <= maxEntries) {
-    return next
+  const keys = Object.keys(record)
+  let excess = keys.length + 1 - maxEntries
+  if (excess <= 0) {
+    return []
   }
-  let excess = keys.length - maxEntries
+  const evicted: string[] = []
   for (const key of keys) {
     if (excess <= 0) {
       break
@@ -35,8 +50,23 @@ export function setBoundedWorktreeRecordEntry<T>(
     if (key === worktreeId || key === activeWorktreeId) {
       continue
     }
-    delete next[key]
+    evicted.push(key)
     excess -= 1
+  }
+  return evicted
+}
+
+export function setBoundedWorktreeRecordEntry<T>(
+  record: Record<string, T>,
+  worktreeId: string,
+  value: T,
+  maxEntries: number,
+  activeWorktreeId?: string | null
+): Record<string, T> {
+  const evicted = selectEvictedWorktreeKeys(record, worktreeId, maxEntries, activeWorktreeId)
+  const next: Record<string, T> = { ...record, [worktreeId]: value }
+  for (const key of evicted) {
+    delete next[key]
   }
   return next
 }

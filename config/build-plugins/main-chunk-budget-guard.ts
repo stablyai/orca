@@ -226,7 +226,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           if (zodModule) {
             throw new Error(
               `[main-chunk-budget-guard] "${scannerEntryName}" reaches Zod via "${chunk.fileName}" ` +
-                `(${zodModule}). Keep session scanner/search worker graphs Zod-free.`
+                `(${zodModule}). Keep isolated Zod-free worker graphs free of Zod.`
             )
           }
         }

@@ -1,10 +1,43 @@
 import { shallow } from 'zustand/shallow'
-import { setBoundedWorktreeRecordEntry } from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { FileSearchWorktreeState } from '../types/file-search-worktree-state'
 import { defaultFileSearchState } from './file-search-state'
 
-const MAX_FILE_SEARCH_WORKTREES = 16
+const MAX_FILE_SEARCH_RESULTS_WORKTREES = 16
+
+// Drop only heavy derived search results on oldest background worktrees; keep user-authored queries/options intact.
+function trimBackgroundFileSearchResults(
+  record: Record<string, FileSearchWorktreeState>,
+  worktreeId: string,
+  activeWorktreeId?: string | null
+): Record<string, FileSearchWorktreeState> {
+  const populatedKeys: string[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (value.results !== null) {
+      populatedKeys.push(key)
+    }
+  }
+  let excess = populatedKeys.length - MAX_FILE_SEARCH_RESULTS_WORKTREES
+  if (excess <= 0) {
+    return record
+  }
+  const next = { ...record }
+  for (const key of populatedKeys) {
+    if (excess <= 0) {
+      break
+    }
+    if (key === worktreeId || key === activeWorktreeId) {
+      continue
+    }
+    const entry = next[key]
+    if (entry && entry.results !== null) {
+      next[key] = { ...entry, results: null, resultOwner: null }
+      excess -= 1
+    }
+  }
+  return next
+}
 
 export function createFileSearchActions(
   set: EditorSet,
@@ -30,14 +63,15 @@ export function createFileSearchActions(
         if (shallow(base, next)) {
           return s
         }
+        const updated = {
+          ...s.fileSearchStateByWorktree,
+          [worktreeId]: next
+        }
         return {
-          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
-            s.fileSearchStateByWorktree,
-            worktreeId,
-            next,
-            MAX_FILE_SEARCH_WORKTREES,
-            s.activeWorktreeId
-          )
+          fileSearchStateByWorktree:
+            updates.results !== undefined && updates.results !== null
+              ? trimBackgroundFileSearchResults(updated, worktreeId, s.activeWorktreeId)
+              : updated
         }
       }),
     consumeFileSearchSeedRequest: (worktreeId, seedRequestId) =>
@@ -50,13 +84,10 @@ export function createFileSearchActions(
         delete next.seedRequestId
         delete next.seedKind
         return {
-          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
-            s.fileSearchStateByWorktree,
-            worktreeId,
-            next,
-            MAX_FILE_SEARCH_WORKTREES,
-            s.activeWorktreeId
-          )
+          fileSearchStateByWorktree: {
+            ...s.fileSearchStateByWorktree,
+            [worktreeId]: next
+          }
         }
       }),
     consumeFileSearchFocusRequest: (worktreeId, focusRequestId) =>
@@ -68,13 +99,10 @@ export function createFileSearchActions(
         const next = { ...current }
         delete next.focusRequestId
         return {
-          fileSearchStateByWorktree: setBoundedWorktreeRecordEntry(
-            s.fileSearchStateByWorktree,
-            worktreeId,
-            next,
-            MAX_FILE_SEARCH_WORKTREES,
-            s.activeWorktreeId
-          )
+          fileSearchStateByWorktree: {
+            ...s.fileSearchStateByWorktree,
+            [worktreeId]: next
+          }
         }
       }),
     toggleFileSearchCollapsedFile: (worktreeId, filePath) =>
