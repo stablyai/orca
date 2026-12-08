@@ -59,6 +59,18 @@ export function rememberWslMappedDriveFailure(key: string, at: number): boolean 
   return false
 }
 
+/**
+ * No drive at the letter now (or a CD or RAM disk): maps nowhere, unless last known in WSL, of any
+ * date. A reboot drops a session-only mapping until it is re-mapped, so that answer stands; true then.
+ */
+export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
+  if (isWslShare(lastKnown.get(key)?.share ?? null)) {
+    return true
+  }
+  settle(key, { share: null, at, lookup: 'read' })
+  return false
+}
+
 export function setWslMappedDriveAnswerSink(
   sink: ((answers: WslMappedDriveAnswer[]) => void) | null
 ): void {
@@ -102,9 +114,34 @@ export function wslMappedDriveLastKnownShare(
     : null
 }
 
-/** Whether the letter's last answer, of any age, maps into WSL. */
-export function isWslMappedDriveLastKnownInWsl(letter: string, now: number = Date.now()): boolean {
-  return isWslShare(
-    wslMappedDriveLastKnownShare(letter, Number.POSITIVE_INFINITY, now)?.share ?? null
-  )
+/**
+ * The WSL share the letter's last answer maps into, of any age or date: a clock that moved back
+ * must not turn a stopped distro's drive into one a background read may open.
+ */
+export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
+  const share = lastKnown.get(letter.toUpperCase())?.share ?? null
+  return isWslShare(share) ? share : null
+}
+
+/** Whether the letter's last answer, of any age or date, maps into WSL. */
+export function isWslMappedDriveLastKnownInWsl(letter: string): boolean {
+  return wslMappedDriveLastKnownWslShare(letter) !== null
+}
+
+/**
+ * The distro a drive-letter path's last answer maps into, or null. Never reads the drive, so a
+ * background touch can be gated like a `\\wsl.localhost` path before it boots a stopped distro.
+ */
+export function wslMappedDriveDistroForPath(path: string): string | null {
+  if (process.platform !== 'win32' || lastKnown.size === 0) {
+    return null
+  }
+  const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]
+  const share = letter ? (lastKnown.get(letter.toUpperCase())?.share ?? null) : null
+  return share ? (parseWslUncPath(share)?.distro ?? null) : null
+}
+
+/** A `\\wsl.localhost` path, or one on a drive letter last known to map into a distro. */
+export function isWslBackedPath(path: string): boolean {
+  return parseWslUncPath(path) !== null || wslMappedDriveDistroForPath(path) !== null
 }
