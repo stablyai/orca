@@ -19,9 +19,18 @@ export type LoginShellEnvironmentCapture = {
   env: NodeJS.ProcessEnv
 }
 
+type CaptureSource = 'primary' | 'fallback-shell' | 'process'
+
+const CAPTURE_SOURCE_RANK: Record<CaptureSource, number> = {
+  process: 0,
+  'fallback-shell': 1,
+  primary: 2
+}
+
 type CachedEnvironment = {
-  /** The last good result: a fallback stays only until a capture replaces it. */
+  /** The last good result: a fallback stays only until a higher-priority capture replaces it. */
   last?: LoginShellEnvironmentCapture
+  lastSource?: CaptureSource
   lastStartedAt: number
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
@@ -226,32 +235,53 @@ export function captureLoginShellEnvironment(
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
         spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
     const capture = spawner(shell, probeEnv)
-      .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
-        const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
-        if (!captured) {
-          return fellBack
+      .then(
+        async (
+          environment
+        ): Promise<{ capture: LoginShellEnvironmentCapture; source: CaptureSource }> => {
+          if (environment) {
+            return {
+              capture: {
+                status: 'captured',
+                env: fromLaunchPath ? keepOrcaPathEntries(environment, env) : environment
+              },
+              source: 'primary'
+            }
+          }
+          const fallbackEnvironment = fallback ? await spawner(fallback, probeEnv) : null
+          if (fallbackEnvironment) {
+            return {
+              capture: {
+                status: 'captured',
+                env: fromLaunchPath
+                  ? keepOrcaPathEntries(fallbackEnvironment, env)
+                  : fallbackEnvironment
+              },
+              source: 'fallback-shell'
+            }
+          }
+          return { capture: fellBack, source: 'process' }
         }
-        return {
-          status: 'captured',
-          env: fromLaunchPath ? keepOrcaPathEntries(captured, env) : captured
+      )
+      .catch(() => ({ capture: fellBack, source: 'process' as const }))
+      .then(({ capture: result, source }) => {
+        if (entry.running?.capture === capture) {
+          entry.running = undefined
         }
+        if (startedAt >= entry.attemptedAt) {
+          entry.attemptedAt = startedAt
+          const currentRank = entry.lastSource ? CAPTURE_SOURCE_RANK[entry.lastSource] : -1
+          // Why: a fallback-shell capture lacks user profile exports and must not evict a primary capture.
+          if (CAPTURE_SOURCE_RANK[source] >= currentRank) {
+            entry.last = result
+            entry.lastSource = source
+            entry.lastStartedAt = startedAt
+            cacheRevision++
+          }
+        }
+        return result
       })
-      .catch(() => fellBack)
     entry.running = { capture, startedAt }
-    void capture.then((result) => {
-      if (entry.running?.capture === capture) {
-        entry.running = undefined
-      }
-      if (startedAt < entry.attemptedAt) {
-        return
-      }
-      entry.attemptedAt = startedAt
-      if (result.status === 'captured' || entry.last?.status !== 'captured') {
-        entry.last = result
-        entry.lastStartedAt = startedAt
-        cacheRevision++
-      }
-    })
     return capture
   }
   const { running, last } = entry
@@ -271,7 +301,7 @@ export function captureLoginShellEnvironment(
   const stale =
     options.refreshAfterMs !== undefined &&
     Date.now() - entry.attemptedAt >= options.refreshAfterMs &&
-    !(options.keepCaptured && last.status === 'captured')
+    !(options.keepCaptured && entry.lastSource === 'primary')
   if (stale && !running) {
     void run()
   }
