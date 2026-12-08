@@ -23906,6 +23906,15 @@
           "alreadyRedeemed": "That reset credit was already used."
         }
       },
+      "mcpApp": {
+        "closed": "The {{server}} app was closed",
+        "loading": "Loading the {{server}} app",
+        "retry": "Try again",
+        "show": "Show app",
+        "stopped": "The {{server}} app stopped",
+        "title": "{{server}} app",
+        "unavailable": "The {{server}} app is unavailable"
+      },
       "mcp": {
         "title": "MCP servers",
         "close": "Close",
