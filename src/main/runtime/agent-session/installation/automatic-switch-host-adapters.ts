@@ -24,11 +24,13 @@ import type { RecoveryContextCache } from '../lifecycle/structured-session-recov
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
 import {
   AutomaticPaneMover,
+  type AutomaticPaneMoveDeps
+} from '../../session-lifecycle/projection/automatic-pane-move'
+import {
   createAntigravityAutomaticTerminalAdapter,
   createClaudeAutomaticTerminalAdapter,
-  type AutomaticPaneMoveDeps,
   type AutomaticTerminalRuntime
-} from '../../session-lifecycle/projection/automatic-pane-move'
+} from '../../session-lifecycle/projection/automatic-terminal-adapters'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -157,12 +159,17 @@ export function createHostAutomaticSwitchAdapters(
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =
         await import('../../../providers/accounts/automatic-antigravity-account-switch')
-      const fromAccountId = agyTerminal.hostAccount() ?? undefined
+      let switchedFrom: string | null | undefined = agyTerminal.hostAccount() ?? undefined
       const outcome = await switchAntigravityAfterLimit(input, {
         runtime: {
           requireStore: () => store,
           getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: deps.onAntigravityAccountSwitched
+          onAntigravityAccountSwitched: (change) => {
+            if (change.to !== null && change.from !== null) {
+              switchedFrom = change.from
+            }
+            return deps.onAntigravityAccountSwitched(change)
+          }
         },
         settings: deps.settings,
         saveState: (patch) => {
@@ -178,7 +185,7 @@ export function createHostAutomaticSwitchAdapters(
         now: Date.now
       })
       if (outcome && 'movedTo' in outcome && outcome.movedTo !== undefined) {
-        void paneMover.moveAfterSwitch('antigravity', agyTerminal, fromAccountId)
+        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom)
       }
       return outcome
     }
