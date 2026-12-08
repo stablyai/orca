@@ -189,7 +189,13 @@ function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDi
       : null
   }
   if (entry.httpUrl !== undefined) {
-    return type === undefined ? remoteFields(entry.httpUrl, entry.headers) : null
+    // Untyped httpUrl keeps Gemini's precedence over url (pasted Gemini configs). Outside Gemini, a
+    // typed entry that also has url is left in its agent, which would connect to that url.
+    const readsHttpUrl =
+      type === undefined ||
+      (isStreamableHttp(type) &&
+        (dialect === 'gemini' || (entry.url ?? entry.serverUrl) === undefined))
+    return readsHttpUrl ? remoteFields(entry.httpUrl, entry.headers) : null
   }
   // Gemini reads a bare `url` as SSE; Orca's servers speak streamable HTTP only.
   if (dialect === 'gemini' && type !== 'http') {
@@ -291,18 +297,20 @@ export function agentMcpServerMergeKey(configName: string, server: BotToolServer
 
 const ORCA_LAUNCHER = /(^|[\\/])orca(-[a-z]+)?(\.(cmd|exe))?$/i
 
-/** Whether the server runs Orca's own `orca mcp connect` / `orca mcp exec` bridge command. */
-export function hasOrcaBridgeCommand(server: BotToolServer): boolean {
-  if ('url' in server) {
-    return false
-  }
-  const words = [server.command, ...server.args]
-  return words.some(
+export const hasOrcaBridgeWords = (words: readonly string[]): boolean =>
+  words.some(
     (word, index) =>
       ORCA_LAUNCHER.test(word) &&
       words[index + 1] === 'mcp' &&
       (words[index + 2] === 'connect' || words[index + 2] === 'exec')
   )
+
+/** Whether the server runs Orca's own `orca mcp connect` / `orca mcp exec` bridge command. */
+export function hasOrcaBridgeCommand(server: BotToolServer): boolean {
+  if ('url' in server) {
+    return false
+  }
+  return hasOrcaBridgeWords([server.command, ...server.args])
 }
 
 /**

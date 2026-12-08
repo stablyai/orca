@@ -12,6 +12,7 @@ import {
   getWorkspaceCleanupHostIdentity
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
+import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
   resolveWorkspaceCleanupRemovalTargets,
@@ -141,7 +142,8 @@ export async function removeWorkspaceCleanupCandidates(
           : {}),
         ...(options?.snapshotPruneBatchId
           ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
-          : {})
+          : {}),
+        ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
     if (result.ok && !result.replacementCheckoutAtPath) {
@@ -163,12 +165,17 @@ export async function removeWorkspaceCleanupCandidates(
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
         displayName: candidate.displayName,
-        message: result.ok
-          ? translate(
-              'workspaceCleanup.removal.replacementCheckoutKept',
-              'A new checkout now uses this folder, so it was kept'
-            )
-          : result.error
+        message: !result.ok
+          ? result.error
+          : keptCheckoutCertainty(result) === 'unconfirmed'
+            ? translate(
+                'workspaceCleanup.removal.gitUnconfirmed',
+                "Couldn't check with Git, so cleanup didn't finish"
+              )
+            : translate(
+                'workspaceCleanup.removal.replacementCheckoutKept',
+                'A new checkout now uses this folder, so it was kept'
+              )
       })
     }
   }
@@ -201,7 +208,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })

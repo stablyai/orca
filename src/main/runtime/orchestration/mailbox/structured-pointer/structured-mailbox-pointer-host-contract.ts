@@ -39,15 +39,15 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
-    /** Restored mail is refused at admission unless an agent is attached and answering. */
-    runningAgentOnly?: boolean
+    /** Restored mail to it is refused at admission unless an agent is attached and answering. */
+    mailboxHandle?: string
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
   observe: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>
   /** Have the chat's queue look again: a card it passed over may be decidable now. */
-  wakeQueue: (sessionId: string) => void
+  wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that

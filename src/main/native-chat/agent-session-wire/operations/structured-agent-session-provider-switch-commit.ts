@@ -1,12 +1,9 @@
-// Commit a staged or immediate in-chat harness switch once the outgoing harness owes no work.
+// Commit an in-chat harness switch once the outgoing harness owes no work.
 
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import {
-  attachParamsForRecord,
-  resettleOpenStructuredAgentSessionConversation
-} from '../host/structured-agent-session-conversation-open'
+import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -15,16 +12,11 @@ import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-s
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
+import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
-  canRestorePreviousProviderHandleChain,
-  isProviderHandoffBoundaryIntact
-} from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import { holdProviderSwitchQueuedTurns } from '../delivery/structured-agent-session-queued-pause'
-import {
-  appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
-  ensureCommittedProviderSwitchDivider,
-  hasConversationHistorySinceClear
+  hasConversationHistorySinceClear,
+  writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchHostContext = Pick<
@@ -105,45 +97,35 @@ export async function commitProviderSwitchOnRecord(
     permissionMode?: string
   }
 ): Promise<AgentSessionRecord> {
+  // An earlier switch's divider lands first, so a new switch never replaces one still owed.
+  await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
   const hasHistory = await hasConversationHistorySinceClear(
     session.journal,
     record.lease.runtimeFence
   )
-  const previousHandoff = isProviderHandoffBoundaryIntact(record)
+  const previousHandoff = switchRecord.isProviderHandoffBoundaryIntact(record)
     ? record.providerHandoff
     : undefined
-  const fromProvider = previousHandoff?.fromProvider ?? record.provider
-  const restorePrevious = canRestorePreviousProviderHandleChain(
+  const restorePrevious = switchRecord.canRestorePreviousProviderHandleChain(
     record,
     target.provider,
     target.accountHome
   )
-  const hadDividerId = previousHandoff?.dividerItemId
-  const dividerItemId =
-    hasHistory && fromProvider !== target.provider
-      ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
-      : undefined
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
   const handoff =
     hasHistory && !restorePrevious
       ? buildProviderSwitchHandoff({
           record,
           previousHandoff,
-          fromProvider,
+          fromProvider: previousHandoff?.fromProvider ?? record.provider,
           targetProvider: target.provider,
-          dividerItemId,
           switchBoundaryOperationId,
           now
         })
       : undefined
-  // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
-  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(
-    session.journal,
-    record.lease.runtimeFence
-  )
-  // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
-  const switchedAtPosition = session.journal.physicalCursor()
+  const model = target.options?.model
+  // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -152,8 +134,16 @@ export async function commitProviderSwitchOnRecord(
       options: target.options,
       permissionMode: target.permissionMode,
       handoff,
+      ...(hasHistory
+        ? {
+            divider: {
+              fromAgent: record.provider,
+              toAgent: target.provider,
+              ...(model ? { toModel: model } : {})
+            }
+          }
+        : {}),
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
-      switchedAtPosition,
       now
     }
   })
@@ -164,94 +154,11 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  let publishedJournal = heldQueuedTurns
-  if (hasHistory && dividerItemId) {
-    await appendHarnessSwitchDivider(session.journal, {
-      dividerItemId,
-      fromProvider,
-      toProvider: target.provider,
-      toModel: target.options?.model,
-      fence: updated.lease.runtimeFence
-    })
-    publishedJournal = true
-  } else if (hadDividerId && fromProvider === target.provider) {
-    await session.journal.appendTombstone(
-      { provider: 'orca', clientMessageId: hadDividerId },
-      { fence: updated.lease.runtimeFence }
-    )
-    publishedJournal = true
-  }
-  if (publishedJournal) {
+  if (await writeOwedProviderSwitchDivider(session.journal, updated)) {
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
   return updated
-}
-
-/** Applies a staged pendingProviderSwitch once the previous harness's turn has finished. */
-export async function commitPendingStructuredAgentSessionProviderSwitch(
-  context: ProviderSwitchHostContext,
-  sessionId: string,
-  options?: { reconcile?: boolean }
-): Promise<boolean> {
-  let record = context.deps.store.getRecord(sessionId)
-  const session = context.sessions.get(sessionId)
-  if (record && session && (await ensureCommittedProviderSwitchDivider(session.journal, record))) {
-    context.publish(sessionId, session.journal)
-  }
-  if (!record?.pendingProviderSwitch || !session) {
-    return false
-  }
-  // After a crash during a running turn, reconcile the dead live lease and resettle interrupted
-  // sends before checking whether work is still owed so the staged switch can commit cleanly.
-  if (
-    options?.reconcile &&
-    !session.child &&
-    record.lease.unreconciled &&
-    context.reconcileLeases
-  ) {
-    await context.reconcileLeases(sessionId)
-    await resettleOpenStructuredAgentSessionConversation(context.deps, sessionId, session)
-    record = context.deps.store.getRecord(sessionId)
-    if (!record?.pendingProviderSwitch) {
-      return false
-    }
-  }
-  if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
-    return false
-  }
-  if (session.child) {
-    await context.stopAgent(sessionId, { cause: 'evict', resting: true })
-  }
-  const latest = context.deps.store.getRecord(sessionId)
-  const pending = latest?.pendingProviderSwitch
-  if (
-    !latest ||
-    !pending ||
-    latest.rewind?.phase === 'prepared' ||
-    latest.rewind?.phase === 'provider-succeeded' ||
-    session.child !== null ||
-    latest.lease.ownerProcess !== null ||
-    latest.lease.claimStatus !== 'released' ||
-    (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
-  ) {
-    return false
-  }
-  if (!hostSupportsTargetAgent(context.deps, latest, pending.provider)) {
-    await context.deps.store.updateRecord(sessionId, {
-      kind: 'clear-pending-provider-switch',
-      now: context.now()
-    })
-    context.publishWorkChanged(sessionId)
-    return false
-  }
-  await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
-    provider: pending.provider,
-    accountHome: pending.accountHome,
-    options: pending.options,
-    permissionMode: pending.permissionMode
-  })
-  return true
 }
 
 export function createHostProviderSwitchHooks(
@@ -269,36 +176,14 @@ export function createHostProviderSwitchHooks(
     }
   }
 ) {
-  const getContext = (): ProviderSwitchHostContext => ({
-    deps: input.deps,
-    sessions: input.sessions,
-    serialize: input.serialize,
-    openConversation: input.openConversation,
-    publish: (id, journal) => input.clientDelivery.subscribers.publish(id, journal),
-    publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
-    readChildWork: input.clientDelivery.readChildWork,
-    childWorkOpen: input.clientDelivery.childWorkOpen,
-    readStopping: input.clientDelivery.readStopping,
-    stopAgent: input.stopAgent,
-    ...(input.startFlights ? { startFlights: input.startFlights } : {}),
-    ...(input.reconcileLeases ? { reconcileLeases: input.reconcileLeases } : {}),
-    now: () => input.deps.now?.() ?? Date.now()
-  })
   return {
-    commitPendingProviderSwitch: (sessionId: string, options?: { reconcile?: boolean }) => {
-      const record = input.deps.store.getRecord(sessionId)
-      return record?.pendingProviderSwitch || record?.providerHandoff?.dividerItemId
-        ? commitPendingStructuredAgentSessionProviderSwitch(getContext(), sessionId, options)
-        : Promise.resolve(false)
-    },
     clearProviderHandoff: async (sessionId: string): Promise<void> => {
-      const ctx = getContext()
-      if (!ctx.deps.store.getRecord(sessionId)?.providerHandoff) {
+      if (!input.deps.store.getRecord(sessionId)?.providerHandoff) {
         return
       }
-      await ctx.deps.store.updateRecord(sessionId, {
+      await input.deps.store.updateRecord(sessionId, {
         kind: 'clear-provider-handoff',
-        now: ctx.now()
+        now: input.deps.now?.() ?? Date.now()
       })
     }
   }

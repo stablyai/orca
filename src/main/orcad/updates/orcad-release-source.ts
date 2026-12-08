@@ -31,11 +31,38 @@ export type OrcadReleaseTarget = {
   expectedSha256: string
 }
 
+/** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
+function isSameOrcadRelease(staged: OrcadReleaseTarget, checked: OrcadReleaseTarget): boolean {
+  return (
+    staged.tag === checked.tag &&
+    staged.version === checked.version &&
+    staged.assetName === checked.assetName &&
+    staged.tarballUrl === checked.tarballUrl &&
+    staged.expectedSha256 === checked.expectedSha256
+  )
+}
+
+/**
+ * Whether a staged build still answers a check, so the next download need not stage it again:
+ * only the same published archive, still in its slot. A slot that cannot be probed does not stand.
+ */
+export async function stagedOrcadReleaseStands(
+  staged: { release: OrcadReleaseTarget; remoteDir: string } | null,
+  checked: OrcadReleaseTarget,
+  isSlotComplete: (remoteDir: string) => Promise<boolean>
+): Promise<boolean> {
+  return (
+    staged !== null &&
+    isSameOrcadRelease(staged.release, checked) &&
+    (await isSlotComplete(staged.remoteDir).catch(() => false))
+  )
+}
+
 export type OrcadReleaseResolution =
   | { available: true; release: OrcadReleaseTarget }
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }
 
-function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
+export function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
   return `orca-server-linux-${arch}.tar.gz`
 }
 

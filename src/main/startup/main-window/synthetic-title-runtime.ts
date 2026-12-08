@@ -18,6 +18,7 @@ import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synt
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
 // Agent redraws can overwrite one-shot OSC titles; reassert at Pi's 80ms cadence.
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
@@ -60,7 +61,7 @@ function sendSyntheticTitle(
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
   state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
   const window = state.mainWindow
-  if (!deliverToWindow || !window || window.isDestroyed()) {
+  if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).

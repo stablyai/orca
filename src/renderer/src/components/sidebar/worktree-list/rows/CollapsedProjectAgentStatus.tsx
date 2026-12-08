@@ -64,6 +64,21 @@ export function projectHeaderAriaProps(
   }
 }
 
+/** The project header's role and focus stop, plus its accessible name and description. */
+export function projectHeaderA11yProps(
+  row: GroupHeaderRow,
+  label: string,
+  hostContext: HostContext | undefined,
+  canToggle: boolean
+): ReturnType<typeof projectHeaderAriaProps> & { role?: string; tabIndex?: number } {
+  return {
+    // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
+    role: canToggle ? 'button' : hostContext ? 'group' : undefined,
+    tabIndex: canToggle ? 0 : undefined,
+    ...projectHeaderAriaProps(row, label, hostContext)
+  }
+}
+
 /**
  * The most urgent agent state (needs you, failed, working) among a collapsed project's workspaces (#27439).
  */

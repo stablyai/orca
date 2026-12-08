@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
-import { projectHeaderAriaProps } from './CollapsedProjectAgentStatus'
+import { projectHeaderA11yProps, projectHeaderAriaProps } from './CollapsedProjectAgentStatus'
 
 function header(collapsed: boolean): GroupHeaderRow {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the aria props read only the key and the collapsed identities.
@@ -35,5 +35,22 @@ describe('projectHeaderAriaProps', () => {
       expect.stringMatching(/-agent-status$/),
       expect.stringMatching(/-host-detail$/)
     ])
+  })
+})
+
+describe('projectHeaderA11yProps', () => {
+  it('makes a toggleable header a focusable button', () => {
+    const props = projectHeaderA11yProps(header(true), 'App', undefined, true)
+    expect(props).toMatchObject({ role: 'button', tabIndex: 0, 'aria-label': 'App' })
+  })
+
+  it('keeps a header with nothing to toggle out of the tab order', () => {
+    const host = { label: 'box', detail: 'box' }
+    expect(projectHeaderA11yProps(header(false), 'App', host, false)).toMatchObject({
+      role: 'group',
+      tabIndex: undefined,
+      'aria-label': 'App — box'
+    })
+    expect(projectHeaderA11yProps(header(false), 'App', undefined, false).role).toBeUndefined()
   })
 })

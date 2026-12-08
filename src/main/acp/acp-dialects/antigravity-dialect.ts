@@ -1,26 +1,33 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { AcpAgentError, AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
-import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import {
-  ACP_FORM_ELICITATION_METHOD,
-  acpFormElicitationPresentation
-} from '../requests/acp-form-elicitation'
+  ANTIGRAVITY_VERIFICATION_REQUIRED,
+  isAntigravityVerificationNotice
+} from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
+import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
+import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
+import {
+  antigravityQuestionForm,
+  antigravityQuestionRequest
+} from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
+  antigravityVerificationPromptWords,
+  isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityProviderFailureNotice,
   isAntigravityUnknownModelIdError,
-  isAntigravityUnknownPlaceholderModelError
+  isAntigravityUnknownPlaceholderModelError,
+  unwrapAntigravityWarningFrame
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
+import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
@@ -29,61 +36,6 @@ import {
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
-
-// The server's question forms open with only a count; each field's title is the real question.
-const QUESTION_FORM_MESSAGE = /^The agent has (?:a question|\d+ questions)\.$/
-const formMessageSchema = lazyZodSchema(() =>
-  z.looseObject({ mode: z.literal('form'), message: z.string() })
-)
-
-function questionForm(method: string, params: unknown): AcpRequestPresentation | undefined {
-  if (method !== ACP_FORM_ELICITATION_METHOD) {
-    return undefined
-  }
-  const form = formMessageSchema.safeParse(params).data
-  return form && QUESTION_FORM_MESSAGE.test(form.message)
-    ? acpFormElicitationPresentation({ ...form, message: '' })
-    : undefined
-}
-
-// Formless servers ask via interaction_ permissions; never auto-approve them, even in yolo mode.
-function questionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  if (!request?.toolCall.toolCallId.startsWith('interaction_')) {
-    return undefined
-  }
-  const body = {
-    kind: 'question' as const,
-    question: request.toolCall.title ?? 'Question',
-    options: request.options.map((option) => ({ id: option.optionId, label: option.name })),
-    resolution: pendingAcpResolution
-  }
-  return {
-    body,
-    reply: (response) => {
-      if (response === null) {
-        return { outcome: { outcome: 'cancelled' } }
-      }
-      const answers =
-        response.kind === 'answers'
-          ? response.answers
-          : legacyAgentSessionQuestionAnswers(body, response.optionId)
-      const [answer] = answers ?? []
-      const optionId = answer?.optionIds[0]
-      // The server accepts one offered choice and no free text.
-      if (
-        answers?.length !== 1 ||
-        answer?.optionIds.length !== 1 ||
-        answer.other?.trim() ||
-        !body.options.some((option) => option.id === optionId)
-      ) {
-        throw new AcpRpcError(-32602, 'Question answer must choose one offered option')
-      }
-      return { outcome: { outcome: 'selected', optionId } }
-    }
-  }
-}
 
 const WARNING_MAX_CHARS = 512
 const securityWarningSchema = lazyZodSchema(() =>
@@ -108,7 +60,8 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     : undefined
 }
 
-// Normalize the server's command-field variants to command/cwd and stdout/exitCode.
+// Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its
+// capitalised argument keys to the spellings Orca's rows read.
 const optionalText = lazyZodSchema(() => z.string().optional())
 const commandFieldsSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -135,11 +88,13 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     input?.Cwd ?? input?.WorkingDirectory ?? input?.working_dir ?? input?.workingDir ?? input?.cwd
   const stdout = output?.combinedOutput ?? output?.combined_output
   const exitCode = output?.exitCode ?? output?.exit_code
+  const rawInput =
+    command === undefined
+      ? aliasAntigravityToolInputKeys(update.rawInput)
+      : { command, ...(cwd === undefined ? {} : { cwd }) }
   return {
     ...update,
-    ...(command === undefined
-      ? {}
-      : { rawInput: { command, ...(cwd === undefined ? {} : { cwd }) } }),
+    ...(rawInput === update.rawInput ? {} : { rawInput }),
     ...(stdout === undefined && exitCode === undefined
       ? {}
       : {
@@ -177,7 +132,11 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
   if (isPoisonedModelError(error)) {
     return ANTIGRAVITY_POISONED_MODEL_MESSAGE
   }
-  const text = acpErrorDataWords(error.data) ?? error.message
+  const dataWords = acpErrorDataWords(error.data)
+  if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
+    return ANTIGRAVITY_VERIFICATION_REQUIRED
+  }
+  const text = dataWords ?? error.message
   const prefix = /^Cloud Code Assist API error \(\d{3}\):\s*/.exec(text)
   if (!prefix) {
     return undefined
@@ -193,28 +152,35 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
 // agy 1.5+ retries an empty model reply until it gets output, sending this text each time.
 const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
-// Non-warning failure notices from agy or Orca's server: rejected key, missing gcloud
-// credentials, or an agent it could not rebuild (whose reason may span lines).
+// Single-line executor notices (including agy 1.5.5 without a leading newline) and non-warning
+// failure notices from agy or Orca's server: rejected key, missing gcloud credentials, or an agent
+// it could not rebuild (whose reason may span lines).
 const TURN_FAILURE_NOTICE =
-  /^(?:API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:\u26a0 (?:agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
 const FAILURE_NOTICE = {
-  // Trimmed, so no trailing `\s*` follows `[^\n]*`: that pair backtracks quadratically on spaces.
+  // Raw chunk first so agy's `\n⚠ ...\n` framing is preserved; trimmed fallback keeps no trailing
+  // `\s*` after `[^\n]*`, which would backtrack quadratically on spaces.
   test: (text: string) => {
+    const framed = unwrapAntigravityWarningFrame(text)
     const notice = text.trim()
     return (
-      isAntigravityProviderFailureNotice(notice) ||
+      isAntigravityProviderFailureNotice(text) ||
+      (framed !== undefined && isCorruptedThoughtSignature(framed)) ||
+      isAntigravityVerificationNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
-      isAntigravityQuotaNotice(notice) ||
-      (notice.startsWith('\u26a0 ') && isCorruptedThoughtSignature(notice))
+      isAntigravityQuotaNotice(notice)
     )
   }
 }
 
 // Google's sentence for an API error; a quota notice is a usage limit, reset read as observed.
 function noticeFailure(notice: string, at: number) {
+  if (isAntigravityVerificationNotice(notice)) {
+    return { failureDetail: ANTIGRAVITY_VERIFICATION_REQUIRED }
+  }
   const words = antigravityExecutorErrorWords(notice)
   const quota = antigravityQuotaFailure(notice, at)
   return quota
@@ -225,12 +191,17 @@ function noticeFailure(notice: string, at: number) {
 // agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
 const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finished.'
 
+// agy runs a `/name` anywhere in a text block that follows whitespace (Go's unicode.IsSpace), the
+// name ending at the next whitespace. A zero-width space after the slash names no command, and
+// agy drops it from the prompt before the model reads it (agy 1.5.25). Paths keep their slashes.
+const CONTEXT_COMMAND_SLASH = /(^|[\s\u0085])\/(?=[^\s\u0085/]+(?![^\s\u0085]))/g
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
   request: (method, params) =>
-    questionForm(method, params) ??
-    questionRequest(method, params) ??
+    antigravityQuestionForm(method, params) ??
+    antigravityQuestionRequest(method, params) ??
     warnedApproval(method, params),
   // Calls past WaitMsBeforeAsync, subagents and schedules finish after end_turn (#40447).
   reactiveWakeups: true,
@@ -247,13 +218,16 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     return (
       detail === `Session not found: ${sessionId}` ||
       detail?.startsWith(REBUILD_FAILED) === true ||
+      isAntigravityMissingPlanModelError(error.message) ||
+      isAntigravityMissingPlanModelError(detail) ||
       isPoisonedModelError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
-  // A rebuild or poisoned-model error arrives as a reply notice, and the prompt then ends normally.
+  // agy can report session loss as a reply notice and then end the prompt normally.
   sessionLostNotice: (notice) =>
     notice.includes(REBUILD_FAILED) ||
+    isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
   replacesPoisonedSession: (error) =>
@@ -270,11 +244,21 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
-    acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
-      noticeFailure(notice, at)
-    ),
-  promptFailure: (error, at) =>
-    antigravityQuotaFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
+    acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {
+      provisional: true,
+      unkeyedOnly: true
+    }),
+  promptFailure: (error, at) => {
+    const dataWords = acpErrorDataWords(error.data)
+    const quota = antigravityQuotaFailure([dataWords, error.message].join('\n'), at)
+    if (quota) {
+      return quota
+    }
+    const verificationFrame = antigravityVerificationPromptWords(dataWords, error.message)
+    return verificationFrame !== undefined
+      ? { stopReason: 'error', providerFailure: true, failureFrame: verificationFrame }
+      : undefined
+  },
   providerRetry: (update) => {
     const cause =
       update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'
@@ -290,10 +274,14 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  escapeContextCommands: (text) => text.replace(CONTEXT_COMMAND_SLASH, '$1/\u200b'),
+  // agy 1.5.25 concatenates text blocks, for the model and in its transcript alike.
+  gluesTextBlocks: true,
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
   promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   listedSelection: antigravityListedFamilySelection

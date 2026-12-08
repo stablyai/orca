@@ -1,0 +1,200 @@
+/* Live Markdown in the chat composer. Sizes and colors follow the transcript's chat Markdown, so a
+   draft looks like the message it becomes. The text itself never changes. */
+
+.nc-md-strong {
+  font-weight: 600;
+  color: var(--chat-bold-foreground, currentColor);
+}
+
+.nc-md-em {
+  font-style: italic;
+}
+
+.nc-md-strike {
+  text-decoration-line: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+/* Backticks pad the pill in their full mono cell, so revealing them moves nothing. */
+.nc-md-code {
+  border-block: 1px solid var(--chat-inline-code-border-color);
+  background: var(--chat-inline-code-surface);
+  padding-block: 0.0625rem;
+  color: var(--chat-inline-code-foreground, var(--chat-code-foreground));
+  font-family: var(--font-mono);
+  font-size: var(--chat-inline-code-ratio, 0.8571428571em);
+}
+
+.nc-md-code-open {
+  border-inline-start: 1px solid var(--chat-inline-code-border-color);
+  border-start-start-radius: var(--radius-sm, 0.375rem);
+  border-end-start-radius: var(--radius-sm, 0.375rem);
+  color: transparent;
+}
+
+.nc-md-code-close {
+  border-inline-end: 1px solid var(--chat-inline-code-border-color);
+  border-start-end-radius: var(--radius-sm, 0.375rem);
+  border-end-end-radius: var(--radius-sm, 0.375rem);
+  color: transparent;
+}
+
+/* Zero size, not display: none, which lets the caret skip past the marker. */
+.nc-md-hidden:not(.nc-md-revealed) {
+  font-size: 0;
+  line-height: 0;
+  letter-spacing: 0;
+}
+
+/* A marker-only line keeps its height, so the caret can still reach it. */
+.nc-md-blank {
+  color: transparent;
+}
+
+/* Markers the caret is on show muted, over their hidden state. */
+:is(.nc-md-hidden, .nc-md-blank, .nc-md-code-open, .nc-md-code-close).nc-md-revealed {
+  color: var(--chat-foreground-faint);
+}
+
+.nc-md-h1,
+.nc-md-h2,
+.nc-md-h3 {
+  font-weight: 600;
+}
+
+.nc-md-h1 {
+  font-size: 1.2857142857em;
+}
+
+.nc-md-h2 {
+  font-size: 1.1428571429em;
+}
+
+.nc-md-h3 {
+  font-size: 1.0714285714em;
+}
+
+.nc-md-muted {
+  color: var(--chat-foreground-faint);
+}
+
+.nc-md-quote {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 0.75em;
+  color: var(--muted-foreground);
+}
+
+/* A rule draws as a line while the caret is elsewhere; the dashes stay in the text. */
+.nc-md-rule {
+  position: relative;
+}
+
+.nc-md-rule:not(.nc-md-revealed)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 1px solid var(--border);
+}
+
+.nc-md-bullet {
+  position: relative;
+  color: transparent;
+}
+
+:is(.nc-md-bullet, .nc-md-task).nc-md-revealed {
+  color: var(--chat-foreground-faint);
+  cursor: text;
+}
+
+.nc-md-bullet:not(.nc-md-revealed)::after {
+  content: '•';
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--chat-foreground-faint);
+}
+
+.nc-md-task {
+  position: relative;
+  color: transparent;
+  cursor: pointer;
+}
+
+.nc-md-task:not(.nc-md-revealed)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0.15em;
+  top: 50%;
+  width: 0.95em;
+  height: 0.95em;
+  translate: 0 -50%;
+  border: 1px solid color-mix(in srgb, var(--chat-foreground-faint) 70%, transparent);
+  border-radius: 0.25em;
+}
+
+.nc-md-task-checked:not(.nc-md-revealed)::after {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  /* A check cut out of the filled box. */
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M4 8.5l2.5 2.5L12 5.5'/%3E%3C/svg%3E")
+      center / 85% no-repeat,
+    linear-gradient(black, black);
+  mask-composite: exclude;
+}
+
+.nc-md-code-line {
+  position: relative;
+  border-inline: 1px solid var(--chat-code-border);
+  background: var(--chat-code-surface);
+  padding-inline: 0.75rem;
+  color: var(--chat-code-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.8571428571em;
+}
+
+.nc-md-code-first {
+  border-top: 1px solid var(--chat-code-border);
+  border-start-start-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+  padding-top: 0.25rem;
+}
+
+.nc-md-code-last {
+  border-bottom: 1px solid var(--chat-code-border);
+  border-end-start-radius: var(--radius);
+  border-end-end-radius: var(--radius);
+  padding-bottom: 0.25rem;
+}
+
+/* Fences stay in the text and take their line; they show while the caret is on them. */
+.nc-md-code-fence {
+  color: transparent;
+}
+
+.nc-md-code-fence.nc-md-revealed {
+  color: var(--chat-foreground-faint);
+}
+
+.nc-md-language {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  top: 0.25rem;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--radius-sm, 0.375rem);
+  padding: 0 0.375rem;
+  color: var(--chat-foreground-faint);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.nc-md-language:hover {
+  background: color-mix(in srgb, var(--chat-foreground-faint) 12%, transparent);
+  color: var(--chat-code-foreground);
+}
