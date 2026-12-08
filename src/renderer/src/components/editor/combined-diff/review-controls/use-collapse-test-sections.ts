@@ -2,35 +2,45 @@ import { useLayoutEffect, useRef } from 'react'
 import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
+// Per diff, section key -> whether hiding collapsed it; module state so a reopened tab can still undo it.
+const decidedByView = new Map<string, Map<string, boolean>>()
+
 /** Collapses test sections while tests are hidden; unhiding expands only the ones it collapsed. */
 export function useCollapseTestSections({
   hide,
   sections,
   toggleSection,
-  generation
+  generation,
+  contentKey
 }: {
   hide: boolean
   sections: readonly Pick<DiffSection, 'key' | 'path' | 'collapsed'>[]
   toggleSection: (index: number) => void
   /** Bumps when sections are rebuilt fresh, which reopens every section. */
   generation: number
+  /** The diff's content key, not the tab-scoped view key, so a reopened tab finds the record. */
+  contentKey: string
 }): void {
-  // Section key -> whether hiding collapsed it.
-  const decidedRef = useRef(new Map<string, boolean>())
   const generationRef = useRef(generation)
   useLayoutEffect(() => {
-    const decided = decidedRef.current
+    // Sections arrive after the restore effect; deciding on an empty list would drop the record.
+    if (sections.length === 0) {
+      return
+    }
     const rebuilt = generation !== generationRef.current
     generationRef.current = generation
+    const existing = decidedByView.get(contentKey)
     if (!hide) {
       sections.forEach((section, index) => {
-        if (decided.get(section.key) && section.collapsed) {
+        if (existing?.get(section.key) && section.collapsed) {
           toggleSection(index)
         }
       })
-      decided.clear()
+      decidedByView.delete(contentKey)
       return
     }
+    const decided = existing ?? new Map<string, boolean>()
+    decidedByView.set(contentKey, decided)
     sections.forEach((section, index) => {
       const collapsedByHide = decided.get(section.key)
       if (collapsedByHide === undefined) {
@@ -44,5 +54,5 @@ export function useCollapseTestSections({
         toggleSection(index)
       }
     })
-  }, [generation, hide, sections, toggleSection])
+  }, [generation, hide, sections, toggleSection, contentKey])
 }
