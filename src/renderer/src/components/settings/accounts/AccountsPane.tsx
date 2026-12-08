@@ -36,7 +36,7 @@ import type {
   RemoveAccountTarget,
   RenameAccountTarget
 } from './accounts-pane-types'
-import { AccountRenameDialog } from './account-rename-dialog'
+import { AccountsPaneRenameDialog } from './accounts-pane-rename-dialog'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
 import { watchCodexConfigSyncStatus } from '../../../runtime/provider-accounts/codex-config-sync-observer'
@@ -399,22 +399,10 @@ export function AccountsPane({
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
       <CodexResetConfirmation {...codexResetDialogProps} />
-      <AccountRenameDialog
-        target={
-          renameTarget
-            ? {
-                key: `${renameTarget.provider}:${renameTarget.id}`,
-                fallbackLabel: renameTarget.email,
-                displayName: renameTarget.displayName
-              }
-            : null
-        }
+      <AccountsPaneRenameDialog
+        target={renameTarget}
         onClose={() => setRenameTarget(null)}
-        onSave={(displayName) => {
-          if (renameTarget) {
-            void model.renameAccount(renameTarget, displayName)
-          }
-        }}
+        renameAccount={model.renameAccount}
       />
       <SettingsSectionStack sections={visibleSections} />
     </div>
