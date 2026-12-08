@@ -82,16 +82,16 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
         reason: 'This wait has no confirmed recovery for the target now.'
       }
     }
-    // SQLite timestamps have one-second precision.
+    // Existing waits lack a sequence marker and keep their timestamp allowance.
     const since = waiting.expires - QUOTA_WAIT_DURATION_MS - 1000
     const prior = db.db
       .prepare(`SELECT 1 FROM bot_requests r JOIN messages m ON m.id=r.message_id
       LEFT JOIN bot_request_outcomes o ON o.message_id=m.id
       WHERE r.to_bot_id=? AND m.from_handle=? AND m.body=? AND r.purpose='handoff'
         AND (o.outcome IS NULL
-          OR (o.outcome='unanswered' AND unixepoch(m.created_at)*1000 >= ?)
+          OR (o.outcome='unanswered' AND COALESCE(m.sequence > ?, unixepoch(m.created_at)*1000 >= ?))
           OR (o.outcome IN ('answered','posted') AND unixepoch(o.recorded_at)*1000 >= ?))`)
-      .get(bot.id, caller.address, waiting.prompt, since, since)
+      .get(bot.id, caller.address, waiting.prompt, waiting.registered_after_sequence, since, since)
     if (prior) {
       db.db.prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=?").run(waiting.id)
       return { id: waiting.id, state: 'already-handed-off' }

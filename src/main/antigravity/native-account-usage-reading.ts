@@ -52,10 +52,11 @@ export function antigravityUsageLoginFingerprint(
   login: AntigravityUsageLoginToken,
   authMethod = 'oauth-personal'
 ): string | null {
+  // agy may drop the ID token during refresh while retaining the OAuth refresh token.
   const key =
     login.accountId ??
     (login.kind === 'credential'
-      ? (login.credential.identity?.subject ?? login.credential.refreshToken)
+      ? (login.credential.refreshToken ?? login.credential.identity?.subject)
       : login.oauthGrant)
   return key
     ? createHash('sha256')

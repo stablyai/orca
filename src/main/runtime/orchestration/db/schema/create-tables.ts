@@ -82,6 +82,9 @@ export function createTables(this: OrchestrationDb): void {
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
   this.db.exec(BOT_QUOTA_WAIT_SCHEMA)
+  if (!this.hasColumn('bot_quota_waits', 'registered_after_sequence')) {
+    this.db.exec('ALTER TABLE bot_quota_waits ADD COLUMN registered_after_sequence INTEGER')
+  }
 }
 
 export type CreateTablesMethods = {

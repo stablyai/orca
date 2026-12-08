@@ -10,7 +10,7 @@ export const BOT_QUOTA_WAIT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS bot_quota_waits (
   id TEXT PRIMARY KEY, caller TEXT NOT NULL, bot TEXT NOT NULL, account TEXT NOT NULL,
   prompt TEXT NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL, phase TEXT NOT NULL,
-  wake_message TEXT,
+  wake_message TEXT, registered_after_sequence INTEGER,
   UNIQUE(caller, bot, prompt)
 );
 CREATE INDEX IF NOT EXISTS idx_bot_quota_wait_phase ON bot_quota_waits(phase);`
@@ -23,6 +23,7 @@ export type QuotaWait = {
   prompt: string
   seen: number
   expires: number
+  registered_after_sequence: number | null
   phase: 'armed' | 'limited' | 'ready' | 'sent' | 'expired'
 }
 
@@ -43,10 +44,12 @@ export function registerQuotaWait(
 ): QuotaWait {
   db.db
     .prepare(
-      `INSERT INTO bot_quota_waits (id,caller,bot,account,prompt,seen,expires,phase) VALUES(?,?,?,?,?,?,?,?)
+      `INSERT INTO bot_quota_waits (id,caller,bot,account,prompt,seen,expires,phase,registered_after_sequence)
+       VALUES(?,?,?,?,?,?,?,?,COALESCE((SELECT seq FROM sqlite_sequence WHERE name='messages'), 0))
        ON CONFLICT(caller,bot,prompt) DO UPDATE SET
          id=excluded.id, account=excluded.account, seen=excluded.seen,
-         expires=excluded.expires, phase=excluded.phase, wake_message=NULL
+         expires=excluded.expires, phase=excluded.phase, wake_message=NULL,
+         registered_after_sequence=excluded.registered_after_sequence
        WHERE bot_quota_waits.phase IN ('sent','expired')`
     )
     .run(

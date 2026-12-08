@@ -61,7 +61,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   const context = { runtime: mail.runtime, orchestrationCaller: origin }
   const call = (params: Record<string, unknown>) =>
     harness.call('orchestration.botQuotaWait', params, context)
-  let now = Date.UTC(2026, 11, 8)
+  let now = Date.UTC(2026, 11, 8) + 900
   vi.spyOn(Date, 'now').mockImplementation(() => now)
   let observationDelay = 0
   let account = 'first'
@@ -98,7 +98,7 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   const old = await mail.sent(origin.sessionId, { to: 'bot:Docs', type: 'handoff', body: prompt })
   mail.db.db
     .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch') WHERE id=?")
-    .run(now / 1000 - 60, old.message.id)
+    .run(Math.floor((now - 800) / 1000), old.message.id)
   const result = await call({ bot: 'Docs', prompt })
   expect(result).toMatchObject({ state: 'armed' })
   if (!result || typeof result !== 'object' || !('id' in result) || typeof result.id !== 'string') {
@@ -253,4 +253,45 @@ it('rejects quota read under a different login even when the login switches back
     spent: false,
     available: true
   })
+})
+
+it('suppresses an unanswered handoff sent after registration in the same second', async () => {
+  const mail = setupBotMail(harness)
+  const target = mail.bots[1]!
+  target.agent = 'antigravity'
+  target.launch = { model: 'gemini-4-neon' }
+  const origin = caller('55555555-5555-4555-8555-555555555555')
+  const context = { runtime: mail.runtime, orchestrationCaller: origin }
+  const call = (params: Record<string, unknown>) =>
+    harness.call('orchestration.botQuotaWait', params, context)
+  let now = Date.UTC(2026, 11, 8) + 100
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const reading = vi.spyOn(quota, 'readBotQuotaSample').mockResolvedValue({
+    account: 'same-login',
+    at: now,
+    spent: true,
+    available: false
+  })
+  const prompt = 'Review the evidence.'
+  const wait = await call({ bot: 'Docs', prompt })
+  expect(wait).toMatchObject({ state: 'limited' })
+  if (!wait || typeof wait !== 'object' || !('id' in wait) || typeof wait.id !== 'string') {
+    throw new Error('Expected a saved wait id')
+  }
+
+  now += 800
+  const sent = await mail.sent(origin.sessionId, { to: 'bot:Docs', type: 'handoff', body: prompt })
+  mail.db.db
+    .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch') WHERE id=?")
+    .run(Math.floor(now / 1000), sent.message.id)
+  mail.db.recordBotRequestOutcome(sent.message.id, 'unanswered')
+
+  now += 300_001
+  reading.mockResolvedValue({ account: 'same-login', at: now, spent: false, available: true })
+  await tickBotQuotaWaits(mail.runtime, now)
+  await expect(call({ resume: wait.id })).resolves.toEqual({
+    id: wait.id,
+    state: 'already-handed-off'
+  })
+  expect(mail.db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(1)
 })
