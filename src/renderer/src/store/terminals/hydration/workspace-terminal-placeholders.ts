@@ -31,17 +31,20 @@ export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
   worktreesByRepo,
-  repoCatalogSource = () => null
+  unlistedDisposition = () => null
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
-  /** Where the host's whole project list in `repos` came from; null while none has landed. */
-  repoCatalogSource?: (hostId: ExecutionHostId) => 'live' | 'saved' | null
+  /** For a project its host's known list lacks: drop the workspace, or keep it hidden; null while no list has landed. */
+  unlistedDisposition?: (
+    hostId: ExecutionHostId,
+    workspaceSessionKey: string
+  ) => 'drop' | 'hide' | null
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
-  /** Session keys whose host's live list lacks their project: their bindings are not restored. */
+  /** Session keys whose project is proven gone from their host: their bindings are not restored. */
   staleSessionKeys: string[]
 } {
   const staleSessionKeys: string[] = []
@@ -67,15 +70,14 @@ export function buildRuntimeSessionPlaceholders({
     const listed = nextRepos.some(
       (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
     )
-    const source = listed ? null : repoCatalogSource(hostId)
-    // Only the host's live list proves the project gone (a replaced WSL distro): drop the binding.
-    if (source === 'live') {
+    const disposition = listed ? null : unlistedDisposition(hostId, workspaceSessionKey)
+    if (disposition === 'drop') {
       staleSessionKeys.push(workspaceSessionKey)
       continue
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
-    // A saved list may be stale: keep the workspace (its owner routes saves) but no `addedAt: 0` row.
-    if (!existingRepo && source !== 'saved') {
+    // An unproven absence keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
+    if (!existingRepo && disposition !== 'hide') {
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,
@@ -118,8 +120,8 @@ export function buildRuntimeSessionPlaceholders({
     }
     nextWorktreesByRepo =
       nextWorktreesByRepo === worktreesByRepo ? { ...worktreesByRepo } : nextWorktreesByRepo
-    if (source === 'saved') {
-      markUnlistedSessionWorkspace(placeholder)
+    if (disposition === 'hide') {
+      markUnlistedSessionWorkspace(hostId, worktreeId)
     }
     nextWorktreesByRepo[parsed.repoId] = [...current, placeholder]
   }

@@ -6,6 +6,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { computeVisibleWorktrees } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
+import { replacedDistroGhostState } from './replaced-distro-ghost.test-fixture'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../testing/app-store-test-fixture'
 import { makeTab } from '../terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '../types'
@@ -54,7 +56,7 @@ const session: WorkspaceSessionState = {
 }
 
 /** A move seeds the host's saved list and reloads at once, before the project reaches that list. */
-async function hydrateOnStaleSavedList() {
+async function hydrateOnStaleSavedList(extra: Partial<AppState> = replacedDistroGhostState()) {
   vi.stubGlobal('api', {
     ...window.api,
     repos: {
@@ -63,7 +65,7 @@ async function hydrateOnStaleSavedList() {
     }
   })
   const store = createTestStore()
-  store.setState({ repos: [], worktreesByRepo: {} })
+  store.setState({ repos: [], worktreesByRepo: {}, ...extra })
   await store.getState().seedReposFromHostCatalogSnapshots()
   store
     .getState()
@@ -97,29 +99,72 @@ describe('a WSL host’s live project list after hydration on its saved list', (
     vi.unstubAllGlobals()
   })
 
+  async function afterLiveList(repos: Repo[], extra?: Partial<AppState>) {
+    const store = await hydrateOnStaleSavedList(extra)
+    live.repos = repos
+    await store.getState().fetchRuntimeEnvironmentRepos('wsl:ubuntu')
+    return store.getState()
+  }
+
+  function expectWorkspaceKept(state: AppState): void {
+    expect(state.worktreesByRepo['repo-p1']?.map((row) => row.id)).toEqual([KEY])
+    expect(state.tabsByWorktree[KEY]?.map((tab) => tab.id)).toEqual(['tab-1'])
+    expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({ [KEY]: HOST })
+  }
+
   // Otherwise the kept row would show under an "Unknown" project header.
   it('keeps the unlisted workspace out of the sidebar while only the saved list is known', async () => {
-    const store = await hydrateOnStaleSavedList()
-    expect(store.getState().worktreesByRepo['repo-p1']?.map((row) => row.id)).toEqual([KEY])
-    expect(sidebarRowIds(store.getState())).not.toContain(KEY)
+    const state = (await hydrateOnStaleSavedList()).getState()
+    expect(state.worktreesByRepo['repo-p1']?.map((row) => row.id)).toEqual([KEY])
+    expect(sidebarRowIds(state)).not.toContain(KEY)
   })
 
-  it('drops the workspace, its tabs and its binding when the live list lacks the project', async () => {
-    const store = await hydrateOnStaleSavedList()
-    live.repos = [hostRepo('other')]
-    await store.getState().fetchRuntimeEnvironmentRepos('wsl:ubuntu')
-    const state = store.getState()
+  it('keeps a copied unlisted workspace hidden', async () => {
+    const state = (await hydrateOnStaleSavedList()).getState()
+    const copied = Object.fromEntries(
+      Object.entries(state.worktreesByRepo).map(([repoId, rows]) => [
+        repoId,
+        rows.map((row) => ({ ...row, sortOrder: 1 }))
+      ])
+    )
+    expect(sidebarRowIds({ ...state, worktreesByRepo: copied })).not.toContain(KEY)
+  })
+
+  it('drops the replaced distro’s workspace, tabs and binding when the live list lacks it', async () => {
+    const state = await afterLiveList([hostRepo('other')])
     expect(state.worktreesByRepo['repo-p1'] ?? []).toEqual([])
     expect(state.tabsByWorktree[KEY]).toBeUndefined()
     // A kept binding would also hold off purgeHydratedWorktrees in every session.
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({})
   })
 
+  // repo.list answers [] before the daemon's store loads.
+  it('keeps the tabs when the live list is empty', async () => {
+    expectWorkspaceKept(await afterLiveList([]))
+  })
+
+  // A paired host's list may be filtered to a teammate's projects.
+  it('never drops on a host that is not a WSL host', async () => {
+    const { wslMovedProjects } = replacedDistroGhostState()
+    expectWorkspaceKept(
+      await afterLiveList([hostRepo('other')], {
+        wslMovedProjects,
+        runtimeEnvironments: [publicRuntimeEnvironment({ id: 'wsl:ubuntu' })]
+      })
+    )
+  })
+
+  it('never drops a project the move journal does not name', async () => {
+    expectWorkspaceKept(
+      await afterLiveList([hostRepo('other')], {
+        ...replacedDistroGhostState(),
+        wslMovedProjects: []
+      })
+    )
+  })
+
   it('adopts the workspace when the live list has the project', async () => {
-    const store = await hydrateOnStaleSavedList()
-    live.repos = [hostRepo('other'), hostRepo('repo-p1')]
-    await store.getState().fetchRuntimeEnvironmentRepos('wsl:ubuntu')
-    const state = store.getState()
+    const state = await afterLiveList([hostRepo('other'), hostRepo('repo-p1')])
     expect(state.repos.find((repo) => repo.id === 'repo-p1')?.executionHostId).toBe(HOST)
     expect(state.tabsByWorktree[KEY]?.map((tab) => tab.id)).toEqual(['tab-1'])
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({ [KEY]: HOST })

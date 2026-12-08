@@ -4,6 +4,7 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { noteLiveRepoCatalogApplied } from '../../repos/saved-host-catalog-rows'
+import { replacedDistroGhostState } from '../../repos/replaced-distro-ghost.test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeTab } from '../testing/terminal-tab.test-fixture'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
@@ -39,7 +40,7 @@ describe('runtime session placeholders', () => {
       repos: [hostRepo('other')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      repoCatalogSource: () => 'saved'
+      unlistedDisposition: () => 'hide'
     })
     expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
     expect(built.worktreesByRepo['repo-p1']).toMatchObject([{ id: KEY, hostId: HOST }])
@@ -51,7 +52,7 @@ describe('runtime session placeholders', () => {
       repos: [hostRepo('other')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      repoCatalogSource: () => 'live'
+      unlistedDisposition: () => 'drop'
     })
     expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
     expect(built.worktreesByRepo).toEqual({})
@@ -63,7 +64,7 @@ describe('runtime session placeholders', () => {
       repos: [hostRepo('repo-p1')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      repoCatalogSource: () => 'live'
+      unlistedDisposition: () => 'drop'
     })
     expect(built.worktreesByRepo['repo-p1']?.map((worktree) => worktree.id)).toEqual([KEY])
     expect(built.staleSessionKeys).toEqual([])
@@ -83,7 +84,7 @@ describe('session hydration once a WSL host’s project list is known', () => {
     terminalLayoutsByTabId: {}
   }
 
-  async function hydrateAfterSeed(savedRepos: Repo[], live = false) {
+  async function hydrateAfterSeed(savedRepos: Repo[], live = false, ghost = false) {
     vi.stubGlobal('api', {
       ...window.api,
       repos: {
@@ -92,7 +93,7 @@ describe('session hydration once a WSL host’s project list is known', () => {
       }
     })
     const store = createTestStore()
-    store.setState({ repos: [], worktreesByRepo: {} })
+    store.setState({ repos: [], worktreesByRepo: {}, ...(ghost ? replacedDistroGhostState() : {}) })
     await store.getState().seedReposFromHostCatalogSnapshots()
     if (live) {
       noteLiveRepoCatalogApplied(store.getState, HOST)
@@ -127,8 +128,13 @@ describe('session hydration once a WSL host’s project list is known', () => {
     expect(worktree).toMatchObject({ id: KEY, hostId: HOST })
   })
 
-  it('drops the binding and the workspace when the live list lacks the project', async () => {
-    const state = await hydrateAfterSeed([hostRepo('other')], true)
+  // Any other absence may be an unready or filtered list, so it only hides the workspace.
+  it('keeps them when the live list lacks a project the move journal does not name', async () => {
+    expectWorkspaceKept(await hydrateAfterSeed([hostRepo('other')], true))
+  })
+
+  it('drops the replaced distro’s workspace and binding when the live list lacks it', async () => {
+    const state = await hydrateAfterSeed([hostRepo('other')], true, true)
     expect(state.repos.map((repo) => repo.id)).toEqual(['other'])
     expect(state.tabsByWorktree[KEY]).toBeUndefined()
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({})

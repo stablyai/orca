@@ -26,7 +26,7 @@ import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
-import { dropSessionBindingsLiveListLacks } from './live-catalog-stale-bindings'
+import { dropReplacedDistroSessionWorkspaces } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
@@ -145,7 +145,7 @@ export function createRuntimeRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, targetHostId)
-        dropSessionBindingsLiveListLacks(set, get, targetHostId)
+        dropReplacedDistroSessionWorkspaces(set, get, targetHostId, catalog.repos)
         scheduleSafeAutoForkSync(finalizedHostRepos)
         return finalizedHostRepos
       } catch (err) {

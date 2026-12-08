@@ -20,6 +20,7 @@ import {
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
 import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
+import { unlistedSessionDisposition } from '../../repos/live-catalog-stale-bindings'
 import {
   markFullWorkspaceHydration,
   targetScopedWorkspaceHydrationPatch,
@@ -58,7 +59,8 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          repoCatalogSource: (hostId) => repoCatalogSource(get, hostId)
+          unlistedDisposition: (hostId, key) =>
+            unlistedSessionDisposition(s, repoCatalogSource(get, hostId), hostId, key)
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
