@@ -127,15 +127,14 @@ describe('Codex backfill archive preservation & bounded archived discovery (#591
         now: NOW_MS,
         maxInspections: 2
       })
-      if (pass < 2) {
-        expect(batch.length).toBeLessThanOrEqual(2)
-      }
+      expect(batch.length).toBeLessThanOrEqual(2)
       for (const item of batch) {
         found.add(item.filePath)
       }
     }
     expect([...found].sort()).toEqual([...files].sort())
-    // Cache hits do not exhaust the header-read budget: all 5 return in a single pass with budget 1.
+
+    // Cached entries still count toward the per-sweep lstat inspection bound.
     const cachedPass = await listBoundedArchivedCodexSessions({
       homes: [home],
       protectedRoots: [prot],
@@ -144,7 +143,30 @@ describe('Codex backfill archive preservation & bounded archived discovery (#591
       now: NOW_MS,
       maxInspections: 1
     })
-    expect(cachedPass.map((c) => c.filePath).sort()).toEqual([...files].sort())
+    expect(cachedPass.length).toBeLessThanOrEqual(1)
+
+    // Multi-home sweeps rotate the starting home after budget exhaustion so later homes make progress.
+    const secondHome = join(root, 'codex-second')
+    const secondFile = write(join(secondHome, 'archived_sessions', named(uuid(20))), body(gone))
+    resetArchivedCodexDiscoveryCacheForTest()
+    const pass1 = await listBoundedArchivedCodexSessions({
+      homes: [home, secondHome],
+      protectedRoots: [prot],
+      scopePaths: [gone],
+      existingFilePaths: [],
+      now: NOW_MS,
+      maxInspections: 1
+    })
+    expect(pass1.length).toBeLessThanOrEqual(1)
+    const pass2 = await listBoundedArchivedCodexSessions({
+      homes: [home, secondHome],
+      protectedRoots: [prot],
+      scopePaths: [gone],
+      existingFilePaths: [],
+      now: NOW_MS,
+      maxInspections: 1
+    })
+    expect(pass2.map((c) => c.filePath)).toEqual([secondFile])
   })
 
   it('resolves and reconciles an archived rollout target during permanent deletion', async () => {

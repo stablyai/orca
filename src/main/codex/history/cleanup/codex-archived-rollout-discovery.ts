@@ -15,7 +15,7 @@ import {
   type RolloutHomes
 } from './codex-rollout-protected-roots'
 
-/** Strict per-sweep cap on archived rollout header reads so huge archives stay bounded. */
+/** Strict per-sweep cap on archived rollout file inspections so huge archives stay bounded. */
 export const MAX_ARCHIVED_CODEX_ROLLOUT_INSPECTIONS = 250
 const YIELD_BATCH = 32
 const MAX_CWD_CACHE = 2048
@@ -32,6 +32,7 @@ export type ArchivedCodexSweepCandidate = {
 
 const cwdCache = new Map<string, CachedHeaderCwd>()
 const dirCursor = new Map<string, number>()
+let homeCursor = 0
 
 const realOutsideWsl = async (p: string): Promise<string | null> => {
   const res = await safeRealpathOutsideWsl(p)
@@ -62,6 +63,7 @@ function advanceCursor(dirKey: string, next: number): void {
 export function resetArchivedCodexDiscoveryCacheForTest(): void {
   cwdCache.clear()
   dirCursor.clear()
+  homeCursor = 0
 }
 
 /** Bounded discovery of archived Codex rollouts in `archived_sessions/` matching `scopePaths`. */
@@ -122,7 +124,6 @@ export async function listBoundedArchivedCodexSessions(args: {
     stem: string
     pathKey: string
     item: ArchivedCodexSweepCandidate | null
-    readHeader: boolean
   } | null> => {
     const match = CODEX_ARCHIVED_DATED_ROLLOUT_NAME.exec(fileName)
     if (!match) {
@@ -136,15 +137,13 @@ export async function listBoundedArchivedCodexSessions(args: {
     }
     const entry = await lstat(filePath).catch(() => null)
     if (!entry || !entry.isFile() || args.now - entry.mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
-      return null
+      return { stem, pathKey, item: null }
     }
     let cwd: string | null
-    let readHeader = false
     const cached = cwdCache.get(pathKey)
     if (cached && cached.mtimeMs === entry.mtimeMs && cached.size === entry.size) {
       cwd = cached.cwd
     } else {
-      readHeader = true
       const header = await readRolloutHeader(filePath, args.signal)
       cwd = header.kind === 'settled' && header.cwd ? header.cwd : null
       if (header.kind === 'settled') {
@@ -154,7 +153,6 @@ export async function listBoundedArchivedCodexSessions(args: {
     return {
       stem,
       pathKey,
-      readHeader,
       item:
         cwd && matchesScope(cwd)
           ? {
@@ -187,9 +185,7 @@ export async function listBoundedArchivedCodexSessions(args: {
       if (!hit) {
         continue
       }
-      if (hit.readHeader) {
-        budget = Math.max(0, budget - 1)
-      }
+      budget = Math.max(0, budget - 1)
       if (hit.item && !seenPaths.has(hit.pathKey) && !seenStems.has(hit.stem)) {
         seenPaths.add(hit.pathKey)
         seenStems.add(hit.stem)
@@ -204,24 +200,27 @@ export async function listBoundedArchivedCodexSessions(args: {
     advanceCursor(dirKey, (start + nextOffset) % ordered.length)
   }
 
-  const scanHome = async (index: number): Promise<void> => {
-    if (index >= args.homes.length || budget <= 0) {
+  const homeStart = homeCursor % args.homes.length
+  let nextHomeCursor = (homeStart + 1) % args.homes.length
+  const scanHome = async (step: number): Promise<void> => {
+    if (step >= args.homes.length || budget <= 0) {
       return
     }
     args.signal?.throwIfAborted()
+    const index = (homeStart + step) % args.homes.length
     const home = args.homes[index]
     const realHome = homeRealPaths[index]
     if (!realHome || wslDistroRoot(home)) {
-      return scanHome(index + 1)
+      return scanHome(step + 1)
     }
     const archivedDir = join(home, 'archived_sessions')
     const realArchived = await realOutsideWsl(archivedDir)
     if (!realArchived || isProtected(realHome) || isProtected(realArchived)) {
-      return scanHome(index + 1)
+      return scanHome(step + 1)
     }
     const dirKey = norm(realArchived)
     if (inspectedDirs.has(dirKey)) {
-      return scanHome(index + 1)
+      return scanHome(step + 1)
     }
     inspectedDirs.add(dirKey)
     const names = await readdir(archivedDir).catch(() => null)
@@ -231,12 +230,16 @@ export async function listBoundedArchivedCodexSessions(args: {
         const start = (dirCursor.get(dirKey) ?? 0) % matching.length
         const ordered = [...matching.slice(start), ...matching.slice(0, start)]
         await processRotated(archivedDir, dirKey, ordered, start, 0)
+        if (budget <= 0) {
+          nextHomeCursor = (index + 1) % args.homes.length
+        }
       }
     }
-    return scanHome(index + 1)
+    return scanHome(step + 1)
   }
 
   await scanHome(0)
+  homeCursor = nextHomeCursor
   return results
 }
 
