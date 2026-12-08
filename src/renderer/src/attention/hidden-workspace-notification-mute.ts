@@ -4,7 +4,10 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
+import {
+  selectSidebarFilterState,
+  sidebarHasActiveFilters
+} from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { computeVisibleWorktreeIds } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
@@ -25,7 +28,7 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
     state.settings?.notifications?.notifyHiddenWorkspaces !== false ||
     !state.persistedUIReady ||
     !state.workspaceSessionReady ||
-    !sidebarHasActiveFilters(state)
+    !sidebarHasActiveFilters({ ...selectSidebarFilterState(state), hideSecondaryWorkspaces: false })
   ) {
     return false
   }
@@ -49,9 +52,10 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
   // Use the full sidebar pass (~0.2–0.3ms/1,000 workspaces) to preserve every rule that adds rows back.
   const visibleIds = computeVisibleWorktreeIds(selectWorktreesByRepo(state), [], {
     ...inputs,
-    // Hiding a project is a view choice, never a mute: its workspaces notify as if listed.
+    // Project and primary-only filters organize the view without muting its workspaces.
     hiddenProjects: NO_HIDDEN_PROJECTS,
     filterRepoIds: [],
+    hideSecondaryWorkspaces: false,
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     visibleWorkspaceHostIds: null
   })

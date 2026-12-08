@@ -38,6 +38,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
+  const hideSecondaryWorkspaces = useAppStore((s) => s.hideSecondaryWorkspaces)
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
   const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
@@ -91,6 +92,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         worktreeIdsWithLiveAgent,
         worktreeIdsWithStructuredChat,
         hideDefaultBranchWorkspace,
+        hideSecondaryWorkspaces,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
         hideDetachedHeadWorkspaces,
@@ -113,6 +115,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     browserTabsByWorktree,
     filterRepoIds,
     hideDefaultBranchWorkspace,
+    hideSecondaryWorkspaces,
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,

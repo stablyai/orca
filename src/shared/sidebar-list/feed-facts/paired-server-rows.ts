@@ -198,7 +198,7 @@ const ServerWorktreePsRowSchema = lazyZodSchema(() =>
     removalRecorded: z.literal(true).optional().catch(undefined),
     removalError: z.string().optional().catch(undefined),
     isPinned: z.boolean().catch(false),
-    isMainWorktree: z.boolean().catch(false),
+    isMainWorktree: z.boolean().optional().catch(undefined),
     unread: z.boolean().optional().catch(undefined),
     worktreeInstanceId: z.string().optional().catch(undefined),
     parentWorktreeId: z.string().nullable().optional().catch(undefined),

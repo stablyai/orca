@@ -70,6 +70,7 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
+    isKnownSecondaryWorktree: (w) => w.isMainWorktree === false,
     isSleeping: (w) => !isWorktreeActive(w)
   }
 }

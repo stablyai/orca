@@ -168,6 +168,7 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   hideDefaultBranchWorkspace: () => (
     <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" />
   ),
+  hideSecondaryWorkspaces: () => <WorkspaceFilterOptionRow optionKey="hideSecondaryWorkspaces" />,
   hideAutomationGeneratedWorkspaces: () => (
     <WorkspaceFilterOptionRow optionKey="hideAutomationGeneratedWorkspaces" />
   ),
