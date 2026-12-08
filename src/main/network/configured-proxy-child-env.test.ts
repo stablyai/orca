@@ -109,7 +109,7 @@ describe('withSettingsProxyEnv', () => {
     setNetworkProxySettingsSource(null)
   })
 
-  it('lets the Settings proxy override an inherited one and keeps only its bypass rules', () => {
+  it('lets the Settings proxy override an inherited one and keeps both bypass lists', () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
       httpProxyBypassRules: 'localhost;10.0.0.0/8'
@@ -125,8 +125,8 @@ describe('withSettingsProxyEnv', () => {
       PATH: '/usr/bin',
       HTTPS_PROXY: SETTINGS_PROXY,
       https_proxy: SETTINGS_PROXY,
-      NO_PROXY: 'localhost,10.0.0.0/8',
-      no_proxy: 'localhost,10.0.0.0/8'
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,::1',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,::1'
     })
   })
 
@@ -137,7 +137,7 @@ describe('withSettingsProxyEnv', () => {
     expect(withSettingsProxyEnv(undefined)).toBeUndefined()
   })
 
-  it('clears an inherited NO_PROXY when the Settings bypass list is empty', () => {
+  it('keeps an inherited NO_PROXY when the Settings bypass list is empty', () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
       httpProxyBypassRules: ''
@@ -145,7 +145,11 @@ describe('withSettingsProxyEnv', () => {
 
     const env = withSettingsProxyEnv({ NO_PROXY: 'corp.internal' })
 
-    expect(env).toMatchObject({ HTTPS_PROXY: SETTINGS_PROXY, NO_PROXY: '', no_proxy: '' })
+    expect(env).toMatchObject({
+      HTTPS_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,::1',
+      no_proxy: 'corp.internal,localhost,127.0.0.1,::1'
+    })
   })
 
   it('keeps the caller env when only bypass rules are set', () => {
@@ -170,8 +174,25 @@ describe('withSettingsProxyEnv', () => {
       'win32'
     )
 
-    expect(env).toMatchObject({ HTTPS_PROXY: SETTINGS_PROXY, NO_PROXY: 'localhost' })
+    expect(env).toMatchObject({
+      HTTPS_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,::1'
+    })
     expect(env && 'Https_Proxy' in env).toBe(false)
     expect(env && 'No_Proxy' in env).toBe(false)
+  })
+
+  it('converts Settings wildcard bypass rules and keeps a lone inherited *', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: '*.internal'
+    }))
+    expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1'
+    })
+
+    expect(withSettingsProxyEnv({ PATH: '/usr/bin', NO_PROXY: '*' })).toMatchObject({
+      NO_PROXY: '*'
+    })
   })
 })

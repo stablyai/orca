@@ -1,6 +1,8 @@
 import {
   buildConfiguredProxyEnv,
+  chromiumBypassRulesToNoProxyEntries,
   getProxyBypassRulesFromEnvironment,
+  LOOPBACK_NO_PROXY_ENTRIES,
   normalizeProxyBypassRules,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
@@ -113,7 +115,8 @@ export function withConfiguredProxyEnv(
   })
 }
 
-/** The Settings proxy wins over an inherited one, as terminals get it; no Settings proxy keeps `env`. */
+/** The Settings proxy wins over an inherited one; no Settings proxy keeps `env`.
+ *  Bypass is the inherited NO_PROXY, the Settings bypass converted for NO_PROXY, and loopback. */
 export function withSettingsProxyEnv(
   env: NodeJS.ProcessEnv | undefined,
   settings = readNetworkProxySettings(),
@@ -124,6 +127,11 @@ export function withSettingsProxyEnv(
     return env
   }
   const baseEnv = { ...(env ?? process.env) }
+  const bypassEntries = [
+    ...readInheritedBypassRules(baseEnv, platform),
+    ...chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules),
+    ...LOOPBACK_NO_PROXY_ENTRIES
+  ]
   if (platform === 'win32') {
     // Windows env names ignore case, so a mixed-case alias would fight the value written here.
     const replaced = new Set(Object.keys(proxyEnv).map((key) => key.toLowerCase()))
@@ -133,5 +141,7 @@ export function withSettingsProxyEnv(
       }
     }
   }
-  return { ...baseEnv, ...proxyEnv }
+  // curl reads a lone `*` as "never proxy"; combining it with names would lose that meaning.
+  const noProxy = bypassEntries.includes('*') ? '*' : [...new Set(bypassEntries)].join(',')
+  return { ...baseEnv, ...proxyEnv, NO_PROXY: noProxy, no_proxy: noProxy }
 }
