@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isGitConfigNoSystemEnabled } from '../../git/source-control/input-stamps/git-config-no-system'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
@@ -35,31 +36,6 @@ function isMissingEntryError(error: unknown): boolean {
 export function normalizeConfigPathKey(configPath: string): string {
   // Preserve case so Windows per-directory case-sensitive files (remote.conf vs REMOTE.conf) never collide.
   return process.platform === 'win32' ? normalize(configPath) : configPath
-}
-
-/** Match Git's `git_env_bool("GIT_CONFIG_NOSYSTEM", 0)` semantics. */
-function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
-  if (raw === undefined) {
-    return false
-  }
-  const normalized = raw.trim().toLowerCase()
-  if (
-    normalized === '' ||
-    normalized === '0' ||
-    normalized === 'false' ||
-    normalized === 'no' ||
-    normalized === 'off'
-  ) {
-    return false
-  }
-  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') {
-    return true
-  }
-  if (/^-?\d+$/.test(normalized)) {
-    return Number(normalized) !== 0
-  }
-  // Treat unrecognized values conservatively so system configs stay signed.
-  return false
 }
 
 function windowsGitSystemConfigPaths(): string[] | null {

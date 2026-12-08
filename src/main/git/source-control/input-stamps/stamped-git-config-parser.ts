@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import { isGitConfigNoSystemEnabled } from './git-config-no-system'
 import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
@@ -239,7 +240,7 @@ export function buildConfigCandidates(
     process.platform === 'win32' && process.env.PROGRAMDATA
       ? [path.join(process.env.PROGRAMDATA, 'Git', 'config')]
       : []
-  const systemCandidates = process.env.GIT_CONFIG_NOSYSTEM
+  const systemCandidates = isGitConfigNoSystemEnabled(process.env.GIT_CONFIG_NOSYSTEM)
     ? []
     : process.env.GIT_CONFIG_SYSTEM
       ? [path.resolve(hostWorktreePath, process.env.GIT_CONFIG_SYSTEM)]

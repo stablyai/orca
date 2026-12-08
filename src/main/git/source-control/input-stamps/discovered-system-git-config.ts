@@ -1,3 +1,4 @@
+import { isGitConfigNoSystemEnabled } from './git-config-no-system'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { configFileKey, isWithinDirectory, type ConfigLocations } from './stamped-git-config-parser'
 
@@ -14,7 +15,10 @@ export function recordDiscoveredSystemConfigFiles(
   conditionalIncludeTargets: ReadonlySet<string>,
   locations: Pick<ConfigLocations, 'commonDir' | 'gitDir'>
 ): void {
-  if (process.env.GIT_CONFIG_NOSYSTEM || process.env.GIT_CONFIG_SYSTEM) {
+  if (
+    isGitConfigNoSystemEnabled(process.env.GIT_CONFIG_NOSYSTEM) ||
+    process.env.GIT_CONFIG_SYSTEM
+  ) {
     return
   }
   const candidateKeys = new Set(candidates.map(configFileKey))
