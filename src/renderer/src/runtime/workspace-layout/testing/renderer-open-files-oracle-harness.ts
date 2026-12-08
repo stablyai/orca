@@ -18,6 +18,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layou
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   diffJsonValues,
+  diffStringSets,
   formatOracleMismatch,
   LAYOUT_CACHE_ORACLE_ENV,
   LayoutCacheOracleError,
@@ -114,9 +115,105 @@ export function verifyOpenFilesLazyScan(
   }
 }
 
+/** Verify incremental `shownOutside` lookup matches a fresh scan of every unframed workspace. */
+export function verifyShownOutsideOracle<T extends { id: string }>(
+  byWorkspace: Readonly<Record<string, readonly T[]>>,
+  keys: readonly string[],
+  id: string,
+  actual: boolean
+): void {
+  if (
+    !isRendererLayoutCacheOracleEnabled() ||
+    ownWorkspaceKeys(byWorkspace).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    return
+  }
+  const keySet = new Set(keys)
+  let expected = false
+  for (const [key, records] of ownWorkspaceEntries(byWorkspace)) {
+    if (!keySet.has(key) && records.some((record) => record.id === id)) {
+      expected = true
+      break
+    }
+  }
+  if (actual !== expected) {
+    failRendererLayoutCacheOracle(
+      'renderer-shown-outside-index',
+      `id=${id},keys=[${keys.join(',')}]`,
+      [`shownOutside(${id}): incremental ${String(actual)} != full ${String(expected)}`]
+    )
+  }
+}
+
+/** Verify incremental `shownEditorEntityOutside` lookup matches a fresh scan of every unframed workspace. */
+export function verifyShownEditorEntityOutsideOracle(
+  unifiedTabsByWorktree: Readonly<
+    Record<string, readonly AppState['unifiedTabsByWorktree'][string][number][]>
+  >,
+  keys: readonly string[],
+  entityId: string,
+  actual: boolean
+): void {
+  if (
+    !isRendererLayoutCacheOracleEnabled() ||
+    ownWorkspaceKeys(unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    return
+  }
+  const keySet = new Set(keys)
+  let expected = false
+  for (const [key, tabs] of ownWorkspaceEntries(unifiedTabsByWorktree)) {
+    if (
+      !keySet.has(key) &&
+      tabs.some((tab) => isEditorTabContentType(tab.contentType) && tab.entityId === entityId)
+    ) {
+      expected = true
+      break
+    }
+  }
+  if (actual !== expected) {
+    failRendererLayoutCacheOracle(
+      'renderer-shown-editor-entity-outside-index',
+      `entityId=${entityId},keys=[${keys.join(',')}]`,
+      [
+        `shownEditorEntityOutside(${entityId}): incremental ${String(actual)} != full ${String(expected)}`
+      ]
+    )
+  }
+}
+
+/** Verify incremental `MutableWorkspaceLayoutCache.workspacesWithTabEntity` matches a full cache scan. */
+export function verifyPaneTreeRedrawOwnersOracle(
+  cache: WorkspaceLayoutCache,
+  tabId: string,
+  actualWorkspaces: readonly string[]
+): void {
+  if (
+    !isRendererLayoutCacheOracleEnabled() ||
+    Object.keys(cache).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    return
+  }
+  const expectedWorkspaces: string[] = []
+  for (const [key, layout] of Object.entries(cache)) {
+    if (layout.tabs.some((tab) => tab.entityId === tabId)) {
+      expectedWorkspaces.push(key)
+    }
+  }
+  const diff = diffStringSets('workspaces', actualWorkspaces, expectedWorkspaces)
+  if (diff) {
+    failRendererLayoutCacheOracle('renderer-pane-tree-redraw-owners', `tabId=${tabId}`, [diff])
+  }
+}
+
 /** Shadow pure-cache recompute oracle for `openWorkspaceLayoutFrameSync`; no-op unless oracle is enabled. */
 export function createRendererLayoutCacheOracle(): {
   verify: (actual: WorkspaceLayoutCache, frame: WorkspaceLayoutChangeFrame) => void
+  verifyTabEntityOwners: (
+    cache: WorkspaceLayoutCache,
+    tabId: string,
+    actualWorkspaces: readonly string[]
+  ) => void
 } {
   let expected: WorkspaceLayoutCache | null = isRendererLayoutCacheOracleEnabled()
     ? EMPTY_WORKSPACE_LAYOUT_CACHE
@@ -144,6 +241,9 @@ export function createRendererLayoutCacheOracle(): {
           diffs
         )
       }
+    },
+    verifyTabEntityOwners: (cache, tabId, actualWorkspaces) => {
+      verifyPaneTreeRedrawOwnersOracle(cache, tabId, actualWorkspaces)
     }
   }
 }
