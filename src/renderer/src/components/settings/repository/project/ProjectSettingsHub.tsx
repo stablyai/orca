@@ -1,4 +1,5 @@
 import {
+  Cloud,
   FolderGit2,
   GitBranch,
   GitFork,
@@ -16,6 +17,8 @@ import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsNavigationRow } from '../../form-controls/SettingsNavigationRow'
+import { orcaCloudProjectIdOf } from '../../../../../../shared/project/cloud/project-cloud-link'
+import { useOrcaCloudProjectsAvailable } from './orca-cloud/use-orca-cloud-project'
 
 export type ProjectSettingsSubpage =
   | 'general'
@@ -24,6 +27,7 @@ export type ProjectSettingsSubpage =
   | 'hooks'
   | 'worktrees'
   | 'hosts'
+  | 'orca-cloud'
   | 'agents'
   | 'mcp'
   | 'source-control'
@@ -66,6 +70,8 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
       return t('settings.project.hub.worktrees', 'Worktrees & files')
     case 'hosts':
       return t('settings.project.hub.hosts', 'Hosts & runtime')
+    case 'orca-cloud':
+      return t('settings.project.hub.orcaCloud', 'Orca Cloud')
     case 'agents':
       return t('settings.project.hub.agents', 'Agent trust & browser')
     case 'mcp':
@@ -96,6 +102,7 @@ export function ProjectSettingsHub({
 }: ProjectSettingsHubProps): React.JSX.Element {
   const t = useTranslate()
   const isFolder = isFolderRepo(repo)
+  const orcaCloudAvailable = useOrcaCloudProjectsAvailable() === true
   const memberCount = project?.members && project.members.length > 0 ? project.members.length : 1
   const envCount = Object.keys(project?.config?.envVars ?? {}).length
   const secretCount = new Set([
@@ -218,6 +225,22 @@ export function ProjectSettingsHub({
               'Host setups and local runtime preferences'
             )}
             onClick={() => onOpenSubpage('hosts')}
+          />
+        ) : null}
+        {project && !isFolder && orcaCloudAvailable ? (
+          <SettingsNavigationRow
+            icon={<Cloud className="size-4" />}
+            title={t('settings.project.hub.orcaCloud', 'Orca Cloud')}
+            description={t(
+              'settings.project.hub.orcaCloudDesc',
+              'Run this project in Orca Cloud with the same setup'
+            )}
+            value={
+              orcaCloudProjectIdOf(project)
+                ? t('settings.project.hub.orcaCloudOn', 'On')
+                : t('settings.project.hub.orcaCloudOff', 'Off')
+            }
+            onClick={() => onOpenSubpage('orca-cloud')}
           />
         ) : null}
         <SettingsNavigationRow

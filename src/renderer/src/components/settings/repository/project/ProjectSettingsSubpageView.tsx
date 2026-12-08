@@ -38,6 +38,7 @@ import {
   type SecretProviderDialogKind
 } from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
+import { OrcaCloudProjectSection } from './orca-cloud/OrcaCloudProjectSection'
 import type { ProjectSettingsSubpage } from './ProjectSettingsHub'
 
 type ProjectSettingsSubpageViewProps = {
@@ -218,6 +219,9 @@ export function ProjectSettingsSubpageView(
           searchEntries={props.projectRuntimeEntries}
         />
       ) : null
+      break
+    case 'orca-cloud':
+      content = project ? <OrcaCloudProjectSection project={project} /> : null
       break
     case 'agents':
       content = (

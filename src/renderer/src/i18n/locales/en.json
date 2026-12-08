@@ -3034,7 +3034,11 @@
         "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
         "hostsDesc": "Host setups and local runtime preferences",
         "agentsDesc": "Folder trust policy and shared browser profile",
-        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
+        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings",
+        "orcaCloud": "Orca Cloud",
+        "orcaCloudDesc": "Run this project in Orca Cloud with the same setup",
+        "orcaCloudOff": "Off",
+        "orcaCloudOn": "On"
       },
       "general": {
         "identityDesc": "Name, icon, and project-wide defaults."
@@ -3042,6 +3046,44 @@
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
         "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      },
+      "orcaCloud": {
+        "askAdmin": "Ask an owner or admin to turn on Orca Cloud for this project.",
+        "createNew": "Creates this project in Orca Cloud with its repository, variables and declared secrets.",
+        "description": "Run this project’s workspaces in Orca Cloud with the same repository, variables and secrets.",
+        "hasValue": "Has a value",
+        "inSync": "Up to date",
+        "linkExisting": "Uses the Orca Cloud project “{{name}}”, which has the same repository.",
+        "loading": "Checking Orca Cloud…",
+        "localOnly": "These variables stay on this computer because Orca Cloud manages them or takes them only as secrets: {{names}}",
+        "missing": "This project no longer exists in Orca Cloud, or it belongs to another team.",
+        "noSecrets": "No secrets declared. Add them in Secrets & environment.",
+        "noValue": "No project value",
+        "pending": "Changes not in Orca Cloud yet",
+        "readOnly": "Only owners and admins can change this project in Orca Cloud, so your changes stay on this computer.",
+        "readOnlyBadge": "View only",
+        "refusedMultiRepo": "Orca Cloud runs projects with one repository for now. This project has more than one.",
+        "refusedNoGithub": "Orca Cloud needs the project’s repository on GitHub. Add its GitHub remote first.",
+        "removeValue": "Remove value",
+        "replaceValue": "Replace value",
+        "scope": {
+          "none": "Not set",
+          "org": "Shared",
+          "personal": "Personal",
+          "project": "Project",
+          "repo": "Repository",
+          "thread": "This workspace"
+        },
+        "secretsDescription": "Values are write-only. Orca sends them to Orca Cloud and never shows them again.",
+        "secretsTitle": "Secrets in Orca Cloud",
+        "setValue": "Set value",
+        "syncNow": "Sync now",
+        "title": "Orca Cloud",
+        "turnOff": "Turn off",
+        "turnOn": "Turn on Orca Cloud",
+        "valueFor": "Value for {{name}}",
+        "valuePlaceholder": "Value",
+        "workspaceUses": "Workspaces use: {{scope}}"
       }
     },
     "projectGroup": {
