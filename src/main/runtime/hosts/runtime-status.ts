@@ -1,3 +1,4 @@
+import { localWorkerPolicyCapabilities } from '../orchestration/local-worker-policy'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -204,10 +205,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
-      capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
-      if (hasOffscreen || hasHeadlessCommands) {
-        capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
-      }
       // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
       if (hasBrowserIdentity) {
         capabilities.push(BROWSER_IDENTITY_RUNTIME_CAPABILITY)
@@ -226,6 +223,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         capabilities.push(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY)
       }
       capabilities.push(
+        BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+        ...localWorkerPolicyCapabilities(),
+        ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
         ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
         ...(hasManagedServer

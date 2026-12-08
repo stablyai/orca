@@ -1,3 +1,5 @@
+import { FOLLOW_UP_MESSAGE_TYPES } from '../../orchestration/db/dispatch-context/worker-follow-up-plan'
+import { localWorkerPolicyEnabled } from '../../orchestration/local-worker-policy'
 import type { RpcRequest } from '../core'
 import '../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -34,6 +36,26 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   }
   // Worker readiness plus prompt verification can take 90–110s; keep Unix and Windows pipe connections alive.
   if (request.method === 'orchestration.workerStart') {
+    return 'wait'
+  }
+  // Only dispatch mail that can create a follow-up needs a cancellable memory wait.
+  if (localWorkerPolicyEnabled() && request.method === 'orchestration.send') {
+    const params = request.params
+    if (
+      typeof params === 'object' &&
+      params !== null &&
+      'to' in params &&
+      typeof params.to === 'string' &&
+      params.to.startsWith('dispatch:') &&
+      (!('type' in params) || FOLLOW_UP_MESSAGE_TYPES.some((type) => type === params.type))
+    ) {
+      return 'wait'
+    }
+  }
+  if (
+    localWorkerPolicyEnabled() &&
+    (request.method === 'agent.launch' || request.method === 'agent.launchReplay')
+  ) {
     return 'wait'
   }
   // Prompts wait for readiness; workspace creates can also wait a minute for setup without a prompt.

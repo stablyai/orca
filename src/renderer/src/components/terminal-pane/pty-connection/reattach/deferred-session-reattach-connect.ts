@@ -21,13 +21,16 @@ import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-p
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
 import {
   buildDeferredReattachConnectFields,
-  declareReattachPendingSerializer
+  declareReattachPendingSerializer,
+  prepareDeferredReattachStartup
 } from './reattach-pending-serializer'
 
 import {
   awaitAgentStatusStartupSnapshot,
   isAgentStatusStartupSnapshotReady
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
+
+import { TERMINAL_RESUME_MEMORY_REFUSED } from '../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
@@ -89,6 +92,7 @@ function connectDeferredSessionReattach(
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
+  let memoryRefused = false
   let expiredReattachError = false
   let paneNotLive = false
   let paneOwnerUnverified = false
@@ -98,10 +102,11 @@ function connectDeferredSessionReattach(
   // Why: main started this pane's agent; the window's attach never resumes it a second time.
   const attachOnlyView = mainStartsPane(session)
   const resumeStartup = session.buildColdRestoreAgentResumeStartup()
-  const coldRestoreStartup = attachOnlyView ? null : resumeStartup
+  const coldRestoreStartup = prepareDeferredReattachStartup(session, resumeStartup, attachOnlyView)
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
+      memoryRefused ||= message.includes(TERMINAL_RESUME_MEMORY_REFUSED)
       if (isSshSessionGoneError(message)) {
         expiredReattachError = true
         return
@@ -196,14 +201,14 @@ function connectDeferredSessionReattach(
         }
         return NOT_REOPENED
       }
-      if (!result && (heldByNewerDaemon || heldForStoppedDistro)) {
+      if (!result && (memoryRefused || heldByNewerDaemon || heldForStoppedDistro)) {
         await abandonPendingSerializer()
-        if (isCurrentReattach() && heldForStoppedDistro) {
+        if (!memoryRefused && isCurrentReattach() && heldForStoppedDistro) {
           // Start is the user's act: this reconnect may start the distro.
           holdForStoppedWslDistro(session, deferredReattachSessionId, heldForStoppedDistro, () =>
             retrySameTarget({ userAct: true })
           )
-        } else if (isCurrentReattach()) {
+        } else if (!memoryRefused && isCurrentReattach()) {
           holdForNewerDaemon(session, deferredReattachSessionId, () => retrySameTarget())
         }
         return NOT_REOPENED

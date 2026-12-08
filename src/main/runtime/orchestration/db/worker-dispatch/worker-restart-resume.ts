@@ -13,10 +13,12 @@ import type { OrchestrationDb } from '../orchestration-db'
 export const WORKER_RESTART_RESUMED_STAGE = 'restart_resumed'
 /** A lost worker whose resume waits on a person, as a cut chat does with Resume work on restart off. */
 export const WORKER_RESTART_OFFERED_STAGE = 'restart_offered'
+export const WORKER_RESTART_WAITING_MEMORY_STAGE = 'restart_waiting_memory'
 
 export type WorkerRestartStage =
   | typeof WORKER_RESTART_RESUMED_STAGE
   | typeof WORKER_RESTART_OFFERED_STAGE
+  | typeof WORKER_RESTART_WAITING_MEMORY_STAGE
 
 export type WorkerRestartResumeClaim = {
   dispatchId: string

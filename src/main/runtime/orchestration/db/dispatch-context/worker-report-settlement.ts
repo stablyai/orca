@@ -31,6 +31,8 @@ type WorkerReportSettlementParams = {
   observation?: WorkerReportObservation
 }
 
+import { localWorkerPolicyEnabled } from '../../local-worker-policy'
+
 const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
 
 function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettlementParams): void {
@@ -244,11 +246,15 @@ export function settleWorkerReportInTransaction(
     expectedDispatchStatus,
     params.outcome === 'failed' ? params.result : undefined
   )
-  this.closeQuestionsForDispatch(params.dispatchId)
+  const unanswered = this.closeQuestionsForDispatch(params.dispatchId)
   for (const sibling of siblingDispatchIds) {
     this.closeQuestionsForDispatch(sibling)
   }
-  if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {
+  if (
+    reportingWorker &&
+    this.workerAutoReleaseEnabled?.() !== false &&
+    (!localWorkerPolicyEnabled() || (params.outcome === 'succeeded' && unanswered.length === 0))
+  ) {
     this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)
   }
   recordAcceptedReportFact(this, params)

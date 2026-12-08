@@ -95,7 +95,11 @@ export async function resolveUnlaunchedIntent(
   params: AgentLaunchParams,
   runtime: OrcaRuntimeService,
   early: EarlyAgentLaunchTab | null,
-  modeOptions: { terminalOnly?: boolean; callerRendersStructured?: boolean } = {}
+  modeOptions: {
+    terminalOnly?: boolean
+    callerRendersStructured?: boolean
+    beforeHostProbe?: (intent: AgentLaunchIntent) => Promise<void>
+  } = {}
 ): Promise<{ intent: ResolvedAgentLaunchIntent; decidedMode: AgentLaunchModeReceipt }> {
   // Before any workspace exists; a reused terminal already runs its agent, so only new launches refuse.
   if (!params.reuseTerminal) {
@@ -107,6 +111,7 @@ export async function resolveUnlaunchedIntent(
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
+  await modeOptions.beforeHostProbe?.(intent)
   const decidedMode =
     intent.target.kind === 'existing'
       ? await resolveAgentLaunchModeOnHost(

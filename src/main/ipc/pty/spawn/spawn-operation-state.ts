@@ -66,6 +66,7 @@ export type PtySpawnExecutionFacts = {
   savedResumePaneKey?: string | null
   launchConfig?: SleepingAgentLaunchConfig
   suppressRefusedLaunch?: () => void
+  waitForSavedResumeMemory?: () => Promise<void>
   validateDispatch?: () => void
   beforeProviderSpawn?: () => void
   reportPtySpawnCommitted?: () => void

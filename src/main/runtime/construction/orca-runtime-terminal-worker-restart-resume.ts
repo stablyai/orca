@@ -1,3 +1,4 @@
+import { admitLocalWorker, localWorkerPolicyEnabled } from '../orchestration/local-worker-policy'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
@@ -77,6 +78,9 @@ function createTerminalWorkerRestartResume(
     getDb: () => runtime.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.closeTerminal(handle),
     setTimer: unrefTimer,
+    ...(localWorkerPolicyEnabled() && {
+      waitForMemory: (assertWanted) => admitLocalWorker(false, undefined, assertWanted)
+    }),
     reopen: async (worktreeId, session, mutationId) => {
       const { reopenWorkerTerminal } =
         await import('../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement')

@@ -32,6 +32,7 @@ import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
 import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import { attachBeforeSavedResumeMemory } from './spawn-resume'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -185,13 +186,21 @@ export async function executePtySpawn(
         ctx.result.agentSessionEnsure = ensured
       }
     } else {
-      if (!facts.attachOnlyView) {
-        await chooseFresh()
+      const attached =
+        !facts.attachOnlyView && !ctx.spawnOptions.attachOnly
+          ? await attachBeforeSavedResumeMemory(ctx, facts, validateDispatch)
+          : null
+      if (attached) {
+        ctx.result = attached
+      } else {
+        if (!facts.attachOnlyView && !ctx.spawnOptions.attachOnly) {
+          await chooseFresh()
+        }
+        validateDispatch()
+        ctx.result = facts.attachOnlyView
+          ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
+          : await ctx.provider.spawn(ctx.spawnOptions)
       }
-      validateDispatch()
-      ctx.result = facts.attachOnlyView
-        ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
-        : await ctx.provider.spawn(ctx.spawnOptions)
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result

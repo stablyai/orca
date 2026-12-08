@@ -286,7 +286,7 @@ export function createReattachPayloadHandlers(
       }
       const didPrepareResume =
         ctx.connectResult.isReattach !== true &&
-        session.applyColdRestoreAgentResumeStartup(preparedStartup)
+        session.applyColdRestoreAgentResumeStartup(preparedStartup, Boolean(ctx.coldRestoreStartup))
       if (resumeUnavailable) {
         // Dropped resume argv starts a new session; the restored banner must not claim the old session returned.
         session.showSessionRestoredBanner('resume-unavailable')
