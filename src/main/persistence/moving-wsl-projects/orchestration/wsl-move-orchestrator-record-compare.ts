@@ -34,6 +34,8 @@ export function sameWslMoveOrchestratorRecord(
     a.attempts === b.attempts &&
     a.appVersion === b.appVersion &&
     a.userAsked === b.userAsked &&
+    // A Retry that only clears the answer is a change: the answer gates automatic moves.
+    JSON.stringify(a.answer) === JSON.stringify(b.answer) &&
     JSON.stringify(a.state) === JSON.stringify(b.state)
   )
 }

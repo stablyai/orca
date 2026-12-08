@@ -5,6 +5,7 @@ import type {
   WslMoveOrchestratorState
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import { sameWslMoveOrchestratorRecord } from './wsl-move-orchestrator-record-compare'
 import { blocker, fakePorts, ready, stateOf } from './wsl-move-orchestrator.test-support'
 
 describe("the orchestrator's move initiator", () => {
@@ -48,13 +49,17 @@ describe("the orchestrator's move initiator", () => {
     // The move ended, so the ask is settled: nothing of it outlives the move on the record.
     expect(orchestrator.list().find((r) => r.distro === 'Ubuntu')?.userAsked).toBeUndefined()
   })
-  const adopting = (state: WslMoveOrchestratorState) => {
+  const adopting = (
+    state: WslMoveOrchestratorState,
+    extra: Partial<WslMoveOrchestratorRecord> = {}
+  ) => {
     const record: WslMoveOrchestratorRecord = {
       distro: 'Ubuntu',
       state,
       attempts: 0,
       appVersion: '1.0.0',
-      updatedAt: 0
+      updatedAt: 0,
+      ...extra
     }
     // A finished move stands until the Restore releases it, so the offer is adopted as is.
     let finished = true
@@ -101,5 +106,38 @@ describe("the orchestrator's move initiator", () => {
     await orchestrator.trigger('Ubuntu', 'connect')
     await orchestrator.whenIdle()
     expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['user'])
+  })
+  // #60251 follow-up: the comparison must see the answer, or a Retry that clears it is dropped.
+  it('lets a Retry after Restore clear the answer while busy, so the next wake resumes the move', async () => {
+    const { ports, orchestrator } = adopting(
+      { kind: 'restore-offered' },
+      { answer: { choice: 'not-asked' } }
+    )
+    await orchestrator.userAction('Ubuntu', 'restore')
+    await orchestrator.whenIdle()
+    expect(orchestrator.list()[0]?.answer).toEqual({ choice: 'not-asked' })
+
+    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Ubuntu', [blocker]))
+    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.whenIdle()
+    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('deferred')
+    expect(orchestrator.list()[0]?.answer).toBeNull()
+
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.whenIdle()
+    expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['user'])
+  })
+  // Real flows always change userAsked alongside the answer, so the answer is checked on its own here.
+  it('treats a record whose answer alone changed as a new decision', () => {
+    const base: WslMoveOrchestratorRecord = {
+      distro: 'Ubuntu',
+      state: { kind: 'pending' },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: { choice: 'not-asked' }
+    }
+    expect(sameWslMoveOrchestratorRecord(base, { ...base, updatedAt: 5 })).toBe(true)
+    expect(sameWslMoveOrchestratorRecord(base, { ...base, answer: null })).toBe(false)
   })
 })
