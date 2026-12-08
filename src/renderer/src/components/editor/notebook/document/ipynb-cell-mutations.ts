@@ -146,8 +146,7 @@ export function updateIpynbCellRun(
   executionCount: number | null
 ): string {
   const root = parseNotebookRoot(content)
-  applyIpynbCellRun(root, index, outputs, executionCount)
-  return serializeNotebook(root)
+  return applyIpynbCellRun(root, index, outputs, executionCount) ? serializeNotebook(root) : content
 }
 
 function applyIpynbCellRun(
@@ -155,8 +154,12 @@ function applyIpynbCellRun(
   index: number,
   outputs: Record<string, unknown>[],
   executionCount: number | null
-): void {
+): boolean {
   const cell = ensureCell(root, index)
+  // A running code cell can be converted before its results arrive.
+  if (cell.cell_type !== 'code') {
+    return false
+  }
   // Like Jupyter, store stream text as lines so notebook diffs stay line-oriented.
   cell.outputs = outputs.map((output) =>
     output.output_type === 'stream' && typeof output.text === 'string'
@@ -164,6 +167,7 @@ function applyIpynbCellRun(
       : output
   )
   cell.execution_count = executionCount
+  return true
 }
 
 export function updateIpynbCellRuns(
@@ -177,8 +181,9 @@ export function updateIpynbCellRuns(
   let changed = false
   for (const update of updates) {
     try {
-      applyIpynbCellRun(root, update.index, update.outputs, update.executionCount)
-      changed = true
+      if (applyIpynbCellRun(root, update.index, update.outputs, update.executionCount)) {
+        changed = true
+      }
     } catch {
       // Preserve the successful prefix when a later cell no longer exists.
       break
