@@ -61,7 +61,7 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
     }
     const anchor =
       group.find(({ session }) => isCodexThreadRootRollout(session.filePath)) ??
-      group.reduce((best, row) => (rowIsNewer(best, row) ? row : best))
+      group.reduce((best, row) => (rowIsNewer(row, best) ? row : best))
     const latest = group.reduce((best, row) => (rowIsNewer(row, best) ? row : best))
     // A revert writes a newest rollout that only carries session_meta, so keep the last real preview.
     const preview = group
@@ -95,10 +95,11 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
       messageCount,
       totalTokens,
       previewMessages: (preview ?? latest).session.previewMessages,
-      // A preview from any page but the anchor leaves the thread's opening ask behind.
+      // A preview from a continuation page leaves the thread's opening ask behind.
       previewMessagesTruncated:
         (preview ?? latest).session.previewMessagesTruncated === true ||
-        (preview ?? latest) !== anchor,
+        (preview ?? latest) !== anchor ||
+        !isCodexThreadRootRollout((preview ?? latest).session.filePath),
       lastUserPrompt: prompt?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
     }
     replacements.set(latest.index, merged)

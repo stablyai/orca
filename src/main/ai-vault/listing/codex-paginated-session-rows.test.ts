@@ -126,6 +126,16 @@ test('keeps the newest page prompt when the newest rollout has none', () => {
   expect(merged.sessions[0]?.lastUserPrompt).toBe('B')
 })
 
+test('marks a preview truncated when the scan starts mid-thread', () => {
+  const older = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25, { previewMessages: [] })
+  const newest = codexPage(LATEST_PAGE, '2026-12-07T09:00:00.000Z', 3)
+
+  const merged = mergeCodexPaginatedSessionRows(resultWith([newest, older]))
+
+  expect(merged.sessions[0]?.filePath).toBe(LATEST_PAGE)
+  expect(merged.sessions[0]?.previewMessagesTruncated).toBe(true)
+})
+
 test('keeps native and WSL rollouts of one thread apart', () => {
   const native = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332)
   const wsl = codexPage(WSL_ROOT_PAGE, '2026-12-04T08:38:43.193Z', 25)
