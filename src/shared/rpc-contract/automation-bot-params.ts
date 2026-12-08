@@ -2,6 +2,8 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
+import { ORCA_ITEM_CLOSED_STATUSES, ORCA_WORKER_OUTCOMES } from '../automation-orca-triggers'
+import { BOT_ITEM_STATUSES } from '../bots/bot-items'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
@@ -107,6 +109,39 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             minutesBefore: z.number().int().nonnegative()
           })
           .strict(),
+        // Checked locally in Orca's runtime; the store validates identifier/filter limits.
+        z.discriminatedUnion('event', [
+          z
+            .object({
+              id: FilterText,
+              source: z.literal('orca'),
+              event: z.literal('item_closed'),
+              item: z.number().int().positive().optional(),
+              bot: FilterText.optional(),
+              status: z.enum(ORCA_ITEM_CLOSED_STATUSES).optional()
+            })
+            .strict(),
+          z
+            .object({
+              id: FilterText,
+              source: z.literal('orca'),
+              event: z.literal('item_status_changed'),
+              item: z.number().int().positive().optional(),
+              bot: FilterText.optional(),
+              status: z.enum(BOT_ITEM_STATUSES).optional()
+            })
+            .strict(),
+          z
+            .object({
+              id: FilterText,
+              source: z.literal('orca'),
+              event: z.literal('worker_settled'),
+              dispatch: FilterText.optional(),
+              item: z.number().int().positive().optional(),
+              outcome: z.enum(ORCA_WORKER_OUTCOMES).optional()
+            })
+            .strict()
+        ]),
         // id '' and rev 0 ask the host to make the hook; the store checks paths and sizes.
         z
           .object({

@@ -3,6 +3,10 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
+import {
+  orcaItemStatusCliName,
+  type AutomationOrcaTrigger
+} from '../../../../shared/automation-orca-triggers'
 import { isConnectorWorkspaceRef, isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
@@ -240,6 +244,44 @@ export function googleTriggerPhrases(rule: AutomationGoogleTrigger): string[] {
       : []),
     ...(rule.label
       ? [translate('bots.automations.google.label', 'labelled {{label}}', { label: rule.label })]
+      : [])
+  ]
+}
+
+/** A local Orca lifecycle rule's filters: "item #42", "bot Ranger", "status done", "dispatch ctx_1". */
+export function orcaTriggerPhrases(rule: AutomationOrcaTrigger): string[] {
+  if (rule.event === 'worker_settled') {
+    return [
+      ...(rule.dispatch
+        ? [
+            translate('bots.automations.orca.dispatch', 'dispatch {{dispatch}}', {
+              dispatch: rule.dispatch
+            })
+          ]
+        : []),
+      ...(rule.item !== undefined
+        ? [translate('bots.automations.orca.item', 'item #{{item}}', { item: rule.item })]
+        : []),
+      ...(rule.outcome
+        ? [
+            translate('bots.automations.orca.outcome', 'outcome {{outcome}}', {
+              outcome: rule.outcome
+            })
+          ]
+        : [])
+    ]
+  }
+  return [
+    ...(rule.item !== undefined
+      ? [translate('bots.automations.orca.item', 'item #{{item}}', { item: rule.item })]
+      : []),
+    ...(rule.bot ? [translate('bots.automations.orca.bot', 'bot {{bot}}', { bot: rule.bot })] : []),
+    ...(rule.status
+      ? [
+          translate('bots.automations.orca.status', 'status {{status}}', {
+            status: orcaItemStatusCliName(rule.status)
+          })
+        ]
       : [])
   ]
 }

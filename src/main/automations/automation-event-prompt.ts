@@ -3,6 +3,7 @@ import type {
   AutomationRunWebhookCall
 } from '../../shared/automation-event-triggers'
 import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
+import { orcaItemStatusCliName } from '../../shared/automation-orca-triggers'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botMembersFrom, type BotMember } from '../../shared/bot-types'
@@ -13,7 +14,42 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   linear: 'Linear',
   webhook: 'Webhook',
   gmail: 'Gmail',
-  calendar: 'Google Calendar'
+  calendar: 'Google Calendar',
+  orca: 'Orca'
+}
+
+/** Orca's own facts about an internal item transition or worker settlement. */
+function orcaLines(event: AutomationRunEvent): string[] {
+  const orca = event.orca
+  if (!orca) {
+    return []
+  }
+  if (orca.kind === 'item') {
+    const transition = orca.fromStatus
+      ? `${orcaItemStatusCliName(orca.fromStatus)} -> ${orcaItemStatusCliName(orca.toStatus)}`
+      : orcaItemStatusCliName(orca.toStatus)
+    return [
+      `Item #${orca.itemNumber}: ${transition}. Run \`orca bot item show ${orca.itemNumber}\` for full details.`
+    ]
+  }
+  const agent = orca.agent ? ` · agent: ${orca.agent}` : ''
+  const items = orca.itemNumbers?.length
+    ? ` · items: ${orca.itemNumbers.map((n) => `#${n}`).join(', ')}`
+    : ''
+  const worktree = orca.worktreeId ? ` · worktree: ${orca.worktreeId}` : ''
+  return [`Dispatch ${orca.dispatchId} (${orca.outcome})${agent}${items}${worktree}.`]
+}
+
+/** Authored or sender-controlled names on an Orca lifecycle event, kept inside the fence. */
+function orcaQuotedLines(event: AutomationRunEvent): string[] {
+  const orca = event.orca
+  if (!orca || orca.kind !== 'item') {
+    return []
+  }
+  return [
+    ...(orca.botName ? [`Bot: ${orca.botName}`] : []),
+    ...(orca.chatTitle ? [`Chat: ${orca.chatTitle}`] : [])
+  ]
 }
 
 /** The Google account and Orca's ref for the mail or event, so the run reads it as the owner. */
@@ -113,15 +149,17 @@ export function automationRunPrompt(
     ...(event.source === 'slack' ? slackLines(event) : []),
     ...(event.webhook ? webhookLines(event.webhook) : []),
     ...googleLines(event),
+    ...orcaLines(event),
     ...(asker ? [ASKER_LINES[asker]] : [])
   ].join('\n')
   // Anyone in the place may start a run, so the text says whose it is.
   const text = event.text && sliceAtCodeUnitLimit(event.text, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
-  const authored = text && event.source !== 'webhook'
+  const authored = text && event.source !== 'webhook' && event.source !== 'orca'
   const quoted = [
     !authored && event.actor && `From: ${event.actor}`,
     event.place && `Where: ${event.place}`,
     event.url && `Link: ${event.url}`,
+    ...orcaQuotedLines(event),
     authored
       ? `${event.actor ?? 'Someone'} (via ${AUTOMATION_EVENT_SOURCE_NAMES[event.source]}) wrote:\n${text}`
       : text

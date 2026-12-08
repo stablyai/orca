@@ -70,6 +70,7 @@ export class BotItemsHost {
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
+  private readonly itemChangeListeners = new Set<(uids: readonly string[]) => void>()
   private mailAgain = false
 
   constructor(private readonly deps: BotItemsHostDeps) {
@@ -222,10 +223,26 @@ export class BotItemsHost {
     }
   }
 
+  /** Subscribes to committed item changes by uid; returns an unsubscribe callback. */
+  onItemsChanged(listener: (uids: readonly string[]) => void): () => void {
+    this.itemChangeListeners.add(listener)
+    return () => this.itemChangeListeners.delete(listener)
+  }
+
   private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+    }
+    if (items.length > 0 && this.itemChangeListeners.size > 0) {
+      const uids = [...new Set(items.map((item) => item.uid))]
+      for (const listener of this.itemChangeListeners) {
+        try {
+          listener(uids)
+        } catch (error) {
+          warn(error)
+        }
+      }
     }
   }
 
