@@ -12,6 +12,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { terminalPendingReason } from './new-tab-agent-menu-model'
 import { rowId, rowLabel, rowTitle } from './agent-menu-row-presentation'
+import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { agentCopyMenuRows } from '../../../../../shared/agent-launch/picker/agent-copy-menu-rows'
 import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { useShallow } from 'zustand/react/shallow'
@@ -55,6 +56,34 @@ export function AgentCopyMenuItems({
       {copyRows.map((row) => {
         const label = rowLabel(row, t)
         const pendingReason = terminalPendingReason(terminalPending, row, t)
+        const content = (
+          <>
+            <AgentIcon agent={row.agent} size={14} />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {pendingReason ? (
+              <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
+                {pendingReason}
+              </span>
+            ) : null}
+          </>
+        )
+        // A CLI-set copy whose agent also chats offers that chat beside its terminal, as its agent does.
+        if (row.kind === 'cli' && row.chat) {
+          const { executionHostId } = row
+          return (
+            <TabAgentSurfaceChoiceRow
+              key={rowId(row)}
+              row={row}
+              other={{ kind: 'chat', agent: row.agent, executionHostId, copy: row.copy }}
+              label={row.copy?.name ?? label}
+              terminalPending={terminalPending}
+              disabled={disabled}
+              runLaunch={runLaunch}
+            >
+              {content}
+            </TabAgentSurfaceChoiceRow>
+          )
+        }
         return (
           <DropdownMenuItem
             key={rowId(row)}
@@ -68,13 +97,7 @@ export function AgentCopyMenuItems({
             }}
             title={rowTitle(row, row.copy?.name ?? label, t)}
           >
-            <AgentIcon agent={row.agent} size={14} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            {pendingReason ? (
-              <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
-                {pendingReason}
-              </span>
-            ) : null}
+            {content}
           </DropdownMenuItem>
         )
       })}
