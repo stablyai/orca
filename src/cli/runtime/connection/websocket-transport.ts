@@ -50,8 +50,9 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read`, `send`, `wait`, and model catalog reads reach chats through the host, so they serve
-// every chat agent; only those requests say so, leaving how other commands launch chats unchanged.
+// `agent read`, `send`, `wait`, model catalog reads, and explicit `--surface chat` launches reach
+// structured chats through the host, so they serve every chat agent while keeping default launches
+// (without `--surface chat`) on the narrower CLI capability set.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -60,11 +61,24 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
-function clientCapabilitiesFor(method: string) {
+function isExplicitChatLaunch(method: string, params: unknown): boolean {
+  return (
+    (method === 'agent.launch' || method === 'agent.launchReplay') &&
+    typeof params === 'object' &&
+    params !== null &&
+    'surface' in params &&
+    params.surface === 'chat'
+  )
+}
+
+function clientCapabilitiesFor(method: string, params?: unknown) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }
-  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+  return method === 'agent.read' ||
+    method === 'agent.send' ||
+    method === 'agent.wait' ||
+    isExplicitChatLaunch(method, params)
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }
@@ -86,7 +100,7 @@ export async function sendWebSocketRequest<TResult>(
       envelope,
       undefined,
       signal,
-      clientCapabilitiesFor(method),
+      clientCapabilitiesFor(method, params),
       undefined,
       undefined
     )
@@ -118,7 +132,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       envelope,
       validateStatus,
       signal,
-      clientCapabilitiesFor(method),
+      clientCapabilitiesFor(method, params),
       requestSelection,
       undefined
     )
