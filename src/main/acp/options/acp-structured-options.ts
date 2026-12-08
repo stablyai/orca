@@ -132,7 +132,12 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (
+      (key === 'model' && this.dialect.requiresModelWrite) ||
+      this.resolvesConfig ||
+      this.picked.has(key) ||
+      this.unobservedCurrent.has(key)
+    ) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
@@ -142,6 +147,9 @@ export class AcpStructuredOptions {
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
     if (
       key === 'interactionMode' ||
+      (key === 'model' &&
+        this.dialect.requiresModelWrite &&
+        this.appliedInput.get(key) !== value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||

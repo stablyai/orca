@@ -48,7 +48,13 @@ export async function applyAcpMessageOptions(
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
-  if (!requested || session.turns?.steerCancel.is('recycling')) {
+  if (session.turns?.steerCancel.is('recycling')) {
+    return true
+  }
+  if (session.spec.dialect.requiresModelWrite && requested?.model === undefined) {
+    requested = { ...requested, model: session.options.read().current.model }
+  }
+  if (!requested) {
     return true
   }
   const options = withListedModel(session, requested)

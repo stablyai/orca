@@ -13,6 +13,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
 import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-execution-options'
@@ -183,11 +184,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     })
   }
 
-  compact: NonNullable<SessionAdapter['compact']> = async (input) => {
-    const session = this.live(input.sessionId)
-    await acpControlsSettled(session)
-    return session.turns.compact(input.command)
-  }
+  compact: NonNullable<SessionAdapter['compact']> = (input) =>
+    compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
     const session = this.live(input.sessionId)
