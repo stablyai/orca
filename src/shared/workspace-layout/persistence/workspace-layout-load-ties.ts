@@ -47,7 +47,10 @@ type RefsMemo = { inputs: readonly unknown[]; refs: Set<string> | null }
 /** Keyed on a workspace's own records, so a deleted workspace's entry goes with them. */
 const refsMemo = /* @__PURE__ */ new WeakMap<object, RefsMemo>()
 
-function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
+export function memoizedWorkspaceRefs(
+  session: WorkspaceSessionState,
+  key: string
+): Set<string> | null {
   const rows = session.tabsByWorktree?.[key]
   const inputs: readonly unknown[] = [
     key,
@@ -140,21 +143,13 @@ export type TiedWorkspaces = {
  * copies, e.g. main's and a window's). Null past the cap, with legacy surface tombstones, or for a row saved
  * before pane layouts, whose pane id comes from partition-wide records.
  */
-export function tieWorkspaces(
-  sessions: readonly WorkspaceSessionState[],
+/** Tie seed workspaces and refs using a caller-owned `SessionRefsIndex` (e.g. a batch working index). */
+export function tieWorkspacesWithRefs(
+  refs: SessionRefsIndex,
+  resolveOrderedKeys: (() => readonly string[]) | null,
   seedKeys: readonly string[],
   seedRefs: readonly string[]
 ): TiedWorkspaces | null {
-  const single =
-    sessions.length === 1
-      ? ORCA_LAYOUT_OWNER_IS_MAIN
-        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs)
-        : freshSingleSessionRefs(sessions[0]!)
-      : null
-  const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
-  if (!refs) {
-    return null
-  }
   const tied = new Set<string>()
   const queue = [...seedRefs]
   const seen = new Set(queue)
@@ -190,12 +185,30 @@ export function tieWorkspaces(
     [...seen].flatMap((ref) => (ref.startsWith('worktree:') ? [ref.slice('worktree:'.length)] : []))
   )
   const orderedKeys =
-    single && tied.size <= 1
+    resolveOrderedKeys && tied.size <= 1
       ? [...tied]
-      : single
-        ? single.keys().filter((key) => tied.has(key))
+      : resolveOrderedKeys
+        ? resolveOrderedKeys().filter((key) => tied.has(key))
         : undefined
   return { tied, worktreeIds, refs, ...(orderedKeys ? { orderedKeys } : {}) }
+}
+
+export function tieWorkspaces(
+  sessions: readonly WorkspaceSessionState[],
+  seedKeys: readonly string[],
+  seedRefs: readonly string[]
+): TiedWorkspaces | null {
+  const single =
+    sessions.length === 1
+      ? ORCA_LAYOUT_OWNER_IS_MAIN
+        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs)
+        : freshSingleSessionRefs(sessions[0]!)
+      : null
+  const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
+  if (!refs) {
+    return null
+  }
+  return tieWorkspacesWithRefs(refs, single ? single.keys : null, seedKeys, seedRefs)
 }
 
 /** Load the tied workspaces of one session; null when a minted pane id or newly resolved worktree id ties one the slice left out. */

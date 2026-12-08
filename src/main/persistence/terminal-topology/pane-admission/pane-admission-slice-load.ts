@@ -34,7 +34,7 @@ export type PaneCommandIds = {
 const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
   (ids ?? []).filter((id) => id !== undefined)
 
-function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
+export function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
   const tabIds = named(ids.tabIds)
   const refs = [
     worktreeShareRef(resolveWorktreeId({ session, key: ids.workspace })),
