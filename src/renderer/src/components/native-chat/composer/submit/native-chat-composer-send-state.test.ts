@@ -103,5 +103,26 @@ describe('dispatchNativeChatStructuredComposerText', () => {
     const withFallback = await dispatchNativeChatStructuredComposerText(fallbackTransport, 'hello')
     expect(withFallback.accepted).toBe(false)
     expect(withFallback.error).toBe("Can't send right now — wait for the current action to finish")
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only dispatchCommand, send, and sessionPendingNotice.
+    const startingTransport = {
+      dispatchCommand: vi.fn(async () => ({ handled: false, accepted: false, error: null })),
+      send: vi.fn(() => false),
+      sessionPending: true,
+      sessionPendingNotice:
+        'Codex chat is still opening. Wait for it to open, then attach the files again.'
+    } as unknown as NativeChatStructuredComposerTransport
+
+    const withStartingNotice = await dispatchNativeChatStructuredComposerText(
+      startingTransport,
+      'hello',
+      [],
+      [{ name: 'review', path: '/skills/review/SKILL.md' }]
+    )
+    expect(withStartingNotice).toEqual({
+      accepted: false,
+      error: 'Codex chat is still opening. Wait for it to open, then attach the files again.',
+      revealsTranscript: false
+    })
   })
 })

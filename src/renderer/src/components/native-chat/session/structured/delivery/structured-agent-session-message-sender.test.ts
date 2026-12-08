@@ -20,6 +20,7 @@ import {
   runtimes
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import {
+  reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
@@ -134,6 +135,36 @@ describe('structured agent session message sender', () => {
     expect(calls).toHaveLength(3)
     calls[2].resolve(okSubmission(c.clientMessageId, 'accepted'))
     expect(await c.outcome).toBe('recorded')
+  })
+
+  it('chains follow-up sends behind an unsettled staged launch reservation without overtaking it', async () => {
+    const calls = deferredCalls()
+    const reserved = reserveStructuredAgentSessionSend({
+      sessionId: SESSION,
+      text: 'launch prompt'
+    })
+    expect(reserved).not.toBeNull()
+    const followUp = send('follow-up')
+    await flush()
+    expect(calls).toHaveLength(0)
+
+    const sent = reserved!.send(target)
+    expect(sent).not.toBeNull()
+    await flush()
+    expect(calls).toHaveLength(1)
+    expect(mocks.call.mock.calls[0]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'launch prompt' }] }
+    })
+
+    calls[0]!.resolve(okSubmission(reserved!.clientMessageId, 'accepted'))
+    expect(await reserved!.outcome).toBe('recorded')
+    await flush()
+    expect(calls).toHaveLength(2)
+    expect(mocks.call.mock.calls[1]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'follow-up' }] }
+    })
+    calls[1]!.resolve(okSubmission(followUp.clientMessageId, 'accepted'))
+    expect(await followUp.outcome).toBe('recorded')
   })
 
   it('keeps an open chat drawing a send until a read covers its acknowledgement', async () => {

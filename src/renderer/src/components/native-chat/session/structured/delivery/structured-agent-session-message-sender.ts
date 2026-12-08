@@ -2,9 +2,7 @@ import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-sessi
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionFirstMessage } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentSessionWriteFailure } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import {
   structuredAgentSessionReadCoversSend,
   structuredAgentSessionSettledSends
@@ -18,6 +16,8 @@ import {
 } from './structured-agent-session-send-attempt'
 import {
   takeStructuredAgentSessionSendSlot,
+  type StructuredAgentSessionCreateSend,
+  type StructuredAgentSessionReservedSend,
   type StructuredAgentSessionSendInput
 } from './structured-agent-session-send-slot'
 import {
@@ -61,7 +61,7 @@ export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
   if (shouldChainStructuredAgentSessionSend(input)) {
-    const reservation = reserveStructuredAgentSessionSend(
+    const reservation = createSendReservation(
       input.prepareAttachments ? { ...input, uploadState: 'uploading' } : input
     )
     if (!reservation) {
@@ -85,36 +85,20 @@ export function sendStructuredAgentSessionMessage(
   return sent
 }
 
-export type StructuredAgentSessionReservedSend = {
-  clientMessageId: string
-  fail: (notice: string) => void
-  outcome: Promise<StructuredAgentSessionSendOutcome>
-  /** Older creates wait for acquisition; their send budget still begins at send. */
-  legacy: () => void
-  active: () => boolean
-  prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
-  ) => boolean
-  /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
-  send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
-  /** The same message, owned by create instead of a later send request. */
-  create: (target: RuntimeClientTarget) => StructuredAgentSessionCreateSend | null
-  release: () => void
-}
-
-export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
-  message: StructuredAgentSessionFirstMessage
-  issue: () => boolean
-  settle: (
-    result:
-      | { kind: 'recorded'; submission: AgentJournalSubmission; cursor?: AgentJournalCursor }
-      | { kind: 'refused'; failure?: AgentSessionWriteFailure }
-      | { kind: 'unconfirmed' }
-  ) => void
-}
+export type { StructuredAgentSessionCreateSend, StructuredAgentSessionReservedSend }
 
 /** Reserve the launch prompt at click time so later typing cannot overtake it before chat creation. */
 export function reserveStructuredAgentSessionSend(
+  input: StructuredAgentSessionSendInput
+): StructuredAgentSessionReservedSend | null {
+  const reservation = createSendReservation(input)
+  if (reservation) {
+    trackStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
+  }
+  return reservation
+}
+
+function createSendReservation(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionReservedSend | null {
   const entry = takeStructuredAgentSessionSendSlot(input)

@@ -77,12 +77,15 @@ export async function dispatchNativeChatStructuredComposerText(
   if (admission instanceof Promise) {
     onPending?.()
   }
+  const requiresSession =
+    attachments.length > 0 || intent.prepareAttachments !== undefined || skills.length > 0
   const accepted = await admission
   return {
     accepted: accepted !== false,
     error:
       accepted === false
         ? (transport.sendBlockedReason ??
+          (requiresSession ? transport.sessionPendingNotice : undefined) ??
           translate(
             'components.native-chat.composer.sendTemporarilyBlocked',
             "Can't send right now — wait for the current action to finish"
