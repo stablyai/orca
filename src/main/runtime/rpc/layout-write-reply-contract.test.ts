@@ -429,6 +429,10 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.backgroundCommand',
   'agentSession.cancel',
   'agentSession.cancelUsageLimitContinue',
+  // Orca Cloud's per-turn file checkpoints: read or restore files, never the layout.
+  'agentSession.checkpointPreview',
+  'agentSession.checkpointRestore',
+  'agentSession.checkpointUndo',
   'agentSession.ensure',
   'agentSession.commands',
   'agentSession.continuationContext',
