@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import { agentMessageTime } from '../../../../../../shared/agent-status/contracts/agent-message-time'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -36,7 +36,7 @@ export function useAutomaticChatOrder(): boolean {
   return useChatPreference(AUTO_CHAT_ORDER_KEY) === 'true'
 }
 
-function createDisplayedChatOrder() {
+export function createDisplayedChatOrder() {
   let current: { orderKey: string; ids: readonly string[] } | undefined
   return {
     read: (orderKey: string) => (current?.orderKey === orderKey ? current.ids : undefined),
@@ -49,13 +49,13 @@ function createDisplayedChatOrder() {
 export function useWorkspaceChatOrder(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
-  roots: readonly string[]
+  roots: readonly string[],
+  displayed: ReturnType<typeof createDisplayedChatOrder>
 ) {
   const orderKey = workspaceChatOrderKey(composeWorktreeHostIdentity(hostId ?? 'local', worktreeId))
   const automatic = useAutomaticChatOrder()
   const raw = useChatPreference(orderKey)
   const manual = useMemo(() => readManualChatOrder(raw), [raw])
-  const [displayed] = useState(createDisplayedChatOrder)
   const select = useMemo(
     () => createChatOrderSelector(roots, manual, automatic, () => displayed.read(orderKey)),
     [roots, manual, automatic, displayed, orderKey]

@@ -8,7 +8,7 @@ import type {
 } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useWorkspaceChatOrder } from './use-workspace-chat-order'
+import { createDisplayedChatOrder, useWorkspaceChatOrder } from './use-workspace-chat-order'
 import { useAgentPresentation } from './useWorktreeAgentRows'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
@@ -87,7 +87,8 @@ it('uses only valid prompt and reply clocks when the published message clock is 
     { turnStartedAt: 300, turnEndedAt: 200 }
   )
   window.localStorage.setItem(AUTO_CHAT_ORDER_KEY, 'true')
-  const view = renderHook(() => useWorkspaceChatOrder(workspace, 'local', roots))
+  const displayed = createDisplayedChatOrder()
+  const view = renderHook(() => useWorkspaceChatOrder(workspace, 'local', roots, displayed))
   try {
     const expected = ['next-prompt', 'answer', 'ask', 'tool', 'empty'].map(chatPaneKey)
     expect(view.result.current.ordered).toEqual(expected)
@@ -178,12 +179,15 @@ it('keeps displayed message ties when the workspace projection reorders its root
   update('second', now, 200)
   update('third', now, 200)
   window.localStorage.setItem(AUTO_CHAT_ORDER_KEY, 'true')
-  const view = renderHook(() => {
-    const roots = useAgentPresentation(`list\0${worktreeId}`, (projection) =>
-      projection.display.roots(worktreeId)
-    )
-    return { roots, ...useWorkspaceChatOrder(worktreeId, 'local', roots) }
-  })
+  const displayed = createDisplayedChatOrder()
+  const mount = () =>
+    renderHook(() => {
+      const roots = useAgentPresentation(`list\0${worktreeId}`, (projection) =>
+        projection.display.roots(worktreeId)
+      )
+      return { roots, ...useWorkspaceChatOrder(worktreeId, 'local', roots, displayed) }
+    })
+  let view = mount()
   const expectOrder = (...ids: string[]) =>
     expect(view.result.current.ordered).toEqual(ids.map(chatPaneKey))
   try {
@@ -194,6 +198,9 @@ it('keeps displayed message ties when the workspace projection reorders its root
     expectOrder('second', 'third', 'first')
     act(() => update('second', now + 2))
     expect(view.result.current.roots).not.toEqual(initialRoots)
+    expectOrder('second', 'third', 'first')
+    view.unmount()
+    view = mount()
     expectOrder('second', 'third', 'first')
     act(() => update('new', now + 3, 200))
     expectOrder('second', 'third', 'new', 'first')

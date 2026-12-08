@@ -1,9 +1,9 @@
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import {
-  latestTurnMessageTime,
   sameMessageOwner,
   validMessageTime
 } from '../../../shared/agent-status/contracts/agent-message-time'
+import { leadReplyOf } from './server-accepted-reply'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 
 export function sameHookMessageOwner(
@@ -31,11 +31,25 @@ export function terminalMessageTiming(
   previous: EnrichedAgentHookEventPayload | undefined,
   event: AgentHookEventPayload,
   turnStartedAt: number | undefined,
-  turnEndedAt: number | undefined
+  turnEndedAt: number | undefined,
+  observedAt: number
 ): { latestMessageAt?: number } {
   const retained = validMessageTime(previous?.latestMessageAt)
-  const messageAt = latestTurnMessageTime(event.payload, turnStartedAt, turnEndedAt)
+  // Relays strip the event-local reply candidate but can forward a dated, changed preview.
+  const relayReply =
+    event.connectionId !== null &&
+    event.toolAgentId === undefined &&
+    event.payload.lastAssistantMessage !== previous?.payload.lastAssistantMessage
+  const replyAt =
+    !event.isReplay && leadReplyOf(event)?.trim()
+      ? (turnEndedAt ?? observedAt)
+      : relayReply &&
+          event.payload.lastAssistantMessage?.trim() &&
+          !event.payload.lastAssistantMessageIsToolOutput
+        ? turnEndedAt
+        : undefined
+  const promptAt = event.payload.prompt.trim() ? validMessageTime(turnStartedAt) : undefined
   const latestMessageAt =
-    messageAt === undefined ? retained : Math.max(messageAt, retained ?? messageAt)
+    Math.max(retained ?? 0, promptAt ?? 0, validMessageTime(replyAt) ?? 0) || undefined
   return latestMessageAt === undefined ? {} : { latestMessageAt }
 }

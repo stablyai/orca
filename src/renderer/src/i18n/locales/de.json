@@ -78,6 +78,7 @@
   "sidebar": {
     "chatOrder": {
       "automatic": "Chats nach letzter Nachricht sortieren",
+      "moved": "{{chat}} auf Position {{position}} von {{count}} verschoben.",
       "reorder": "{{chat}} verschieben"
     },
     "botsSplit": {

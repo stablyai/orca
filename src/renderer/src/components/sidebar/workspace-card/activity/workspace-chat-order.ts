@@ -52,7 +52,7 @@ export function moveWorkspaceChat(
   visible: readonly string[],
   from: string,
   to: string
-): void {
+): number | undefined {
   const saved = readManualChatOrder(readChatPreference(key))
   const current = orderedWorkspaceChats(visible, saved)
   const source = current.indexOf(from)
@@ -66,4 +66,5 @@ export function moveWorkspaceChat(
   let index = 0
   const merged = saved.map((id) => (present.has(id) ? next[index++]! : id))
   writeChatPreference(key, JSON.stringify([...merged, ...next.slice(index)]))
+  return target + 1
 }

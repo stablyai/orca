@@ -25,7 +25,7 @@ import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/cl
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { useWorkspaceChatOrder } from './use-workspace-chat-order'
+import { createDisplayedChatOrder, useWorkspaceChatOrder } from './use-workspace-chat-order'
 import { SortableWorkspaceChats } from './SortableWorkspaceChats'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
@@ -63,14 +63,11 @@ export default React.memo(function WorktreeCardAgents({
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
-function WorktreeCardAgentsGate({
-  worktreeId,
-  executionHostId,
-  newCardStyle = false,
-  roots,
-  hostFiltered,
-  className
-}: Props & { roots: readonly string[]; hostFiltered: boolean }) {
+function WorktreeCardAgentsGate(
+  props: Props & { roots: readonly string[]; hostFiltered: boolean }
+) {
+  const { worktreeId, executionHostId, newCardStyle = false } = props
+  const [displayed] = React.useState(createDisplayedChatOrder)
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
@@ -94,15 +91,11 @@ function WorktreeCardAgentsGate({
   }
   return (
     <WorktreeCardAgentsBody
-      worktreeId={worktreeId}
-      executionHostId={executionHostId}
-      newCardStyle={newCardStyle}
+      {...props}
+      displayed={displayed}
       display={display}
       expansion={expansion}
       rootRef={rootRef}
-      roots={roots}
-      hostFiltered={hostFiltered}
-      className={className}
     />
   )
 }
@@ -111,6 +104,7 @@ function WorktreeCardAgentsBody({
   worktreeId,
   executionHostId,
   newCardStyle = false,
+  displayed,
   display,
   expansion,
   rootRef,
@@ -118,6 +112,7 @@ function WorktreeCardAgentsBody({
   hostFiltered,
   className
 }: Props & {
+  displayed: ReturnType<typeof createDisplayedChatOrder>
   display: ReturnType<typeof useWorktreeAgentDisplay>
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -169,7 +164,12 @@ function WorktreeCardAgentsBody({
     ]
   )
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
-  const { automatic, orderKey, ordered } = useWorkspaceChatOrder(worktreeId, executionHostId, roots)
+  const { automatic, orderKey, ordered } = useWorkspaceChatOrder(
+    worktreeId,
+    executionHostId,
+    roots,
+    displayed
+  )
   const timerActive = !summary || expansion.compactRootListExpanded
   const branches =
     !automatic && !targets && roots.length > 1 && timerActive ? (

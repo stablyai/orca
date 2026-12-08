@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -27,6 +27,7 @@ export function SortableWorkspaceChats({
 }): React.JSX.Element {
   const t = useTranslate()
   const store = useAppStateView()
+  const [announcement, setAnnouncement] = useState('')
   const accessibility = useMemo(
     () => ({
       announcements: sortableDragAnnouncements(
@@ -62,7 +63,20 @@ export function SortableWorkspaceChats({
             onMove={(offset) => {
               const target = ids[index + offset]
               if (target) {
-                moveWorkspaceChat(orderKey, ids, id, target)
+                const position = moveWorkspaceChat(orderKey, ids, id, target)
+                if (position !== undefined) {
+                  setAnnouncement(
+                    t(
+                      'sidebar.chatOrder.moved',
+                      'Moved {{chat}} to position {{position}} of {{count}}.',
+                      {
+                        chat: chatName(store.getState().agentStatusByPaneKey.projection.row(id)),
+                        position,
+                        count: ids.length
+                      }
+                    )
+                  )
+                }
               }
             }}
           >
@@ -70,6 +84,9 @@ export function SortableWorkspaceChats({
           </SortableChat>
         ))}
       </SortableContext>
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
     </DndContext>
   )
 }

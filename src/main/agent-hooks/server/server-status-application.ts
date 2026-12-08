@@ -164,16 +164,17 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
         previousPromptInteractionKey: previous.promptInteractionKey,
         incomingPromptInteractionKey: payload.promptInteractionKey
       })
+    const at = observedAt ?? now
     const stateStartedAt =
       previousTurn && previousTurn.payload.state === payload.payload.state && !commandCodeNewTurn
         ? previousTurn.stateStartedAt
-        : (observedAt ?? now)
-    const turnStartedAt = resolveTurnStartedAt(previousTurn, payload, observedAt ?? now)
+        : at
+    const turnStartedAt = resolveTurnStartedAt(previousTurn, payload, at)
     // Relay rows carry their execution host's turn-end evidence.
     const { hostTurn, ...turnEnd } = reduceHostTurnEnd(
       previousTurn,
       payload,
-      observedAt ?? now,
+      at,
       payload.connectionId === null
     )
     const {
@@ -192,7 +193,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
         receivedAt: now,
         evidenceObservedAt: observedAt ?? this.resolveEvidenceObservedAt(payload, previous, now),
         stateStartedAt,
-        ...terminalMessageTiming(previousTurn, payload, turnStartedAt, turnEnd.turnEndedAt),
+        ...terminalMessageTiming(previousTurn, payload, turnStartedAt, turnEnd.turnEndedAt, at),
         // Producers cannot declare a main-agent turn start.
         turnStartedAt,
         ...turnEnd,

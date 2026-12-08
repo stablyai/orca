@@ -24576,6 +24576,7 @@
   "sidebar": {
     "chatOrder": {
       "automatic": "최근 메시지순으로 채팅 정렬",
+      "moved": "{{chat}}을(를) {{count}}개 중 {{position}}번째로 이동했습니다.",
       "reorder": "{{chat}} 순서 변경"
     },
     "botsSplit": {

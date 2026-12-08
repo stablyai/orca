@@ -63,9 +63,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
   const validMessageTime =
     latestMessageAt === null ||
-    (typeof latestMessageAt === 'number' &&
-      Number.isSafeInteger(latestMessageAt) &&
-      latestMessageAt > 0)
+    (typeof latestMessageAt === 'number' && Number.isFinite(latestMessageAt) && latestMessageAt > 0)
   const validKey =
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&

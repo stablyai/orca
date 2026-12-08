@@ -78,6 +78,7 @@
   "sidebar": {
     "chatOrder": {
       "automatic": "Сортировать чаты по последнему сообщению",
+      "moved": "Чат «{{chat}}» перемещён на позицию {{position}} из {{count}}.",
       "reorder": "Переместить {{chat}}"
     },
     "botsSplit": {
