@@ -14,6 +14,7 @@ import {
   type TouchedSessionRecords
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
 import { rewriteSliceRecords } from './pane-admission-slice-records'
@@ -64,6 +65,32 @@ export function patchSlicedSession(
   const result = trimmed as unknown as WorkspaceSessionState
   noteSlicedSessionPatch(stored, result, sliceKeys)
   return result
+}
+
+export function touchedRecords(
+  session: WorkspaceSessionState,
+  loaded: LoadedWorkspaceLayout,
+  after: WorkspaceSessionState
+): WorkspaceSessionState | null {
+  const patched = patchStoredSession(session, saveWorkspaceLayout(loaded), after)
+  return patched === session ? null : patched
+}
+
+/** Commands share untouched workspaces with the loaded model, so a replaced object is a written workspace. */
+export function replacedWorkspaces(
+  before: WorkspaceLayoutModel,
+  after: WorkspaceLayoutModel
+): Set<string> {
+  const keys = new Set<string>()
+  for (const key of new Set([
+    ...Object.keys(before.workspaces),
+    ...Object.keys(after.workspaces)
+  ])) {
+    if (before.workspaces[key] !== after.workspaces[key]) {
+      keys.add(key)
+    }
+  }
+  return keys
 }
 
 /**

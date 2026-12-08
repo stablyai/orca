@@ -7,14 +7,23 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  CommandOf,
+  LayoutCommand
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
+import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type * as WorkspaceLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  heldLayoutLoadContext,
+  heldLayoutOfModel,
+  type PartitionHeldLayout
+} from '../../loading-store/workspace-sessions/held-layouts'
 import { resolveWindowPaneDetach } from '../pane-moves/window-pane-detach'
 import { moveTabAcrossPartitions } from '../pane-moves/cross-partition-tab-move'
 import { applyCommandToSession } from './terminal-pane-admission'
@@ -187,6 +196,73 @@ function fullRecomputeCommand(session: WorkspaceSessionState, command: LayoutCom
     ok: true as const,
     result: applied.result,
     session: patched === session ? null : patched
+  }
+}
+
+function fullRecomputeCrossPartitionMove(
+  from: {
+    hostId: typeof LOCAL_EXECUTION_HOST_ID
+    session: WorkspaceSessionState
+    views?: PartitionHeldLayout
+  },
+  to: { hostId: `ssh:${string}`; session: WorkspaceSessionState; views?: PartitionHeldLayout },
+  command: CommandOf<'moveTabToWorkspace'>
+) {
+  const ctx = (views?: PartitionHeldLayout) =>
+    views ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) } : nameBasedLoadContext()
+  const loadedFrom = loadWorkspaceLayoutWithoutReport(from.hostId, from.session, ctx(from.views))
+  const loadedTo = loadWorkspaceLayoutWithoutReport(to.hostId, to.session, ctx(to.views))
+  const joined = {
+    ...loadedFrom.layout,
+    workspaces: {
+      ...loadedTo.layout.workspaces,
+      ...loadedFrom.layout.workspaces,
+      ...(loadedTo.layout.workspaces[command.toWorkspace]
+        ? { [command.toWorkspace]: loadedTo.layout.workspaces[command.toWorkspace]! }
+        : {})
+    }
+  }
+  const applied = applyLayoutCommand(joined, command, {
+    mintId: () => 'fixed-mint-id',
+    mintLeafId: () => '00000000-0000-4000-8000-ffffffffffff',
+    now: () => 12345
+  })
+  if (!applied.ok) {
+    return { value: { ok: false as const, code: applied.code }, sessions: null }
+  }
+  const fromAfter = {
+    ...loadedFrom.layout,
+    workspaces: {
+      ...loadedFrom.layout.workspaces,
+      [command.workspace]: applied.model.workspaces[command.workspace]!
+    }
+  }
+  const toAfter = {
+    ...loadedTo.layout,
+    workspaces: {
+      ...loadedTo.layout.workspaces,
+      [command.toWorkspace]: applied.model.workspaces[command.toWorkspace]!
+    }
+  }
+  const write = (
+    stored: WorkspaceSessionState,
+    loaded: typeof loadedFrom,
+    after: typeof fromAfter
+  ) =>
+    patchStoredSession(
+      stored,
+      saveWorkspaceLayout(loaded),
+      saveWorkspaceLayout({ ...loaded, layout: updateLegacyPersistence(loaded.layout, after) })
+    )
+  return {
+    value: { ok: true as const, result: applied.result },
+    sessions: {
+      from: write(from.session, loadedFrom, fromAfter),
+      to: write(to.session, loadedTo, toAfter)
+    },
+    ...(from.views && to.views
+      ? { views: { from: heldLayoutOfModel(fromAfter), to: heldLayoutOfModel(toAfter) } }
+      : {})
   }
 }
 
@@ -502,5 +578,111 @@ describe('remaining layout commands sliced load perf contract & oracle', () => {
       expect(full.ok, `${cmd.type}`).toBe(true)
       expect(sliced.session, `${cmd.type} session parity`).toEqual(full.session)
     }
+  })
+
+  it('refuses source- and target-partition newTabId collisions and matches full load for cross-partition moves', () => {
+    const localSession = fleet(30)
+    const remoteSession = fleet(10, 'ssh-1')
+
+    // Source-partition collision: local w12 already holds /fleet/w12/index.ts.
+    const sourceCollideCmd: CommandOf<'moveTabToWorkspace'> = {
+      type: 'moveTabToWorkspace',
+      workspace: key(7),
+      toWorkspace: key(3, 'ssh-1'),
+      groupId: 'ssh-1-g3',
+      tabs: [
+        {
+          tabId: '/fleet/w7/index.ts',
+          newTabId: '/fleet/w12/index.ts',
+          newEntityId: '/fleet/w12/index.ts'
+        }
+      ]
+    }
+    const sourceSliced = moveTabAcrossPartitions(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
+      { hostId: 'ssh:host-1', session: remoteSession },
+      sourceCollideCmd
+    )
+    const sourceFull = fullRecomputeCrossPartitionMove(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
+      { hostId: 'ssh:host-1', session: remoteSession },
+      sourceCollideCmd
+    )
+    expect(sourceSliced.value).toEqual({ ok: false, code: 'tab_exists' })
+    expect(sourceSliced).toEqual(sourceFull)
+
+    // Target-partition collision: remote w5 already holds /fleet/w5/index.ts.
+    const targetCollideCmd: CommandOf<'moveTabToWorkspace'> = {
+      type: 'moveTabToWorkspace',
+      workspace: key(7),
+      toWorkspace: key(3, 'ssh-1'),
+      groupId: 'ssh-1-g3',
+      tabs: [
+        {
+          tabId: '/fleet/w7/index.ts',
+          newTabId: '/fleet/w5/index.ts',
+          newEntityId: '/fleet/w5/index.ts'
+        }
+      ]
+    }
+    const targetSliced = moveTabAcrossPartitions(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
+      { hostId: 'ssh:host-1', session: remoteSession },
+      targetCollideCmd
+    )
+    const targetFull = fullRecomputeCrossPartitionMove(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
+      { hostId: 'ssh:host-1', session: remoteSession },
+      targetCollideCmd
+    )
+    expect(targetSliced.value).toEqual({ ok: false, code: 'tab_exists' })
+    expect(targetSliced).toEqual(targetFull)
+
+    // Succeeding move with held empty-group views on untouched workspaces in both partitions.
+    const localViews: PartitionHeldLayout = {
+      [key(2)]: {
+        emptyGroups: [
+          {
+            groupId: 'repo-1-empty-2',
+            split: { besideGroupId: 'repo-1-g2', direction: 'right', ratio: 0.5 }
+          }
+        ]
+      }
+    }
+    const remoteViews: PartitionHeldLayout = {
+      [key(4, 'ssh-1')]: {
+        emptyGroups: [
+          {
+            groupId: 'ssh-1-empty-4',
+            split: { besideGroupId: 'ssh-1-g4', direction: 'right', ratio: 0.5 }
+          }
+        ]
+      }
+    }
+    const successCmd: CommandOf<'moveTabToWorkspace'> = {
+      type: 'moveTabToWorkspace',
+      workspace: key(7),
+      toWorkspace: key(3, 'ssh-1'),
+      groupId: 'ssh-1-g3',
+      tabs: [
+        {
+          tabId: '/fleet/w7/index.ts',
+          newTabId: '/fleet/w3/moved-cross.ts',
+          newEntityId: '/fleet/w3/moved-cross.ts'
+        }
+      ]
+    }
+    const okSliced = moveTabAcrossPartitions(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession, views: localViews },
+      { hostId: 'ssh:host-1', session: remoteSession, views: remoteViews },
+      successCmd
+    )
+    const okFull = fullRecomputeCrossPartitionMove(
+      { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession, views: localViews },
+      { hostId: 'ssh:host-1', session: remoteSession, views: remoteViews },
+      successCmd
+    )
+    expect(okSliced.value.ok).toBe(true)
+    expect(okSliced).toEqual(okFull)
   })
 })

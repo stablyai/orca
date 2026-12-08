@@ -8,9 +8,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -26,13 +24,16 @@ import {
   heldLayoutOfModel,
   type PartitionHeldLayout
 } from '../../loading-store/workspace-sessions/held-layouts'
-import { withSliceViews } from '../pane-admission/layout-command-slice'
+import { loadSlicedLayout, withSliceViews } from '../pane-admission/layout-command-slice'
 import { patchSlicedSession } from '../pane-admission/pane-admission-change'
 import {
-  loadPaneCommandSlice,
-  type PaneCommandIds
-} from '../pane-admission/pane-admission-slice-load'
-import { isReplayingFullSlicedOracle } from '../pane-admission/sliced-command-load-oracle'
+  isReplayingFullSlicedOracle,
+  oracleMintId,
+  oracleMintLeafId,
+  oracleNow,
+  runWithSlicedOracle,
+  shouldStartSlicedOracle
+} from '../pane-admission/sliced-command-load-oracle'
 
 type PartitionSession = {
   hostId: WorkspaceSessionPartitionId
@@ -69,31 +70,6 @@ function withLoadedWorkspace(
   return { ...model, workspaces }
 }
 
-/** Load only the workspaces this move touches when main owns layout; fall back past the cap or for lone choosers. */
-function loadPartitionForMove(
-  partition: PartitionSession,
-  ids: PaneCommandIds
-): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  const context = loadContext(partition)
-  const forceFull =
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isReplayingFullSlicedOracle())
-  if (!forceFull && !context.emptyGroupKeys?.().includes(ids.workspace)) {
-    const slice = loadPaneCommandSlice(partition.hostId, partition.session, ids, {
-      ...context,
-      emptyGroupKeys: () => []
-    })
-    if (slice) {
-      return { loaded: slice.loaded, sliced: true }
-    }
-  }
-  return {
-    loaded: loadWorkspaceLayoutWithoutReport(partition.hostId, partition.session, context),
-    sliced: false
-  }
-}
-
 /** Patch changed loaded records back into stored form. */
 function written(
   stored: WorkspaceSessionState,
@@ -115,18 +91,45 @@ export function moveTabAcrossPartitions(
   command: CommandOf<'moveTabToWorkspace'>,
   visibility?: LayoutClientVisibility
 ): CrossPartitionTabMove {
-  const fromLoad = loadPartitionForMove(from, {
-    workspace: command.workspace,
-    tabIds: command.tabs.map((move) => move.tabId),
-    leafIds: []
-  })
-  const toLoad = loadPartitionForMove(to, {
-    workspace: command.toWorkspace,
-    tabIds: command.tabs.map((move) => move.newTabId),
-    leafIds: [],
-    groupIds: [command.groupId]
-  })
-  if (!fromLoad.sliced || !toLoad.sliced) {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    shouldStartSlicedOracle(from.session, to.session)
+  ) {
+    return runWithSlicedOracle(
+      'sliced-cross-partition-move',
+      `${command.workspace}->${command.toWorkspace}`,
+      () => moveTabAcrossPartitions(from, to, command, visibility)
+    )
+  }
+  const fromLoad = loadSlicedLayout(
+    from.hostId,
+    from.session,
+    [
+      {
+        workspace: command.workspace,
+        tabIds: command.tabs.flatMap((move) => [move.tabId, move.newTabId]),
+        leafIds: []
+      }
+    ],
+    loadContext(from)
+  )
+  const toLoad = loadSlicedLayout(
+    to.hostId,
+    to.session,
+    [
+      {
+        workspace: command.toWorkspace,
+        tabIds: command.tabs.map((move) => move.newTabId),
+        leafIds: [],
+        groupIds: [command.groupId]
+      }
+    ],
+    loadContext(to)
+  )
+  const forceFull =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+  if ((!fromLoad.sliced || !toLoad.sliced) && !forceFull) {
     recordLayoutFallback('cross_partition_move.whole_partition_load')
   }
   const loadedFrom = fromLoad.loaded
@@ -145,9 +148,13 @@ export function moveTabAcrossPartitions(
   )
   const moved = applyLayoutCommand(joined, command, {
     visibility,
-    mintId: randomUUID,
-    mintLeafId: randomUUID,
-    now: Date.now
+    mintId:
+      import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleMintId : randomUUID,
+    mintLeafId:
+      import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+        ? oracleMintLeafId
+        : randomUUID,
+    now: import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow : Date.now
   })
   if (!moved.ok) {
     return { value: { ok: false, code: moved.code }, sessions: null }
