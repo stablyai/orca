@@ -49,6 +49,7 @@ import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hi
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
+  scopeFolderWorkspacesForProjectWindow,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import {
@@ -89,7 +90,13 @@ export function computeRenderedSidebarRows(
   const visibleHostIdSet = projectWindowScope
     ? null
     : getVisibleSidebarHostIdSet(state.visibleWorkspaceHostIds, state.workspaceHostScope)
-  const projectGroups = projectWindowScope ? [] : (state.projectGroups ?? [])
+  const allProjectGroups = state.projectGroups ?? []
+  const { scopedFolderWorkspaces, scopedProjectGroups } = scopeFolderWorkspacesForProjectWindow({
+    scope: projectWindowScope,
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: allProjectGroups
+  })
+  const projectGroups = projectWindowScope ? scopedProjectGroups : allProjectGroups
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
     state.groupBy,
@@ -144,7 +151,7 @@ export function computeRenderedSidebarRows(
     worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
     projectGroups: projectWindowScope
-      ? []
+      ? scopedProjectGroups
       : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
     // Same empty-project headers as the mounted list.
     placeholderRepoIds: projectWindowScope
@@ -169,7 +176,7 @@ export function computeRenderedSidebarRows(
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
     folderWorkspaces: projectWindowScope
-      ? []
+      ? scopedFolderWorkspaces
       : withoutPoppedOutFolderWorkspaces(
           filterFolderWorkspacesForVisibleHosts(
             selectFolderWorkspaces(state),

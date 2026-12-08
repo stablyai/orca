@@ -10,15 +10,29 @@ import {
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
 } from '../window-ownership/window-claims'
-import type { WorkspaceRowFilters } from '../workspace-view/workspace-row-filters'
+import {
+  NO_WORKSPACE_ROW_FILTERS,
+  type WorkspaceRowFilters
+} from '../workspace-view/workspace-row-filters'
 import type { Worktree } from '../worktree/types'
 import type { HostSectionRow } from './hosts/host-section-rows'
+import {
+  collectTabSubtreeIdentities,
+  scopeFolderWorkspacesForProjectWindow
+} from './project-window-folder-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
+
+export { scopeFolderWorkspacesForProjectWindow }
 
 export type ScopedRepoTarget = {
   readonly hostId: ExecutionHostId
   readonly repoId: string
+}
+
+export type ScopedWorkspaceTarget = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
 }
 
 export type ProjectWindowScope =
@@ -36,6 +50,7 @@ export type ProjectWindowScope =
       readonly hostId: ExecutionHostId
       readonly workspaceKey: string
       readonly workspaceKeys?: readonly string[]
+      readonly workspaceTargets?: readonly ScopedWorkspaceTarget[]
       readonly repoId: string | null
       readonly repoTargets?: readonly ScopedRepoTarget[]
       readonly snapshot: WindowOwnershipSnapshot
@@ -192,27 +207,6 @@ export function filterReposForProjectWindow(
   )
 }
 
-function collectTabSubtreeIds(
-  rootWorkspaceKey: string,
-  allWorktrees: readonly Worktree[],
-  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>
-): Set<string> {
-  const included = new Set<string>([rootWorkspaceKey])
-  for (const worktree of allWorktrees) {
-    let cursor: string | null = worktree.id
-    const seen = new Set<string>()
-    while (cursor && !seen.has(cursor)) {
-      if (cursor === rootWorkspaceKey) {
-        included.add(worktree.id)
-        break
-      }
-      seen.add(cursor)
-      cursor = worktreeLineageById?.[cursor]?.parentWorktreeId ?? null
-    }
-  }
-  return included
-}
-
 /** Scope worktrees, ancestors, filters, and forced IDs for a scoped window sidebar (project, workspace, or tab). */
 export function scopeWorktreesForProjectWindow(args: {
   readonly scope: ProjectWindowScope | undefined
@@ -225,6 +219,7 @@ export function scopeWorktreesForProjectWindow(args: {
   readonly worktreeLineageById?: Readonly<
     Record<string, { readonly parentWorktreeId?: string | null }>
   >
+  readonly lineageParentIdentities?: ReadonlyMap<string, string>
 }): {
   readonly scopedWorktrees: Worktree[]
   readonly scopedAncestorByIdentity: ReadonlyMap<string, Worktree>
@@ -252,10 +247,13 @@ export function scopeWorktreesForProjectWindow(args: {
   const matchesScope =
     scope.kind === 'tab'
       ? (() => {
-          const subtreeIds = collectTabSubtreeIds(
-            scope.workspaceKey,
+          const subtreeIdentities = collectTabSubtreeIdentities(
+            scope,
             allWorktrees,
-            args.worktreeLineageById
+            repoOf,
+            defaultHostId,
+            args.worktreeLineageById,
+            args.lineageParentIdentities
           )
           return (worktree: Worktree) => {
             const resolvedHostId = getWorktreeExecutionHostId(
@@ -263,7 +261,7 @@ export function scopeWorktreesForProjectWindow(args: {
               repoOf(worktree),
               defaultHostId
             )
-            return resolvedHostId === scope.hostId && subtreeIds.has(worktree.id)
+            return subtreeIdentities.has(workspaceIdentityOf(resolvedHostId, worktree.id))
           }
         })()
       : (() => {
@@ -290,7 +288,12 @@ export function scopeWorktreesForProjectWindow(args: {
   return {
     scopedWorktrees,
     scopedAncestorByIdentity,
-    effectiveFilters: filters ? withoutProjectAndHostFilters(filters) : undefined,
+    // Tab windows have no filter bar; inherited row filters must never hide the tab's source workspace.
+    effectiveFilters: filters
+      ? scope.kind === 'tab'
+        ? NO_WORKSPACE_ROW_FILTERS
+        : withoutProjectAndHostFilters(filters)
+      : undefined,
     forcedVisibleWorktreeIds: scopedIds
       ? args.forcedVisibleWorktreeIds?.filter((id) => scopedIds.has(id))
       : undefined

@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import type { Bot } from '../../../../../shared/bot-types'
+import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -18,10 +21,14 @@ import {
   type WindowOwnershipLookup
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   claimWindowItem,
   currentWindowKey,
+  currentWindowWorkspaceRef,
   getWindowOwnershipSnapshot,
+  isTabWindow,
+  ownerWindowKeyOfWorkspace,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot,
   workspaceIdentityForRenderer
@@ -74,6 +81,42 @@ export function getWorkspaceMarkerWindowKey(
   }
   const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
   return markerWindowKeyForWorkspace(lookup, identity, thisWindowKey)
+}
+
+/** Suppress "Main Window" / parent-owner markers in a tab window for its own source workspace and children still living with that owner. */
+export function getSidebarWorkspaceMarkerWindowKey(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
+  thisWindowKey: string = currentWindowKey(),
+  bots: readonly Bot[] = readBots()
+): string | null {
+  const rawMarkerKey = getWorkspaceMarkerWindowKey(
+    workspaceKey,
+    executionHostId,
+    lookup,
+    thisWindowKey
+  )
+  if (!rawMarkerKey || !isTabWindow()) {
+    return rawMarkerKey
+  }
+  const tabRef = currentWindowWorkspaceRef(lookup.snapshot)
+  if (!tabRef) {
+    return null
+  }
+  const physicalTabKey = physicalWorkspaceOf(tabRef.workspaceKey)
+  const physicalKey = physicalWorkspaceOf(workspaceKey)
+  const resolvedExecutionHostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const effectiveTabHostId = resolveTabSourceHostId(bots, tabRef.workspaceKey, tabRef.hostId)
+  if (physicalTabKey === physicalKey && effectiveTabHostId === resolvedExecutionHostId) {
+    return null
+  }
+  const parentOwnerKey = ownerWindowKeyOfWorkspace(
+    physicalTabKey,
+    effectiveTabHostId,
+    lookup.snapshot
+  )
+  return rawMarkerKey === parentOwnerKey ? null : rawMarkerKey
 }
 
 /** O(1): returns the owning window key when another window owns this project, else null. */

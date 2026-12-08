@@ -497,13 +497,13 @@ describe('Hide popped-out workspaces filter', () => {
         ).toEqual(mainVisible)
       }
 
-      // Scoped workspace window keeps its own claimed workspace in computeUnmountedSidebarRows despite main's filter.
+      // Scoped workspace window keeps its own claimed workspaces (folder + worktree) in computeUnmountedSidebarRows despite main's filter.
       setWindowOwnership('win-ws', 'workspace')
       expect(
         buildShortcutTargetsFromRenderedRows(computeUnmountedSidebarRows(), 'single-location').map(
           (t) => t.id
         )
-      ).toEqual([wtPopped.id])
+      ).toEqual([folderWorkspaceKey(folderPopped.id), wtPopped.id])
     } finally {
       setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
       Object.defineProperty(globalThis, 'window', {

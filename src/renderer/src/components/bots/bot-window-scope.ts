@@ -106,9 +106,13 @@ export function hasUnmatchedBotClaim(
   )
 }
 
-/** Resolve scoped bots, groups, and host-down state for a popped-out bot window (pass-through in main). */
-export function useBotWindowScopedLists(windowScoped: boolean) {
-  const windowClaims = useCurrentWindowBotClaims()
+/** Resolve scoped bots, groups, and host-down state for a popped-out bot or bot-tab window (pass-through in main). */
+export function useBotWindowScopedLists(
+  windowScoped: boolean,
+  scopedClaimsOverride?: readonly BotWindowClaim[]
+) {
+  const currentBotClaims = useCurrentWindowBotClaims()
+  const windowClaims = scopedClaimsOverride ?? currentBotClaims
   const allBots = useBots()
   const needGroups = useMemo(
     () => !windowScoped || hasUnmatchedBotClaim(windowClaims, allBots),
@@ -128,7 +132,7 @@ export function useBotWindowScopedLists(windowScoped: boolean) {
     : LOCAL_EXECUTION_HOST_ID
   const singleClaimHostDown = useBotHostDown(primaryHostId)
   const offlineStripDown = windowScoped && windowClaims.length === 1 ? singleClaimHostDown : null
-  return { windowClaims, bots, groups, primaryBotId, primaryHostId, offlineStripDown }
+  return { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown }
 }
 
 /** Keep Cmd+1..9 and prev/next workspace cycling scoped to a popped-out bot window's visible entries. */

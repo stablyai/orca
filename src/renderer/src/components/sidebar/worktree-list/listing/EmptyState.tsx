@@ -31,7 +31,7 @@ export function SidebarWorktreeListEmptyState({
     () => !projectScope && everyUserProjectHidden(repos),
     [projectScope, repos]
   )
-  if (projectWindowScope?.kind === 'pending') {
+  if (projectWindowScope?.kind === 'pending' || projectWindowScope?.kind === 'tab') {
     return (
       <div
         data-worktree-sidebar-container

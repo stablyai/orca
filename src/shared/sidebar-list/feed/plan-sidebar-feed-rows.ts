@@ -9,14 +9,15 @@ import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { ProjectSectionModel } from '../sections/project-section-grouping'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
-import {
-  filterFolderWorkspacesFromOtherDevices,
-  isWorkspaceOwnedBySomeoneElse
-} from '../../workspace-view/workspace-creator-visibility'
+import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import { hiddenProjectRowFacts, indexHiddenProjects } from '../../project/catalog/hidden-projects'
+import {
+  hiddenProjectRowFacts,
+  indexHiddenProjects,
+  NO_HIDDEN_PROJECTS
+} from '../../project/catalog/hidden-projects'
 import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
@@ -27,12 +28,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
-import {
-  filterFolderWorkspacesForVisibleHosts,
-  filterProjectGroupsForVisibleHosts,
-  filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
-} from '../hosts/host-filtering'
+import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
@@ -41,11 +37,11 @@ import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import {
   selectVisibleSidebarWorktrees,
-  withoutBotListedFolderWorkspaces,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
 import { prGroupOfReviewFact } from '../feed-facts/workspace-review-facts'
+import { resolveFeedFolderScope } from '../project-window-folder-scope'
 import {
   filterRepoCandidateMapForProjectWindow,
   filterReposForProjectWindow,
@@ -140,9 +136,9 @@ export function planSidebarFeedRows(
   const rankByIdentity = new Map(rankedIdentities.map((identity, rank) => [identity, rank]))
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
-  const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
-
   const projectWindowScope = extras.projectWindowScope
+  const isTabScope = projectWindowScope?.kind === 'tab'
+  const hiddenProjects = isTabScope ? NO_HIDDEN_PROJECTS : indexHiddenProjects(repos, defaultHostId)
   const ownershipFilter = createPoppedOutOwnershipFilter(
     extras.hidePoppedOutWorkspaces === true && !projectWindowScope,
     extras.windowOwnership,
@@ -160,14 +156,17 @@ export function planSidebarFeedRows(
     repoOf: index.repoOf,
     defaultHostId,
     filters: view.filters,
-    forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
+    forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds,
+    lineageParentIdentities: index.lineageParentIdentities
   })
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: ownershipFilter.filterWorktrees(
-      withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
+      isTabScope
+        ? scopedWorktrees
+        : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
       resolveWorktreeHostId
     ),
     ancestorByIdentity: ownershipFilter.filterAncestors(
@@ -215,27 +214,18 @@ export function planSidebarFeedRows(
       : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
     defaultHostId
   )
-  const hostVisibleFolderWorkspaces = projectWindowScope
-    ? []
-    : filterFolderWorkspacesForVisibleHosts(
-        withoutBotListedFolderWorkspaces(folderWorkspaces, extras.botListedWorktreeIdentities),
-        projectGroups,
-        visibleHostIdSet,
-        defaultHostId
-      )
-  const visibleFolderWorkspaces = ownershipFilter.filterFolders(
-    projectWindowScope
-      ? []
-      : view.filters.hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(
-            hostVisibleFolderWorkspaces,
-            pairedDeviceIdsByEnvironment
-          )
-        : hostVisibleFolderWorkspaces
-  )
-  const visibleProjectGroups = projectWindowScope
-    ? []
-    : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId)
+  const folderScope = resolveFeedFolderScope({
+    projectWindowScope,
+    folderWorkspaces,
+    projectGroups,
+    botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
+    visibleHostIdSet,
+    defaultHostId,
+    hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
+    pairedDeviceIdsByEnvironment
+  })
+  const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
+  const { visibleProjectGroups } = folderScope
   const listed = new Set(workspaces.map((entry) => entry.worktree.id))
   const pendingCreations =
     projectWindowScope?.kind === 'pending'

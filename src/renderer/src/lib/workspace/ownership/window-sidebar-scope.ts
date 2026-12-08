@@ -1,7 +1,8 @@
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import type {
   ProjectWindowScope,
-  ScopedRepoTarget
+  ScopedRepoTarget,
+  ScopedWorkspaceTarget
 } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
   isNonFloatingWindowClaim,
@@ -40,11 +41,18 @@ export function resolveWindowSidebarScope(
     }
     const tab = isTabWindow()
     const workspaceKeys: string[] = []
+    const workspaceTargets: ScopedWorkspaceTarget[] = []
+    const seenWorkspaceTarget = new Set<string>()
     const repoTargets: ScopedRepoTarget[] = []
     const seenRepoTarget = new Set<string>()
     const addTarget = (hostId: WindowWorkspaceRef['hostId'], workspaceKey: string): void => {
       if (!workspaceKeys.includes(workspaceKey)) {
         workspaceKeys.push(workspaceKey)
+      }
+      const wsTargetKey = `${hostId}|${workspaceKey}`
+      if (!seenWorkspaceTarget.has(wsTargetKey)) {
+        seenWorkspaceTarget.add(wsTargetKey)
+        workspaceTargets.push({ hostId, workspaceKey })
       }
       if (!workspaceKey.includes('::')) {
         return
@@ -75,6 +83,7 @@ export function resolveWindowSidebarScope(
       hostId: workspaceRef.hostId,
       workspaceKey: workspaceRef.workspaceKey,
       workspaceKeys,
+      workspaceTargets,
       repoId: repoTargets[0]?.repoId ?? null,
       repoTargets,
       snapshot

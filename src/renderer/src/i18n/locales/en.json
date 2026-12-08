@@ -390,6 +390,14 @@
     "botWindow": {
       "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
       "offlineBot": "Offline bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Workspace",
+      "workspaceArchived": "Archived",
+      "botRemoved": "Bot deleted",
+      "botUnavailable": "Unable to load bot",
+      "workspaceRemoved": "Source workspace removed"
     }
   },
   "app": {
