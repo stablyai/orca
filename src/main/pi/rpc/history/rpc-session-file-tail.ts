@@ -11,13 +11,13 @@ export async function readPiSessionLastEntryId(file: string): Promise<string | n
   const handle = await open(file, 'r')
   try {
     let position = (await handle.stat()).size
+    const start = Math.max(0, position - MAX_TAIL_BYTES)
     // Reassemble the newest partial line in file order.
     let partial: Buffer[] = []
-    let partialBytes = 0
     // A last line without its newline is still being appended; it is not an entry yet.
     let complete = false
-    while (position > 0 && partialBytes <= MAX_TAIL_BYTES) {
-      const length = Math.min(BLOCK_BYTES, position)
+    while (position > start) {
+      const length = Math.min(BLOCK_BYTES, position - start)
       position -= length
       const block = Buffer.alloc(length)
       await handle.read(block, 0, length, position)
@@ -32,11 +32,9 @@ export async function readPiSessionLastEntryId(file: string): Promise<string | n
         }
         complete = true
         partial = []
-        partialBytes = 0
         end = index
       }
       partial.unshift(block.subarray(0, end))
-      partialBytes += end
     }
     return position === 0 && complete ? entryId(partial) : null
   } finally {
