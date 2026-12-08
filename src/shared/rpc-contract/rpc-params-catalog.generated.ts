@@ -197,6 +197,9 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotDiscordDefaultBot,
+  BotDiscordGuild,
+  BotDiscordPeople,
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
@@ -1443,6 +1446,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.discord.disconnect': BotDiscordGuild,
+  'bots.discord.guilds': null,
+  'bots.discord.install': null,
+  'bots.discord.join': BotDiscordGuild,
+  'bots.discord.people': BotDiscordPeople,
+  'bots.discord.setDefaultBot': BotDiscordDefaultBot,
+  'bots.discord.state': null,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

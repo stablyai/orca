@@ -98,6 +98,35 @@ export function resolveWorktreeModelDiscoveryRuntime(
   }
 }
 
+/** Agent-picker CLI discovery: the selected workspace's owner, else this machine for a repo draft. */
+export function resolveAgentPickerCliDiscovery(
+  state: ReturnType<typeof useAppStore.getState>,
+  draft: {
+    workspaceId?: string
+    hostId?: ExecutionHostId
+    path?: string
+    localRepoPath: string | null
+  }
+): { runtime: RuntimeGitContext | null; connectionId?: string; environmentId: string | null } {
+  const { workspaceId, hostId, path, localRepoPath } = draft
+  const runtime: RuntimeGitContext | null =
+    workspaceId && hostId && path !== undefined
+      ? resolveWorktreeModelDiscoveryRuntime(state, workspaceId, { hostId, path })
+      : localRepoPath === null
+        ? null
+        : {
+            target: { kind: 'local' },
+            prefs: state.settings,
+            worktreeId: null,
+            worktreePath: localRepoPath
+          }
+  return {
+    runtime,
+    connectionId: runtime?.connectionId,
+    environmentId: runtime?.target.kind === 'environment' ? runtime.target.environmentId : null
+  }
+}
+
 function catalogModelsFromHostCatalog(
   agent: 'claude' | 'codex',
   models: AgentSessionModelOption[]

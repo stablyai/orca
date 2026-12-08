@@ -30,6 +30,7 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   exitObservedAt?: number
   exitReason?: string
   resumeByMail?: true
+  evictedIdle?: true
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
@@ -52,7 +53,8 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
         : 'the last surface holding this session released it',
       observedAt: args.exitObservedAt ?? args.now,
       ownerFence: record.lease.runtimeFence,
-      ...(args.resumeByMail ? { resumeByMail: true } : {})
+      ...(args.resumeByMail ? { resumeByMail: true } : {}),
+      ...(args.evictedIdle ? { evictedIdle: true } : {})
     }
   })
 }
@@ -67,6 +69,7 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     exitObservedAt?: number
     exitReason?: string
     resumeByMail?: true
+    evictedIdle?: true
   }
 ): Promise<AgentSessionRecord> {
   return store.updateRecord(args.sessionId, { kind: 'release-surface', args })

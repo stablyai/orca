@@ -19,6 +19,11 @@ import {
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import {
+  selectWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
 import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
@@ -27,8 +32,7 @@ import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
+import { resolveAgentPickerCliDiscovery } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
 import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
 import {
   agentPickerModelCatalogReads,
@@ -78,7 +82,8 @@ export function useAgentLaunchPickerInventorySource(
     selectedRef.current = selected
   }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
-  const settings = context ? context.settings : store.getState().settings
+  const state = store.getState()
+  const settings = context ? context.settings : state.settings
   const pickerRoute = () =>
     buildRouteInputForStatuses(store.getState(), readRuntimeStatusesForView(store), {
       agent: 'claude',
@@ -98,18 +103,25 @@ export function useAgentLaunchPickerInventorySource(
         target?.kind === 'local' ? null : context?.runtimeId
       )
   )
-  const repo = context?.workspace.repoId
-    ? store.getState().repos.find((candidate) => candidate.id === context.workspace.repoId)
-    : undefined
+  const repoId = context?.workspace.repoId
+  const repo = repoId
+    ? (state.repos.find((r) => repoMatchesHostIdentity(r, repoId, executionHostId)) ?? null)
+    : null
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
-  const state = store.getState()
   const hostId = parseExecutionHostId(executionHostId)?.id
-  const selectedWorkspace =
-    workspaceId &&
-    hostId &&
-    selectWorkspaceByHostTarget(state, hostWorktreeTarget({ id: workspaceId, hostId }))
-  const concreteWorkspace = !!selectedWorkspace
+  const worktrees = selectWorktreesByRepo(state)
+  const folders = selectFolderWorkspaces(state)
+  const selectedWorkspace = useMemo(
+    () =>
+      workspaceId &&
+      hostId &&
+      selectWorkspaceByHostTarget(
+        { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
+        hostWorktreeTarget({ id: workspaceId, hostId })
+      ),
+    [workspaceId, hostId, worktrees, folders]
+  )
   const hostCapabilities =
     target?.kind === 'local'
       ? localCapabilities.state === 'known'
@@ -129,7 +141,7 @@ export function useAgentLaunchPickerInventorySource(
         context?.workspace.executionContext,
         executionHostId
       ]),
-      worktreeId: concreteWorkspace ? workspaceId : undefined,
+      worktreeId: selectedWorkspace ? workspaceId : undefined,
       repoId: repo?.id,
       executionHostId
     }),
@@ -142,25 +154,21 @@ export function useAgentLaunchPickerInventorySource(
       context?.launchCwd,
       context?.workspace.executionContext,
       executionHostId,
-      concreteWorkspace
+      selectedWorkspace
     ]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
-  const cliDiscoveryRuntime: RuntimeGitContext | null =
-    selectedWorkspace && hostId && workspaceId
-      ? resolveWorktreeModelDiscoveryRuntime(state, workspaceId, {
-          hostId,
-          path: selectedWorkspace.path
-        })
-      : target?.kind === 'local'
-        ? { target, prefs: state.settings, worktreeId: null, worktreePath: repo?.path ?? '' }
-        : null
-  const cliConnectionId = cliDiscoveryRuntime?.connectionId
-  const cliEnvironmentId =
-    cliDiscoveryRuntime?.target.kind === 'environment'
-      ? cliDiscoveryRuntime.target.environmentId
-      : null
-  const reads = agentPickerModelCatalogReads({ target, worktree: selector, cliDiscoveryRuntime })
+  const cli = resolveAgentPickerCliDiscovery(state, {
+    workspaceId,
+    hostId,
+    path: selectedWorkspace ? selectedWorkspace.path : undefined,
+    localRepoPath: target?.kind === 'local' ? (repo?.path ?? '') : null
+  })
+  const reads = agentPickerModelCatalogReads({
+    target,
+    worktree: selector,
+    cliDiscoveryRuntime: cli.runtime
+  })
   const observesHostCatalog =
     model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
   const key = useMemo(
@@ -175,8 +183,8 @@ export function useAgentLaunchPickerInventorySource(
           worktreeId,
           selector,
           executionHostId,
-          cliConnectionId,
-          cliEnvironmentId,
+          cli.connectionId,
+          cli.environmentId,
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
           model.state === 'settled' ? model.defaultTuiAgent : undefined,
@@ -195,8 +203,8 @@ export function useAgentLaunchPickerInventorySource(
       worktreeId,
       selector,
       executionHostId,
-      cliConnectionId,
-      cliEnvironmentId,
+      cli.connectionId,
+      cli.environmentId,
       model,
       settings,
       registeredAgents,
@@ -215,8 +223,7 @@ export function useAgentLaunchPickerInventorySource(
         ).map((entry) => ({
           ...entry,
           coherentCatalog,
-          ...((!target &&
-            !(cliDiscoveryRuntime && agentPickerListsCliModels(entry, cliConnectionId))) ||
+          ...((!target && !(cli.runtime && agentPickerListsCliModels(entry, cli.connectionId))) ||
           !entry.surfaces.length ||
           (registeredAgents &&
             !registeredAgents.some(({ agent }) => agent === entry.agent) &&
@@ -252,7 +259,7 @@ export function useAgentLaunchPickerInventorySource(
     [key, open, fallback]
   )
   useEffect(() => {
-    if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {
+    if (!viewActive || !open || (!target && !cli.runtime) || model.state !== 'settled') {
       return
     }
     const controller = new AbortController()
@@ -291,10 +298,7 @@ export function useAgentLaunchPickerInventorySource(
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
         support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
       },
-      {
-        selected: () => selectedRef.current,
-        publish: source.publish
-      }
+      { selected: () => selectedRef.current, publish: source.publish }
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])

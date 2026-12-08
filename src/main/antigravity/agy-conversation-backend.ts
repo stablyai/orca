@@ -6,6 +6,7 @@ import type {
   AcpConversationBackendLaunch,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
@@ -158,6 +159,11 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
       return undefined
     }
     return JSON.stringify({ ...recorded, model })
+  },
+  recordedModel: (cursor, effort) => {
+    const model = readAgyConversationBackend(cursor)?.model
+    const parsed = model && effort ? parseAntigravityLevelModelId(model) : null
+    return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
   replacementReasonBeforeResume,
   movedBeforeResume: (cursor, launch) =>
