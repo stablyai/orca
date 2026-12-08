@@ -20044,7 +20044,8 @@
         "resumedCount_other": "再開済み：{{count}} 件",
         "groupNeedsYou_other": "対応が必要 · {{count}}",
         "groupResuming_other": "再開中 · {{count}}",
-        "groupStopped_other": "停止 · {{count}}"
+        "groupStopped_other": "停止 · {{count}}",
+        "waitingApproval_other": "{{count}}件が承認待ち"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",

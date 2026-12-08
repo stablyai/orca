@@ -20726,7 +20726,8 @@
         "resumedCount_other": "已恢復 {{count}} 個",
         "groupNeedsYou_other": "需要你 · {{count}}",
         "groupResuming_other": "正在恢復 · {{count}}",
-        "groupStopped_other": "已停止 · {{count}}"
+        "groupStopped_other": "已停止 · {{count}}",
+        "waitingApproval_other": "{{count}} 個等待核准"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",

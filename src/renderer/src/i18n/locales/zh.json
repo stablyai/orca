@@ -20067,7 +20067,7 @@
         "close": "关闭",
         "listLabel": "智能体",
         "untitled": "无标题智能体",
-        "resumedAutomatically": "已自动恢复",
+        "resumedAutomatically": "已自动恢复。",
         "changeInSettings": "在设置中更改",
         "dismissAll": "全部忽略",
         "open": "打开",
@@ -20086,7 +20086,8 @@
         "resumedCount_other": "已恢复 {{count}} 个",
         "groupNeedsYou_other": "需要你 · {{count}}",
         "groupResuming_other": "正在恢复 · {{count}}",
-        "groupStopped_other": "已停止 · {{count}}"
+        "groupStopped_other": "已停止 · {{count}}",
+        "waitingApproval_other": "{{count}} 个等待批准"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
