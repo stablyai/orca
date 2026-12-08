@@ -3,13 +3,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 import { fmtUsageAxisTime, fmtUsageTipTime, UsageChartGrid } from './UsageTrendChart'
 
-const VB_W = 320
 const VB_H = 120
 const PAD_L = 28
 const PAD_R = 8
 const PAD_T = 10
 const PAD_B = 20
-const PLOT_W = VB_W - PAD_L - PAD_R
 const PLOT_H = VB_H - PAD_T - PAD_B
 
 const SERIES_FILL = [
@@ -23,15 +21,19 @@ const SERIES_DOT = ['bg-chart-2', 'bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-
 
 export function UsagePaceChart({
   trend,
+  wide = false,
   highlightedAccountId = null,
   ariaLabel
 }: {
   trend: UsageWindowTrend
+  wide?: boolean
   highlightedAccountId?: string | null
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const vbW = wide ? 540 : 280
+  const plotW = vbW - PAD_L - PAD_R
   const buckets = trend.paceBuckets
   const yMax =
     Math.ceil(
@@ -39,24 +41,24 @@ export function UsagePaceChart({
     ) * 10
   const yOf = (val: number): number =>
     +(PAD_T + (1 - Math.max(0, Math.min(yMax, val)) / yMax) * PLOT_H).toFixed(1)
-  const slotW = PLOT_W / Math.max(1, buckets.length)
-  const barW = Math.max(10, Math.min(34, slotW * 0.62))
+  const slotW = plotW / Math.max(1, buckets.length)
+  const barW = Math.max(10, Math.min(48, slotW * 0.56))
   const hovered = hoverIdx !== null ? (buckets[hoverIdx] ?? null) : null
 
   return (
     <div className="relative w-full">
       <svg
-        viewBox={`0 0 ${VB_W} ${VB_H}`}
+        viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
         className="h-[120px] w-full select-none overflow-visible"
         onMouseLeave={() => setHoverIdx(null)}
       >
-        <UsageChartGrid ticks={[0, Math.round(yMax / 2), yMax]} yOf={yOf} />
+        <UsageChartGrid ticks={[0, Math.round(yMax / 2), yMax]} yOf={yOf} vbW={vbW} />
         <line
           x1={PAD_L}
           y1={yOf(trend.evenPacePerBucket)}
-          x2={VB_W - PAD_R}
+          x2={vbW - PAD_R}
           y2={yOf(trend.evenPacePerBucket)}
           strokeWidth={1}
           strokeDasharray="3 3"

@@ -327,10 +327,10 @@ function buildSeededReadings(): UsageReadingsSnapshot {
       [0.5, 33]
     ]),
     mk('claude', 'mia', 'weekly', 10_080, NOW + 96 * hour, [
-      [70, 5],
-      [48, 18],
-      [24, 34],
-      [4, 46]
+      [64, 4],
+      [48, 11],
+      [24, 20],
+      [4, 27]
     ])
   ]
   const series: UsageReadingsSnapshot['series'] = {}

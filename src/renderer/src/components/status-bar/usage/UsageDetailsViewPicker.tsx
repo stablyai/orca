@@ -175,6 +175,7 @@ export function UsageDetailsWindowCell({
               { percent: pacePct }
             )
 
+  const isSingleWindow = section.pools.length === 1
   const trend = buildUsageWindowTrend({
     hostId: readingsHostId,
     provider: section.provider,
@@ -182,6 +183,8 @@ export function UsageDetailsWindowCell({
     windowMinutes: wp.windowMinutes,
     display,
     nowMs: now,
+    estimate: wp.estimate,
+    meanElapsedShare: wp.pool?.meanElapsedShare ?? null,
     accounts: section.accounts.map((a) => {
       const m = a.windows.find((w) => w.key === wp.key)
       return {
@@ -211,7 +214,7 @@ export function UsageDetailsWindowCell({
     <div
       className={cn(
         'flex flex-col items-center gap-1.5 text-xs',
-        view !== 'ring' && 'min-w-[230px] flex-1 basis-[230px] max-w-[440px]'
+        view !== 'ring' && (isSingleWindow ? 'w-full' : 'min-w-[230px] flex-1 basis-[230px]')
       )}
     >
       <span className="whitespace-nowrap font-medium text-foreground">
@@ -244,12 +247,14 @@ export function UsageDetailsWindowCell({
         <UsageTrendChart
           trend={trend}
           display={display}
+          wide={isSingleWindow}
           highlightedAccountId={highlightedAccountId}
           ariaLabel={`${section.name} ${wp.label}`}
         />
       ) : (
         <UsagePaceChart
           trend={trend}
+          wide={isSingleWindow}
           highlightedAccountId={highlightedAccountId}
           ariaLabel={`${section.name} ${wp.label}`}
         />
