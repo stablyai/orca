@@ -142,6 +142,8 @@ function runLocalPrecheck(
       detached: process.platform !== 'win32',
       env: process.env,
       shell: true,
+      // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true
     })
 
