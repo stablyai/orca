@@ -82,7 +82,7 @@ async function refreshExplicitProviderUsage(
   > = {
     antigravity: async () => {
       await rateLimits.refreshAntigravity({ allowDisabled: false })
-      await rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
     },
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),
