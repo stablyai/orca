@@ -85,7 +85,7 @@ void allWorktreeKeyedFieldsScoped
 
 const KEYED_BY_FIELD: Readonly<Record<string, KeyedBy>> = KEYED_BY
 
-function keyedBy(field: string): KeyedBy {
+export function keyedBy(field: string): KeyedBy {
   return Object.hasOwn(KEYED_BY_FIELD, field) ? KEYED_BY_FIELD[field]! : 'whole'
 }
 
@@ -116,7 +116,7 @@ function reportedKeys(
 }
 
 /** False when the key can only be placed by a whole reload. */
-function addKey(
+export function addKey(
   written: { workspaces: Set<string>; refs: Set<string> },
   kind: Exclude<KeyedBy, 'workspace-claim'>,
   key: string,
