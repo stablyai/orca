@@ -100,6 +100,7 @@ export async function trySameProtocolDaemonHandover(params: {
       await rm(stagingSocket, { force: true }).catch(() => {})
     }
     await rm(stagingTokenPath, { force: true }).catch(() => {})
+    await rm(`${stagingTokenPath}.pid`, { force: true }).catch(() => {})
   }
 
   const incumbent = new DaemonClient({
