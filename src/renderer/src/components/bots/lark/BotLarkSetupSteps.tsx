@@ -5,6 +5,7 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
@@ -236,7 +237,7 @@ export function LarkRegionAndQrSteps(
           {t('bots.discord.setup.close', 'Close')}
         </Button>
         {qrUrl ? (
-          <Button variant="outline" onClick={() => void window.api.shell.openUrl(qrUrl)}>
+          <Button variant="outline" onClick={() => openAppHttpLink(qrUrl)}>
             {t('bots.lark.setup.openInBrowser', 'Open in browser')}
             <ExternalLink className="size-3.5" />
           </Button>
@@ -292,10 +293,7 @@ export function LarkConnectedStep(
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
       <LarkErrorAlert error={p.error} service={service} />
       <DialogFooter>
-        <Button
-          variant="outline"
-          onClick={() => void window.api.shell.openUrl(larkOpenAppUrl(p.region))}
-        >
+        <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
           {t('bots.lark.setup.openService', 'Open in {{service}}', { service })}
           <ExternalLink className="size-3.5" />
         </Button>

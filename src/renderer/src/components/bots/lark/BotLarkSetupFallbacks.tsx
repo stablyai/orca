@@ -6,6 +6,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
@@ -101,7 +102,7 @@ export function LarkManualStep(
             type="button"
             variant="link"
             size="inlineText"
-            onClick={() => void window.api.shell.openUrl(larkDeveloperConsoleUrl(p.step.region))}
+            onClick={() => openAppHttpLink(larkDeveloperConsoleUrl(p.step.region))}
           >
             {t('bots.lark.manual.devConsole', '{{service}} Developer Console', { service })}
             <ExternalLink className="size-3" />

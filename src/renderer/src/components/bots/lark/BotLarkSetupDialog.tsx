@@ -25,6 +25,15 @@ import {
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 const MAX_POLL_FAILURES = 3
 
+async function withBusy<T>(setBusy: (busy: boolean) => void, fn: () => Promise<T>): Promise<T> {
+  setBusy(true)
+  try {
+    return await fn()
+  } finally {
+    setBusy(false)
+  }
+}
+
 export function BotLarkSetupDialog(p: {
   bot: Bot
   open: boolean
@@ -66,18 +75,11 @@ export function BotLarkSetupDialog(p: {
     onOpenChange(false)
   }
 
-  const runBusy = async <T,>(fn: () => Promise<T>): Promise<T> => {
-    setBusy(true)
-    try {
-      return await fn()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const startQr = async (region: 'feishu' | 'lark') => {
     cancelActiveQr()
-    const res = await runBusy(() => botLarkCalls(bot.hostId).startQr({ botId: bot.id, region }))
+    const res = await withBusy(setBusy, () =>
+      botLarkCalls(bot.hostId).startQr({ botId: bot.id, region })
+    )
     if (!res.ok) {
       dispatch({ type: 'error', error: res.error })
       return
@@ -232,7 +234,7 @@ export function BotLarkSetupDialog(p: {
     }
     const call = () =>
       botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: signedApp.appId })
-    const res = await runBusy(call)
+    const res = await withBusy(setBusy, call)
     if (!res.ok) {
       dispatch({ type: 'error', error: LARK_SETUP_ERR.disconnect })
       return
@@ -243,7 +245,7 @@ export function BotLarkSetupDialog(p: {
 
   const onManualConnect = async (appId: string, appSecret: string) => {
     const req = { botId: bot.id, region: step.region, appId, appSecret }
-    const res = await runBusy(() => botLarkCalls(bot.hostId).connectManual(req))
+    const res = await withBusy(setBusy, () => botLarkCalls(bot.hostId).connectManual(req))
     if (!res.ok) {
       dispatch({ type: 'error', error: res.error })
       return
@@ -287,7 +289,7 @@ export function BotLarkSetupDialog(p: {
       <LarkPendingAdminStep
         {...common}
         step={step}
-        onCheckAgain={() => void runBusy(() => checkPending(step.app, true))}
+        onCheckAgain={() => void withBusy(setBusy, () => checkPending(step.app, true))}
       />
     ) : step.kind === 'manual' ? (
       <LarkManualStep
