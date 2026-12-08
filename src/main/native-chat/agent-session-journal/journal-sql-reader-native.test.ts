@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 import { shareNativeJournalReader } from './journal-sql-reader-native-pool'
 import { resolveNativeJournalReader } from './journal-sql-reader-native'
@@ -213,6 +213,41 @@ it('falls back to Node and stops reusing the native binary when Rust exits befor
   expect(messages).not.toContain('exit')
   expect(resolveCalls).toBe(1)
   await worker.terminate()
+})
+
+it('falls back to Node before the slot deadline when Rust never becomes ready', async () => {
+  vi.useFakeTimers()
+  try {
+    const rustChild = new FakeRustChild()
+    const nodeWorker = new FakeNodeWorker()
+    let broken = false
+    const worker = new RustJournalReaderWorker(
+      { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' },
+      () => nodeWorker,
+      () => Promise.resolve('/fake/orca-journal-reader'),
+      () => rustChild,
+      async (child) => {
+        child.kill()
+      },
+      () => {
+        broken = true
+      }
+    )
+    const messages: unknown[] = []
+    worker.on('message', (msg) => messages.push(msg))
+    const read = { id: 7, operation: { kind: 'database', operation: { kind: 'legacy-absorbed' } } }
+    worker.postMessage(read)
+
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(nodeWorker.sent).toEqual([read])
+    expect(rustChild.exitCode).toBe(0)
+    expect(broken).toBe(true)
+    rustChild.emit('message', { type: 'ready' })
+    expect(messages).toEqual([])
+    await worker.terminate()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('isolates colliding slot request ids when a retired lane is reused', async () => {

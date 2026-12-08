@@ -1,5 +1,6 @@
 import type { Serializable } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { unrefTimer } from '../../../shared/timers/unref-timer'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 import type { JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import type { JournalSqlReaderWorkerData } from './journal-sql-reader-spawn'
@@ -22,6 +23,9 @@ export type SpawnRustReaderChild = (
   binary: string,
   workerData: JournalSqlReaderWorkerData
 ) => RustReaderChildProcess
+
+// Half of ReaderSlot's 10 s open deadline, so Node still has time to open.
+const RUST_READY_MS = 5_000
 
 function isSerializable(value: unknown): value is Serializable {
   return value !== null && ['object', 'string', 'number', 'boolean'].includes(typeof value)
@@ -178,7 +182,18 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     child.stderr?.on('data', (chunk: Buffer) =>
       console.error('[Orca chat reader]', String(chunk).trimEnd())
     )
-    child.on('message', (raw: unknown) => this.onRustMessage(raw))
+    const readyDeadline = setTimeout(() => {
+      if (!this.rustReady) {
+        this.failRustStart(child)
+      }
+    }, RUST_READY_MS)
+    unrefTimer(readyDeadline)
+    child.on('message', (raw: unknown) => {
+      // A reader given up on may still answer late.
+      if (this.rust === child) {
+        this.onRustMessage(raw)
+      }
+    })
     child.on('error', (error) => {
       if (this.rustReady) {
         if (!this.terminating) {
