@@ -15,6 +15,74 @@ import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-g
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import {
+  escapeLiteralPercent,
+  filesystemPathToFileUri
+} from '../../../../../../shared/file-links/file-uri-path'
+
+const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
+
+function windowsDriveHrefToFileUri(rawHref: string): string {
+  const suffixIndex = rawHref.search(/[?#]/)
+  const pathPart = suffixIndex === -1 ? rawHref : rawHref.slice(0, suffixIndex)
+  const suffix = suffixIndex === -1 ? '' : rawHref.slice(suffixIndex)
+  let decodedPath = pathPart
+  try {
+    // Decode existing %XX escapes once while leaving bare % (e.g. 100%.md) literal before encoding.
+    decodedPath = decodeURIComponent(escapeLiteralPercent(pathPart))
+  } catch {
+    decodedPath = pathPart
+  }
+  const baseUri = filesystemPathToFileUri(decodedPath)
+  if (!suffix) {
+    return baseUri
+  }
+  const url = new URL(baseUri)
+  if (suffix.startsWith('#')) {
+    url.hash = suffix
+    return url.toString()
+  }
+  const hashIndex = suffix.indexOf('#')
+  url.search = hashIndex === -1 ? suffix : suffix.slice(0, hashIndex)
+  if (hashIndex !== -1) {
+    url.hash = suffix.slice(hashIndex)
+  }
+  return url.toString()
+}
+
+type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown }
+
+function isMdastNodeLike(value: unknown): value is MdastNodeLike {
+  return typeof value === 'object' && value !== null
+}
+
+// Convert Windows drive paths to file:// URIs before rehypeSanitize mistakes the drive letter for a protocol.
+function remarkWindowsDriveFileLinks() {
+  return (tree: unknown) => {
+    const visit = (node: unknown): void => {
+      if (!isMdastNodeLike(node)) {
+        return
+      }
+      if (
+        (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
+        typeof node.url === 'string' &&
+        WINDOWS_DRIVE_PATH_PATTERN.test(node.url)
+      ) {
+        try {
+          node.url = windowsDriveHrefToFileUri(node.url)
+        } catch {
+          node.url = ''
+        }
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          visit(child)
+        }
+      }
+    }
+    visit(tree)
+  }
+}
 
 // Authored ids are prefixed by the sanitizer; heading slugs are not.
 export const MARKDOWN_PREVIEW_HTML_ID_PREFIX = 'user-content-'
@@ -73,6 +141,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkLineBreaks,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
+  remarkWindowsDriveFileLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [

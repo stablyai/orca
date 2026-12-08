@@ -37,6 +37,7 @@ function choice(hosts: BotCreateHost[]): BotCreateHostChoice {
     host: hosts[0],
     setHostId: () => {},
     otherAccount: null,
+    defaultUnavailable: null,
     otherAccountOf: (hostId: ExecutionHostId) =>
       hostId === 'runtime:g16' ? 'team@acme.dev' : null,
     setListing: () => {},

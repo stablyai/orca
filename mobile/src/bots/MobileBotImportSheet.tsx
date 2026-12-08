@@ -38,6 +38,7 @@ import {
 import { botImportPickDetail, pickKey } from './bot-import-picks'
 import type { BotCreateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import type { BotImportSourcesRead } from './bot-import-host-reads'
 import type { ListedBot } from './host-bots-operations'
 import { MobileBotImportHero } from './MobileBotImportHero'
@@ -116,7 +117,7 @@ export function MobileBotImportSheet(props: {
     ? null
     : (picks.find((entry) => pickKey(entry) === pickedKey) ?? picks[0] ?? null)
   const suggestion = folder
-    ? (botNameFromExportFolder(folder.path)?.slice(0, BOT_NAME_MAX_LENGTH) ?? '')
+    ? sliceAtCodeUnitLimit(botNameFromExportFolder(folder.path) ?? '', BOT_NAME_MAX_LENGTH)
     : ''
   // A bot imported before starts unnamed, so a second import is a choice.
   const name =
@@ -124,7 +125,7 @@ export function MobileBotImportSheet(props: {
     (exporting
       ? suggestion
       : pick && !pick.bot.importedAs
-        ? pick.bot.name.slice(0, BOT_NAME_MAX_LENGTH)
+        ? sliceAtCodeUnitLimit(pick.bot.name, BOT_NAME_MAX_LENGTH)
         : '')
   const trimmed = name.trim()
   const imported = pick?.bot.importedAs ?? null

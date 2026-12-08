@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useMemo } from 'react'
 import {
+  isModifiedScrollKey,
   readerGestureDirection,
   readerGestureLeavesEnd,
   type ReaderGesture
@@ -123,9 +124,11 @@ export function nativeChatReaderScrollInputHandlers({
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
         return
       }
-      const modified =
-        event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
-      if (!modified && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+      if (
+        !isModifiedScrollKey(event) &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing
+      ) {
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
@@ -179,10 +182,21 @@ export function useNativeChatReaderScrollInput(
   )
   const forwardedGesture = useCallback(
     (gesture: ReaderGesture) => {
+      if (gesture.kind === 'content-press') {
+        // The same as a press on the transcript's own content: the view becomes the reader's.
+        onReaderAct?.()
+        const transcript = scrollRef.current
+        if (transcript && gestureLeavesEnd(gesture, transcript)) {
+          onLeaveEnd()
+        } else {
+          onScrollGesture(gesture)
+        }
+        return
+      }
       onReaderScroll()
       onScrollGesture(gesture)
     },
-    [onScrollGesture, onReaderScroll]
+    [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
   // Reported before the rail moves the transcript, so the gesture reads where it started.
   const railWheel = useCallback(

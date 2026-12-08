@@ -64,12 +64,14 @@ function BotHomeTabsFixture({
   paneHeader = false,
   homeColor = null,
   homeIndex = 0,
-  homeActive = false
+  homeActive = false,
+  activeSideIndex = null
 }: {
   sideChats: number
   /** Where the stored order holds Home, as after a restore or a new tab landed ahead of it. */
   homeIndex?: number
   homeActive?: boolean
+  activeSideIndex?: number | null
   /** Mirrors TabGroupPanel's header: drag handle, quick commands and pane actions share the strip's width. */
   paneHeader?: boolean
   homeColor?: string | null
@@ -87,7 +89,9 @@ function BotHomeTabsFixture({
   ]
   const order = tabs.slice(1).map((tab) => tab.id)
   order.splice(homeIndex, 0, tabs[0]!.id)
-  const [activeTabId, setActiveTabId] = useState(homeActive ? tabs[0]!.id : tabs.at(-1)!.id)
+  const [activeTabId, setActiveTabId] = useState(
+    homeActive ? tabs[0]!.id : (tabs[(activeSideIndex ?? sideChats - 1) + 1] ?? tabs[0]!).id
+  )
   const tabBar = (
     <TabBar
       tabs={[]}
@@ -113,21 +117,30 @@ function BotHomeTabsFixture({
     />
   )
   return (
+    // The app's shell card scopes the strip's tab dividers (main.css [data-shell-card]).
     <DndContext>
-      {paneHeader ? (
-        <div data-fixture-pane-header="" className="flex h-8 items-stretch bg-card pr-1">
-          <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
-            <div className="h-full min-w-10 flex-1">{tabBar}</div>
-            <div className="w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
-            <div className="flex min-w-0 items-center gap-0.5 overflow-hidden pr-0.5 pl-1.5">
-              <div className="h-6 w-[47px] shrink-0 rounded-md bg-muted @max-[163px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:hidden" />
-              <div className="size-7 shrink-0 rounded-md bg-muted @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden" />
+      <div data-shell-card="">
+        {paneHeader ? (
+          <div
+            data-fixture-pane-header=""
+            data-tab-group-strip-id={GROUP_ID}
+            className="flex h-8 items-stretch bg-card pr-1"
+          >
+            <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
+              <div className="h-full min-w-10 flex-1">{tabBar}</div>
+              <div className="w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
+              <div className="flex min-w-0 items-center gap-0.5 overflow-hidden pr-0.5 pl-1.5">
+                <div className="h-6 w-[47px] shrink-0 rounded-md bg-muted @max-[163px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[203px]/tab-strip:hidden" />
+                <div className="size-7 shrink-0 rounded-md bg-muted @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden" />
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="@container/tab-strip h-8 bg-card">{tabBar}</div>
-      )}
+        ) : (
+          <div data-tab-group-strip-id={GROUP_ID} className="@container/tab-strip h-8 bg-card">
+            {tabBar}
+          </div>
+        )}
+      </div>
     </DndContext>
   )
 }
@@ -211,4 +224,12 @@ export const homeActiveBehindOtherTabs = defineFixture({
   store: STORE,
   setup,
   render: () => <BotHomeTabsFixture sideChats={12} homeIndex={2} homeActive />
+})
+
+// The strip's first side chat is active: the divider after Home hides beside it, as between any two tabs.
+export const homeBesideActiveSideChat = defineFixture({
+  width: 900,
+  store: STORE,
+  setup,
+  render: () => <BotHomeTabsFixture sideChats={3} activeSideIndex={0} />
 })

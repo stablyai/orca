@@ -20,6 +20,7 @@ const NATIVE_RUNTIME_PREFIXES = [
   'config/scripts/test-fixtures/script-copy-closure/script-module-dependencies',
   'config/scripts/windows-process-tree-creation-time',
   'config/scripts/native-build/windows/windows-process-tree-creation-time',
+  'config/scripts/native-build/windows/windows-registry-contract',
   'config/scripts/windows-process-tree-gyp-rebuild',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild',
   'config/scripts/electron-builder-native-rebuild',
@@ -210,13 +211,16 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
+  'src/main/runtime/terminal/input/windows-antigravity-prompt-file.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/network/windows-default-route-interfaces.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/external-editors/external-editor-launch.win32.test.ts'
+  'src/main/external-editors/external-editor-launch.win32.test.ts',
+  'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
+  'src/main/cli/launchers/cli-dev-launcher.win32.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -247,7 +251,10 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'native/windows-security/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
+  'src/cli/orchestration/recovery/orchestration-mutation-recovery',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
+  'src/main/cli/command-paths/cli-install-path-format',
+  'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
   'src/main/agent-hooks/installation/commands/windows-agent-hook-post-command.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts',
