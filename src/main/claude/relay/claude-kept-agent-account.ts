@@ -1,5 +1,8 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { acquiredAgentSessionAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import {
+  acquiredAgentSessionAccount,
+  type ClaudeAccountRecipe
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   agentSessionAccountHome,
   type LegacyAgentSessionAccountHome
@@ -11,13 +14,13 @@ import {
 import { CLAUDE_STRUCTURED_AGENT } from '../structured/claude-structured-agent-definition'
 
 /**
- * A kept agent keeps the account it was started under, whatever was picked since: its reattach
- * publishes that one (from the receipt its launch wrote), so the next message's account check
- * sees a change and replaces the agent. Null without a kept agent or a receipt that is its own.
+ * A kept agent keeps the account it was started under, whatever was picked or pinned since: its
+ * reattach publishes that one (from the receipt its launch wrote), so the next message's account
+ * check sees a change and replaces the agent. Null without a kept agent or a receipt that is its own.
  */
-export function keptClaudeAgentAccountHome(
+export function keptClaudeAgentAccountRecipe(
   record: AgentSessionRecord
-): LegacyAgentSessionAccountHome | null {
+): ClaudeAccountRecipe | null {
   if (keptRunningProviderRelayPid(record.sessionId) === null) {
     return null
   }
@@ -26,5 +29,13 @@ export function keptClaudeAgentAccountHome(
   if (!receipt || (token !== null && receipt.spawnToken !== token)) {
     return null
   }
-  return agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, receipt.recipe.home)
+  return receipt.recipe
+}
+
+/** The home of keptClaudeAgentAccountRecipe. */
+export function keptClaudeAgentAccountHome(
+  record: AgentSessionRecord
+): LegacyAgentSessionAccountHome | null {
+  const recipe = keptClaudeAgentAccountRecipe(record)
+  return recipe ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, recipe.home) : null
 }
