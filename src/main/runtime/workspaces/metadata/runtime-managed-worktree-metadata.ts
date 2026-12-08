@@ -28,6 +28,7 @@ import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { botOwnerOf } from '../../../bots/bot-workspace-place'
 
 type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   pushTarget?: GitPushTarget | null
@@ -95,18 +96,14 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const clearPushTarget =
     Object.hasOwn(metaUpdates, 'pushTarget') && metaUpdates.pushTarget === null
-  const normalized: Partial<WorktreeMeta> = clearPushTarget
-    ? { ...metaUpdates, pushTarget: undefined }
-    : (metaUpdates as Partial<WorktreeMeta>)
-  const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
-    normalized.displayName !== undefined
-      ? {
-          ...normalized,
-          pendingFirstAgentMessageRename: false,
-          firstAgentMessageRenameError: null
-        }
-      : normalized
-  )
+  const persisted: Partial<WorktreeMeta> = omitUndefinedProperties({
+    ...metaUpdates,
+    pushTarget: metaUpdates.pushTarget ?? undefined,
+    ...(metaUpdates.displayName !== undefined && {
+      pendingFirstAgentMessageRename: false,
+      firstAgentMessageRenameError: null
+    })
+  })
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
@@ -181,8 +178,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (clearBotOwner) {
     metadataUpdates.botOwner = undefined
-  }
-  if (handedOverBotOwner) {
+  } else if (handedOverBotOwner) {
     const { installationId, botId } = handedOverBotOwner
     metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
   } else if (lineage?.noParent === true) {
@@ -193,6 +189,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     throw new Error('selector_not_found')
   }
   args.store.setWorktreeMeta(target, metadataUpdates)
+  // The parent chain is the other owner source, so a release leaves a bot-owned parent too.
+  if (clearBotOwner && botOwnerOf(args.store, { workspaceId: worktree.id, executionHostId })) {
+    args.store.removeWorktreeLineage?.(target)
+  }
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)
