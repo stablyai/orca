@@ -320,7 +320,11 @@ export function AccountsPane({
         key={`automatic-switch:${accountOwnerKey}`}
         label={automaticSwitchLabel}
         switching={automaticSwitching}
-        tiers={<AccountTierEditor model={model} environmentId={scopeEnvironmentId} />}
+        tiers={
+          automaticSwitching.tiers && (
+            <AccountTierEditor model={model} tiers={automaticSwitching.tiers} />
+          )
+        }
       />
     ) : null,
     wslSupportedPlatform &&

@@ -1,3 +1,4 @@
+import { useTransition } from 'react'
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,21 +22,37 @@ import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { SortableAccountRow } from '../sortable-account-rows'
 import { AccountTierHeader, AccountTierNameForm, tierDropId } from './AccountTierHeader'
-import { useAccountTierSettings } from './use-account-tier-settings'
+import type {
+  AccountTierSettings,
+  useAutomaticAccountSwitching
+} from './AutomaticAccountSwitchingSetting'
+
+type TierSettingsState = NonNullable<
+  NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>['tiers']
+>
 
 const EMPTY_TIERS: AccountTiers = { tiers: [], accountTier: {} }
 const accountDragId = (id: string) => `account:${id}`
 
 export function AccountTierEditor({
   model,
-  environmentId
+  tiers
 }: {
   model: AccountsPaneSectionModel
-  environmentId: string | null
+  tiers: TierSettingsState
 }): React.JSX.Element | null {
-  const settings = useAccountTierSettings(environmentId, model)
-  if (!settings || model.accountRuntime.runtime !== 'host') {
+  const [saving, startTransition] = useTransition()
+  if (model.accountRuntime.runtime !== 'host') {
     return null
+  }
+  const settings = {
+    value: tiers.value,
+    saving: saving || model.accountOrder?.saving === true,
+    save: (patch: AccountTierSettings) => {
+      if (!saving) {
+        startTransition(() => tiers.save(patch))
+      }
+    }
   }
   return (
     <>
@@ -52,7 +69,11 @@ function ProviderAccountTiers({
 }: {
   provider: OrderedAccountProvider
   model: AccountsPaneSectionModel
-  settings: NonNullable<ReturnType<typeof useAccountTierSettings>>
+  settings: {
+    value: AccountTierSettings
+    saving: boolean
+    save: (patch: AccountTierSettings) => void
+  }
 }): React.JSX.Element | null {
   const t = useTranslate()
   const claude = provider === 'claude'
@@ -66,7 +87,7 @@ function ProviderAccountTiers({
     ? state.activeAccountIdsByRuntime.host
     : state.activeAccountId
   const config = value.providerAccountTiers?.[provider] ?? EMPTY_TIERS
-  const savedOrder = value.providerAccountOrder?.[provider]
+  const savedOrder = model.accountOrder?.value[provider]
   const reserveAllowed = value.reserveAllowed?.[provider] === true
   const { pausedAccounts } = model
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -89,30 +110,22 @@ function ProviderAccountTiers({
   }))
   const saveConfig = (next: AccountTiers) => save({ providerAccountTiers: { [provider]: next } })
   const place = (accountId: string, targetTier: string | null, targetAccount?: string) => {
-    const accountTier =
-      targetTier === null
-        ? { ...config.accountTier }
-        : { ...config.accountTier, [accountId]: targetTier }
-    if (targetTier === null) {
-      delete accountTier[accountId]
+    if (targetTier !== (config.accountTier[accountId] ?? null)) {
+      const { [accountId]: _previous, ...accountTier } = config.accountTier
+      saveConfig({
+        ...config,
+        accountTier: targetTier === null ? accountTier : { ...accountTier, [accountId]: targetTier }
+      })
     }
     const ids = ordered.map(({ id }) => id)
     const from = ids.indexOf(accountId)
     const to = targetAccount === undefined ? -1 : ids.indexOf(targetAccount)
-    save({
-      providerAccountTiers: { [provider]: { ...config, accountTier } },
-      ...(to >= 0 && to !== from
-        ? {
-            providerAccountOrder: {
-              [provider]: applyProviderAccountViewOrder(
-                state.accounts,
-                savedOrder,
-                arrayMove(ids, from, to)
-              )
-            }
-          }
-        : {})
-    })
+    if (to >= 0 && to !== from) {
+      model.accountOrder?.save?.(
+        provider,
+        applyProviderAccountViewOrder(state.accounts, savedOrder, arrayMove(ids, from, to))
+      )
+    }
   }
   return (
     <SettingsGroupSubsection
