@@ -115,7 +115,13 @@ export function pruneWorktreeStateForRepo(
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue
       }
-      const pruned = removeWorkspaceSessionOwners(session, ownerKeysToPrune)
+      // This computer's partition holds a moved project's chats like the legacy session does.
+      const pruned = removeWorkspaceSessionOwners(
+        session,
+        partitionHostId === LOCAL_EXECUTION_HOST_ID
+          ? withoutWslMoveFrozenOwners(ownerKeysToPrune)
+          : ownerKeysToPrune
+      )
       if (pruned) {
         state.workspaceSessionsByHostId[partitionHostId] = pruned
       }

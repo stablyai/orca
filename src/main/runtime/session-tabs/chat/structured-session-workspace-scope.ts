@@ -21,6 +21,7 @@ import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
 
@@ -68,9 +69,29 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  protected async resolveStructuredAgentSessionLocation(worktreeSelector: string) {
+  protected async resolveStructuredAgentSessionLocation(
+    worktreeSelector: string
+  ): Promise<AgentSessionExecutionLocation> {
+    const moved = this.rowlessMovedSessionLocation(worktreeSelector)
+    if (moved) {
+      return moved
+    }
     const target = await this.resolveRuntimeFileTarget(worktreeSelector)
     return this.structuredAgentSessionLocationForTarget(target)
+  }
+
+  /** A moved project's chat location once its retained row is gone, as that row resolved it. */
+  private rowlessMovedSessionLocation(selector: string): AgentSessionExecutionLocation | null {
+    const workspaceId = selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+    const project = rowlessWslMovedProjectForWorkspace(this.store, workspaceId)
+    return project
+      ? {
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          wslDistro: project.distro,
+          workspaceId,
+          workspaceKind: project.kind === 'folder' ? 'folder' : 'git-worktree'
+        }
+      : null
   }
 
   protected structuredAgentSessionLocationForTarget(
