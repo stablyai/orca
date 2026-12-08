@@ -7,12 +7,33 @@ import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
+  WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
+import {
+  wslMoveOrchestratorAnsweredState,
+  wslMoveOrchestratorAnswerOf
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+
+/** The record in a new state, carrying the user's prompt answer (also one only its state held). */
+function keepingAnswer(
+  record: WslMoveOrchestratorRecord,
+  state: WslMoveOrchestratorState,
+  now: number
+): WslMoveOrchestratorRecord {
+  const answer = wslMoveOrchestratorAnswerOf(record)
+  return withWslMoveOrchestratorState(record, state, now, answer ? { answer } : {})
+}
+
+/** Where an event would free the distro: back to the user's answer if they gave one. */
+function freed(record: WslMoveOrchestratorRecord, now: number): WslMoveOrchestratorRecord {
+  const answered = wslMoveOrchestratorAnsweredState(wslMoveOrchestratorAnswerOf(record))
+  return keepingAnswer(record, answered ?? { kind: 'pending' }, now)
+}
 
 /** Whether a finished move's distro is still the one it moved into (R38). */
 export type WslMovedDistroVerdict =
@@ -31,13 +52,13 @@ export function applyWslMovedDistroVerdict(
 ): WslMoveOrchestratorRecord {
   switch (verdict) {
     case 'gone':
-      return withWslMoveOrchestratorState(record, { kind: 'distro-gone' }, now)
+      return keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
-      return withWslMoveOrchestratorState(record, { kind: 'restore-offered' }, now)
+      return keepingAnswer(record, { kind: 'restore-offered' }, now)
     case 'present':
       // A distro registered again, or whose host still has the projects, is back.
       return record.state.kind === 'distro-gone' || record.state.kind === 'restore-offered'
-        ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+        ? freed(record, now)
         : record
     case 'unknown':
       return record
@@ -55,13 +76,30 @@ export function applyWslMoveUserAction(
     return record
   }
   if (action === 'not-now') {
-    return withWslMoveOrchestratorState(
-      record,
-      { kind: 'parked', reason: 'not-now', until: now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS },
-      now
-    )
+    if (notAsked(record)) {
+      return record
+    }
+    const until = now + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+    return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'not-now', until }, now, {
+      answer: { choice: 'not-now', until }
+    })
   }
-  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { attempts: 0, appVersion })
+  if (action === 'decline') {
+    return applyWslMoveReleasedByUser(record, now, 'not-asked')
+  }
+  // Restore keeps the answer; Retry is the user's own Move, which takes it back. Only Retry asks
+  // for a move: after a Restore, the next move is the orchestrator's own.
+  return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
+    attempts: 0,
+    appVersion,
+    answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null),
+    ...(action === 'retry' ? { userAsked: true as const } : {})
+  })
+}
+
+/** "Don't ask again" outlives every later event; only the user's Move or Retry clears it. */
+function notAsked(record: WslMoveOrchestratorRecord): boolean {
+  return wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked'
 }
 
 /** "Use on this computer again" is the user saying no: nothing moves the distro until Retry. */
@@ -70,16 +108,23 @@ export function applyWslMoveReleasedByUser(
   now: number,
   cause: WslMoveOrchestratorDeclineCause
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'declined', cause }, now)
+  const kept = notAsked(record) ? 'not-asked' : cause
+  const state: WslMoveOrchestratorState = { kind: 'parked', reason: 'declined', cause: kept }
+  return kept === 'not-asked'
+    ? withWslMoveOrchestratorState(record, state, now, { answer: { choice: 'not-asked' } })
+    : keepingAnswer(record, state, now)
 }
 
 /** A user's decline or Not now is never pruned; a `stateLost` hold is Orca's guess, not theirs. */
 export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   const { state } = record
+  if (state.kind === 'parked' && state.stateLost === true) {
+    return false
+  }
   return (
-    state.kind === 'parked' &&
-    state.stateLost !== true &&
-    (state.reason === 'declined' || state.reason === 'not-now')
+    wslMoveOrchestratorAnswerOf(record) !== undefined ||
+    (state.kind === 'parked' &&
+      (state.reason === 'declined' || state.reason === 'not-now' || state.cause === 'not-asked'))
   )
 }
 
@@ -97,13 +142,13 @@ export async function releaseWslMoveForRestore(
   }
 }
 
-/** The user added the host themselves: a decline (theirs, by Remove or release) is taken back. */
+/** The user added the host themselves: a Remove or release decline is taken back, not "Don't ask again". */
 export function applyWslMoveHostAddedByUser(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return record.state.kind === 'parked' && record.state.reason === 'declined'
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+  return record.state.kind === 'parked' && record.state.reason === 'declined' && !notAsked(record)
+    ? freed(record, now)
     : record
 }
 
@@ -112,7 +157,13 @@ export function applyWslMoveHostRemovalPending(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'removal-pending' }, now)
+  return keepingAnswer(
+    record,
+    notAsked(record)
+      ? { kind: 'parked', reason: 'removal-pending', cause: 'not-asked' }
+      : { kind: 'parked', reason: 'removal-pending' },
+    now
+  )
 }
 
 /** The pending Remove settled: a kept host resumes, a removed one stays the user's decline. */
@@ -121,11 +172,10 @@ export function applyWslMoveHostRemovalSettled(
   hostKept: boolean,
   now: number
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(
-    record,
-    hostKept ? { kind: 'pending' } : { kind: 'parked', reason: 'declined', cause: 'removed' },
-    now
-  )
+  if (notAsked(record) || hostKept) {
+    return freed(record, now)
+  }
+  return keepingAnswer(record, { kind: 'parked', reason: 'declined', cause: 'removed' }, now)
 }
 
 /** A record read at startup, made true to what survived the last process. */
