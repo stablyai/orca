@@ -53,6 +53,7 @@ import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
+import { revealOpenBotItem } from './items/bot-item-comment-reveal'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -198,6 +199,10 @@ function BotActivityTab({
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
   const openItem = (uid: string): void => {
+    // Already open: a link to it shows it landed.
+    if (walk.uid === uid) {
+      revealOpenBotItem()
+    }
     setReturnTo(null)
     walk.open(uid)
   }
