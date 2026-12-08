@@ -51,11 +51,7 @@ export function listWslMovedProjects(
 
 type MovedRows = { repos: readonly MovedRepoRow[]; folderWorkspaces: readonly MovedFolderRow[] }
 
-/**
- * The moved projects as the desktop lists them, recording each into the desktop's own record as it
- * goes: that migration is idempotent and leaves the retained rows untouched, so older builds keep
- * working from them. A project whose row is gone still lists from the record.
- */
+/** The moved projects, recorded idempotently as they list; one whose row is gone lists from the record. */
 export function listAndRecordWslMovedProjects(
   userDataPath: string,
   readRows: () => MovedRows

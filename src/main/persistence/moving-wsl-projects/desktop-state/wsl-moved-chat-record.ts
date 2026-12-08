@@ -1,8 +1,4 @@
-/**
- * The desktop's own record of its moved projects, so their chats stay listed and openable without
- * the retained local rows a later cleanup deletes. A file of its own: builds without it never read
- * or rewrite it, and the retained rows stay the source of truth while they exist.
- */
+// Moved projects' own record, so their chats outlive the retained rows; older builds never read it.
 import { join } from 'node:path'
 import type {
   WslMovedProject,
@@ -11,7 +7,11 @@ import type {
 import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  removeStaleDurableWriteTempFiles,
+  writeFileDurable
+} from '../../../filesystem/durable-file-write'
 import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
 
 export const WSL_MOVED_CHAT_RECORD_FILE = 'wsl-moved-chat-projects.json'
@@ -63,13 +63,22 @@ export async function readWslMovedChatRecord(
     if (!isRecord(parsed) || !Array.isArray(parsed.projects)) {
       throw new Error('unexpected shape')
     }
-    // A malformed entry names nothing openable; the rest still list.
-    return parsed.projects.flatMap((entry) => parseProject(entry) ?? [])
+    // Never rewrite a newer or unparseable record: the rewrite would erase it.
+    if (parsed.version !== RECORD_VERSION) {
+      throw new Error(`unsupported version ${String(parsed.version)}`)
+    }
+    const projects = parsed.projects.map(parseProject)
+    if (projects.some((project) => project === null)) {
+      throw new Error('unparseable entry')
+    }
+    return projects as WslMovedProject[]
   } catch (error) {
     console.warn('[wsl-move] The moved chats record is unreadable:', error)
     return null
   }
 }
+
+const sweptTemps = new Set<string>()
 
 /** Durable before it returns, so a later row cleanup cannot outrun it. */
 export async function writeWslMovedChatRecord(
@@ -81,6 +90,11 @@ export async function writeWslMovedChatRecord(
     MAX_RECORD_BYTES
   )
   const path = recordPath(userDataPath)
+  if (!sweptTemps.has(path)) {
+    sweptTemps.add(path)
+    // A crashed write's temp; the age spares another instance still writing.
+    await removeStaleDurableWriteTempFiles(path, { minimumAgeMs: 60_000 })
+  }
   await writeFileDurable(durableWriteTempPath(path), path, serialized, 0o600)
 }
 

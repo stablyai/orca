@@ -154,4 +154,22 @@ describe('listAndRecordWslMovedProjects', () => {
     await expect(listFresh([])).resolves.toEqual([MOVED])
     expect(recorded()).toEqual([MOVED])
   })
+
+  it('never rewrites a newer or partly unparseable record', async () => {
+    seedRetainedMove()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const newer = JSON.stringify({ version: 2, projects: [{ ...MOVED, id: 'repo-2' }] })
+    writeFileSync(recordFile(), newer)
+
+    await expect(list([repo('repo-1', REPO_PATH)])).resolves.toEqual([MOVED])
+    expect(readFileSync(recordFile(), 'utf8')).toBe(newer)
+
+    const partly = JSON.stringify({
+      version: 1,
+      projects: [{ ...MOVED, id: 'repo-2' }, { kind: 'x' }]
+    })
+    writeFileSync(recordFile(), partly)
+    await expect(list([repo('repo-1', REPO_PATH)])).resolves.toEqual([MOVED])
+    expect(readFileSync(recordFile(), 'utf8')).toBe(partly)
+  })
 })
