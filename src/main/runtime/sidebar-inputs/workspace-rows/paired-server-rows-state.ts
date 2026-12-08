@@ -1,7 +1,8 @@
 import type { MobileRelayServerWorktreeRow } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   MobileDesktopRelayHostListing,
-  MobileDesktopRelayHostWatch
+  MobileDesktopRelayHostWatch,
+  MobileDesktopRelayListing
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { RowsRefresh } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
@@ -26,7 +27,7 @@ export type ServerEntry = {
   catalogStale: boolean
   watch: MobileDesktopRelayHostWatch | null
   watchSetup: object | null
-  refreshing: Promise<void> | null
+  refreshing: Promise<MobileDesktopRelayListing | null> | null
   refreshAgain: boolean
   /** What the next fetch that ends the wait published, shared by every refresh that joined since the last. */
   published: PromiseWithResolvers<RowsRefresh> | null
@@ -58,7 +59,11 @@ export function newPairedServerEntry(
 }
 
 /** Settles every refresh that joined since the last publication. */
-export function publishRefresh(entry: ServerEntry, stored: boolean): void {
-  entry.published?.resolve({ published: stored })
+export function publishRefresh(
+  entry: ServerEntry,
+  stored: boolean,
+  listing?: RowsRefresh['listing']
+): void {
+  entry.published?.resolve(listing ? { published: stored, listing } : { published: stored })
   entry.published = null
 }
