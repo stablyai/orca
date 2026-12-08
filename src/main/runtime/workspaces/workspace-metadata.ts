@@ -93,6 +93,8 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       pushTarget?: GitPushTarget | null
       /** Paired Hand to bot owner stamp; verified against this store's installationId. */
       handedOverBotOwner?: WorkspaceBotOwner
+      /** The user releases the bot owner stamp, so the workspace stops listing under its bot. */
+      clearBotOwner?: true
       lineage?: {
         parentWorktree?: string
         matchFolderWorkspaces?: boolean
@@ -108,9 +110,9 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     }
     const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
-    const { lineage, handedOverBotOwner, ...rest } = updates
+    const { lineage, handedOverBotOwner, clearBotOwner, ...rest } = updates
     const folder =
-      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
+      (lineage?.noParent === true || handedOverBotOwner !== undefined || clearBotOwner === true) &&
       Object.values(rest).every((value) => value === undefined)
         ? this.resolveFolderWorkspaceSelector(worktreeSelector)
         : null
@@ -125,7 +127,9 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
           this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
         }
       }
-      if (handedOverBotOwner) {
+      if (clearBotOwner) {
+        this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+      } else if (handedOverBotOwner) {
         this.store.updateFolderWorkspace?.(folder.id, {
           botOwner: {
             installationId: handedOverBotOwner.installationId,

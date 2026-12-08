@@ -131,6 +131,10 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId)
   }
+  if (flags.get('no-bot-owner') === true) {
+    // The owner stamp is worktree metadata, so the release takes the same route as a worktree's.
+    await client.call('worktree.set', { worktree: key, botOwner: null })
+  }
   return showFolderWorkspace(client, folderId)
 }
 

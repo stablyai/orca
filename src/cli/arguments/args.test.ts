@@ -47,6 +47,7 @@ describe('parseArgs', () => {
     [['worktree', 'set', '--worktree', 'active', '--unread=x'], 'unread'],
     [['worktree', 'create', '--name', 'x', '--no-parent=true'], 'no-parent'],
     [['worktree', 'set', '--worktree', 'active', '--no-parent=true'], 'no-parent'],
+    [['worktree', 'set', '--worktree', 'active', '--no-bot-owner=true'], 'no-bot-owner'],
     [['google', 'disconnect', '--revoke=true'], 'revoke'],
     [['calendar', 'list', '--calendars=true'], 'calendars'],
     [['browser', 'identity', 'set', '--mode', 'clean', '--reset=true'], 'reset'],
