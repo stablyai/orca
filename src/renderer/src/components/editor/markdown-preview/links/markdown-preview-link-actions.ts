@@ -1,3 +1,4 @@
+import { botChatResultPlacement } from '@/store/bots/bot-chat-document-tabs'
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import {
@@ -14,7 +15,10 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import {
+  isMarkdownPreviewSystemBrowserModifier,
+  resolveMarkdownPreviewHref
+} from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
@@ -22,6 +26,7 @@ import {
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import {
+  openBotChatResultFile,
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
 } from './markdown-preview-link-open'
@@ -115,7 +120,12 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })) {
+  const resultPlacement =
+    sourceOwner.kind === 'local' ? botChatResultPlacement(sourceRoutingWorktreeId, filePath) : null
+  if (
+    !resultPlacement &&
+    handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })
+  ) {
     return
   }
 
@@ -128,7 +138,8 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner
+      sourceOwner,
+      modifierHeld: isMarkdownPreviewSystemBrowserModifier(event, context.isMac)
     })
     return
   }
@@ -156,6 +167,18 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
+  if (resultPlacement && sourceRoutingWorktreeId) {
+    await openBotChatResultFile({
+      workspaceId: sourceRoutingWorktreeId,
+      sourceOwner,
+      absolutePath,
+      anchor,
+      lineTarget,
+      placement: resultPlacement,
+      isLatest: beginLinkOpenRequest()
+    })
+    return
+  }
   const isCurrent = beginLinkOpenRequest()
   if (sourceOwner.kind === 'ssh') {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
