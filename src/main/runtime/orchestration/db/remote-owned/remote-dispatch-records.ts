@@ -49,6 +49,9 @@ export function isRemoteDispatchTerminal(
 export function isRemoteAttemptSettledForRetry(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>
 ): boolean {
+  if (record.status === 'circuit_broken') {
+    return false
+  }
   return (
     record.task_settled_here === ABANDONED_HERE ||
     (record.worker_state === null
