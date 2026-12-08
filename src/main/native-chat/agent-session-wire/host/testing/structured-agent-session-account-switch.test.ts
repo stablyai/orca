@@ -64,12 +64,12 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
     return captured
   }
   await current.settleAccepted(await current.workingSend(), 'one')
-  // Idle: the first send's delivery has finished, so a switch does not leave the agent to it.
-  await eventually(() =>
-    expect(current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(
-      false
-    )
-  )
+  // Idle: delivery and its trailing activity read have finished, so a switch starts from quiet state.
+  await eventually(() => {
+    const { conversationDelivery, sessions } = current.host.collaboratorsForTests()
+    expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false)
+    expect(sessions.get(SESSION)?.activityRead).toBeUndefined()
+  })
   const journal = () => current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
   return {
     rig: current,
@@ -429,11 +429,11 @@ async function idleChatOnSavedAccount(options?: { hasOpenDispatch?: () => boolea
   })
   rig = current
   await current.settleAccepted(await current.workingSend(), 'one')
-  await eventually(() =>
-    expect(current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(
-      false
-    )
-  )
+  await eventually(() => {
+    const { conversationDelivery, sessions } = current.host.collaboratorsForTests()
+    expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false)
+    expect(sessions.get(SESSION)?.activityRead).toBeUndefined()
+  })
   return {
     rig: current,
     child: () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child,
