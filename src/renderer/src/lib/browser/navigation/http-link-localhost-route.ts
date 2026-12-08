@@ -1,4 +1,5 @@
 import type { HttpLinkSourceOwner, HttpLinkStoreState } from './http-link-routing'
+import type { BrowserLinkOpenContext } from './browser-link-destination'
 import {
   serverForwardsWorkspacePorts,
   sshForwardsPorts
@@ -48,21 +49,38 @@ export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  state: HttpLinkStoreState | undefined,
+  openSystem: (url: string, canNotify?: () => boolean) => Promise<void>,
+  context: BrowserLinkOpenContext | undefined
 ): void {
+  const canNotify = context?.canContinue
+  const label = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
+  if (label) {
+    void openLabeledLocalhostLink(url, label, (labeledUrl) => {
+      if (context?.isCurrentRequest?.() !== false) {
+        void openSystem(labeledUrl, canNotify)
+      }
+    })
+    return
+  }
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
     !isLoopbackBrowserUrl(url)
   ) {
-    void openSystem(url)
+    void openSystem(url, canNotify)
     return
   }
   // Loaded on demand: the opener reads the store, which imports link routing.
   void import('@/lib/workspace-ports/server-port-forward-open')
     .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
       sourceOwner.kind === 'ssh'
-        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
-        : openServerLoopbackInSystemBrowser(url, sourceOwner.runtimeEnvironmentId, worktreeId)
+        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId, canNotify)
+        : openServerLoopbackInSystemBrowser(
+            url,
+            sourceOwner.runtimeEnvironmentId,
+            worktreeId,
+            canNotify
+          )
     )
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
 }

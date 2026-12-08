@@ -55,7 +55,8 @@ export async function openServerLoopbackInSystemBrowser(
   rawUrl: string,
   environmentId: string,
   /** The workspace the link or page belongs to; null for the server's own listeners. */
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  canNotify?: () => boolean
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -66,18 +67,20 @@ export async function openServerLoopbackInSystemBrowser(
   const host = selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environmentId))
   // A workspace on an SSH host or WSL distro the server reaches has another localhost than the server's.
   if (worktreeId !== null && !workspaceRunsOnServer(environmentId, worktreeId)) {
-    toast.error(
-      translate(
-        'auto.lib.workspace.ports.serverPortForward.otherMachine',
-        "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
-        { port, host }
+    if (canNotify?.() !== false) {
+      toast.error(
+        translate(
+          'auto.lib.workspace.ports.serverPortForward.otherMachine',
+          "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
+          { port, host }
+        )
       )
-    )
+    }
     return
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host)
+    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host, canNotify)
     return
   }
   // Paired servers dial only localhost/127.0.0.1/::1; fail before probing or creating an unused forward.
@@ -85,11 +88,11 @@ export async function openServerLoopbackInSystemBrowser(
     try {
       requireLoopbackPortForwardDialHost(remoteHost)
     } catch (error) {
-      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+      showPortForwardFailure(port, host, canNotify, error)
       return
     }
   }
-  if (await openWslHostLoopbackDirectly(rawUrl, environmentId)) {
+  if (await openWslHostLoopbackDirectly(rawUrl, environmentId, canNotify)) {
     return
   }
   const api = window.api.runtimeEnvironments.portForwards
@@ -103,22 +106,24 @@ export async function openServerLoopbackInSystemBrowser(
     } catch (error) {
       // An unreachable server is not an old one: "Update Orca" would mislead.
       console.error(`Failed to check port forwarding capability for ${host}:`, error)
-      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+      showPortForwardFailure(port, host, canNotify, error)
       return
     }
   }
   if (!api || !supported) {
-    toast.error(
-      translate(
-        'auto.lib.workspace.ports.serverPortForward.updateServer',
-        "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
-        { port, host }
+    if (canNotify?.() !== false) {
+      toast.error(
+        translate(
+          'auto.lib.workspace.ports.serverPortForward.updateServer',
+          "Couldn't forward port {{port}} from {{host}}. Update Orca on {{host}} and try again.",
+          { port, host }
+        )
       )
-    )
+    }
     return
   }
   // Main verifies the tunnel attaches, so a listed forward whose server is gone is never opened.
-  await openThroughEnsuredForward(rawUrl, port, host, 'paired', () =>
+  await openThroughEnsuredForward(rawUrl, port, host, 'paired', canNotify, () =>
     api.ensure({ environmentId, remotePort: port, verify: true })
   )
 }
@@ -127,7 +132,8 @@ export async function openServerLoopbackInSystemBrowser(
  *  one first when needed. Never opens this computer's own localhost. Call only from a person's gesture. */
 export async function openSshLoopbackInSystemBrowser(
   rawUrl: string,
-  targetId: string
+  targetId: string,
+  canNotify?: () => boolean
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -137,7 +143,7 @@ export async function openSshLoopbackInSystemBrowser(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host)
+  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host, canNotify)
 }
 
 async function openSshTargetLoopback(
@@ -145,12 +151,13 @@ async function openSshTargetLoopback(
   remoteHost: string,
   port: number,
   targetId: string,
-  host: string
+  host: string,
+  canNotify?: () => boolean
 ): Promise<void> {
   const ensure = window.api.ssh?.ensurePortForward
   if (ensure && sshForwardsPorts(targetId)) {
     // Main reuses a forward only while it still rides the live connection.
-    await openThroughEnsuredForward(rawUrl, port, host, 'ssh', () =>
+    await openThroughEnsuredForward(rawUrl, port, host, 'ssh', canNotify, () =>
       ensure({ targetId, remoteHost, remotePort: port })
     )
     return
@@ -160,16 +167,18 @@ async function openSshTargetLoopback(
     useAppStore.getState().portForwardsByConnection[targetId] ?? []
   )
   if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh')
+    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh', canNotify)
     return
   }
-  toast.error(
-    translate(
-      'auto.lib.workspace.ports.serverPortForward.useSshPorts',
-      "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
-      { port, host }
+  if (canNotify?.() !== false) {
+    toast.error(
+      translate(
+        'auto.lib.workspace.ports.serverPortForward.useSshPorts',
+        "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
+        { port, host }
+      )
     )
-  )
+  }
 }
 
 function remoteUrlTarget(rawUrl: string): { remoteHost: string; port: number } | null {
@@ -194,6 +203,7 @@ async function openThroughEnsuredForward(
   port: number,
   host: string,
   forwardKind: 'ssh' | 'paired',
+  canNotify: (() => boolean) | undefined,
   ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>
 ): Promise<void> {
   let target: { url: string; forward: PortForwardEntry } | null
@@ -204,15 +214,20 @@ async function openThroughEnsuredForward(
     created = result.created
   } catch (error) {
     console.error(`Failed to forward port ${port} from ${host}:`, error)
-    showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    showPortForwardFailure(port, host, canNotify, error)
     return
   }
   if (!target) {
-    showPortForwardFailure(port, host)
+    showPortForwardFailure(port, host, canNotify)
     return
   }
-  const opened = await openForwardedUrlInSystemBrowser(target.url, target.forward, forwardKind)
-  if (opened && created) {
+  const opened = await openForwardedUrlInSystemBrowser(
+    target.url,
+    target.forward,
+    forwardKind,
+    canNotify
+  )
+  if (opened && created && canNotify?.() !== false) {
     toast.success(
       translate(
         'auto.lib.workspace.ports.serverPortForward.forwarded',
@@ -230,7 +245,16 @@ async function openThroughEnsuredForward(
   }
 }
 
-function showPortForwardFailure(port: number, host: string, detail?: string): void {
+function showPortForwardFailure(
+  port: number,
+  host: string,
+  canNotify: (() => boolean) | undefined,
+  error?: unknown
+): void {
+  if (canNotify?.() === false) {
+    return
+  }
+  const detail = readIpcErrorMessage(error)
   toast.error(
     translate(
       'auto.lib.workspace.ports.serverPortForward.failed',

@@ -9,7 +9,11 @@ import { nativeChatLinkActions } from '@/components/native-chat/links/actions/na
 import { useNativeChatExplicitFileOpener } from '@/components/native-chat/links/actions/use-native-chat-file-link-click'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { linkUiState, startCreation } from './terminal-file-open-ui.test-fixture'
+import {
+  linkUiState,
+  localhostLinkPortScan,
+  startCreation
+} from './terminal-file-open-ui.test-fixture'
 import { selectRightSidebarOwnerId } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { defaultFileSearchState } from '@/store/slices/editor/search/file-search-state'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
@@ -230,58 +234,48 @@ describe('terminal web links across visible worktree creation', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it('drops localhost label routing that finishes after creation has already been cancelled', async () => {
-    const registrationStarted = Promise.withResolvers<void>()
-    const registration = Promise.withResolvers<{ url: string }>()
-    vi.stubGlobal('api', {
-      localhostWorktreeLabels: {
-        register: () => {
-          registrationStarted.resolve()
-          return registration.promise
+  it.each(['orca', 'system'] as const)(
+    'keeps late labeled localhost UI scoped to the current gesture: %s',
+    async (forceDestination) => {
+      const registrationStarted = Promise.withResolvers<void>()
+      const registration = Promise.withResolvers<{ url: string }>()
+      const openUrl = vi.fn(async () => {
+        throw new Error('Synthetic labeled launch failure')
+      })
+      vi.stubGlobal('api', {
+        shell: { openUrl },
+        localhostWorktreeLabels: {
+          register: () => {
+            registrationStarted.resolve()
+            return registration.promise
+          }
         }
-      }
-    })
-    useAppStore.setState({
-      settings: { ...settings, localhostWorktreeLabelsEnabled: true },
-      workspacePortScansByKey: {
-        'local:all': {
-          platform: 'linux',
-          scannedAt: 0,
-          ports: [
-            {
-              id: 'preview-port',
-              kind: 'workspace',
-              protocol: 'http',
-              port: 4173,
-              bindHost: '127.0.0.1',
-              connectHost: '127.0.0.1',
-              owner: {
-                repoId: 'repo-1',
-                worktreeId: SOURCE,
-                displayName: 'Source',
-                path: SOURCE_ROOT,
-                confidence: 'cwd'
-              }
-            }
-          ]
-        }
-      }
-    })
-    await clickWebLink('http://localhost:4173/preview', { forceDestination: 'orca' })
-    await registrationStarted.promise
-    startCreation()
-    useAppStore.getState().removePendingWorktreeCreation('c1')
-    const before = linkUiState()
-    registration.resolve({ url: 'http://source.localhost:4173/preview' })
-    await vi.dynamicImportSettled()
-    await setImmediate()
+      })
+      useAppStore.setState({
+        settings: { ...settings, localhostWorktreeLabelsEnabled: true },
+        workspacePortScansByKey: localhostLinkPortScan(SOURCE, SOURCE_ROOT)
+      })
+      await clickWebLink('http://localhost:4173/preview', { forceDestination })
+      await registrationStarted.promise
+      startCreation()
+      useAppStore.getState().removePendingWorktreeCreation('c1')
+      const before = linkUiState()
+      registration.resolve({ url: 'http://source.localhost:4173/preview' })
+      await vi.dynamicImportSettled()
+      await setImmediate()
 
-    expect(linkUiState()).toEqual(before)
-    expect(toast.error).not.toHaveBeenCalled()
-  })
+      expect(linkUiState()).toEqual(before)
+      if (forceDestination === 'system') {
+        expect(openUrl).toHaveBeenCalledExactlyOnceWith('http://source.localhost:4173/preview')
+      } else {
+        expect(openUrl).not.toHaveBeenCalled()
+      }
+      expect(toast.error).not.toHaveBeenCalled()
+    }
+  )
 
   it.each(['pending', 'cancelled', 'ordinary'])(
-    'reports the admitted system-browser rejection once: %s',
+    'reports only a current system-browser rejection: %s',
     async (transition) => {
       const launch = Promise.withResolvers<void>()
       const openUrl = vi.fn(() => launch.promise)
@@ -298,7 +292,7 @@ describe('terminal web links across visible worktree creation', () => {
       launch.reject(new Error('Test system launch failure'))
       await setImmediate()
       expect(linkUiState()).toEqual(before)
-      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledTimes(transition === 'ordinary' ? 1 : 0)
     }
   )
 
@@ -328,9 +322,19 @@ describe('terminal web links across visible worktree creation', () => {
     }
   )
 
-  it.each(['new pending', 'new cancelled', 'existing', 'ports', 'ensure failed', 'launch failed'])(
-    'preserves the normal system-browser result and notice for a forward: %s',
-    async (scenario) => {
+  it.each([
+    ['new', 'pending'],
+    ['new', 'cancelled'],
+    ['new', 'ordinary'],
+    ['existing', 'ordinary'],
+    ['ports', 'pending'],
+    ['ensure failed', 'ordinary'],
+    ['ensure failed', 'pending'],
+    ['launch failed', 'ordinary'],
+    ['launch failed', 'cancelled']
+  ])(
+    'preserves the system-browser result and gates the notice for a forward: %s, %s',
+    async (scenario, transition) => {
       const targetId = 'test-ssh'
       const forward: PortForwardEntry = {
         id: 'test-forward',
@@ -370,7 +374,9 @@ describe('terminal web links across visible worktree creation', () => {
             forceDestination: 'system'
           })
       await (fromPorts ? launchStarted.promise : ensureStarted.promise)
-      startCreation()
+      if (transition !== 'ordinary') {
+        startCreation()
+      }
       const shown = linkUiState()
       if (!existing && scenario !== 'ensure failed') {
         // Main publishes forwards before replying. Use the same store action as both IPC bridges.
@@ -386,7 +392,7 @@ describe('terminal web links across visible worktree creation', () => {
         expect(openForwardedUrl).toHaveBeenCalledTimes(1)
         expect(linkUiState()).toEqual(shown)
       }
-      if (scenario === 'new cancelled') {
+      if (transition === 'cancelled') {
         useAppStore.getState().removePendingWorktreeCreation('c1')
       }
       const before = linkUiState()
@@ -410,9 +416,10 @@ describe('terminal web links across visible worktree creation', () => {
         expect(useAppStore.getState().portForwardsByConnection[targetId]).toEqual([forward])
       }
       const failed = scenario === 'launch failed' || scenario === 'ensure failed'
-      expect(toast.error).toHaveBeenCalledTimes(failed ? 1 : 0)
-      expect(info).toHaveBeenCalledTimes(failed ? 0 : 1)
-      expect(success).toHaveBeenCalledTimes(!existing && !failed ? 1 : 0)
+      const notify = fromPorts || transition === 'ordinary'
+      expect(toast.error).toHaveBeenCalledTimes(notify && failed ? 1 : 0)
+      expect(info).toHaveBeenCalledTimes(notify && !failed ? 1 : 0)
+      expect(success).toHaveBeenCalledTimes(notify && !existing && !failed ? 1 : 0)
     }
   )
 })

@@ -34,3 +34,32 @@ export function linkUiState() {
     searches: s.fileSearchStateByWorktree
   }
 }
+
+export function localhostLinkPortScan(
+  worktreeId: string,
+  path: string
+): ReturnType<typeof useAppStore.getState>['workspacePortScansByKey'] {
+  return {
+    'local:all': {
+      platform: 'linux',
+      scannedAt: 0,
+      ports: [
+        {
+          id: 'preview-port',
+          kind: 'workspace',
+          protocol: 'http',
+          port: 4173,
+          bindHost: '127.0.0.1',
+          connectHost: '127.0.0.1',
+          owner: {
+            repoId: 'repo-1',
+            worktreeId,
+            displayName: 'Source',
+            path,
+            confidence: 'cwd'
+          }
+        }
+      ]
+    }
+  }
+}

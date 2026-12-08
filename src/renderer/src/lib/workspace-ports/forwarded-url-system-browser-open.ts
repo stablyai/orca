@@ -13,12 +13,13 @@ import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navig
 export async function openForwardedUrlInSystemBrowser(
   url: string,
   forward: PortForwardEntry,
-  forwardKind: ForwardedUrlOpenRequest['forwardKind']
+  forwardKind: ForwardedUrlOpenRequest['forwardKind'],
+  canNotify?: () => boolean
 ): Promise<string | null> {
   const open = window.api.shell.openForwardedUrl
   try {
     if (!open) {
-      return (await openSystemHttpLinkReportingOutcome(url)) ? url : null
+      return (await openSystemHttpLinkReportingOutcome(url, canNotify)) ? url : null
     }
     const result = await open({
       url,
@@ -30,10 +31,12 @@ export async function openForwardedUrlInSystemBrowser(
       remotePort: forward.remotePort
     })
     if (!result.opened) {
-      showBrowserOpenFailure(null)
+      if (canNotify?.() !== false) {
+        showBrowserOpenFailure(null)
+      }
       return null
     }
-    if (result.movedToIpv4) {
+    if (result.movedToIpv4 && canNotify?.() !== false) {
       toast.info(
         translate(
           'auto.lib.workspace.ports.forwardedUrl.openedIpv4',
@@ -51,7 +54,9 @@ export async function openForwardedUrlInSystemBrowser(
     }
     return result.url
   } catch {
-    showBrowserOpenFailure(null)
+    if (canNotify?.() !== false) {
+      showBrowserOpenFailure(null)
+    }
     return null
   }
 }

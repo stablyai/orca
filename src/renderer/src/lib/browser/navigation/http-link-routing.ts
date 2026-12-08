@@ -127,17 +127,22 @@ export function canHttpLinkOpenInSourceGroup(
 }
 
 /** The one renderer route to the system browser for an address already resolved for it. */
-export async function openSystemHttpLink(url: string): Promise<void> {
-  await openSystemHttpLinkReportingOutcome(url)
+export async function openSystemHttpLink(url: string, canNotify?: () => boolean): Promise<void> {
+  await openSystemHttpLinkReportingOutcome(url, canNotify)
 }
 
 /** Reports a failed launch and returns false for callers that need the outcome. */
-export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
+export async function openSystemHttpLinkReportingOutcome(
+  url: string,
+  canNotify?: () => boolean
+): Promise<boolean> {
   try {
     await window.api.shell.openUrl(url)
     return true
   } catch {
-    showBrowserOpenFailure(null)
+    if (canNotify?.() !== false) {
+      showBrowserOpenFailure(null)
+    }
     return false
   }
 }
@@ -303,16 +308,7 @@ function executeHttpLink(
     return 'orca-browser'
   }
 
-  const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (localhostRoute) {
-    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-      if (opts.linkContext?.isCurrentRequest?.() !== false) {
-        void openSystemHttpLink(labeledUrl)
-      }
-    })
-  } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
-  }
+  openOwnedSystemHttpLink(url, sourceOwner, worktreeId, state, openSystemHttpLink, linkContext)
   return 'system-browser'
 }
 
