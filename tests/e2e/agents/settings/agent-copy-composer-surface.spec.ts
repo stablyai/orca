@@ -47,7 +47,10 @@ test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the a
   // A model click, then Enter on a searched model, keep the copy's CLI; the picker's draft was
   // seeded with the base agent's Chat.
   await trigger.click({ force: true })
-  await page.getByRole('option', { name: 'Haiku', exact: true }).click({ force: true })
+  const haiku = page.getByRole('option', { name: 'Haiku', exact: true })
+  // The model rows follow the catalog load, which can trail the menu on a busy runner.
+  await expect(haiku).toBeVisible({ timeout: 60_000 })
+  await haiku.click({ force: true })
   // The open menu hides the dialog; close it to read the field.
   await page.keyboard.press('Escape')
   await expect(trigger).toHaveAccessibleName(/, Terminal$/)
@@ -68,7 +71,7 @@ test('a CLI copy of a Chat agent shows CLI once picked, and Chat again for the a
     .click({ force: true })
   await expect(trigger).toHaveAccessibleName(/, Chat$/)
   await trigger.click({ force: true })
-  await page.getByRole('option', { name: 'Haiku', exact: true }).click({ force: true })
+  await haiku.click({ force: true })
   await page.keyboard.press('Escape')
   await expect(trigger).toHaveAccessibleName(/, Chat$/)
 
