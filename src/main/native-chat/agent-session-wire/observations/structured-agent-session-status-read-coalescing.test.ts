@@ -310,4 +310,60 @@ describe('status observer and work read coalescing', () => {
     await expect(w2).rejects.toThrow('b aborted')
     expect(second.signal?.aborted).toBe(true)
   })
+
+  it('starts a reopened journal status publish immediately without waiting on the old journal read', async () => {
+    const oldFake = createFakeJournal()
+    const newFake = createFakeJournal()
+    const baseLocation = {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'ws-1',
+      workspaceKind: 'git-worktree' as const
+    }
+    const sessions = new Map<string, StatusFeedSession>([
+      [
+        'chat-reopen',
+        {
+          journal: oldFake.journal,
+          params: {
+            provider: 'claude',
+            location: baseLocation
+          }
+        }
+      ]
+    ])
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions,
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn: vi.fn(), error: vi.fn() }
+    })
+
+    oldFake.setSequence(1)
+    const oldPublish = feed.publish('chat-reopen', oldFake.journal)
+    await vi.waitFor(() => expect(oldFake.observerReadCount()).toBe(1))
+
+    // Simulate close + reopen with a fresh journal while the old reader request is still blocked.
+    sessions.set('chat-reopen', {
+      journal: newFake.journal,
+      params: {
+        provider: 'claude',
+        location: baseLocation
+      }
+    })
+    newFake.setSequence(25)
+    const newPublish = feed.publish('chat-reopen', newFake.journal)
+    await vi.waitFor(() => expect(newFake.observerReadCount()).toBe(1))
+
+    const reopened = newFake.observerDeferreds[0]!
+    reopened.deferred.resolve(makeObserverResult(25, reopened.input.authority))
+    await newPublish
+    expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+
+    // Resolving the stale old read later must not clobber the reopened journal's published status.
+    const stale = oldFake.observerDeferreds[0]!
+    stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
+    await oldPublish
+    expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
 })

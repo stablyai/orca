@@ -72,13 +72,8 @@ async function readRunTurn(
   send: BotRunSend,
   signal: AbortSignal
 ): Promise<BotTurnEnd | null> {
-  // Bound to this send's turn without tool output so long chats do not rescan full history.
-  const observed = await observeStructuredSend(
-    host,
-    send,
-    { throughAnchoredTurns: true, withoutToolOutput: true },
-    { signal }
-  )
+  // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
+  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card?.state === 'waiting'
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)

@@ -584,9 +584,9 @@ it('skips output-only streaming batches, scopes anchored turns, and aborts reads
     })
     await firstRead.promise
     expect(windowAnchors[0]).toMatchObject({
-      throughAnchoredTurns: true,
       withoutToolOutput: true
     })
+    expect(windowAnchors[0]?.throughAnchoredTurns).toBeUndefined()
     // Running turns do not need a currentWork read until they settle.
     expect(currentWork).not.toHaveBeenCalled()
 

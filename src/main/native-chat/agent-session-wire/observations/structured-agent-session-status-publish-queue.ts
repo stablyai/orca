@@ -9,6 +9,7 @@ export type StatusProjectionObserver = (
 ) => void
 
 type PendingStatusPublish = {
+  readonly journal: AgentSessionJournal | SqlAgentSessionJournal
   dirty: boolean
   replay: boolean
   observers: Set<StatusProjectionObserver>
@@ -59,14 +60,20 @@ export class StructuredAgentSessionStatusPublishQueue {
     }
     const existing = this.pending.get(sessionId)
     if (existing) {
-      existing.dirty = true
-      existing.replay = existing.replay && options?.replay === true
-      if (observed) {
-        existing.observers.add(observed)
+      if (existing.journal === session.journal) {
+        existing.dirty = true
+        existing.replay = existing.replay && options?.replay === true
+        if (observed) {
+          existing.observers.add(observed)
+        }
+        return existing.running
       }
-      return existing.running
+      existing.dirty = false
+      existing.observers.clear()
+      this.pending.delete(sessionId)
     }
     const state: PendingStatusPublish = {
+      journal: session.journal,
       dirty: true,
       replay: options?.replay === true,
       observers: new Set(observed ? [observed] : []),
@@ -76,7 +83,7 @@ export class StructuredAgentSessionStatusPublishQueue {
       try {
         while (state.dirty) {
           const currentSession = this.deps.getSession(sessionId)
-          if (!currentSession) {
+          if (!currentSession || currentSession.journal !== state.journal) {
             return
           }
           state.dirty = false
@@ -84,7 +91,7 @@ export class StructuredAgentSessionStatusPublishQueue {
           state.replay = true
           const observers = state.observers
           state.observers = new Set()
-          const source = currentSession.journal
+          const source = state.journal
           let invalidated = false
           try {
             await this.deps.readProjection(
@@ -122,7 +129,7 @@ export class StructuredAgentSessionStatusPublishQueue {
           }
           if (invalidated && this.pending.get(sessionId) === state) {
             const live = this.deps.getSession(sessionId)
-            if (live && !live.journal.isClosed) {
+            if (live?.journal === state.journal && !live.journal.isClosed) {
               state.dirty = true
               state.replay = state.replay && replay
               for (const observer of observers) {
