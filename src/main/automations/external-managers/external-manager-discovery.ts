@@ -32,6 +32,11 @@ async function readLocalOpenClawJobs(available: boolean): Promise<unknown[]> {
   if (!isRecord(parsed) || !Array.isArray(parsed.jobs)) {
     throw new Error('OpenClaw returned an invalid automation job list.')
   }
+  if (parsed.hasMore === true) {
+    throw new Error(
+      'OpenClaw returned an incomplete automation job list. Manage these jobs in OpenClaw.'
+    )
+  }
   return parsed.jobs
 }
 
