@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { SplitPaneLanding } from '../../tab-group/landing/SplitPaneLanding'
 import { EditorFileTabCloseButton } from '../editor-tabs/EditorFileTabCloseButton'
 import { SortableTabCloseButton } from '../terminal-tabs/SortableTabCloseButton'
 import { useTabStripPointerActivation } from './tab-strip-pointer-activation'
@@ -32,12 +34,20 @@ it.each([
         onClose={onClose}
       />
     )
+  },
+  {
+    name: 'empty pane',
+    renderButton: (onClose: () => void) => (
+      <TooltipProvider>
+        <SplitPaneLanding worktreeId="wt" groupId="g" autoFocus={false} onClosePane={onClose} />
+      </TooltipProvider>
+    )
   }
 ])('clicking the $name close button does not focus its pane', ({ renderButton }) => {
   const onFocusPane = vi.fn()
   const onClose = vi.fn()
   render(<Pane onFocusPane={onFocusPane}>{renderButton(onClose)}</Pane>)
-  const button = screen.getByRole('button')
+  const button = screen.getByRole('button', { name: /^Close (tab|pane)/ })
 
   fireEvent.pointerDown(button, { button: 0 })
   // Why: a prevented mousedown is what keeps the browser from focusing the button.

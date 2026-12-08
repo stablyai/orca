@@ -315,6 +315,9 @@ export function SplitPaneLanding({
                 variant="ghost-muted-inset"
                 size="icon-xs"
                 aria-label={closePaneLabel}
+                // Why: focusing this pane first would hand focus to its sibling, not the pane the user was in.
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={onClosePane}
                 // Why: guard IME composition and key repeats so Enter/Space closes once.
                 onKeyDown={(event) => {
