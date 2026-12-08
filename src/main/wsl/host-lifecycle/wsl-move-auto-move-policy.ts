@@ -1,7 +1,7 @@
 /**
  * This run's Stage 2 switch, from the remote WSL hosts policy. The cached policy read at launch
- * decides it; a newer download can only turn it off mid-run, never on, so a flip never starts
- * moves under a user who launched with them off.
+ * decides it; a download can only narrow it mid-run, never widen it, and once off it stays off
+ * until the next launch, so a flip-flopping policy never restarts moves mid-run.
  */
 import { createHash } from 'node:crypto'
 import type { WslHostsAutoMove } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
@@ -10,23 +10,33 @@ import type { Store } from '../../persistence/loading-store/store'
 import { readInstallId } from '../../telemetry/install-id'
 
 let atLaunch: WslHostsAutoMove = false
-// The newest downloaded value this run; null until one arrives.
-let live: WslHostsAutoMove | null = null
+// The narrowest percent any download allowed this run (a latch: a later "on" never widens it).
+// Not reset at launch, so a download that lands before the gate config still counts.
+let liveCap: number | null = null
 const listeners = new Set<() => void>()
+
+function percentOf(rollout: WslHostsAutoMove): number {
+  return typeof rollout === 'number' ? rollout : rollout ? 100 : 0
+}
 
 export function noteWslMoveAutoMoveAtLaunch(rollout: WslHostsAutoMove): void {
   atLaunch = rollout
-  live = null
 }
 
 export function noteWslMoveAutoMoveLive(rollout: WslHostsAutoMove): void {
-  if (live === rollout) {
+  const cap = Math.min(liveCap ?? 100, percentOf(rollout))
+  if (cap === liveCap) {
     return
   }
-  live = rollout
+  liveCap = cap
   for (const listener of listeners) {
     listener()
   }
+}
+
+export function resetWslMoveAutoMoveForTests(): void {
+  atLaunch = false
+  liveCap = null
 }
 
 export function onWslMoveAutoMoveChanged(listener: () => void): () => void {
@@ -48,7 +58,7 @@ export function wslMoveAutoMovesBridgeProjectsForInstall(installId: string | und
   const bucket = wslMoveAutoMoveBucket(installId)
   return (
     wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
-    (live === null || wslMoveAutoMovesBridgeProjects(live, bucket))
+    (liveCap === null || wslMoveAutoMovesBridgeProjects(liveCap, bucket))
   )
 }
 

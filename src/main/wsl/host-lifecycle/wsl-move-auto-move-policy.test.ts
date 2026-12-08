@@ -8,6 +8,7 @@ import {
   noteWslMoveAutoMoveAtLaunch,
   noteWslMoveAutoMoveLive,
   onWslMoveAutoMoveChanged,
+  resetWslMoveAutoMoveForTests,
   wslMoveAutoMoveBucket,
   wslMoveAutoMovesBridgeProjectsForInstall
 } from './wsl-move-auto-move-policy'
@@ -19,7 +20,7 @@ describe('this run’s Stage 2 switch', () => {
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'wsl-auto-move-'))
     vi.unstubAllEnvs()
-    noteWslMoveAutoMoveAtLaunch(false)
+    resetWslMoveAutoMoveForTests()
   })
   afterEach(() => {
     rmSync(userDataPath, { recursive: true, force: true })
@@ -47,18 +48,29 @@ describe('this run’s Stage 2 switch', () => {
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
 
-  it('lets a download turn it off mid-run, but never on', () => {
-    const changed = vi.fn()
-    const stop = onWslMoveAutoMoveChanged(changed)
+  it('never lets a download turn it on mid-run', () => {
     noteWslMoveAutoMoveLive(true)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
+  })
 
+  it('keeps it off for the rest of the run once a download turns it off', () => {
+    const changed = vi.fn()
+    const stop = onWslMoveAutoMoveChanged(changed)
     noteWslMoveAutoMoveAtLaunch(true)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
     noteWslMoveAutoMoveLive(false)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-    expect(changed).toHaveBeenCalledTimes(2)
+    noteWslMoveAutoMoveLive(true)
+    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
+    expect(changed).toHaveBeenCalledTimes(1)
     stop()
+  })
+
+  it('keeps a switch-off downloaded before the launch read', async () => {
+    noteWslMoveAutoMoveLive(false)
+    cachePolicy({ autoMove: true })
+    await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
+    expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
 
   it('buckets each install stably, and a percent takes only the installs below it', () => {
