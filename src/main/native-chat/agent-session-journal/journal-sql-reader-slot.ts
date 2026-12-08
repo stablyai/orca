@@ -33,6 +33,7 @@ import type {
   JournalReaderReplyCredit,
   JournalReaderReplyCreditClaim
 } from './journal-sql-reader-reply-credit'
+import { reportSlowReaderReply } from './journal-read-snapshot-span'
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
@@ -104,6 +105,7 @@ export class ReaderSlot {
         this.admission.creditWaitExpired()
       }
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
+      reportSlowReaderReply(reply, pending?.operation.kind)
       if (reply.id !== undefined) {
         this.deletePending(reply.id)
       }
@@ -163,9 +165,7 @@ export class ReaderSlot {
         return null
       }
       const { chat } = describeJournalReaderOperation(operation)
-      const release = () => {
-        this.conversions--
-      }
+      const release = () => void this.conversions--
       return new JournalSqlConversionReader(response.conversion, this, request.id, release, chat)
     } catch (error) {
       this.conversions--
