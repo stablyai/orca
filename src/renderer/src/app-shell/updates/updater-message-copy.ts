@@ -39,16 +39,6 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     ),
   releaseNotReady: () =>
     translate('updates.failure.releaseNotReady', UPDATER_FAILURE_COPY.releaseNotReady),
-  releaseUnavailableForPlatform: (param) => {
-    const platform = param('platform')
-    return platform === null
-      ? null
-      : translate(
-          'updates.failure.releaseUnavailableForPlatform',
-          UPDATER_FAILURE_COPY.releaseUnavailableForPlatform,
-          { platform }
-        )
-  },
   updateServerUnreachable: () =>
     translate(
       'updates.failure.updateServerUnreachable',

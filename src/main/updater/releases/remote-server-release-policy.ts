@@ -51,7 +51,6 @@ export type RemoteServerTargetInfo = {
 
 export type RemoteServerReleaseResolution =
   | { kind: 'disabled' }
-  | { kind: 'unsupported-platform' }
   | { kind: 'target'; targetTag: string; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-ready' }
@@ -192,7 +191,6 @@ export function rewriteUpdaterStatusResultWithClientPolicy(
 
 export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
 export {
-  formatRemoteServerPlatform,
   getRemoteServerReleaseAssets,
   remoteServerReleaseTargetFromStatus
 } from './updater-release-readiness'
@@ -219,8 +217,9 @@ export async function resolveRemoteServerReleaseTarget(
     target.hostPlatform,
     target.hostArch
   )
+  // No asset for this system and CPU means no update for this server, not an error.
   if (releaseAssets === null) {
-    return { kind: 'unsupported-platform' }
+    return { kind: 'not-available', delayedUpdate: null }
   }
   const requiredAsset =
     releaseAssets.length === 1

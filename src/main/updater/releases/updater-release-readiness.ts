@@ -184,14 +184,6 @@ export function remoteServerReleaseTargetFromStatus(status: {
   }
 }
 
-export function formatRemoteServerPlatform(status: {
-  hostPlatform?: NodeJS.Platform
-  hostArch?: string
-}): string {
-  const arch = status.hostArch?.trim()
-  return arch ? `${status.hostPlatform ?? 'unknown'}-${arch}` : (status.hostPlatform ?? 'unknown')
-}
-
 /** Maps (kind, platform, arch) to release asset names, or null when Orca publishes no build for that target. */
 export function getRemoteServerReleaseAssets(
   kind: RemoteServerReleaseKind,

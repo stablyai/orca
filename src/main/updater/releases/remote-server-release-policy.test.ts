@@ -430,7 +430,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
       policy,
       { fetchReleaseTags, fetchLatestStableTag }
     )
-    expect(unsupported).toEqual({ kind: 'unsupported-platform' })
+    expect(unsupported).toEqual({ kind: 'not-available', delayedUpdate: null })
     expect(fetchReleaseTags).not.toHaveBeenCalled()
     expect(fetchLatestStableTag).not.toHaveBeenCalled()
 
@@ -449,7 +449,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     expect(fetchReleaseTags).not.toHaveBeenCalled()
   })
 
-  it('derives hostKind from updater.remote-control.v1 in the policy gate and maps unsupported platforms to releaseUnavailableForPlatform', async () => {
+  it('derives hostKind from updater.remote-control.v1 in the policy gate and reports no update for a system and CPU without a release asset', async () => {
     const policy = () => ({
       emergencyFloor: null,
       memberChannel: null,
@@ -508,19 +508,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     })
     expect(unsupported).toMatchObject({
       kind: 'respond',
-      response: {
-        ok: true,
-        result: {
-          status: {
-            state: 'error',
-            messageCode: 'releaseUnavailableForPlatform',
-            messageParams: { platform: 'linux-armv7l' },
-            message:
-              "No Orca release is built for this server's platform (linux-armv7l). Update it manually.",
-            userInitiated: true
-          }
-        }
-      }
+      response: { ok: true, result: { status: { state: 'not-available', userInitiated: true } } }
     })
   })
 

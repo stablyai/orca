@@ -3,7 +3,6 @@ import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/r
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { updaterFailureText } from '../../../../shared/updater/updater-failure-copy'
 import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
-import { formatRemoteServerPlatform } from '../../../updater/releases/remote-server-release-policy'
 
 export type RemoteServerUpdaterPolicyMethod =
   | 'updater.check'
@@ -53,13 +52,6 @@ export const snap = (
   }
 })
 
-// No published build for this host is a platform limit, not a team policy hold.
-export const unsupportedPlatform = (method: string, status: RuntimeStatus) =>
-  fail(
-    method,
-    'remote_update_manual_required',
-    updaterFailureText('releaseUnavailableForPlatform', {
-      platform: formatRemoteServerPlatform(status)
-    }),
-    status.runtimeId
-  )
+// No asset for this host's system and CPU: refuse as the host does when nothing newer is staged.
+export const notAvailable = (method: string, runtimeId: string | null) =>
+  fail(method, 'remote_update_not_available', 'remote_update_not_available', runtimeId)

@@ -14,7 +14,6 @@ import {
 } from '../../../updater/releases/updater-release-policy'
 import {
   effectiveTeamPolicyForServer,
-  formatRemoteServerPlatform,
   getRemoteServerReleaseAssets,
   readDesktopRemoteServerPolicyContext,
   readTeamRemoteServerPolicyContext,
@@ -33,7 +32,7 @@ import {
   cancelled,
   fail,
   snap,
-  unsupportedPlatform,
+  notAvailable,
   type RemoteServerUpdaterPolicyDecision,
   type RemoteServerUpdaterPolicyMethod
 } from './remote-server-updater-policy-responses'
@@ -115,15 +114,13 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       return blockedByPolicy(method, hostRuntimeId)
     }
     if (
-      teamManaged &&
-      expectedVersion &&
       getRemoteServerReleaseAssets(
         hostTarget.hostKind,
         hostTarget.hostPlatform,
         hostTarget.hostArch
       ) === null
     ) {
-      return unsupportedPlatform(method, hostStatus)
+      return notAvailable(method, hostRuntimeId)
     }
     if (
       teamManaged &&
@@ -183,14 +180,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     })
   }
   if (resolved.kind !== 'target') {
-    const coded =
-      resolved.kind === 'unsupported-platform'
-        ? updaterCodedMessage('releaseUnavailableForPlatform', {
-            platform: formatRemoteServerPlatform(hostStatus)
-          })
-        : updaterCodedMessage(
-            resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-          )
+    const coded = updaterCodedMessage(
+      resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
+    )
     return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
   }
   return {
