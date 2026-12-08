@@ -147,7 +147,12 @@ export function useNativeChatBtw({
   const interceptPick: NativeChatResumeCommand['interceptPick'] = useCallback(
     (pick) =>
       (item): void => {
-        if (item.kind === 'command' && item.orcaOwned && isNativeChatBtwCommand(item.name)) {
+        if (
+          item.kind === 'command' &&
+          item.orcaOwned &&
+          isNativeChatBtwCommand(item.name) &&
+          (readNativeChatComposerDraft(draftScopeKey)?.text.trimStart().startsWith('/') ?? true)
+        ) {
           editor.setDraft('/btw ')
           editor.setCaret(5)
           editor.textareaRef.current?.focus()
@@ -155,7 +160,7 @@ export function useNativeChatBtw({
         }
         pick(item)
       },
-    [editor]
+    [draftScopeKey, editor]
   )
 
   return { matchesDraft, consume, interceptPick, state, dismiss }
