@@ -13,11 +13,32 @@ import {
 import { clearClaudeResetGrantBackoffForTests, parseClaudeResetGrants } from './claude-reset-grants'
 import { claimClaudeResetGrant, resolveClaudeOrganizationUuid } from './claude-reset-grant-client'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { supplementCodexRateLimitResetCredits } from '../codex/codex-reset-credit-client'
 import { RateLimitService } from '../../service/rate-limit-service'
 import type * as ProxyModule from './claude-settings-proxy'
 
 const proxyHook: { override: null | (() => Promise<null>) } = vi.hoisted(() => ({
   override: null
+}))
+
+const cliVersionHook: { value: string | null } = vi.hoisted(() => ({
+  value: '2.1.337'
+}))
+
+vi.mock('../../../codex-cli/command', () => ({
+  resolveClaudeCommandAsync: async () => '/usr/local/bin/claude'
+}))
+
+vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
+  probeRecentClaudeCliVersion: async () => cliVersionHook.value
+}))
+
+vi.mock('../codex/codex-backend-auth', () => ({
+  CODEX_BACKEND_TIMEOUT_MS: 10_000,
+  getCodexBackendAuthHeaders: async () => ({
+    Authorization: 'Bearer secret-codex-token',
+    'ChatGPT-Account-Id': 'acct-secret'
+  })
 }))
 
 vi.mock('./claude-settings-proxy', async (importOriginal) => {
@@ -46,6 +67,7 @@ beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
+  cliVersionHook.value = '2.1.337'
   clearClaudeResetGrantBackoffForTests()
   tempDir = mkdtempSync(join(tmpdir(), 'orca-claude-reset-'))
 })
@@ -175,14 +197,54 @@ describe('getClaudeResetOffers', () => {
         claudeResetGrants: { grants, exhausted: ['five_hour'] }
       })
     ).toEqual([])
+    // Trusts server exhausted/atLimit below 100% (e.g. 94% weekly with Fable exhausted).
+    expect(
+      offers({
+        weekly: { usedPercent: 94 },
+        claudeResetGrants: {
+          grants,
+          exhausted: ['seven_day_overage_included'],
+          atLimit: true
+        }
+      }).map((o) => o.kind)
+    ).toEqual(['fable'])
+    expect(
+      offers({
+        weekly: { usedPercent: 94 },
+        claudeResetGrants: { grants, exhausted: [], atLimit: true }
+      }).map((o) => o.kind)
+    ).toEqual(['session', 'weekly', 'fable', 'full'])
+    expect(
+      offers({
+        weekly: { usedPercent: 45 },
+        claudeResetGrants: { grants, exhausted: [], atLimit: false }
+      })
+    ).toEqual([])
   })
 })
 
-describe('fetchActiveClaudeRateLimits grant read gating and 429 backoff', () => {
-  it('reads grants only for active host at 100% with unchanged headers and honors 429 Retry-After backoff', async () => {
+describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 429 backoff', () => {
+  it('sends Claude CLI UA only on grant reads, skips unknown CLI version, trusts at_limit at 94%, logs ineligible/failures without secrets, and honors 429 backoff', async () => {
     const requests: { url: string; headers: Record<string, string> }[] = []
-    let percent = 100
+    let percent = 94
     let grantStatus = 200
+    let grantBody: Record<string, unknown> = {
+      cedar_ember: {
+        eligible: true,
+        at_limit: true,
+        exhausted: ['seven_day_overage_included'],
+        grants: [
+          {
+            id: 'g_fable',
+            resets_left: 1,
+            ends_at: LATE,
+            usable_now: true,
+            clears: ['seven_day_overage_included'],
+            gives_back_weekly: true
+          }
+        ]
+      }
+    }
     setMainHttpClient({
       fetch: async (input, init) => {
         const url = String(input)
@@ -194,27 +256,14 @@ describe('fetchActiveClaudeRateLimits grant read gating and 429 backoff', () => 
           if (grantStatus !== 200) {
             return new Response('err', { status: grantStatus })
           }
-          return Response.json({
-            cedar_ember: {
-              eligible: true,
-              exhausted: ['five_hour'],
-              grants: [
-                {
-                  id: 'g_session',
-                  resets_left: 2,
-                  ends_at: LATE,
-                  usable_now: true,
-                  clears: ['five_hour']
-                }
-              ]
-            }
-          })
+          return Response.json(grantBody)
         }
-        return Response.json({ five_hour: { utilization: percent, resets_at: EARLY } })
+        return Response.json({ seven_day: { utilization: percent, resets_at: EARLY } })
       },
       proxySession: () => null
     })
 
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const auth = {
       configDir: tempDir,
       envPatch: { CLAUDE_CONFIG_DIR: tempDir },
@@ -222,24 +271,56 @@ describe('fetchActiveClaudeRateLimits grant read gating and 429 backoff', () => 
     }
     await fetchActiveClaudeRateLimits({ includeResetGrants: false, authPreparation: auth })
     await fetchActiveClaudeRateLimits({ authPreparation: { ...auth, runtime: 'wsl' } })
-    percent = 45
-    await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(requests.every((r) => r.url === 'https://api.anthropic.com/api/oauth/usage')).toBe(true)
 
+    // Unknown CLI version skips grant read and logs a warn.
     requests.length = 0
-    percent = 100
+    cliVersionHook.value = null
+    const unknownVer = await fetchActiveClaudeRateLimits({ authPreparation: auth })
+    expect(requests.map((r) => r.url)).toEqual(['https://api.anthropic.com/api/oauth/usage'])
+    expect(unknownVer.claudeResetGrants).toBeUndefined()
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('version unknown'))
+
+    // Known CLI version sends claude-cli/<v> (external, cli) without x-app, while routine poll keeps claude-code/2.1.0.
+    requests.length = 0
+    warnSpy.mockClear()
+    cliVersionHook.value = '2.1.337'
     const active = await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(requests.map((r) => r.url)).toEqual([
       'https://api.anthropic.com/api/oauth/usage',
       'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
     ])
-    expect(requests[1].headers['user-agent']).toBe('claude-code/2.1.0')
+    expect(requests[0].headers['user-agent']).toBe('claude-code/2.1.0')
+    expect(requests[1].headers['user-agent']).toBe('claude-cli/2.1.337 (external, cli)')
     expect(requests[1].headers['x-app']).toBeUndefined()
-    expect(active.claudeResetGrants?.grants.map((g) => g.id)).toEqual(['g_session'])
+    expect(active.claudeResetGrants?.atLimit).toBe(true)
+    expect(active.claudeResetGrants?.grants.map((g) => g.id)).toEqual(['g_fable'])
+    expect(getClaudeResetOffers(active, NOW).map((o) => o.grantId)).toEqual(['g_fable'])
+
+    // Ineligible response logs reason without leaking token or email.
+    warnSpy.mockClear()
+    grantBody = { cedar_ember: { eligible: false, ineligible_reason: 'surface', grants: [] } }
+    const ineligible = await fetchActiveClaudeRateLimits({ authPreparation: auth })
+    expect(ineligible.claudeResetGrants).toBeUndefined()
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('ineligible'),
+      expect.objectContaining({ reason: 'surface' })
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('test-token')
+
+    // Non-OK response logs status without leaking token.
+    warnSpy.mockClear()
+    grantStatus = 502
+    await fetchActiveClaudeRateLimits({ authPreparation: auth })
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('read failed'),
+      expect.objectContaining({ status: 502 })
+    )
 
     // 429 on grant discovery records Retry-After backoff while keeping main usage ok, even past 64 scopes.
     requests.length = 0
     grantStatus = 429
+    percent = 100
     for (let pass = 0; pass < 2; pass += 1) {
       for (let i = 0; i < 65; i += 1) {
         const res = await fetchActiveClaudeRateLimits({
@@ -337,8 +418,40 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
     ).toBe('reset')
     expect(calls[0].url).toBe('https://api.anthropic.com/api/organizations/org-1/reset_rate_limits')
     expect(calls[0].body).toEqual({ program: 'cedar_ember', grant_id: 'g_1', request_id: 'req-1' })
-    expect(calls[0].headers['user-agent']).toBe('claude-code/2.1.0')
+    expect(calls[0].headers['user-agent']).toBe('claude-cli/2.1.337 (external, cli)')
     expect(calls[0].headers['x-app']).toBeUndefined()
+
+    // Unknown CLI version skips redeem without HTTP and logs a warn.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const callsBeforeUnknown = calls.length
+    expect(
+      await claimClaudeResetGrant({
+        token: 'tok',
+        organizationUuid: 'org-1',
+        grantId: 'g_1',
+        requestId: 'req-unknown',
+        cliVersion: null
+      })
+    ).toBe('failed')
+    expect(calls).toHaveLength(callsBeforeUnknown)
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('version unknown'))
+
+    // Ineligible redeem logs warn without leaking token.
+    warnSpy.mockClear()
+    nextResponse = () => Response.json({ result: 'ineligible' })
+    expect(
+      await claimClaudeResetGrant({
+        token: 'secret-redeem-token',
+        organizationUuid: 'org-1',
+        grantId: 'g_1',
+        requestId: 'req-ineligible'
+      })
+    ).toBe('ineligible')
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('did not reset'),
+      expect.objectContaining({ outcome: 'ineligible' })
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret-redeem-token')
 
     const cases: [() => Response | Promise<Response>, string, boolean][] = [
       [() => Response.json({ result: 'unavailable', reason: 'not_next_grant' }), 'notNext', false],
@@ -573,5 +686,45 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     postGates[2].resolve(Response.json({ result: 'reset', resets_left: 1, cleared: ['five_hour'] }))
     await stopInFlight
     expect(counts().getCount).toBe(getsBeforeStop)
+  })
+})
+
+describe('supplementCodexRateLimitResetCredits failure logging', () => {
+  it('logs a warn on non-OK status or thrown error without leaking auth headers', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const baseLimits = {
+      provider: 'codex' as const,
+      session: {
+        usedPercent: 100,
+        resetsAt: Date.parse(EARLY),
+        windowMinutes: 300,
+        resetDescription: '5h'
+      },
+      weekly: null,
+      updatedAt: NOW,
+      error: null,
+      status: 'ok' as const
+    }
+
+    const res503 = await supplementCodexRateLimitResetCredits(
+      baseLimits,
+      async () => new Response('down', { status: 503 })
+    )
+    expect(res503).toBe(baseLimits)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[codex-reset-credits] read failed'),
+      expect.objectContaining({ status: 503 })
+    )
+
+    warnSpy.mockClear()
+    const resErr = await supplementCodexRateLimitResetCredits(baseLimits, async () => {
+      throw new TypeError('network down')
+    })
+    expect(resErr).toBe(baseLimits)
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[codex-reset-credits] read failed'),
+      expect.objectContaining({ error: 'TypeError' })
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret-codex-token')
   })
 })

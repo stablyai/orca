@@ -187,14 +187,18 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       ['seven_day', [weekly, previous?.weekly]],
       ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
     ])
+    const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
+    const retainedExhausted = inheritedExhausted.filter((limit) => {
+      const pair = liveByLimit.get(limit)
+      return !pair || (pair[0] ? pair[0].usedPercent > 0 : !pair[1])
+    })
+    const clearedExhausted = inheritedExhausted.length > 0 && retainedExhausted.length === 0
     const claudeResetGrants =
       sameLogin && inherited.claudeResetGrants
         ? {
             ...inherited.claudeResetGrants,
-            exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
-              const pair = liveByLimit.get(limit)
-              return !pair || (pair[0] ? pair[0].usedPercent >= 100 : !pair[1])
-            })
+            exhausted: retainedExhausted,
+            ...(clearedExhausted ? { atLimit: false } : {})
           }
         : undefined
     this.applyLiveUsage(
