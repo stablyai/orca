@@ -11,6 +11,7 @@ import type { BotRosterClient } from '../../../../../shared/bot-roster'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { systemPowerGeneration } from '../../../../power/system-power-lifecycle'
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { clientAskCallerBotId } from './client-ask-root-session'
 
 export type ClientAskListener = {
   deviceId: string
@@ -32,6 +33,8 @@ export type ClientAskListener = {
   /** The pull that put this here: only it may end or refresh it, since one session's pulls overlap
    *  across a reconnect. */
   pullId: number
+  /** True while that pull is open on this server (cleared when it ends; an abort removes the entry). */
+  inFlight: boolean
 }
 
 export type ClientAskPull = {
@@ -58,13 +61,14 @@ export function monotonicNow(): number {
   return performance.now()
 }
 
-// performance.now() stops while the system sleeps on Linux, so a computer last seen before this
-// computer's latest suspend or resume counts as live only once it pulls again; one still connected
-// pulls again at once. A headless server gets no power events, so there only the lease applies.
+// performance.now() stops while the system sleeps on Linux, so an idle listener last seen before
+// a suspend or resume counts as live only once it pulls again; a pull still held open stays live
+// until the server ends it (bounded by MAX_PULL_WAIT_MS) or its caller aborts.
 const isLive = (listener: ClientAskListener, now: number, generation: number): boolean =>
-  listener.powerGeneration === generation &&
-  now - listener.seenAt >= 0 &&
-  now - listener.seenAt <= CLIENT_ROSTER_LIVE_MS
+  listener.inFlight ||
+  (listener.powerGeneration === generation &&
+    now - listener.seenAt >= 0 &&
+    now - listener.seenAt <= CLIENT_ROSTER_LIVE_MS)
 
 /** The runtime whose server the computers listen on; a test's runtimes keep separate listeners. */
 export type ClientAskListenerOwner = Pick<OrcaRuntimeService, 'getOrchestrationDb'>
@@ -139,7 +143,8 @@ export function clientAskPullStarted(
     ...(pull.moreBots ? { moreBots: true as const } : {}),
     seenAt: now,
     powerGeneration: generation,
-    pullId: (lastPullId += 1)
+    pullId: (lastPullId += 1),
+    inFlight: true
   })
   const ofDevice = [...listeners].filter(
     ([other, listener]) => other !== key && listener.deviceId === caller.deviceId
@@ -172,9 +177,12 @@ export function clientAskPullEnded(
   }
   if (outcome === 'caller_gone') {
     listeners.delete(pull.key)
-  } else if (pull.powerGeneration === generation) {
-    // A pull begun before a suspend or resume proves nothing about the computer after it.
-    current.seenAt = now
+  } else {
+    current.inFlight = false
+    if (pull.powerGeneration === generation) {
+      // A pull begun before a suspend or resume proves nothing about the computer after it.
+      current.seenAt = now
+    }
   }
 }
 
@@ -260,6 +268,17 @@ export function connectedClientRosters(
   return clients
 }
 
+/** `connectedClientRosters` scoped to a caller address or Orca session ID via the shared caller rule. */
+export function connectedClientRostersFor(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'bots' | 'getExistingOrchestrationDbForReceipts' | 'getOrchestrationDb'
+  >,
+  caller: string | null | undefined
+): BotRosterClient[] {
+  return connectedClientRosters(runtime, clientAskCallerBotId(runtime, caller))
+}
+
 /** The name a computer last pulled with since this Orca started; null for one it hasn't seen. */
 export function lastClientAskName(owner: ClientAskListenerOwner, selector: string): string | null {
   const names = namesByOwner.get(owner)
@@ -312,12 +331,9 @@ export function requireListeningClient(
   if (!client) {
     const known = lastClientAskName(owner, selector)
     const name = (known ? toSafeDisplayLine(known) : '') || toSafeDisplayLine(selector) || selector
-    const notSent = nothingDone
-      ? `${nothingDone.charAt(0).toLowerCase()}${nothingDone.slice(1)}`
-      : 'nothing was sent.'
     throw new OrchestrationError(
       'remote_runtime_unavailable',
-      `${name} isn't connected right now; ${notSent} Try again when it's online.`,
+      `${name} isn't connected right now; nothing was sent. Try again when it's online.`,
       { effectsApplied: false }
     )
   }

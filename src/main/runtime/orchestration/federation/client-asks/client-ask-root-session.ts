@@ -1,4 +1,11 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { botOfSession } from '../../../../bots/bot-session-tabs'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 
 // Coordinator chains are a few levels deep; the bound only stops a corrupt cycle.
 const MAX_CHAIN = 32
@@ -18,4 +25,21 @@ export function clientAskRootSession(db: OrchestrationDb, address: string): stri
     current = coordinator
   }
   return current
+}
+
+/** The agent ID a caller acts for when listing or messaging paired computers: its own chat's agent,
+ *  or for a worker, the agent owning the coordinator at the top of its chain. Accepts either a
+ *  mailbox address (`orca_session_id:…` / `term_…`) or a bare Orca session ID. */
+export function clientAskCallerBotId(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDbForReceipts'>,
+  caller: string | null | undefined
+): string | null {
+  if (!caller) {
+    return null
+  }
+  const address = isOrcaSessionId(caller) ? formatOrcaSessionAddress(caller) : caller
+  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const root = db ? clientAskRootSession(db, address) : address
+  const sessionId = parseOrcaSessionAddress(root)
+  return (sessionId && botOfSession(runtime.bots, sessionId)?.id) ?? null
 }

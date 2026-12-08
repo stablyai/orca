@@ -126,13 +126,14 @@ describe("the computers a server's bot list names", () => {
 
   it('never lets a computer that went silent hide or block a live one its address names', () => {
     const owner = serverOwner()
-    // B once pulled named as A's id, then crashed; A keeps pulling.
-    clientAskPullStarted(
+    // B once pulled named as A's id, its pull ended, then it crashed; A keeps pulling.
+    const staleB = clientAskPullStarted(
       owner,
       { deviceId: 'device_b', fingerprint: 'fp_b' },
       { session: 'sb', installationId: 'install_b', name: 'install_a' },
       1_000
-    )
+    )!
+    clientAskPullEnded(owner, staleB, 'answered', 1_000)
     const live = 1_000 + CLIENT_ROSTER_LIVE_MS + 500
     clientAskPullStarted(
       owner,
@@ -165,7 +166,12 @@ describe("the computers a server's bot list names", () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(5_000)
     const wall = vi.spyOn(Date, 'now').mockReturnValue(10_000_000)
     try {
-      pullAs(owner, 'device_a', { installationId: UUID_A })
+      const pullA = clientAskPullStarted(
+        owner,
+        { deviceId: 'device_a', fingerprint: 'fp_a' },
+        { session: 's_a', installationId: UUID_A, name: 'Mac', bots: [] }
+      )!
+      clientAskPullEnded(owner, pullA, 'answered')
       // The system clock is set back an hour, while elapsed time moves past the lease.
       wall.mockReturnValue(10_000_000 - 3_600_000)
       clock.mockReturnValue(5_000 + CLIENT_ROSTER_LIVE_MS + 1)
@@ -189,12 +195,13 @@ describe("the computers a server's bot list names", () => {
       { session: 'old', installationId: UUID_A, name: 'Mac' },
       1_000
     )!
-    clientAskPullStarted(
+    const newer = clientAskPullStarted(
       owner,
       caller,
       { session: 'new', installationId: UUID_A, name: 'Mac' },
       2_000
-    )
+    )!
+    clientAskPullEnded(owner, newer, 'answered', 2_000)
     clientAskPullEnded(owner, old, 'caller_gone', 3_000)
     clientAskPullEnded(owner, old, 'answered', 90_000)
 
@@ -294,7 +301,8 @@ describe('a suspend or resume on this computer', () => {
 
   it('counts a computer seen before it again once it pulls after it, and keeps it on an answer', () => {
     const owner = serverOwner()
-    one(owner, 1_000, 0)
+    const before = one(owner, 1_000, 0)
+    clientAskPullEnded(owner, before, 'answered', 1_050, 0)
     expect(connectedClientRosters(owner, null, 1_100, 2)).toEqual([])
     const after = one(owner, 1_200, 2)
     expect(connectedClientRosters(owner, null, 1_300, 2)).toHaveLength(1)
@@ -302,27 +310,54 @@ describe('a suspend or resume on this computer', () => {
     expect(listeningClients(owner, 'install_a')[0]?.seenAt).toBe(1_400)
   })
 
-  it('fails fast for a lone computer last seen before sleep until it pulls again after wake', () => {
+  it('keeps a held pull live across a sleep, and refuses a computer with no pull for 60 s after wake', () => {
     const owner = serverOwner()
-    one(owner, 1_000, 0)
-    expect(connectedClientRosters(owner, null, 2_000, 2)).toEqual([])
-    expect(() =>
-      requireListeningClient(owner, 'install_a', 'Nothing was sent.', null, 2_000, 2)
-    ).toThrow("Mac A isn't connected right now; nothing was sent. Try again when it's online.")
-
-    // Reachable again on its first pull after the server wakes.
-    one(owner, 2_500, 2)
-    expect(connectedClientRosters(owner, null, 2_600, 2).map((c) => c.onClient)).toEqual([
+    // Pull is still held open when the server suspends (1) and resumes (2): send succeeds.
+    const held = one(owner, 1_000, 0)
+    expect(connectedClientRosters(owner, null, 2_000, 2).map((c) => c.onClient)).toEqual([
       'install_a'
     ])
     expect(
-      requireListeningClient(owner, 'install_a', 'Nothing was sent.', null, 2_600, 2).deviceId
+      requireListeningClient(owner, 'install_a', 'Nothing was sent.', null, 2_000, 2).deviceId
     ).toBe('device_a')
+
+    // Once that pre-sleep pull finishes without a new pull after wake, it is no longer live.
+    clientAskPullEnded(owner, held, 'answered', 2_500, 2)
+    expect(connectedClientRosters(owner, null, 2_600, 2)).toEqual([])
+    expect(() =>
+      requireListeningClient(owner, 'install_a', 'Nothing was sent.', null, 2_600, 2)
+    ).toThrow("Mac A isn't connected right now; nothing was sent. Try again when it's online.")
+
+    // After a post-wake pull completes, going 60 s without pulling again is refused.
+    const afterWake = one(owner, 3_000, 2)
+    clientAskPullEnded(owner, afterWake, 'answered', 3_500, 2)
+    expect(
+      requireListeningClient(
+        owner,
+        'install_a',
+        'Nothing was sent.',
+        null,
+        3_500 + CLIENT_ROSTER_LIVE_MS,
+        2
+      ).deviceId
+    ).toBe('device_a')
+    expect(connectedClientRosters(owner, null, 3_501 + CLIENT_ROSTER_LIVE_MS, 2)).toEqual([])
+    expect(() =>
+      requireListeningClient(
+        owner,
+        'install_a',
+        'Nothing was sent.',
+        null,
+        3_501 + CLIENT_ROSTER_LIVE_MS,
+        2
+      )
+    ).toThrow("Mac A isn't connected right now; nothing was sent. Try again when it's online.")
   })
 
-  it('counts a suspend alone, before any resume', () => {
+  it('counts a suspend alone for an idle listener, before any resume', () => {
     const owner = serverOwner()
-    one(owner, 1_000, 0)
+    const pull = one(owner, 1_000, 0)
+    clientAskPullEnded(owner, pull, 'answered', 1_050, 0)
     expect(connectedClientRosters(owner, null, 1_100, 0)).toHaveLength(1)
     expect(connectedClientRosters(owner, null, 1_100, 1)).toEqual([])
     expect(() =>

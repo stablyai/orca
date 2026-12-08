@@ -1,10 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  formatOrcaSessionAddress,
+  parseOrcaSessionAddress
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { clientAskPullStarted } from '../../orchestration/federation/client-asks/client-ask-listeners'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import {
+  clientAskPullStarted,
+  requireListeningClient
+} from '../../orchestration/federation/client-asks/client-ask-listeners'
+import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from './bots'
 
@@ -79,7 +88,8 @@ describe("bots.roster's paired computers", () => {
           getConversation: (sessionId: string) => {
             const workspaceId = workspaceBySession.get(sessionId)
             return workspaceId ? { location: { workspaceId } } : null
-          }
+          },
+          listConversations: () => []
         }
       }
     } as unknown as StructuredAgentSessionHost)
@@ -157,6 +167,57 @@ describe("bots.roster's paired computers", () => {
           }
         ]
       })
+
+      // A worker started by shared-agent sees the exact computers and agents its send reaches.
+      const db = new OrchestrationDb(':memory:')
+      runtime.setOrchestrationDb(db)
+      try {
+        const workerSessionId = parseOrcaSessionAddress(
+          'orca_session_id:33333333-3333-4333-8333-333333333333'
+        )!
+        const workerAddress = formatOrcaSessionAddress(workerSessionId)
+        const coordinatorAddress = `orca_session_id:${sharedAgent.chatSessionId}`
+        const run = db.createRun({
+          objective: 'Worker run',
+          coordinatorHandle: coordinatorAddress,
+          coordinatorPaneKey: null
+        })
+        const task = db.createTask({
+          runId: run.id,
+          spec: 'Subtask'
+        })
+        db.createDispatchContext({
+          taskId: task.id,
+          assigneeHandle: workerAddress,
+          creator: { kind: 'terminal', handle: coordinatorAddress },
+          maxDepth: 3
+        })
+
+        expect(await rosterFor(workerSessionId)).toMatchObject({
+          clients: [
+            {
+              name: 'Cedar Laptop',
+              onClient: 'install_both',
+              bots: [{ id: 'share-bot', name: 'Share Agent' }]
+            },
+            {
+              name: 'Maple Laptop',
+              onClient: 'install_share_only',
+              bots: [{ id: 'maple-bot', name: 'Maple Agent' }]
+            }
+          ]
+        })
+        const workerBotId = clientAskCallerBotId(runtime, workerAddress)
+        expect(
+          requireListeningClient(runtime, 'install_both', 'Nothing was sent.', workerBotId).deviceId
+        ).toBe('device_share')
+        expect(
+          requireListeningClient(runtime, 'install_share_only', 'Nothing was sent.', workerBotId)
+            .deviceId
+        ).toBe('device_share_only')
+      } finally {
+        db.close()
+      }
     } finally {
       setStructuredAgentSessionHost(null)
     }
