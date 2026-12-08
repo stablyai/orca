@@ -231,7 +231,12 @@ export function BotPicturePicker({
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="xs" onClick={() => fileRef.current?.click()}>
+          <Button
+            type="button"
+            variant="disclosure"
+            size="xs"
+            onClick={() => fileRef.current?.click()}
+          >
             <ImageUp />
             {t('bots.new.upload', 'Upload')}
           </Button>
@@ -245,10 +250,9 @@ export function BotPicturePicker({
       {withGenerate ? (
         <Button
           type="button"
-          variant="ghost"
+          variant="disclosure"
           size="xs"
           aria-pressed={generating}
-          className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
           onClick={() => {
             setGenerating(!generating)
             if (!generating) {
