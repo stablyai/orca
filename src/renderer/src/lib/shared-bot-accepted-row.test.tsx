@@ -439,33 +439,51 @@ describe('opening it from anywhere while it connects', () => {
 
 describe('the hand-off once the host lists it', () => {
   const hostHome = { ...ownHomes[0], id: 'fw-host-ivy', name: 'Ivy', executionHostId: HOST }
-  // The host's answers to the hand-off's requests, held until released.
-  function holdHostCalls(): () => void {
-    let release = (): void => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    Reflect.set(window.api, 'runtimeEnvironments', {
-      call: async () => {
-        await held
-        throw new Error('host call failed')
-      }
-    })
-    return release
-  }
-
   async function clickThenList(leave?: 'navigate' | 'creation'): Promise<string | null> {
-    useAppStore.setState({ folderWorkspaces: [...ownHomes, hostHome] })
+    useAppStore.setState({ folderWorkspaces: ownHomes })
     act(() => {
       activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
     })
-    const release = holdHostCalls()
+    const started = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    const opened = Promise.withResolvers<boolean>()
+    useAppStore.setState({
+      fetchFolderWorkspaces: async () => {
+        useAppStore.setState({ folderWorkspaces: [...ownHomes, hostHome] })
+      }
+    })
+    clearRuntimeCompatibilityCache()
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      call: async ({ method }: { method: string }) => {
+        if (method === 'status.get') {
+          return { id: 's', ok: true, result: { protocolVersion: RUNTIME_PROTOCOL_VERSION } }
+        }
+        if (method === 'bots.chat.open') {
+          started.resolve()
+          await held.promise
+          throw new Error('Synthetic host Home open failure')
+        }
+        return { id: 'r', ok: true, result: { bots: [hostIvy] } }
+      }
+    })
     await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
-    await act(async () => void (await openBotHomeTab(readHostBots(HOST)[0])))
+    act(() => {
+      expect(
+        rememberSharedBotOpen(readHostBots(HOST)[0], (listed, current) => {
+          const opening = openBotHomeTab(listed, { current })
+          opened.resolve(opening)
+          return opening
+        })
+      ).toBe(true)
+    })
     await mainPublishes({
       hosts: [{ ...accepted, link: 'live', accepting: false }],
       sharing: true,
       requests: []
     })
     await act(async () => publishBots([hostIvy], ANSWER, HOST))
+    await started.promise
+    expect(useAppStore.getState().activeWorktreeId).toBe('folder:fw-mine-a')
     if (leave === 'navigate') {
       act(() => {
         activateAndRevealFolderWorkspace('fw-mine-b', { executionHostId: LOCAL_EXECUTION_HOST_ID })
@@ -478,13 +496,19 @@ describe('the hand-off once the host lists it', () => {
       })
     }
     await act(async () => {
-      release()
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      held.resolve()
+      expect(await opened.promise).toBe(leave === undefined)
     })
     return useAppStore.getState().activeWorktreeId
   }
 
-  afterEach(() => useAppStore.setState({ folderWorkspaces: [] }))
+  afterEach(() => {
+    useAppStore.setState({
+      folderWorkspaces: [],
+      fetchFolderWorkspaces: useAppStore.getInitialState().fetchFolderWorkspaces
+    })
+    clearRuntimeCompatibilityCache()
+  })
 
   it('opens the agent when the user waited', async () => {
     expect(await clickThenList()).toBe('folder:fw-host-ivy')

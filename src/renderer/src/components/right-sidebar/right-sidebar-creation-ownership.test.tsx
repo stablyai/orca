@@ -558,8 +558,18 @@ describe('right sidebar outside bots', () => {
     const { container } = render(<Shell />)
     step(() => useAppStore.getState().toggleRightSidebar())
     const root = within(container)
-    const savedQuery = saved ? 'saved search' : ''
     const searchInput = () => root.getByRole<HTMLInputElement>('combobox', { name: 'Search files' })
+    const expectRestoredSearch = (): void => {
+      if (saved) {
+        expect(searchInput().value).toBe('saved search')
+      } else {
+        expect(root.queryByRole('combobox', { name: 'Search files' })).toBeNull()
+        expect(
+          root.getByRole('button', { name: 'Search files' }).getAttribute('aria-expanded')
+        ).toBe('false')
+        expect(useAppStore.getState().fileSearchStateByWorktree[NORMAL]).toBeUndefined()
+      }
+    }
     if (saved) {
       expect(searchInput().value).toBe('saved search')
     }
@@ -581,9 +591,9 @@ describe('right sidebar outside bots', () => {
     expect(s.rightSidebarExplorerView).toBe('files')
     expect(s.rightSidebarExplorerViewByWorktree[NORMAL]).toBe(saved ? 'search' : undefined)
     expect(s.pendingExplorerReveal).toBeNull()
-    expect(searchInput().value).toBe(savedQuery)
+    expectRestoredSearch()
     step(() => visit(NORMAL))
-    expect(searchInput().value).toBe(savedQuery)
+    expectRestoredSearch()
     expect(useAppStore.getState().rightSidebarExplorerView).toBe(saved ? 'search' : 'files')
   })
 
