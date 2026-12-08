@@ -146,9 +146,25 @@ function buildSeededSections(
       label: 'lee@example.test',
       sub: 'Pro',
       active: false,
-      limits: null,
+      limits:
+        mode === 'stale-missing'
+          ? null
+          : makeLimits('claude', {
+              session: {
+                usedPercent: 64,
+                windowMinutes: 300,
+                resetsAt: NOW + 140 * MIN,
+                resetDescription: null
+              },
+              weekly: {
+                usedPercent: 58,
+                windowMinutes: 10_080,
+                resetsAt: NOW + 8120 * MIN,
+                resetDescription: null
+              }
+            }),
       isFetching: false,
-      notChecked: true,
+      notChecked: mode === 'stale-missing',
       now: NOW
     })
   ]
@@ -326,11 +342,23 @@ function buildSeededReadings(): UsageReadingsSnapshot {
       [1.2, 23],
       [0.5, 33]
     ]),
+    mk('claude', 'lee', 'session', 300, NOW + 140 * MIN, [
+      [2.4, 12],
+      [1.8, 28],
+      [1.2, 46],
+      [0.5, 60]
+    ]),
     mk('claude', 'mia', 'weekly', 10_080, NOW + 96 * hour, [
       [64, 4],
       [48, 11],
       [24, 20],
       [4, 27]
+    ]),
+    mk('claude', 'lee', 'weekly', 10_080, NOW + 92 * hour, [
+      [64, 14],
+      [48, 29],
+      [24, 45],
+      [4, 56]
     ])
   ]
   const series: UsageReadingsSnapshot['series'] = {}

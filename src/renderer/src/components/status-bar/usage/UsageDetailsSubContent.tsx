@@ -14,6 +14,7 @@ import {
 import { formatTimeAgo, ProviderIcon } from './provider-usage-panel'
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageDetailsViewPicker, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
+import { USAGE_ACCOUNT_CHART_DOT } from './usage-trend-series'
 import type { UsageDetailsAgentSection } from './usage-details-model'
 import { AccountRowBars, RowFactsTooltipContent } from './UsageDetailsRow'
 
@@ -246,8 +247,10 @@ export function UsageDetailsSubContentView({
                     />
                     {multi ? (
                       <div className="max-w-[460px]">
-                        {section.accounts.map((account) => {
+                        {section.accounts.map((account, accountIdx) => {
                           const rowKey = `${section.provider}:${account.id}`
+                          const dotClass =
+                            USAGE_ACCOUNT_CHART_DOT[accountIdx % USAGE_ACCOUNT_CHART_DOT.length]
                           return (
                             <Tooltip
                               key={account.id}
@@ -290,6 +293,13 @@ export function UsageDetailsSubContentView({
                                   <span className="flex w-3.5 shrink-0 justify-center">
                                     {account.active ? <Check className="size-3.5" /> : null}
                                   </span>
+                                  {view === 'trend' ? (
+                                    <span
+                                      aria-hidden
+                                      data-usage-account-dot={account.id}
+                                      className={cn('size-2 shrink-0 rounded-full', dotClass)}
+                                    />
+                                  ) : null}
                                   <span className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate">{account.label}</span>
                                     {account.sub ? (
