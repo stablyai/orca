@@ -59,6 +59,10 @@ export async function preparePinnedClaudeLaunch(
     if (!(await isClaudeProfileHomeDirectory(profile.home))) {
       throw claudeProfileMissing()
     }
+    // The login can go while the refresh runs; refuse rather than start Claude signed out.
+    if (!router.accountLogin(accountId)) {
+      throw claudeBotAccountUnavailable()
+    }
   }
   const home = profile?.home ?? null
   return {

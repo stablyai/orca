@@ -15,7 +15,13 @@ import { pinnedClaudeAccountProfile } from './claude-profile-pinned-launch'
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'describe' | 'accountHome' | 'savedAccount' | 'userConfigDir' | 'userHome'
+    | 'selectedProfile'
+    | 'describe'
+    | 'accountHome'
+    | 'savedAccount'
+    | 'userConfigDir'
+    | 'userHome'
+    | 'envReady'
   >,
   availability: 'checked' | 'identity' = 'checked',
   pinnedAccountId?: string | null
@@ -39,6 +45,11 @@ export async function claudeRoutedHomeAsync(
   if (!(await login(profile.home))) {
     // Reuse a matching System default login until the account signs in separately.
     const saved = router.savedAccount(profile.accountId)
+    if (pinnedAccountId && availability === 'checked') {
+      // System default's folder can come from the login shell; refusing before it is read would
+      // refuse a signed-in pin at startup.
+      await router.envReady
+    }
     const systemDefault = await login(router.userConfigDir())
     if (saved && systemDefault && isSameClaudeLogin(saved, systemDefault)) {
       return null
