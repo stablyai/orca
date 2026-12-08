@@ -26684,7 +26684,15 @@
     "unmeasuredTerminals": "측정되지 않은 터미널",
     "sharedWithTeammates": "팀원과 공유됨",
     "teammateTerminal": "터미널",
-    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다."
+    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
+    "homeFolder": "홈 폴더",
+    "moreActions": "추가 작업",
+    "stale": "오래됨",
+    "restartLocalMenu": "로컬 데몬 다시 시작…",
+    "noWorkspacesRunning": "실행 중인 워크스페이스 또는 에이전트 없음",
+    "terminalsWithNoTab_other": "탭 없는 터미널 {{count}}개",
+    "endTerminalsWithNoTab_other": "탭 없는 터미널 {{count}}개 종료",
+    "killAllSessionsMenu": "모든 세션 강제 종료…"
   },
   "workspaceSpace": {
     "table": {
@@ -26695,7 +26703,10 @@
       "linked": "연결됨",
       "linkedAndScannedCount_one": "연결된 워크트리 {{size}} · 워크스페이스 {{count}}개",
       "linkedAndUnavailable": "연결된 워크트리의 {{value0}} · {{value1}}을(를) 사용할 수 없습니다.",
-      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개"
+      "linkedAndScannedCount_other": "연결된 워크트리에서 {{size}} 사용 · 워크스페이스 {{count}}개",
+      "rescan": "다시 스캔",
+      "notScanned": "스캔 안 됨",
+      "scanFailed": "스캔 실패"
     },
     "changes": {
       "empty": "일치하는 파일이 없습니다.",

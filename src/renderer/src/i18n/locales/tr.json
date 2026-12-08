@@ -26665,7 +26665,10 @@
       "linkedAndUnavailable": "Bağlı worktree'lerde {{value0}} · {{value1}} kullanılamıyor",
       "linked": "Bağlı",
       "linkedAndScannedCount_other": "Bağlantılı worktree'lerde {{size}} · {{count}} çalışma alanı",
-      "linkedAndScannedCount_one": "Bağlantılı worktree'lerde {{size}} · {{count}} çalışma alanı"
+      "linkedAndScannedCount_one": "Bağlantılı worktree'lerde {{size}} · {{count}} çalışma alanı",
+      "rescan": "Yeniden tara",
+      "notScanned": "Taranmadı",
+      "scanFailed": "Tarama başarısız oldu"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Klasör ayrıntıları geçmiş taramalarla birlikte kaydedilmez. Bu çalışma alanını incelemek için yenileyin."
@@ -26790,7 +26793,17 @@
     "unmeasuredTerminals": "Ölçülmeyen terminaller",
     "sharedWithTeammates": "Takım arkadaşlarıyla paylaşılan",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "{{name}} adlı kişinin terminalini zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz."
+    "killTeammateTerminal": "{{name}} adlı kişinin terminalini zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz.",
+    "homeFolder": "Ana klasör",
+    "moreActions": "Diğer işlemler",
+    "stale": "Güncel değil",
+    "restartLocalMenu": "Yerel arka plan hizmetini yeniden başlat…",
+    "noWorkspacesRunning": "Hiçbir çalışma alanı veya ajan çalışmıyor",
+    "terminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminal",
+    "terminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminal",
+    "endTerminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminali sonlandır",
+    "endTerminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminali sonlandır",
+    "killAllSessionsMenu": "Tüm oturumları sonlandır…"
   },
   "browserExtensions": {
     "permission": {
