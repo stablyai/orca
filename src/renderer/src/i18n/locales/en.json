@@ -32889,7 +32889,8 @@
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
         "addToDiscord": "Add to Discord",
-        "linkButton": "Link Discord"
+        "linkButton": "Link Discord",
+        "done": "Done"
       },
       "connection": {
         "installedBy": "installed by {{name}}",
@@ -32939,6 +32940,64 @@
         "title": "Sign out of Discord as @{{username}}?",
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
+      }
+    },
+    "lark": {
+      "setup": {
+        "thisComputer": "this computer",
+        "addTitle": "Add {{name}} to {{service}}",
+        "isIn": "{{name}} is in {{service}}",
+        "pendingTitle": "Waiting for admin approval",
+        "connectTitle": "Connect Feishu / Lark",
+        "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
+        "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
+        "pendingStatus": "Waiting for approval in {{org}}…",
+        "copyAdminLink": "Copy admin approval link",
+        "checkAgain": "Check again",
+        "useQrInstead": "Use QR code instead",
+        "step1Title": "Choose Feishu or Lark",
+        "step1Note": "Creates a dedicated {{service}} app for {{name}} with permission to read group messages so it can follow replies in its threads. Your org admin may need to approve this permission.",
+        "step2Title": "Scan QR code in {{service}}",
+        "step2Preview": "Scan with the {{service}} app to create {{name}}’s bot and connect it to {{host}}.",
+        "refreshQr": "Refresh QR code",
+        "waitingScan": "Waiting for scan in {{service}}…",
+        "qrExpiry": "Expires in {{time}}. Switches automatically if you scan with {{otherService}}.",
+        "qrGroupNote": "Requests group-message access so {{name}} can follow thread replies without <code>@{{name}}</code>. Your org admin may need to approve it.",
+        "copyQrLink": "Copy registration link",
+        "manualShort": "Set up manually",
+        "manualLink": "Set up manually with App ID & Secret",
+        "openInBrowser": "Open in browser",
+        "showQr": "Show QR code",
+        "tryIt": "Try it in {{service}}",
+        "tryItDm": "Direct message {{name}}",
+        "tryItGroup": "or mention in any group {{name}} is in",
+        "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
+        "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
+        "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
+        "openService": "Open in {{service}}"
+      },
+      "service": {
+        "feishu": "Feishu",
+        "lark": "Lark"
+      },
+      "manual": {
+        "step1": "Open {{service}} Developer Console and create a Custom App named {{name}}.",
+        "step2": "Enable Bot and batch-import permissions JSON:",
+        "copyPermissions": "Copy permissions JSON",
+        "step3": "In Events & Callbacks, choose Long Connection, add <code>im.message.receive_v1</code> and <code>card.action.trigger</code>, then publish a version.",
+        "appId": "App ID",
+        "appSecret": "App Secret",
+        "secretPlaceholder": "Paste App Secret",
+        "storageNote": "Stored encrypted on {{host}}. Never sent to Orca Cloud. If Orca cannot read the app owner automatically, it shows a 6-digit code to DM {{name}}.",
+        "connect": "Connect",
+        "pairingPrompt": "Send this 6-digit code in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
+        "copyPairingCode": "Copy pairing code",
+        "waitingPairing": "Waiting for code from {{service}}…",
+        "appIdPlaceholder": "cli_…"
+      },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
       }
     }
   },
