@@ -438,3 +438,60 @@ describe('rich markdown table cell pipes', () => {
     expect(roundTripMarkdown(once)).toBe(once)
   })
 })
+
+describe('fenced code after prose in a list item', () => {
+  function codeText(content: string): string[] {
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const texts: string[] = []
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'codeBlock') {
+          texts.push(node.textContent)
+        }
+      })
+      return texts
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  it.each([
+    ['1.', '1. a\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['2)', '2) a\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['10.', '10. a\n    ```js\n    x = 1\n    ```', 'x = 1'],
+    ['1. after a blank line', '1. a\n\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['1. indented code', '1. a\n   ```py\n   if x:\n       y = 1\n   ```', 'if x:\n    y = 1'],
+    ['bullet control', '- a\n  ```js\n  x = 1\n  ```', 'x = 1'],
+    ['bullet blank-line control', '- a\n\n  ```js\n  x = 1\n  ```', 'x = 1'],
+    ['text before code on later lines', '1. a\n   b\n   ```js\n   x = 1\n   ```', 'x = 1']
+  ])('keeps the code of %s stable over two saves', (_name, markdown, code) => {
+    expect(codeText(markdown)).toEqual([code])
+    const once = roundTripMarkdown(markdown)
+    const twice = roundTripMarkdown(once)
+    expect(codeText(once)).toEqual([code])
+    expect(twice).toBe(once)
+  })
+
+  it('keeps an ordered list without code unchanged', () => {
+    const markdown = '1. a\n2. b'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it.each([
+    ['1. a\n   - [ ] one\n   - [x] two\n2. b'],
+    ['1. a\n\n   - [ ] one\n   - [x] two'],
+    ['10. a\n    - [ ] one\n    - [x] two'],
+    ['2) a\n   - [ ] one\n   - [x] two']
+  ])('keeps sibling tasks under an ordered item stable: %j', (markdown) => {
+    const once = roundTripMarkdown(markdown)
+    expect(roundTripMarkdown(once)).toBe(once)
+    expect(once.match(/\[[ x]\]/g)).toHaveLength(2)
+    expect(once.split('\n').filter((line) => /\[[ x]\]/.test(line))).toHaveLength(2)
+  })
+})
