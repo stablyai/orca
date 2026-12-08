@@ -12,7 +12,13 @@ import {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  pushRecentTabId,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -130,10 +136,14 @@ export function createTabsDropActions(
               ...group,
               activeTabId: tabId,
               tabOrder: targetOrder,
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, targetOrder),
-                tabId
-              )
+              recentTabIds: ORCA_LAYOUT_OWNER_IS_MAIN
+                ? recordRecentTabActivation(
+                    group.recentTabIds,
+                    targetOrder,
+                    group.activeTabId,
+                    tabId
+                  )
+                : pushRecentTabId(sanitizeRecentTabIds(group.recentTabIds, targetOrder), tabId)
             }
           }
           return group

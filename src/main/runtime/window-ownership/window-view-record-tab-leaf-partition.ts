@@ -4,6 +4,7 @@ import {
   collectTerminalLayoutPaneLeafIds,
   resolveRootlessTerminalLayoutLeafId
 } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import {
@@ -13,12 +14,19 @@ import {
 import {
   cachedSessionRefsForSession,
   loadTiedSlice,
+  MAX_ADAPTIVE_SLICED_WORKSPACES,
   tieWorkspaces
 } from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import {
+  peekSavedPartition,
+  readSavedPartition,
+  type SavedPartitionCacheOwner
+} from '../terminal/surface/saved-partition-layout-cache'
 
 export function addStoredTabsAndLeaves(
   stored: WorkspaceSessionState,
@@ -59,7 +67,8 @@ export function collectPartitionedTabAndLeafIds(
     foreignWorkspaces: readonly string[]
     ownedWorkspaces: readonly string[]
     allRecordWorkspacesOwned: boolean
-  }
+  },
+  cacheOwner?: SavedPartitionCacheOwner | null
 ): {
   ownedTabIds: Set<string>
   foreignTabIds: Set<string>
@@ -79,6 +88,88 @@ export function collectPartitionedTabAndLeafIds(
     return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
   }
   const ctx = nameBasedLoadContext()
+  // Reuse the single cached saved-partition load on large records instead of re-loading the whole partition.
+  const cachedPartition =
+    ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
+      ? (peekSavedPartition(partition, stored, cacheOwner) ??
+        (record.workspaces.length > MAX_ADAPTIVE_SLICED_WORKSPACES
+          ? readSavedPartition(partition, stored, cacheOwner).load
+          : null))
+      : null
+  if (cachedPartition) {
+    const refs = cachedPartition.refs
+    if (refs) {
+      for (const tabId of recordTabIds) {
+        for (const wsKey of refs.byKey.keysFor(rowShareRef(tabId))) {
+          ;(isOwned(wsKey) ? ownedTabIds : foreignTabIds).add(tabId)
+        }
+      }
+      for (const leafId of recordLeafIds) {
+        for (const wsKey of refs.byKey.keysFor(leafShareRef(leafId))) {
+          ;(isOwned(wsKey) ? ownedLeafIds : foreignLeafIds).add(leafId)
+        }
+      }
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        const expected = collectPartitionedTabAndLeafIds(
+          stored,
+          record,
+          isOwned,
+          partition,
+          hints,
+          null
+        )
+        for (const tabId of recordTabIds) {
+          if (
+            ownedTabIds.has(tabId) !== expected.ownedTabIds.has(tabId) ||
+            foreignTabIds.has(tabId) !== expected.foreignTabIds.has(tabId)
+          ) {
+            throw new Error(
+              `[layout-cache-oracle] fence tab partition mismatch host=${partition} tabId=${tabId}`
+            )
+          }
+        }
+        for (const leafId of recordLeafIds) {
+          if (
+            ownedLeafIds.has(leafId) !== expected.ownedLeafIds.has(leafId) ||
+            foreignLeafIds.has(leafId) !== expected.foreignLeafIds.has(leafId)
+          ) {
+            throw new Error(
+              `[layout-cache-oracle] fence leaf partition mismatch host=${partition} leafId=${leafId}`
+            )
+          }
+        }
+      }
+      return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+    }
+    const loaded = cachedPartition.loaded
+    for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
+      const owned = isOwned(workspaceKey)
+      const tabSet = owned ? ownedTabIds : foreignTabIds
+      const leafSet = owned ? ownedLeafIds : foreignLeafIds
+      for (const tab of workspace.tabs) {
+        if (tab.kind !== 'terminal') {
+          continue
+        }
+        tabSet.add(tab.entityId)
+        for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+          leafSet.add(leafId)
+        }
+      }
+    }
+    for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
+      const owned = isOwned(workspaceKey)
+      addStoredTabsAndLeaves(
+        stored,
+        tabs,
+        owned ? ownedTabIds : foreignTabIds,
+        owned ? ownedLeafIds : foreignLeafIds
+      )
+    }
+    return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+  }
   const seedRefs = [...recordTabIds.map(rowShareRef), ...recordLeafIds.map(leafShareRef)]
   let seedWorkspaces: readonly string[] | null = record.workspaces
   if (record.workspaces.length > MAX_SLICED_WORKSPACES && hints) {
