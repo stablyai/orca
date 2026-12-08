@@ -205,8 +205,11 @@ export function withIpynbCellIds(content: string): string {
   const ids = new Set<string>()
   let changed = false
   for (const cell of cells) {
-    let id = cell.id
-    if (typeof id !== 'string' || ids.has(id)) {
+    const existingId = cell.id
+    let id: string
+    if (typeof existingId === 'string' && !ids.has(existingId)) {
+      id = existingId
+    } else {
       id = createBrowserUuid()
       cell.id = id
       changed = true
