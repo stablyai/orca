@@ -1,9 +1,13 @@
+import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
-import type { AgentIdleEdgeMeta } from '../../../../../shared/terminal/output/terminal-output-side-effects'
+import type {
+  AgentIdleEdgeMeta,
+  TerminalTitleFactMeta
+} from '../../../../../shared/terminal/output/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
   SpawnDeferralReason
@@ -60,6 +64,8 @@ export type PtyBufferSnapshot = {
    *  means unknown; never rewrite that silence into a known `0`. */
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  /** OSC 4/10/11/12 sets and resets the image cannot hold; absent means unknown, so keep the pane's colors. */
+  colorState?: TerminalColorState
   /** The host's tracked title when this image was taken; absent from older hosts. */
   lastTitle?: string
 }
@@ -352,7 +358,7 @@ export type IpcPtyTransportOptions = {
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   telemetry?: EventProps<'agent_started'>
   onPtyExit?: (ptyId: string, exitCode?: number) => void
-  onTitleChange?: (title: string, rawTitle: string) => void
+  onTitleChange?: (title: string, rawTitle: string, meta?: TerminalTitleFactMeta) => void
   onPtySpawn?: (ptyId: string) => void
   /** Current surface may retain a late disposed spawn for its successor; absent/false authorizes kill (disposed-spawn-retention.ts). */
   retainDisposedSpawn?: () => boolean

@@ -24,7 +24,8 @@ export class BotItemsTables {
   constructor(
     protected readonly db: SyncDatabase,
     /** A newer Orca changed this file in a way this one can't follow: reads only. */
-    readonly readOnly: boolean
+    readonly readOnly: boolean,
+    protected readonly canMutateSchema: boolean = !readOnly
   ) {}
 
   dispose(): void {
@@ -129,12 +130,21 @@ export class BotItemsTables {
     }
     this.db
       .prepare(
-        `UPDATE items SET version = version + 1, last_event_id = ?, last_activity_at = ?,
+        `UPDATE items SET version = version + 1, last_event_id = ?,
+           last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
          WHERE uid = ?`
       )
-      // The owner's unseen mark, kept on the row: any event the owner didn't make.
-      .run(id, now, now, Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER), id, uid)
+      // Automated Orca events never reset the stale clock; unseen tracks any non-owner event.
+      .run(
+        id,
+        Number(actor.kind !== 'orca'),
+        now,
+        now,
+        Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER),
+        id,
+        uid
+      )
     return id
   }
 

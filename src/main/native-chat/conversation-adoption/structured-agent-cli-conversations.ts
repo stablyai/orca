@@ -96,6 +96,7 @@ export type StructuredAgentSessionHistory = {
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
+  /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Defaults to case-insensitive rowSessionId equality. */
   resumeTargetMatches?: (target: string, rowSessionId: string) => boolean
@@ -139,26 +140,15 @@ function invocationAfter(
   return { target: candidate && !candidate.startsWith('-') ? candidate : null }
 }
 
-/** CLI flags are case-sensitive; tokens after -- are prompt text. */
-export function ownOptionsInclude(args: readonly string[], flags: readonly string[]): boolean {
-  const terminator = args.indexOf('--')
-  return (terminator === -1 ? args : args.slice(0, terminator)).some((token) =>
-    flags.includes(token)
-  )
-}
-
-/** Parse target-less flags or marker values, including --marker=value, with exact CLI option matching;
- *  tokens after -- are prompt text. */
+/** Parse target-less flags or marker values, including --marker=value, with exact CLI option matching. */
 export function resumeInvocationFromOptions(
   args: readonly string[],
   options: { targetless: readonly string[]; markers: readonly string[] }
 ): StructuredAgentResumeInvocation | null {
-  const terminator = args.indexOf('--')
-  const own = terminator === -1 ? args : args.slice(0, terminator)
-  if (own.some((token) => options.targetless.includes(token))) {
+  if (args.some((token) => options.targetless.includes(token))) {
     return { target: null }
   }
-  const inline = own.find((token) =>
+  const inline = args.find((token) =>
     options.markers.some((marker) => token.startsWith(`${marker}=`))
   )
   if (inline !== undefined) {
@@ -166,8 +156,8 @@ export function resumeInvocationFromOptions(
     return { target: target.length > 0 ? target : null }
   }
   return invocationAfter(
-    own,
-    own.findIndex((token) => options.markers.includes(token))
+    args,
+    args.findIndex((token) => options.markers.includes(token))
   )
 }
 

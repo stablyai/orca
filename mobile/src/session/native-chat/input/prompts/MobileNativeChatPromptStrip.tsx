@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
@@ -26,6 +26,7 @@ export function MobileNativeChatPromptStrip({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [stopHeld, setStopHeld] = useState(false)
+  const stopInFlightRef = useRef(false)
   if (!prompt) {
     return null
   }
@@ -53,11 +54,21 @@ export function MobileNativeChatPromptStrip({
         <MobileNativeChatStopButton
           held={stopHeld}
           onStop={() => {
-            if (stopHeld) {
+            if (stopInFlightRef.current || stopHeld) {
               return
             }
+            stopInFlightRef.current = true
             setStopHeld(true)
-            void stop().finally(() => setStopHeld(false))
+            void (async () => {
+              try {
+                await stop()
+              } catch {
+                // Stop callers surface their own failure notice; guard against unexpected rejections.
+              } finally {
+                stopInFlightRef.current = false
+                setStopHeld(false)
+              }
+            })()
           }}
         />
       ) : null}

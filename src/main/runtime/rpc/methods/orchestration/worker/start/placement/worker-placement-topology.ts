@@ -29,6 +29,10 @@ export type WorkerEffect = {
   id?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
+  /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
+  createdAt?: number
+  /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
+  hostScope?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -145,10 +149,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     : requested
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
+  // Another agent's own settings say nothing about this one's: the new-chat default, only for the owner's turn.
   const inheritedMode =
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
+      ? parentPermission.ownerTurn
+        ? undefined
+        : 'ask'
       : parentPermission?.mode
   // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
