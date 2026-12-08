@@ -10,7 +10,7 @@ import {
   type ClassifiedPredictiveInput
 } from './policy'
 import { applyRowOp, createRowSimState, type PredictionOp, type RowBaseline } from './row-ops'
-import { matchesContextRows } from './grid-anchor'
+import { matchesContextRows, type ActiveRowState } from './grid-anchor'
 
 function canPromoteChar(char: string): boolean {
   return char.length === 1 && char !== '*' && char !== '#' && char !== ' '
@@ -67,8 +67,7 @@ export type EpochConfirmationResult =
 /** Promote a tentative epoch on a surviving unmasked insert when context stayed intact, or re-verify confirmed context. */
 export function evaluateEpochConfirmation(
   grid: TerminalGridSnapshot,
-  baseline: RowBaseline,
-  baselineContextRows: readonly string[],
+  active: ActiveRowState,
   ops: readonly PredictionOp[],
   matchedCount: number,
   lastEpoch: number,
@@ -76,9 +75,12 @@ export function evaluateEpochConfirmation(
   confirmedEpoch: number,
   confirmedContextRows: readonly string[] | null
 ): EpochConfirmationResult {
-  if (lastEpoch > confirmedEpoch && hasPromotableSurvivingEdit(baseline, ops, matchedCount)) {
-    return matchesContextRows(grid, baselineContextRows)
-      ? { kind: 'promoted', epoch: lastEpoch, contextRows: baselineContextRows }
+  if (
+    lastEpoch > confirmedEpoch &&
+    hasPromotableSurvivingEdit(active.baseline, ops, matchedCount)
+  ) {
+    return matchesContextRows(grid, active.contextRows)
+      ? { kind: 'promoted', epoch: lastEpoch, contextRows: active.contextRows }
       : { kind: 'invalidate' }
   }
   if (confirmedEpoch === predictionEpoch) {

@@ -25,9 +25,8 @@ class FakeGrid implements TerminalGridSnapshot {
     this.lines = Array.from({ length: rows }, () => this.blankRow())
   }
 
-  private blankRow(): FakeCell[] {
-    return Array.from({ length: this.cols }, () => ({ char: ' ', width: 1, dim: false }))
-  }
+  private blankRow = (): FakeCell[] =>
+    Array.from({ length: this.cols }, () => ({ char: ' ', width: 1, dim: false }))
 
   private ensure(absRow: number): FakeCell[] {
     while (this.lines.length <= absRow) {
@@ -104,32 +103,24 @@ function confirmChar(
 
 describe('PredictiveEchoEngine', () => {
   it('never leaks passwords across silent, net-zero, masked-star, or rewritten prompts', () => {
-    // 1) Silent prompt + net-zero insert/backspace + unrelated redraw stays tentative.
     const grid = new FakeGrid()
-    grid.setRow(2, 'Password: ')
     grid.cursorY = 2
-    grid.cursorX = 10
+    grid.resetRow(2, 'Password: ', 10)
     const engine = new PredictiveEchoEngine({ mode: 'always' })
     engine.onUserInput({ data: 's', now: 0 }, grid)
     engine.onUserInput({ data: '\x7f', now: 40 }, grid)
     grid.setRow(0, 'spinner')
     engine.reconcile(grid, 160)
     expect(engine.onUserInput({ data: 'e', now: 170 }, grid).visible).toBe(false)
-
-    // 2) Masked prompt with hint suffix: s+BS+'*' shifting suffix chars must not promote.
     const maskGrid = new FakeGrid()
-    maskGrid.setRow(0, 'Password:  (Enter)')
-    maskGrid.cursorX = 10
+    maskGrid.resetRow(0, 'Password:  (Enter)', 10)
     const maskEngine = new PredictiveEchoEngine({ mode: 'always' })
     maskEngine.onUserInput({ data: 's', now: 0 }, maskGrid)
     maskEngine.onUserInput({ data: '\x7f', now: 20 }, maskGrid)
     maskEngine.onUserInput({ data: '*', now: 40 }, maskGrid)
-    maskGrid.setRow(0, 'Password: * (Enter)')
-    maskGrid.cursorX = 11
+    maskGrid.resetRow(0, 'Password: * (Enter)', 11)
     maskEngine.reconcile(maskGrid, 100)
     expect(maskEngine.onUserInput({ data: 'e', now: 120 }, maskGrid).visible).toBe(false)
-
-    // 3) In-place prompt rewrite while idle AND while ops are pending invalidates confidence.
     const rwGrid = new FakeGrid()
     rwGrid.resetRow(0, '$ ', 2)
     const rwEngine = new PredictiveEchoEngine({ mode: 'always' })
@@ -142,8 +133,6 @@ describe('PredictiveEchoEngine', () => {
     expect(rwEngine.onUserInput({ data: 'b', now: 290 }, rwGrid).visible).toBe(true)
     rwGrid.resetRow(0, 'PW ', 3)
     expect(rwEngine.onUserInput({ data: 's', now: 300 }, rwGrid).visible).toBe(false)
-
-    // 4) Field-label swap: tentative first-echo relabel AND label-only pending relabel invalidate.
     const formGrid = new FakeGrid()
     formGrid.setRow(1, 'Username')
     formGrid.cursorY = 2
@@ -162,8 +151,6 @@ describe('PredictiveEchoEngine', () => {
     formGrid.resetRow(1, 'Password')
     expect(formEngine.reconcile(formGrid, 230).visible).toBe(false)
     expect(formEngine.onUserInput({ data: 's', now: 240 }, formGrid).visible).toBe(false)
-
-    // 5) Bottom-row scroll advancing baseY invalidates both idle and pending state.
     const scrollGrid = new FakeGrid()
     scrollGrid.resetRow(0, '$ ', 2)
     const scrollEngine = new PredictiveEchoEngine({ mode: 'always' })
@@ -247,7 +234,9 @@ describe('PredictiveEchoEngine', () => {
     expect(engine.setStyle('dim').visible).toBe(false)
     expect(engine.setMode('auto').visible).toBe(false)
     expect(engine.setMode('always').visible).toBe(false)
+    // Re-pinning to live viewport resumes retained predictions.
     grid.viewportY = 20
+    expect(engine.expireStale(130, grid).visible).toBe(true)
     grid.resetRow(20, '$ ', 2)
     engine.reset()
     confirmChar(engine, grid, 'a', 200)
@@ -269,7 +258,9 @@ describe('PredictiveEchoEngine', () => {
     engine.onUserInput({ data: 'b', now: 20, inputSeq: 2 }, grid)
     engine.noteInputAck(2, 50)
     expect(engine.getNextDeadlineAt()).toBe(210)
-    expect(engine.expireStale(210).visible).toBe(false)
+    // Matching echo arriving after the earliest deadline must invalidate instead of promoting.
+    grid.echo('a')
+    expect(engine.reconcile(grid, 220).visible).toBe(false)
     expect(engine.hasPendingPredictions()).toBe(false)
     confirmChar(engine, grid, 'a', 300, 1)
     engine.noteInputAck(500, 390)

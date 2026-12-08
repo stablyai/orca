@@ -165,7 +165,7 @@ export class PredictiveEchoEngine {
         return this.invalidateConfidence()
       }
       this.active = { baseline, baseY: grid.baseY, sim: createRowSimState(baseline), contextRows }
-    } else if (!matchesPendingBaseline(grid, this.active, this.activeContextRows())) {
+    } else if (!matchesPendingBaseline(grid, this.active, this.ctx())) {
       return this.invalidateConfidence()
     }
 
@@ -188,8 +188,8 @@ export class PredictiveEchoEngine {
     ) {
       return this.overlay
     }
-    this.viewportPinned = grid.viewportY === grid.baseY
-    if (!this.active) {
+    const deadline = this.getNextDeadlineAt()
+    if (!this.active || (deadline !== null && now >= deadline)) {
       return this.invalidateConfidence()
     }
     const target = resolveReconcileTarget(grid, this.active)
@@ -199,10 +199,11 @@ export class PredictiveEchoEngine {
     // Check unchanged baseline first so net-zero pending ops cannot self-confirm on silent prompts.
     if (
       target.sameAbsoluteRow &&
-      matchesUnchangedRow(grid, this.active, target.liveLine, this.activeContextRows())
+      matchesUnchangedRow(grid, this.active, target.liveLine, this.ctx())
     ) {
       return this.expireStale(now, grid)
     }
+    this.viewportPinned = grid.viewportY === grid.baseY
     const matched = findFirstMatchingOpPrefix(
       this.active.baseline,
       this.pendingOps,
@@ -220,6 +221,7 @@ export class PredictiveEchoEngine {
     if (!Number.isFinite(now)) {
       return this.overlay
     }
+    const wasPinned = this.viewportPinned
     if (grid) {
       this.viewportPinned = grid.viewportY === grid.baseY
     }
@@ -227,8 +229,8 @@ export class PredictiveEchoEngine {
     if (deadline !== null && now >= deadline) {
       return this.invalidateConfidence()
     }
-    if (!this.viewportPinned) {
-      this.overlay = transitionHiddenOverlay(this.overlay, this.style)
+    if (!this.viewportPinned || this.viewportPinned !== wasPinned) {
+      this.recomputeOverlay()
     }
     return this.overlay
   }
@@ -245,8 +247,7 @@ export class PredictiveEchoEngine {
     this.rttGate.recordSample(now - last.createdAt)
     const verdict = evaluateEpochConfirmation(
       grid,
-      this.active.baseline,
-      this.active.contextRows,
+      this.active,
       this.pendingOps,
       matchedCount,
       last.epoch,
@@ -272,9 +273,9 @@ export class PredictiveEchoEngine {
           : null
       if (confirmed && !this.lastConfirmedAnchor) {
         this.invalidateConfidence()
-        return
+      } else {
+        this.overlay = transitionHiddenOverlay(this.overlay, this.style)
       }
-      this.overlay = transitionHiddenOverlay(this.overlay, this.style)
       return
     }
     this.lastConfirmedAnchor = null
@@ -288,9 +289,8 @@ export class PredictiveEchoEngine {
     this.recomputeOverlay()
   }
 
-  private activeContextRows(): readonly string[] | null {
-    return this.confirmedEpoch === this.predictionEpoch ? this.confirmedContextRows : null
-  }
+  private ctx = (): readonly string[] | null =>
+    this.confirmedEpoch === this.predictionEpoch ? this.confirmedContextRows : null
 
   private verifyIdleAnchor(grid: TerminalGridSnapshot): void {
     if (
@@ -312,17 +312,17 @@ export class PredictiveEchoEngine {
   }
 
   private recomputeOverlay(): void {
+    const active = this.active
     const show =
+      active !== null &&
       this.viewportPinned &&
       this.mode !== 'off' &&
       !this.foregroundExcluded &&
       (this.mode === 'always' || this.rttGate.isActive()) &&
       this.confirmedEpoch === this.predictionEpoch &&
-      this.pendingOps.length > 0 &&
-      this.active !== null
-    this.overlay =
-      show && this.active
-        ? transitionVisibleOverlay(this.overlay, this.style, this.active.baseline, this.active.sim)
-        : transitionHiddenOverlay(this.overlay, this.style)
+      this.pendingOps.length > 0
+    this.overlay = show
+      ? transitionVisibleOverlay(this.overlay, this.style, active.baseline, active.sim)
+      : transitionHiddenOverlay(this.overlay, this.style)
   }
 }
