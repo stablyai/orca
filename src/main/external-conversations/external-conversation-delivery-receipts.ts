@@ -78,20 +78,22 @@ export class DeliveryReceipts {
     if (begun.disposition === 'pending') {
       return this.inFlight.get(flightKey) ?? Promise.resolve(LOST)
     }
-    const delivery = execute().then(
-      (result) => {
-        if (result.outcome === 'refused') {
+    const delivery = Promise.resolve()
+      .then(execute)
+      .then(
+        (result) => {
+          if (result.outcome === 'refused') {
+            db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
+          } else {
+            db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(result) })
+          }
+          return result
+        },
+        (error: unknown) => {
           db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
-        } else {
-          db.completeMutationReceipt({ ...identity, receipt: JSON.stringify(result) })
+          throw error
         }
-        return result
-      },
-      (error: unknown) => {
-        db.discardPendingMutationReceipt(identity.callerFingerprint, identity.requestId)
-        throw error
-      }
-    )
+      )
     this.inFlight.set(flightKey, delivery)
     const forget = (): void => {
       this.inFlight.delete(flightKey)

@@ -122,6 +122,27 @@ describe('DeliveryReceipts ledger capacity', () => {
 })
 
 describe('DeliveryReceipts.recorded', () => {
+  it('retries a delivery after its callback throws before returning a promise', async () => {
+    const { db } = fileDb()
+    const receipts = new DeliveryReceipts(() => db)
+    try {
+      await expect(
+        Promise.resolve().then(() =>
+          receipts.run(KEY, 'retryable', 'connector.send', ['hi'], () => {
+            throw new Error('conversation lookup failed')
+          })
+        )
+      ).rejects.toThrow('conversation lookup failed')
+      await expect(
+        receipts.run(KEY, 'retryable', 'connector.send', ['hi'], async () => ({
+          outcome: 'accepted'
+        }))
+      ).resolves.toEqual({ outcome: 'accepted' })
+    } finally {
+      db.close()
+    }
+  })
+
   it('replays a result, reads an interrupted delivery as unknown, and runs nothing', async () => {
     const { path, db } = fileDb()
     const receipts = new DeliveryReceipts(() => db)
