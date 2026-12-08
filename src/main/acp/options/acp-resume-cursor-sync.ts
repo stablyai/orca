@@ -66,7 +66,7 @@ export async function completeAcpHandshakeLink(
   const restoredModel = !kept
     ? started.kind === 'new'
       ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
-        ? await restoreReplacementModel(launch, connection, options, backend, write, signal)
+        ? await restoreReplacementModel(input, backend, write)
         : undefined
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
@@ -91,19 +91,20 @@ export async function completeAcpHandshakeLink(
 }
 
 async function restoreReplacementModel(
-  launch: AcpStructuredLaunch,
-  connection: AcpStructuredConnection,
-  options: AcpStructuredOptions,
+  { launch, connection, options, signal }: Parameters<typeof completeAcpHandshakeLink>[0],
   backend: AcpConversationBackend,
-  write: (key: 'model' | 'effort', value: string) => Promise<unknown>,
-  signal: AbortSignal
+  write: (key: 'model' | 'effort', value: string) => Promise<unknown>
 ): Promise<string | undefined> {
-  const intended = launch.intendedOptions?.model ?? backend.recordedModel?.(launch.resume?.cursor)
-  const listed = intended ? options.read().models : []
-  if (!intended || listed.length === 0) {
+  const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
+  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
+  const listed = raw ? options.read().models : []
+  if (!raw || listed.length === 0) {
     return undefined
   }
-  const pinnedEffort = launch.intendedOptions?.effort
+  const intended =
+    !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
+      ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
+      : raw
   const split = launch.spec.dialect.listedSelection?.(
     { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
     listed
@@ -128,20 +129,17 @@ async function restoreReplacementModel(
   ) {
     throw unavailable()
   }
+  const passthrough = (error: unknown) =>
+    signal.aborted ||
+    connection.exited ||
+    connection.closed ||
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
     } catch (error) {
-      if (
-        signal.aborted ||
-        connection.exited ||
-        connection.closed ||
-        error instanceof AcpAuthRequiredError ||
-        isAcpAuthenticateFailure(error)
-      ) {
-        throw error
-      }
-      throw unavailable(error)
+      throw passthrough(error) ? error : unavailable(error)
     }
     if (options.read().current[key] !== value) {
       throw unavailable()
@@ -150,15 +148,16 @@ async function restoreReplacementModel(
   if (options.read().current.model !== targetModel) {
     await apply('model', targetModel)
   }
-  if (targetEffort !== undefined && options.refusesEffort(targetEffort)) {
-    throw unavailable()
+  if (targetEffort !== undefined) {
+    if (options.refusesEffort(targetEffort)) {
+      throw unavailable()
+    }
+    if (options.offersEffort(targetEffort) && options.read().current.effort !== targetEffort) {
+      await apply('effort', targetEffort)
+    }
   }
-  if (
-    targetEffort !== undefined &&
-    options.offersEffort(targetEffort) &&
-    options.read().current.effort !== targetEffort
-  ) {
-    await apply('effort', targetEffort)
+  if (options.read().current.model !== targetModel) {
+    throw unavailable()
   }
   return options.concreteModelId()
 }
