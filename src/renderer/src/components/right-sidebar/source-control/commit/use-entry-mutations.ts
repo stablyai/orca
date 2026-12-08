@@ -3,6 +3,7 @@ import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import { getEntryMutationPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   editorFileHoldKey,
   pathMutationHoldKeys
@@ -17,6 +18,7 @@ import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import {
   bulkDiscardRuntimeGitPaths,
+  bulkStageRuntimeGitPaths,
   bulkUnstageRuntimeGitPaths,
   discardRuntimeGitPath,
   resolveRuntimeGitConflict,
@@ -87,7 +89,16 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
+    (entry: GitStatusEntry): Promise<void> => {
+      const paths = getEntryMutationPaths(entry)
+      return runEntryMutation(
+        'stage',
+        entry.path,
+        paths.length > 1
+          ? (context) => bulkStageRuntimeGitPaths(context, paths)
+          : stageRuntimeGitPath
+      )
+    },
     [runEntryMutation]
   )
 

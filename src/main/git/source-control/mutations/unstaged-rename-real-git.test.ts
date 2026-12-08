@@ -8,7 +8,7 @@ import {
   getStageAllPaths
 } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { getStatus } from '../status/status-read'
-import { bulkDiscardChanges, discardChanges } from './discard-changes'
+import { bulkDiscardChanges } from './discard-changes'
 import { bulkStageFiles } from './staging'
 
 const CONTENT = 'one\ntwo\nthree\nfour\nfive\n'
@@ -66,19 +66,9 @@ describe('unstaged rename rows against a real repository', () => {
     expect(git('ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(['b.txt', 'plain.txt', ''])
   })
 
-  it.each([
-    ['Discard All', async (paths: string[]) => bulkDiscardChanges(repo, paths)],
-    [
-      'row Discard',
-      async (paths: string[]) => {
-        for (const filePath of paths) {
-          await discardChanges(repo, filePath)
-        }
-      }
-    ]
-  ])('%s restores the old file and removes the new one', async (_name, discard) => {
+  it('Discard restores the old file and removes the new one', async () => {
     addIntentToAddRename()
-    await discard(getDiscardAllPaths(await entries(), 'unstaged'))
+    await bulkDiscardChanges(repo, getDiscardAllPaths(await entries(), 'unstaged'))
     expect(git('status', '--porcelain')).toBe('')
     expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe(CONTENT)
     expect(existsSync(path.join(repo, 'b.txt'))).toBe(false)

@@ -71,7 +71,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
-  onStage: (filePath: string) => Promise<void>
+  onStage: (entry: GitStatusEntry) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   onUnstage: (filePath: string, oldPath?: string) => Promise<void>
   onDiscard: (entry: GitStatusEntry) => void
@@ -253,7 +253,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
               title={t('auto.components.right.sidebar.SourceControl.8cde1a2fb0', 'Stage')}
               onClick={(event) => {
                 event.stopPropagation()
-                void onStage(entry.path)
+                void onStage(entry)
               }}
             />
           )}

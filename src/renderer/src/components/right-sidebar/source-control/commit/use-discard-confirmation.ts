@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
+  getEntryMutationPaths,
   runDiscardAllForArea,
   type DiscardAllArea
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -58,7 +59,9 @@ export function useSourceControlDiscardConfirmation({
     async (entry: GitStatusEntry): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(entry.path)
+        // One call for a rename, so a failure cannot leave only one of its two paths discarded.
+        const paths = getEntryMutationPaths(entry)
+        await (paths.length > 1 ? discardMany(paths) : discardSingle(entry.path))
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
@@ -75,7 +78,13 @@ export function useSourceControlDiscardConfirmation({
       dismissSourceControlEntryFailureToast(activeWorktreeId)
       await refreshActiveGitStatusAfterMutation()
     },
-    [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
+    [
+      activeWorktreeId,
+      discardMany,
+      discardSingle,
+      refreshActiveGitStatusAfterMutation,
+      worktreePath
+    ]
   )
 
   // Bulk discard preserves unresolved/local resolutions; shared sequencing also supports older SSH per-file fallback.

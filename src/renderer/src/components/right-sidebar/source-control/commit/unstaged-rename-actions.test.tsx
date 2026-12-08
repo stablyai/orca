@@ -6,6 +6,8 @@ import { groupSourceControlEntries } from '../../../../../../shared/source-contr
 import { buildGitStatusSourceControlTree } from '../../../../../../shared/source-control/listing/source-control-tree'
 import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'
 import { useSourceControlBulkActions } from './use-bulk-actions'
+import { useSourceControlDiscardConfirmation } from './use-discard-confirmation'
+import { useSourceControlEntryMutations } from './use-entry-mutations'
 
 const git = vi.hoisted(() => ({
   stage: vi.fn(),
@@ -109,4 +111,57 @@ describe('folder actions on an unstaged rename row', () => {
     expect(actionPaths.stagePaths).toEqual(expected)
     expect(actionPaths.discardPaths).toEqual(expected)
   })
+})
+
+function renderRowActions(entries: GitStatusEntry[]) {
+  const refresh = async () => {}
+  return renderHook(() => {
+    const mutations = useSourceControlEntryMutations({
+      activeRepoTarget: { kind: 'local' },
+      activeWorktreeId: WORKTREE,
+      worktreePath: '/repo',
+      refreshActiveGitStatusAfterMutation: refresh
+    })
+    const discard = useSourceControlDiscardConfirmation({
+      activeRepoTarget: { kind: 'local' },
+      activeWorktreeId: WORKTREE,
+      worktreePath: '/repo',
+      grouped: groupSourceControlEntries(entries),
+      isExecutingBulk: false,
+      setIsExecutingBulk: () => {},
+      clearSelection: () => {},
+      discardMany: mutations.discardMany,
+      discardSingle: mutations.discardSingle,
+      refreshActiveGitStatusAfterMutation: refresh
+    })
+    return { mutations, discard }
+  })
+}
+
+describe('row actions on an unstaged rename row', () => {
+  it.each([
+    ['an intent-to-add rename', intentToAddRename, [['b.txt', 'a.txt']], []],
+    ['the modified row of a staged rename', modifiedAfterStagedRename, [], ['c.txt']],
+    ['a plain modified row', plainModified, [], ['plain.txt']]
+  ])('Stage sends the paths of %s', async (_name, entry, bulkCalls, singleCalls) => {
+    const { result } = renderRowActions([entry])
+    await act(async () => result.current.mutations.handleStage(entry))
+    expect(git.bulkStage.mock.calls.map(([args]) => args.filePaths)).toEqual(bulkCalls)
+    expect(git.stage.mock.calls.map(([args]) => args.filePath)).toEqual(singleCalls)
+  })
+
+  it.each([
+    ['an intent-to-add rename', intentToAddRename, [['b.txt', 'a.txt']], []],
+    ['the modified row of a staged rename', modifiedAfterStagedRename, [], ['c.txt']],
+    ['a plain modified row', plainModified, [], ['plain.txt']]
+  ])(
+    'Discard sends the paths of %s once confirmed',
+    async (_name, entry, bulkCalls, singleCalls) => {
+      const { result } = renderRowActions([entry])
+      act(() => result.current.discard.requestDiscardEntry(entry))
+      await act(async () => result.current.discard.confirmPendingDiscard())
+      expect(git.bulkDiscard.mock.calls.map(([args]) => args.filePaths)).toEqual(bulkCalls)
+      expect(git.discard.mock.calls.map(([args]) => args.filePath)).toEqual(singleCalls)
+    }
+  )
 })
