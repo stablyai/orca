@@ -31,9 +31,9 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 20
-export const MAX_PRE_WHEN_READY_CHUNKS = 17
-export const MAX_TOTAL_MAIN_CHUNKS = 35
+export const MAX_UNPACKED_MAIN_CHUNKS = 21
+export const MAX_PRE_WHEN_READY_CHUNKS = 18
+export const MAX_TOTAL_MAIN_CHUNKS = 36
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -222,11 +222,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           (daemonIds.has(id) || cliIds.has(id) || unpackedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
-        } else if (
-          (zodLightWorkerIds.has(id) && (daemonIds.has(id) || cliIds.has(id))) ||
-          (cliIds.has(id) && zodIsolatedWorkerIds.has(id))
-        ) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
+        } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)
         } else if (zodLightWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -241,6 +238,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
               : `${UNPACKED_CHUNK_PREFIX}daemon`
           )
+        } else if (cliIds.has(id) && zodIsolatedWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
         } else if (zodIsolatedWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
