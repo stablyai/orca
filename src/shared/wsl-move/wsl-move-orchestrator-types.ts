@@ -121,14 +121,11 @@ export type WslMoveOrchestratorRecord = {
   newDistroProjects?: { projects: WslMoveNewDistroProject[] }
   /**
    * R38: automations the user's Move to a replaced distro's host left off here when it dropped
-   * their moves, per dropped move. They turn back on when the re-take really starts (only those
-   * whose projects it moves), or when the record stops waiting for it.
+   * their moves. They turn back on when the re-take really starts, or whenever the record stops
+   * waiting for it: they ran here before the move, so they are never left off unseen.
    */
-  retakeAutomations?: WslMoveRetakeAutomations[]
+  retakeAutomations?: string[]
 }
-
-/** A dropped move's automations, and its projects as `kind:id` row keys. */
-export type WslMoveRetakeAutomations = { ids: string[]; projects: string[] }
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {

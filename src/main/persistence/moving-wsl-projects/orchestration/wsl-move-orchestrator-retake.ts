@@ -4,10 +4,18 @@
  */
 import type {
   WslMoveOrchestratorRecord,
-  WslMoveRetakeAutomations
+  WslMoveOrchestratorState
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveRowKey } from '../cutover-recovery/wsl-move-retained-source'
-import { withoutUserAsk } from './wsl-move-orchestrator-record-compare'
+import {
+  wslMoveOrchestratorAnsweredState,
+  wslMoveOrchestratorAnswerOf
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import {
+  isWslMoveInFlight,
+  withoutRetake,
+  withoutUserAsk
+} from './wsl-move-orchestrator-record-compare'
+import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-transitions'
 import { withWslMoveNewDistroProjects } from './wsl-move-orchestrator-new-distro-projects'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
@@ -18,9 +26,32 @@ export function withWslMoveUserAskLapsed(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  const at = record.userAskedAt
-  const live = record.userAsked && at !== undefined && now - at < WSL_MOVE_USER_ASK_LAPSE_MS
-  return live ? record : withoutUserAsk(record)
+  const at = record.userAsked ? record.userAskedAt : undefined
+  if (at !== undefined && now - at < WSL_MOVE_USER_ASK_LAPSE_MS) {
+    return record
+  }
+  return record.userAsked || record.userAskedAt !== undefined
+    ? withWslMoveUserAskDropped(record, now)
+    : record
+}
+
+/**
+ * The user's ask dropped. A move still on the way for it settles too: with Stage 2 off nothing
+ * would resume it, so it goes where an unasked record waits (the user's answer, or the prompt, or
+ * `settled`) and its held automations are released to turn back on.
+ */
+export function withWslMoveUserAskDropped(
+  record: WslMoveOrchestratorRecord,
+  now: number,
+  settled?: WslMoveOrchestratorState
+): WslMoveOrchestratorRecord {
+  if (!isWslMoveInFlight(record)) {
+    return withoutUserAsk(record)
+  }
+  const dropped = withoutRetake(withoutUserAsk(record))
+  const answer = wslMoveOrchestratorAnswerOf(record)
+  const state = settled ?? wslMoveOrchestratorAnsweredState(answer) ?? { kind: 'pending' }
+  return withWslMoveOrchestratorState(dropped, state, now, answer ? { answer } : {})
 }
 
 /** The automation ids `previous` held for a re-take that `next` no longer holds. */
@@ -28,24 +59,8 @@ export function droppedWslMoveRetakeAutomations(
   previous: WslMoveOrchestratorRecord | undefined,
   next: WslMoveOrchestratorRecord
 ): string[] {
-  const kept = new Set((next.retakeAutomations ?? []).flatMap((group) => group.ids))
-  const held = (previous?.retakeAutomations ?? []).flatMap((group) => group.ids)
-  return [...new Set(held.filter((id) => !kept.has(id)))]
-}
-
-/** The ids of the dropped moves that still have a project in this move's plan. */
-export function wslMoveRetakeAutomationsInPlan(
-  groups: readonly WslMoveRetakeAutomations[],
-  plan: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] } | null
-): string[] {
-  const planned = new Set([
-    ...(plan?.repoIds ?? []).map((id) => wslMoveRowKey({ kind: 'repo', id })),
-    ...(plan?.folderWorkspaceIds ?? []).map((id) => wslMoveRowKey({ kind: 'folder', id }))
-  ])
-  const ids = groups
-    .filter((group) => group.projects.some((project) => planned.has(project)))
-    .flatMap((group) => group.ids)
-  return [...new Set(ids)]
+  const kept = new Set(next.retakeAutomations ?? [])
+  return (previous?.retakeAutomations ?? []).filter((id) => !kept.has(id))
 }
 
 /** A step's record with the user's Remove and Add on host marks it read before them kept. */

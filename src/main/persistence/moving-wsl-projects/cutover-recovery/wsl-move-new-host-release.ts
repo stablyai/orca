@@ -14,10 +14,7 @@ import {
   wslMoveJournalKey,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type {
-  WslMoveNewDistroProject,
-  WslMoveRetakeAutomations
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
@@ -40,10 +37,10 @@ export type WslMoveNewHostRelease =
       remaining: string | null
       left: WslMoveNewDistroProject[]
       /**
-       * The dropped moves turned these off here, per move. They stay off until the re-take really
-       * starts, so a re-take that never starts leaves nothing running here.
+       * The dropped moves turned these off here. They stay off until the re-take really starts,
+       * so a re-take that never starts leaves nothing running here.
        */
-      automations: WslMoveRetakeAutomations[]
+      automations: string[]
     }
   /** The distro is not running; nothing here starts it. */
   | { kind: 'unreachable' }
@@ -177,7 +174,7 @@ export async function releaseWslMovesForNewHost(
     return { kind: 'held', distroGuid, left: left() }
   }
   let released = 0
-  const automations: WslMoveRetakeAutomations[] = []
+  const automations: string[] = []
   let failure: string | null = null
   // Held from here, so no dialog move or preview claims the distro mid-release.
   const endRun = beginWslMoveUndoRun(distro)
@@ -185,10 +182,7 @@ export async function releaseWslMovesForNewHost(
     // Re-read each time: a move may have finished since the host connect.
     for (let move = newest(); move && retakable(move); move = newest()) {
       removeCommittedWslMoveCutover(userDataPath, move.migrationId)
-      const ids = move.automationsToReenable ?? []
-      if (ids.length > 0) {
-        automations.push({ ids: [...ids], projects: wslMoveScopeRefs(move).map(wslMoveRowKey) })
-      }
+      automations.push(...(move.automationsToReenable ?? []))
       released++
     }
   } catch (error) {
@@ -205,6 +199,6 @@ export async function releaseWslMovesForNewHost(
     distroGuid,
     remaining: newest()?.migrationId ?? null,
     left: left(),
-    automations
+    automations: [...new Set(automations)]
   }
 }

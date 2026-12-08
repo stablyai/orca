@@ -20,7 +20,7 @@ const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
  * wait: its automations are no longer held for a move that is not on the way.
  */
 export function withUserAskSettled(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
-  if (IN_FLIGHT.has(record.state.kind)) {
+  if (isWslMoveInFlight(record)) {
     return record
   }
   return withoutUserAsk(withoutRetake(record))
@@ -31,7 +31,11 @@ export function withoutUserAsk(record: WslMoveOrchestratorRecord): WslMoveOrches
   return record.userAsked || record.userAskedAt !== undefined ? rest : record
 }
 
-function withoutRetake(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+export function isWslMoveInFlight(record: WslMoveOrchestratorRecord): boolean {
+  return IN_FLIGHT.has(record.state.kind)
+}
+
+export function withoutRetake(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
   const { retakeAutomations: _held, ...rest } = record
   return record.retakeAutomations ? rest : record
 }

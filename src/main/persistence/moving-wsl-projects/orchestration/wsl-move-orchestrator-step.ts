@@ -14,11 +14,7 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
-import {
-  withWslMoveUserAskLapsed,
-  withWslMoveUserListEdits,
-  wslMoveRetakeAutomationsInPlan
-} from './wsl-move-orchestrator-retake'
+import { withWslMoveUserAskLapsed, withWslMoveUserListEdits } from './wsl-move-orchestrator-retake'
 import {
   applyWslMoveNewHostAccepted,
   applyWslMoveNewHostRefused,
@@ -167,8 +163,7 @@ export async function runWslMoveOrchestratorStep(
     if (changedUnder(record)) {
       // The user chose meanwhile: what the release turned off here must not stay off unseen.
       if (release.kind === 'released') {
-        const ids = release.automations.flatMap((group) => group.ids)
-        await ports.turnOnRetakeAutomations(ids).catch(() => {})
+        await ports.turnOnRetakeAutomations(release.automations).catch(() => {})
       }
       return
     }
@@ -227,16 +222,13 @@ export async function runWslMoveOrchestratorStep(
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
-  // A re-take's automations turn back on only now, once the port has waited and still starts it,
-  // and only those of dropped moves this one moves again.
+  // A re-take's automations turn back on only now, once the port has waited and still starts it:
+  // the move carries those of its projects, and the rest ran here before and run here again.
   const retake = record.retakeAutomations
   let prepared = false
   const prepare = retake
     ? async () => {
-        const ids = wslMoveRetakeAutomationsInPlan(retake, fromPreview.previewMoving ?? null)
-        if (ids.length > 0) {
-          await ports.turnOnRetakeAutomations(ids)
-        }
+        await ports.turnOnRetakeAutomations(retake)
         prepared = true
       }
     : undefined

@@ -84,7 +84,7 @@ describe("the user's move waiting on the window, with Stage 2 off", () => {
       answer: null,
       userAsked: true,
       userAskedAt: 0,
-      retakeAutomations: [{ ids: ['auto-1'], projects: ['repo:r1'] }]
+      retakeAutomations: ['auto-1']
     }
     const ports = fakePorts({
       autoMovesBridgeProjects: () => false,

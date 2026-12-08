@@ -18,7 +18,7 @@ function retaking(changes: Partial<WslMoveOrchestratorRecord> = {}): WslMoveOrch
     answer: null,
     userAsked: true,
     userAskedAt: 1_000,
-    retakeAutomations: [{ ids: ['auto-1'], projects: ['repo:r1'] }],
+    retakeAutomations: ['auto-1'],
     newDistroProjects: {
       projects: [
         { kind: 'repo', id: 'gone', name: 'gone', path: '/home/dev/gone', folder: 'missing' },
@@ -133,10 +133,32 @@ describe('a re-take as the record carries it', () => {
         checkMovedDistro: vi.fn(async () => 'replaced' as const)
       })
       await orchestrator.trigger('Ubuntu', 'connect')
+      expect(orchestrator.list()[0]).toMatchObject({ state: { kind: 'distro-replaced' } })
       expect(orchestrator.list()[0]?.userAsked).toBeUndefined()
+      expect(orchestrator.list()[0]?.retakeAutomations).toBeUndefined()
+      expect(ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1'])
       expect(ports.start).not.toHaveBeenCalled()
     }
   )
+
+  it('settles a week-old ask left in backoff, turning its automations back on', async () => {
+    const backoff = {
+      kind: 'backoff' as const,
+      nextAttemptAt: 0,
+      reason: 'wsl_move_window_unavailable'
+    }
+    const { ports, orchestrator } = open(retaking({ state: backoff }))
+    ports.clock.now = 1_000 + WSL_MOVE_USER_ASK_LAPSE_MS + DAY
+    for (const wake of ['connect', 'timer', 'project-opened', 'connect'] as const) {
+      await orchestrator.trigger('Ubuntu', wake)
+      await orchestrator.whenIdle()
+    }
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1'])
+    expect(orchestrator.list()[0]).toMatchObject({ state: { kind: 'pending' }, answer: null })
+    expect(orchestrator.list()[0]?.userAsked).toBeUndefined()
+    expect(orchestrator.list()[0]?.retakeAutomations).toBeUndefined()
+  })
 
   it('lets a week-old ask lapse, and resumes a newer quit-interrupted one', async () => {
     const stale = open(retaking({ state: { kind: 'moving' } }))
@@ -144,6 +166,7 @@ describe('a re-take as the record carries it', () => {
     await stale.orchestrator.trigger('Ubuntu', 'connect')
     expect(stale.ports.start).not.toHaveBeenCalled()
     expect(stale.orchestrator.list()[0]?.userAsked).toBeUndefined()
+    expect(stale.ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1'])
 
     const fresh = open(retaking({ state: { kind: 'moving' } }))
     fresh.ports.clock.now = 1_000 + 6 * DAY
@@ -152,19 +175,17 @@ describe('a re-take as the record carries it', () => {
     expect(stateOf(fresh.orchestrator, 'Ubuntu')?.kind).toBe('done')
   })
 
-  it('turns on only the automations of projects the re-take moves, and clears the rest', async () => {
+  it('turns every held automation on when the re-take starts, moved or not', async () => {
     const { ports, orchestrator } = open(
       retaking({
-        retakeAutomations: [
-          { ids: ['auto-1'], projects: ['repo:r1'] },
-          { ids: ['auto-2'], projects: ['repo:not-planned'] }
-        ]
+        retakeAutomations: ['auto-1', 'auto-2']
       })
     )
     await orchestrator.trigger('Ubuntu', 'connect')
     await orchestrator.whenIdle()
+    // auto-2's project left the plan: it stays a local row, and ran here before the move.
     expect(ports.turnOnRetakeAutomations).toHaveBeenCalledTimes(1)
-    expect(ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1'])
+    expect(ports.turnOnRetakeAutomations).toHaveBeenCalledWith(['auto-1', 'auto-2'])
     expect(orchestrator.list()[0]?.retakeAutomations).toBeUndefined()
   })
 
@@ -186,7 +207,7 @@ describe('a re-take as the record carries it', () => {
           distroGuid: 'new-guid',
           remaining: null,
           left: [],
-          automations: [{ ids: ['auto-9'], projects: ['repo:r1'] }]
+          automations: ['auto-9']
         }
       })
     })

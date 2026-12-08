@@ -8,11 +8,10 @@ import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
-  WslMoveOrchestratorUserAction,
-  WslMoveRetakeAutomations
+  WslMoveOrchestratorUserAction
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { withoutUserAsk, withUserAskSettled } from './wsl-move-orchestrator-record-compare'
-import { withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
+import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
+import { withWslMoveUserAskDropped, withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
 import {
   applyWslMoveNewDistroProjectsAction,
   withWslMoveNewDistroProjects
@@ -63,9 +62,12 @@ export function applyWslMovedDistroVerdict(
       return isDeclined(record) ? record : keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
       // The user asked to move into the old distro, not this one: no state keeps that ask.
-      return SETTLED_KINDS.has(record.state.kind)
-        ? keepingAnswer(record, { kind: 'distro-replaced' }, now)
-        : withoutUserAsk(record)
+      if (SETTLED_KINDS.has(record.state.kind)) {
+        return keepingAnswer(record, { kind: 'distro-replaced' }, now)
+      }
+      return record.userAsked
+        ? withWslMoveUserAskDropped(record, now, { kind: 'distro-replaced' })
+        : record
     case 'present':
       // The very distro the projects moved into is back; a replacement waits for the user.
       return record.state.kind === 'distro-gone' ? freed(record, now) : record
@@ -118,13 +120,13 @@ export function applyWslMoveNewHostReleased(
     distroGuid: string
     remaining: string | null
     left: WslMoveNewDistroProject[]
-    automations: WslMoveRetakeAutomations[]
+    automations: string[]
   },
   now: number
 ): WslMoveOrchestratorRecord {
   const { acceptedDistro: _previous, ...rest } = withWslMoveNewDistroProjects(record, release.left)
   const { distroGuid, remaining } = release
-  const automations = [...(record.retakeAutomations ?? []), ...release.automations]
+  const automations = [...new Set([...(record.retakeAutomations ?? []), ...release.automations])]
   return {
     ...rest,
     updatedAt: now,
