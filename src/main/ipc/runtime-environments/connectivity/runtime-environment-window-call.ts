@@ -5,6 +5,7 @@ import {
 } from '../requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { createHostCatalogRecorder } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-manual-disconnect'
 import {
@@ -29,11 +30,7 @@ import {
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
 import { guardPairedSlackSetupDispatch } from '../../../connector-cloud/connector-transport'
 
-export type RecordRuntimeEnvironmentAnswer = (
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
-  method: string,
-  response: RuntimeRpcResponse<unknown>
-) => void
+export type RecordRuntimeEnvironmentAnswer = ReturnType<typeof createHostCatalogRecorder>
 
 export type WindowCallArgs = {
   selector: string
@@ -130,6 +127,7 @@ export async function callFromWindow(
       _meta: { runtimeId: environment.runtimeId }
     }
   }
+  const finishRecording = recordAnswer?.(environment, args.method)
   let response: RuntimeRpcResponse<unknown>
   try {
     response = await callPairedRuntimeEnvironment(
@@ -153,6 +151,7 @@ export async function callFromWindow(
       }
     )
   } catch (error) {
+    finishRecording?.()
     const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
     if (failure) {
       return failure
@@ -160,8 +159,9 @@ export async function callFromWindow(
     throw error
   }
   observeWslOrcadHostResponse(environment.id, args.method, response)
-  recordAnswer?.(environment, args.method, response)
-  return isRuntimeEnvironmentManuallyDisconnected(environment.id)
+  const answer = isRuntimeEnvironmentManuallyDisconnected(environment.id)
     ? manuallyDisconnectedResponse(environment)
     : response
+  finishRecording?.(answer)
+  return answer
 }

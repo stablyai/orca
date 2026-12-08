@@ -32,6 +32,7 @@ export function buildSidebarFeedCatalog(
   return served
     ? {
         repos: served.repos.map(catalogRepo),
+        scopedManualOrder: served.scopedManualOrder,
         projectGroups: served.projectGroups ?? hostProjectGroups,
         projectGrouping: { projects: served.projects, projectHostSetups: served.setups }
       }

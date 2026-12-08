@@ -549,7 +549,7 @@ describe('shared-host folder identity seam', () => {
     registerRuntimeEnvironmentPassiveHandlers(
       () => dir,
       () => null,
-      (_env, _method, response) => recordedAnswers.push(response)
+      (_env, _method) => (response) => recordedAnswers.push(response)
     )
     const callHandler = hoisted.ipcHandlers.get('runtimeEnvironments:call')!
     const heldReply = await callHandler(

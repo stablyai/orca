@@ -1,3 +1,4 @@
+import { retireSavedSidebarHostCatalog } from './saved-sidebar-host-catalog'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -86,6 +87,7 @@ export function createRuntimeRepoCatalogActions(
             fence
           )
           return {
+            ...retireSavedSidebarHostCatalog(s, catalog.hostId, 'repos'),
             repos: finalizedRepos,
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             ...(visibilityDefaults === undefined

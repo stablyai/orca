@@ -93,6 +93,10 @@ export const ProjectGroupSchema = z.object({
 export const ProjectSectionCatalogSchema = lazyZodSchema(() =>
   z.object({
     repos: salvagingArray(repoSchema),
+    scopedManualOrder: salvagedOptional(
+      'scopedManualOrder',
+      salvagingArray(z.object({ hostId: hostIdSchema, repoId: z.string() }))
+    ),
     projects: salvagingArray(z.object({ id: z.string(), displayName: z.string() })),
     setups: salvagingArray(setupSchema),
     // Until the phone has read the shared UI value (projectOrderBy, ui.get), it orders by this.

@@ -4,7 +4,10 @@ import {
   getRepoDisplayLabelKey,
   getRepoDisplayLabelsByPath
 } from '../../repository/appearance/repo-display-labels'
-import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { applyManualRepoOrder } from '../../repository/manual-repo-order'
+import type { RepoHostTarget } from '../../repository/repo-host-identity'
+import type { ManualRepoOrderEntry, ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
 
 export type ActivityItem = { lastActivityAt?: number }
@@ -198,4 +201,22 @@ export function getLogicalRepoOrderRankById(
     }
   }
   return rankById
+}
+
+export type SidebarRepoOrder<R extends RepoHostTarget = RepoHostTarget> = {
+  repos: readonly R[]
+  scopedManualOrder?: readonly ManualRepoOrderEntry[]
+}
+
+/** A single host can rank its own registration independently of the aggregate project's live anchor. */
+export function getScopedRepoRanks(
+  catalog: SidebarRepoOrder,
+  visibleHosts: ReadonlySet<ExecutionHostId> | null
+): Map<string, number> {
+  const preferred =
+    visibleHosts?.size === 1
+      ? catalog.scopedManualOrder?.filter(({ hostId }) => visibleHosts.has(hostId))
+      : undefined
+  const repos = preferred?.length ? applyManualRepoOrder(catalog.repos, preferred) : catalog.repos
+  return getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
 }

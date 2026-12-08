@@ -48,12 +48,12 @@ import type {
   PinnedWorktreeDisplayPolicy,
   RepoOfWorktree,
   Row,
-  SidebarPRGroupReader,
   WorktreeGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
+import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
@@ -67,7 +67,7 @@ export type SidebarRowPlanInputs = {
   repos: readonly Repo[]
   /** Defaults to repoMap's registration for the row's repo id. */
   repoOfWorktree?: RepoOfWorktree
-  prGroupOf: SidebarPRGroupReader
+  prGroupOf: (worktree: Worktree, repo: Repo | undefined) => PRGroupKey
   repoOrder?: Map<string, number>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectOrderBy: ProjectOrderBy
@@ -177,7 +177,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         folders,
         lineageChildren,
         repoMap,
-        prGroupOf,
+        prGroupOf: (worktree) => prGroupOf(worktree, repoOf(worktree)),
         workspaceStatuses,
         projectIndex,
         placeholderRepoIds,
