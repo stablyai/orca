@@ -12,7 +12,7 @@ import type { ClaudeChildToolQueries } from '../../subagents/claude-child-tool-q
 import type {
   ClaudeContextReportListener,
   ClaudeContextReportTarget
-} from '../../context-usage/claude-context-facts'
+} from '../../context-usage/claude-context-usage'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'

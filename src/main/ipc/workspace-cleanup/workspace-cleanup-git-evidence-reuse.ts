@@ -78,6 +78,8 @@ export type WorkspaceCleanupGitEvidencePass = {
   ) => WorkspaceCleanupRepoEvidenceReuse
   /** Keeps only rows this pass kept, so a would-remove row is always re-read. */
   commit: (keptWorktreeIds: Iterable<string>) => void
+  /** False on user-asked runs (`run-now`, `cli`) so cold usage-limit reads are not throttled. */
+  reusesEvidence?: boolean
 }
 
 /** Runner-only memo of kept rows' Git evidence; manual scans and removal rechecks never read it. */
@@ -106,6 +108,7 @@ export class WorkspaceCleanupGitEvidenceReuse {
     })
     const backlog = { count: 0 }
     return {
+      reusesEvidence: options.reuse,
       forRepo: (repo, prCache, repoRefs, signal) =>
         repoEvidenceReuse({
           repo,
@@ -151,6 +154,10 @@ function repoEvidenceReuse(args: {
     worktree: Worktree,
     coordinatorBranch: string | null | undefined
   ): Promise<EvidenceKeys | null> => {
+    // Always re-verify prunable checkouts fresh on disk rather than reusing cached absence.
+    if (worktree.prunable) {
+      return null
+    }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
       (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
@@ -218,7 +225,8 @@ function repoEvidenceReuse(args: {
     },
     read: async (worktree, coordinatorBranch, parts) => {
       const keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
-      const entry = keys ? prior.get(worktree.id) : undefined
+      const saved = prior.get(worktree.id)
+      const entry = keys ? saved : undefined
       const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
       const localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
       if (localReused && entry && keys && refsReusable(entry, keys)) {
@@ -233,9 +241,9 @@ function repoEvidenceReuse(args: {
       if (!budget.admit(worktree.id, urgent)) {
         if (!localUnchanged || !entry) {
           backlog.count += 1
-          if (entry) {
-            // Old keys keep it reading as changed, so it stays urgent next pass instead of rejoining the queue.
-            next.set(worktree.id, entry)
+          if (saved) {
+            // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
+            next.set(worktree.id, saved)
           }
           return 'deferred'
         }

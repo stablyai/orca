@@ -16,12 +16,8 @@ import {
   type AcpStructuredLaunch
 } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import {
-  acpKeptLaunchStale,
-  launchRelayedAcpAgent,
-  type AcpRelayedProcess
-} from '../../process/acp-kept-agent'
-import { acpLaunchNote, keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
+import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
+import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
 import { acpSpecRelays } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
@@ -75,6 +71,7 @@ export async function spawnAcpStructuredConnection(input: {
   sharedServers?: AcpSharedServerPool
 }): Promise<{
   connection: AcpStructuredConnection
+  launch: AcpStructuredLaunch
   relayed: AcpRelayedProcess | null
   sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
@@ -174,11 +171,13 @@ export async function spawnAcpStructuredConnection(input: {
             input.onExit(session)
           }
         }
+        let spawnedLaunch = launch
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
             // The last wait before the spawn.
             let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
+            spawnedLaunch = spawning
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
               let accountKey = sharedLaunchAccountKey(spawning)
@@ -198,13 +197,8 @@ export async function spawnAcpStructuredConnection(input: {
               }
               try {
                 opened = await input.sharedServers.open({
-                  launch: { ...processLaunch, cwd },
+                  launch: { ...processLaunch, args: spawning.args, cwd },
                   sessionId,
-                  resumeSessionId: spawning.resume?.sessionId,
-                  kept: spawning.kept,
-                  keptStale: (note) => acpKeptLaunchStale(spawning, true, note),
-                  dialect: spec.dialect,
-                  launchNote: acpLaunchNote(spawning.fullAccess, spawning.toolsKey),
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,
@@ -218,6 +212,7 @@ export async function spawnAcpStructuredConnection(input: {
                       force: true
                     }).then((next) => {
                       spawning = next
+                      spawnedLaunch = next
                       accountKey = sharedLaunchAccountKey(next)
                       return accountKey
                     })
@@ -267,8 +262,11 @@ export async function spawnAcpStructuredConnection(input: {
               }
             } else {
               const connect =
-                preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
-              opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
+                preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
+              opened = shared.connecting(connect)(
+                { ...processLaunch, args: spawning.args, cwd },
+                connectionOptions
+              )
             }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
@@ -290,6 +288,7 @@ export async function spawnAcpStructuredConnection(input: {
         )
         return {
           connection,
+          launch: spawnedLaunch,
           relayed,
           sharedTools,
           launchPermission,

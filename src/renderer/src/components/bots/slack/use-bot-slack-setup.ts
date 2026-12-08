@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -83,59 +84,38 @@ export function useBotSlackSetup(
     [remember]
   )
 
-  // Slack's page on the bot's computer; stays on the step when nothing there could open it.
-  const openOnHost = useCallback(
-    (teamId: string, link: SlackInstallLink): boolean => {
-      const opened = openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' })
-      if (opened === 'unrouted') {
-        return false
-      }
-      wait(teamId, link, false)
-      if (opened === 'orca-browser') {
-        onStepAside?.()
-      }
-      return true
-    },
-    [bot, wait, onStepAside]
-  )
-
   // This computer's own bots open Slack's page at once, as before. A paired computer's wait for
-  // Open Slack, so Copy link stays in reach before the dialog folds into the pill, unless the
-  // owner already asked to open it.
+  // the owner to pick a browser, so Copy link stays in reach before the dialog folds into the pill.
   const install = useCallback(
-    async (teamId: string, link: SlackInstallLink, mount: SetupMount | null, openNow = false) => {
+    async (teamId: string, link: SlackInstallLink, mount: SetupMount | null) => {
       // The wait reads this attempt's state, never the last one's refusal.
       const fresh = refreshBotSlack(bot)
       const current = (): boolean => mount !== null && mounted.current === mount
       if (!current()) {
         return
       }
-      if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-        // Remembered at once: stepping aside mounts the flow anew, which must not open Slack again.
-        remember(teamId, link)
-        if (
-          openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' }) ===
-          'orca-browser'
-        ) {
-          onStepAside?.()
-        }
-      }
+      const opened =
+        bot.hostId === LOCAL_EXECUTION_HOST_ID
+          ? await openConnectorPageByDefault('cloud', bot, link.authorizeUrl, {
+              signal: mount?.admission.signal
+            })
+          : false
       await fresh
       if (!current()) {
         return
       }
-      if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+      if (opened) {
         wait(teamId, link, false)
-      } else if (!openNow || !openOnHost(teamId, link)) {
+      } else {
         setStep({ kind: 'ready', teamId, link })
       }
     },
-    [bot, onStepAside, remember, wait, openOnHost]
+    [bot, wait]
   )
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    async (teamId: string, mount: SetupMount | null, openNow = false, sharedAccountId?: string) => {
+    async (teamId: string, mount: SetupMount | null, sharedAccountId?: string) => {
       if (mount === null || mounted.current !== mount) {
         return
       }
@@ -152,7 +132,7 @@ export function useBotSlackSetup(
         return
       }
       if (result.ok) {
-        await install(teamId, installLink(result.value), mount, openNow)
+        await install(teamId, installLink(result.value), mount)
         return
       }
       if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
@@ -271,24 +251,38 @@ export function useBotSlackSetup(
     [step, bot.hostId, hostName, setUp, handOff]
   )
 
-  const approve = useCallback(() => {
-    if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
-      openOnHost(step.teamId, step.link)
-    }
-  }, [step, openOnHost])
-
-  const copyLink = useCallback(
-    async (byHand = false) => {
+  const approved = useCallback(
+    (destination: ConnectorBrowser) => {
       if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
-        if (!byHand) {
-          await window.api.ui.writeClipboardText(step.link.authorizeUrl)
-        }
-        // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
-        const now = latestStep.current
-        if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
-          wait(step.teamId, step.link, true)
+        wait(step.teamId, step.link, false)
+        if (destination !== 'regular') {
+          onStepAside?.()
         }
       }
+    },
+    [step, wait, onStepAside]
+  )
+
+  // False when the clipboard refused: the link still shows, to copy by hand. Null once another link
+  // replaced it, so a late result never marks the new link.
+  const copyLink = useCallback(
+    async (byHand = false): Promise<boolean | null> => {
+      if ((step.kind !== 'ready' && step.kind !== 'waiting') || !step.link) {
+        return null
+      }
+      const copied =
+        byHand ||
+        (await window.api.ui.writeClipboardText(step.link.authorizeUrl).then(
+          () => true,
+          () => false
+        ))
+      // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
+      const now = latestStep.current
+      if ((now.kind !== 'ready' && now.kind !== 'waiting') || now.link !== step.link) {
+        return null
+      }
+      wait(step.teamId, step.link, true)
+      return copied
     },
     [step, wait]
   )
@@ -330,12 +324,11 @@ export function useBotSlackSetup(
     view,
     retry: start,
     setUp: (setupTeam: string, sharedAccountId?: string) =>
-      setUp(setupTeam, mounted.current, false, sharedAccountId),
+      setUp(setupTeam, mounted.current, sharedAccountId),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,
-    approve,
-    openNewLink: (newLinkTeam: string) => setUp(newLinkTeam, mounted.current, true),
+    approved,
     copyLink
   }
 }

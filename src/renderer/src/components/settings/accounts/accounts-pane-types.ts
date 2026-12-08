@@ -24,6 +24,24 @@ export type AccountsPanePaused = {
   toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
 }
 
+export type AccountsPaneCodexResetAction = {
+  canRedeem: boolean
+  creditCount: number
+  isRedeeming: boolean
+  /** Account id that owns the active or failed reset so progress never appears on another card. */
+  redeemingAccountId?: string | null
+  failed: boolean
+  onReset: (accountId: string) => void
+}
+
+export type AccountsPaneUsageActions = {
+  refreshingClaude: boolean
+  refreshingCodex: boolean
+  refreshClaude: () => void
+  refreshCodex: () => void
+  codexReset?: AccountsPaneCodexResetAction | null
+}
+
 export type AccountsPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -149,6 +167,7 @@ export type AccountsPaneSectionModel = {
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
   codexAccountUsage: ObservedAccountUsage
+  usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   runCodexAccountAction: CodexAccountActionRunner
   recordOpenCodeSettingEdit: (field: 'cookie' | 'workspaceId' | 'apiKey') => void

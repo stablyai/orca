@@ -51,6 +51,8 @@ import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSecti
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
 import { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import { useAccountsPaneUsageActions } from './use-accounts-pane-usage-actions'
+import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import {
   AutomaticAccountSwitchingSetting,
   useAutomaticAccountSwitching
@@ -128,23 +130,18 @@ export function AccountsPane({
       />
     ) : null
 
-  const {
-    ownerCodexAccounts,
-    setCodexAccounts,
-    codexAccountsLoaded,
-    setCodexAccountsLoaded,
-    ownerClaudeAccounts,
-    setClaudeAccounts,
-    ownerUsage,
-    reloadRoster
-  } = useAccountsPaneRoster(scopeEnvironmentId)
+  const roster = useAccountsPaneRoster(scopeEnvironmentId)
+  const remoteRateLimits =
+    scopeEnvironmentId && roster.ownerUsage?.environmentId === scopeEnvironmentId
+      ? roster.ownerUsage.rateLimits
+      : null
   const [codexAction, setCodexAction] = useState<ProviderAccountAction>('idle')
   const [claudeAction, setClaudeAction] = useState<ProviderAccountAction>('idle')
   const accountOrder = useAccountsPaneOrder(
     scopeEnvironmentId,
     settings,
     updateSettingsOrThrow,
-    reloadRoster,
+    roster.reloadRoster,
     t
   )
   const automaticSwitching = useAutomaticAccountSwitching({
@@ -157,22 +154,20 @@ export function AccountsPane({
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
-    ownerUsage:
-      scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
-        ? ownerUsage.rateLimits
-        : null,
+    ownerUsage: remoteRateLimits,
+    localTargetUsage: roster.localTargetUsage,
     claudeShown: claudeSectionShown,
     codexShown: codexSectionShown
   })
   // This desktop's names change with its settings, e.g. a rename in another window.
   const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
   const codexAccounts = useMemo(
-    () => withManagedAccountDisplayNames(ownerCodexAccounts, localNames, 'codex'),
-    [ownerCodexAccounts, localNames]
+    () => withManagedAccountDisplayNames(roster.ownerCodexAccounts, localNames, 'codex'),
+    [roster.ownerCodexAccounts, localNames]
   )
   const claudeAccounts = useMemo(
-    () => withManagedAccountDisplayNames(ownerClaudeAccounts, localNames, 'claude'),
-    [ownerClaudeAccounts, localNames]
+    () => withManagedAccountDisplayNames(roster.ownerClaudeAccounts, localNames, 'claude'),
+    [roster.ownerClaudeAccounts, localNames]
   )
   // Capture runtime slots at dialog opening; roster updates could remove the slot needed for restart diffs.
   const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
@@ -204,7 +199,7 @@ export function AccountsPane({
   const systemCodexIdentity =
     accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
   // Desktop rate-limit polls cannot describe remote-owned auth warnings.
-  const activeCodexAuthWarning = codexAccountsLoaded
+  const activeCodexAuthWarning = roster.codexAccountsLoaded
     ? getCodexAccountAuthWarning({
         limits: isRemoteAccountScope ? null : codexRateLimits,
         target: codexRateLimitTarget,
@@ -225,7 +220,12 @@ export function AccountsPane({
     // Retry transient managed-home locks serially; lock release changes no effect dependency and overlapping polls could apply stale results.
     return watchCodexConfigSyncStatus(setCodexConfigSync)
     // Selection changes choose a different mirrored home; refetch rather than describe the previous account.
-  }, [isRemoteAccountScope, accountRuntime.runtime, activeCodexAccountId, codexAccountsLoaded])
+  }, [
+    isRemoteAccountScope,
+    accountRuntime.runtime,
+    activeCodexAccountId,
+    roster.codexAccountsLoaded
+  ])
   const codexConfigSyncWarning = getCodexConfigSyncWarning(codexConfigSync)
   const systemCodexMissingSignIn = activeCodexAuthWarning === 'missing-sign-in'
   const systemCodexNeedsSignIn = activeCodexAccountId === null && Boolean(activeCodexAuthWarning)
@@ -233,11 +233,10 @@ export function AccountsPane({
     accountRuntime.runtime === 'wsl' && !wslAvailable && !wslCapabilitiesLoading
 
   const recordOpenCodeSettingEdit = (field: 'cookie' | 'workspaceId' | 'apiKey'): void => {
-    if (recordedOpenCodeSettingEditsRef.current.has(field)) {
-      return
+    if (!recordedOpenCodeSettingEditsRef.current.has(field)) {
+      recordedOpenCodeSettingEditsRef.current.add(field)
+      recordFeatureInteraction('usage-tracking')
     }
-    recordedOpenCodeSettingEditsRef.current.add(field)
-    recordFeatureInteraction('usage-tracking')
   }
   // Usage credentials belong beside the selected host’s poller.
   const usageCredentialHost = { owner: accountOwner, label: remoteServerLabel }
@@ -258,17 +257,17 @@ export function AccountsPane({
       accountRuntime,
       isRemoteAccountScope,
       codexAccounts,
-      setCodexAccounts,
-      setCodexAccountsLoaded,
+      setCodexAccounts: roster.setCodexAccounts,
+      setCodexAccountsLoaded: roster.setCodexAccountsLoaded,
       setCodexAction,
       claudeAccounts,
-      setClaudeAccounts,
+      setClaudeAccounts: roster.setClaudeAccounts,
       setClaudeAction,
       setRenamingAccountKeys,
       fetchSettings,
       recordFeatureInteraction
     })
-  const model: AccountsPaneSectionModel = {
+  const baseModel: AccountsPaneSectionModel = {
     settings,
     accountOrder: accountOrder && {
       ...accountOrder,
@@ -333,6 +332,12 @@ export function AccountsPane({
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
+  const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(baseModel, {
+    wslHostDistro,
+    codexSectionShown,
+    roster
+  })
+  const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
@@ -360,10 +365,6 @@ export function AccountsPane({
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
-    // A paired web client can't change its server's setting yet.
-    !isWebClientLocation()
-      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
-      : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
@@ -376,6 +377,10 @@ export function AccountsPane({
         ownerPlatform={accountOwnerPlatform}
       />
     ) : null,
+    // A paired web client can't change its server's setting yet.
+    !isWebClientLocation()
+      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
+      : null,
     localSection(getAccountsGrokSearchEntries(), <GrokAccountsSection key="grok" />),
     managedDataShown ? (
       <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
@@ -390,12 +395,11 @@ export function AccountsPane({
       isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       usageCredentialHost,
+      usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
-        ? scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
-          ? (ownerUsage.rateLimits?.deepseek ?? null)
-          : null
+        ? (remoteRateLimits?.deepseek ?? null)
         : deepSeekRateLimits,
       recordFeatureInteraction
     })
@@ -404,6 +408,7 @@ export function AccountsPane({
   return (
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
+      <CodexResetConfirmation {...codexResetDialogProps} />
       <SettingsSectionStack sections={visibleSections} />
     </div>
   )

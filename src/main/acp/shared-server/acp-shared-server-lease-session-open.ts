@@ -9,7 +9,6 @@ import {
   AcpAuthRequiredError,
   AcpConnectionClosedError
 } from '../transport/acp-errors'
-import type { AcpKeptSession } from '../process/acp-kept-session'
 import type { LeaseInvoker } from './acp-shared-server-lease-rpc'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
@@ -149,7 +148,6 @@ export class AcpLeaseSessionTracker {
 export async function openSharedServerLeaseSession(input: {
   host: AcpSharedServerHost
   options: AcpSessionStartOptions
-  kept?: AcpKeptSession | null
   isClosed: () => boolean
   initialize: () => ReturnType<AcpSharedServerHost['initialize']>
   trackPending: <T>(promise: Promise<T>) => Promise<T>
@@ -201,10 +199,6 @@ export async function openSharedServerLeaseSession(input: {
               return parsed
             })
           )
-        }
-        const keptAnswer = input.kept?.answerStart(method, params, schema, onResponse)
-        if (keptAnswer) {
-          return keptAnswer
         }
         const resumingId =
           (method === 'session/resume' || method === 'session/load') &&

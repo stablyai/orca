@@ -25,6 +25,8 @@ import {
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCardUsage } from '../account-card-usage'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 
@@ -49,7 +51,8 @@ export function renderClaudeAccountRow(
     renamingAccountKeys,
     runClaudeAccountAction,
     setRemoveClaudeTarget,
-    setRenameTarget
+    setRenameTarget,
+    usageActions
   } = model
   const isActive = providerAccountIsActiveInView(
     account,
@@ -70,6 +73,9 @@ export function renderClaudeAccountRow(
     setRenameTarget((current) =>
       current?.provider === 'claude' && current.id === account.id ? null : current
     )
+  const reading = account.needsSignIn
+    ? null
+    : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
@@ -165,6 +171,19 @@ export function renderClaudeAccountRow(
         ) : undefined
       }
       tooltip={lastSignedInTitle}
+      usage={
+        account.needsSignIn ? undefined : (
+          <AccountCardUsage
+            provider="claude"
+            reading={reading}
+            isRefreshing={usageActions?.refreshingClaude === true}
+            onRefresh={usageActions?.refreshClaude}
+            refreshDisabled={accountRuntimeUnavailable}
+            showNotChecked={!isRemoteAccountScope && accountRuntimeView.runtime === 'host'}
+            t={t}
+          />
+        )
+      }
       onSelect={() => {
         void runClaudeAccountAction(
           `select:${account.id}`,

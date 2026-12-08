@@ -1,4 +1,5 @@
 import { SettingsHeader } from '../navigation/SettingsHeader'
+import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
@@ -120,6 +121,11 @@ export function renderSettingsPage(
               ? t('settings.breadcrumb.projectSettings', 'Project Settings')
               : undefined
           }
+          onGroup={
+            model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
+              ? () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
+              : undefined
+          }
           title={
             // A bot's page is under Bots; its view draws its own crumb below.
             (botIdFromSettingsSectionId(model.activeSectionId) !== null
@@ -151,6 +157,7 @@ export function renderSettingsPage(
                 : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
+          scrollElement={interactions.contentScrollElement}
           hostPicker={
             !model.isWebClient &&
             !isBotsSettingsSection(model.activeSectionId) &&

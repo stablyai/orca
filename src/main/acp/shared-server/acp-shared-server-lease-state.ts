@@ -12,8 +12,9 @@ import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { dropUnroutedFrame, runUnroutedRequest } from './acp-shared-server-session-router'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
-export const MAX_PAUSED_QUEUE_ENTRIES = 2_048
-export const MAX_PAUSED_QUEUE_BYTES = 4 * 1024 * 1024
+/** Sized above LOAD_HISTORY_MAX_FRAMES (20_000) + settlements and ACP_MAX_LINE_BYTES (31 MiB) so no valid frame or history replay kills a paused lease. */
+export const MAX_PAUSED_QUEUE_ENTRIES = 20_480
+export const MAX_PAUSED_QUEUE_BYTES = 64 * 1024 * 1024
 
 export function diagnoseLease(
   onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
@@ -163,7 +164,6 @@ export class AcpLeaseEventDispatcher {
   private readonly pausedQueue: PausedDelivery[] = []
   private pausedBytes = 0
   private paused = false
-  private heldForKept = false
   private reportedUpdateAnomaly = false
   registeredSessionId: string | null = null
 
@@ -179,20 +179,19 @@ export class AcpLeaseEventDispatcher {
 
   clear(): void {
     this.paused = false
-    this.heldForKept = false
     const dropped = this.pausedQueue.splice(0)
     this.pausedBytes = 0
     this.listeners.clear()
     dropped.forEach((item) => item.kind === 'settlement' && item.onDrop?.())
   }
 
-  pause(kept = false): void {
-    this[kept ? 'heldForKept' : 'paused'] = true
+  pause(): void {
+    this.paused = true
   }
 
-  resume(isClosed: () => boolean, kept = false): void {
-    this[kept ? 'heldForKept' : 'paused'] = false
-    while (!this.paused && !this.heldForKept && !isClosed() && this.pausedQueue.length > 0) {
+  resume(isClosed: () => boolean): void {
+    this.paused = false
+    while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
       const next = this.pausedQueue.shift()!
       this.pausedBytes = Math.max(0, this.pausedBytes - next.bytes)
       if (next.kind === 'notification') {
@@ -215,7 +214,7 @@ export class AcpLeaseEventDispatcher {
       onDrop?.()
       return
     }
-    if (!this.paused && !this.heldForKept && this.pausedQueue.length === 0) {
+    if (!this.paused && this.pausedQueue.length === 0) {
       run()
       return
     }
@@ -233,18 +232,16 @@ export class AcpLeaseEventDispatcher {
       host.unregisterSession(previous, lease)
     }
     this.registeredSessionId = sessionId
-    // Kept state updates (mode, config, commands) land ahead of buffered unrouted frames.
-    const updates = lease.kept?.takeKeptUpdates(sessionId)
-    updates?.forEach((u) => !lease.closed && this.dispatch(u.method, u.params))
     for (const frame of buffered) {
       if (lease.closed) {
         dropUnroutedFrame(frame)
       } else if (frame.kind === 'notification') {
         lease.deliverNotification(frame.method, frame.params)
       } else {
+        const isReq = frame.kind === 'request'
         this.deliverSettlement(
-          frame.kind === 'request' ? () => runUnroutedRequest(lease, frame) : frame.run,
-          frame.kind === 'request' ? frame.params : undefined,
+          isReq ? () => runUnroutedRequest(lease, frame) : frame.run,
+          isReq ? frame.params : undefined,
           () => lease.closed,
           lease.handleServerLost,
           () => dropUnroutedFrame(frame)
@@ -269,7 +266,7 @@ export class AcpLeaseEventDispatcher {
     if (closed) {
       return
     }
-    if (this.paused || this.heldForKept || this.pausedQueue.length > 0) {
+    if (this.paused || this.pausedQueue.length > 0) {
       this.enqueue(
         { kind: 'notification', method, params, bytes: estimatePayloadBytes(params) },
         onOverflow

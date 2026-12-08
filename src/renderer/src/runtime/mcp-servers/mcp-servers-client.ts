@@ -27,6 +27,7 @@ export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
+  projectBoundBotHomeKeys?: string[]
 }
 
 export type McpServerDetails = BotToolDetails & { id: string }

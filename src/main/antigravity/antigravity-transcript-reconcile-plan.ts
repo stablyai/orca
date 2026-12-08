@@ -27,7 +27,6 @@ import {
   isProtectedReconcileStatusRow,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
-import { readTombstoneRevisions } from './antigravity-transcript-tombstone-revisions'
 
 const ALL_RECONCILE_KINDS: readonly JournalPreviewKind[] = [
   'message',
@@ -176,7 +175,6 @@ export async function planAntigravityReconcileBatches(input: {
               throw error
             }
           }
-          await readTombstoneRevisions(history, tooLarge ? [] : toTombstone, signal)
           return {}
         },
         signal

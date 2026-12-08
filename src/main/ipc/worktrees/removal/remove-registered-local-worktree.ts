@@ -57,7 +57,11 @@ export async function removeRegisteredLocalWorktree(
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
-  prelistedWorktrees?: readonly GitWorktreeInfo[]
+  prelistedWorktrees?: readonly GitWorktreeInfo[],
+  archiveHookOutcome?: Pick<
+    RemoveWorktreeResult,
+    'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
+  >
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   await assertStoredWorktreeCompanionsClean(
@@ -69,7 +73,6 @@ export async function removeRegisteredLocalWorktree(
   )
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
-  const allowPrelisted = !args.expectedCheckout
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
@@ -77,7 +80,7 @@ export async function removeRegisteredLocalWorktree(
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
     linkedPaths,
-    prelistedWorktrees: allowPrelisted ? prelistedWorktrees : undefined,
+    prelistedWorktrees: !args.expectedCheckout ? prelistedWorktrees : undefined,
     beforeUnlockCheck: (refreshed) => {
       if (args.expectedCheckout) {
         assertNestedWorktreeRemovalApproval([refreshed], [args.expectedCheckout])
@@ -127,7 +130,7 @@ export async function removeRegisteredLocalWorktree(
     )
     await purgeRemoved(true)
     context.runtime.publishWorktreeRemovalChange(repoId)
-    return result
+    return { ...result, ...archiveHookOutcome }
   }
   const { refreshed: refreshedRegisteredWorktree, guard, removeLinkedPaths } = prepared
 
@@ -158,9 +161,7 @@ export async function removeRegisteredLocalWorktree(
 
     // Read before the purge drops the row; listeners hear `removed` after it.
     const removedIdentity = worktreeHostIdentity(context.store, args.worktreeId, removalHostId)
-    const finishBody = async (
-      checkoutDeleteSignal?: AbortSignal
-    ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> => {
+    const finishBody = async (checkoutDeleteSignal?: AbortSignal) => {
       let removalResult: RemoveWorktreeResult | undefined
       let removalCompleted = false
       let registration: CheckoutRegistrationAfterTrash = 'absent'
@@ -267,9 +268,7 @@ export async function removeRegisteredLocalWorktree(
       // Omit preservedBranch when a kept path skipped saving its cleanup target so force-delete is not offered.
       return worktreeRemovalOutcome(removalResult, registration)
     }
-    const finish = (
-      checkoutDeleteSignal?: AbortSignal
-    ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> =>
+    const finish = (checkoutDeleteSignal?: AbortSignal) =>
       // Hold structural watcher echoes through Git removal, branch delete, and metadata purge.
       runOrcaWorktreeMutation(repoId, () => finishBody(checkoutDeleteSignal), {
         maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
@@ -277,7 +276,7 @@ export async function removeRegisteredLocalWorktree(
     if (!background) {
       const { result } = await finish()
       context.runtime.publishWorktreeRemovalChange(repoId)
-      return result
+      return { ...result, ...archiveHookOutcome }
     }
     // After acceptance, deletion must survive request cancellation; other views observe the host's removing marker.
     void backgroundRemoval.startBackgroundWorktreeRemoval({
@@ -300,13 +299,13 @@ export async function removeRegisteredLocalWorktree(
             ...removedIdentity
           })
         }
-        return result
+        return { ...result, ...archiveHookOutcome }
       },
       publish: () => context.runtime.publishWorktreeRemovalChange(repoId),
       admissionFailed: () => removalGate.finish(false)
     })
     await backgroundRemoval.waitForWorktreeRemovalAcceptance(args.worktreeId)
-    return { removing: true }
+    return { removing: true, ...archiveHookOutcome }
   }
   return background ? worktreeRemovalLifetime.withPreparation(prepare) : prepare()
 }
