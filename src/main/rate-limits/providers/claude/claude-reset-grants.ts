@@ -21,20 +21,60 @@ const grantRetryUntilByScope = new Map<string, number>()
 let overflowGrantRetryUntil = 0
 const KNOWN_LIMIT_TYPES = new Map(CLAUDE_RESET_LIMIT_TYPES.map((t) => [t, t]))
 
+const SAFE_REASON_CODE_REGEX = /^[a-z][a-z0-9_]{0,31}$/
+
+export function sanitizeClaudeResetReason(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return 'unknown'
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return 'unknown'
+  }
+  return SAFE_REASON_CODE_REGEX.test(trimmed) ? trimmed : 'other'
+}
+
 export function claudeResetGrantUserAgent(version: string): string {
   return `claude-cli/${version} (external, cli)`
 }
 
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | null> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(null)
+  }
+  return new Promise<T | null>((resolve) => {
+    const onAbort = (): void => resolve(null)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(null)
+      }
+    )
+  })
+}
+
 /** Reuses the per-host cached Claude CLI version probe; returns null when unknown. */
 export async function resolveClaudeResetGrantUserAgent(
-  cliVersion?: string | null
+  cliVersion?: string | null,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const version =
     cliVersion !== undefined
       ? cliVersion?.trim() || null
-      : await resolveClaudeCommandAsync()
-          .then((command) => probeRecentClaudeCliVersion(command))
-          .catch(() => null)
+      : await raceWithAbort(
+          resolveClaudeCommandAsync()
+            .then((command) => probeRecentClaudeCliVersion(command))
+            .catch(() => null),
+          signal
+        )
   return version ? claudeResetGrantUserAgent(version) : null
 }
 
@@ -166,7 +206,7 @@ export async function fetchClaudeResetGrants(
   ) {
     return null
   }
-  const userAgent = await resolveClaudeResetGrantUserAgent(cliVersion)
+  const userAgent = await resolveClaudeResetGrantUserAgent(cliVersion, signal)
   if (signal?.aborted) {
     return null
   }
@@ -215,12 +255,9 @@ export async function fetchClaudeResetGrants(
       'eligible' in block &&
       block.eligible !== true
     ) {
-      const reason =
-        'ineligible_reason' in block &&
-        typeof block.ineligible_reason === 'string' &&
-        block.ineligible_reason.trim()
-          ? block.ineligible_reason.trim()
-          : 'unknown'
+      const reason = sanitizeClaudeResetReason(
+        'ineligible_reason' in block ? block.ineligible_reason : undefined
+      )
       console.warn('[claude-reset-grants] read ineligible', { reason })
       return null
     }

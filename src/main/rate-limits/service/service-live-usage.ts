@@ -187,12 +187,35 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       ['seven_day', [weekly, previous?.weekly]],
       ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
     ])
+    const didWindowReset = (
+      next: RateLimitWindow | null,
+      prev: RateLimitWindow | null | undefined
+    ): boolean => {
+      if (!next) {
+        return false
+      }
+      if (next.usedPercent <= 0) {
+        return true
+      }
+      if (!prev) {
+        return false
+      }
+      return (
+        next.usedPercent < prev.usedPercent ||
+        (typeof prev.resetsAt === 'number' &&
+          typeof next.resetsAt === 'number' &&
+          next.resetsAt > prev.resetsAt + 60_000)
+      )
+    }
     const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
     const retainedExhausted = inheritedExhausted.filter((limit) => {
       const pair = liveByLimit.get(limit)
-      return !pair || (pair[0] ? pair[0].usedPercent > 0 : !pair[1])
+      return !pair || (pair[0] ? !didWindowReset(pair[0], pair[1]) : !pair[1])
     })
-    const clearedExhausted = inheritedExhausted.length > 0 && retainedExhausted.length === 0
+    const anyLiveWindowReset =
+      didWindowReset(session, previous?.session) || didWindowReset(weekly, previous?.weekly)
+    const clearedExhausted =
+      (inheritedExhausted.length > 0 && retainedExhausted.length === 0) || anyLiveWindowReset
     const claudeResetGrants =
       sameLogin && inherited.claudeResetGrants
         ? {

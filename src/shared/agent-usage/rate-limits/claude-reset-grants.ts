@@ -136,7 +136,8 @@ export function getClaudeResetOffers(
 ): ClaudeResetOffer[] {
   const state = usage.claudeResetGrants
   const exhausted = state?.grants.length ? getClaudeExhaustedLimits(usage, now) : []
-  if (!state || !state.grants.length || (exhausted.length === 0 && !state.atLimit)) {
+  const fallbackAtLimit = state?.atLimit === true && state.exhausted.length === 0
+  if (!state || !state.grants.length || (exhausted.length === 0 && !fallbackAtLimit)) {
     return []
   }
   const primaryHit: ClaudeResetLimitType = exhausted[0] ?? state.grants[0]?.clears[0] ?? 'seven_day'

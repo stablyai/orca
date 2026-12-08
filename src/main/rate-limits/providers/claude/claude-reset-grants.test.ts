@@ -10,7 +10,11 @@ import {
   summarizeClaudeResetCredits,
   type ClaudeResetGrant
 } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
-import { clearClaudeResetGrantBackoffForTests, parseClaudeResetGrants } from './claude-reset-grants'
+import {
+  clearClaudeResetGrantBackoffForTests,
+  fetchClaudeResetGrants,
+  parseClaudeResetGrants
+} from './claude-reset-grants'
 import { claimClaudeResetGrant, resolveClaudeOrganizationUuid } from './claude-reset-grant-client'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { supplementCodexRateLimitResetCredits } from '../codex/codex-reset-credit-client'
@@ -21,16 +25,19 @@ const proxyHook: { override: null | (() => Promise<null>) } = vi.hoisted(() => (
   override: null
 }))
 
-const cliVersionHook: { value: string | null } = vi.hoisted(() => ({
-  value: '2.1.337'
-}))
+const cliVersionHook: { value: string | null; override: null | (() => Promise<string | null>) } =
+  vi.hoisted(() => ({
+    value: '2.1.337',
+    override: null
+  }))
 
 vi.mock('../../../codex-cli/command', () => ({
   resolveClaudeCommandAsync: async () => '/usr/local/bin/claude'
 }))
 
 vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
-  probeRecentClaudeCliVersion: async () => cliVersionHook.value
+  probeRecentClaudeCliVersion: () =>
+    cliVersionHook.override ? cliVersionHook.override() : Promise.resolve(cliVersionHook.value)
 }))
 
 vi.mock('../codex/codex-backend-auth', () => ({
@@ -68,12 +75,14 @@ beforeEach(() => {
     vi.stubEnv(key, '')
   }
   cliVersionHook.value = '2.1.337'
+  cliVersionHook.override = null
   clearClaudeResetGrantBackoffForTests()
   tempDir = mkdtempSync(join(tmpdir(), 'orca-claude-reset-'))
 })
 
 afterEach(() => {
   proxyHook.override = null
+  cliVersionHook.override = null
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -194,7 +203,7 @@ describe('getClaudeResetOffers', () => {
     expect(
       offers({
         session: { usedPercent: 100, resetsAt: Date.parse(PAST) },
-        claudeResetGrants: { grants, exhausted: ['five_hour'] }
+        claudeResetGrants: { grants, exhausted: ['five_hour'], atLimit: true }
       })
     ).toEqual([])
     // Trusts server exhausted/atLimit below 100% (e.g. 94% weekly with Fable exhausted).
@@ -297,7 +306,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
     expect(active.claudeResetGrants?.grants.map((g) => g.id)).toEqual(['g_fable'])
     expect(getClaudeResetOffers(active, NOW).map((o) => o.grantId)).toEqual(['g_fable'])
 
-    // Ineligible response logs reason without leaking token or email.
+    // Ineligible response logs sanitized reason code and redacts free-form text containing emails/tokens.
     warnSpy.mockClear()
     grantBody = { cedar_ember: { eligible: false, ineligible_reason: 'surface', grants: [] } }
     const ineligible = await fetchActiveClaudeRateLimits({ authPreparation: auth })
@@ -306,7 +315,37 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
       expect.stringContaining('ineligible'),
       expect.objectContaining({ reason: 'surface' })
     )
+    warnSpy.mockClear()
+    grantBody = {
+      cedar_ember: {
+        eligible: false,
+        ineligible_reason: 'Account alice@example.test rejected token sk-ant-oat01-SECRET',
+        grants: []
+      }
+    }
+    await fetchActiveClaudeRateLimits({ authPreparation: auth })
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('ineligible'),
+      expect.objectContaining({ reason: 'other' })
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('alice@example.test')
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sk-ant-oat01-SECRET')
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('test-token')
+
+    // Abort while CLI version discovery is pending settles immediately without waiting for the probe.
+    const probeStarted = Promise.withResolvers<void>()
+    const pendingProbe = Promise.withResolvers<string | null>()
+    cliVersionHook.override = () => {
+      probeStarted.resolve()
+      return pendingProbe.promise
+    }
+    const ac = new AbortController()
+    const abortedRead = fetchClaudeResetGrants('test-token', ac.signal, { configDir: tempDir })
+    await probeStarted.promise
+    ac.abort()
+    expect(await abortedRead).toBeNull()
+    cliVersionHook.override = null
+    pendingProbe.resolve('2.1.337')
 
     // Non-OK response logs status without leaking token.
     warnSpy.mockClear()
@@ -436,9 +475,13 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
     expect(calls).toHaveLength(callsBeforeUnknown)
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('version unknown'))
 
-    // Ineligible redeem logs warn without leaking token.
+    // Ineligible redeem logs warn with sanitized reason without leaking token or email.
     warnSpy.mockClear()
-    nextResponse = () => Response.json({ result: 'ineligible' })
+    nextResponse = () =>
+      Response.json({
+        result: 'ineligible',
+        reason: 'Account alice@example.test rejected token sk-ant-oat01-SECRET'
+      })
     expect(
       await claimClaudeResetGrant({
         token: 'secret-redeem-token',
@@ -449,8 +492,10 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
     ).toBe('ineligible')
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('did not reset'),
-      expect.objectContaining({ outcome: 'ineligible' })
+      expect.objectContaining({ outcome: 'ineligible', reason: 'other' })
     )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('alice@example.test')
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sk-ant-oat01-SECRET')
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret-redeem-token')
 
     const cases: [() => Response | Promise<Response>, string, boolean][] = [
@@ -488,6 +533,7 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
 describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and live-usage merge', () => {
   function setupService(options: {
     sessionPercent: () => number
+    grantExhausted?: () => string[]
     onPost?: () => Promise<Response> | Response
   }) {
     writeFileSync(
@@ -512,7 +558,8 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
           return Response.json({
             cedar_ember: {
               eligible: true,
-              exhausted: ['five_hour'],
+              at_limit: true,
+              exhausted: options.grantExhausted ? options.grantExhausted() : ['five_hour'],
               grants: [
                 {
                   id: 'g_live',
@@ -556,6 +603,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
   it('guards account/offer validity, aborts spend across account switch during proxy prep, and blocks post-stop refresh', async () => {
     let pct = 100
+    let exhaustedList: string[] = ['five_hour']
     const postGates = [
       Promise.withResolvers<Response>(),
       Promise.withResolvers<Response>(),
@@ -564,6 +612,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     let postIdx = 0
     const { service, setSelected, counts } = setupService({
       sessionPercent: () => pct,
+      grantExhausted: () => exhaustedList,
       onPost: () => postGates[postIdx++].promise
     })
 
@@ -602,6 +651,24 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     expect(counts().postCount).toBe(0)
     setSelected('acct-1')
 
+    // Live rollover to a new window with nonzero usage (1% and later resets_at) clears cached exhaustion.
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    service.ingestLiveClaudeRateLimits({
+      configDir: tempDir,
+      fiveHour: { used_percentage: 1, resets_at: Date.parse(LATE) / 1000 },
+      sevenDay: { used_percentage: 35, resets_at: Date.parse(LATE) / 1000 }
+    })
+    expect(
+      (
+        await service.useClaudeResetGrant({
+          accountId: 'acct-1',
+          grantId: 'g_live',
+          requestId: 'req-rollover'
+        })
+      ).outcome
+    ).toBe('staleOffer')
+    expect(counts().postCount).toBe(0)
+
     // Live reset to 0% (new window resets_at) makes cached grant stale before HTTP.
     service.ingestLiveClaudeRateLimits({
       configDir: tempDir,
@@ -618,6 +685,26 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
       ).outcome
     ).toBe('staleOffer')
     expect(counts().postCount).toBe(0)
+
+    // Live reset to 0% also clears atLimit when server sent { at_limit: true, exhausted: [] }.
+    exhaustedList = []
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    service.ingestLiveClaudeRateLimits({
+      configDir: tempDir,
+      fiveHour: { used_percentage: 0, resets_at: Date.parse(LATE) / 1000 },
+      sevenDay: { used_percentage: 35, resets_at: Date.parse(LATE) / 1000 }
+    })
+    expect(
+      (
+        await service.useClaudeResetGrant({
+          accountId: 'acct-1',
+          grantId: 'g_live',
+          requestId: 'req-atlimit-reset'
+        })
+      ).outcome
+    ).toBe('staleOffer')
+    expect(counts().postCount).toBe(0)
+    exhaustedList = ['five_hour']
 
     // WSL target resolves typed staleOffer without rejecting.
     await service.refreshClaudeForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, false)

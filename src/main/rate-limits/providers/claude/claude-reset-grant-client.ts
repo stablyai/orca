@@ -24,7 +24,7 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
-import { resolveClaudeResetGrantUserAgent } from './claude-reset-grants'
+import { resolveClaudeResetGrantUserAgent, sanitizeClaudeResetReason } from './claude-reset-grants'
 
 const CLAUDE_RESET_PROGRAM = 'cedar_ember'
 const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
@@ -102,7 +102,7 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
-  const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion)
+  const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
@@ -157,12 +157,8 @@ export async function claimClaudeResetGrant(args: {
     const outcome = mapClaimResponseOutcome(raw)
     if (outcome !== 'reset') {
       const reason =
-        raw &&
-        typeof raw === 'object' &&
-        !Array.isArray(raw) &&
-        'reason' in raw &&
-        typeof raw.reason === 'string'
-          ? raw.reason
+        raw && typeof raw === 'object' && !Array.isArray(raw) && 'reason' in raw
+          ? sanitizeClaudeResetReason(raw.reason)
           : outcome
       console.warn('[claude-reset-grants] redeem did not reset', { outcome, reason })
     }
