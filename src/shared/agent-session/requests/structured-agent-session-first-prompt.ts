@@ -33,7 +33,7 @@ export function structuredAgentSessionUserPrompts(
 ): string[] {
   const prompts: string[] = []
   for (const item of items) {
-    const prompt = structuredAgentSessionPromptFromItem(item, limit)
+    const prompt = structuredAgentSessionPromptFromItem(item, limit, true)
     if (prompt) {
       prompts.push(prompt)
     }
@@ -87,10 +87,23 @@ export function createStructuredChatNamingPromptWindow(): {
   const trimTail = () => {
     const budget =
       STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT - headUnits - NAMING_PROMPT_SEPARATOR.length
+    let lastRemoved: string | undefined
     while (tail.length > 1 && tailUnits > budget) {
       const removed = tail.shift()
       if (removed) {
         tailUnits -= cost(removed)
+        lastRemoved = removed
+      }
+    }
+    if (lastRemoved) {
+      const remaining = budget - tailUnits - NAMING_PROMPT_NUMBER_SLACK - 1
+      if (remaining > 0) {
+        const body = lastRemoved.startsWith('…') ? lastRemoved.slice(1) : lastRemoved
+        const suffix = `…${sliceFromCodeUnit(body, Math.max(0, body.length - remaining))}`
+        if (suffix.length > 1) {
+          tail.unshift(suffix)
+          tailUnits += cost(suffix)
+        }
       }
     }
   }
@@ -135,7 +148,8 @@ export function createStructuredChatNamingPromptWindow(): {
 
 function structuredAgentSessionPromptFromItem(
   item: AgentJournalRenderItem,
-  limit = STRUCTURED_CHAT_NAME_PROMPT_LIMIT
+  limit = STRUCTURED_CHAT_NAME_PROMPT_LIMIT,
+  preserveTailOnOverflow = false
 ): string {
   const body = item.body
   if (
@@ -164,19 +178,29 @@ function structuredAgentSessionPromptFromItem(
         prompt += '\n'
       }
       // A title names what was asked; `[Image #N]` only says where an image sat.
-      prompt += sliceAtCodeUnitLimit(
-        splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
-          .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
-          .join(''),
-        limit - prompt.length
-      )
-      if (prompt.length >= limit) {
-        break
+      const text = splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
+        .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
+        .join('')
+      if (preserveTailOnOverflow) {
+        prompt += text
+      } else {
+        prompt += sliceAtCodeUnitLimit(text, limit - prompt.length)
+        if (prompt.length >= limit) {
+          break
+        }
       }
     }
   }
   const trimmed = prompt.trim()
-  return hasStructuredChatPromptText(trimmed) ? trimmed : ''
+  if (!hasStructuredChatPromptText(trimmed)) {
+    return ''
+  }
+  if (!preserveTailOnOverflow || trimmed.length <= limit) {
+    return trimmed
+  }
+  const head = sliceAtCodeUnitLimit(trimmed, Math.min(STRUCTURED_CHAT_NAME_PROMPT_LIMIT, limit))
+  const tailBudget = Math.max(0, limit - head.length - NAMING_PROMPT_SEPARATOR.length)
+  return `${head}${NAMING_PROMPT_SEPARATOR}${sliceFromCodeUnit(trimmed, trimmed.length - tailBudget)}`
 }
 
 function sliceFromCodeUnit(value: string, start: number): string {

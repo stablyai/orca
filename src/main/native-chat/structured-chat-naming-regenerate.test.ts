@@ -25,6 +25,7 @@ function harness(args: {
   readJournalFirstPrompt?: () => Promise<string>
   readFirstPrompt?: () => Promise<string>
   generate?: (prompt: string) => Promise<{ name: string } | null>
+  onNamed?: () => void
   compareAndSet?: (
     record: AgentSessionRecord,
     name: string | null,
@@ -99,7 +100,7 @@ function harness(args: {
       prompts.push(firstPrompt)
       return args.generate ? args.generate(firstPrompt) : { name: 'Login retry on 429' }
     },
-    onNamed: () => {},
+    onNamed: () => args.onNamed?.(),
     logger: { warn: () => {}, error: () => {} },
     wait: async () => {}
   })
@@ -290,6 +291,11 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     const journalDone = new Promise<void>((resolve) => {
       journalReadDone = resolve
     })
+    let autoReleased = false
+    let drainedAfterAuto: () => void = () => {}
+    const drained = new Promise<void>((resolve) => {
+      drainedAfterAuto = resolve
+    })
     const run = harness({
       record: agentSessionRecordFixture({ sessionId: 's1' }),
       nativeChatAutoName: true,
@@ -297,6 +303,11 @@ describe('createStructuredChatNamingHandler regenerate', () => {
       readJournalFirstPrompt: async () => {
         journalReadDone()
         return JOURNAL
+      },
+      onNamed: () => {
+        if (autoReleased) {
+          drainedAfterAuto()
+        }
       },
       generate: async (prompt) => {
         if (prompt === 'first only') {
@@ -329,14 +340,100 @@ describe('createStructuredChatNamingHandler regenerate', () => {
         clearedAt: 200
       }
     })
+    autoReleased = true
     releaseAuto({ name: 'From first' })
+    await drained
+    expect(run.current().conversationName).toBe('New context title')
+    expect(run.prompts).toEqual(['first only'])
+  })
+
+  it('skips a queued manual rename if the user saves a new title before the queue drains', async () => {
+    let releaseAuto: (value: { name: string }) => void = () => {}
+    const autoName = new Promise<{ name: string }>((resolve) => {
+      releaseAuto = resolve
+    })
+    let autoStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      autoStarted = resolve
+    })
+    let journalReadDone: () => void = () => {}
+    const journalDone = new Promise<void>((resolve) => {
+      journalReadDone = resolve
+    })
+    let autoReleased = false
+    let drainedAfterAuto: () => void = () => {}
+    const drained = new Promise<void>((resolve) => {
+      drainedAfterAuto = resolve
+    })
+    const run = harness({
+      record: agentSessionRecordFixture({ sessionId: 's1' }),
+      nativeChatAutoName: true,
+      readFirstPrompt: async () => 'first only',
+      readJournalFirstPrompt: async () => {
+        journalReadDone()
+        return JOURNAL
+      },
+      onNamed: () => {
+        if (autoReleased) {
+          drainedAfterAuto()
+        }
+      },
+      generate: async (prompt) => {
+        if (prompt === 'first only') {
+          autoStarted()
+          return autoName
+        }
+        return { name: 'Should not overwrite user title' }
+      }
+    })
+    const summary: AgentSessionStatusSummary = {
+      sessionId: 's1',
+      workspaceId: 'workspace-1',
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: 'first only',
+      updatedAt: 0
+    }
+    run.handler(summary, { replay: false, firstInputSubmissionKey: 'submit-1' })
+    await started
+    expect(run.handler.regenerate('s1')).toBe(true)
+    await journalDone
+    await Promise.resolve()
+    await Promise.resolve()
+    await run.handler.setUserName('s1', 'User typed while queued', 'rename')
+    autoReleased = true
+    releaseAuto({ name: 'From first' })
+    await drained
+    expect(run.current().conversationName).toBe('User typed while queued')
+    expect(run.current().conversationNameSource).toBe('user')
+    expect(run.prompts).toEqual(['first only'])
+  })
+
+  it('rejects a stale manual rename after an intervening A -> B -> A user edit', async () => {
+    let releaseGenerate: (value: { name: string }) => void = () => {}
+    const generated = new Promise<{ name: string }>((resolve) => {
+      releaseGenerate = resolve
+    })
+    let startedGenerate: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      startedGenerate = resolve
+    })
+    const run = harness({
+      generate: async () => {
+        startedGenerate()
+        return generated
+      }
+    })
+    expect(run.handler.regenerate('s1')).toBe(true)
+    await started
+    await run.handler.setUserName('s1', 'Temporary B', 'rename')
+    await run.handler.setUserName('s1', 'My title', 'rename')
+    releaseGenerate({ name: 'Stale generated title' })
     await vi.waitFor(() => {
       expect(run.handler.activeSessionIds()).toEqual([])
     })
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(run.current().conversationName).toBe('New context title')
-    expect(run.prompts).toEqual(['first only'])
+    expect(run.current().conversationName).toBe('My title')
+    expect(run.current().conversationNameSource).toBe('user')
   })
 
   it('publishes activeSessionIds from the live record when manual rename follows automatic naming', async () => {
