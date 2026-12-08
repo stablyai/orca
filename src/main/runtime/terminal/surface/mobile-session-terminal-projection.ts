@@ -1,5 +1,6 @@
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   applyPlainShellDisambiguation,
@@ -16,11 +17,21 @@ import {
   isPersistedTerminalLeafActive
 } from './mobile-session-layout-projection'
 
+function resolveFallbackActiveTabId(
+  session: WorkspaceSessionState,
+  localSession?: WorkspaceSessionState | null
+): string | null {
+  return ORCA_LAYOUT_OWNER_IS_MAIN
+    ? (localSession?.activeTabId ?? session.activeTabId)
+    : session.activeTabId
+}
+
 /** Match the window Loader: remove legacy rows wholly absorbed by tab-bar tabs and move their selection. */
 function withoutAbsorbedLegacyRows(
   worktreeId: string,
   persistedTabs: readonly TerminalTab[],
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  fallbackActiveTabId: string | null
 ): { rows: TerminalTab[]; selection: WorkspaceSessionState } {
   const canonical = readCanonicalPtyOwners(session, worktreeId, persistedTabs)
   const canonicalTabIdByAbsorbedTabId = new Map<string, string>()
@@ -31,7 +42,7 @@ function withoutAbsorbedLegacyRows(
     }
     return claim.kind !== 'subsumed'
   })
-  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? session.activeTabId
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? fallbackActiveTabId
   const followed = activeTabId ? canonicalTabIdByAbsorbedTabId.get(activeTabId) : undefined
   const selection = followed
     ? {
@@ -46,9 +57,16 @@ export function buildHeadlessMobileSessionTerminalTabs(
   worktreeId: string,
   persistedTabs: readonly TerminalTab[],
   session: WorkspaceSessionState,
-  generatedTitlesEnabled = false
+  generatedTitlesEnabled = false,
+  localSession?: WorkspaceSessionState | null
 ): RuntimeMobileSessionTerminalTab[] {
-  const { rows, selection } = withoutAbsorbedLegacyRows(worktreeId, persistedTabs, session)
+  const fallbackActiveTabId = resolveFallbackActiveTabId(session, localSession)
+  const { rows, selection } = withoutAbsorbedLegacyRows(
+    worktreeId,
+    persistedTabs,
+    session,
+    fallbackActiveTabId
+  )
   const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
@@ -97,7 +115,14 @@ export function buildHeadlessMobileSessionTerminalTabs(
             ...(tab.color != null ? { color: tab.color } : {}),
             ...(tab.isPinned ? { isPinned: true } : {}),
             ...(tab.viewMode ? { viewMode: tab.viewMode } : {}),
-            isActive: isPersistedTerminalLeafActive(selection, worktreeId, tab.id, leafId, layout)
+            isActive: isPersistedTerminalLeafActive(
+              selection,
+              worktreeId,
+              tab.id,
+              leafId,
+              layout,
+              fallbackActiveTabId
+            )
           }
         ]
       })
