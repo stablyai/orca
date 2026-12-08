@@ -1,5 +1,6 @@
 // Why: the single security boundary for the bundled CLI — auth-token enforcement, metadata publication, transport orchestration.
 import { RuntimeRpcMobilePairing } from './runtime-rpc-mobile-pairing'
+import { registerBotA2a, stopBotA2a } from '../../../bots/a2a/bot-a2a-services'
 import { publishHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
@@ -20,6 +21,15 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
 
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
+    registerBotA2a(
+      this.runtime,
+      this.userDataPath,
+      () =>
+        !this.stopping &&
+        !this.candidateFenced &&
+        !this.idleStopFenced &&
+        this.activeTransports.length > 0
+    )
     // Its share device store owns teammates' devices; the share list and connector reach them here.
     this.runtime.botShareDevices = this
     // A teammate's view of another's workspace ends with that share, as the owner's view does.
@@ -86,6 +96,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   async stop(): Promise<void> {
+    await stopBotA2a(this.runtime)
     this.stopFollowingSharing()
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
     this.stopping = true

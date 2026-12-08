@@ -199,7 +199,7 @@ export function claudeStructuredLaunchPart(
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        ephemeral: basis.toolFree
+        ephemeral: basis.toolFree && basis.readOnly !== 'external-a2a'
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =

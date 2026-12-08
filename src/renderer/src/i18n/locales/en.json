@@ -32999,6 +32999,21 @@
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
+    },
+    "a2a": {
+      "title": "A2A clients",
+      "scope": "External clients receive replies from this Claude bot using only its public description and their conversation. Tools, files, shared memory and other chats are unavailable. Unpublishing revokes every key and context.",
+      "discovery": "Discovery URL",
+      "unpublish": "Unpublish",
+      "revoke": "Revoke key",
+      "clientName": "Client name",
+      "createKey": "Create client key",
+      "keyOnce": "Copy this key now. It is shown only once.",
+      "network": "Use the HTTPS address that routes to this host’s Orca listener. Publishing does not set up a tunnel or open a firewall.",
+      "origin": "Public HTTPS origin",
+      "originPlaceholder": "https://agent.example.com",
+      "description": "Public description and instructions",
+      "publish": "Publish for A2A clients"
     }
   },
   "plugins": {

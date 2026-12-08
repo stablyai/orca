@@ -41,7 +41,13 @@ export const claudeReadOnlyPreToolUse: HookCallback = preToolUse('look-around')
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
-  'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
+  | 'hooks'
+  | 'disallowedTools'
+  | 'tools'
+  | 'strictMcpConfig'
+  | 'settings'
+  | 'persistSession'
+  | 'settingSources'
 >
 
 /** A reply-only run also gets no built-in tools, no MCP servers from any config, none of the
@@ -59,7 +65,13 @@ export function claudeReadOnlyOptions(
         ...guarded,
         tools: [],
         strictMcpConfig: true,
-        settings: { disableAllHooks: true },
-        persistSession: false
+        settings: {
+          disableAllHooks: true,
+          ...(mode === 'external-a2a'
+            ? { autoMemoryEnabled: false, disableClaudeAiConnectors: true }
+            : {})
+        },
+        persistSession: mode === 'external-a2a',
+        ...(mode === 'external-a2a' ? { settingSources: [] } : {})
       }
 }

@@ -1,3 +1,4 @@
+import { botA2aService } from '../bots/a2a/bot-a2a-services'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -53,6 +54,21 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botStructuredSessionWiring({
         store,
+        a2a: {
+          isSession: (sessionId) =>
+            this.getOrchestrationDb()
+              .getBotConversationActsFor(sessionId)
+              ?.actsFor.some((asker) => asker.kind === 'external') === true,
+          instructions: async (botId) => {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this base is instantiated only as OrcaRuntimeService.
+            const service = await botA2aService(this as unknown as OrcaRuntimeService)
+            const publication = service.store.publication(botId)
+            if (!publication) {
+              throw new Error('A2A publication was revoked')
+            }
+            return `You are an Orca Bot answering an external A2A client. Only this conversation and the following owner-published description are available. You have no tools, filesystem access, shared memory or access to other conversations.\n\n${publication.description}`
+          }
+        },
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
         chats: botChatJournal(),
