@@ -1,6 +1,7 @@
 import { uiZoomFactorFromLevel } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
 
 const isMac = navigator.userAgent.includes('Mac')
+const hasNativeWindowChrome = isMac || navigator.userAgent.includes('Windows')
 
 /** Mirror UI zoom for fixed-DIP CSS compensation, including main.css traffic-light padding. */
 const UI_ZOOM_FACTOR_CSS_VAR = '--ui-zoom-factor'
@@ -17,12 +18,12 @@ export function windowDipToCssPx(dip: number): number {
 
 function publishZoomFactor(zoomFactor: number): void {
   document.documentElement.style.setProperty(UI_ZOOM_FACTOR_CSS_VAR, String(zoomFactor))
-  if (isMac) {
-    window.api.ui.syncTrafficLights(zoomFactor)
+  if (hasNativeWindowChrome) {
+    window.api.ui.syncWindowChrome(zoomFactor)
   }
 }
 
-/** Update webFrame zoom, compensating CSS and native macOS traffic-light positioning together. */
+/** Update webFrame zoom, compensating CSS and native macOS/Windows window controls together. */
 export function applyUIZoom(level: number): void {
   window.api.ui.setZoomLevel(level)
   publishZoomFactor(uiZoomFactorFromLevel(level))

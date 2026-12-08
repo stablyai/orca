@@ -13,6 +13,10 @@ import {
 } from '../../shared/app-lifecycle/windows/window-material'
 import { windowMaterialOptions } from './presentation/window-material-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import {
+  nativeTitleBarOptions,
+  usesNativeTitleBarOverlay
+} from './presentation/window-title-bar-overlay'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -42,6 +46,7 @@ import {
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
+  installTitleBarOverlaySync,
   MIN_HEIGHT,
   MIN_WIDTH,
   TITLEBAR_CSS_CENTER,
@@ -144,16 +149,10 @@ export function createMainWindow(
       process.platform,
       nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
     ),
-    // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
-    // Linux ignores hidden titleBarStyle; disable native frame and GTK CSD shadow (shows as a light border on tiling WMs until maximized, #8972).
-    ...(process.platform === 'linux' ? { frame: false, hasShadow: false } : {}),
-    // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
+    ...nativeTitleBarOptions(process.platform, nativeTheme.shouldUseDarkColors),
+    // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
+    ...(process.platform === 'linux' ? { hasShadow: false } : {}),
+    // Start at 1x traffic-light position; syncWindowChrome follows zoom.
     ...(process.platform === 'darwin'
       ? {
           trafficLightPosition: {
@@ -178,6 +177,9 @@ export function createMainWindow(
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
+  if (usesNativeTitleBarOverlay(process.platform)) {
+    installTitleBarOverlaySync(mainWindow)
+  }
   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id
