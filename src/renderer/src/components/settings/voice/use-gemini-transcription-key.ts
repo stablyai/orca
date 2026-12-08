@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
-import type { SpeechModelProvider, VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
@@ -9,11 +9,12 @@ export type GeminiTranscriptionKey = ReturnType<typeof useGeminiTranscriptionKey
 
 /** The Gemini key lives on the host like the OpenAI one; Settings only learns whether it exists. */
 export function useGeminiTranscriptionKey({
-  selectedProvider,
+  readSelectedModel,
   updateVoiceSettings,
   refreshModelStates
 }: {
-  selectedProvider: SpeechModelProvider | undefined
+  /** Read at completion: the user may pick another model while a save or clear is in flight. */
+  readSelectedModel: () => SpeechModelManifest | undefined
   updateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   refreshModelStates: () => void | Promise<void>
 }) {
@@ -23,7 +24,8 @@ export function useGeminiTranscriptionKey({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
-  const pendingModelId = useRef<string | null>(null)
+  // The model to select once the key saves, and the selection it was chosen over.
+  const pendingSelection = useRef<{ modelId: string; replaces: string | undefined } | null>(null)
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -42,11 +44,14 @@ export function useGeminiTranscriptionKey({
     }
   }, [])
 
-  const open = useCallback((modelId: string | null): void => {
-    pendingModelId.current = modelId
-    setDraft('')
-    setDialogOpen(true)
-  }, [])
+  const open = useCallback(
+    (modelId: string | null): void => {
+      pendingSelection.current = modelId ? { modelId, replaces: readSelectedModel()?.id } : null
+      setDraft('')
+      setDialogOpen(true)
+    },
+    [readSelectedModel]
+  )
 
   const run = async (
     action: () => Promise<void>,
@@ -62,7 +67,7 @@ export function useGeminiTranscriptionKey({
       await refreshModelStates()
       setDialogOpen(false)
       setDraft('')
-      pendingModelId.current = null
+      pendingSelection.current = null
       toast.success(success)
     } catch (err) {
       toast.error(readIpcErrorMessage(err) ?? failure)
@@ -76,8 +81,9 @@ export function useGeminiTranscriptionKey({
     run(
       async () => {
         await window.api.speech.saveGeminiApiKey(draft)
-        if (pendingModelId.current) {
-          updateVoiceSettings({ sttModel: pendingModelId.current })
+        const selection = pendingSelection.current
+        if (selection && readSelectedModel()?.id === selection.replaces) {
+          updateVoiceSettings({ sttModel: selection.modelId })
         }
       },
       t('components.settings.voice.gemini.saved', 'Gemini API key saved'),
@@ -88,7 +94,7 @@ export function useGeminiTranscriptionKey({
     run(
       async () => {
         await window.api.speech.clearGeminiApiKey()
-        if (selectedProvider === 'gemini') {
+        if (readSelectedModel()?.provider === 'gemini') {
           updateVoiceSettings({ sttModel: '' })
         }
       },

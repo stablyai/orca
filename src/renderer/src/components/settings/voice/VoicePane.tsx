@@ -143,7 +143,7 @@ export function VoicePane({
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
   const gemini = useGeminiTranscriptionKey({
-    selectedProvider: selectedModel?.provider,
+    readSelectedModel: () => catalog.find((m) => m.id === voiceSettingsRef.current.sttModel),
     updateVoiceSettings,
     refreshModelStates
   })

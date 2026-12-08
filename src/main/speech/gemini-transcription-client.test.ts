@@ -71,12 +71,22 @@ describe('transcribeWithGemini', () => {
     expect(wav.readUInt32LE(40)).toBe(10 * 60 * 8000 * 2)
   })
 
-  it('treats a normal finish with no parts as silence but refuses a blocked answer', async () => {
+  it('accepts only a STOP finish, with or without parts, and refuses cut-off or blocked answers', async () => {
     stubGemini(200, { candidates: [{ finishReason: 'STOP' }] })
     expect(await transcribe(1)).toBe('')
 
     stubGemini(200, { candidates: [{ finishReason: 'SAFETY' }] })
     await expect(transcribe(1)).rejects.toThrow('Gemini returned no transcript (SAFETY)')
+
+    stubGemini(200, {
+      candidates: [{ content: { parts: [{ text: 'cut off mid' }] }, finishReason: 'MAX_TOKENS' }]
+    })
+    await expect(transcribe(1)).rejects.toThrow('Gemini returned no transcript (MAX_TOKENS)')
+
+    stubGemini(200, {
+      candidates: [{ content: { parts: [{ text: 'done' }] }, finishReason: 'STOP' }]
+    })
+    expect(await transcribe(1)).toBe('done')
 
     stubGemini(200, { promptFeedback: { blockReason: 'OTHER' } })
     await expect(transcribe(1)).rejects.toThrow('Gemini returned no transcript (OTHER)')
