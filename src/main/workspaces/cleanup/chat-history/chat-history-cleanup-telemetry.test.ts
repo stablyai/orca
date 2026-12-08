@@ -37,7 +37,7 @@ function makeTempDir(prefix: string): string {
 function makeStore(
   repoPath: string,
   workspaces: string,
-  opts: { nest?: boolean; liveWs?: string } = {}
+  opts: { nest?: boolean; liveWs?: string; telemetryOptIn?: boolean } = {}
 ) {
   return partialRuntimeStore({
     getRepos: () => [{ id: 'r1', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 }],
@@ -53,7 +53,12 @@ function makeStore(
       workspaceDir: workspaces,
       nestWorkspaces: opts.nest ?? true,
       deleteOrcaChatsWithWorkspace: true,
-      deleteAgentTranscriptsWithWorkspace: true
+      deleteAgentTranscriptsWithWorkspace: true,
+      telemetry: {
+        installId: 'test-install',
+        optedIn: opts.telemetryOptIn ?? true,
+        existedBeforeTelemetryRelease: false
+      }
     })
   })
 }
@@ -120,6 +125,9 @@ describe('chat_history_cleanup_run telemetry', () => {
   })
 
   it('reports per-agent buckets, other_agents in gone folders, out_of_scope and top_kept_reason on completed run', async () => {
+    for (const envVar of ['CI', 'GITHUB_ACTIONS', 'DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED']) {
+      vi.stubEnv(envVar, '')
+    }
     const root = makeTempDir('orca-telemetry-completed-')
     const repoPath = join(root, 'repos', 'app')
     const workspaces = join(root, 'workspaces')
@@ -282,15 +290,19 @@ describe('chat_history_cleanup_run telemetry', () => {
     expect(incompleteParts.telemetry?.nestedParents).toBe(0)
   })
 
-  it('reports budget_resumed when the sweep pauses on budget with a resume cursor', async () => {
+  it('reports budget_resumed and skips other-agent folder probes when telemetry is off or paused on budget', async () => {
+    for (const envVar of ['CI', 'GITHUB_ACTIONS', 'DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED']) {
+      vi.stubEnv(envVar, '')
+    }
     const root = makeTempDir('orca-telemetry-budget-')
     const repoPath = join(root, 'repos', 'app')
     const workspaces = join(root, 'workspaces')
     mkdirSync(repoPath, { recursive: true })
     mkdirSync(join(workspaces, 'app'), { recursive: true })
 
-    const parts = await sweepDeletedWorkspaceChatHistory({
-      store: makeStore(repoPath, workspaces),
+    // Budget-paused pass skips other-agent gone-folder probes until the final pass.
+    const budgetParts = await sweepDeletedWorkspaceChatHistory({
+      store: makeStore(repoPath, workspaces, { telemetryOptIn: true }),
       now: NOW,
       budgetEndsAt: performance.now() - 1,
       isEnabled: () => true,
@@ -308,13 +320,41 @@ describe('chat_history_cleanup_run telemetry', () => {
           cwd: join(workspaces, 'app', 'gone-b'),
           modifiedAt: OLD_ISO,
           executionHostId: 'local'
+        },
+        {
+          agent: 'gemini',
+          filePath: join(root, 'g.json'),
+          cwd: join(workspaces, 'app', 'gone-g'),
+          modifiedAt: OLD_ISO,
+          executionHostId: 'local'
         }
       ],
       deleteSessions: async (targets) => ({ deleted: targets.length, failed: 0, freedBytes: 100 }),
       onSummary: () => {}
     })
-    expect(parts.resumeAfter).toBeDefined()
-    expect(parts.telemetry?.outcome).toBe('budget_resumed')
+    expect(budgetParts.resumeAfter).toBeDefined()
+    expect(budgetParts.telemetry?.outcome).toBe('budget_resumed')
+    expect(budgetParts.telemetry?.agents.otherAgents.kept).toBe(0)
+
+    // Telemetry opted out: skips other-agent gone-folder probes completely.
+    const optOutParts = await sweepDeletedWorkspaceChatHistory({
+      store: makeStore(repoPath, workspaces, { telemetryOptIn: false }),
+      now: NOW,
+      isEnabled: () => true,
+      listSessions: async () => [
+        {
+          agent: 'gemini',
+          filePath: join(root, 'g.json'),
+          cwd: join(workspaces, 'app', 'gone-g'),
+          modifiedAt: OLD_ISO,
+          executionHostId: 'local'
+        }
+      ],
+      deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+      onSummary: () => {}
+    })
+    expect(optOutParts.telemetry?.outcome).toBe('completed')
+    expect(optOutParts.telemetry?.agents.otherAgents.kept).toBe(0)
   })
 
   it('emits chat_history_cleanup_run on timeout and error paths in ChatHistorySweepSchedule', async () => {

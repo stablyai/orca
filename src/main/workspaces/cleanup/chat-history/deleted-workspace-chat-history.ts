@@ -134,14 +134,9 @@ export async function sweepDeletedWorkspaceChatHistory(
   const foldersMs = performance.now() - foldersStarted
   // Run Orca chats first so a long transcript pass cannot starve them.
   const nativePass = await sweepNativeChatsWithTelemetry({
-    store: deps.store,
-    now: deps.now,
-    signal: deps.signal,
+    ...deps,
     listed,
-    parentIds: parents.ids,
-    listNativeChats: deps.listNativeChats,
-    forgetNativeChats: deps.forgetNativeChats,
-    isOrcaChatsEnabled: deps.isOrcaChatsEnabled
+    parentIds: parents.ids
   })
   let outOfScope = nativePass.outOfScope
   const agents = {
@@ -171,10 +166,9 @@ export async function sweepDeletedWorkspaceChatHistory(
   const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
   kept.idleGrace += partitioned.idleGrace
   outOfScope += partitioned.outOfScope
-  const { candidates, otherAgentCwds } = partitioned
   const transcripts = await sweepGoneWorkspaceFolderGroups(
     scope,
-    candidates,
+    partitioned.candidates,
     async (key, targets, stillGone) => {
       const { byAgent, ...removed } = await deps.deleteSessions(
         targets,
@@ -213,9 +207,11 @@ export async function sweepDeletedWorkspaceChatHistory(
     deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
   )
   agents.otherAgents.kept += await countOtherAgentsInGoneFolders(
-    otherAgentCwds,
+    partitioned.otherAgentCwds,
     parents.ids,
     listed,
+    deps.store.getSettings(),
+    Boolean(transcripts.resumeAfter),
     deps.signal
   )
   const transcriptsMs = Math.round(performance.now() - transcriptsStarted)

@@ -9,6 +9,8 @@ import {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
+import { resolveConsent } from '../../../telemetry/consent'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   ChatHistoryCleanupAgentTotals,
   ChatHistoryCleanupKeptReason,
@@ -227,14 +229,21 @@ export function emptyGroupKeptCounts(): GoneFolderGroupKeptCounts {
   return { stillExists: 0, notInParent: 0, listedClaim: 0, stillAllowedFalse: 0 }
 }
 
-/** Counts local non-swept agent sessions whose cwd sits in a gone nested workspace folder. */
+/** Counts local non-swept agent sessions in gone nested folders when telemetry is enabled. */
 export async function countOtherAgentsInGoneFolders(
   cwds: readonly string[],
   parentIds: ReadonlySet<string>,
   listed: ListedFolders,
+  settings: object,
+  resumed: boolean,
   signal?: AbortSignal
 ): Promise<number> {
-  if (cwds.length === 0 || signal?.aborted) {
+  if (
+    cwds.length === 0 ||
+    resumed ||
+    signal?.aborted ||
+    resolveConsent(settings as GlobalSettings).effective !== 'enabled'
+  ) {
     return 0
   }
   let count = 0
