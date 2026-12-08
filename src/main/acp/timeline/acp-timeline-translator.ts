@@ -18,8 +18,8 @@ import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-p
 import { translateAcpRequest } from '../requests/acp-timeline-requests'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
 import {
-  ACP_SUBSTANTIVE_UPDATES,
   acpExtensionSideEvents,
+  isAcpSubstantiveUpdate,
   translatePreparedAcpSessionUpdate,
   type AcpPreparedSessionUpdateContext
 } from './acp-session-update'
@@ -219,7 +219,7 @@ export class AcpTimelineTranslator {
     }
     const providerTurn = extension?.turn
     const opens =
-      (update !== undefined && ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) ||
+      (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
       extension?.started === true
     const offeredTurn = providerTurn ?? open ?? this.agentTurns.mint(opens, at, update)

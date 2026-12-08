@@ -10,6 +10,7 @@ export function parseFederatedWorkerReportPayload(payload: string | null): {
   filesModified: string[]
   reportPath: string | null
   readonlyVerification?: WorkerReadOnlyVerification
+  failureKind?: string
 } {
   let parsed: unknown
   try {
@@ -36,6 +37,7 @@ export function parseFederatedWorkerReportPayload(payload: string | null): {
       ? report.filesModified.filter((file): file is string => typeof file === 'string')
       : [],
     reportPath: typeof report.reportPath === 'string' ? report.reportPath : null,
-    readonlyVerification: parseReadOnlyVerificationFromPayload(report)
+    readonlyVerification: parseReadOnlyVerificationFromPayload(report),
+    ...(typeof report.failureKind === 'string' ? { failureKind: report.failureKind } : {})
   }
 }
