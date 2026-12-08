@@ -28,7 +28,15 @@ import {
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
-import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
+import {
+  isNotableWorkspaceCleanupKeptRow,
+  keptRunOutcome,
+  workspaceCleanupRowDetails
+} from './workspace-cleanup-run-summary'
+import {
+  appendWorkspaceCleanupRun,
+  readWorkspaceCleanupRunHistory
+} from './workspace-cleanup-run-history'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 
@@ -152,24 +160,85 @@ export function hasEnabledGeneralWorkspaceCleanupRules(store: RuntimeStore): boo
   return false
 }
 
-/** Suppresses empty startup/hourly receipts on hosts with only default bot cleanup and no matching work. */
-export function shouldRecordWorkspaceCleanupRun(
-  store: RuntimeStore,
-  run: WorkspaceCleanupRun
-): boolean {
-  const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
-  const onlyUnmatched =
+function isKeptOnlyWorkspaceCleanupRun(run: WorkspaceCleanupRun): boolean {
+  return (
+    run.error === undefined &&
+    run.chatHistory === undefined &&
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
-    run.counts.failed === 0 &&
-    run.rows.every((row) => row.outcome === 'kept' && row.reason === undefined)
-  return (
-    !isScheduled ||
-    run.error !== undefined ||
-    run.chatHistory !== undefined ||
-    !onlyUnmatched ||
-    hasEnabledGeneralWorkspaceCleanupRules(store)
+    run.counts.failed === 0
   )
+}
+
+function notableKeptReceiptKey(run: WorkspaceCleanupRun): string {
+  return run.rows
+    .filter(isNotableWorkspaceCleanupKeptRow)
+    .map(
+      (row) =>
+        `${row.executionHostId ?? ''}\0${row.worktreeId}\0${row.reason ?? ''}\0${row.keepCause ?? ''}\0${row.keptOnRecheck ? '1' : '0'}`
+    )
+    .sort()
+    .join('\n')
+}
+
+/** Suppresses empty or unchanged duplicate scheduled receipts on hosts with only default bot cleanup. */
+export function shouldRecordWorkspaceCleanupRun(
+  store: RuntimeStore,
+  run: WorkspaceCleanupRun,
+  previousRun?: WorkspaceCleanupRun | null
+): boolean {
+  const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
+  if (!isScheduled || !isKeptOnlyWorkspaceCleanupRun(run)) {
+    return true
+  }
+  if (hasEnabledGeneralWorkspaceCleanupRules(store)) {
+    return true
+  }
+  if (!run.rows.some(isNotableWorkspaceCleanupKeptRow)) {
+    return false
+  }
+  if (
+    previousRun &&
+    isKeptOnlyWorkspaceCleanupRun(previousRun) &&
+    notableKeptReceiptKey(run) === notableKeptReceiptKey(previousRun)
+  ) {
+    return false
+  }
+  return true
+}
+
+/** Persists notable runs while caching the latest receipt so unchanged hourly bot passes avoid disk reads. */
+export function createWorkspaceCleanupRunRecorder(
+  store: RuntimeStore,
+  historyDirectory: string
+): (run: WorkspaceCleanupRun) => Promise<boolean> {
+  let lastRecorded: WorkspaceCleanupRun | null | undefined
+  return async (run) => {
+    if (!shouldRecordWorkspaceCleanupRun(store, run)) {
+      return false
+    }
+    const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
+    if (
+      isScheduled &&
+      isKeptOnlyWorkspaceCleanupRun(run) &&
+      !hasEnabledGeneralWorkspaceCleanupRules(store)
+    ) {
+      if (lastRecorded === undefined) {
+        const history = await readWorkspaceCleanupRunHistory(historyDirectory).catch(() => [])
+        lastRecorded = history[0] ?? null
+      }
+      if (!shouldRecordWorkspaceCleanupRun(store, run, lastRecorded)) {
+        return false
+      }
+    }
+    try {
+      await appendWorkspaceCleanupRun(historyDirectory, run)
+      lastRecorded = run
+    } catch (error) {
+      console.error('[workspace-cleanup] Could not save the run report', error)
+    }
+    return true
+  }
 }
 
 export async function readWorkspaceCleanupSizes(

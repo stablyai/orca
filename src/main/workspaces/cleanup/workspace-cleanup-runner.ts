@@ -17,18 +17,15 @@ import type {
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import {
-  appendWorkspaceCleanupRun,
-  readWorkspaceCleanupRunHistory
-} from './workspace-cleanup-run-history'
-import {
+  createWorkspaceCleanupRunRecorder,
   evaluateWorkspaceCleanupPass,
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
   partitionDecidedWorkspaceCleanups,
   resolveWorkspaceCleanupPreviewInput,
-  shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
 import {
@@ -70,10 +67,12 @@ export class WorkspaceCleanupRunner {
   private readonly abort = new AbortController()
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
+  private readonly recordRun: (run: WorkspaceCleanupRun) => Promise<boolean>
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.progress = new WorkspaceCleanupProgress(deps.historyDirectory, this.abort.signal)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
+    this.recordRun = createWorkspaceCleanupRunRecorder(deps.store, deps.historyDirectory)
   }
 
   start(): void {
@@ -308,12 +307,7 @@ export class WorkspaceCleanupRunner {
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
     this.progress.noteRun(run)
-    const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
-    if (persist) {
-      await appendWorkspaceCleanupRun(this.deps.historyDirectory, run).catch((error) => {
-        console.error('[workspace-cleanup] Could not save the run report', error)
-      })
-    }
+    const persist = await this.recordRun(run)
     // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
     const shouldNotify = persist || this.reportedRunning
     this.current = null
