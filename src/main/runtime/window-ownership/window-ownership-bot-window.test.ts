@@ -371,7 +371,8 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     const WORKER_2 = `${REPO_A}::/work/bot-restore-w2`
     const WORKER_1_ID = workspaceIdentityOf(HOST, WORKER_1)
     const WORKER_2_ID = workspaceIdentityOf(HOST, WORKER_2)
-    const rows: Worktree[] = []
+    // Bot home folder is present synchronously from store before git worktree rows finish scanning.
+    const rows: Worktree[] = [makeRow(BOT_HOME, { repoId: 'folder-group:bots' })]
     let resolveRows!: () => void
     const rowsLoaded = new Promise<void>((resolve) => {
       resolveRows = resolve
@@ -418,11 +419,7 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     await Promise.resolve()
     expect(readyResolved).toBe(false)
 
-    rows.push(
-      makeRow(BOT_HOME, { repoId: 'folder-group:bots' }),
-      makeRow(WORKER_1),
-      makeRow(WORKER_2)
-    )
+    rows.push(makeRow(WORKER_1), makeRow(WORKER_2))
     resolveRows()
     await h.service.ready
     await restoreRun

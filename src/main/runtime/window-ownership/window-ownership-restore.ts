@@ -40,12 +40,11 @@ export async function runBeginRestore(
   for (const record of pruned.restorable) {
     state.restoredRecordsByKey.set(record.windowKey, record)
   }
-  // Hold main's first snapshot until initial rows load when restoring a project or bot window (F2).
+  // Hold main's first snapshot until initial worktree rows load when restoring a project or bot window (F2).
+  // Folder workspaces (such as a bot's home) are present synchronously before git worktrees scan, so always
+  // let waitForInitialRows() check whether the initial worktree scan is still pending.
   if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
-    const initialRows = [...ports.catalog.getMembershipInput().rows]
-    if (initialRows.length === 0) {
-      await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
-    }
+    await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
   }
   applyRestoreReserveToState(state, ports, pruned.restorable)
   return pruned
