@@ -16,7 +16,7 @@ import type {
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
-import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
+import { IncrementalMainSurfaceComposer } from './incremental-main-surface-composer'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
@@ -26,6 +26,7 @@ export class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
   /** Per-window mount and non-main surface contributions, merged incrementally across N windows. */
   private readonly contributions = new WindowMountContributions()
+  private readonly composer = new IncrementalMainSurfaceComposer()
   private hasPublishedGraph = false
   /** The main surfaces the last installed graph carried. */
   private installed: MainTerminalSurfaces | null = null
@@ -72,29 +73,36 @@ export class MainSurfacePublisher {
     this.installed = this.index.surfaces()
     // Installing now composes every current terminal registration/exit fact, satisfying prior forceNext.
     this.forceNext = false
-    const mergedInput =
+    // Main writes the rows of what it owns; filter before compose so incremental graph deltas keep identity.
+    const owned = this.installed.worktreeIds
+    const filteredMobileSessionTabs = graph.mobileSessionTabs?.some((rows) =>
+      owned.has(rows.worktree)
+    )
+      ? graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
+      : undefined
+    const mergedInput: RuntimeSyncWindowGraph =
       windowId === HEADLESS_RUNTIME_WINDOW_ID
-        ? graph
+        ? filteredMobileSessionTabs !== undefined
+          ? { ...graph, mobileSessionTabs: filteredMobileSessionTabs }
+          : graph
         : {
             ...graph,
             tabs: this.contributions.mergedTabs(),
-            leaves: this.contributions.mergedLeaves()
+            leaves: this.contributions.mergedLeaves(),
+            ...(filteredMobileSessionTabs !== undefined
+              ? { mobileSessionTabs: filteredMobileSessionTabs }
+              : {})
           }
-    const composed = composeMainTerminalSurfaces(
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      this.composer.reset()
+    }
+    return this.composer.compose(
       mergedInput,
       this.installed,
       this.host.registered,
       this.host.exited,
       this.contributions.mergedMounted
     )
-    // Main writes the rows of what it owns; a window frame for one is not read.
-    const owned = this.installed.worktreeIds
-    return graph.mobileSessionTabs?.some((rows) => owned.has(rows.worktree))
-      ? {
-          ...composed,
-          mobileSessionTabs: graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
-        }
-      : composed
   }
 
   /** Drops a closing or failed window's mount facts without touching other live windows. */

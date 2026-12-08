@@ -152,3 +152,93 @@ export function buildReplacedSyncedTabs(
   }
   return next
 }
+
+/** Incrementally patches `current` in place for only upserted/removed tabs; returns true when any entry changed. */
+export function patchSyncedTabs(
+  current: Map<string, Readonly<RuntimeSyncedTab>>,
+  upsertTabs: readonly RuntimeSyncedTab[],
+  removedTabIds: readonly string[],
+  copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>
+): boolean {
+  let changed = false
+  for (const tabId of removedTabIds) {
+    if (current.delete(tabId)) {
+      changed = true
+    }
+  }
+  for (const tab of upsertTabs) {
+    const existing = current.get(tab.tabId)
+    if (existing && matchesTab(existing, tab, copiedFrom)) {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
+        copiedFrom.set(tab, existing)
+      }
+      continue
+    }
+    const cloned = structuredClone(tab)
+    current.set(tab.tabId, cloned)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
+      copiedFrom.set(tab, cloned)
+    }
+    changed = true
+  }
+  return changed
+}
+
+/** Owns synced tab records and immutable-tab identity caching for `TerminalIdentitySource`. */
+export class TerminalTabIdentity {
+  private tabRecords = new Map<string, Readonly<RuntimeSyncedTab>>()
+  private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
+
+  constructor(
+    private readonly onChanged: (binding?: boolean) => void,
+    private readonly onStructureChanged: () => void,
+    private readonly onCleared: () => void
+  ) {}
+
+  get records(): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> {
+    return this.tabRecords
+  }
+
+  replaceTabs = (inputs: readonly RuntimeSyncedTab[]): void => {
+    const next = buildReplacedSyncedTabs(this.tabRecords, inputs, this.copiedTabs)
+    if (!next) {
+      return
+    }
+    this.tabRecords = next
+    this.onStructureChanged()
+    this.onChanged(false)
+  }
+
+  patchTabs = (
+    upsertTabs: readonly RuntimeSyncedTab[],
+    removedTabIds: readonly string[]
+  ): boolean => {
+    if (upsertTabs.length === 0 && removedTabIds.length === 0) {
+      return false
+    }
+    const changed = patchSyncedTabs(this.tabRecords, upsertTabs, removedTabIds, this.copiedTabs)
+    if (changed) {
+      this.onStructureChanged()
+      this.onChanged(false)
+    }
+    return changed
+  }
+
+  removeTab = (id: string): boolean => {
+    const removed = this.tabRecords.delete(id)
+    if (removed) {
+      this.onStructureChanged()
+      this.onChanged()
+    }
+    return removed
+  }
+
+  clearTabs = (): void => {
+    if (this.tabRecords.size > 0) {
+      this.tabRecords.clear()
+      this.onStructureChanged()
+      this.onChanged()
+      this.onCleared()
+    }
+  }
+}

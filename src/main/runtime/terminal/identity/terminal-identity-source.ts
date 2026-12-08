@@ -1,4 +1,3 @@
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   sameTerminalHandleRecord,
@@ -11,14 +10,13 @@ import { TerminalIncarnationBindings } from './terminal-incarnation-bindings'
 import { TerminalPaneCandidates } from './terminal-pane-candidates'
 import { TerminalHandleTouches } from './terminal-handle-touches'
 import { retireReplacedLaunch } from '../launch/launch-evidence'
-import { buildReplacedSyncedTabs } from './synced-tab-equality'
+import { TerminalTabIdentity } from './synced-tab-equality'
 import { TerminalLeafIdentity } from './terminal-leaf-identity'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 /** Canonical terminal facts; semantic operations retain selection, callbacks and failure policy. */
 export class TerminalIdentitySource {
   private readonly ptyRecords = new Map<string, Mutable<RuntimePtyWorktreeRecord>>()
-  private tabRecords = new Map<string, Readonly<RuntimeSyncedTab>>()
   private readonly handleRecords = new Map<string, TerminalHandleRecord>()
   private readonly ptyBindings = new Map<string, string>()
   private readonly reverseCandidates = new OrderedTerminalCandidates()
@@ -34,15 +32,22 @@ export class TerminalIdentitySource {
   private readonly syntheticHandles = new Set<string>()
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
-  /** A graph's tab object → this source's copy: main republishes unchanged workspaces' tabs as the same objects. */
-  private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
   private sequence = 0
   private epoch = 0
   private _revision = 0
+  private _graphStructureVersion = 0
   /** Follows `revision`, minus graph restatements and surface re-stamps that move no terminal's identity. */
   bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
+  private readonly bumpStructureVersion = (): void => {
+    this._graphStructureVersion += 1
+  }
+  private readonly tabIdentity = new TerminalTabIdentity(
+    (binding) => this.changed(binding),
+    this.bumpStructureVersion,
+    () => this.handleTouches.touch(null)
+  )
   private readonly leafIdentity = new TerminalLeafIdentity({
     ptys: this.ptyRecords,
     handles: this.handleRecords,
@@ -51,7 +56,8 @@ export class TerminalIdentitySource {
     incarnations: this.incarnationSource.records,
     paneCandidates: this.paneCandidates,
     handleTouches: this.handleTouches,
-    changed: (binding) => this.changed(binding)
+    changed: (binding) => this.changed(binding),
+    structureChanged: this.bumpStructureVersion
   })
   constructor(private readonly retire: () => void) {}
 
@@ -59,8 +65,8 @@ export class TerminalIdentitySource {
   get leaves() {
     return this.leafIdentity.records
   }
-  get tabs(): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> {
-    return this.tabRecords
+  get tabs() {
+    return this.tabIdentity.records
   }
   readonly handles: ReadonlyMap<string, TerminalHandleRecord> = this.handleRecords
   readonly reverse: ReadonlyMap<string, string> = this.ptyBindings
@@ -76,6 +82,10 @@ export class TerminalIdentitySource {
   }
   get revision(): number {
     return this._revision
+  }
+  /** Monotonic counter bumped only when tabs or leaves are replaced, patched, removed, or cleared. */
+  get graphStructureVersion(): number {
+    return this._graphStructureVersion
   }
 
   private changed(binding = true): void {
@@ -188,6 +198,7 @@ export class TerminalIdentitySource {
   }
 
   replaceLeaves = this.leafIdentity.replaceLeaves
+  patchLeaves = this.leafIdentity.patchLeaves
   updateLeafConnected = this.leafIdentity.updateLeafConnected
   removeLeaf = this.leafIdentity.removeLeaf
   clearLeaves = this.leafIdentity.clearLeaves
@@ -196,16 +207,10 @@ export class TerminalIdentitySource {
   clearLeafBindings = this.leafIdentity.clearLeafBindings
   getSleptPtyIds = this.leafIdentity.getSleptPtyIds
 
-  replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
-    const next = buildReplacedSyncedTabs(this.tabRecords, inputs, this.copiedTabs)
-    if (!next) {
-      return
-    }
-    this.tabRecords = next
-    this.changed(false)
-  }
-  removeTab = (id: string): boolean => this.remove(this.tabRecords, id)
-  clearTabs = (): void => this.clear(this.tabRecords)
+  replaceTabs = this.tabIdentity.replaceTabs
+  patchTabs = this.tabIdentity.patchTabs
+  removeTab = this.tabIdentity.removeTab
+  clearTabs = this.tabIdentity.clearTabs
 
   setHandle(key: string, input: TerminalHandleRecord): void {
     const previous = this.handleRecords.get(key)
@@ -252,18 +257,12 @@ export class TerminalIdentitySource {
     this.leafIdentity.dirtySleptPty(id)
     return this.remove(this.ptyBindings, id)
   }
-  setIncarnation = (id: string, input: PtyIncarnationHandleRecord): void =>
-    this.incarnationSource.setIncarnation(id, input)
-  setIncarnationLeaf = (record: PtyIncarnationHandleRecord, leafKey: string): void =>
-    this.incarnationSource.setIncarnationLeaf(record, leafKey)
-  setIncarnationProcess = (
-    record: PtyIncarnationHandleRecord,
-    incarnationId: string | null
-  ): void => this.incarnationSource.setIncarnationProcess(record, incarnationId)
-  removeIncarnation = (id: string): boolean => this.incarnationSource.removeIncarnation(id)
-  clearIncarnations = (): void => this.incarnationSource.clearIncarnations()
-  firstIncarnationPtyId = (handle: string): string | undefined =>
-    this.incarnationSource.firstIncarnationPtyId(handle)
+  setIncarnation = this.incarnationSource.setIncarnation.bind(this.incarnationSource)
+  setIncarnationLeaf = this.incarnationSource.setIncarnationLeaf.bind(this.incarnationSource)
+  setIncarnationProcess = this.incarnationSource.setIncarnationProcess.bind(this.incarnationSource)
+  removeIncarnation = this.incarnationSource.removeIncarnation.bind(this.incarnationSource)
+  clearIncarnations = this.incarnationSource.clearIncarnations.bind(this.incarnationSource)
+  firstIncarnationPtyId = this.incarnationSource.firstIncarnationPtyId.bind(this.incarnationSource)
 
   addSynthetic(handle: string): void {
     if (!this.syntheticHandles.has(handle)) {

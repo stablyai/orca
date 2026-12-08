@@ -13,6 +13,10 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../terminal/records/runtime-terminal-state-records'
+import {
+  collectSleptMoveCandidates,
+  processlessLeavesById
+} from './incremental-window-graph-leaves'
 
 /** An Agent-slept pane keeps its handle while it has no process, so its resume answers to the same name. */
 export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdmitWindowPublisher {
@@ -53,6 +57,40 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
         leafKey !== oldLeafKey &&
         this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), record.ptyId)
       ) {
+        this.terminalIdentity.unbindLeaf(oldLeafKey)
+        this.terminalIdentity.setHandle(handle, {
+          ...record,
+          tabId: leaf.tabId,
+          worktreeId: leaf.worktreeId
+        })
+        this.terminalIdentity.bindLeaf(leafKey, handle)
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Incremental variant of `carrySleptLeafHandle`: inspects only leaves sharing `record.leafId`. */
+  protected carrySleptLeafHandleIncremental(
+    oldLeafKey: string,
+    upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
+    removedLeafKeys: ReadonlySet<string>
+  ): boolean {
+    const handle = this.handleByLeafKey.get(oldLeafKey)
+    const record = handle ? this.handles.get(handle) : undefined
+    if (!handle || !record?.ptyId || this.ptysById.get(record.ptyId)?.connected === true) {
+      return false
+    }
+    const candidates = collectSleptMoveCandidates(
+      oldLeafKey,
+      record.leafId,
+      this.terminalIdentity.paneCandidates.leavesForId(record.leafId),
+      this.leaves,
+      upsertedRecords,
+      removedLeafKeys
+    )
+    for (const [leafKey, leaf] of candidates) {
+      if (this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), record.ptyId)) {
         this.terminalIdentity.unbindLeaf(oldLeafKey)
         this.terminalIdentity.setHandle(handle, {
           ...record,
@@ -317,26 +355,4 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
   protected unmountedSleptAgentLeaf(_handle: string): RuntimeLeafRecord | null {
     return null
   }
-}
-
-const processlessLeafIndexes = new WeakMap<
-  ReadonlyMap<string, RuntimeLeafRecord>,
-  Map<string, [string, RuntimeLeafRecord][]>
->()
-
-/** One pass per graph: each removed slept pane finds its moved leaf by id, not by scanning the graph. */
-function processlessLeavesById(
-  leaves: ReadonlyMap<string, RuntimeLeafRecord>
-): Map<string, [string, RuntimeLeafRecord][]> {
-  let index = processlessLeafIndexes.get(leaves)
-  if (!index) {
-    index = new Map()
-    for (const [leafKey, leaf] of leaves) {
-      if (leaf.ptyId === null) {
-        index.set(leaf.leafId, [...(index.get(leaf.leafId) ?? []), [leafKey, leaf]])
-      }
-    }
-    processlessLeafIndexes.set(leaves, index)
-  }
-  return index
 }

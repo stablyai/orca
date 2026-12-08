@@ -24,6 +24,25 @@ type AssembledSurfaces = {
   paneFacts: ReadonlyMap<string, MainPaneFacts>
 }
 
+export type MainSurfacesDelta = {
+  from: AssembledSurfaces
+  removedTabs: readonly RuntimeSyncedTab[]
+  addedTabs: readonly RuntimeSyncedTab[]
+  removedLeaves: readonly RuntimeSyncedLeaf[]
+  addedLeaves: readonly RuntimeSyncedLeaf[]
+}
+
+const surfaceDeltas = new WeakMap<AssembledSurfaces, MainSurfacesDelta>()
+
+/** Exact tab/leaf diff between two consecutive incrementally spliced MainTerminalSurfaces snapshots. */
+export function surfaceDeltaBetween(
+  previous: AssembledSurfaces,
+  next: AssembledSurfaces
+): MainSurfacesDelta | null {
+  const delta = surfaceDeltas.get(next)
+  return delta && delta.from === previous ? delta : null
+}
+
 /** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
 function replaceWorkspaceSurfaces(
   previous: AssembledSurfaces,
@@ -70,7 +89,15 @@ function replaceWorkspaceSurfaces(
     oldShare.worktreeId === newShare.worktreeId
       ? previous.worktreeIds
       : new Set(nextShares.map((share) => share.worktreeId))
-  return { tabs, leaves, worktreeIds, paneFacts }
+  const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
+  surfaceDeltas.set(next, {
+    from: previous,
+    removedTabs: oldShare.tabs,
+    addedTabs: newShare.tabs,
+    removedLeaves: oldShare.leaves,
+    addedLeaves: newShare.leaves
+  })
+  return next
 }
 
 export type IncrementalSurfaceState = {
