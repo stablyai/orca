@@ -23,6 +23,7 @@ import {
   restorePairedPortForwards,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
+import { wslHostPortAnswersOnLoopback } from '../../../ports/paired-forwards/wsl-host-loopback-reach'
 import {
   endPairedForwardSession,
   endPairedForwardSessionOnAbort
@@ -125,6 +126,14 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
       endPairedForwardSessionOnAbort(args.session, lifetime.signal, lifetime.dispose)
     }
     return ensurePairedPortForward(args)
+  })
+  ipcMain.handle('runtimeEnvironments:wslHostPortAnswersOnLoopback', (_event, input: unknown) => {
+    const args = z.object({ environmentId: EnvironmentId, port: Port }).parse(input)
+    return wslHostPortAnswersOnLoopback({
+      port: args.port,
+      platform: process.platform,
+      loadEnvironment: () => resolveEnvironment(options.getUserDataPath(), args.environmentId)
+    })
   })
   ipcMain.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
     endPairedForwardSession(z.object({ session: Session }).parse(input).session)
