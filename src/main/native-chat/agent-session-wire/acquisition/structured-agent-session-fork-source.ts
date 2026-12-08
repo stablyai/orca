@@ -39,6 +39,7 @@ export type StructuredAgentSessionForkInput = {
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: AgentSessionAttachParams['envelope']
+  forcePortable?: boolean
 }
 
 /** This catch ends before native copying begins; only authored admission failures prove no copy. */
@@ -157,7 +158,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     if (
       capability === 'tip' &&
       declared?.portableFork &&
-      (!selected.latest ||
+      (input.forcePortable ||
+        !selected.latest ||
         !head ||
         pendingClear ||
         readAcpForkSupport(input.agent) === 'unsupported')
@@ -202,17 +204,9 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       continue
     }
     const admissions = host.deps.store.admittedSendCount(record.sessionId)
-    const cwd =
-      record.launchDirectory ??
-      (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
-    if (!cwd) {
-      fail(
-        `${name} could not open the source workspace. Open it again and try again.`,
-        'launchFolderMissing'
-      )
-    }
     const workspaceCwd =
-      cwd ??
+      record.launchDirectory ??
+      (await host.deps.resolveWorkspacePath?.(record.location.workspaceId)) ??
       fail(
         `${name} could not open the source workspace. Open it again and try again.`,
         'launchFolderMissing'

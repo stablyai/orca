@@ -18,8 +18,7 @@ import type { AgentSessionAttachParams } from './structured-agent-session-attach
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(
-  input: StructuredAgentSessionForkInput,
-  allowPortableFallback = true
+  input: StructuredAgentSessionForkInput
 ): Promise<AgentSessionAttachParams> {
   const { host } = input
   const name = acpAgentName(input.agent)
@@ -101,12 +100,12 @@ export async function prepareStructuredAgentSessionFork(
       readAcpForkSupport(input.agent) === 'unsupported' ||
       (error instanceof Error && error.cause instanceof AcpRpcError && error.cause.code === -32601)
     if (
-      allowPortableFallback &&
+      !input.forcePortable &&
       supportBeforeCopy === 'unknown' &&
       host.deps.agents.capabilities(input.agent)?.portableFork &&
       unsupportedFork
     ) {
-      return prepareStructuredAgentSessionFork(input, false)
+      return prepareStructuredAgentSessionFork({ ...input, forcePortable: true })
     }
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
@@ -161,20 +160,24 @@ export async function prepareStructuredAgentSessionFork(
     await copy.discard?.().catch(() => undefined)
     throw error
   }
-  if (copy.discard) {
-    const closePrepared = prepared.close.bind(prepared)
-    const discardCopy = copy.discard
-    prepared.close = async () => {
-      await closePrepared()
-      if (host.deps.store.selectWritableRecord(input.envelope.sessionId).kind === 'missing') {
-        await discardCopy().catch(() => undefined)
+  let discarded = false
+  const discardCopy = copy.discard
+  const discardUncommitted = discardCopy
+    ? async () => {
+        if (
+          !discarded &&
+          host.deps.store.selectWritableRecord(input.envelope.sessionId).kind === 'missing'
+        ) {
+          discarded = true
+          await discardCopy().catch(() => undefined)
+        }
       }
-    }
-  }
+    : undefined
   return {
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(discardUncommitted ? { discardUncommitted } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {
