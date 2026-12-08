@@ -1,4 +1,5 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 
@@ -9,6 +10,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       get().setSettingsSearchQuery('')
       set((state) => ({
         activeView: 'settings',
+        settingsHistorySectionRequest: null,
         // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
         previousViewBeforeSettings:
           state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
@@ -16,7 +18,11 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     },
     closeSettingsPage: () =>
       set((state) => {
-        return { activeView: state.previousViewBeforeSettings }
+        return {
+          worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'settings'),
+          activeView: state.previousViewBeforeSettings,
+          settingsHistorySectionRequest: null
+        }
       }),
     settingsNavigationTarget: null,
     settingsHistorySectionRequest: null,
