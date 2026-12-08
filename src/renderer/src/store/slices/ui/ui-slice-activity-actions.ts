@@ -135,23 +135,26 @@ export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): Acti
         const manual = recordDraft(s.manuallyUnreadTurnsByPaneKey)
         const ack = recordDraft(s.acknowledgedAgentsByPaneKey)
         for (const key of paneKeys) {
-          const currentTurn = readManualUnreadProtectionTurn(
-            { liveTurns: s.agentStatusByPaneKey },
-            key
-          )
-          const markedTurn =
-            (currentTurn === null
-              ? undefined
-              : readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key, currentTurn)) ??
-            readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key)
-          // Leaving a manually unread pre-upgrade chat ends focus protection, but keeps it unread until read.
-          if (
-            markedTurn !== undefined &&
-            markedTurn <= s.chatCompletionBaselineAt &&
-            chatPaneKeySessionId(key) !== null &&
-            readWebChatMark(s, 'acknowledgedAgentsByPaneKey', key) === undefined
-          ) {
-            ack.set(key, Math.max(1, markedTurn - 1))
+          if (s.chatCompletionBaselineAt > 0 && chatPaneKeySessionId(key) !== null) {
+            const currentTurn = readManualUnreadProtectionTurn(
+              { liveTurns: s.agentStatusByPaneKey },
+              key
+            )
+            // Restored marks can arrive before the turn they protect.
+            if (currentTurn === null) {
+              continue
+            }
+            if (
+              currentTurn <= s.chatCompletionBaselineAt &&
+              readWebChatMark(s, 'manuallyUnreadTurnsByPaneKey', key, currentTurn) !== undefined &&
+              readWebChatMark(s, 'acknowledgedAgentsByPaneKey', key) === undefined
+            ) {
+              const stamp = currentTurn - 1
+              if (stamp <= 0 || stamp >= currentTurn) {
+                continue
+              }
+              ack.set(key, stamp)
+            }
           }
           deleteChatReadMark(manual, 'manuallyUnreadTurnsByPaneKey', key)
         }
