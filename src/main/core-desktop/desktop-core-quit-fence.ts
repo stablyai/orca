@@ -15,7 +15,6 @@ export function fenceDesktopCore(core: DesktopCore, releaseAgentAwake: () => voi
   // Beforeunload may veto; wait for ref locks now but uninstall only after committed quit. isQuitting already blocks new attempts.
   core.repoMaintenanceShutdown = awaitPackedRefsLockRelease()
   // Delay PTY cleanup until scrollback capture; exit events otherwise unmount the renderer callbacks.
-  core.rateLimits?.stop()
   // History GC is idempotent and rescheduled next launch; a vetoed quit costs only a deferred sweep.
   cancelHistoryGc()
 }

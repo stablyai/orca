@@ -2,6 +2,7 @@ import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browse
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
 import { registerClientHostCookieImportHandlers } from './browser-client-host-cookie-import-ipc'
+import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
 import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -212,6 +213,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   registerGoogleCookieClearHandlers(ipc)
   registerClientHostCookieImportHandlers(ipc)
+  registerBrowserDataImportHandlers(ipc)
   registerCookieClearHandlers(ipc)
 
   ipc.handle(
@@ -269,7 +271,10 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const source = await browserCookieImportSource(args)
+      const source = await browserCookieImportSource({
+        browserFamily: args.browserFamily,
+        browserProfile: args.browserProfile
+      })
       if ('reason' in source) {
         return source
       }
@@ -301,7 +306,7 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string }[]
+  profiles: { name: string; directory: string; account?: string }[]
   selectedProfile: string
 }
 
