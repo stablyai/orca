@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
+import { runtimeHostKeyFingerprint } from '../catalog/runtime-environment-host-key'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -56,6 +57,9 @@ const ForwardSpec = lazyZodSchema(() =>
 
 // Set at registration, where the environment store's path is known.
 let sharesLoopback = async (_environmentId: string): Promise<boolean> => false
+let pairedHostKey = async (_environmentId: string): Promise<string> => {
+  throw new Error('Port forwarding is not ready')
+}
 
 // A person's disconnect stops the server's forwards; a transport swap only redials them.
 onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
@@ -67,7 +71,10 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
 })
 
 onRuntimeEnvironmentStatusPublished(
-  restorePairedPortForwardsWhenVerified((environmentId) => sharesLoopback(environmentId))
+  restorePairedPortForwardsWhenVerified({
+    sharesLoopback: (environmentId) => sharesLoopback(environmentId),
+    hostKey: (environmentId) => pairedHostKey(environmentId)
+  })
 )
 
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */
@@ -75,6 +82,12 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   getUserDataPath: () => string
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
 }): void {
+  pairedHostKey = async (environmentId) =>
+    runtimeHostKeyFingerprint(
+      getPreferredPairedRuntimeConnection(
+        await resolveEnvironment(options.getUserDataPath(), environmentId)
+      ).hostPublicKeyB64
+    )
   sharesLoopback = (environmentId) =>
     wslHostSharesLoopback({
       platform: process.platform,

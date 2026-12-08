@@ -9,61 +9,79 @@ import {
   savedPairedPortForwards
 } from './paired-port-forward-saved'
 
-type SharesLoopback = (environmentId: string) => Promise<boolean>
+export type MirroredLinkCleanup = {
+  sharesLoopback: (environmentId: string) => Promise<boolean>
+  /** The paired server's host key digest, for a record started with nothing saved. */
+  hostKey: (environmentId: string) => Promise<string>
+}
 
-/** A saved forward a link click made: by its recorded source, else by the automatic ladder's shape. */
-export function isLinkMadeForward(forward: PairedSavedPortForward): boolean {
+/** A saved forward a link click made, by its recorded source; `legacy` also matches the automatic
+ *  ladder's shape on one saved before sources were kept. An IPv6 loopback dial keeps its forward. */
+export function isLinkMadeForward(forward: PairedSavedPortForward, legacy: boolean): boolean {
+  if (forward.remoteHost === '::1') {
+    return false
+  }
   if (forward.source) {
     return forward.source === 'link'
   }
-  // Saved paired forwards all dial the server's loopback; a link's took the next free port above its own.
   return (
+    legacy &&
     forward.label === undefined &&
     forward.localPort > forward.remotePort &&
     forward.localPort < forward.remotePort + NEXT_PORT_ATTEMPTS
   )
 }
 
-/** Once per mirrored WSL host, drops saved forwards link clicks made; live forwards and the tunnel stay. */
-async function dropMirroredLinkForwardsOnce(
+/** On a mirrored WSL host, drops saved link forwards every pass, and unsourced ladder-shaped ones once. */
+async function dropMirroredLinkForwards(
   environmentId: string,
-  sharesLoopback: SharesLoopback
+  { sharesLoopback, hostKey: readHostKey }: MirroredLinkCleanup
 ): Promise<void> {
   const saved = savedPairedPortForwards(environmentId)
-  if (!saved?.forwards.length || saved.mirroredLinkForwardsDropped) {
+  const legacy = !saved?.mirroredLinkForwardsDropped
+  if (!legacy && !saved?.forwards.some((forward) => isLinkMadeForward(forward, false))) {
     return
   }
   // A failed check keeps every forward, as NAT needs them.
   if (!(await sharesLoopback(environmentId).catch(() => false))) {
     return
   }
+  const hostKey =
+    savedPairedPortForwards(environmentId)?.hostKeyFingerprint ?? (await readHostKey(environmentId))
+  // Re-read after every await: a forward may have been saved meanwhile, or the server paired anew.
   const current = savedPairedPortForwards(environmentId)
-  if (current?.hostKeyFingerprint !== saved.hostKeyFingerprint) {
+  const pairing = current?.hostKeyFingerprint
+  if ((saved && pairing !== saved.hostKeyFingerprint) || (current && pairing !== hostKey)) {
     return
   }
   replaceSavedPairedPortForwards(environmentId, {
-    hostKeyFingerprint: current.hostKeyFingerprint,
-    forwards: current.forwards.filter((forward) => !isLinkMadeForward(forward)),
+    hostKeyFingerprint: hostKey,
+    forwards: (current?.forwards ?? []).filter((forward) => !isLinkMadeForward(forward, legacy)),
     mirroredLinkForwardsDropped: true
   })
 }
 
-/** Restores a reconnected server's saved forwards, after a mirrored WSL host's one-time link cleanup. */
+/** Restores a reconnected server's saved forwards, after a mirrored WSL host's link cleanup. */
 export async function restoreOrDropPairedPortForwards(
   environmentId: string,
-  sharesLoopback: SharesLoopback
+  cleanup: MirroredLinkCleanup
 ): Promise<void> {
-  await dropMirroredLinkForwardsOnce(environmentId, sharesLoopback)
+  try {
+    await dropMirroredLinkForwards(environmentId, cleanup)
+  } catch (error) {
+    // The saved forwards still restore; the cleanup retries on the next pass.
+    console.warn(`[port-forwards] Could not drop link forwards for ${environmentId}:`, error)
+  }
   return restorePairedPortForwards(environmentId)
 }
 
 /** One restore pass each time a server comes back; an older server without forwarding restores none. */
 export function restorePairedPortForwardsWhenVerified(
-  sharesLoopback: SharesLoopback
+  cleanup: MirroredLinkCleanup
 ): (snapshot: RuntimeHostStatusSnapshot) => void {
   return trackRuntimeEnvironmentVerifiedTransitions((environmentId, snapshot) => {
     if (snapshot.status?.capabilities?.includes(NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY)) {
-      void restoreOrDropPairedPortForwards(environmentId, sharesLoopback)
+      void restoreOrDropPairedPortForwards(environmentId, cleanup)
     }
   })
 }

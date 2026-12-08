@@ -83,9 +83,13 @@ export function savePairedPortForwards(
   if (created) {
     sources.set(forwardKey(created.entry), created.source)
   }
+  // A forward restored onto another local port carries the source of the saved one it replaced.
+  const movedSources = new Map(
+    dropped.map((forward) => [remoteKey(forward), sources.get(forwardKey(forward))])
+  )
   const saved = active.filter((forward) => pairedPortForwardSession(forward.id) === undefined)
   const forwards = nextSavedPortForwards(saved, kept, dropped).map((forward) => {
-    const source = sources.get(forwardKey(forward))
+    const source = sources.get(forwardKey(forward)) ?? movedSources.get(remoteKey(forward))
     return source ? { ...forward, source } : forward
   })
   const marker = sameHost && existing.mirroredLinkForwardsDropped
@@ -100,6 +104,8 @@ export function savePairedPortForwards(
       : null
   )
 }
+
+const remoteKey = (forward: ForwardMapping): string => `${forward.remoteHost}:${forward.remotePort}`
 
 /** Replaces the saved record as is; for a one-time migration that leaves live forwards alone. */
 export function replaceSavedPairedPortForwards(
