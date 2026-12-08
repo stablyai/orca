@@ -121,7 +121,7 @@ export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   }
   return (
     wslMoveOrchestratorAnswerOf(record) !== undefined ||
-    (state.kind === 'parked' && state.reason === 'declined')
+    (state.kind === 'parked' && (state.reason === 'declined' || state.reason === 'not-now'))
   )
 }
 

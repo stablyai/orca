@@ -160,4 +160,36 @@ describe('Stage 2 automatic moves', () => {
       expect(ports.start).toHaveBeenCalledTimes(1)
     }
   )
+
+  it.each(['decline', 'not-now'] as const)(
+    'never auto-moves a %s distro the user Restored to pending',
+    async (action) => {
+      let verdict: 'replaced' | 'unknown' = 'replaced'
+      ports.finishedMove = () => ({ migrationId: 'm0' })
+      vi.mocked(ports.checkMovedDistro).mockImplementation(async () => verdict)
+      await orchestrator.userAction('Ubuntu', action)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'restore-offered' })
+      await orchestrator.userAction('Ubuntu', 'restore')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'pending' })
+      verdict = 'unknown'
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expectNoMove()
+    }
+  )
+
+  it("never turns Orca's own cancel into an answer", async () => {
+    vi.mocked(ports.start).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_cancelled'
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'parked', reason: 'not-now' })
+    expect(orchestrator.list()[0]?.answer).toBeUndefined()
+    // Freed by a Remove the user takes back, the never-answered distro may move again.
+    await orchestrator.releasedByUser('Ubuntu', 'removed')
+    orchestrator.hostAddedByUser('Ubuntu')
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(2)
+  })
 })
