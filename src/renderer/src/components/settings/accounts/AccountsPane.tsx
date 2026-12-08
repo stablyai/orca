@@ -322,9 +322,8 @@ export function AccountsPane({
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
-  const { usageActions, codexResetDialogProps } = useAccountsPaneUsageActions(baseModel, {
+  const { usageActions, resetDialogProps } = useAccountsPaneUsageActions(baseModel, {
     wslHostDistro,
-    codexSectionShown,
     roster
   })
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
@@ -398,7 +397,7 @@ export function AccountsPane({
   return (
     <div className="space-y-8">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
-      <CodexResetConfirmation {...codexResetDialogProps} />
+      <CodexResetConfirmation {...resetDialogProps} />
       <AccountRenameDialog
         target={
           renameTarget

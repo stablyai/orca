@@ -60,8 +60,8 @@ export const formatClaudeResetTooltip = (
 ): string =>
   resetFailed
     ? t(
-        'auto.components.status.bar.StatusBar.claudeRetryResetTooltip',
-        "Reset didn't finish. Retry uses the same request"
+        'auto.components.status.bar.StatusBar.retryResetTooltip',
+        "Reset didn't finish. Retry won't use a second reset"
       )
     : offers.length === 1
       ? t(
@@ -72,23 +72,10 @@ export const formatClaudeResetTooltip = (
             kind: claudeResetKindInline(offers[0].kind, offers[0].resetsLeft, t)
           }
         )
-      : t(
-          'auto.components.status.bar.StatusBar.claudeUseMultiKindTooltip',
-          'Uses 1 of {{count}} limit resets',
-          {
-            count: totalCount,
-            defaultValue_one: 'Uses 1 of {{count}} limit reset'
-          }
-        )
-export const formatClaudeResetAvailableLabel = (count: number, t: Translate): string =>
-  t(
-    'auto.components.status.bar.StatusBar.claudeLimitResetsAvailable',
-    '{{count}} limit resets available',
-    {
-      count,
-      defaultValue_one: '{{count}} limit reset available'
-    }
-  )
+      : t('auto.components.status.bar.StatusBar.useResetTooltip', 'Uses 1 of {{count}} resets', {
+          count: totalCount,
+          defaultValue_one: 'Uses 1 of {{count}} reset'
+        })
 export const formatClaudeResetOptionDetail = (
   offer: ClaudeResetOffer,
   locale: string,

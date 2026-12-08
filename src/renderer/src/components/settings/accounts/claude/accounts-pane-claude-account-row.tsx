@@ -24,7 +24,7 @@ import {
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { AccountPauseButton } from '../account-pause-button'
 import { AccountCard, AccountCardTag } from '../account-card'
-import { AccountCardUsage } from '../account-card-usage'
+import { AccountCardUsage, canOfferAccountReset } from '../account-card-usage'
 import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -68,6 +68,34 @@ export function renderClaudeAccountRow(
     ? null
     : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
+  const claudeReset = usageActions?.claudeReset
+  const resetMatchesThisRow =
+    claudeReset?.redeemingAccountId === undefined
+      ? isActive && accountRuntimeView.runtime !== 'wsl'
+      : claudeReset.redeemingAccountId === account.id
+  const isResetRedeemingHere = Boolean(claudeReset?.isRedeeming && resetMatchesThisRow)
+  const isResetFailedHere = Boolean(claudeReset?.failed && resetMatchesThisRow)
+  const canOfferResetHere = Boolean(
+    claudeReset &&
+    !claudeReset.isRedeeming &&
+    canOfferAccountReset({
+      reading,
+      isActive,
+      isWsl: accountRuntimeView.runtime === 'wsl',
+      canRedeemReset: claudeReset.canRedeem
+    })
+  )
+  const resetAction =
+    claudeReset && (canOfferResetHere || isResetRedeemingHere || isResetFailedHere)
+      ? {
+          canRedeem: canOfferResetHere,
+          creditCount: claudeReset.creditCount,
+          isRedeeming: isResetRedeemingHere,
+          failed: isResetFailedHere,
+          tooltip: claudeReset.tooltip,
+          onReset: () => claudeReset.onReset(account.id)
+        }
+      : null
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
   const organization = getClaudeAccountOrganizationLabel(account, t)
@@ -132,6 +160,7 @@ export function renderClaudeAccountRow(
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
             showNotChecked={!isRemoteAccountScope && accountRuntimeView.runtime === 'host'}
+            reset={resetAction}
             t={t}
           />
         )
