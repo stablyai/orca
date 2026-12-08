@@ -138,6 +138,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const sends = useStructuredAgentSessionSends({
     sessionId,
     target,
+    activeAgent: agent,
     // Never held for an in-doubt rewind: the host recovers it on the next send.
     fence: transportState.fence,
     cursor: state.cursor,
@@ -287,7 +288,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     isWorking,
     queueSendsNext: transportState.queueSendsNext,
-    hostRunsTurn: transportState.isWorking,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
     settledTurns: transportState.turnTiming.settledTurns,
     turnActivity: transportState.turnActivity,
