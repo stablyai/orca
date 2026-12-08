@@ -6,7 +6,10 @@
 import { useAppStore } from '@/store'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
-/** True when a live update ended a Move to host or finished a move. */
+/**
+ * True when a live update ended a Move to host or finished a move. A Move to host's release that
+ * fails after connecting (re-pairing) returns to the offer: that refetches too.
+ */
 function endedMoveToHost(
   previous: Record<string, WslMoveOrchestratorRecord>,
   next: Record<string, WslMoveOrchestratorRecord>
@@ -15,7 +18,11 @@ function endedMoveToHost(
     const before = previous[key]?.state.kind
     const now = record.state.kind
     return (
-      before !== undefined && before !== now && (before === 'distro-replaced' || now === 'done')
+      before !== undefined &&
+      before !== now &&
+      (before === 'distro-replaced' ||
+        now === 'done' ||
+        (now === 'distro-replaced' && (before === 'pending' || before === 'moving')))
     )
   })
 }

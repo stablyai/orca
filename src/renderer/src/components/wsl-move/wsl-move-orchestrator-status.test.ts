@@ -83,4 +83,27 @@ describe('followWslMoveOrchestratorStatus', () => {
     expect(catalogs.fetchWslMovedProjects).toHaveBeenCalledTimes(1)
     stop()
   })
+
+  // The click leaves the offer before the connect re-pairs; a release failing after it comes back.
+  it('refetches again when a Move to host fails back to the offer after connecting', async () => {
+    let push: (list: WslMoveOrchestratorRecord[]) => void = () => {}
+    vi.stubGlobal('api', {
+      wslMove: {
+        listOrchestrator: async () => null,
+        onOrchestratorStatus: (listener: (list: WslMoveOrchestratorRecord[]) => void) => {
+          push = listener
+          return () => {}
+        }
+      }
+    })
+    catalogs.fetchReposForAllHosts.mockClear()
+    const stop = followWslMoveOrchestratorStatus()
+    const at = (state: WslMoveOrchestratorRecord['state']) => [{ ...PARKED, state }]
+    push(at({ kind: 'distro-replaced' }))
+    push(at({ kind: 'pending' }))
+    expect(catalogs.fetchReposForAllHosts).toHaveBeenCalledTimes(1)
+    push(at({ kind: 'distro-replaced', failed: 'folders-unreadable' }))
+    expect(catalogs.fetchReposForAllHosts).toHaveBeenCalledTimes(2)
+    stop()
+  })
 })
