@@ -35,7 +35,7 @@ import {
 } from './sleeping-workspaces-visibility'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
-import { searchProjectEntries } from './SidebarProjectFilterPanel'
+import { searchProjectEntries } from './project-filter-search'
 import {
   buildProjectFilterEntries,
   projectFilterEntrySelection,
