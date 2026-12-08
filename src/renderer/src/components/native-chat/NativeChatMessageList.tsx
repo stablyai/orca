@@ -145,6 +145,7 @@ export function NativeChatMessageList({
     shown,
     liveTurnKey,
     deliveryNotices,
+    journalSubmissions,
     inSubagent: subagentId !== null,
     agent: session.agent
   })
