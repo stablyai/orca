@@ -58,9 +58,37 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  let callerCurrentActive = true
+  const callerCurrent = (): boolean => !callerCurrentActive || options?.current?.() !== false
+  const openHomeNow = (): boolean => {
+    const before = callerCurrent()
+    const opened = intent.navigate(() => openBotHome(bot))
+    // Opening a pending shared agent's real Home ends its remembered-click state via
+    // onWorkspaceActivation; that hand-off itself is not a superseding navigation.
+    if (opened && before && !callerCurrent()) {
+      callerCurrentActive = false
+    }
+    return opened
+  }
+  const shared = sharedBotHostOf(bot.hostId) !== null
+  // Switch to the bot's page and known Home tab right away when its home is already in the catalog,
+  // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
+  let homeOpened = false
+  let activatedSessionId: string | null = null
+  if (callerCurrent()) {
+    homeOpened = openHomeNow()
+    if (
+      homeOpened &&
+      !shared &&
+      bot.chatSessionId &&
+      activateStructuredAgentSessionById({ worktreeId, sessionId: bot.chatSessionId })
+    ) {
+      activatedSessionId = bot.chatSessionId
+    }
+  }
   const pickFence = watchChatOpenPickFence({ worktreeId })
   const stillWanted = (sessionId?: string | null): boolean =>
-    options?.current?.() !== false && !intent.moved() && pickFence.stillWanted(sessionId)
+    callerCurrent() && !intent.moved() && pickFence.stillWanted(sessionId)
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
@@ -75,27 +103,32 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     if (!stillWanted(chatSessionId)) {
       return false
     }
-    // The home must be in the catalog before it can open.
-    await useAppStore.getState().fetchFolderWorkspaces({
-      runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
-    })
-    if (!stillWanted(chatSessionId) || !intent.navigate(() => openBotHome(bot))) {
-      return false
+    if (!homeOpened) {
+      // The home must be in the catalog before it can open.
+      await useAppStore.getState().fetchFolderWorkspaces({
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
+      })
+      if (!stillWanted(chatSessionId) || !openHomeNow()) {
+        return false
+      }
     }
     if (chatSessionId) {
       // An open Home switches here; one not in this window yet opens when the host's activation
       // arrives, which a shared agent's host sends to this window alone.
-      if (sharedBotHostOf(bot.hostId)) {
+      if (shared) {
         pickFence.stop()
         intent.stop()
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
-            current: options?.current
+            current: callerCurrent
           }))
         ) {
           return false
         }
-      } else if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
+      } else if (
+        chatSessionId !== activatedSessionId &&
+        !activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
+      ) {
         pickFence.resetBaseline()
         await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
         if (!stillWanted(chatSessionId)) {

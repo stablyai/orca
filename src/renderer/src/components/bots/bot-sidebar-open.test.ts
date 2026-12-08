@@ -284,4 +284,57 @@ describe('bot sidebar Home open', () => {
     expect(mocks.revealHome).toHaveBeenCalledOnce()
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.entityId).toBe('created-home-chat')
   })
+
+  it('switches to the bot workspace and cached Home tab immediately while bots.chat.open is slow, and yields to a newer tab pick', async () => {
+    const openChat = Promise.withResolvers<{ sessionId: string }>()
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return openChat.promise
+      }
+      if (method === 'bots.list') {
+        return { bots: [BOT] }
+      }
+      return {}
+    })
+
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: 'other-ws',
+          name: 'Other',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/other'
+        })
+      ],
+      activeWorktreeId: 'folder:other-ws',
+      activeView: 'terminal'
+    })
+    const homeTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home',
+      activate: false
+    })
+    const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'slack-thread',
+      label: 'Slack thread',
+      activate: true
+    })
+
+    const onOpened = vi.fn()
+    openBotFromSidebar(BOT, onOpened)
+
+    // Page and known Home tab switch synchronously without waiting on bots.chat.open.
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME_KEY)
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(homeTab.id)
+    expect(onOpened).not.toHaveBeenCalled()
+
+    // Picking another tab while bots.chat.open is still pending must not be overwritten.
+    useAppStore.getState().activateTab(threadTab.id, { worktreeId: HOME_KEY })
+    openChat.resolve({ sessionId: 'home-chat' })
+    await flushMicrotasks()
+
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
+    expect(onOpened).not.toHaveBeenCalled()
+  })
 })
