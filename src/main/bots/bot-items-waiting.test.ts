@@ -282,4 +282,48 @@ describe('Waiting items', () => {
     expect(writeCalls).toBe(1)
     expect(mailsSent).toBe(1)
   })
+
+  it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
+    const store = open()
+    let releaseProbe!: () => void
+    let firstProbe = true
+    let writeCalls = 0
+    const driver = new BotItemWaitingCheckBacks({
+      bots: () => [{ id: BOT.botId, paused: false }],
+      automations: () => [],
+      existingStore: async () => ({
+        itemsLinking: async (kind, refs) => store.itemsLinking(kind, refs),
+        nextWaitingCheckBackAt: async (bots, skip) => {
+          if (firstProbe) {
+            firstProbe = false
+            await new Promise<void>((resolve) => {
+              releaseProbe = resolve
+            })
+            return null
+          }
+          return store.nextWaitingCheckBackAt(bots, skip)
+        },
+        waitingCheckBacks: async (now, bots, skip) => {
+          writeCalls += 1
+          return store.waitingCheckBacks(now, bots, skip)
+        }
+      }),
+      changed: () => undefined,
+      sendOwedMail: async () => undefined
+    })
+
+    const first = driver.tick(t0 + 4 * DAY)
+    await Promise.resolve()
+    const uid = addWorking(store)
+    store.set(uid, { status: 'waiting', note: 'New wait' }, BOT, t0)
+    driver.noteChanged()
+    releaseProbe()
+    await first
+
+    // Because noteChanged() arrived during the awaited probe, the next eligible tick still checks back.
+    await driver.tick(t0 + 4 * DAY + 15 * 60 * 1000)
+    expect(writeCalls).toBe(1)
+  })
 })

@@ -170,15 +170,18 @@ export class BotItemWaitingCheckBacks {
   private lastTickAt: number | null = null
   private nextCheckAt: number | null = null
   private lastInputsKey: string | null = null
+  private generation = 0
   private running = false
 
   constructor(private readonly deps: BotItemWaitingCheckBackDeps) {}
 
   noteChanged(): void {
+    this.generation += 1
     this.nextCheckAt = null
   }
 
   reset(): void {
+    this.generation += 1
     this.lastTickAt = null
     this.nextCheckAt = null
     this.lastInputsKey = null
@@ -202,6 +205,7 @@ export class BotItemWaitingCheckBacks {
     const inputsKey = `${activeBotIds.toSorted().join(',')}|${activeAutomationIds.toSorted().join(',')}`
     if (inputsKey !== this.lastInputsKey) {
       this.lastInputsKey = inputsKey
+      this.generation += 1
       this.nextCheckAt = null
     }
     if (this.nextCheckAt !== null && now < this.nextCheckAt) {
@@ -212,10 +216,13 @@ export class BotItemWaitingCheckBacks {
     }
     this.running = true
     this.lastTickAt = now
+    const gen = this.generation
     try {
       const store = await this.deps.existingStore()
       if (!store) {
-        this.nextCheckAt = Number.POSITIVE_INFINITY
+        if (this.generation === gen) {
+          this.nextCheckAt = Number.POSITIVE_INFINITY
+        }
         return
       }
       const skipUids =
@@ -224,7 +231,9 @@ export class BotItemWaitingCheckBacks {
           : []
       const nextAt = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
       if (nextAt === null || nextAt > now) {
-        this.nextCheckAt = nextAt ?? Number.POSITIVE_INFINITY
+        if (this.generation === gen) {
+          this.nextCheckAt = nextAt ?? Number.POSITIVE_INFINITY
+        }
         return
       }
       const changed = await store.waitingCheckBacks(now, activeBotIds, skipUids)
@@ -232,8 +241,11 @@ export class BotItemWaitingCheckBacks {
         this.deps.changed(changed)
         await this.deps.sendOwedMail()
       }
+      const afterGen = this.generation
       const nextAfter = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
-      this.nextCheckAt = nextAfter ?? Number.POSITIVE_INFINITY
+      if (this.generation === afterGen) {
+        this.nextCheckAt = nextAfter ?? Number.POSITIVE_INFINITY
+      }
     } finally {
       this.running = false
     }
