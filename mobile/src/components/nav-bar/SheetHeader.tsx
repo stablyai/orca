@@ -1,11 +1,13 @@
 import { Fragment, isValidElement, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
+import { ChevronLeftGlyph, CloseGlyph } from '../../ui/glyphs'
+import { Icon, type UiIcon } from '../../ui/icon'
+import { PRESS_OPACITY } from '../../ui/motion'
+import { pressFillStyle } from '../../ui/press'
+import { ActivityIndicator, cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { NavBarButtonOnSheetContext } from './NavBarButton'
 import { useSheetPageTop } from './sheet-page-scroll'
 
 type SheetTextAction = { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }
@@ -40,7 +42,8 @@ function oneButton(node: ReactNode): boolean {
   return isValidElement(node) && node.type !== Fragment
 }
 
-// The one sheet header: a centred title, with a text action or a round button on either side.
+// Paper Components › Sheet: the form header (Cancel · title · verb, 72 sides) and the picker header
+// (✕ leading in a 44 box, title centred). It sits inside the sheet's 16 inset, so it adds none.
 export function SheetHeader({
   title,
   titleLeading,
@@ -55,101 +58,92 @@ export function SheetHeader({
   trailingButtons,
   titleAboveActions
 }: SheetHeaderProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
+  // ✕ leads, as Paper's picker sheet draws it, unless the leading slot is taken.
+  const closeLeads = onClose !== undefined && !trailing && !trailingButtons && !leading && !onBack
+  const closeTrails = onClose !== undefined && !trailing && !trailingButtons && !closeLeads
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
     !leading &&
     !trailing &&
     (leadingButton === undefined || oneButton(leadingButton)) &&
     (trailingButtons === undefined || oneButton(trailingButtons))
-  const side = [styles.side, narrow && styles.sideNarrow]
+  // Two round buttons side by side need 36 + 8 + 36.
+  const twoButtons =
+    (trailingButtons !== undefined && !oneButton(trailingButtons)) ||
+    (leadingButton !== undefined && !oneButton(leadingButton))
+  const side = cn('flex-row items-center gap-2', narrow ? 'w-11' : twoButtons ? 'w-21' : 'w-18')
+  const closeLabel = t('components.sheetHeader.close', 'Close')
+  const titleText = (
+    <Text
+      variant="headline"
+      numberOfLines={1}
+      accessibilityRole="header"
+      accessibilityLabel={titleAccessibilityLabel}
+      className={titleLeading ? 'shrink text-center' : 'text-center'}
+    >
+      {title}
+    </Text>
+  )
+  const subtitleText =
+    subtitle !== undefined ? (
+      <Text
+        variant="caption"
+        tone="muted"
+        numberOfLines={1}
+        accessibilityLabel={subtitleAccessibilityLabel}
+        className="text-center"
+      >
+        {subtitle}
+      </Text>
+    ) : null
   return (
     <NavBarButtonOnSheetContext value={true}>
       <View>
         {titleAboveActions ? (
-          <View style={styles.heading}>
-            <Text
-              style={styles.title}
-              numberOfLines={1}
-              accessibilityRole="header"
-              accessibilityLabel={titleAccessibilityLabel}
-            >
-              {title}
-            </Text>
-            {subtitle !== undefined ? (
-              <Text
-                style={styles.subtitle}
-                numberOfLines={1}
-                accessibilityLabel={subtitleAccessibilityLabel}
-              >
-                {subtitle}
-              </Text>
-            ) : null}
+          <View className="items-center px-3 pt-2">
+            {titleText}
+            {subtitleText}
           </View>
         ) : null}
-        <View style={styles.header}>
-          <View style={side}>
+        <View className="h-11 flex-row items-center gap-2">
+          <View className={side}>
             {leading ? (
               <TextAction action={leading} emphasis={false} />
             ) : onBack ? (
-              <NavBarButton
-                icon={ChevronLeft}
-                accessibilityLabel={onBack.label}
+              <RoundButton
+                icon={ChevronLeftGlyph}
+                label={onBack.label}
                 onPress={onBack.onPress}
-                size={onBack.size}
                 disabled={onBack.disabled}
+                edge="leading"
               />
+            ) : closeLeads ? (
+              <RoundButton icon={CloseGlyph} label={closeLabel} onPress={onClose} edge="leading" />
             ) : (
               (leadingButton ?? null)
             )}
           </View>
           {!titleAboveActions ? (
-            <View style={styles.center}>
+            <View className="min-w-0 flex-1 items-center">
               {title && titleLeading ? (
-                <View style={styles.titleRow}>
+                <View className="max-w-full flex-row items-center gap-1">
                   {titleLeading}
-                  <Text
-                    style={[styles.title, styles.titleShrink]}
-                    numberOfLines={1}
-                    accessibilityRole="header"
-                    accessibilityLabel={titleAccessibilityLabel}
-                  >
-                    {title}
-                  </Text>
+                  {titleText}
                 </View>
               ) : title ? (
-                <Text
-                  style={styles.title}
-                  numberOfLines={1}
-                  accessibilityRole="header"
-                  accessibilityLabel={titleAccessibilityLabel}
-                >
-                  {title}
-                </Text>
+                titleText
               ) : null}
-              {subtitle !== undefined ? (
-                <Text
-                  style={styles.subtitle}
-                  numberOfLines={1}
-                  accessibilityLabel={subtitleAccessibilityLabel}
-                >
-                  {subtitle}
-                </Text>
-              ) : null}
+              {subtitleText}
             </View>
           ) : (
-            <View style={styles.center} />
+            <View className="flex-1" />
           )}
-          <View style={[...side, styles.trailing]}>
+          <View className={cn(side, 'justify-end')}>
             {trailing ? <TextAction action={trailing} emphasis /> : (trailingButtons ?? null)}
-            {onClose && !trailing && !trailingButtons ? (
-              <NavBarButton
-                icon={X}
-                accessibilityLabel={t('components.sheetHeader.close', 'Close')}
-                onPress={onClose}
-              />
+            {closeTrails ? (
+              <RoundButton icon={CloseGlyph} label={closeLabel} onPress={onClose} edge="trailing" />
             ) : null}
           </View>
         </View>
@@ -158,89 +152,77 @@ export function SheetHeader({
   )
 }
 
+// Paper's sheet close button: a 32 fill circle with a 20 muted glyph in a 44 box. The box hangs 6
+// past the sheet's inset so the circle lines up with it.
+function RoundButton({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+  edge
+}: {
+  icon: UiIcon
+  label: string
+  onPress: (() => void) | undefined
+  disabled?: boolean
+  edge: 'leading' | 'trailing'
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={cn(
+        'size-11 items-center justify-center',
+        edge === 'leading' ? '-ml-1.5' : '-mr-1.5'
+      )}
+    >
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-8 items-center justify-center rounded-full"
+          style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+        >
+          <Icon
+            icon={icon}
+            size={20}
+            color={disabled ? colors.faintForeground : colors.mutedForeground}
+          />
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}
+
+// Leading: body in foreground. Trailing (the verb): semibold brand, faint until it can run.
 function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: boolean }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const disabled = action.disabled === true
   return (
     <Pressable
       onPress={action.onPress}
       disabled={action.disabled || action.busy}
       accessibilityRole="button"
       accessibilityLabel={action.label}
-      accessibilityState={{ disabled: action.disabled === true, busy: action.busy === true }}
-      style={({ pressed }) => [
-        styles.action,
-        pressed && styles.actionPressed,
-        action.disabled && styles.actionDisabled
-      ]}
+      accessibilityState={{ disabled, busy: action.busy === true }}
+      className={cn('h-11 min-w-0 flex-1 justify-center', emphasis && 'items-end')}
     >
-      {action.busy ? (
-        <ActivityIndicator size="small" color={colors.textPrimary} />
-      ) : (
-        <Text style={[styles.actionLabel, emphasis && styles.actionEmphasis]} numberOfLines={1}>
-          {action.label}
-        </Text>
-      )}
+      {({ pressed }) =>
+        action.busy ? (
+          <ActivityIndicator size="small" color={colors.mutedForeground} />
+        ) : (
+          <Text
+            variant={emphasis ? 'headline' : 'body'}
+            tone={disabled ? 'faint' : emphasis ? 'brand' : 'foreground'}
+            numberOfLines={1}
+            style={{ opacity: pressed ? PRESS_OPACITY : 1 }}
+          >
+            {action.label}
+          </Text>
+        )
+      }
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  heading: { alignItems: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.md },
-  // The sheet's groupInset already sets the edge: its buttons line up with the groups below.
-  header: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center'
-  },
-  side: {
-    width: 84,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sideNarrow: { width: NAV_BAR_BUTTON_SIZE + spacing.sm },
-  trailing: {
-    justifyContent: 'flex-end'
-  },
-  center: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center'
-  },
-  title: {
-    ...type.navTitle,
-    color: colors.textPrimary
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    maxWidth: '100%'
-  },
-  titleShrink: { flexShrink: 1 },
-  subtitle: {
-    ...type.navSubtitle,
-    color: colors.textSecondary
-  },
-  action: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    justifyContent: 'center'
-  },
-  // bgRaised is the light sheet's own color; the translucent fill reads on both themes.
-  actionPressed: {
-    backgroundColor: colors.translucentFill
-  },
-  actionDisabled: {
-    opacity: feedback.disabledOpacity
-  },
-  actionLabel: {
-    ...type.navAction,
-    color: colors.textPrimary
-  },
-  actionEmphasis: {
-    fontWeight: '600'
-  }
-}))

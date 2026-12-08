@@ -222,13 +222,15 @@ function ToastView({
   const [phase, setPhase] = useState<'hidden' | 'in' | 'out'>('hidden')
   // Tapping the action or swiping is done with the toast, though its caller may still hold it.
   const [dismissed, setDismissed] = useState<ShownToast | null>(null)
-  if (next === null && dismissed) {
+  const isDismissed =
+    dismissed !== null &&
+    next !== null &&
+    dismissed.message === next.message &&
+    dismissed.action === next.action
+  if (dismissed !== null && !isDismissed) {
     setDismissed(null)
   }
-  const current =
-    next && !(dismissed && dismissed.message === next.message && dismissed.action === next.action)
-      ? next
-      : null
+  const current = next && !isDismissed ? next : null
   if (
     current &&
     (shown?.message !== current.message ||
