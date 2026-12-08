@@ -3,16 +3,165 @@
 use serde_json::Value;
 use std::collections::HashSet;
 
-pub fn is_quiet_bot_result(msg: &str) -> bool {
-    let bare = msg.trim().trim_start_matches(['`', '*', '_']);
-    let Some(tail) = bare.strip_prefix("NO_REPLY") else {
-        return false;
-    };
-    let mut chars = tail.chars();
+const MARKER: &str = "NO_REPLY";
+
+pub fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
+/// `MARKER_TAIL`: dressing, or one glued token of at most 16 characters.
+fn tail_fits(tail: &str) -> bool {
     tail.chars().all(|c| "`*_.!".contains(c))
-        || (chars.next().is_some_and(|c| !c.is_whitespace() && c != '_')
+        || (tail
+            .chars()
+            .next()
+            .is_some_and(|c| c != '_' && !is_js_space(c))
             && tail.chars().count() <= 16
-            && chars.all(|c| !c.is_whitespace()))
+            && !tail.chars().any(is_js_space))
+}
+
+/// The non-space run at the start of `s`.
+fn glued_run(s: &str) -> &str {
+    s.split(is_js_space).next().unwrap_or("")
+}
+
+pub fn is_quiet_bot_result(msg: &str) -> bool {
+    let bare = js_trim(msg).trim_start_matches(['`', '*', '_']);
+    bare.strip_prefix(MARKER).is_some_and(tail_fits)
+}
+
+/// Skips `[ \t]*\r?\n` at `from`; returns the index after the newline.
+fn line_end(s: &str, from: usize) -> Option<usize> {
+    let rest = s[from..].trim_start_matches([' ', '\t']);
+    let rest = rest.strip_prefix('\r').unwrap_or(rest);
+    let after_newline = rest.strip_prefix('\n')?;
+    Some(s.len() - after_newline.len())
+}
+
+/// One `[ \t]*[`*_]*NO_REPLY TAIL[ \t]*\r?\n` at `from`.
+fn marker_line(s: &str, from: usize) -> Option<usize> {
+    let rest = s[from..]
+        .trim_start_matches([' ', '\t'])
+        .trim_start_matches(['`', '*', '_']);
+    let after_marker = rest.strip_prefix(MARKER)?;
+    let tail = glued_run(after_marker);
+    if !tail_fits(tail) {
+        return None;
+    }
+    line_end(s, s.len() - after_marker.len() + tail.len())
+}
+
+fn leading_marker_lines(s: &str) -> Option<usize> {
+    let mut end = None;
+    let mut from = 0;
+    while let Some(next) = marker_line(s, from) {
+        from = next;
+        end = Some(next);
+        while let Some(blank) = line_end(s, from) {
+            from = blank;
+            end = Some(blank);
+        }
+    }
+    end
+}
+
+/// `^NO_REPLY TAIL[ \t]+`
+fn inline_marker_start(s: &str) -> Option<usize> {
+    let after = s.strip_prefix(MARKER)?;
+    let tail = glued_run(after);
+    if !tail_fits(tail) {
+        return None;
+    }
+    let gap = &after[tail.len()..];
+    let spaces = gap.len() - gap.trim_start_matches([' ', '\t']).len();
+    (spaces > 0).then_some(MARKER.len() + tail.len() + spaces)
+}
+
+fn without_leading_marker(message: &str) -> &str {
+    let start = message.trim_start_matches(is_js_space);
+    match leading_marker_lines(start).or_else(|| inline_marker_start(start)) {
+        Some(len) => &start[len..],
+        None => message,
+    }
+}
+
+/// `[.!?][ \t]+([`*_]*N\S*)$` on a line; returns the punctuation index and the marker token.
+fn inline_marker_end(line: &str) -> Option<(usize, &str)> {
+    let token_start = line.rfind([' ', '\t'])? + 1;
+    let token = &line[token_start..];
+    let body = token.trim_start_matches(['`', '*', '_']);
+    if !body.starts_with('N') || token.chars().any(is_js_space) {
+        return None;
+    }
+    let head = line[..token_start].trim_end_matches([' ', '\t']);
+    head.ends_with(['.', '!', '?'])
+        .then(|| (head.len() - 1, token))
+}
+
+fn without_trailing_marker(message: &str, matches: fn(&str) -> bool) -> &str {
+    let mut end = js_trim(message).len();
+    let last_line_matches: fn(&str) -> bool = if message[end..].contains('\n') {
+        is_quiet_bot_result
+    } else {
+        matches
+    };
+    let mut skipped = false;
+    while end > 0 {
+        let start = message[..end].rfind('\n').map_or(0, |i| i + 1);
+        let line = message[start..end].trim_end_matches(is_js_space);
+        let words = line.trim_start_matches(is_js_space);
+        let matches_marker: fn(&str) -> bool = if skipped {
+            is_quiet_bot_result
+        } else {
+            last_line_matches
+        };
+        if matches_marker(words) || (skipped && words.is_empty()) {
+            skipped = true;
+            end = start.saturating_sub(1);
+            continue;
+        }
+        if let Some((at, token)) = inline_marker_end(line) {
+            if matches_marker(token) {
+                return &message[..start + at + 1];
+            }
+        }
+        return if skipped {
+            &message[..start + line.len()]
+        } else {
+            message
+        };
+    }
+    if skipped {
+        ""
+    } else {
+        message
+    }
+}
+
+pub fn strip_quiet_bot_marker(message: &str) -> String {
+    if !message.contains(MARKER) {
+        return message.to_owned();
+    }
+    let cleaned = without_trailing_marker(without_leading_marker(message), is_quiet_bot_result);
+    if !js_trim(cleaned).is_empty() && !is_quiet_bot_result(cleaned) {
+        cleaned.to_owned()
+    } else {
+        message.to_owned()
+    }
 }
 
 #[derive(Default)]

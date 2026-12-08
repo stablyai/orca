@@ -150,7 +150,7 @@ pub fn command_turn_item_id(client_message_id: &str) -> String {
 }
 
 pub fn claude_background_task_prefix() -> String {
-    format!("legacy:{}:", encode_key_part("claude"))
+    submission_key("claude-background-task:")
 }
 
 pub fn legacy_item_key(agent: &str, session_id: &str, record_id: &str) -> String {

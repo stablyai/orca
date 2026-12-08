@@ -20,3 +20,6 @@ strip = true
 
 [lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+[dependencies]
+unicode-general-category = "1"

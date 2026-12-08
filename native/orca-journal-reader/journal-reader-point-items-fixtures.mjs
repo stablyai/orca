@@ -144,6 +144,12 @@ export function seedPointItems(db) {
       0, 'turn', 0,
       '{"itemId":"detail-tool","revision":1,"sequence":13,"body":{"kind":"tool-call","state":"completed","output":{"head":"ok","byteLength":2,"digest":"d","truncated":false}}}',
       NULL, NULL, '{"kind":"tool-call","detail":"extra"}'
+    ), (
+      'sess-a', 'epoch-a', 'orca:claude-background-task%3Atask-1%232', 0, 9, 14, 0, 16,
+      'message', 'assistant', NULL, NULL, NULL, NULL, 1,
+      0, 'root', 0,
+      '{"itemId":"orca:claude-background-task%3Atask-1%232","revision":1,"sequence":14,"body":{"kind":"message","role":"assistant","blocks":[{"type":"background-task","taskId":"task-1","parentToolUseId":"toolu-1"}]}}',
+      '{"itemId":"orca:claude-background-task%3Atask-1%232","producerKind":"agent","turnScope":{"kind":"root"}}', NULL, NULL
     );
 
     UPDATE journal_items

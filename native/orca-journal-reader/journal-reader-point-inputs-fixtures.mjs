@@ -61,6 +61,19 @@ export function seedPointInputs(db) {
       'sess-a', 'epoch-a', 'q-ret', 1, 'returned', 2.0,
       '{"messageId":"q-ret","position":2,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"Returned text"}]},"fingerprint":"y","state":"returned","holdReason":null,"returnedReason":"failed","returnedRejection":null,"consumedAs":null,"queuedAt":{"epoch":"epoch-a","sequence":11}}'
     );
+
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-mail', 'ws-1', 'epoch-mail', 1, 5, 1, 5000, 20);
+    INSERT INTO journal_queue_cards (
+      session_id, epoch, message_id, revision, state, position, payload_json
+    ) VALUES (
+      'sess-mail', 'epoch-mail', 'q-mail', 1, 'waiting', 1.0,
+      '{"messageId":"q-mail","position":1,"body":{"kind":"message","role":"user","from":{"kind":"agent","agentId":"bot-x","orchestration":{"message":"mail-notice","messageId":"m1"}},"blocks":[{"type":"text","text":"Mail text"}]},"fingerprint":"m","state":"waiting","holdReason":null,"returnedReason":null,"returnedRejection":null,"consumedAs":null,"queuedAt":{"epoch":"epoch-mail","sequence":4},"deliveryMode":"queue"}'
+    ), (
+      'sess-mail', 'epoch-mail', 'q-person', 1, 'waiting', 2.0,
+      '{"messageId":"q-person","position":2,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"Person text"}]},"fingerprint":"p","state":"waiting","holdReason":null,"returnedReason":null,"returnedRejection":null,"consumedAs":null,"queuedAt":{"epoch":"epoch-mail","sequence":5},"deliveryMode":"queue"}'
+    );
   `)
 }
 
@@ -70,7 +83,8 @@ const pt = (kind, fields = {}, sessionId = 'sess-a') => ({
 })
 
 const ir = (kind, fields = {}) => pt('input-read', { operation: { kind, ...fields } })
-const qr = (kind, fields = {}) => pt('queue', { operation: { kind, ...fields } })
+const qr = (kind, fields = {}, sessionId = 'sess-a') =>
+  pt('queue', { operation: { kind, ...fields } }, sessionId)
 
 export const POINT_INPUT_OPERATIONS = [
   ir('latest-submission', { fence: 9 }),
@@ -106,6 +120,33 @@ export const POINT_INPUT_OPERATIONS = [
   qr('revision'),
   qr('cleared-through'),
   qr('next-input-card', { now: 500, steer: false, automatic: true, facts: { reopenFloor: null } }),
+  qr(
+    'next-input-card',
+    { now: 500, steer: false, automatic: true, facts: { reopenFloor: null } },
+    'sess-mail'
+  ),
+  qr(
+    'next-input-card',
+    {
+      now: 500,
+      steer: false,
+      automatic: true,
+      facts: {
+        reopenFloor: null,
+        mail: [
+          [
+            JSON.stringify({
+              kind: 'agent',
+              agentId: 'bot-x',
+              orchestration: { message: 'mail-notice', messageId: 'm1' }
+            }),
+            'unavailable'
+          ]
+        ]
+      }
+    },
+    'sess-mail'
+  ),
   qr('failure-holds', { facts: { reopenFloor: null } }),
   qr('edit-held', { messageId: 'q-wait', now: 500 }),
   qr('returned', { now: 500 }),

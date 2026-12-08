@@ -232,6 +232,76 @@ export function seedNewerLegacySession(legacyPath) {
       body: { kind: 'status', text: 'Note', compaction: { futureKey: 1 } }
     })
   )
+  for (const [sid, target] of [
+    ['sess-leg-target', { agent: 'claude', permissionMode: 'plan' }],
+    ['sess-leg-target-extra', { agent: 'claude', extraKey: 'x' }],
+    ['sess-leg-unsent', undefined]
+  ]) {
+    const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'target' }] }
+    db.prepare('INSERT INTO journal_sessions VALUES (?, ?, ?)').run(sid, 'ws-1', 'ep-t')
+    db.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run(
+      sid,
+      JSON.stringify({ sessionId: sid, title: sid, updatedAt: 100 })
+    )
+    const insert = db.prepare('INSERT INTO journal_rows VALUES (?, ?, ?, ?, ?)')
+    insert.run(
+      sid,
+      'ep-t',
+      1,
+      100,
+      JSON.stringify({
+        v: 4,
+        epoch: 'ep-t',
+        seq: 1,
+        fence: 1,
+        ts: 100,
+        kind: 'epoch',
+        reason: 'created',
+        providerHandle: HANDLE
+      })
+    )
+    insert.run(
+      sid,
+      'ep-t',
+      2,
+      110,
+      JSON.stringify({
+        v: 4,
+        epoch: 'ep-t',
+        seq: 2,
+        fence: 1,
+        ts: 110,
+        kind: 'submission',
+        clientMessageId: 'sub-t',
+        payloadFingerprint: fp(sid, body),
+        providerHandle: HANDLE,
+        body,
+        handoverRecorded: true,
+        origin: 'client',
+        targetSelection: target
+      })
+    )
+    if (sid !== 'sess-leg-unsent') {
+      insert.run(
+        sid,
+        'ep-t',
+        3,
+        120,
+        JSON.stringify({
+          v: 4,
+          epoch: 'ep-t',
+          seq: 3,
+          fence: 1,
+          ts: 120,
+          kind: 'dispatch',
+          clientMessageId: 'sub-t',
+          state: 'accepted',
+          providerItemId: 'claude:t-1',
+          reason: null
+        })
+      )
+    }
+  }
   db.close()
 }
 
@@ -271,6 +341,25 @@ export async function runLegacyFixtures(sendRpc) {
     const { reply } = await sendRpc({ kind: 'legacy-compare', sessionId })
     assert.equal(reply.type, 'legacy-compare')
     out.push(reply)
+  }
+
+  for (const sessionId of ['sess-leg-target', 'sess-leg-target-extra', 'sess-leg-unsent']) {
+    const prep = await sendRpc({ kind: 'conversion-prepare', sessionId })
+    out.push({
+      sessionId,
+      prepared: prep.reply.type,
+      conversion: prep.reply.conversion ?? null,
+      error: prep.reply.error ?? null
+    })
+    if (prep.reply.conversion) {
+      for (;;) {
+        const page = await sendRpc({ kind: 'conversion-page', conversionId: prep.id })
+        out.push({ sessionId, page: page.reply })
+        if (page.reply.page === null || page.reply.type !== 'rows') {
+          break
+        }
+      }
+    }
   }
 
   // Full conversion prepare -> page -> null + early release + copy + empty + missing + newer error

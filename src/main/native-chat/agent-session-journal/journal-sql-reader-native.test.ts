@@ -149,6 +149,43 @@ describe('native journal reader selection and fallback', () => {
   })
 })
 
+it('falls back to Node and stops reusing the native binary when Rust exits before ready', async () => {
+  const children: FakeRustChild[] = []
+  const nodeWorker = new FakeNodeWorker()
+  const broken: string[] = []
+  let resolveCalls = 0
+  const worker = new RustJournalReaderWorker(
+    { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' },
+    () => nodeWorker,
+    () => {
+      resolveCalls += 1
+      return Promise.resolve('/fake/orca-journal-reader')
+    },
+    () => {
+      const child = new FakeRustChild()
+      children.push(child)
+      return child
+    },
+    async () => {},
+    () => broken.push('/fake/orca-journal-reader')
+  )
+  const messages: unknown[] = []
+  worker.on('message', (msg) => messages.push(msg))
+  worker.on('exit', () => messages.push('exit'))
+
+  await new Promise((resolve) => setImmediate(resolve))
+  const read = { id: 7, operation: { kind: 'database', operation: { kind: 'legacy-absorbed' } } }
+  worker.postMessage(read)
+  children[0].exitCode = 1
+  children[0].emit('exit', 1)
+
+  expect(nodeWorker.sent).toEqual([read])
+  expect(broken).toEqual(['/fake/orca-journal-reader'])
+  expect(messages).not.toContain('exit')
+  expect(resolveCalls).toBe(1)
+  await worker.terminate()
+})
+
 it('isolates colliding slot request ids when a retired lane is reused', async () => {
   const child = new FakeRustChild()
   let processes = 0

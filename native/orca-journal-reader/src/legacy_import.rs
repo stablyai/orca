@@ -2,7 +2,7 @@ use crate::ipc::ReadError;
 use crate::journal_item::{
     is_stop_note_item_id, project_stop_note_for_turn_state, send_body_fingerprint, submission_key,
 };
-use crate::journal_rules::is_queued_submission;
+use crate::journal_rules::is_handover_pending;
 use crate::legacy_restore::{
     compare_journal_items_order, fold_queued_hand_off_in_doubt, is_command_turn_item,
     is_unreadable_load_refusal, journal_outcome_source, place_queued_hand_off_in_doubt,
@@ -112,6 +112,7 @@ fn read_error_message(err: &ReadError) -> String {
         ReadError::Sqlite(rusqlite::Error::SqliteFailure(_, Some(message))) => message.clone(),
         ReadError::Sqlite(s) => s.to_string(),
         ReadError::Message(m) => m.clone(),
+        ReadError::NotIndexed => "journal window needs the whole conversation".to_owned(),
         ReadError::Refusal { code, .. } => (*code).to_owned(),
     }
 }
@@ -397,7 +398,7 @@ fn place_imported_legacy_queue(
     let mut batch: Vec<(Value, Option<Value>)> = state
         .submissions
         .values()
-        .filter(|s| is_queued_submission(s))
+        .filter(|s| is_handover_pending(s))
         .map(|s| {
             let cid = s["clientMessageId"].as_str().unwrap_or("");
             let body = unsent_send_kept_as_card(

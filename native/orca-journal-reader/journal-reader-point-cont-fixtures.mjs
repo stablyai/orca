@@ -64,6 +64,25 @@ export function seedPointContinuation(db) {
     WHERE session_id='sess-a' AND epoch='epoch-a' AND message_id='msg-1';
     INSERT INTO journal_outline_cache VALUES
       ('sess-a', 'epoch-a', 12, 4, 4096, '{"sessionId":"sess-a","humanMessagesOnly":true,"cursor":{"epoch":"context-v1:x","sequence":12},"entries":[],"omittedEntries":0}');
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-big-msg', 'ws-1', 'epoch-big-msg', 1, 2, 1, 1000, 20);
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json, assistant_prose
+    ) VALUES (
+      'sess-big-msg', 'epoch-big-msg', 'big-user-1', 20, 1, 0, 1, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"big-user-1","sequence":1,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"Summarize the log"}]}}', 0
+    ), (
+      'sess-big-msg', 'epoch-big-msg', 'big-assist-1', 20, 2, 0, 2, 1,
+      0, 1, 'message', 'assistant', 0, 0, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"big-assist-1","sequence":2,"sequenceIndex":0,"revision":1,"observedAt":1100,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"assistant","blocks":[{"type":"text","text":"' || replace(hex(zeroblob(32000)), '00', 'word ') || '"}]}}', 1
+    );
   `)
 }
 
@@ -74,6 +93,11 @@ const pt = (kind, fields = {}, sessionId = 'sess-a') => ({
 
 export const POINT_CONT_OPERATIONS = [
   pt('restart-cut'),
+  pt(
+    'continuation-context',
+    { boundary: { beforeFence: 20, excludeSubmission: 'none', maxReplyBytes: 65536 } },
+    'sess-big-msg'
+  ),
   pt('continuation-context'),
   pt('continuation-context', {
     boundary: { beforeFence: 10, excludeSubmission: 'msg-sub-2', maxReplyBytes: 4096 }

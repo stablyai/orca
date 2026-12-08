@@ -1819,11 +1819,11 @@ fn read_large_handoff_message(
         }
     }
     shell["body"]["blocks"] = json!(blocks);
-    if fit_oversized_item_to_budget(&mut shell, budget)
-        && shell["body"]["blocks"]
-            .as_array()
-            .is_some_and(|b| !b.is_empty())
-    {
+    fit_oversized_item_to_budget(&mut shell, budget);
+    let nonempty = shell["body"]["blocks"]
+        .as_array()
+        .is_some_and(|b| !b.is_empty());
+    if nonempty && json_bytes(&shell) <= budget {
         Ok(Some(shell))
     } else {
         Ok(None)

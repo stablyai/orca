@@ -478,6 +478,9 @@ fn read_bot_memory_sources(
                         let source = asker["source"].as_str().unwrap_or("");
                         let app = match source {
                             "slack" => "Slack",
+                            "github" => "GitHub",
+                            "linear" => "Linear",
+                            "discord" => "Discord",
                             "telegram" => "Telegram",
                             _ => source,
                         };
@@ -1547,9 +1550,7 @@ fn margin_before(
             .optional()?
             .is_some()
         {
-            return Err(ReadError::Message(
-                "journal window needs the whole conversation".to_owned(),
-            ));
+            return Err(ReadError::NotIndexed);
         }
         Ok(None)
     };
@@ -1741,9 +1742,7 @@ fn read_operation_window(
         Some(s) => s,
         None => {
             if indexed_only {
-                return Err(ReadError::Message(
-                    "journal window needs the whole conversation".to_owned(),
-                ));
+                return Err(ReadError::NotIndexed);
             }
             read_send_heads(conn, session, epoch, "", &[], None, None)?
         }
@@ -1930,9 +1929,7 @@ fn read_operation_window(
         } else {
             indexed = false;
             if indexed_only {
-                return Err(ReadError::Message(
-                    "journal window needs the whole conversation".to_owned(),
-                ));
+                return Err(ReadError::NotIndexed);
             }
             sends = read_send_heads(conn, session, epoch, "", &[], None, None)?;
         }
@@ -2000,9 +1997,7 @@ fn read_operation_window(
             } else {
                 indexed = false;
                 if indexed_only {
-                    return Err(ReadError::Message(
-                        "journal window needs the whole conversation".to_owned(),
-                    ));
+                    return Err(ReadError::NotIndexed);
                 }
                 sends = read_send_heads(conn, session, epoch, "", &[], None, None)?;
             }
@@ -2030,9 +2025,7 @@ fn read_operation_window(
         if recent && indexed {
             indexed = false;
             if indexed_only {
-                return Err(ReadError::Message(
-                    "journal window needs the whole conversation".to_owned(),
-                ));
+                return Err(ReadError::NotIndexed);
             }
             sends = read_send_heads(conn, session, epoch, "", &[], None, None)?;
         } else if indexed {
@@ -2179,9 +2172,7 @@ fn read_operation_window_items(
             )
             .optional()?;
         if over.is_some() {
-            return Err(ReadError::Message(
-                "journal window needs the whole conversation".to_owned(),
-            ));
+            return Err(ReadError::NotIndexed);
         }
     }
 

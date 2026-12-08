@@ -115,6 +115,7 @@ export function seedPointReads(db) {
   insert.run(81, 'stored-tool', JSON.stringify(stored), blob, null)
   insert.run(82, 'unreadable-tool', JSON.stringify(stored), Buffer.from([2]), null)
   insert.run(83, 'too-large-tool', JSON.stringify(plain), null, 'x'.repeat(512 * 1024))
+  insert.run(85, 'malformed-tool', '{not json', Buffer.from([1]), null)
   seedPointItems(db)
   seedPointContinuation(db)
   seedPointInputs(db)
@@ -128,7 +129,7 @@ const point = (kind, fields = {}, sessionId = 'sess-a') => ({
 })
 
 export const POINT_OPERATIONS = [
-  ...[80, 81, 82, 83, 84].map((rowid) => ({
+  ...[80, 81, 82, 83, 84, 85].map((rowid) => ({
     kind: 'database',
     operation: { kind: 'stored-output-prepare-oversized', rowid }
   })),

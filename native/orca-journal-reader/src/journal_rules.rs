@@ -1,6 +1,11 @@
+use crate::bot_quiet_answer::is_js_space;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
+use unicode_general_category::{get_general_category, GeneralCategory};
 
+/// Node's `journal-dispatch-doubt-reasons.ts`.
+pub const DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED: &str = "provider_ended_before_acknowledgement";
+pub const DISPATCH_DOUBT_WRITE_OUTCOME_UNKNOWN: &str = "provider_write_outcome_unknown";
 pub const BOT_CREATED_STATUS_LABEL: &str = "Getting set up";
 #[allow(dead_code)]
 pub const TOOK_OVER_TURN_PREFIX: &str = "[Orca: your owner just handed you the workspace ";
@@ -92,6 +97,13 @@ pub fn is_queued_submission(submission: &Value) -> bool {
     submission
         .get("queuedMessageId")
         .is_some_and(Value::is_string)
+}
+
+/// Node's `isQueuedAgentJournalSubmission`: accepted, not yet handed to the child.
+pub fn is_handover_pending(submission: &Value) -> bool {
+    submission.get("handoverRecorded").and_then(Value::as_bool) == Some(true)
+        && submission.get("dispatchState").and_then(Value::as_str) == Some("pending")
+        && submission.get("handedOverAt").is_none()
 }
 
 pub fn is_unanswered_dispatch(submission: &Value, live_fence: Option<i64>) -> bool {
@@ -433,38 +445,212 @@ pub fn latest_structured_prompt(items: &[Value]) -> String {
         .join("\n")
 }
 
+fn is_horizontal_space(c: char) -> bool {
+    c != '\n' && c != '\r' && is_js_space(c)
+}
+
+/// `\[Image #\d+\]` at `at`: the number text and the index after the closing bracket.
+fn image_marker_at(text: &str, at: usize) -> Option<(&str, usize)> {
+    let rest = text[at..].strip_prefix("[Image #")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || rest.as_bytes().get(digits) != Some(&b']') {
+        return None;
+    }
+    Some((&rest[..digits], at + "[Image #".len() + digits + 1))
+}
+
+/// `[ \t]*`-indented `\r?\n[ \t]*\r?\n` somewhere in `s`.
+fn has_blank_line_break(s: &str) -> bool {
+    s.match_indices('\n').any(|(i, _)| {
+        let rest = s[i + 1..].trim_start_matches([' ', '\t']);
+        rest.strip_prefix('\r').unwrap_or(rest).starts_with('\n')
+    })
+}
+
+/// Backtick runs as (start, length, paragraph); a blank line starts a new paragraph.
+fn backtick_runs(text: &str) -> Vec<(usize, usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut runs = Vec::new();
+    let mut paragraph = 0;
+    let mut prev_end = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'`' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && bytes[i] == b'`' {
+            i += 1;
+        }
+        if prev_end > 0 && has_blank_line_break(&text[prev_end..start]) {
+            paragraph += 1;
+        }
+        prev_end = i;
+        runs.push((start, i - start, paragraph));
+    }
+    runs
+}
+
+/// The end of the next run of `len` backticks in the same paragraph as the run at `open_start`.
+fn closing_run_end(runs: &[(usize, usize, usize)], open_start: usize, len: usize) -> Option<usize> {
+    let open_paragraph = runs.iter().find(|run| run.0 == open_start)?.2;
+    let &(start, _, paragraph) = runs.iter().find(|run| run.0 > open_start && run.1 == len)?;
+    (paragraph == open_paragraph).then_some(start + len)
+}
+
+/// `@"(?:\\"|[^"])*"|@'[^']*'` at `at`: the index after the match.
+fn quoted_reference_end(text: &str, at: usize) -> Option<usize> {
+    let rest = &text[at..];
+    if let Some(body) = rest.strip_prefix("@\"") {
+        let bytes = body.as_bytes();
+        let mut escaped_quote = None;
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if bytes.get(i + 1) == Some(&b'"') => {
+                    escaped_quote = Some(i + 1);
+                    i += 2;
+                }
+                b'"' => return Some(at + 2 + i + 1),
+                _ => i += 1,
+            }
+        }
+        // Backtracking treats the last escaped quote as the closing one.
+        return escaped_quote.map(|quote| at + 2 + quote + 1);
+    }
+    let body = rest.strip_prefix("@'")?;
+    body.find('\'').map(|quote| at + 2 + quote + 1)
+}
+
+/// Replace `[Image #N]` markers outside code spans and quoted file references.
+fn replace_markers_outside_inline_code(
+    text: &str,
+    replace: &dyn Fn(u64, &str) -> String,
+) -> String {
+    let bytes = text.as_bytes();
+    let runs = backtick_runs(text);
+    let mut out = String::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'`' => {
+                let len = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+                i = closing_run_end(&runs, i, len).unwrap_or(i + len);
+            }
+            b'@' => {
+                i = quoted_reference_end(text, i).unwrap_or(i + 1);
+            }
+            b'[' => match image_marker_at(text, i) {
+                Some((number, end)) => {
+                    let number = number.parse::<u64>().unwrap_or(u64::MAX);
+                    out.push_str(&text[last..i]);
+                    out.push_str(&replace(number, &text[i..end]));
+                    last = end;
+                    i = end;
+                }
+                None => i += 1,
+            },
+            _ => i += 1,
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+/// The opening fence run of a line: up to three spaces, then three or more backticks or tildes.
+fn fence_open(bare: &str) -> Option<&str> {
+    let (_, run) = fence_run(bare)?;
+    (run.len() >= 3).then_some(run)
+}
+
+/// A closing fence line: up to three spaces, a run of fence characters, then only spaces and tabs.
+fn fence_close(bare: &str) -> Option<&str> {
+    let (rest, run) = fence_run(bare)?;
+    (run.len() >= 3 && rest[run.len()..].trim_start_matches([' ', '\t']).is_empty()).then_some(run)
+}
+
+/// The text after the indent and the fence-character run that starts it.
+fn fence_run(bare: &str) -> Option<(&str, &str)> {
+    let indent = bare.bytes().take_while(|&b| b == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let rest = &bare[indent..];
+    let fence = rest.chars().next().filter(|c| *c == '`' || *c == '~')?;
+    let run = rest.len() - rest.trim_start_matches(fence).len();
+    Some((rest, &rest[..run]))
+}
+
+fn replace_sent_image_prompt_markers(text: &str, replace: &dyn Fn(u64, &str) -> String) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut prose: Vec<&str> = Vec::new();
+    let mut fence: Option<&str> = None;
+    let flush = |prose: &mut Vec<&str>, out: &mut Vec<String>| {
+        if !prose.is_empty() {
+            out.push(replace_markers_outside_inline_code(
+                &prose.join("\n"),
+                replace,
+            ));
+            prose.clear();
+        }
+    };
+    for line in text.split('\n') {
+        let bare = line.strip_suffix('\r').unwrap_or(line);
+        if let Some(open) = fence {
+            out.push(line.to_owned());
+            if let Some(closer) = fence_close(bare) {
+                if closer.as_bytes()[0] == open.as_bytes()[0] && closer.len() >= open.len() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(opener) = fence_open(bare) {
+            flush(&mut prose, &mut out);
+            fence = Some(opener);
+            out.push(line.to_owned());
+            continue;
+        }
+        prose.push(line);
+    }
+    flush(&mut prose, &mut out);
+    out.join("\n")
+}
+
+/// Remove only markers belonging to this send's `image_count`; leave other numbers literal.
 pub fn strip_sent_image_prompt_markers(text: &str, image_count: usize) -> String {
     if image_count == 0 || !text.contains("[Image #") {
         return text.to_owned();
     }
-    let mut out = String::with_capacity(text.len());
-    let mut pos = 0;
-    while let Some(rel) = text[pos..].find("[Image #") {
-        let start = pos + rel;
-        let num_start = start + "[Image #".len();
-        let rest = &text[num_start..];
-        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        if !digits.is_empty() && rest[digits.len()..].starts_with(']') {
-            if let Ok(n) = digits.parse::<usize>() {
-                if (1..=image_count).contains(&n) {
-                    let after_bracket = num_start + digits.len() + 1;
-                    let mut before = &text[pos..start];
-                    let after = &text[after_bracket..];
-                    // Strip surrounding single spaces like stripSentImagePromptMarkers.
-                    if after.starts_with(' ') && before.ends_with(' ') {
-                        before = &before[..before.len() - 1];
-                    }
-                    out.push_str(before);
-                    pos = after_bracket;
-                    continue;
-                }
-            }
+    let stripped = replace_sent_image_prompt_markers(text, &|number, marker| {
+        if (1..=image_count as u64).contains(&number) {
+            String::new()
+        } else {
+            marker.to_owned()
         }
-        out.push_str(&text[pos..num_start]);
-        pos = num_start;
+    });
+    without_stripped_marker_space(text, stripped)
+}
+
+/// Drop the horizontal space a removed marker leaves at the line's start or end.
+fn without_stripped_marker_space(text: &str, stripped: String) -> String {
+    if stripped == text {
+        return stripped;
     }
-    out.push_str(&text[pos..]);
-    out
+    let mut result = if image_marker_at(text.trim_start_matches(is_horizontal_space), 0).is_some() {
+        stripped.trim_start_matches(is_horizontal_space).to_owned()
+    } else {
+        stripped
+    };
+    let trimmed = text.trim_end_matches(is_horizontal_space);
+    if let Some(open) = trimmed.rfind("[Image #") {
+        if image_marker_at(trimmed, open).is_some_and(|(_, end)| end == trimmed.len()) {
+            result = result.trim_end_matches(is_horizontal_space).to_owned();
+        }
+    }
+    result
 }
 
 pub fn split_bot_mentions_text(text: &str) -> String {
@@ -569,6 +755,23 @@ pub fn split_bot_mentions_text(text: &str) -> String {
     out
 }
 
+/// Node's `/[\p{L}\p{N}]/u`; `char::is_alphanumeric` also accepts combining marks.
+fn has_letter_or_number(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(
+            get_general_category(c),
+            GeneralCategory::UppercaseLetter
+                | GeneralCategory::LowercaseLetter
+                | GeneralCategory::TitlecaseLetter
+                | GeneralCategory::ModifierLetter
+                | GeneralCategory::OtherLetter
+                | GeneralCategory::LetterNumber
+                | GeneralCategory::DecimalNumber
+                | GeneralCategory::OtherNumber
+        )
+    })
+}
+
 pub fn first_structured_prompt(items: &[Value]) -> String {
     const LIMIT: usize = 4000;
     for item in items {
@@ -608,7 +811,7 @@ pub fn first_structured_prompt(items: &[Value]) -> String {
                 }
             }
         }
-        if prompt.chars().any(char::is_alphanumeric) {
+        if has_letter_or_number(&prompt) {
             return prompt.trim().to_owned();
         }
     }

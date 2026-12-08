@@ -31,6 +31,85 @@ export function seedPointConsumers(db) {
       'sess-cons', 'ws-1', 'epoch-cons', 2, 12, 1, 9000, 10
     );
 
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-nm-code', 'ws-1', 'epoch-sess-nm-code', 0, 1, 1, 1000, 10);
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json
+    ) VALUES (
+      'sess-nm-code', 'epoch-sess-nm-code', 'orca:sess-nm-code-1', 10, 1, 0, 1, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"orca:sess-nm-code-1","sequence":1,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","origin":"connector","asker":{"source":"slack","name":"Alice","userId":"u1","url":"https://slack.example/c1","role":"owner","place":{"id":"C1"}},"connectorDelivery":{"account":"acct1","deliveryId":"deliv-sess-nm-code"},"blocks":[{"type":"image-ref","attachmentId":"img-1"},{"type":"text","text":"Explain \`[Image #1]\` please"}]}}'
+    );
+
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-nm-bare', 'ws-1', 'epoch-sess-nm-bare', 0, 1, 1, 1000, 10);
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json
+    ) VALUES (
+      'sess-nm-bare', 'epoch-sess-nm-bare', 'orca:sess-nm-bare-1', 10, 1, 0, 1, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"orca:sess-nm-bare-1","sequence":1,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","origin":"connector","asker":{"source":"slack","name":"Alice","userId":"u1","url":"https://slack.example/c1","role":"owner","place":{"id":"C1"}},"connectorDelivery":{"account":"acct1","deliveryId":"deliv-sess-nm-bare"},"blocks":[{"type":"image-ref","attachmentId":"img-1"},{"type":"text","text":"[Image #1] Fix the layout"}]}}'
+    );
+
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-nm-mark', 'ws-1', 'epoch-sess-nm-mark', 0, 2, 1, 1000, 10);
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json
+    ) VALUES
+      ('sess-nm-mark', 'epoch-sess-nm-mark', 'orca:sess-nm-mark-1', 10, 1, 0, 1, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"orca:sess-nm-mark-1","sequence":1,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","origin":"connector","asker":{"source":"slack","name":"Alice","userId":"u1","url":"https://slack.example/c1","role":"owner","place":{"id":"C1"}},"connectorDelivery":{"account":"acct1","deliveryId":"deliv-sess-nm-mark-1"},"blocks":[{"type":"text","text":"\\u0345"}]}}'),
+      ('sess-nm-mark', 'epoch-sess-nm-mark', 'orca:sess-nm-mark-2', 10, 2, 0, 2, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"orca:sess-nm-mark-2","sequence":2,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","origin":"connector","asker":{"source":"slack","name":"Alice","userId":"u1","url":"https://slack.example/c1","role":"owner","place":{"id":"C1"}},"connectorDelivery":{"account":"acct1","deliveryId":"deliv-sess-nm-mark-2"},"blocks":[{"type":"text","text":"Fix tests"}]}}');
+
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-gh', 'ws-1', 'epoch-gh', 0, 1, 1, 1000, 10);
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json
+    ) VALUES (
+      'sess-gh', 'epoch-gh', 'orca:gh-1', 10, 1, 0, 1, 1,
+      0, 1, 'message', 'user', 0, 1, NULL, NULL,
+      NULL, 'thread', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"orca:gh-1","sequence":1,"sequenceIndex":0,"revision":1,"observedAt":1000,"turnScope":{"kind":"thread"},"body":{"kind":"message","role":"user","origin":"connector","asker":{"source":"github","name":"Sam","userId":"u9","url":"https://github.example/org/repo/issues/12","role":"member","place":{"kind":"issue","id":"org/repo#12"}},"connectorDelivery":{"account":"acct1","deliveryId":"deliv-gh"},"blocks":[{"type":"text","text":"Look at the failing check"}]}}'
+    );
+
+    INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-big', 'ws-1', 'epoch-big', 0, 4201, 1, 1000, 10);
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4200)
+    INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
+      turn_item_id, turn_scope_kind, turn_marker, context_clear, lifecycle_state,
+      turn_completed_at, subagent_row, live_work, payload_json
+    )
+    SELECT 'sess-big', 'epoch-big', 'big-' || i, 10, i, 0, i, 1,
+      0, 1, 'message', 'assistant', 0, 0, NULL, NULL,
+      'turn-big', 'turn', 0, 0, NULL, NULL, 0, 0,
+      '{"itemId":"big-' || i || '","sequence":' || i || ',"sequenceIndex":0,"revision":1,"observedAt":' || i || ',"turnScope":{"kind":"turn","turnItemId":"turn-big"},"body":{"kind":"message","role":"assistant","blocks":[{"type":"text","text":"row ' || i || '"}]}}'
+    FROM n;
+
     INSERT INTO journal_items (
       session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
       hidden, root, kind, message_role, command_entry, prompt, turn_id, opener_item_id,
@@ -113,6 +192,11 @@ export const POINT_CONSUMER_OPERATIONS = [
   pt('naming-prompt', {}, 'sess-cons'),
   pt('naming-prompt', { hostStartedAt: 500 }, 'sess-cons'),
   pt('naming-prompt', { hostStartedAt: 5000 }, 'sess-cons'),
+  pt('naming-prompt', {}, 'sess-nm-code'),
+  pt('naming-prompt', {}, 'sess-nm-bare'),
+  pt('naming-prompt', {}, 'sess-nm-mark'),
+  pt('bot-memory-sources', { after: null }, 'sess-gh'),
+  pt('operation-window', { anchors: { latestTurns: 1, indexedOnly: true } }, 'sess-big'),
   pt('automation-run', { messageId: 'msg-c1', inputIds: [] }, 'sess-cons'),
   pt('bot-memory-sources', { after: null }, 'sess-cons'),
   pt('bot-memory-sources', { after: 2 }, 'sess-cons'),

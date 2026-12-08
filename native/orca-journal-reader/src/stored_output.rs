@@ -67,7 +67,9 @@ pub fn prepare(conn: &Connection, rowid: i64) -> Result<Value, ReadError> {
         Ok(raw) => raw,
         Err(_) => return Ok(skip()),
     };
-    let mut item: Value = serde_json::from_str(&raw).map_err(|_| ReadError::Unsupported)?;
+    let Ok(mut item) = serde_json::from_str::<Value>(&raw) else {
+        return Ok(skip());
+    };
     let field = match item["body"]["kind"].as_str() {
         Some("tool-call") => "output",
         Some("diff") => "patch",

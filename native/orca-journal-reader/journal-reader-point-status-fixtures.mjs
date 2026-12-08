@@ -115,6 +115,16 @@ export function seedPointStatus(db) {
       'sess-stat', 'epoch-stat', 'q-stat-1', 1, 'waiting', 1.0,
       '{"messageId":"q-stat-1","position":1,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"Next queued"}]},"fingerprint":"qfp","state":"waiting","holdReason":null,"returnedReason":null,"returnedRejection":null,"consumedAs":null,"queuedAt":{"epoch":"epoch-stat","sequence":5},"deliveryMode":"steer"}'
     );
+
+    INSERT INTO journal_submission_attempts (
+      session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id,
+      ordinal, dispatch_state, accepted_sequence, admission_family_id, admission_body_json, payload_json
+    ) VALUES (
+      'sess-stat', 'epoch-stat', 'msg-hand', 1, 0, 1, 'orca:msg-hand',
+      11, 'pending', 9, NULL,
+      '{"kind":"message","role":"user","blocks":[{"type":"text","text":"Handed over pending"}]}',
+      '{"clientMessageId":"msg-hand","handoverRecorded":true,"queuedMessageId":"q-stat-1","acceptedSequence":9}'
+    );
   `)
   seedUnreachedHistory(db)
   seedQuietAnswer(db, 'sess-quiet-teardown', [
@@ -130,10 +140,13 @@ export function seedPointStatus(db) {
   seedQuietAnswer(db, 'sess-quiet-work', [
     ['tool-call', { kind: 'tool-call', name: 'Bash', input: {}, state: 'completed' }]
   ])
+  seedQuietAnswer(db, 'sess-mixed-trailing', [], 'Done. NO_REPLY')
+  seedQuietAnswer(db, 'sess-mixed-leading', [], 'NO_REPLY Done')
+  seedQuietAnswer(db, 'sess-mixed-lines', [], 'Summary line\n\nNO_REPLY\n')
 }
 
 /** A bot turn that answered, did `after`, then ended on the quiet marker. */
-function seedQuietAnswer(db, session, after) {
+function seedQuietAnswer(db, session, after, last = 'NO_REPLY') {
   db.prepare(`INSERT INTO journal_chat_state (
       session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
     ) VALUES (?, 'ws-1', 'epoch-q', 1, 9, 1, 9000, 20)`).run(session)
@@ -151,7 +164,7 @@ function seedQuietAnswer(db, session, after) {
     ['turn', { kind: 'turn', turnId: 't-q', state: 'completed', outcome: 'success' }],
     message('assistant', 'Report'),
     ...after,
-    message('assistant', 'NO_REPLY')
+    message('assistant', last)
   ]
   rows.forEach(([kind, body], index) => {
     const id = `q-${index}`
@@ -249,7 +262,14 @@ export const POINT_STATUS_OPERATIONS = [
   pt('status-state', { currentFence: 20 }),
   pt('status-state', { currentFence: 15 }, 'sess-ul'),
   pt('status-state', { currentFence: 20 }, 'sess-lazy'),
-  ...['sess-quiet-teardown', 'sess-quiet-boundary', 'sess-quiet-work'].map((session) =>
+  ...[
+    'sess-quiet-teardown',
+    'sess-quiet-boundary',
+    'sess-quiet-work',
+    'sess-mixed-trailing',
+    'sess-mixed-leading',
+    'sess-mixed-lines'
+  ].map((session) =>
     pt(
       'observer',
       {
@@ -268,6 +288,33 @@ export const POINT_STATUS_OPERATIONS = [
   pt('usage-limit-cut-bounded', { maxRows: 1 }, 'sess-ul'),
   pt('orca-stop-cut', {}, 'sess-ul'),
   pt('work', { input: { authority: AUTH_STAT, operation: { kind: 'state' } } }),
+  pt(
+    'work',
+    {
+      input: {
+        authority: {
+          ...AUTH_STAT,
+          record: {
+            currentFence: 20,
+            ownerObservation: { claimStatus: 'claimed', unreconciled: true }
+          },
+          child: null
+        },
+        operation: { kind: 'state' }
+      }
+    },
+    'sess-stat'
+  ),
+  pt(
+    'work',
+    {
+      input: {
+        authority: { ...AUTH_STAT, child: { fence: 20, heldSends: ['msg-hand'] } },
+        operation: { kind: 'state' }
+      }
+    },
+    'sess-stat'
+  ),
   pt('work', {
     input: {
       authority: AUTH_STAT,

@@ -161,6 +161,9 @@ export function spawnNativeJournalReader(
     spawnNode,
     getNativeJournalReaderPath,
     spawnSharedRustReader,
-    stopRustReaderChild
+    stopRustReaderChild,
+    () => {
+      cachedNativeJournalReader = null
+    }
   )
 }

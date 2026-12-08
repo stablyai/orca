@@ -61,6 +61,7 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
   private rust: RustReaderChildProcess | null = null
   private node: HostedWorkerThread | null = null
   private rustReady = false
+  private rustFailed = false
   private resolving = true
   private terminating = false
   private exitedEmitted = false
@@ -73,7 +74,8 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     private readonly spawnNode: () => HostedWorkerThread,
     private readonly resolveBinary: () => Promise<string | null>,
     private readonly spawnChild: SpawnRustReaderChild,
-    private readonly stopChild: (child: RustReaderChildProcess) => Promise<void>
+    private readonly stopChild: (child: RustReaderChildProcess) => Promise<void>,
+    private readonly onRustStartFailed: () => void = () => {}
   ) {
     super()
     void this.start()
@@ -167,9 +169,8 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     let child: RustReaderChildProcess
     try {
       child = this.spawnChild(binary, this.workerData)
-    } catch (error) {
-      this.emit('error', asError(error))
-      this.emitExitOnce(1)
+    } catch {
+      this.failRustStart(null)
       return
     }
     this.rust = child
@@ -179,16 +180,41 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     )
     child.on('message', (raw: unknown) => this.onRustMessage(raw))
     child.on('error', (error) => {
-      if (!this.terminating) {
-        this.emit('error', error)
+      if (this.rustReady) {
+        if (!this.terminating) {
+          this.emit('error', error)
+        }
+        return
       }
+      this.failRustStart(child)
     })
     child.once('exit', (code) => {
-      this.rust = null
-      if (!this.terminating) {
-        this.emitExitOnce(code ?? 1)
+      if (this.rust !== child) {
+        return
       }
+      this.rust = null
+      if (this.terminating) {
+        return
+      }
+      if (!this.rustReady) {
+        this.failRustStart(null)
+        return
+      }
+      this.emitExitOnce(code ?? 1)
     })
+  }
+
+  private failRustStart(child: RustReaderChildProcess | null): void {
+    if (this.terminating || this.rustFailed) {
+      return
+    }
+    this.rustFailed = true
+    if (child && this.rust === child) {
+      this.rust = null
+      void this.stopChild(child).catch(() => {})
+    }
+    this.onRustStartFailed()
+    this.startNodeOnly()
   }
 
   private onRustMessage(raw: unknown): void {

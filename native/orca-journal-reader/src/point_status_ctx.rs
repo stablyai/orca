@@ -1,4 +1,4 @@
-use crate::bot_quiet_answer::{is_quiet_bot_result, TaskTeardown};
+use crate::bot_quiet_answer::{is_quiet_bot_result, strip_quiet_bot_marker, TaskTeardown};
 use crate::database_read::index_exists;
 use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
@@ -9,13 +9,14 @@ use crate::journal_item::{
 };
 use crate::journal_rules::{
     classify_dispatch_rejection, compare_item_ids, is_command_entry, is_command_turn_with,
-    is_context_clear, is_queued_submission, is_root_item, is_unanswered_dispatch,
-    latest_structured_prompt, parse_json_str, read_failure_fact, read_turn, slice_utf16,
-    turn_outcome, turn_verdict, BOT_CREATED_STATUS_LABEL,
+    is_context_clear, is_handover_pending, is_queued_submission, is_root_item,
+    is_unanswered_dispatch, latest_structured_prompt, parse_json_str, read_failure_fact, read_turn,
+    slice_utf16, turn_outcome, turn_verdict, BOT_CREATED_STATUS_LABEL,
+    DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED, DISPATCH_DOUBT_WRITE_OUTCOME_UNKNOWN,
 };
 use crate::point_inputs::{
-    query_recoverable_submissions, query_submission_by_id, query_unsettled_submissions,
-    select_queue_card,
+    custody_facts, query_recoverable_submissions, query_submission_by_id,
+    query_unsettled_submissions, select_queue_card,
 };
 use crate::point_items::{newest_turn_or_clear, read_goal_items};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -1153,7 +1154,7 @@ impl WorkPolicy {
         let claim_status = record["ownerObservation"]["claimStatus"].as_str();
         let unreconciled = record["ownerObservation"]["unreconciled"].as_bool() == Some(true);
         let handoff_stage = record["ownerObservation"]["handoffStage"].as_str();
-        let child_present = !auth["child"].is_null() && auth.get("child").is_some();
+        let child_present = auth.get("child").is_some();
         let child_fence = auth["child"].get("fence").and_then(Value::as_i64);
 
         let owner_unverifiable = (unreconciled || handoff_stage == Some("recovering"))
@@ -1304,7 +1305,7 @@ impl WorkPolicy {
     }
 
     fn hands_over(&self, ctx: &StatusContext<'_>, sub: &Value) -> bool {
-        is_queued_submission(sub) && !self.wrote_before_open(ctx, sub["acceptedSequence"].as_i64())
+        is_handover_pending(sub) && !self.wrote_before_open(ctx, sub["acceptedSequence"].as_i64())
     }
 
     fn holds(&self, sub: &Value) -> bool {
@@ -1327,13 +1328,13 @@ impl WorkPolicy {
         if sub["dispatchState"].as_str() == Some("pending") && self.finalizing.contains(cid) {
             return Ok(true);
         }
-        Ok(!is_queued_submission(sub)
+        Ok(!is_handover_pending(sub)
             && self.live_fence.is_some()
             && is_unanswered_dispatch(sub, self.live_fence))
     }
 
     fn owes_send(&self, ctx: &mut StatusContext<'_>, sub: &Value) -> Result<bool, ReadError> {
-        if is_queued_submission(sub) {
+        if is_handover_pending(sub) {
             return Ok(self.hands_over(ctx, sub));
         }
         Ok(self.unanswered(ctx, sub)? && self.holds(sub))
@@ -1350,9 +1351,9 @@ impl WorkPolicy {
             copy["recovered"] = json!(true);
             if copy.get("reason").is_none_or(Value::is_null) {
                 let reason = if self.generation_ended(sub) {
-                    "provider_ended_unanswered"
+                    DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED
                 } else {
-                    "write_outcome_unknown"
+                    DISPATCH_DOUBT_WRITE_OUTCOME_UNKNOWN
                 };
                 copy["reason"] = json!(reason);
             }
@@ -2400,7 +2401,7 @@ fn read_work_state(
     let prompt_pending = actionable_prompts
         .iter()
         .any(|it| it["sequence"].as_i64().unwrap_or(0) > floor);
-    let handover_owes = owed.iter().any(|s| !is_queued_submission(s));
+    let handover_owes = owed.iter().any(|s| !is_handover_pending(s));
     let mut owed_entered = Vec::new();
     for s in ctx.entered_submissions()? {
         if work.owes_send(ctx, &s)? {
@@ -2664,6 +2665,7 @@ fn pick_eligible_queue_card(
         true,
         steer,
         mail_only,
+        &custody_facts(facts),
     )?
     .unwrap_or(Value::Null))
 }
@@ -4620,22 +4622,4 @@ fn codex_browser_completion_title(item: &Value) -> bool {
     item["body"]["kind"].as_str() == Some("message")
         && item["body"]["providerFrame"]["provider"].as_str() == Some("codex")
         && item["body"]["providerFrame"]["kind"].as_str() == Some("browser/completion")
-}
-
-fn strip_quiet_bot_marker(msg: &str) -> String {
-    if !msg.contains("NO_REPLY") {
-        return msg.to_owned();
-    }
-    let cleaned = msg
-        .lines()
-        .filter(|l| !is_quiet_bot_result(l))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_owned();
-    if cleaned.is_empty() || is_quiet_bot_result(&cleaned) {
-        msg.to_owned()
-    } else {
-        cleaned
-    }
 }

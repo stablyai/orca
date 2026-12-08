@@ -1256,6 +1256,22 @@ fn pause_holds_card(pause: &Value, card: &QueueCardRow) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The `facts.mail` custody pairs: each sender's JSON key and its owed state.
+pub(crate) fn custody_facts(facts: &Value) -> Vec<(String, String)> {
+    facts["mail"]
+        .as_array()
+        .map(|pairs| {
+            pairs
+                .iter()
+                .filter_map(|pair| {
+                    Some((pair[0].as_str()?.to_owned(), pair[1].as_str()?.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn select_queue_card(
     conn: &Connection,
     session: &str,
@@ -1265,9 +1281,11 @@ pub(crate) fn select_queue_card(
     automatic: bool,
     steer: bool,
     mail_only: bool,
+    mail: &[(String, String)],
 ) -> Result<Option<Value>, ReadError> {
     let rows = live_queue_rows(conn, session, epoch)?;
     let pauses = derive_queue_pauses(conn, session, epoch, reopen_floor, &rows)?;
+    let mut past_unavailable_mail = false;
     for c in rows {
         if automatic {
             let held: bool = conn.query_row(
@@ -1292,6 +1310,21 @@ pub(crate) fn select_queue_card(
         }
         if mail_only && !c.is_mail {
             return Ok(None);
+        }
+        if past_unavailable_mail && c.is_mail {
+            continue;
+        }
+        if c.is_mail {
+            let key = serde_json::to_string(&c.raw["body"]["from"])
+                .map_err(|_| ReadError::Unsupported)?;
+            match mail.iter().find(|(sender, _)| *sender == key) {
+                None => return Ok(None),
+                Some((_, owed)) if owed == "unavailable" => {
+                    past_unavailable_mail = true;
+                    continue;
+                }
+                Some(_) => {}
+            }
         }
         return Ok(Some(c.raw));
     }
@@ -1373,6 +1406,7 @@ pub fn read_queue_basic(
             let now = op["now"].as_i64().unwrap_or(0);
             let automatic = op["automatic"].as_bool().unwrap_or(true);
             let steer = op["steer"].as_bool().unwrap_or(false);
+            let mail = custody_facts(&op["facts"]);
             let picked = select_queue_card(
                 conn,
                 session,
@@ -1382,6 +1416,7 @@ pub fn read_queue_basic(
                 automatic,
                 steer,
                 false,
+                &mail,
             )?;
             json!({ "kind": kind, "card": picked })
         }

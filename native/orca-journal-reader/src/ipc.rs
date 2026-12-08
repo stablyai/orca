@@ -27,6 +27,7 @@ pub enum ReadError {
     Unsupported,
     Sqlite(rusqlite::Error),
     Message(String),
+    NotIndexed,
     Refusal {
         name: &'static str,
         code: &'static str,
@@ -245,11 +246,11 @@ fn send_reply(
         && operation["kind"] == "database"
         && operation["operation"]["kind"] == "records"
     {
+        // Record sets are exempt from the cap, as in Node's isRecordSetReply.
         match crate::record_snapshot::RecordReply::read(&state.conn, id) {
             Ok(reply) => {
                 bytes.clear();
                 serde_json::to_writer(&mut *bytes, &reply)?;
-                limit_reply(bytes, id, || "database")?;
                 drop(reply);
                 return write_reply(bytes, writer);
             }
@@ -462,6 +463,10 @@ fn failure_json(error: &ReadError) -> Value {
         ReadError::Message(message) => json!({
             "name": "Error",
             "message": message,
+        }),
+        ReadError::NotIndexed => json!({
+            "name": "JournalWindowNotIndexed",
+            "message": "journal window needs the whole conversation",
         }),
         ReadError::Refusal {
             name,

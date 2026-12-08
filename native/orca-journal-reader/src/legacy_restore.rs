@@ -5,6 +5,7 @@ use crate::journal_item::{
 use crate::journal_rules::{
     classify_dispatch_rejection, dispatch_was_withdrawn, is_context_clear, is_queued_submission,
     is_root_item, read_failure_fact, read_turn, turn_outcome,
+    DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
 };
 use crate::legacy_proof::{parse_queued_message_row_from_sql, ParsedQueuedMessageRow};
 use crate::legacy_storage::is_sqlite_corruption;
@@ -23,7 +24,6 @@ const MAX_JOURNAL_APPLIED_SETTLEMENT_IDS: usize = 4096;
 const MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS: usize = 200;
 const MAX_JOURNAL_LIFECYCLE_BATCH_BYTES: usize = 1_500_000;
 const JOURNAL_DISPATCH_REASON_LIMIT_BYTES: usize = 16 * 1024;
-const DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED: &str = "provider_ended_unanswered";
 const HELD_DELIVERY_UNCONFIRMED: &str = "delivery_unconfirmed";
 const PREFIX_ORDINAL: &str = "b";
 
@@ -1685,6 +1685,19 @@ fn is_known_row_kind(kind: &str) -> bool {
     )
 }
 
+/// A submission's `targetSelection`: an object of `agent`, `permissionMode` and a record `options`.
+fn target_selection_declares_more(selection: &Value) -> bool {
+    let Some(fields) = selection.as_object() else {
+        return true;
+    };
+    fields
+        .keys()
+        .any(|k| !matches!(k.as_str(), "agent" | "options" | "permissionMode"))
+        || fields
+            .get("options")
+            .is_some_and(|options| !options.is_object())
+}
+
 fn is_known_envelope_key(k: &str) -> bool {
     matches!(
         k,
@@ -1812,8 +1825,15 @@ fn row_declares_more(obj: &Map<String, Value>, kind: &str, source_annotations: b
                             | "usageLimitContinuation"
                             | "source"
                             | "options"
+                            | "targetSelection"
                     )
             }) {
+                return true;
+            }
+            if obj
+                .get("targetSelection")
+                .is_some_and(target_selection_declares_more)
+            {
                 return true;
             }
             if let Some(ph) = obj.get("providerHandle") {
@@ -3583,6 +3603,9 @@ pub fn submission_from_row(row: &Value) -> Value {
     }
     if let Some(ulc) = row.get("usageLimitContinuation").filter(|v| v.is_object()) {
         obj.insert("usageLimitContinuation".to_owned(), ulc.clone());
+    }
+    if let Some(selection) = row.get("targetSelection").filter(|v| v.is_object()) {
+        obj.insert("targetSelection".to_owned(), selection.clone());
     }
     if let Some(src) = row.get("source") {
         let sk = src

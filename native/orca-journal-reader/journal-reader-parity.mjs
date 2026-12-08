@@ -14,6 +14,10 @@ import {
   seedNewerLegacySession
 } from './journal-reader-legacy-fixtures.mjs'
 import { OPERATIONS, seedFixtureDb } from './journal-reader-fixtures.mjs'
+import {
+  removeOversizedRecordSet,
+  seedOversizedRecordSet
+} from './journal-reader-oversized-fixtures.mjs'
 
 const [electronArg, rustArg] = process.argv.slice(2)
 if (!electronArg) {
@@ -139,6 +143,10 @@ async function runChild(binary, native, projectRecords) {
       child.send({ id, operation })
       return { id, reply: normalize(await replyPromise, operation) }
     }
+    seedOversizedRecordSet(dbPath)
+    const oversizedRecords = await sendRpc({ kind: 'database', operation: { kind: 'records' } })
+    removeOversizedRecordSet(dbPath)
+    answers.push(oversizedRecords.reply)
     const forkSteps = await runForkFixtures(sendRpc)
     answers.push(...forkSteps)
     const legacySteps = await runLegacyFixtures(sendRpc)
