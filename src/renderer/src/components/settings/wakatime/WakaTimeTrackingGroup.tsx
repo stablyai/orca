@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,7 +18,7 @@ import { WakaTimeRelayProjectsRow } from './WakaTimeRelayProjectsRow'
 type WakaTimeTrackingGroupProps = {
   target: RuntimeClientTarget
   waka: WakaTimeSettings
-  patchWakaTime: (patch: Partial<WakaTimeSettings>) => void
+  patchWakaTime: (patch: Partial<WakaTimeSettings>) => Promise<boolean>
 }
 
 export function WakaTimeTrackingGroup({
@@ -29,33 +29,70 @@ export function WakaTimeTrackingGroup({
   const t = useTranslate()
   const [minDraft, setMinDraft] = useState(String(waka.relayIntervalSeconds))
   const [maxDraft, setMaxDraft] = useState(String(waka.relayIntervalMaxSeconds))
+  const draftRef = useRef({ minGen: 0, maxGen: 0, minDirty: false, maxDirty: false })
+  const commitSeqRef = useRef(0)
+  const pendingRef = useRef<{ min: number; max: number } | null>(null)
+  const confirmedRef = useRef({ min: waka.relayIntervalSeconds, max: waka.relayIntervalMaxSeconds })
+  confirmedRef.current = { min: waka.relayIntervalSeconds, max: waka.relayIntervalMaxSeconds }
 
   useEffect(() => {
-    setMinDraft(String(waka.relayIntervalSeconds))
+    if (!draftRef.current.minDirty) {
+      setMinDraft(String(waka.relayIntervalSeconds))
+    }
   }, [waka.relayIntervalSeconds])
 
   useEffect(() => {
-    setMaxDraft(String(waka.relayIntervalMaxSeconds))
+    if (!draftRef.current.maxDirty) {
+      setMaxDraft(String(waka.relayIntervalMaxSeconds))
+    }
   }, [waka.relayIntervalMaxSeconds])
 
-  const commitInterval = (editedField: 'min' | 'max'): void => {
+  const commitInterval = async (editedField: 'min' | 'max'): Promise<void> => {
+    const minGenAtCommit = draftRef.current.minGen
+    const maxGenAtCommit = draftRef.current.maxGen
+    const effectiveMin = pendingRef.current?.min ?? waka.relayIntervalSeconds
+    const effectiveMax = pendingRef.current?.max ?? waka.relayIntervalMaxSeconds
     const parsedMin = Number.parseInt(minDraft.trim(), 10)
     const parsedMax = Number.parseInt(maxDraft.trim(), 10)
     const rawMin = Number.isFinite(parsedMin)
       ? Math.max(30, Math.min(1800, parsedMin))
-      : waka.relayIntervalSeconds
+      : effectiveMin
     const rawMax = Number.isFinite(parsedMax)
       ? Math.max(30, Math.min(1800, parsedMax))
-      : waka.relayIntervalMaxSeconds
+      : effectiveMax
     const nextMin = editedField === 'max' ? Math.min(rawMin, rawMax) : rawMin
     const nextMax = editedField === 'min' ? Math.max(rawMin, rawMax) : rawMax
     setMinDraft(String(nextMin))
     setMaxDraft(String(nextMax))
-    if (nextMin !== waka.relayIntervalSeconds || nextMax !== waka.relayIntervalMaxSeconds) {
-      patchWakaTime({
-        relayIntervalSeconds: nextMin,
-        relayIntervalMaxSeconds: nextMax
-      })
+    if (nextMin === effectiveMin && nextMax === effectiveMax) {
+      if (pendingRef.current === null) {
+        draftRef.current.minDirty = false
+        draftRef.current.maxDirty = false
+      }
+      return
+    }
+    draftRef.current.minDirty = true
+    draftRef.current.maxDirty = true
+    const seq = ++commitSeqRef.current
+    pendingRef.current = { min: nextMin, max: nextMax }
+    const saved = await patchWakaTime({
+      relayIntervalSeconds: nextMin,
+      relayIntervalMaxSeconds: nextMax
+    })
+    if (seq === commitSeqRef.current) {
+      pendingRef.current = null
+    }
+    if (draftRef.current.minGen === minGenAtCommit) {
+      draftRef.current.minDirty = false
+      if (!saved) {
+        setMinDraft(String(confirmedRef.current.min))
+      }
+    }
+    if (draftRef.current.maxGen === maxGenAtCommit) {
+      draftRef.current.maxDirty = false
+      if (!saved) {
+        setMaxDraft(String(confirmedRef.current.max))
+      }
     }
   }
 
@@ -201,12 +238,16 @@ export function WakaTimeTrackingGroup({
                     'Minimum relay interval (seconds)'
                   )}
                   value={minDraft}
-                  onChange={(event) => setMinDraft(event.target.value)}
-                  onBlur={() => commitInterval('min')}
+                  onChange={(event) => {
+                    draftRef.current.minGen += 1
+                    draftRef.current.minDirty = true
+                    setMinDraft(event.target.value)
+                  }}
+                  onBlur={() => void commitInterval('min')}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault()
-                      commitInterval('min')
+                      void commitInterval('min')
                     }
                   }}
                   className="h-8 w-20"
@@ -223,12 +264,16 @@ export function WakaTimeTrackingGroup({
                     'Maximum relay interval (seconds)'
                   )}
                   value={maxDraft}
-                  onChange={(event) => setMaxDraft(event.target.value)}
-                  onBlur={() => commitInterval('max')}
+                  onChange={(event) => {
+                    draftRef.current.maxGen += 1
+                    draftRef.current.maxDirty = true
+                    setMaxDraft(event.target.value)
+                  }}
+                  onBlur={() => void commitInterval('max')}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault()
-                      commitInterval('max')
+                      void commitInterval('max')
                     }
                   }}
                   className="h-8 w-20"

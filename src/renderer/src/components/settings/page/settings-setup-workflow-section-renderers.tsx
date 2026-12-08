@@ -51,7 +51,7 @@ export function renderHourTrackingSettingsSection(
           key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
           hostScope={model.settingsHostScope}
           settings={model.settings}
-          updateSettings={model.updateSettings}
+          updateSettings={model.updateSettingsOrThrow}
         />
       )}
     </SettingsSection>

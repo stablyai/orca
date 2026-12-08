@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react'
 import { Clock } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWakaTimeHostStatusEntry } from '@/runtime/wakatime/wakatime-status-store'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   getDefaultWakaTimeSettings,
@@ -86,12 +88,27 @@ export function HourTrackingSettingsPane({
     getDefaultWakaTimeSettings()
   )
 
-  const updateWakaTime = async (next: WakaTimeSettings): Promise<void> => {
+  const updateWakaTime = async (next: WakaTimeSettings): Promise<boolean> => {
     if (hostScope.target.kind === 'local') {
-      await updateSettings({ wakatime: next })
-      return
+      try {
+        await updateSettings({ wakatime: next })
+        return true
+      } catch (error) {
+        console.error('Failed to update WakaTime settings:', error)
+        toast.error(getHostSettingUpdateFailedMessage(hostLabel, t), {
+          description: errorMessage(error)
+        })
+        return false
+      }
     }
-    await remoteWakaSetting.update({ wakatime: next }, next)
+    if (!environmentId) {
+      return false
+    }
+    let ok = true
+    await remoteWakaSetting.update({ wakatime: next }, next, () => {
+      ok = false
+    })
+    return ok
   }
 
   const isUnsupported = hostStatusEntry.status === 'unsupported' || settingState === 'unsupported'

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -41,7 +41,7 @@ type WakaTimeSettingsPaneProps = {
   hostScope: SettingsHostScope
   hostLabel: string
   waka: WakaTimeSettings
-  updateWakaTime: (next: WakaTimeSettings) => Promise<void>
+  updateWakaTime: (next: WakaTimeSettings) => Promise<boolean>
   hostStatusEntry: WakaTimeHostStatusEntry
   settingState: HostSetting<WakaTimeSettings>['state']
 }
@@ -66,6 +66,18 @@ export function WakaTimeSettingsPane({
   const [installingCli, setInstallingCli] = useState(false)
   const [checkingHealth, setCheckingHealth] = useState(false)
   const [healthResult, setHealthResult] = useState<WakaTimeHealthCheckResult | null>(null)
+
+  const latestWakaRef = useRef(waka)
+  latestWakaRef.current = waka
+  const lastSavedWakaRef = useRef<WakaTimeSettings | null>(null)
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const inFlightSavesRef = useRef(0)
+
+  useEffect(() => {
+    if (inFlightSavesRef.current === 0) {
+      lastSavedWakaRef.current = null
+    }
+  }, [waka])
 
   const apiUrlValue = apiUrlDraft ?? waka.apiUrl
 
@@ -116,8 +128,24 @@ export function WakaTimeSettingsPane({
     )
   }
 
-  const patchWakaTime = (patch: Partial<WakaTimeSettings>): void => {
-    void updateWakaTime(normalizeWakaTimeSettings({ ...waka, ...patch }, waka))
+  const patchWakaTime = (patch: Partial<WakaTimeSettings>): Promise<boolean> => {
+    inFlightSavesRef.current += 1
+    const run = async (): Promise<boolean> => {
+      try {
+        const base = lastSavedWakaRef.current ?? latestWakaRef.current
+        const next = normalizeWakaTimeSettings({ ...base, ...patch }, base)
+        const ok = await updateWakaTime(next)
+        if (ok) {
+          lastSavedWakaRef.current = next
+        }
+        return ok
+      } finally {
+        inFlightSavesRef.current -= 1
+      }
+    }
+    const resultPromise = saveQueueRef.current.then(run, run)
+    saveQueueRef.current = resultPromise
+    return resultPromise
   }
 
   const handleSaveApiKey = async (): Promise<void> => {
@@ -225,7 +253,7 @@ export function WakaTimeSettingsPane({
             'Track coding, terminal, agent, diff review, and browsing time across local and remote workspaces.'
           )}
           checked={waka.enabled}
-          onChange={() => patchWakaTime({ enabled: !waka.enabled })}
+          onChange={() => void patchWakaTime({ enabled: !waka.enabled })}
         />
 
         <SettingsRow
@@ -301,7 +329,7 @@ export function WakaTimeSettingsPane({
                 const trimmed = apiUrlDraft.trim()
                 setApiUrlDraft(null)
                 if (trimmed !== waka.apiUrl) {
-                  patchWakaTime({ apiUrl: trimmed })
+                  void patchWakaTime({ apiUrl: trimmed })
                 }
               }}
               placeholder={DEFAULT_WAKATIME_API_URL}
