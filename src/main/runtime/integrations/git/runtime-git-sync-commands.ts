@@ -32,6 +32,7 @@ import {
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
 } from './runtime-git-command-target'
+import { writeRepoRootFor } from './runtime-git-write-repo-path'
 
 /** One Sync operation as the RPC names it: the created workspace, its repo, the operation and the caller. */
 export type LocalBaseBranchSyncCall = {
@@ -237,15 +238,18 @@ export class RuntimeGitSyncCommands {
     return { ok: true }
   }
 
+  /** Commits the staged changes of the repository `repoPath` names; absent is the worktree itself. */
   async commitRuntimeGit(
     worktreeSelector: string,
-    message: string
+    message: string,
+    repoPath?: string
   ): Promise<{ success: boolean; error?: string }> {
     if (message.trim().length === 0) {
       throw new Error('Commit message is required')
     }
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).commit(target.worktree.path, message)
+    const root = await writeRepoRootFor(target.worktree.path, repoPath)
+    return requireRuntimeGitProvider(target).commit(root, message)
   }
 
   async createRuntimeGitBranch(worktreeSelector: string, name: string, startPoint: string) {

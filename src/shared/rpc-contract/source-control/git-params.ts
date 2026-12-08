@@ -78,6 +78,8 @@ export const ResolvedSourceControlAiGenerationParams = lazyZodSchema(() =>
 
 export const GitGenerateCommitMessage = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    // Why: the staged changes are read from this repository inside the worktree; absent is the worktree itself.
+    repoPath: OptionalRepoPath,
     commitMessageAi: CommitMessageAiSettings.optional(),
     sourceControlAi: SourceControlAiSettings.optional(),
     sourceControlAiResolvedParams: ResolvedSourceControlAiGenerationParams.optional(),

@@ -202,6 +202,8 @@ export const GitCommitDiff = lazyZodSchema(() =>
 
 export const GitCommit = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    // Why: the commit lands in this repository inside the worktree; absent is the worktree itself.
+    repoPath: OptionalRepoPath,
     message: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))

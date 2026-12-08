@@ -5,6 +5,7 @@ import { PLUGIN_HOST_API, PLUGIN_HOST_API_MINOR } from './plugin-host-api'
 import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
 import { PLUGIN_HOST_API_1_15_SINCE } from './plugin-host-api-1-15'
 import { PLUGIN_HOST_API_1_16_SINCE } from './plugin-host-api-1-16'
+import { PLUGIN_HOST_API_1_17_SINCE } from './plugin-host-api-1-17'
 
 // Contract round-trips for the Git writes a worker may run on a workspace (plans
 // DP-20261201-11 §6.3 and DP-20261208-01 §6.3): each is a worker-only mutation gated by
@@ -103,9 +104,11 @@ it('TC-007-1 advertises every file write as a worker-only workspace mutation sin
     expect(spec.surfaces).toEqual(['worker'])
     expect(PLUGIN_HOST_API[name]).toBe(spec)
   }
-  expect(PLUGIN_HOST_API_MINOR).toBe(16)
+  expect(PLUGIN_HOST_API_MINOR).toBe(17)
   expect(PLUGIN_HOST_API_MINOR_SINCE[16]).toBe(PLUGIN_HOST_API_1_16_SINCE)
+  expect(PLUGIN_HOST_API_MINOR_SINCE[17]).toBe(PLUGIN_HOST_API_1_17_SINCE)
   expect(PLUGIN_HOST_API_1_16_SINCE).toBe('1.4.387')
+  expect(PLUGIN_HOST_API_1_17_SINCE).toBe('1.4.387')
 })
 
 it('TC-007-2 takes a workspace, a repository and 1..2000 paths inside it', () => {
@@ -153,4 +156,45 @@ it('TC-007-1 answers every file write with ok', () => {
     expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: true }).success).toBe(true)
     expect(PLUGIN_GIT_WRITE_API[name].result.safeParse({ ok: false }).success).toBe(false)
   }
+})
+
+it('TC-019-1 advertises git.commit as a worker-only workspace mutation since host API 17', () => {
+  const spec = PLUGIN_GIT_WRITE_API['git.commit']
+
+  expect(spec.since).toBe(17)
+  expect(spec.scope).toBe('any-workspace')
+  expect(spec.capability).toBe('workspace:write')
+  expect(spec.mutation).toBe(true)
+  expect(spec.surfaces).toEqual(['worker'])
+  // The method table spreads this module, so the gate reads the same spec plugins are offered.
+  expect(PLUGIN_HOST_API['git.commit']).toBe(spec)
+})
+
+it('TC-019-2 takes a workspace, a repository and a 1..4096 character trimmed message', () => {
+  const params = PLUGIN_GIT_WRITE_API['git.commit'].params
+
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', message: 'fix: x' }).success).toBe(true)
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: 'pkg/sub', message: 'a'.repeat(4096) }).success
+  ).toBe(true)
+  expect(params.safeParse({ workspaceId: 'ws-1', repo: '', message: '   ' }).success).toBe(false)
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', message: 'a'.repeat(4097) }).success
+  ).toBe(false)
+  // The repository is required (`''` names the workspace root); nothing else is accepted.
+  expect(params.safeParse({ workspaceId: 'ws-1', message: 'fix: x' }).success).toBe(false)
+  expect(params.safeParse({ workspaceId: '', repo: '', message: 'fix: x' }).success).toBe(false)
+  expect(
+    params.safeParse({ workspaceId: 'ws-1', repo: '', message: 'fix: x', repoKey: '' }).success
+  ).toBe(false)
+})
+
+it('TC-019-1 answers git.commit with ok and the new HEAD, which a host without one reports null', () => {
+  const result = PLUGIN_GIT_WRITE_API['git.commit'].result
+
+  expect(result.safeParse({ ok: true, sha: 'a'.repeat(40) }).success).toBe(true)
+  expect(result.safeParse({ ok: true, sha: null }).success).toBe(true)
+  expect(result.safeParse({ ok: true, sha: 'a'.repeat(129) }).success).toBe(false)
+  expect(result.safeParse({ ok: true }).success).toBe(false)
+  expect(result.safeParse({ ok: false, sha: null }).success).toBe(false)
 })

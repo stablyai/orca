@@ -8,6 +8,7 @@ import { GIT_HISTORY_MAX_LIMIT } from '../../git/history/git-history-types'
 import { PLUGIN_HOST_API_MINOR } from './plugin-host-api'
 import { PLUGIN_HOST_API_MINOR_SINCE } from './plugin-host-api-releases'
 import { PLUGIN_HOST_API_1_14_SINCE } from './plugin-host-api-1-14'
+import { PLUGIN_HOST_API_1_17_SINCE } from './plugin-host-api-1-17'
 
 // Contract round-trips: the host parses every plugin answer through these schemas, so a bound
 // below a value the host really produces turns a working read into a `malformed` failure.
@@ -114,7 +115,7 @@ it('TC-007-1 advertises git.remotes as a worker-only workspace read since host A
   expect(spec.capability).toBe('workspace:read')
   expect(spec.mutation).toBe(false)
   expect(spec.surfaces).toEqual(['worker'])
-  expect(PLUGIN_HOST_API_MINOR).toBe(16)
+  expect(PLUGIN_HOST_API_MINOR).toBe(17)
   expect(PLUGIN_HOST_API_MINOR_SINCE[14]).toBe(PLUGIN_HOST_API_1_14_SINCE)
   expect(PLUGIN_HOST_API_1_14_SINCE).toBe('1.4.285')
 })
@@ -202,4 +203,35 @@ it('TC-013-1 an over-long subject is cut to the length the result accepts', () =
       hasMore: false
     }).success
   ).toBe(false)
+})
+
+it('TC-019-1 advertises git.generateCommitMessage as a worker-only workspace read since host API 17', () => {
+  const spec = PLUGIN_GIT_API['git.generateCommitMessage']
+
+  expect(spec.since).toBe(17)
+  expect(spec.scope).toBe('any-workspace')
+  expect(spec.capability).toBe('workspace:read')
+  expect(spec.mutation).toBe(false)
+  expect(spec.surfaces).toEqual(['worker'])
+  expect(PLUGIN_HOST_API_MINOR_SINCE[17]).toBe(PLUGIN_HOST_API_1_17_SINCE)
+  expect(PLUGIN_HOST_API_1_17_SINCE).toBe('1.4.387')
+})
+
+it('TC-019-2 takes a workspace and repository, and answers either the message or the reason', () => {
+  const spec = PLUGIN_GIT_API['git.generateCommitMessage']
+
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: '' }).success).toBe(true)
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: 'pkg/sub' }).success).toBe(true)
+  expect(spec.params.safeParse({ workspaceId: 'ws-1' }).success).toBe(false)
+  expect(spec.params.safeParse({ workspaceId: 'ws-1', repo: '', message: 'x' }).success).toBe(false)
+
+  expect(spec.result.safeParse({ success: true, message: 'fix: x' }).success).toBe(true)
+  expect(
+    spec.result.safeParse({ success: false, error: 'No staged changes to summarize.' }).success
+  ).toBe(true)
+  expect(
+    spec.result.safeParse({ success: false, error: 'Generation canceled.', canceled: true }).success
+  ).toBe(true)
+  expect(spec.result.safeParse({ success: true }).success).toBe(false)
+  expect(spec.result.safeParse({ success: false }).success).toBe(false)
 })

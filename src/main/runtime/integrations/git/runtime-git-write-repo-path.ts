@@ -1,0 +1,27 @@
+import { realpath } from 'node:fs/promises'
+import { sep } from 'node:path'
+import { gitRepoRootFor } from './runtime-git-repo-path'
+
+/**
+ * The repository root one write addresses. `gitRepoRootFor` resolves both sides on disk, so a
+ * symlink inside the workspace can never point a stage, discard or commit outside it; this named
+ * entry keeps the write paths on that one rule.
+ * @param worktreePath the resolved worktree root
+ * @param repoPath root-relative repository path; absent or empty is the worktree itself
+ * @returns the resolved repository root the write runs in
+ * @throws `invalid_repo_path` when the path exists but resolves outside the worktree
+ */
+export async function writeRepoRootFor(
+  worktreePath: string,
+  repoPath: string | undefined
+): Promise<string> {
+  const root = await gitRepoRootFor(worktreePath, repoPath)
+  if (repoPath === undefined || repoPath === '') {
+    return root
+  }
+  const [realWorktree, realRoot] = await Promise.all([realpath(worktreePath), realpath(root)])
+  if (realRoot !== realWorktree && !realRoot.startsWith(`${realWorktree}${sep}`)) {
+    throw new Error('invalid_repo_path')
+  }
+  return root
+}
