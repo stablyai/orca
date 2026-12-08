@@ -1,18 +1,33 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { SessionRelevantField } from './workspace-session'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import { withoutRedundantGlobalFields } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
-import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type {
-  AcknowledgedWorkspaceSessionEntries,
-  WorkspaceSessionEntriesDiff,
-  WorkspaceSessionFieldEntries
-} from './workspace-session-acknowledged-entries'
+import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  buildHostSessionRouting,
+  type HostPersistenceState,
+  type HostSessionRouting,
+  type SessionApi
+} from './workspace-session-host-persistence'
 import {
   isEmptyEntriesPatch,
   sendHostEntries,
   type CarriedRelayStatus
 } from './workspace-session-host-entries-write'
+import { settleSessionWrites, type SessionWriteOutcome } from './desktop-relay-write-plan'
+import type {
+  AcknowledgedWorkspaceSessionEntries,
+  WorkspaceSessionEntriesDiff,
+  WorkspaceSessionFieldEntries
+} from './workspace-session-acknowledged-entries'
+import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
@@ -21,15 +36,10 @@ import {
   keyedEntriesWithMainOwnedView,
   mainOwnsLayoutOf
 } from './main-owned-session-saves'
-import {
-  buildHostSessionRouting,
-  type HostPersistenceState,
-  type HostSessionRouting,
-  type SessionApi
-} from './workspace-session-host-persistence'
-import type { SessionRelevantField } from './workspace-session'
-import { settleSessionWrites, type SessionWriteOutcome } from './desktop-relay-write-plan'
 import { routingTeammateViews } from './workspace-session-view-routing'
+import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { completeSecondarySelectionFields } from './secondary-window-session-patch'
+import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function isContestedWorkspace(
   state: HostPersistenceState,
@@ -48,6 +58,17 @@ function isContestedWorkspace(
   })
 }
 
+function hostIdForKeyedEntry(
+  field: string,
+  key: string,
+  hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
+): ExecutionHostId {
+  if (field === 'lastVisitedAtByWorktreeId' && isWorktreeHostIdentity(key)) {
+    return parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id ?? LOCAL_EXECUTION_HOST_ID
+  }
+  return hostIdByWorktreeId(key)
+}
+
 const declineKeyedWrite = (): null => {
   recordLayoutFallback('renderer_save.keyed_write_declined')
   return null
@@ -56,7 +77,7 @@ const declineKeyedWrite = (): null => {
 export function patchWorkspaceSessionEntriesByHost(
   api: SessionApi,
   fields: readonly SessionRelevantField[],
-  build: () => WorkspaceSessionFieldEntries | null,
+  build: () => WorkspaceSessionKeyedWrite | null,
   state: HostPersistenceState,
   acknowledged: AcknowledgedWorkspaceSessionEntries
 ): Promise<SessionWriteOutcome | void> | null {
@@ -69,19 +90,27 @@ export function patchWorkspaceSessionEntriesByHost(
   if (!hostIds) {
     return declineKeyedWrite()
   }
-  const entries = build()
-  if (!entries) {
+  const built = build()
+  if (!built) {
     return declineKeyedWrite()
   }
+  const globalFields = built.fields
+  const hasGlobals = Boolean(globalFields && Object.keys(globalFields).length > 0)
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const entriesByHost = new Map<ExecutionHostId, WorkspaceSessionFieldEntries>()
-  for (const [field, values] of Object.entries(entries)) {
-    for (const [worktreeId, value] of Object.entries(values)) {
-      const hostId = hostIdByWorktreeId(worktreeId)
+  const removalsByHost = new Map<ExecutionHostId, Record<string, string[]>>()
+  const touchedHosts = new Set<ExecutionHostId>()
+
+  for (const [field, values] of Object.entries(built.entries ?? {})) {
+    if (!values) {
+      continue
+    }
+    for (const [key, value] of Object.entries(values)) {
+      const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, worktreeId)
+        isContestedWorkspace(state, routing, field, key)
       ) {
         return declineKeyedWrite()
       }
@@ -90,22 +119,77 @@ export function patchWorkspaceSessionEntriesByHost(
         hostEntries = {}
         entriesByHost.set(hostId, hostEntries)
       }
-      ;(hostEntries[field] ??= {})[worktreeId] = value
+      ;(hostEntries[field] ??= {})[key] = value
+      touchedHosts.add(hostId)
     }
   }
+  for (const [field, keys] of Object.entries(built.removals ?? {})) {
+    for (const key of keys) {
+      const hostId = hostIdForKeyedEntry(field, key, hostIdByWorktreeId)
+      if (
+        isTeammateViewHostId(hostId) ||
+        !hostIds.has(hostId) ||
+        isContestedWorkspace(state, routing, field, key)
+      ) {
+        return declineKeyedWrite()
+      }
+      let hostRemovals = removalsByHost.get(hostId)
+      if (!hostRemovals) {
+        hostRemovals = {}
+        removalsByHost.set(hostId, hostRemovals)
+      }
+      ;(hostRemovals[field] ??= []).push(key)
+      touchedHosts.add(hostId)
+    }
+  }
+  if (hasGlobals) {
+    touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
+  }
+
+  // Under main-owned layout, `local` carries global focus/history/close-intent fields once (matching
+  // `withoutNonLocalMainOwnedGlobals` in the whole path). Switch-off never enters keyed globals.
+  const nonLocalGlobals: WorkspaceSessionPatch | undefined =
+    hasGlobals && !ORCA_LAYOUT_OWNER_IS_MAIN
+      ? withoutRedundantGlobalFields(globalFields!, globalFields!)
+      : undefined
+
   // Switch-on skips untouched partitions entirely; switch-off preserves empty saves for unchanged-save handling.
-  const targetHosts = ORCA_LAYOUT_OWNER_IS_MAIN ? [...entriesByHost.keys()] : [...hostIds]
+  const targetHosts: ExecutionHostId[] = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? [...touchedHosts]
+    : hasGlobals && entriesByHost.size === 0 && removalsByHost.size === 0
+      ? [LOCAL_EXECUTION_HOST_ID]
+      : [...hostIds]
+
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
   for (const hostId of targetHosts) {
     if (ORCA_LAYOUT_OWNER_IS_MAIN && mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
       return declineKeyedWrite()
     }
-    const diff = acknowledged.diffEntries(hostId, entriesByHost.get(hostId) ?? {})
+    const hostGlobals =
+      hostId === LOCAL_EXECUTION_HOST_ID
+        ? globalFields
+        : nonLocalGlobals && Object.keys(nonLocalGlobals).length > 0
+          ? nonLocalGlobals
+          : undefined
+    const diff = acknowledged.diffEntries(
+      hostId,
+      entriesByHost.get(hostId) ?? {},
+      removalsByHost.get(hostId),
+      hostGlobals
+    )
     if (!diff) {
       return declineKeyedWrite()
     }
+    if (hostId === LOCAL_EXECUTION_HOST_ID && ORCA_LAYOUT_OWNER_IS_MAIN) {
+      completeSecondarySelectionFields(diff.patch, state)
+    }
     diffs.push([hostId, diff])
   }
+
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyKeyedSessionWriteOracle(state, fields, acknowledged, routing, diffs)
+  }
+
   type PreparedKeyedWrite = {
     hostId: ExecutionHostId
     diff: WorkspaceSessionEntriesDiff
@@ -133,14 +217,14 @@ export function patchWorkspaceSessionEntriesByHost(
         hostId,
         diff: { ...diff, patch: mapped.patch },
         view: mapped.view,
-        hadChanges: Object.keys(diff.patch.entries).length > 0 || Boolean(mapped.view)
+        hadChanges: !isEmptyEntriesPatch(diff.patch) || Boolean(mapped.view)
       })
       continue
     }
     prepared.push({
       hostId,
       diff,
-      hadChanges: Object.keys(diff.patch.entries).length > 0
+      hadChanges: !isEmptyEntriesPatch(diff.patch)
     })
   }
   if (prepared.length === 0) {

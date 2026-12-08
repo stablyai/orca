@@ -206,7 +206,8 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         entryWorktreeId,
         persistedTabs,
         session,
-        this.store?.getSettings?.()?.tabAutoGenerateTitle === true
+        this.store?.getSettings?.()?.tabAutoGenerateTitle === true,
+        this.store?.getWorkspaceSession?.()
       ).filter(
         (tab) =>
           !runtimeOwnedOnly ||

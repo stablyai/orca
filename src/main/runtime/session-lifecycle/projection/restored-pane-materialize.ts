@@ -127,7 +127,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       ? buildHeadlessMobileSessionTerminalTabs(
           target.worktreeId,
           session.tabsByWorktree?.[target.worktreeId] ?? [],
-          session
+          session,
+          false,
+          this.store?.getWorkspaceSession?.()
         ).find(
           (candidate) =>
             candidate.parentTabId === target.tabId && candidate.leafId === target.leafId

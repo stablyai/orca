@@ -8,9 +8,18 @@ import {
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { HostPersistenceState } from './workspace-session-host-entries-write'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
+import {
+  ACTIVE_GLOBAL_TAB_KEYED_FIELD,
+  ACTIVE_REPO_KEYED_FIELD,
+  ACTIVE_WORKTREE_KEYED_FIELD,
+  GLOBAL_KEYED_SESSION_FIELDS
+} from './workspace-session-keyed-scopes'
 
 /** Layout fields main ignores on main-owned partitions and WindowViewRecord never reads. */
 const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
@@ -71,14 +80,6 @@ const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(
   SEAM_SECONDARY_DISCARDED_PATCH_FIELDS
 )
 
-/** Window-scoped selection fields forwarded by main's fence to `windowOwnership.updateWindowView`. */
-const SECONDARY_SELECTION_FIELDS: ReadonlySet<string> = new Set([
-  'activeRepoId',
-  'activeWorkspaceKey',
-  'activeWorkspaceExecutionHostId',
-  'activeWorktreeId'
-])
-
 export type SecondarySelectionState = {
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
   activeWorktreeId?: string | null
@@ -106,25 +107,41 @@ export function withoutSecondaryDiscardedPatchFields(
   return kept
 }
 
-/** Strip window-scoped selection fields from non-local slices on secondary windows; `local` carries them once. */
-export function withoutSecondarySelectionFields(
+/** Strip redundant global focus/history/close-intent fields from non-local slices under main-owned layout (`local` carries them once and wins on merge). */
+export function withoutNonLocalMainOwnedGlobals(
   slice: WorkspaceSessionPatch
 ): WorkspaceSessionPatch {
-  if (!isSecondaryAppWindow()) {
-    return slice
-  }
   const keys = Object.keys(slice)
-  if (!keys.some((key) => SECONDARY_SELECTION_FIELDS.has(key))) {
+  if (!keys.some((key) => GLOBAL_KEYED_SESSION_FIELDS.has(key))) {
     return slice
   }
   const kept: WorkspaceSessionPatch = {}
   const source: Readonly<Record<string, unknown>> = slice
   for (const key of keys) {
-    if (!SECONDARY_SELECTION_FIELDS.has(key)) {
+    if (!GLOBAL_KEYED_SESSION_FIELDS.has(key)) {
       Reflect.set(kept, key, source[key])
     }
   }
   return kept
+}
+
+/** Strip redundant global focus/history/close-intent fields from non-local quit snapshots under main-owned layout while keeping required nullable focus slots valid for schema reads. */
+export function withoutNonLocalMainOwnedSnapshotGlobals(
+  state: WorkspaceSessionState
+): WorkspaceSessionState {
+  const next: WorkspaceSessionState = { ...state }
+  for (const field of GLOBAL_KEYED_SESSION_FIELDS) {
+    if (
+      field === ACTIVE_REPO_KEYED_FIELD ||
+      field === ACTIVE_WORKTREE_KEYED_FIELD ||
+      field === ACTIVE_GLOBAL_TAB_KEYED_FIELD
+    ) {
+      Reflect.set(next, field, null)
+    } else {
+      Reflect.deleteProperty(next, field)
+    }
+  }
+  return next
 }
 
 /**

@@ -307,16 +307,21 @@ export function keyedEntriesWithMainOwnedView(
     return null
   }
   const layoutSlice = buildKeyedLayoutSlice(previous, patch)
-  if (!layoutSlice) {
+  const hasVisitChange =
+    Object.hasOwn(patch.fields, 'lastVisitedAtByWorktreeId') ||
+    Object.hasOwn(patch.entries, 'lastVisitedAtByWorktreeId')
+  if (!layoutSlice && !hasVisitChange) {
     return { patch: withoutLayoutEntries(patch) }
   }
-  const copy: WorkspaceSessionPatch = { ...previous, ...layoutSlice }
-  windowLayoutCopies.set(hostId, copy)
+  const copy: WorkspaceSessionPatch = layoutSlice ? { ...previous, ...layoutSlice } : previous
+  if (layoutSlice) {
+    windowLayoutCopies.set(hostId, copy)
+  }
   const windowState: WorkspaceSessionState = { ...getDefaultWorkspaceSession(), ...copy }
   return buildMainOwnedEntriesResult(
     hostId,
     previous,
-    layoutSlice,
+    layoutSlice ?? {},
     copy,
     windowState,
     patch,

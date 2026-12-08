@@ -63,8 +63,9 @@ import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-sessio
 import {
   completeSecondarySelectionFields,
   isNoopMainOwnedWholePatch,
-  withoutSecondaryDiscardedPatchFields,
-  withoutSecondarySelectionFields
+  withoutNonLocalMainOwnedGlobals,
+  withoutNonLocalMainOwnedSnapshotGlobals,
+  withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
 
 export type { SessionApi, HostPersistenceState }
@@ -98,11 +99,12 @@ export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWo
 
 /** Partition a session for writing: route each entry to its owner host, then restore the parked
  *  rows of every host that lost a contested id so this write cannot erase them. */
-function splitWorkspaceSessionForWrite(
+export function splitWorkspaceSessionForWrite(
   windowPayload: WorkspaceSessionState,
   state: HostPersistenceState,
   mode: HostSessionWriteMode,
-  routing = buildHostSessionRouting(state)
+  routing = buildHostSessionRouting(state),
+  splitByHost: typeof splitWorkspaceSessionByHost = splitWorkspaceSessionByHost
 ): HostSessionSlices {
   const catalogRuntimeHostIds = new Set(state.repos.map((repo) => getRepoExecutionHostId(repo)))
   // A patch replaces fields fieldwise, so a host whose last entry went needs the emptied field. Only a
@@ -119,7 +121,7 @@ function splitWorkspaceSessionForWrite(
   const worktreeIdByTabId = extendWorktreeIdByTabId(buildWorktreeIdByTabId(windowPayload), state)
   const payload = withTeammateViewGlobalsRouted(windowPayload, state, worktreeIdByTabId)
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
-  const slices = splitWorkspaceSessionByHost(payload, hostIdByWorktreeId, {
+  const slices = splitByHost(payload, hostIdByWorktreeId, {
     worktreeIdByTabId,
     emptyContainerHostIds
   })
@@ -187,7 +189,7 @@ export function patchWorkspaceSessionByHost(
   const hostWrites = nonLocalHostSessionEntries(slices).map(([hostId, slice]) =>
     patchHostSlice(
       api,
-      ORCA_LAYOUT_OWNER_IS_MAIN ? withoutSecondarySelectionFields(slice) : slice,
+      ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice,
       hostId,
       acknowledged,
       relayPlan?.carried.get(hostId)
@@ -233,7 +235,9 @@ export function buildWorkspaceSessionHostSnapshots(
   const snapshots: WorkspaceSessionHostSnapshot[] = [
     { state: slices[LOCAL_EXECUTION_HOST_ID] ?? payload },
     ...nonLocalHostSessionEntries(slices).map(([hostId, hostState]) => ({
-      state: hostState,
+      state: ORCA_LAYOUT_OWNER_IS_MAIN
+        ? withoutNonLocalMainOwnedSnapshotGlobals(hostState)
+        : hostState,
       hostId
     }))
   ]

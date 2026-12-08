@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
+import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
@@ -195,15 +196,47 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(readLayoutFallbackCounter('renderer_save.whole_field_view_build')).toBe(0)
       expect(readLayoutFallbackCounter('window_view_record.whole_loader_load')).toBe(0)
 
-      // Finding (R2 req 4): a focus change (activeWorktreeId) marks a non-title field as scope='whole'
-      // in session-write-tab-changes.ts, falling back to patchWorkspaceSessionByHost -> whole_host_split.
+      // Focus change, visit recency stamp, and per-worktree tab/group/type focus switches
+      // stay on the keyed path with 0 whole-host splits and 0 keyed declines.
+      const nextWs = localWts[1]!
       store.setState({
-        activeWorktreeId: localWts[1]!,
-        activeWorkspaceKey: worktreeWorkspaceKey(localWts[1]!)
+        activeRepoId: 'repo-0',
+        activeWorktreeId: nextWs,
+        activeWorkspaceKey: worktreeWorkspaceKey(nextWs),
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+        activeTabId: 'tab-local-1'
+      })
+      store.getState().markWorktreeVisited(nextWs, 1_700_000_999_000, LOCAL_EXECUTION_HOST_ID)
+      await vi.advanceTimersByTimeAsync(200)
+      await flushNow()
+
+      const cur = store.getState()
+      store.setState({
+        activeTabIdByWorktree: linkRecordWrite(
+          { ...cur.activeTabIdByWorktree, [nextWs]: 'tab-local-1' },
+          cur.activeTabIdByWorktree,
+          [nextWs]
+        ),
+        activeGroupIdByWorktree: linkRecordWrite(
+          { ...cur.activeGroupIdByWorktree, [nextWs]: 'grp-local-1' },
+          cur.activeGroupIdByWorktree,
+          [nextWs]
+        ),
+        activeTabTypeByWorktree: linkRecordWrite(
+          { ...cur.activeTabTypeByWorktree, [nextWs]: 'terminal' as const },
+          cur.activeTabTypeByWorktree,
+          [nextWs]
+        )
       })
       await vi.advanceTimersByTimeAsync(200)
       await flushNow()
-      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(1)
+
+      expect(patchEntriesCalls).toBe(4)
+      expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.host_routing_rebuild')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
     } finally {
       unsub()
     }
@@ -244,6 +277,17 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.view_record_loader_fallback')).toBe(0)
+
+      // Secondary pop-out focus change stays on keyed path with 0 whole-host splits.
+      popStore.setState({
+        activeWorktreeId: localWts[0]!,
+        activeWorkspaceKey: worktreeWorkspaceKey(localWts[0]!),
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+      await vi.advanceTimersByTimeAsync(200)
+      await popFlush()
+      expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
     } finally {
       unsubPop()
     }
