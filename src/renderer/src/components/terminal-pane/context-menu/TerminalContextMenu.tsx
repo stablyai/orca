@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import { useTerminalInlineImageMenu } from './use-terminal-inline-image-menu'
 import {
   Clipboard,
   Copy,
@@ -45,6 +46,7 @@ import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCop
 
 type TerminalContextMenuProps = {
   open: boolean
+  inlineImage?: HTMLCanvasElement | null
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
@@ -97,59 +99,65 @@ type TerminalContextMenuProps = {
 }
 
 export default function TerminalContextMenu(props: TerminalContextMenuProps): React.JSX.Element {
-  const { open, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } = props
+  const { open, inlineImage, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } =
+    props
+  const imagePreview = useTerminalInlineImageMenu(inlineImage)
   const outsideDismissAtRef = useRef(0)
   return (
-    <DropdownMenu
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && Date.now() - menuOpenedAtRef.current < 100) {
-          return
-        }
-        onOpenChange(nextOpen)
-      }}
-      modal={false}
-    >
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-hidden
-          tabIndex={-1}
-          className="pointer-events-none absolute size-px opacity-0"
-          style={{ left: menuPoint.x, top: menuPoint.y }}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="min-w-60"
-        sideOffset={0}
-        align="start"
-        onCloseAutoFocus={(e) => {
-          // Keep xterm focused instead of Radix's hidden trigger.
-          e.preventDefault()
-          // Outside clicks release terminal focus; only reclaim after Escape or item selection.
-          if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
-            onRestoreTerminalFocus()
-          }
-        }}
-        onFocusOutside={(e) => {
-          // xterm reclaiming focus after contextmenu is not an outside dismissal.
-          e.preventDefault()
-        }}
-        onPointerDownOutside={(e) => {
-          if (
-            shouldIgnoreTerminalMenuPointerDownOutside({
-              openedAtMs: menuOpenedAtRef.current,
-              nowMs: Date.now()
-            })
-          ) {
-            e.preventDefault()
+    <>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && Date.now() - menuOpenedAtRef.current < 100) {
             return
           }
-          outsideDismissAtRef.current = Date.now()
+          onOpenChange(nextOpen)
         }}
+        modal={false}
       >
-        <TerminalContextMenuItems {...props} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-hidden
+            tabIndex={-1}
+            className="pointer-events-none absolute size-px opacity-0"
+            style={{ left: menuPoint.x, top: menuPoint.y }}
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="min-w-60"
+          sideOffset={0}
+          align="start"
+          onCloseAutoFocus={(e) => {
+            // Keep xterm focused instead of Radix's hidden trigger.
+            e.preventDefault()
+            // Outside clicks release terminal focus; only reclaim after Escape or item selection.
+            if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
+              onRestoreTerminalFocus()
+            }
+          }}
+          onFocusOutside={(e) => {
+            // xterm reclaiming focus after contextmenu is not an outside dismissal.
+            e.preventDefault()
+          }}
+          onPointerDownOutside={(e) => {
+            if (
+              shouldIgnoreTerminalMenuPointerDownOutside({
+                openedAtMs: menuOpenedAtRef.current,
+                nowMs: Date.now()
+              })
+            ) {
+              e.preventDefault()
+              return
+            }
+            outsideDismissAtRef.current = Date.now()
+          }}
+        >
+          {imagePreview.menuItem}
+          <TerminalContextMenuItems {...props} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {imagePreview.dialog}
+    </>
   )
 }
 

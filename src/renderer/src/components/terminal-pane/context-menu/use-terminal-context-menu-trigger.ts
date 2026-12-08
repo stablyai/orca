@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPasteSource } from '../input/paste/terminal-paste-model'
 import { copyTerminalSelection } from '../clipboard/terminal-selection-copy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { getTerminalInlineImageAtCell } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
+import { getTerminalBufferPositionForMouseEvent } from '../input/pointer/terminal-mouse-buffer-position'
 import { createTerminalRightClickPasteCapture } from '../input/paste/create-terminal-right-click-paste-capture'
 
 type UseTerminalContextMenuTriggerDeps = {
@@ -18,7 +20,8 @@ type UseTerminalContextMenuTriggerDeps = {
 
 type TerminalContextMenuTrigger = {
   open: boolean
-  setOpen: React.Dispatch<React.SetStateAction<boolean>>
+  setOpen: (open: boolean) => void
+  inlineImage: HTMLCanvasElement | null
   point: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   onContextMenuCapture: (event: React.MouseEvent<HTMLDivElement>) => void
@@ -34,7 +37,14 @@ export function useTerminalContextMenuTrigger({
   pasteResolvedPane
 }: UseTerminalContextMenuTriggerDeps): TerminalContextMenuTrigger {
   const menuOpenedAtRef = useRef(0)
-  const [open, setOpen] = useState(false)
+  const [open, setMenuOpen] = useState(false)
+  const [inlineImage, setInlineImage] = useState<HTMLCanvasElement | null>(null)
+  const setOpen = useCallback((nextOpen: boolean) => {
+    if (!nextOpen) {
+      setInlineImage(null)
+    }
+    setMenuOpen(nextOpen)
+  }, [])
   const [point, setPoint] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
@@ -46,12 +56,13 @@ export function useTerminalContextMenuTrigger({
     }
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
+  }, [setOpen])
 
   const openContextMenu = (
     event: React.MouseEvent<HTMLElement>,
     clickedPaneId: number | null,
-    boundsElement: HTMLElement
+    boundsElement: HTMLElement,
+    inlineImageAllowed: boolean
   ): void => {
     event.preventDefault()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
@@ -86,6 +97,16 @@ export function useTerminalContextMenuTrigger({
       return
     }
 
+    const terminal = clickedPane?.terminal
+    const position =
+      inlineImageAllowed && terminal?.element?.contains(event.target as Node)
+        ? getTerminalBufferPositionForMouseEvent(terminal, event.nativeEvent)
+        : null
+    setInlineImage(
+      terminal && position
+        ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
+        : null
+    )
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
     setPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
@@ -112,7 +133,7 @@ export function useTerminalContextMenuTrigger({
       contextPaneIdRef.current = null
       return
     }
-    openContextMenu(event, findClickedPane(target)?.id ?? null, event.currentTarget)
+    openContextMenu(event, findClickedPane(target)?.id ?? null, event.currentTarget, true)
   }
 
   const onPaneTitleContextMenu = (event: React.MouseEvent<HTMLElement>, paneId: number): void => {
@@ -121,12 +142,13 @@ export function useTerminalContextMenuTrigger({
       event.preventDefault()
       return
     }
-    openContextMenu(event, paneId, boundsElement)
+    openContextMenu(event, paneId, boundsElement, false)
   }
 
   return {
     open,
     setOpen,
+    inlineImage,
     point,
     menuOpenedAtRef,
     onContextMenuCapture,

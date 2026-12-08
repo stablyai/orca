@@ -18,7 +18,8 @@ import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-ov
 
 type TerminalMenuState = {
   open: boolean
-  setOpen: React.Dispatch<React.SetStateAction<boolean>>
+  setOpen: (open: boolean) => void
+  inlineImage: HTMLCanvasElement | null
   point: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   paneCount: number
@@ -99,6 +100,7 @@ export function useTerminalPaneContextMenu({
   const {
     open,
     setOpen,
+    inlineImage,
     point,
     menuOpenedAtRef,
     onContextMenuCapture,
@@ -202,6 +204,7 @@ export function useTerminalPaneContextMenu({
   return {
     open,
     setOpen,
+    inlineImage,
     point,
     menuOpenedAtRef,
     paneCount,
