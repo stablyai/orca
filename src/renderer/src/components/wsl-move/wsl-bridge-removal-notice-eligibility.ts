@@ -54,12 +54,17 @@ export function wslBridgeRemovalNoticeKey(
 
 /** States no move prompt will ask about again: every decline (also one a Restore left pending), and a host Remove left pending. */
 function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): boolean {
-  if (record && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
+  const state = record?.state
+  if (!record || !state) {
+    return false
+  }
+  // The saved answer outlives every state; while a move runs or has finished, Move… isn't the next step.
+  const settled = state.kind === 'idle' || state.kind === 'pending' || state.kind === 'parked'
+  if (settled && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
     return true
   }
-  const state = record?.state
   return (
-    state?.kind === 'parked' && (state.reason === 'declined' || state.reason === 'removal-pending')
+    state.kind === 'parked' && (state.reason === 'declined' || state.reason === 'removal-pending')
   )
 }
 

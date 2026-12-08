@@ -74,6 +74,21 @@ describe('wslBridgeRemovalNotices', () => {
     ])
   })
 
+  it("hides the Move… notice while a move of a Don't ask again distro runs or has finished", () => {
+    const answer = { choice: 'not-asked' as const }
+    const states: WslMoveOrchestratorRecord['state'][] = [
+      { kind: 'moving' },
+      { kind: 'deferred', blockers: [], rechecks: 0 },
+      { kind: 'waiting-for-host', migrationId: 'm' },
+      { kind: 'backoff', nextAttemptAt: 1, reason: 'r' },
+      { kind: 'done', migrationId: 'm' }
+    ]
+    for (const state of states) {
+      const records = { ubuntu: { ...record(state), answer } }
+      expect(wslBridgeRemovalNotices(input({ records }))).toEqual([])
+    }
+  })
+
   it('does not warn a distro the move prompt may still ask', () => {
     expect(wslBridgeRemovalNotices(input())).toEqual([])
     expect(
