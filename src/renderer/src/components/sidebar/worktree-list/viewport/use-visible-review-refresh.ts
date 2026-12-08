@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { useAppStore } from '@/store'
@@ -48,7 +48,8 @@ export function useVisiblePrRefreshReporting(args: {
 }): void {
   const { renderRows, virtualItems, scrollRef } = args
   const { setVisibleReviewCardWorktreeIds: publish } = getAppStoreState()
-  const syncCards = useRef<((candidates: string[]) => void) | null>(null)
+  const syncCards = useRef<(() => void) | null>(null)
+  const readCandidates = useEffectEvent(() => visibleReviewCardIds({ renderRows, virtualItems }))
   const cardProps = useAppStore((s) => s.worktreeCardProperties)
   const enabled =
     args.groupBy === 'pr-status' ||
@@ -64,19 +65,22 @@ export function useVisiblePrRefreshReporting(args: {
     }
 
     let candidates = EMPTY_VISIBLE_REVIEW_IDS
-    const observed = new Map<Element, { id: string; intersects: boolean }>()
+    const observed = new Map<Element, { id: string; intersects: boolean | null }>()
     const update = (): void => {
+      if (document.visibilityState !== 'visible') {
+        return
+      }
       const intersectingIds = new Set<string>()
       for (const { id, intersects } of observed.values()) {
+        // A new target needs its first entry before the whole range can be reported.
+        if (intersects === null) {
+          return
+        }
         if (intersects) {
           intersectingIds.add(id)
         }
       }
-      publish(
-        document.visibilityState === 'visible'
-          ? candidates.filter((id) => intersectingIds.has(id))
-          : EMPTY_VISIBLE_REVIEW_IDS
-      )
+      publish(candidates.filter((id) => intersectingIds.has(id)))
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -91,16 +95,19 @@ export function useVisiblePrRefreshReporting(args: {
       // Edge contact can have isIntersecting=true with no visible pixels.
       { root: scroll, threshold: Number.EPSILON }
     )
-    syncCards.current = (ids) => {
-      candidates = ids
+    const sync = (): void => {
+      if (document.visibilityState !== 'visible') {
+        return
+      }
+      candidates = readCandidates()
       const mounted = new Set<Element>()
-      for (const [id, options] of getMountedWorktreeOptionsById(ids, scroll)) {
+      for (const [id, options] of getMountedWorktreeOptionsById(candidates, scroll)) {
         for (const option of options) {
           const target =
             option.querySelector('[data-worktree-card-surface]')?.firstElementChild ?? option
           mounted.add(target)
           if (!observed.has(target)) {
-            observed.set(target, { id, intersects: false })
+            observed.set(target, { id, intersects: null })
             observer.observe(target)
           }
         }
@@ -113,16 +120,32 @@ export function useVisiblePrRefreshReporting(args: {
       }
       update()
     }
-    const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
+    syncCards.current = sync
+    const reset = (): void => {
+      observer.disconnect()
+      observer.takeRecords()
+      observed.clear()
+    }
+    const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(() => {
+      if (document.visibilityState === 'visible') {
+        sync()
+      } else {
+        reset()
+        publish(EMPTY_VISIBLE_REVIEW_IDS)
+      }
+    })
+    if (document.visibilityState !== 'visible') {
+      publish(EMPTY_VISIBLE_REVIEW_IDS)
+    }
     return () => {
       syncCards.current = null
-      observer.disconnect()
       stopVisibility()
+      reset()
     }
   }, [enabled, scrollRef, publish])
 
   useEffect(() => {
-    syncCards.current?.(visibleReviewCardIds({ renderRows, virtualItems }))
+    syncCards.current?.()
   }, [enabled, renderRows, virtualItems, scrollRef, publish])
 
   useEffect(() => () => publish(EMPTY_VISIBLE_REVIEW_IDS), [publish])
