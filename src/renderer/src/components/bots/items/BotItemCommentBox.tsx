@@ -259,13 +259,22 @@ function BotItemCommentField({
       return
     }
     // Refused, the comment stays in the box, saying why.
-    const limit = onSend(text, paths, reply.quote?.id ?? null, skills)
-    if (limit) {
-      setNotice(botItemHeldAnswersLimitNotice(t, limit))
+    const result = onSend(text, paths, reply.quote?.id ?? null, skills)
+    if (result && 'kind' in result) {
+      setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
     if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
+      const node = input.current
+      if (result && node) {
+        // The next question owns the empty box. Recover the held answer from its own card.
+        node.value = ''
+        node.resetUndoHistory?.()
+      }
       attachments.clearImageAttachments()
+    }
+    if (result) {
+      onShowQuestion?.(result.heldAskId)
     }
     setNotice(null)
   }

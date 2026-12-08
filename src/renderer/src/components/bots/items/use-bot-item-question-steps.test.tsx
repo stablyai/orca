@@ -253,7 +253,11 @@ it('answers a reopened line from the box: Enter replaces its pick, and Send post
     updateNativeChatComposerDraft(botItemCommentDraftScope(bot, uid), { text: words }, 'immediate')
   )
   expect(hook.result.current.waitingLine?.line).toBe(HOSTS)
-  act(() => hook.result.current.fromBox(words, [], hook.result.current.waitingLine!.id))
+  act(() => {
+    expect(hook.result.current.fromBox(words, [], hook.result.current.waitingLine!.id)).toEqual({
+      heldAskId: 'e2'
+    })
+  })
   expect(posted).toEqual([])
   expect(hook.result.current.steps!.picks.map((pick) => pick?.words ?? null)).toEqual([
     words,
