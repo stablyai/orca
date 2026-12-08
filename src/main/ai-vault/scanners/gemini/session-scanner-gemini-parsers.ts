@@ -129,6 +129,7 @@ function consumeGeminiJsonlRecordLine(
   const earlier = id !== null && latest.current?.id === id ? latest.current : null
   const hasText = extractContentText(record.content) !== null
   if (id !== null && earlier) {
+    updateTimeline(accumulator, extractString(record.timestamp))
     const tokens = tokenTotal(record.tokens)
     accumulator.totalTokens += tokens - earlier.tokens
     if (hasText && !earlier.hasText && record.type === 'gemini') {

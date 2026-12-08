@@ -63,6 +63,22 @@ describe('Gemini JSONL sessions', () => {
     ])
   })
 
+  it('advances session recency when the latest reply is rewritten', async () => {
+    const session = await parseGeminiJsonlSessionLines({
+      file: {
+        path: '/h/.gemini/tmp/repo/chats/session-2026-12-04T22-41-s1.jsonl',
+        mtimeMs: 1,
+        modifiedAt: '2026-12-04T22:41:54.109Z'
+      },
+      lines,
+      platform: 'darwin'
+    })
+
+    expect(session?.updatedAt).toBe('2026-12-04T22:41:54.109Z')
+    expect(session?.messageCount).toBe(2)
+    expect(session?.totalTokens).toBe(15)
+  })
+
   it('places a session in its workspace from the opening records alone', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'gemini-scope-'))
     try {
