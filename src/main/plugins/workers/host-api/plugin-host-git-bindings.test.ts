@@ -147,7 +147,7 @@ it('TC-013-2 an over-long subject is cut before the answer leaves the host', () 
 
 /** The git.diff binding plus the runtime calls it makes, for one prepared call. */
 function gitDiff(routes: Record<string, unknown>) {
-  const runtimeRpc = vi.fn(async (method: string) => {
+  const runtimeRpc = vi.fn(async (method: string, _params?: unknown) => {
     if (!(method in routes)) {
       throw new Error(`unexpected runtime method ${method}`)
     }
@@ -285,4 +285,49 @@ it('TC-013-4 a crowded commit keeps every decoration instead of failing the page
   })
 
   expect(answer.commits[0].refs).toHaveLength(300)
+})
+
+describe('git.history anchoring', () => {
+  const runHistory = async (params: Record<string, unknown>) => {
+    const runtimeRpc = vi.fn(async (_method: string, _params?: unknown) => ({
+      items: [],
+      hasMore: false
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+    const services = { runtimeRpc } as unknown as PluginHostServices
+    const prepared = PLUGIN_GIT_HOST_HANDLERS['git.history'].prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    await prepared.execute({
+      pluginId: 'plugin-1',
+      surface: 'worker',
+      services,
+      scope: UNSCOPED_PLUGIN_HOST_CALL
+    })
+    return runtimeRpc.mock.calls[0][1] as Record<string, unknown>
+  }
+
+  it('walks the baseRef history instead of HEAD when no refs selector is given', async () => {
+    const forwarded = await runHistory({
+      workspaceId: 'ws-1',
+      repo: '',
+      limit: 20,
+      baseRef: 'refs/heads/feature'
+    })
+
+    expect(forwarded.refs).toEqual(['refs/heads/feature'])
+  })
+
+  it('keeps an explicit refs selector over the baseRef anchor', async () => {
+    const forwarded = await runHistory({
+      workspaceId: 'ws-1',
+      repo: '',
+      limit: 20,
+      baseRef: 'refs/heads/feature',
+      refs: 'all'
+    })
+
+    expect(forwarded.refs).toBe('all')
+  })
 })
