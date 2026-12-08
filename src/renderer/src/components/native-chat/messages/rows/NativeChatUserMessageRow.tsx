@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
-import { Clock, Goal } from 'lucide-react'
+import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
@@ -222,7 +222,7 @@ export function NativeChatUserMessageRow({
               )}
         </p>
       ) : null}
-      {!from ? (
+      {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta
           markdown={markdown}
           messageId={message.id}
@@ -282,6 +282,12 @@ function NativeChatDeliveryLine({
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
+      {notice.onRetry ? (
+        <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>
+          <RotateCw className="size-3" aria-hidden />
+          {t('common.retry', 'Retry')}
+        </Button>
+      ) : null}
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}

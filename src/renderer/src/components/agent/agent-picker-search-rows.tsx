@@ -154,9 +154,6 @@ export function AgentPickerSearchResults({
                 {t('agentPicker.legacyTag', 'Legacy')}
               </span>
             ) : null}
-            <span className="max-w-[110px] shrink-0 truncate text-[11.5px] leading-4 text-muted-foreground">
-              {highlight(setup.entry.label)}
-            </span>
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
             </span>
