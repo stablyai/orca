@@ -7,6 +7,7 @@ export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from
 import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitCut,
+  readUsageLimitCandidateSessions,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -27,9 +28,11 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { writeStructuredAgentSessionOrcaNote } from '../structured-agent-session-orca-note'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { modelFallbackNotice } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
+import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import {
+  switchModelFallbackMarker,
+  writeSwitchModelFallbackNotes
+} from './structured-agent-session-switch-model-fallback'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -47,6 +50,8 @@ function beginAccountSwitch(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
+  const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
+  const markModelFallback = switchModelFallbackMarker(store, context.now, warn)
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAdapters?.size || !active()) {
@@ -99,17 +104,18 @@ function beginAccountSwitch(
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
         const record = store.getRecord(id)
-        const floor = record ? after.get(record.provider) : undefined
         if (
           cut.chain !== 0 ||
           turnEndedAt === undefined ||
           cut.fence === undefined ||
           !record ||
-          floor === undefined ||
           record.location.executionHostId !== store.hostId ||
-          record.location.wslDistro !== null ||
-          turnEndedAt <= floor
+          record.location.wslDistro !== null
         ) {
+          return
+        }
+        const floor = after.get(record.provider)
+        if (floor === undefined || turnEndedAt <= floor) {
           return
         }
         const { home, accountId } = usageLimitCutLaunch(record.launchedAccount, cut.fence)
@@ -132,6 +138,7 @@ function beginAccountSwitch(
         }
       },
       apply: async () => {
+        await notes.flush(active)
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
           const candidates = (cuts.get(provider) ?? []).filter(
@@ -176,73 +183,42 @@ function beginAccountSwitch(
             continue
           }
           let failed = false
-          const moved = await adapter
+          const result = await adapter
             .switch({
               provider,
               hostId: store.hostId,
               cuts: candidates,
               isCurrent,
-              commitAtCut
+              commitAtCut,
+              markModelFallback
             })
             .catch((error) => {
               failed = true
               warn(error)
               return undefined
             })
+          const moved = result && !('reasons' in result) ? result : undefined
+          const canNote = (cut: AutomaticAccountSwitchCut) =>
+            cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
+          const wroteReasons =
+            result && 'reasons' in result && active()
+              ? await notes.writeResult(result, adapter.label, canNote)
+              : true
           if (moved) {
             skipped.delete(provider)
-          } else if (adapter.idle() && (failed || adapter.after() === currentAfter)) {
+            if (active()) {
+              await notes.writeResult(moved, adapter.label, canNote)
+            }
+            await writeSwitchModelFallbackNotes(host, moved, warn)
+          } else if (
+            wroteReasons &&
+            adapter.idle() &&
+            (failed || adapter.after() === currentAfter)
+          ) {
             skipped.set(provider, {
               stamp,
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
             })
-          }
-          // Marked before the next sweep sends Continue, so that send already runs on the fallback.
-          for (const chat of moved?.modelFallback?.chats ?? []) {
-            const from = chat.record.options?.model
-            if (!from || !isCurrent(chat)) {
-              continue
-            }
-            const fallback = {
-              from,
-              to: moved!.modelFallback!.to,
-              turnItemId: chat.cut.turnItemId,
-              at: now
-            }
-            await store
-              .updateRecord(chat.id, { kind: 'model-fallback', fallback, now })
-              .then(() =>
-                writeStructuredAgentSessionOrcaNote(
-                  host,
-                  chat.id,
-                  `model-fallback:${chat.cut.turnItemId}`,
-                  {
-                    kind: 'status',
-                    text: modelFallbackNotice(chat.record.provider, fallback),
-                    tone: 'notice',
-                    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-                  }
-                )
-              )
-              .catch(warn)
-          }
-          if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
-            const { id, cut } = moved
-            await writeStructuredAgentSessionOrcaNote(
-              host,
-              id,
-              `automatic-switch:${cut.turnItemId}`,
-              {
-                kind: 'status',
-                text: moved.reserveCrunch
-                  ? `Moved to ${moved.movedTo} from the reserve because the regular accounts are out of quota or cooling down.`
-                  : moved.movedTo
-                    ? `Moved to ${moved.movedTo}.`
-                    : `Switched this host to the next ${adapter.label} account automatically.`,
-                tone: 'notice',
-                presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-              }
-            ).catch(warn)
           }
         }
       }
@@ -260,6 +236,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readUsageLimitCandidates: (sessionIds) =>
+      readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
     readMigratedSavedCut: (id, options) =>
       readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
     serialize: context.serialize,

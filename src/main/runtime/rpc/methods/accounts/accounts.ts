@@ -1,6 +1,5 @@
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
-import { ACCOUNT_TIER_METHODS } from './account-tier-methods'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
@@ -93,7 +92,6 @@ async function refreshExplicitProviderUsage(
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
-  ...ACCOUNT_TIER_METHODS,
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',

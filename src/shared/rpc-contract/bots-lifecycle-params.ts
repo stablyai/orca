@@ -6,6 +6,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-c
 import {
   BOT_AGENTS,
   BOT_MAX_CONNECTOR_WORKSPACES,
+  BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
@@ -14,6 +15,7 @@ import {
   NewBotNameSchema,
   BotNotificationsSchema,
   BotGitHubSchema,
+  BotDiscordServerSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -158,7 +160,7 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
-        /** null clears it; a new agent clears it too, as it does `launch`. */
+        /** null clears it; a new agent without one clears it too, as with `launch`. */
         fallbackModel: BotFallbackModelSchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
@@ -175,6 +177,7 @@ export const BotUpdate = lazyZodSchema(() =>
         linear: BotLinearSchema.nullable().optional(),
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
+        discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),

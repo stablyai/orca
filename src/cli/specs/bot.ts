@@ -59,15 +59,14 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['no-fallback-model'],
     notes: [
       "--model is the bot's preferred model: its new chats start on it, and a chat keeps the model picked in it. Another model starts that model's options afresh.",
-      'When a chat stops at a usage limit, Orca moves to the next saved account with room for the chat’s model. --fallback-model names the model to continue on only when no account has room for it; the chat says so and returns to its own model when an account has room. Without one, the chat waits.',
-      '`orca bot chats` shows each chat’s model and account.'
+      'When a chat stops at a usage limit, Orca moves to the next saved account with room for the chat’s model. --fallback-model names the model to continue on only when no account has room for it; the chat says so and returns to its own model when an account has room. Without one, the chat waits.'
     ],
     examples: ['orca bot set --bot ranger --model fable --fallback-model opus']
   },
   {
     path: ['bot', 'chats'],
     summary:
-      "List a bot's chats: each one's id, title, last activity, model, account, and what it was last asked and said",
+      "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",
     usage: 'orca bot chats [--bot <name>] [--all] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all'],
     notes: [

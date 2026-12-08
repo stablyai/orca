@@ -136,9 +136,7 @@ export const CLIENT_UI_METHODS = [
       if (
         (params.automaticAccountSwitching !== undefined ||
           params.experimentalAccountSwitching !== undefined ||
-          params.pausedAccounts !== undefined ||
-          params.providerAccountTiers !== undefined ||
-          params.reserveAllowed !== undefined) &&
+          params.pausedAccounts !== undefined) &&
         (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
       ) {
         throw new Error('Change automatic account switching from Orca Settings on desktop.')
@@ -216,11 +214,7 @@ export const CLIENT_UI_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    // Why a reply field: a saved groupByHost outlives a downgrade, so only this says ui.set takes it.
-    handler: (_params, context) => ({
-      ui: uiForCaller(context.runtime.getUIState(), context),
-      acceptsGroupByHost: true
-    })
+    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
   }),
   defineMethod({
     name: 'ui.set',

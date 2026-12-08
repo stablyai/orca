@@ -15,8 +15,7 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import type { AccountsPaneSectionModel } from '../accounts-pane-types'
-import type { AccountsPanePaused } from '../account-pause-button'
+import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
 
@@ -124,11 +123,9 @@ export function useAutomaticAccountSwitching({
 
 export function AutomaticAccountSwitchingSetting({
   label,
-  tiers,
   switching: { enabled, save: saveSetting }
 }: {
   label: string
-  tiers?: React.ReactNode
   switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -146,7 +143,6 @@ export function AutomaticAccountSwitchingSetting({
             onChange={() => startTransition(() => saveSetting(!enabled))}
           />
         </SearchableSetting>
-        {enabled && tiers}
       </SettingsGroup>
     </div>
   )

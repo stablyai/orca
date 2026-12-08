@@ -17,8 +17,6 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
-const accountTiersChanged = hostWindowEvent('orca:account-tiers-changed')
-export const onAccountTiersChanged = accountTiersChanged.on
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
@@ -77,7 +75,6 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
-    accountTiersChanged.emit(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
@@ -113,16 +110,6 @@ function handleRuntimeClientEventResponse(
         message.keys.includes('pausedAccounts'))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
-    }
-    if (
-      Array.isArray(message.keys) &&
-      message.keys.some((key) =>
-        ['providerAccountTiers', 'reserveAllowed', 'accountCooldowns', 'pausedAccounts'].includes(
-          key
-        )
-      )
-    ) {
-      accountTiersChanged.emit(toRuntimeExecutionHostId(environmentId))
     }
     return
   }

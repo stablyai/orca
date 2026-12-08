@@ -8,7 +8,7 @@ import type { AgentSessionConversationView } from '../../../../shared/agent-sess
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX, botChatRunFields } from '../../../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -29,6 +29,7 @@ import {
   type StructuredSessionReachContext
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import {
+  botChatForOpen,
   botChatMailReach,
   botChatMailReachNow,
   botChatTakingMail,
@@ -105,7 +106,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   return bot
 }
 
-/** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
+/** Gives a chat that lost its tab (a restart can drop one) or was closed its tab back. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
@@ -123,10 +124,10 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     const raw = params.chatId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
-    const chat = await botChatTakingMail(runtime, bot, chatId)
+    const chat = await botChatForOpen(runtime, bot, chatId)
     if (!chat) {
       throw new InvalidArgumentError(
-        `${bot.name} has no open chat ${chatId}. \`orca bot chats --bot ${bot.name}\` lists them.`
+        `${bot.name} has no chat ${chatId}. \`orca bot chats --bot ${bot.name} --all\` lists them.`
       )
     }
     const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
@@ -243,8 +244,7 @@ export function botChatRecordRow(
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
     home: homeOf !== undefined,
-    ...(homeOf ? { homeOf } : {}),
-    ...botChatRunFields(record)
+    ...(homeOf ? { homeOf } : {})
   }
 }
 

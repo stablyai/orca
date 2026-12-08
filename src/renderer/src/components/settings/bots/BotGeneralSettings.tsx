@@ -1,21 +1,30 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { Check } from 'lucide-react'
+import { useContext } from 'react'
+import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
+import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
+import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
 } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
 import {
-  SettingsInsetGroup,
-  SettingsInsetRow
+  SettingsControlsOffContext,
+  SettingsInsetGroup
 } from '@/components/bots/settings-view/BotSettingsRows'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotChat } from '@/lib/bot-catalog'
+import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botTarget } from '@/lib/bot-hosts'
+import { cn } from '@/lib/class-names'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
@@ -82,7 +91,61 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   )
 }
 
-/** The bot's starting permission for new sessions; "Same as chats" follows the chat setting. */
+const LINK_SLOT = '{link}'
+
+function renderWithLink(text: string, link: React.ReactNode): React.ReactNode {
+  const parts = text.split(LINK_SLOT)
+  if (parts.length !== 2) {
+    return text
+  }
+  return (
+    <>
+      {parts[0]}
+      {link}
+      {parts[1]}
+    </>
+  )
+}
+
+/** The Permissions row value on the bot's settings root: pinned mode, else Default + resolved mode. */
+export function useBotPermissionRowValue(bot: Bot, computer: string): React.ReactNode {
+  const t = useTranslate()
+  const offline = useBotHostOffline(bot.hostId)
+  const hostName = useBotComputerLabel(bot.hostId) ?? computer
+  const defaultPermission = useBotDefaultPermission(bot)
+  if (chatAsksNoApprovals(bot.agent)) {
+    return nativeChatPermissionModeLabel('full-access', t)
+  }
+  const support = agentChatPermissionModes(bot.agent)
+  const pinned =
+    support && bot.permissionMode
+      ? savedChatPermissionMode(support, bot.permissionMode)
+      : bot.permissionMode
+  if (pinned) {
+    return nativeChatPermissionModeLabel(pinned, t)
+  }
+  if (offline) {
+    return t('settings.bots.permissionHostOffline', '{{host}} offline', { host: hostName })
+  }
+  if (defaultPermission.status !== 'ready') {
+    return t('settings.bots.permissionUnknown', 'Unknown')
+  }
+  const label =
+    defaultPermission.choice === 'own'
+      ? t('settings.agents.permissionOwnShort', 'Own settings')
+      : nativeChatPermissionModeLabel(defaultPermission.choice, t)
+  return (
+    <span className="inline-flex items-center gap-1.5 align-top">
+      <span className="inline-flex h-4 shrink-0 items-center rounded border border-input px-[5px] text-[10.5px] font-medium leading-4 text-muted-foreground">
+        {t('settings.bots.permissionDefaultShort', 'Default')}
+      </span>
+      <span className="sr-only"> </span>
+      <span>{label}</span>
+    </span>
+  )
+}
+
+/** The bot's starting permission for new sessions; follows Settings → Agents unless pinned. */
 export function BotPermissionSettings({
   bot,
   update
@@ -91,6 +154,14 @@ export function BotPermissionSettings({
   update: Update
 }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const offline = useBotHostOffline(bot.hostId)
+  const hostLabel = useBotHostLabel(bot.hostId)
+  const computerLabel = useBotComputerLabel(bot.hostId)
+  const fallbackComputer = useBotComputerName(bot)
+  const computer = computerLabel ?? fallbackComputer
+  const defaultPermission = useBotDefaultPermission(bot, { readWhenPinned: true })
+  const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
   const support = agentChatPermissionModes(bot.agent)
   const asksNoApprovals = chatAsksNoApprovals(bot.agent)
   const saved =
@@ -98,73 +169,228 @@ export function BotPermissionSettings({
       ? savedChatPermissionMode(support, bot.permissionMode)
       : bot.permissionMode
   // An agent that asks no approvals only ever runs with full access.
-  const current: AgentChatPermissionMode | null = asksNoApprovals ? 'full-access' : (saved ?? null)
+  const pinned: AgentChatPermissionMode | null = asksNoApprovals ? null : (saved ?? null)
   const modes: readonly AgentChatPermissionMode[] = asksNoApprovals
     ? ['full-access']
     : (support?.modes ?? AGENT_CHAT_PERMISSION_MODES)
-  const picked = (on: boolean): React.ReactNode =>
-    on ? <Check aria-hidden className="size-4 text-foreground" /> : null
-  const choice = (
-    key: string,
-    on: boolean,
-    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>,
-    select: () => void
-  ): React.JSX.Element => (
-    <button
-      key={key}
-      type="button"
-      role="radio"
-      aria-checked={on}
-      data-inset-row=""
-      data-row-icon={row.icon ? '' : undefined}
-      disabled={asksNoApprovals}
-      onClick={select}
-      className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 disabled:pointer-events-none"
-    >
-      <SettingsInsetRow {...row} wrapDetail end={picked(on)} />
-    </button>
-  )
-  return (
-    <div role="radiogroup" aria-label={t('settings.bots.permissions', 'Permissions')}>
-      <SettingsInsetGroup
-        foot={
-          asksNoApprovals
-            ? undefined
-            : t(
-                'settings.bots.permissionsDescription',
-                'The starting permission for new sessions. Anything beyond it asks in the session.',
-                { name: bot.name }
-              )
-        }
-      >
-        {asksNoApprovals
-          ? null
-          : choice(
-              'inherit',
-              current === null,
-              {
-                title: t('settings.bots.permissionSameAsChats', 'Same as chats'),
-                detail: t(
-                  'settings.bots.permissionSameAsChatsDescription',
-                  'Starts like any new chat, from your chat permission setting.'
-                )
-              },
-              () => void update({ permissionMode: null })
-            )}
-        {modes.map((mode) => {
-          const Icon = NATIVE_CHAT_PERMISSION_MODE_ICONS[mode]
-          return choice(
-            mode,
-            current === mode,
-            {
-              icon: <Icon />,
-              title: nativeChatPermissionModeLabel(mode, t),
-              detail: nativeChatPermissionModeDescription(mode, bot.agent, t)
-            },
-            () => void update({ permissionMode: mode })
+  const defaultKnown = !asksNoApprovals && !offline && defaultPermission.status === 'ready'
+  const defaultIsOwn = defaultKnown && defaultPermission.choice === 'own'
+  const defaultMode =
+    defaultKnown && defaultPermission.choice !== 'own' ? defaultPermission.choice : null
+  const fellBackFrom = defaultKnown ? defaultPermission.fellBackFrom : null
+  const rowDisabled = asksNoApprovals || controlsOff
+
+  const defaultShort = t('settings.bots.permissionDefaultShort', 'Default')
+  const defaultTooltip = (resolvedLabel: string): string => {
+    if (fellBackFrom) {
+      const configured = nativeChatPermissionModeLabel(fellBackFrom, t)
+      const agent = botAgentLabel(bot.agent)
+      return hostLabel
+        ? t(
+            'settings.bots.permissionDefaultTooltipFallbackOnHost',
+            'From Settings → Agents on {{host}}. {{agent}} has no {{configured}}, so it starts in {{mode}}.',
+            { host: hostLabel, agent, configured, mode: resolvedLabel }
           )
-        })}
-      </SettingsInsetGroup>
+        : t(
+            'settings.bots.permissionDefaultTooltipFallback',
+            'From Settings → Agents. {{agent}} has no {{configured}}, so it starts in {{mode}}.',
+            { agent, configured, mode: resolvedLabel }
+          )
+    }
+    return hostLabel
+      ? t('settings.bots.permissionDefaultTooltipOnHost', 'From Settings → Agents on {{host}}', {
+          host: hostLabel
+        })
+      : t('settings.bots.permissionDefaultTooltip', 'From Settings → Agents')
+  }
+  const agentsLink =
+    controlsOff || offline ? (
+      <span className="whitespace-nowrap">
+        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+      </span>
+    ) : (
+      <button
+        type="button"
+        onClick={openAgents}
+        className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
+      >
+        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+      </button>
+    )
+
+  type ChoiceSpec = {
+    key: string
+    on: boolean
+    icon: React.ReactNode
+    title: string
+    detail: string
+    tooltip?: string
+    select: () => void
+  }
+  const ownLabel = t('settings.agents.permissionOwnShort', 'Own settings')
+  const choices: ChoiceSpec[] = [
+    ...(defaultIsOwn
+      ? [
+          {
+            key: 'own',
+            on: pinned === null,
+            icon: <Settings />,
+            title: ownLabel,
+            detail: t(
+              'settings.bots.permissionOwnDescription',
+              'Uses {{agent}}’s own permission settings',
+              { agent: botAgentLabel(bot.agent) }
+            ),
+            tooltip: defaultTooltip(ownLabel),
+            select: () => void update({ permissionMode: null })
+          }
+        ]
+      : []),
+    ...modes.map((mode) => {
+      const Icon = NATIVE_CHAT_PERMISSION_MODE_ICONS[mode]
+      const isDefault = defaultMode === mode
+      const checked = asksNoApprovals
+        ? mode === 'full-access'
+        : pinned
+          ? pinned === mode
+          : isDefault
+      const title = nativeChatPermissionModeLabel(mode, t)
+      return {
+        key: mode,
+        on: checked,
+        icon: <Icon />,
+        title,
+        detail: nativeChatPermissionModeDescription(mode, bot.agent, t),
+        tooltip: isDefault ? defaultTooltip(title) : undefined,
+        select: () => void update({ permissionMode: mode })
+      }
+    })
+  ]
+  const activeIndex = Math.max(
+    0,
+    choices.findIndex((item) => item.on)
+  )
+  const moveRadio = (event: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const delta =
+      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (delta === 0 || choices.length <= 1) {
+      return
+    }
+    event.preventDefault()
+    const nextIndex = (index + delta + choices.length) % choices.length
+    const group = event.currentTarget.closest('[role="radiogroup"]')
+    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+    radios?.[nextIndex]?.focus()
+    choices[nextIndex]?.select()
+  }
+
+  const unreadableText = hostLabel
+    ? t(
+        'settings.bots.permissionHostUnreadableOnHost',
+        'Default: can’t read {{host}} right now · From {{link}} on {{host}}',
+        { host: hostLabel, link: LINK_SLOT }
+      )
+    : t(
+        'settings.bots.permissionHostUnreadable',
+        'Default: can’t read {{host}} right now · From {{link}}',
+        { host: computer, link: LINK_SLOT }
+      )
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {!asksNoApprovals && !defaultKnown ? (
+        <p className="px-3 text-xs leading-[17px] text-muted-foreground">
+          {renderWithLink(unreadableText, agentsLink)}
+        </p>
+      ) : null}
+      <div role="radiogroup" aria-label={t('settings.bots.permissions', 'Permissions')}>
+        <SettingsInsetGroup>
+          {choices.map((item, index) => (
+            <div
+              key={item.key}
+              data-inset-row=""
+              data-row-icon=""
+              className={cn(
+                'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px] transition-colors',
+                !rowDisabled ? 'has-[>[role="radio"]:hover]:bg-accent/60' : null
+              )}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={item.on}
+                disabled={rowDisabled}
+                tabIndex={rowDisabled ? -1 : index === activeIndex ? 0 : -1}
+                onClick={item.select}
+                onKeyDown={(event) => moveRadio(event, index)}
+                className="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 text-left outline-none focus-visible:bg-accent/60 disabled:pointer-events-none"
+              >
+                <span className="flex w-4 shrink-0 self-start justify-center pt-px text-muted-foreground [&_svg]:size-4">
+                  {item.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium leading-[18px]">{item.title}</span>
+                  <span className="block break-words text-xs leading-4 text-muted-foreground">
+                    {item.detail}
+                  </span>
+                </span>
+              </button>
+              {item.tooltip ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={rowDisabled}
+                      onClick={openAgents}
+                      aria-description={item.tooltip}
+                      className="inline-flex h-5 shrink-0 items-center rounded border border-input px-1.5 text-[11px] font-medium leading-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+                    >
+                      {defaultShort}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-[260px]">
+                    {item.tooltip}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
+              <span className="flex w-4 shrink-0 justify-center">
+                {item.on ? <Check aria-hidden className="size-4 text-foreground" /> : null}
+              </span>
+            </div>
+          ))}
+        </SettingsInsetGroup>
+      </div>
+      {!asksNoApprovals && pinned ? (
+        <p className="flex flex-wrap items-baseline gap-x-1.5 px-3 text-xs leading-[17px] text-muted-foreground">
+          <span>
+            {t('settings.bots.permissionPinned', '{{name}} always starts in {{mode}}', {
+              name: bot.name,
+              mode: nativeChatPermissionModeLabel(pinned, t)
+            })}
+          </span>
+          <span aria-hidden>·</span>
+          <button
+            type="button"
+            disabled={controlsOff}
+            onClick={() => void update({ permissionMode: null })}
+            className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground disabled:pointer-events-none"
+          >
+            {t('settings.bots.permissionReset', 'Reset to default')}
+          </button>
+        </p>
+      ) : null}
+      {asksNoApprovals ? null : (
+        <p className="px-3 text-xs leading-[17px] text-muted-foreground">
+          {t(
+            'settings.bots.permissionsDescription',
+            'The starting permission for new sessions. Anything beyond it asks in the session.',
+            { name: bot.name }
+          )}
+        </p>
+      )}
     </div>
   )
 }

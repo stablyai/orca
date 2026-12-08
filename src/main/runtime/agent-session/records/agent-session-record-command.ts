@@ -1,8 +1,12 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionProviderConversationTitle,
+  AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   cancelAgentSessionUsageLimitContinue,
+  clearAgentSessionUsageLimitContinue,
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -31,9 +35,9 @@ import {
   type AgentSessionInstructionsReceipt
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
-import type { ChatModelFallback } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import {
   markAgentSessionModelFallback,
+  type AgentSessionModelFallbackCommand,
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
   replaceAgentSessionRecordOptions,
@@ -42,6 +46,7 @@ import {
 } from './agent-session-record-options'
 import {
   setAgentSessionRecordConversationName,
+  setAgentSessionRecordProviderConversationTitle,
   setAgentSessionRecordUserName,
   type AgentSessionUserNameExpectation,
   type AgentSessionUserNameWrite
@@ -57,6 +62,12 @@ type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>
 export type AgentSessionRecordCommand =
   | { kind: 'name'; name: string | null; now: number }
   | {
+      kind: 'provider-title'
+      title: AgentSessionProviderConversationTitle | null
+      provider?: string
+      now: number
+    }
+  | {
       kind: 'user-name'
       name: string
       write: AgentSessionUserNameWrite
@@ -66,7 +77,7 @@ export type AgentSessionRecordCommand =
   | {
       kind: 'name-if-current'
       name: string | null
-      expected: string | null
+      expected?: string | null
       contextId: string | null
       now: number
     }
@@ -74,7 +85,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
-  | { kind: 'model-fallback'; fallback: ChatModelFallback | null; now: number }
+  | AgentSessionModelFallbackCommand
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
   | {
       kind: 'prove'
@@ -96,6 +107,7 @@ export type AgentSessionRecordCommand =
       args: WithoutRecord<typeof releaseAgentSessionOwnerAfterSurfaceClose>
     }
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
+  | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
@@ -115,8 +127,8 @@ export type AgentSessionRecordCommand =
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
 }
-  ? { record: AgentSessionRecord; applied: boolean }
-  : C extends { kind: 'name-if-current' | 'sleep' }
+  ? { record: AgentSessionRecord; applied: boolean; changed: boolean }
+  : C extends { kind: 'name-if-current' | 'sleep' | 'model-fallback' | 'model-fallback-end' }
     ? AgentSessionRecord | null
     : AgentSessionRecord
 
@@ -132,6 +144,14 @@ export function applyAgentSessionRecordCommand(
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
+    case 'provider-title':
+      next = setAgentSessionRecordProviderConversationTitle(
+        record,
+        command.title,
+        command.now,
+        command.provider
+      )
+      break
     case 'user-name': {
       const result = setAgentSessionRecordUserName(
         record,
@@ -145,7 +165,8 @@ export function applyAgentSessionRecordCommand(
     case 'name-if-current':
       if (
         record.conversationNameSource === 'user' ||
-        (record.conversationName ?? null) !== command.expected ||
+        (command.expected !== undefined &&
+          (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
       ) {
         return { record, result: null }
@@ -165,8 +186,10 @@ export function applyAgentSessionRecordCommand(
       next = recordAgentSessionRanOptions(record, command.args)
       break
     case 'model-fallback':
-      next = markAgentSessionModelFallback(record, command.fallback, command.now)
-      break
+    case 'model-fallback-end': {
+      const marked = markAgentSessionModelFallback(record, command)
+      return { record: marked ?? record, result: marked }
+    }
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break
@@ -211,6 +234,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'cancel-continue':
       next = cancelAgentSessionUsageLimitContinue(record, command.cut)
+      break
+    case 'clear-cancel-continue':
+      next = clearAgentSessionUsageLimitContinue(record, command.cut)
       break
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }

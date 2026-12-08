@@ -7,7 +7,8 @@ import {
 import { modelReturnNotice } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { hasVerifiedAccountRoom } from '../../../../shared/agent-accounts/account-tier-burn'
+import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 
@@ -16,7 +17,8 @@ type Deps = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue' | 'lau
 }
 
 /** The model this send runs on while the chat's fallback is in force. The fallback ends here, at
- *  the next send, once the account the chat launches on reads room for the chat's own model. */
+ *  the next send, once a fresh reading of the account the chat launches on shows room for the
+ *  chat's own model. Anything short of that keeps the fallback. */
 export async function structuredSendFallbackModel(
   deps: Deps,
   ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'logger'>,
@@ -33,21 +35,39 @@ export async function structuredSendFallbackModel(
   if (!model || !window) {
     return model
   }
-  const home = await deps.launchAccountHome?.(record, 'identity').catch(() => null)
-  const usage = home
-    ? await deps.usageLimitAutoContinue
-        ?.accountUsage?.(record.provider, home)
-        .catch(() => undefined)
-    : undefined
-  const at = now()
-  if (!hasVerifiedAccountRoom(usage?.account?.read(), at, window)) {
+  const auto = deps.usageLimitAutoContinue
+  const witness = () => auto?.accountWitness?.(record.provider)
+  const read = witness()
+  try {
+    const home = await deps.launchAccountHome?.(record, 'identity')
+    const usage = home ? await auto?.accountUsage?.(record.provider, home) : undefined
+    const reading = usage?.account?.read()
+    const at = now()
+    const hasRoom =
+      reading?.status === 'ok' &&
+      at - reading.updatedAt <= STALE_THRESHOLD_MS &&
+      Boolean(reading[window]) &&
+      subscriptionSpentUntil(reading, window, at) === undefined
+    // An account move while the reading was fetched makes it another account's.
+    if (!hasRoom || witness() !== read) {
+      return model
+    }
+    const ended = await deps.store.updateRecord(record.sessionId, {
+      kind: 'model-fallback-end',
+      fallback,
+      now: at
+    })
+    if (!ended) {
+      return model
+    }
+  } catch (error) {
+    ctx.logger.warn('ending the model fallback failed', {
+      scope: 'chat-model-return',
+      sessionId: record.sessionId,
+      error
+    })
     return model
   }
-  await deps.store.updateRecord(record.sessionId, {
-    kind: 'model-fallback',
-    fallback: null,
-    now: at
-  })
   await ctx.journal
     .appendItem(
       { provider: 'orca', clientMessageId: `model-return:${fallback.turnItemId}` },

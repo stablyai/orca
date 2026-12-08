@@ -120,6 +120,12 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!selector) {
       throw new RuntimeClientError('invalid_argument', 'Missing --bot')
     }
+    if (fallbackModel && clearFallback) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --fallback-model or --no-fallback-model, not both'
+      )
+    }
     if (!model && !fallbackModel && !clearFallback) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -130,7 +136,8 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
       botId: bot.id,
       updates: {
-        ...(model && model !== bot.launch?.model ? { launch: { ...bot.launch, model } } : {}),
+        // The old model's options do not carry over to another model.
+        ...(model && model !== bot.launch?.model ? { launch: { model } } : {}),
         ...(fallbackModel ? { fallbackModel } : clearFallback ? { fallbackModel: null } : {})
       }
     })
@@ -177,11 +184,16 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot list': async ({ client, json }) => {
+    const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
-    }>('bots.roster', { ...callerChat(), allComputers: true })
+    }>('bots.roster', {
+      ...callerChat(),
+      ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
+      allComputers: true
+    })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)

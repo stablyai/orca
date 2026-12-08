@@ -9,77 +9,15 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
+import {
+  hostCooldownAccountKey,
+  resolveNextHostAccount,
+  selectNextHostAccount
+} from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
-
-it('returns to the highest tier after its reset and only pulls eligible reserve accounts', async () => {
-  await withClaudeAccounts(
-    ['first', 'second', 'active', 'reserve', 'paused'],
-    ['active', 'second', 'paused', 'reserve', 'first'],
-    async ({ homeOf, transcriptPath, settings }) => {
-      settings.providerAccountTiers = {
-        claude: {
-          tiers: [
-            { id: 'primary', name: 'Primary', reserve: false },
-            { id: 'backup', name: 'Backup', reserve: false },
-            { id: 'reserve', name: 'Reserve', reserve: true }
-          ],
-          accountTier: { active: 'backup', second: 'backup', paused: 'reserve', reserve: 'reserve' }
-        }
-      }
-      settings.pausedAccounts = { claude: ['paused'] }
-      const pick = (
-        readings: [string, ProviderRateLimits][],
-        cooldowns?: Record<string, number>,
-        now = NOW
-      ) =>
-        selectNextHostAccount({
-          provider: 'claude',
-          settings,
-          observations: indexAccountUsageObservations(
-            null,
-            readings.map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
-          ),
-          cooldowns,
-          launchEnv: {},
-          activeAccount: { id: 'active', home: homeOf('active') },
-          affectedChats: [
-            {
-              record: agentSessionRecordFixture({
-                sessionId: 'cut-tiered',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('active') }
-              }),
-              transcriptPath
-            }
-          ],
-          now
-        })
-      const first: [string, ProviderRateLimits] = ['first', sessionReading('first', 100, 0.1)]
-      const second: [string, ProviderRateLimits] = ['second', sessionReading('second', 10, 1)]
-      const reserve: [string, ProviderRateLimits] = ['reserve', sessionReading('reserve', 0, 1)]
-      const paused: [string, ProviderRateLimits] = ['paused', sessionReading('paused', 0, 1)]
-      await expect(pick([first, second, reserve])).resolves.toMatchObject({ id: 'second' })
-      await expect(
-        pick([first, second, reserve], undefined, NOW + HOUR / 10)
-      ).resolves.toMatchObject({ id: 'first' })
-      await expect(pick([first, reserve])).resolves.toBeUndefined()
-      settings.reserveAllowed = { claude: true }
-      await expect(pick([first, reserve])).resolves.toEqual({
-        id: 'reserve',
-        label: 'reserve@example.test'
-      })
-      settings.reserveAllowed = { claude: false }
-      const cooldown = { second: NOW + HOUR }
-      await expect(pick([first, reserve, paused], cooldown)).resolves.toMatchObject({
-        id: 'reserve',
-        reserveCrunch: true
-      })
-      await expect(pick([first, paused], cooldown)).resolves.toBeUndefined()
-    }
-  )
-})
 
 function sessionReading(
   accountId: string | null,
@@ -312,13 +250,13 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
   )
 })
 
-it('picks by the chat model from usage reads and falls back only when no account has room for it', async () => {
+it('falls back only when no account has room for the chat model, and only to one with shared room', async () => {
   await withClaudeAccounts(
-    ['active', 'full', 'failed', 'unread', 'room'],
-    ['active', 'full', 'failed', 'unread', 'room'],
+    ['active', 'capped', 'full', 'room'],
+    ['active', 'capped', 'full', 'room'],
     async ({ homeOf, transcriptPath, settings }) => {
-      const fable = (accountId: string, usedPercent: number): ProviderRateLimits => ({
-        ...sessionReading(accountId, 10, 1),
+      const fable = (accountId: string, usedPercent: number, sessionPercent = 10) => ({
+        ...sessionReading(accountId, sessionPercent, 1),
         fableWeekly: {
           usedPercent,
           resetsAt: NOW + 24 * HOUR,
@@ -326,12 +264,7 @@ it('picks by the chat model from usage reads and falls back only when no account
           resetDescription: null
         }
       })
-      const failed: ProviderRateLimits = {
-        ...fable('failed', 0),
-        status: 'error',
-        error: 'rate limited'
-      }
-      const pick = (readings: ProviderRateLimits[], model: string, fallbackModel?: string) =>
+      const pick = (readings: ProviderRateLimits[], model: string, modelFallback: boolean) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
@@ -355,26 +288,26 @@ it('picks by the chat model from usage reads and falls back only when no account
               transcriptPath
             }
           ],
-          ...(fallbackModel ? { fallbackModel } : {}),
+          modelFallback,
           now: NOW
         })
 
-      // Full, failed and unread accounts are no target for a Fable chat; the one with room is.
-      const readings = [fable('full', 100), failed, fable('room', 3)]
-      await expect(pick(readings, 'fable', 'opus')).resolves.toEqual({
+      // `capped` has spent its shared session window, so it serves no model at all.
+      const capped = fable('capped', 0, 100)
+      const withRoom = [capped, fable('full', 100), fable('room', 3)]
+      await expect(pick(withRoom, 'fable', true)).resolves.toEqual({
         id: 'room',
         label: 'room@example.test'
       })
-      // No Fable room anywhere: the chat waits unless a fallback model is set.
-      const spent = [fable('full', 100), failed, fable('room', 100)]
-      await expect(pick(spent, 'fable')).resolves.toBeUndefined()
-      await expect(pick(spent, 'fable', 'opus')).resolves.toEqual({
+      const spent = [capped, fable('full', 100), fable('room', 100)]
+      await expect(pick(spent, 'fable', false)).resolves.toBeUndefined()
+      await expect(pick(spent, 'fable', true)).resolves.toEqual({
         id: 'full',
         label: 'full@example.test',
         modelFallback: true
       })
       // A chat on a model with no window of its own is judged by the shared windows alone.
-      await expect(pick(spent, 'opus', 'sonnet')).resolves.toEqual({
+      await expect(pick(spent, 'opus', true)).resolves.toEqual({
         id: 'full',
         label: 'full@example.test'
       })
@@ -444,3 +377,158 @@ it('skips paused destinations, still switches away from a paused active account,
     ).resolves.toBeUndefined()
   })
 })
+
+it('never picks a signed-out account, however old the sign-in verdict, until it signs in again', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const signedOutC: ProviderRateLimits = {
+        provider: 'claude',
+        updatedAt: NOW - 10 * HOUR,
+        status: 'error',
+        error: 'Sign in again to use this account.',
+        session: null,
+        weekly: null,
+        usageMetadata: {
+          failureKind: 'missing-credentials',
+          attemptedAccount: { accountId: 'c', runtime: 'host', wslDistro: null }
+        }
+      }
+      const signedInAt = (at: number) =>
+        settings.claudeManagedAccounts.map((account) =>
+          account.id === 'c' ? { ...account, lastAuthenticatedAt: at } : account
+        )
+      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutC) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings: { ...settings, claudeManagedAccounts: accounts },
+          observations: indexAccountUsageObservations(null, [
+            { accountId: 'c', rateLimits: observed }
+          ]),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-signed-out',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+              }),
+              transcriptPath
+            }
+          ],
+          now: NOW
+        })
+
+      await expect(pick()).resolves.toMatchObject({ id: 'a' })
+      // Signing c in again after that verdict makes it eligible.
+      await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      // A later network error keeps the sign-out until c signs in again.
+      const networkError: ProviderRateLimits = {
+        ...signedOutC,
+        updatedAt: NOW - HOUR,
+        error: 'Claude usage is unavailable.',
+        usageMetadata: {
+          failureKind: 'network',
+          attemptedAccount: signedOutC.usageMetadata?.attemptedAccount
+        }
+      }
+      const kept = withSignOutVerdict(networkError, networkError, signedOutC)
+      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
+
+      // A login whose access and refresh tokens are both past their stored expiry can't renew.
+      await writeFile(
+        join(homeOf('a'), '.credentials.json'),
+        JSON.stringify({
+          claudeAiOauth: {
+            accessToken: 'fixture-only',
+            expiresAt: 1,
+            refreshToken: 'fixture-only',
+            refreshTokenExpiresAt: 1
+          }
+        })
+      )
+      await expect(pick()).resolves.toBeUndefined()
+      await writeFile(
+        join(homeOf('a'), '.credentials.json'),
+        JSON.stringify({
+          claudeAiOauth: { refreshToken: 'fixture-only', refreshTokenExpiresAt: 1 }
+        })
+      )
+      await expect(pick()).resolves.toBeUndefined()
+    }
+  )
+})
+
+const skipCases: {
+  label: string
+  ids: string[]
+  paused?: string[]
+  removeCreds?: string
+  cooldowns?: Record<string, number>
+  missingTranscript?: boolean
+  expected: string
+}[] = [
+  { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
+  { label: 'all-paused', ids: ['a', 'b'], paused: ['b'], expected: 'all-paused' },
+  { label: 'not-signed-in', ids: ['a', 'b'], removeCreds: 'b', expected: 'not-signed-in' },
+  {
+    label: 'all-cooling-down',
+    ids: ['a', 'b'],
+    cooldowns: { b: NOW + HOUR },
+    expected: 'all-cooling-down'
+  },
+  {
+    label: 'history-cannot-move',
+    ids: ['a', 'b'],
+    missingTranscript: true,
+    expected: 'history-cannot-move'
+  },
+  {
+    label: 'precedence cooling over paused',
+    ids: ['a', 'b', 'c'],
+    paused: ['b'],
+    cooldowns: { c: NOW + HOUR },
+    expected: 'all-cooling-down'
+  },
+  {
+    label: 'precedence paused over not-signed-in',
+    ids: ['a', 'b', 'c'],
+    paused: ['b'],
+    removeCreds: 'c',
+    expected: 'all-paused'
+  }
+]
+
+it.each(skipCases)(
+  'resolveNextHostAccount returns skip reason: $label',
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected }) => {
+    await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
+      if (removeCreds) {
+        await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
+      }
+      const result = await resolveNextHostAccount({
+        provider: 'claude',
+        settings: { ...settings, pausedAccounts: paused ? { claude: paused } : {} },
+        observations: undefined,
+        cooldowns,
+        launchEnv: {},
+        activeAccount: { id: 'a', home: homeOf('a') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'cut-reason',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') }
+            }),
+            transcriptPath: missingTranscript ? undefined : transcriptPath
+          }
+        ],
+        now: NOW
+      })
+      expect(result).toEqual({ reason: expected })
+    })
+  }
+)

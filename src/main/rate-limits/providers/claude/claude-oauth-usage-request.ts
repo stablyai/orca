@@ -73,6 +73,7 @@ type ClaudeOAuthRequestOptions = {
   method?: 'GET' | 'POST'
   body?: string
   timeoutMs?: number
+  userAgent?: string
   shouldAbortBeforeSend?: () => boolean
   onBeforeDispatch?: () => void
 }
@@ -88,7 +89,7 @@ function oauthRequestInit(
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',
-      'User-Agent': 'claude-code/2.1.0',
+      'User-Agent': options.userAgent ?? 'claude-code/2.1.0',
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
     },
     ...(options.body !== undefined ? { body: options.body } : {}),

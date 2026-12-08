@@ -9,7 +9,8 @@ export type ChatModelFallback = {
   at: number
 }
 
-const MAX_MODEL_CHARS = 512
+// The send model's own limit, so a saved fallback is never one a send refuses.
+const MAX_MODEL_CHARS = 256
 const MAX_TURN_ITEM_ID_CHARS = 512
 
 const isBounded = (value: unknown, max: number): value is string =>
@@ -32,6 +33,9 @@ export function isChatModelFallback(value: unknown): value is ChatModelFallback 
   )
 }
 
+export const sameChatModelFallback = (a: ChatModelFallback, b: ChatModelFallback): boolean =>
+  a.turnItemId === b.turnItemId && a.at === b.at && a.from === b.from && a.to === b.to
+
 /** `modelFallback` is read as saved: a malformed one counts as none. */
 type ModelFacts = Pick<AgentSessionRecord, 'options'> & { modelFallback?: unknown }
 
@@ -39,20 +43,6 @@ type ModelFacts = Pick<AgentSessionRecord, 'options'> & { modelFallback?: unknow
 export function activeChatModelFallback(record: ModelFacts): ChatModelFallback | null {
   const fallback = record.modelFallback
   return isChatModelFallback(fallback) && record.options?.model === fallback.from ? fallback : null
-}
-
-export type ChatModelState = {
-  /** The model picked for the chat; a usage limit never changes it. */
-  preferred: string | null
-  /** The model the chat's next send runs on. */
-  effective: string | null
-  fallback: ChatModelFallback | null
-}
-
-export function chatModelState(record: ModelFacts): ChatModelState {
-  const preferred = record.options?.model || null
-  const fallback = activeChatModelFallback(record)
-  return { preferred, effective: fallback?.to ?? preferred, fallback }
 }
 
 /** The model a send runs on while a fallback is in force; a send that names another model keeps it. */
@@ -78,15 +68,20 @@ export function modelUsageWindow(
     : undefined
 }
 
-/** One account selection serves every chat it moves, so they fall back together or not at all. */
-export function sharedModelFallback<Chat extends { record: AgentSessionRecord }>(
+export type SharedModelFallback<Chat> = { to: string; chats: readonly Chat[] }
+
+/** One account selection serves every chat it moves, so the chats on a model with its own window
+ *  fall back together or not at all. A chat on another model runs on that account as it is. */
+export function sharedModelFallback<Chat extends { record: Pick<AgentSessionRecord, 'options'> }>(
   provider: string,
   chats: readonly Chat[],
-  fallbackOf: ((record: AgentSessionRecord) => string | undefined) | undefined
-): { to: string; chats: readonly Chat[] } | undefined {
+  fallbackOf: ((record: Chat['record']) => string | undefined) | undefined
+): SharedModelFallback<Chat> | undefined {
   const metered = chats.filter(({ record }) => modelUsageWindow(provider, record.options?.model))
   const to = metered.length ? fallbackOf?.(metered[0].record) : undefined
-  return to && metered.every(({ record }) => fallbackOf?.(record) === to)
+  return to &&
+    !modelUsageWindow(provider, to) &&
+    metered.every(({ record }) => fallbackOf?.(record) === to)
     ? { to, chats: metered }
     : undefined
 }

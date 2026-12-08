@@ -39,10 +39,6 @@ import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
-import {
-  normalizeProviderAccountTiers,
-  normalizeReserveAllowed
-} from '../../../../shared/settings/provider-account-tiers'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -227,8 +223,6 @@ export function normalizeLoadedGlobalSettings(
       claude: parsed.settings?.claudeManagedAccounts,
       codex: parsed.settings?.codexManagedAccounts
     }),
-    providerAccountTiers: normalizeProviderAccountTiers(parsed.settings?.providerAccountTiers),
-    reserveAllowed: normalizeReserveAllowed(parsed.settings?.reserveAllowed),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,
     sourceControlGroupOrder: normalizedSourceControlGroupOrder,
