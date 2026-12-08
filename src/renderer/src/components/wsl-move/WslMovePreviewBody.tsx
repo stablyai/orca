@@ -108,7 +108,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
             ) : null}
           </div>
         ) : null}
-        <WslMoveNotMovingList lines={props.notMoving} onRepair={props.onRepair} />
+        <WslMoveNotMovingList lines={props.notMoving} distro={distro} onRepair={props.onRepair} />
         {preview === null && selected.length > 0 ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <LoadingSpinner className="size-3.5" />

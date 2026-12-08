@@ -13,10 +13,13 @@ import { readWslMoveMappedDrives } from '../../persistence/moving-wsl-projects/m
 import { repairWslMoveWindowsGitWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-worktree-repair'
 import { isWslMoveRunning } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { readConfirmedRunningWslDistros } from '../../wsl/discovery/wsl-background-distro-gate'
+import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
+
+/** A fresh read that honors a recent stop: only a running distro may have its share touched. */
+const isDistroRunning = (distro: string): Promise<boolean> => isWslDistroRunning(distro)
 
 export const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
 
@@ -34,15 +37,6 @@ function parseRequest(request: unknown): WslMoveWorktreeRepairRequest | null {
   return typeof distro === 'string' && distro && typeof repoId === 'string' && repoId
     ? { distro, repoId }
     : null
-}
-
-async function isDistroRunning(distro: string): Promise<boolean> {
-  const read = await readConfirmedRunningWslDistros()
-  // Unconfirmed counts as stopped: only a fresh read may let the share be touched.
-  return (
-    read.status === 'confirmed' &&
-    read.distros.some((name) => name.toLowerCase() === distro.toLowerCase())
-  )
 }
 
 export function registerWslMoveWorktreeRepairHandler(
@@ -75,6 +69,10 @@ export function registerWslMoveWorktreeRepairHandler(
       if (!repo || !isLocalWslMoveRow(repo)) {
         return failed('repo-missing')
       }
+      // First: reading the drive's root goes through the share, which boots a stopped distro.
+      if (!(await isDistroRunning(parsed.distro))) {
+        return { outcome: 'distro-stopped', distro: parsed.distro }
+      }
       const drives = await readWslMoveMappedDrives(
         { repos: [repo], folderWorkspaces: [] },
         parsed.distro,
@@ -93,9 +91,9 @@ export function registerWslMoveWorktreeRepairHandler(
               timeoutMs: REPAIR_TIMEOUT_MS
             })
             if (result.code !== 0) {
-              console.warn('[wsl-move] git worktree repair failed:', result.code, result.stderr)
+              console.warn('[wsl-move] git', args[0], 'failed:', result.code, result.stderr)
             }
-            return result.code === 0
+            return { ok: result.code === 0, stdout: result.stdout }
           }
         },
         {

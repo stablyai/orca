@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,35 +12,54 @@ import { repairWslMoveWindowsGitWorktrees } from './wsl-move-worktree-repair'
 const DISTRO = 'Ubuntu'
 
 const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 /** The fixture's "distro" is a real folder here, so its Linux paths are readable as they are. */
 const deps = (overrides: { running?: boolean } = {}) => ({
   isDistroRunning: vi.fn(async () => overrides.running ?? true),
-  readablePath: (linuxPath: string) => linuxPath,
+  readablePath: vi.fn((linuxPath: string) => linuxPath),
   runHostGit: vi.fn(async (_distro: string, cwd: string, args: string[]) => {
     try {
-      git(cwd, ...args)
-      return true
+      return { ok: true, stdout: git(cwd, ...args) }
     } catch {
-      return false
+      return { ok: false, stdout: '' }
     }
   })
 })
 
+const repairCalls = (ports: ReturnType<typeof deps>) =>
+  ports.runHostGit.mock.calls.filter(([, , args]) => args[1] === 'repair')
+
 describe('repairWslMoveWindowsGitWorktrees', () => {
   let root: string
   let drive: { letter: string; share: string }
+  let target: {
+    repoPath: string
+    distro: string
+    mappedDrives: { letter: string; share: string }[]
+  }
   const repo: Repo = {
     id: 'app',
     path: 'W:\\main',
     displayName: 'app',
     badgeColor: '#000',
     addedAt: 0
+  }
+
+  const initRepo = (name: string): void => {
+    execFileSync('git', ['init', '-q', '-b', 'main', join(root, name)])
+    git(
+      join(root, name),
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'init'
+    )
   }
 
   /** What Git for Windows writes through `W:`: both links of a linked worktree as drive paths. */
@@ -57,53 +76,46 @@ describe('repairWslMoveWindowsGitWorktrees', () => {
       )
     })
 
+  /** The user removes the stale record themselves (`git worktree remove --force` on Windows). */
+  const dropStaleRecord = (): void =>
+    rmSync(join(root, 'main/.git/worktrees/gone'), { recursive: true })
+
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'wsl-worktree-repair-')))
     drive = { letter: 'W', share: toWindowsWslUncPath(root, DISTRO) }
-    execFileSync('git', ['init', '-q', '-b', 'main', join(root, 'main')])
-    git(
-      join(root, 'main'),
-      '-c',
-      'user.name=t',
-      '-c',
-      'user.email=t@t',
-      'commit',
-      '-q',
-      '--allow-empty',
-      '-m',
-      'init'
-    )
+    target = { repoPath: repo.path, distro: DISTRO, mappedDrives: [drive] }
+    initRepo('main')
     for (const name of ['wt', 'gone']) {
       git(join(root, 'main'), 'worktree', 'add', '-q', join(root, name))
       linkAsWindowsGit(name)
     }
-    // A worktree deleted since: its record stays, and Repair must not delete it.
+    // A worktree deleted since: its record stays.
     rmSync(join(root, 'gone'), { recursive: true, force: true })
   })
 
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  it('rewrites Windows links to Linux paths, keeps a stale record, and the scope then admits the repo', async () => {
+  it('changes nothing while a stale record remains, then repairs every link once it is gone', async () => {
     expect((await scope()).refused).toEqual([
       { kind: 'repo', id: 'app', reason: 'windows-git-worktrees' }
     ])
+    const blocked = deps()
+    expect(await repairWslMoveWindowsGitWorktrees(blocked, target)).toEqual({
+      outcome: 'blocked',
+      createdBy: 'git-for-windows',
+      records: [{ path: 'W:/gone', reason: 'missing' }]
+    })
+    expect(blocked.runHostGit).not.toHaveBeenCalled()
+    expect(readFileSync(join(root, 'wt/.git'), 'utf8')).toContain('W:/main')
+
+    dropStaleRecord()
     const ports = deps()
-    const target = {
-      repoPath: repo.path,
-      distro: DISTRO,
-      mappedDrives: [drive]
-    }
     expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
       outcome: 'repaired',
-      repaired: 1,
-      left: 1
+      repaired: 1
     })
-    // Only the live worktree is named; the stale one is never passed to Git.
-    expect(ports.runHostGit).toHaveBeenCalledWith(DISTRO, join(root, 'main'), [
-      'worktree',
-      'repair',
-      '--',
-      join(root, 'wt')
+    expect(repairCalls(ports)).toEqual([
+      [DISTRO, join(root, 'main'), ['worktree', 'repair', '--', join(root, 'wt')]]
     ])
     expect(readFileSync(join(root, 'main/.git/worktrees/wt/gitdir'), 'utf8').trim()).toBe(
       join(root, 'wt/.git')
@@ -111,41 +123,40 @@ describe('repairWslMoveWindowsGitWorktrees', () => {
     expect(readFileSync(join(root, 'wt/.git'), 'utf8').trim()).toBe(
       `gitdir: ${join(root, 'main/.git/worktrees/wt')}`
     )
-    expect(existsSync(join(root, 'main/.git/worktrees/gone/gitdir'))).toBe(true)
-    // The stale record still blocks; once the user prunes it, the repo moves.
-    expect((await scope()).repoIds).toEqual([])
-    rmSync(join(root, 'main/.git/worktrees/gone'), { recursive: true })
-    expect(await scope()).toEqual({
-      repoIds: ['app'],
-      folderWorkspaceIds: [],
-      refused: []
+    expect(await scope()).toEqual({ repoIds: ['app'], folderWorkspaceIds: [], refused: [] })
+  })
+
+  it('never names a folder whose .git belongs to another repo’s worktree', async () => {
+    dropStaleRecord()
+    // Repo B now owns the folder this repo's record still names.
+    initRepo('other')
+    git(join(root, 'other'), 'worktree', 'add', '-q', join(root, 'taken'))
+    const bLink = readFileSync(join(root, 'taken/.git'), 'utf8')
+    mkdirSync(join(root, 'main/.git/worktrees/taken'))
+    writeFileSync(join(root, 'main/.git/worktrees/taken/gitdir'), 'W:/taken/.git\n')
+    const ports = deps()
+    expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
+      outcome: 'blocked',
+      createdBy: 'git-for-windows',
+      records: [{ path: 'W:/taken', reason: 'other-repo' }]
     })
+    expect(ports.runHostGit).not.toHaveBeenCalled()
+    expect(readFileSync(join(root, 'taken/.git'), 'utf8')).toBe(bLink)
   })
 
   it('is idempotent: a second Repair finds nothing to fix and runs no Git', async () => {
-    const target = {
-      repoPath: repo.path,
-      distro: DISTRO,
-      mappedDrives: [drive]
-    }
+    dropStaleRecord()
     await repairWslMoveWindowsGitWorktrees(deps(), target)
     const again = deps()
     expect(await repairWslMoveWindowsGitWorktrees(again, target)).toEqual({
       outcome: 'repaired',
-      repaired: 0,
-      left: 1
+      repaired: 0
     })
     expect(again.runHostGit).not.toHaveBeenCalled()
   })
 
   it('never reads or runs Git in a stopped distro', async () => {
     const ports = deps({ running: false })
-    ports.readablePath = vi.fn((path: string) => path)
-    const target = {
-      repoPath: repo.path,
-      distro: DISTRO,
-      mappedDrives: [drive]
-    }
     expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
       outcome: 'distro-stopped',
       distro: DISTRO
@@ -154,14 +165,34 @@ describe('repairWslMoveWindowsGitWorktrees', () => {
     expect(ports.runHostGit).not.toHaveBeenCalled()
   })
 
-  it('reports a failure when Git leaves the links as they were', async () => {
+  it('checks the distro again right before Git, and runs none once it stopped', async () => {
+    dropStaleRecord()
     const ports = deps()
-    ports.runHostGit.mockResolvedValue(true)
-    const target = {
-      repoPath: repo.path,
+    ports.isDistroRunning.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
+      outcome: 'distro-stopped',
+      distro: DISTRO
+    })
+    expect(ports.runHostGit).not.toHaveBeenCalled()
+  })
+
+  it('asks for a newer Git when the distro has one older than 2.31, before repairing', async () => {
+    dropStaleRecord()
+    const ports = deps()
+    ports.runHostGit.mockResolvedValue({ ok: true, stdout: 'git version 2.25.1\n' })
+    expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
+      outcome: 'git-too-old',
       distro: DISTRO,
-      mappedDrives: [drive]
-    }
+      version: '2.25.1'
+    })
+    expect(repairCalls(ports)).toEqual([])
+    expect(readFileSync(join(root, 'wt/.git'), 'utf8')).toContain('W:/')
+  })
+
+  it('reports a failure when Git leaves the links as they were', async () => {
+    dropStaleRecord()
+    const ports = deps()
+    ports.runHostGit.mockResolvedValue({ ok: true, stdout: 'git version 2.43.0' })
     expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
       outcome: 'failed',
       detail: 'links-unchanged'

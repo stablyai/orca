@@ -145,27 +145,35 @@ export async function windowsGitWorktreeVerdict(
   return 'ok'
 }
 
+/** A worktree record: its id under `<commonDir>/worktrees` and the link Git wrote there. */
+export type WslMoveWorktreeRecord = { id: string; link: string }
+
 /**
- * The Windows links of the repo's worktree records, live or stale, for the Repair action; read the
- * same way as the verdict. 'windows-git-dir' when the repo's own `.git` file names a Windows path.
+ * The repo's worktree records with Windows links, live or stale, for the Repair action; read the
+ * same way as the verdict. `commonDir` is in the spelling this process reads. 'windows-git-dir'
+ * when the repo's own `.git` file names a Windows path.
  */
-export async function windowsGitWorktreeLinks(
+export async function windowsGitWorktreeRecords(
   repoPath: string,
   distro: string
-): Promise<string[] | 'windows-git-dir'> {
+): Promise<{ commonDir: string; records: WslMoveWorktreeRecord[] } | 'windows-git-dir'> {
   const found = await commonDirOf(repoPath, distro, undefined)
   if (found === null || found === 'windows-git-dir') {
-    return found ?? []
+    return found ?? { commonDir: '', records: [] }
   }
   const admin = join(found.commonDir, 'worktrees')
-  const entries = await readdir(admin).catch((error: unknown) => {
+  const ids = await readdir(admin).catch((error: unknown) => {
     if (isMissing(error)) {
       return []
     }
     throw error
   })
-  const links = await Promise.all(entries.map((entry) => recordLink(join(admin, entry), undefined)))
-  return links.filter((link): link is string => link !== null && isWindowsLink(link))
+  const links = await Promise.all(ids.map((id) => recordLink(join(admin, id), undefined)))
+  const records = ids.flatMap((id, index) => {
+    const link = links[index]
+    return link !== null && isWindowsLink(link) ? [{ id, link }] : []
+  })
+  return { commonDir: found.commonDir, records }
 }
 
 /** Stops waiting at the timeout, and aborts the reads that support it; a hung stat is left. */

@@ -2,7 +2,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslWorktreeRepairResult } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+import type {
+  WslWorktreeRepairBlockedRecord,
+  WslWorktreeRepairResult
+} from '../../../../shared/wsl-move/wsl-worktree-repair-types'
 
 /** True when the caller should check again: the links may have changed. */
 export function reportWslWorktreeRepair(
@@ -21,23 +24,75 @@ export function reportWslWorktreeRepair(
     )
     return false
   }
+  if (result.outcome === 'git-too-old') {
+    toast.error(
+      result.distro
+        ? t(
+            'wslMove.repair.gitTooOld',
+            'Update Git in {{distro}} to 2.31 or newer (it has {{version}}), then choose Repair again.',
+            { distro: result.distro, version: result.version }
+          )
+        : t(
+            'wslMove.repair.windowsGitTooOld',
+            'Update Git for Windows to 2.31 or newer (it has {{version}}), then choose Repair again.',
+            { version: result.version }
+          )
+    )
+    return false
+  }
   if (result.outcome === 'failed') {
     console.warn('[wsl-worktree-repair] failed:', result.detail)
     reportWslWorktreeRepairThrew(t)
     return false
   }
-  if (result.left > 0) {
-    toast.info(
-      t(
-        'wslMove.repair.left',
-        'Repair left {{n}} worktree records as they were: their folders are gone or out of its reach. Nothing was deleted.',
-        { n: result.left }
-      )
-    )
-  } else if (result.repaired > 0) {
+  if (result.outcome === 'blocked') {
+    toast.error(t('wslMove.repair.blockedTitle', 'Repair changed nothing'), {
+      description: wslWorktreeRepairBlockedMessage(result, t),
+      duration: 20_000
+    })
+    return false
+  }
+  if (result.repaired > 0) {
     toast.success(t('wslMove.repair.done', 'Worktree links repaired.'))
   }
   return true
+}
+
+function blockedRecordLine(record: WslWorktreeRepairBlockedRecord, t: Translate): string {
+  switch (record.reason) {
+    case 'missing':
+      return t('wslMove.repair.blockedMissing', '{{path}} (its folder is gone)', record)
+    case 'out-of-reach':
+      return t('wslMove.repair.blockedOutOfReach', '{{path}} (this Git can’t reach it)', record)
+    case 'other-repo':
+      return t(
+        'wslMove.repair.blockedOtherRepo',
+        '{{path}} (its folder now holds another repository’s worktree)',
+        record
+      )
+  }
+}
+
+/**
+ * Why Repair touched nothing, naming each record. The way out is removing that one worktree with
+ * the Git that made it, never a blanket prune, which drops live worktrees' records too.
+ */
+export function wslWorktreeRepairBlockedMessage(
+  result: Extract<WslWorktreeRepairResult, { outcome: 'blocked' }>,
+  t: Translate = translate
+): string {
+  const list = result.records.map((record) => blockedRecordLine(record, t)).join('; ')
+  return result.createdBy === 'git-for-windows'
+    ? t(
+        'wslMove.repair.blockedWindowsGit',
+        'Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.',
+        { list }
+      )
+    : t(
+        'wslMove.repair.blockedWslGit',
+        'Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.',
+        { list }
+      )
 }
 
 export function reportWslWorktreeRepairThrew(t: Translate = translate): void {

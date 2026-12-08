@@ -19,7 +19,7 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
     case 'windows-git-worktrees':
       return t(
         'wslMove.scopeRefused.windowsGitWorktrees',
-        'Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths. Records of worktrees since deleted stay; remove them with git worktree prune from WSL, then move it.'
+        'Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths; it names any worktree it can’t repair.'
       )
     case 'windows-git-dir':
       return t(

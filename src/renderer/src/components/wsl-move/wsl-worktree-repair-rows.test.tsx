@@ -8,6 +8,7 @@ import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-dri
 import { WslDriveProjectBlockers } from '../wsl-drive-project/WslDriveProjectBlockers'
 import { WslMoveNotMovingList } from './WslMoveNotMovingList'
 import { wslMoveNotMovingLines } from './WslMovePreviewBody'
+import { wslWorktreeRepairBlockedMessage } from './wsl-worktree-repair-feedback'
 
 afterEach(cleanup)
 
@@ -42,17 +43,33 @@ describe('the move dialog’s Not moving list', () => {
     ]
   }
 
-  it('offers Repair only on a repo refused for Windows-Git worktree records', async () => {
+  it('offers Repair only on a repo refused for Windows-Git worktree records', () => {
     const onRepair = vi.fn(async () => {})
     const lines = wslMoveNotMovingLines(preview, (ref) => ref.id, 'Ubuntu')
-    const { container, getByRole } = render(
-      <WslMoveNotMovingList lines={lines} onRepair={onRepair} />
+    const { container } = render(
+      <WslMoveNotMovingList lines={lines} distro="Ubuntu" onRepair={onRepair} />
     )
     expect(lines.filter((line) => line.repairRepoId).map((line) => line.name)).toEqual([
       'windows-git-worktrees'
     ])
     expect(buttons(container)).toEqual(['Repair'])
+  })
+
+  it('asks before repairing, saying the worktrees stop working from Windows until the move', () => {
+    const onRepair = vi.fn(async () => {})
+    const lines = wslMoveNotMovingLines(preview, (ref) => ref.id, 'Ubuntu')
+    const { container, getByRole } = render(
+      <WslMoveNotMovingList lines={lines} distro="Ubuntu" onRepair={onRepair} />
+    )
     fireEvent.click(getByRole('button', { name: 'Repair' }))
+    expect(onRepair).not.toHaveBeenCalled()
+    expect(getByRole('alert').textContent).toContain(
+      'Git for Windows and Orca on this computer can’t use them'
+    )
+    fireEvent.click(getByRole('button', { name: 'Cancel' }))
+    expect(buttons(container)).toEqual(['Repair'])
+    fireEvent.click(getByRole('button', { name: 'Repair' }))
+    fireEvent.click(getByRole('button', { name: 'Repair for the move' }))
     expect(onRepair).toHaveBeenCalledWith('windows-git-worktrees')
   })
 
@@ -86,5 +103,35 @@ describe('a C:\\ project’s Git blockers', () => {
     expect(buttons(container)).toEqual(['Repair'])
     fireEvent.click(getByRole('button', { name: 'Repair' }))
     expect(onRepair).toHaveBeenCalledWith('b')
+  })
+})
+
+describe('when Repair can’t fix every record', () => {
+  it('names each one and never advises a blanket prune', () => {
+    const message = wslWorktreeRepairBlockedMessage({
+      outcome: 'blocked',
+      createdBy: 'git-for-windows',
+      records: [
+        { path: 'W:/gone', reason: 'missing' },
+        { path: 'W:/taken', reason: 'other-repo' }
+      ]
+    })
+    expect(message).toContain('W:/gone (its folder is gone)')
+    expect(message).toContain('W:/taken (its folder now holds another repository’s worktree)')
+    expect(message).toContain('git worktree remove --force')
+    expect(message).not.toContain('prune')
+  })
+
+  it('drops the prune advice from the move dialog’s refusal', () => {
+    const lines = wslMoveNotMovingLines(
+      {
+        outcome: 'refused',
+        code: 'wsl_move_nothing_new',
+        refused: [{ kind: 'repo', id: 'a', reason: 'windows-git-worktrees' }]
+      },
+      (ref) => ref.id,
+      'Ubuntu'
+    )
+    expect(lines[0].why).not.toContain('prune')
   })
 })
