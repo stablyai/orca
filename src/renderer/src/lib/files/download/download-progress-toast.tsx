@@ -33,7 +33,7 @@ export function showDownloadProgressToast(
     if (closed || controller.signal.aborted) {
       return
     }
-    renderedAt = Date.now()
+    renderedAt = performance.now()
     toast.loading(
       translate('files.download.progress.title', 'Downloading {{name}}…', { name: fileName }),
       {
@@ -61,7 +61,8 @@ export function showDownloadProgressToast(
     signal: controller.signal,
     update: (receivedBytes) => {
       received = receivedBytes
-      const wait = PROGRESS_RENDER_INTERVAL_MS - (Date.now() - renderedAt)
+      // Why: a monotonic clock; a wall-clock step back would hold every update behind one far timer.
+      const wait = PROGRESS_RENDER_INTERVAL_MS - (performance.now() - renderedAt)
       if (wait <= 0) {
         render()
       } else if (trailingRender === undefined) {
