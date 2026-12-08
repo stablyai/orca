@@ -153,8 +153,8 @@ export class WriteSchedulingOperations {
     return ptyBindingGenerationsForHost(this[writeSchedulingOperationsContext].runtime, hostId)
   }
 
-  getPtyBindingGenerationVersion(): number {
-    return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime)
+  getPtyBindingGenerationVersion(hostId?: WorkspaceSessionPartitionId): number {
+    return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime, hostId)
   }
 
   getHeldLayouts(hostId: WorkspaceSessionPartitionId): PartitionHeldLayout | undefined {

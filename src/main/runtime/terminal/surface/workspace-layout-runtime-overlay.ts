@@ -157,14 +157,15 @@ export function createPartitionOverlay(
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !store) {
     return emptyOverlay(baseLoad)
   }
+  const hasHostGenerationsApi = store.getPtyBindingGenerations !== undefined
   const hostGenerations = store.getPtyBindingGenerations?.(hostId)
   const hasHeldLayoutsApi = store.getHeldLayouts !== undefined
   const held = store.getHeldLayouts?.(hostId)
   const mayHaveGenerations =
     store.getPtyBindingGeneration !== undefined &&
-    (hostGenerations !== undefined
-      ? hostGenerations.size > 0
-      : store.getPtyBindingGenerationVersion?.() !== 0)
+    (hasHostGenerationsApi
+      ? hostGenerations !== undefined && hostGenerations.size > 0
+      : store.getPtyBindingGenerationVersion?.(hostId) !== 0)
   const heldEntries = hasHeldLayoutsApi && held ? Object.entries(held) : []
   const transientKeys = hasHeldLayoutsApi ? (baseLoad.refs?.transientTabKeys ?? null) : EMPTY_SET
   if (

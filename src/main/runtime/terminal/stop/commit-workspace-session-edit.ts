@@ -70,26 +70,42 @@ export async function commitWorkspaceSessionEditOnStore(
       : cloneWorkspaceSessionState(stored)
     const next = edit(session)
     if (next instanceof Error) {
-      return { value: next, persist: false }
+      return { value: next, persist: false, writtenHostIds: [] }
     }
     if (!next) {
-      return { value: undefined, persist: false }
+      return { value: undefined, persist: false, writtenHostIds: [] }
     }
+    let writtenWorkspaces: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>> | undefined
+    let skippedEmptyPatch = false
     if (ORCA_LAYOUT_OWNER_IS_MAIN && live.writePatch) {
       const { patch, hasDeletedField } = diffTopLevelPatch(session, next)
-      if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
+      if (!hasDeletedField && Object.keys(patch).length === 0) {
+        skippedEmptyPatch = true
+      } else if (!hasDeletedField && !workspaceSessionPatchNeedsFullNormalization(patch)) {
         const written = sessionPatchWrittenScope(session, patch)
         live.writePatch(patch, hostId, written)
+        if (written) {
+          writtenWorkspaces = new Map([[hostId, written.workspaces]])
+        }
       } else {
         live.writeFull(next, hostId)
       }
     } else {
       live.writeFull(next, hostId)
     }
+    if (skippedEmptyPatch) {
+      return { value: undefined, persist: false, writtenHostIds: [] }
+    }
     const stagedRaw = live.read(hostId)
     const staged = ORCA_LAYOUT_OWNER_IS_MAIN ? stagedRaw : cloneWorkspaceSessionState(stagedRaw)
     return {
       value: undefined,
+      ...(ORCA_LAYOUT_OWNER_IS_MAIN
+        ? {
+            writtenHostIds: [hostId],
+            ...(writtenWorkspaces ? { writtenWorkspaces } : {})
+          }
+        : {}),
       rollback: () => {
         const rollbackPorts = getPorts()!
         const current = rollbackPorts.read(hostId)
