@@ -10,6 +10,8 @@ export type LiveLineExtras = {
   awaitsAgent: boolean
   /** Right under the live turn's line, across its hairline. */
   underTurnBar: boolean
+  /** Only the bare fallback, which the turn line already says: drawn empty, its live region kept mounted. */
+  hidden: boolean
 }
 
 /** The line draws while the host holds the opening send, before its turn record (as desktop). */

@@ -63,10 +63,11 @@ function turnRow(turns: Disclosure) {
   return turns.resolveRow(index, ask)
 }
 
-it('drops a bare "Working…" right under the running turn line, which spins in its place', () => {
+it('hides a bare "Working…" right under the running turn line, which spins in its place', () => {
   const turns = disclose([ask])
 
-  expect(turns.liveLine).toBeNull()
+  // Kept mounted and empty, so its live region is there when the first step fills it.
+  expect(turns.liveLine).toMatchObject({ hidden: true, underTurnBar: true })
   expect(turnRow(turns).turnStatus).not.toBeNull()
   expect(turnRow(turns).turnStatusLive).toBe(true)
 })
@@ -74,14 +75,18 @@ it('drops a bare "Working…" right under the running turn line, which spins in 
 it('keeps a real step under the running turn line, across its hairline', () => {
   const turns = disclose([ask], { activityText: 'Reading 3 files' })
 
-  expect(turns.liveLine).toMatchObject({ activityText: 'Reading 3 files', underTurnBar: true })
+  expect(turns.liveLine).toMatchObject({
+    activityText: 'Reading 3 files',
+    underTurnBar: true,
+    hidden: false
+  })
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
 it('keeps a thinking line under the running turn line', () => {
   const turns = disclose([ask], { thinking: true })
 
-  expect(turns.liveLine).toMatchObject({ thinking: true, underTurnBar: true })
+  expect(turns.liveLine).toMatchObject({ thinking: true, underTurnBar: true, hidden: false })
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
@@ -96,21 +101,21 @@ it('keeps the live reasoning line under the hairline; its own row draws nothing 
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
-it('drops "Waiting for <agent>…" right under the running turn line too, and shows the step once one lands', () => {
+it('hides "Waiting for <agent>…" right under the running turn line too, and shows the step once one lands', () => {
   // The line would name the agent here: nothing has answered the message yet.
   const waiting = disclose([ask])
-  expect(waiting.liveLine).toBeNull()
+  expect(waiting.liveLine).toMatchObject({ awaitsAgent: true, hidden: true })
   expect(turnRow(waiting).turnStatusLive).toBe(true)
 
   const stepping = disclose([ask], { activityText: 'Reading 3 files' })
-  expect(stepping.liveLine).toMatchObject({ awaitsAgent: true, underTurnBar: true })
+  expect(stepping.liveLine).toMatchObject({ awaitsAgent: true, underTurnBar: true, hidden: false })
   expect(turnRow(stepping).turnStatusLive).toBeUndefined()
 })
 
 it('keeps the bare line when rows lie between it and the turn line', () => {
   const turns = disclose([ask, reply])
 
-  expect(turns.liveLine).toMatchObject({ activityText: null, underTurnBar: false })
+  expect(turns.liveLine).toMatchObject({ activityText: null, underTurnBar: false, hidden: false })
   expect(turnRow(turns).turnStatusLive).toBeUndefined()
 })
 
