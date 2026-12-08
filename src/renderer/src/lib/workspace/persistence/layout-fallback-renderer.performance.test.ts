@@ -9,6 +9,7 @@ import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
+import { layoutFrameFlushPatch } from '@/runtime/workspace-layout/frames/workspace-layout-frame-builds'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
@@ -34,7 +35,10 @@ import {
 } from './main-owned-session-saves'
 import { setWindowOwnership } from './main-owned-session-write-dedup.test-fixture'
 import { PartitionSaveIndex } from './partition-save-index'
-import type { SessionApi } from './workspace-session-host-persistence'
+import {
+  buildWorkspaceSessionHostSnapshots,
+  type SessionApi
+} from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 
 function seedJinjingRendererStore(
@@ -181,6 +185,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(patchEntriesCalls).toBe(2)
       expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.host_routing_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.view_record_whole_workspaces')).toBe(0)
@@ -234,6 +239,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       expect(popPatchEntriesCalls).toBe(1)
       expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
+      expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.partition_index_rebuild')).toBe(0)
       expect(readLayoutFallbackCounter('renderer_save.view_record_loader_fallback')).toBe(0)
     } finally {
@@ -340,6 +346,11 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
       }
     })
     expect(readLayoutFallbackCounter('renderer_save.view_record_loader_fallback')).toBe(1)
+
+    // 7. Whole-snapshot persist (quit / phone terminal close / project-move pause) -> 1 whole_snapshot_persist
+    resetLayoutFallbackCounters()
+    buildWorkspaceSessionHostSnapshots(localSession, store.getState())
+    expect(readLayoutFallbackCounter('renderer_save.whole_snapshot_persist')).toBe(1)
   })
 
   it('tracks renderer frame store patch and pane-tree redraw full scans at Jinjing scale', () => {
@@ -444,7 +455,33 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
     buildLayoutFrameStorePatch(store.getState(), renameSlices, [ws])
     expect(readLayoutFallbackCounter('renderer_frame.unframed_entities_full_scan')).toBe(1)
 
-    // 4. Releasing a held pane tree scans all cached workspaces -> 1 pane_tree_redraw_full_scan
+    // 4. Incremental workspace frame build stays at 0 full_build_whole_store;
+    // newly drawn / startup / reopened workspace (`fullBuilt`) triggers 1 full_build_whole_store.
+    resetLayoutFallbackCounters()
+    const cache = { [ws]: baseLayout }
+    const emptyHolds = {
+      held: { isTabHeld: () => false, isGroupLayoutHeld: () => false },
+      keepsTerminalLayout: () => false,
+      newRowFields: () => ({}),
+      hidesHosted: 'everyHosted' as const
+    }
+    layoutFrameFlushPatch(
+      store.getState(),
+      cache,
+      { fullBuilt: [], workspaceBuilt: [ws], rebound: [] },
+      emptyHolds
+    )
+    expect(readLayoutFallbackCounter('renderer_frame.full_build_whole_store')).toBe(0)
+
+    layoutFrameFlushPatch(
+      store.getState(),
+      cache,
+      { fullBuilt: [ws], workspaceBuilt: [], rebound: [] },
+      emptyHolds
+    )
+    expect(readLayoutFallbackCounter('renderer_frame.full_build_whole_store')).toBe(1)
+
+    // 5. Releasing a held pane tree scans all cached workspaces -> 1 pane_tree_redraw_full_scan
     resetLayoutFallbackCounters()
     const frameSync = openWorkspaceLayoutFrameSync(store, {
       target: { kind: 'local' },

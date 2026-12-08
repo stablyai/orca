@@ -20,6 +20,8 @@ import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-l
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { applySingleWorkspaceBrowserLayout } from '../../runtime/browser/headless/serve-browser-single-workspace-layout'
 import { withChatTabChanges } from '../../runtime/session-tabs/chat/agent-session-tab-layout'
+import { buildRuntimeTerminalOrphanSession } from '../../runtime/terminal/adoption/runtime-terminal-orphan-session-adoption'
+import { resolveSavedChatForkAnchor } from '../../runtime/terminal/launch/mobile-terminal-chat-fork-create'
 import { collectPartitionedTabAndLeafIds } from '../../runtime/window-ownership/window-view-record-tab-leaf-partition'
 import { fenceSplitWorkspaceViews } from '../../runtime/window-ownership/window-view-split-fence'
 import { windowViewPatchForMain } from '../window-save-view'
@@ -285,14 +287,36 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       )
       expect(readLayoutFallbackCounter('window_pane_detach.whole_partition_load')).toBe(1)
 
-      // 7. withChatTabChanges -> 1 chat_tab_changes.whole_partition_load
+      // 7. withChatTabChanges -> 1 chat_tab_changes.whole_partition_load (switch-off caller only)
       resetLayoutFallbackCounters()
       withChatTabChanges(LOCAL_EXECUTION_HOST_ID, localSession, ws, [
         { open: { sessionId: 'chat-s1', agent: 'claude', tabId: 'chat-t1' } }
       ])
       expect(readLayoutFallbackCounter('chat_tab_changes.whole_partition_load')).toBe(1)
 
-      // 8. applySingleWorkspaceBrowserLayout: 0 on clean workspace, 1 on unplaced terminal row
+      // 8. resolveSavedChatForkAnchor: 0 when rowId absent, 1 whole load when resolving a saved row
+      resetLayoutFallbackCounters()
+      expect(resolveSavedChatForkAnchor(localSession, ws, undefined)).toEqual({})
+      expect(readLayoutFallbackCounter('chat_fork_anchor.whole_partition_load')).toBe(0)
+      resolveSavedChatForkAnchor(localSession, ws, tabId)
+      expect(readLayoutFallbackCounter('chat_fork_anchor.whole_partition_load')).toBe(1)
+
+      // 9. buildRuntimeTerminalOrphanSession -> 1 orphan_adoption.whole_partition_load
+      resetLayoutFallbackCounters()
+      buildRuntimeTerminalOrphanSession({
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        session: localSession,
+        sessionWorktreeId: ws,
+        worktreeId: ws,
+        request: { worktree: ws, expectedTopologyRevision: 0, claims: [] },
+        validated: [],
+        topologyTabsById: new Map(),
+        topologyGroups: [],
+        getDisplayTitle: () => null
+      })
+      expect(readLayoutFallbackCounter('orphan_adoption.whole_partition_load')).toBe(1)
+
+      // 10. applySingleWorkspaceBrowserLayout: 0 on clean workspace, 1 on unplaced terminal row
       resetLayoutFallbackCounters()
       applySingleWorkspaceBrowserLayout(
         LOCAL_EXECUTION_HOST_ID,

@@ -48,6 +48,11 @@ function isContestedWorkspace(
   })
 }
 
+const declineKeyedWrite = (): null => {
+  recordLayoutFallback('renderer_save.keyed_write_declined')
+  return null
+}
+
 export function patchWorkspaceSessionEntriesByHost(
   api: SessionApi,
   fields: readonly SessionRelevantField[],
@@ -55,22 +60,18 @@ export function patchWorkspaceSessionEntriesByHost(
   state: HostPersistenceState,
   acknowledged: AcknowledgedWorkspaceSessionEntries
 ): Promise<SessionWriteOutcome | void> | null {
-  const decline = (): null => {
-    recordLayoutFallback('renderer_save.keyed_write_declined')
-    return null
-  }
   const { patchEntries } = api
   if (!patchEntries) {
-    return decline()
+    return declineKeyedWrite()
   }
   const routing = buildHostSessionRouting(state, true)
   const hostIds = acknowledged.settledHosts(routing, fields)
   if (!hostIds) {
-    return decline()
+    return declineKeyedWrite()
   }
   const entries = build()
   if (!entries) {
-    return decline()
+    return declineKeyedWrite()
   }
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const entriesByHost = new Map<ExecutionHostId, WorkspaceSessionFieldEntries>()
@@ -82,7 +83,7 @@ export function patchWorkspaceSessionEntriesByHost(
         !hostIds.has(hostId) ||
         isContestedWorkspace(state, routing, field, worktreeId)
       ) {
-        return decline()
+        return declineKeyedWrite()
       }
       let hostEntries = entriesByHost.get(hostId)
       if (!hostEntries) {
@@ -97,11 +98,11 @@ export function patchWorkspaceSessionEntriesByHost(
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
   for (const hostId of targetHosts) {
     if (ORCA_LAYOUT_OWNER_IS_MAIN && mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
-      return decline()
+      return declineKeyedWrite()
     }
     const diff = acknowledged.diffEntries(hostId, entriesByHost.get(hostId) ?? {})
     if (!diff) {
-      return decline()
+      return declineKeyedWrite()
     }
     diffs.push([hostId, diff])
   }
@@ -122,7 +123,7 @@ export function patchWorkspaceSessionEntriesByHost(
         hasResentKeys: diff.hasResentKeys
       })
       if (!mapped) {
-        return decline()
+        return declineKeyedWrite()
       }
       if (isEmptyEntriesPatch(mapped.patch) && !mapped.view) {
         diff.acknowledge()

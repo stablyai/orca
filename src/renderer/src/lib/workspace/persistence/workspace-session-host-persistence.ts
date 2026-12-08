@@ -224,6 +224,7 @@ export function buildWorkspaceSessionHostSnapshots(
   state: HostPersistenceState,
   relaysSeparate = false
 ): { snapshots: WorkspaceSessionHostSnapshot[]; desktopRelays: DesktopRelayWrite | null } {
+  recordLayoutFallback('renderer_save.whole_snapshot_persist')
   // Why 'replace': quit snapshots are applied as full partition sets.
   const slices = splitWorkspaceSessionForWrite(payload, state, 'replace')
   const desktopRelays = relaysSeparate ? replaceDesktopRelays(slices, state) : null

@@ -17,11 +17,9 @@ export const LAYOUT_FALLBACK_COUNTER_NAMES = [
   'surface_index.whole_projection_fallback',
   'session_rows.full_refresh',
   'window_drafts.full_drawn_scan',
-  'window_graph.non_main_filter_rebuild',
-  'window_graph.mounted_map_rebuild',
   'window_graph.stale_leaves_full_scan',
   'window_graph.processless_leaves_full_scan',
-  // Main whole-partition command loads.
+  // Main whole-partition command loads and adoption/fork helpers.
   'command_load.unsliced_command',
   'command_load.slice_fallback',
   'pane_admission.slice_fallback',
@@ -29,6 +27,8 @@ export const LAYOUT_FALLBACK_COUNTER_NAMES = [
   'cross_partition_move.whole_partition_load',
   'window_pane_detach.whole_partition_load',
   'chat_tab_changes.whole_partition_load',
+  'chat_fork_anchor.whole_partition_load',
+  'orphan_adoption.whole_partition_load',
   'serve_browser_layout.whole_partition_fallback',
   // Main & shared whole-view saves and session refs cache.
   'window_view_save.whole_partition_load',
@@ -36,14 +36,16 @@ export const LAYOUT_FALLBACK_COUNTER_NAMES = [
   'window_view_fence.partition_ids_whole_load',
   'session_refs_cache.full_scan',
   'window_view_record.whole_loader_load',
-  // Renderer whole-session split, view-record fallbacks, and frame full scans.
+  // Renderer whole-session split, view-record fallbacks, and frame full builds/scans.
   'renderer_save.keyed_write_declined',
   'renderer_save.whole_host_split',
+  'renderer_save.whole_snapshot_persist',
   'renderer_save.host_routing_rebuild',
   'renderer_save.partition_index_rebuild',
   'renderer_save.view_record_whole_workspaces',
   'renderer_save.view_record_loader_fallback',
   'renderer_save.whole_field_view_build',
+  'renderer_frame.full_build_whole_store',
   'renderer_frame.unframed_entities_full_scan',
   'renderer_frame.shown_outside_full_scan',
   'renderer_frame.pane_tree_redraw_full_scan'
@@ -84,8 +86,6 @@ const counts: Record<LayoutFallbackCounterName, number> = {
   'surface_index.whole_projection_fallback': 0,
   'session_rows.full_refresh': 0,
   'window_drafts.full_drawn_scan': 0,
-  'window_graph.non_main_filter_rebuild': 0,
-  'window_graph.mounted_map_rebuild': 0,
   'window_graph.stale_leaves_full_scan': 0,
   'window_graph.processless_leaves_full_scan': 0,
   'command_load.unsliced_command': 0,
@@ -95,6 +95,8 @@ const counts: Record<LayoutFallbackCounterName, number> = {
   'cross_partition_move.whole_partition_load': 0,
   'window_pane_detach.whole_partition_load': 0,
   'chat_tab_changes.whole_partition_load': 0,
+  'chat_fork_anchor.whole_partition_load': 0,
+  'orphan_adoption.whole_partition_load': 0,
   'serve_browser_layout.whole_partition_fallback': 0,
   'window_view_save.whole_partition_load': 0,
   'window_view_fence.split_whole_load': 0,
@@ -103,11 +105,13 @@ const counts: Record<LayoutFallbackCounterName, number> = {
   'window_view_record.whole_loader_load': 0,
   'renderer_save.keyed_write_declined': 0,
   'renderer_save.whole_host_split': 0,
+  'renderer_save.whole_snapshot_persist': 0,
   'renderer_save.host_routing_rebuild': 0,
   'renderer_save.partition_index_rebuild': 0,
   'renderer_save.view_record_whole_workspaces': 0,
   'renderer_save.view_record_loader_fallback': 0,
   'renderer_save.whole_field_view_build': 0,
+  'renderer_frame.full_build_whole_store': 0,
   'renderer_frame.unframed_entities_full_scan': 0,
   'renderer_frame.shown_outside_full_scan': 0,
   'renderer_frame.pane_tree_redraw_full_scan': 0
@@ -164,22 +168,64 @@ export function sumLayoutFallbackCounters(delta: LayoutFallbackCounterDelta): nu
   return total
 }
 
+export type LayoutFallbackWindowTracker = {
+  /** Return non-zero deltas since the last read or reset, and advance the baseline. */
+  readonly read: () => { total: number; fallbacks: LayoutFallbackCounterDelta } | null
+  /** Format non-zero window deltas as span attributes (allocates nothing when zero). */
+  readonly readSpanAttributes: () =>
+    | { 'layout.fallbackTotal': number; 'layout.fallbacks': string }
+    | undefined
+  /** Re-baseline in place without allocating; use at quiet window boundaries. */
+  readonly reset: () => void
+}
+
+/** Zero-allocation-on-quiet tracker for fixed windows (e.g. stall summary windows). */
+export function createLayoutFallbackWindowTracker(): LayoutFallbackWindowTracker {
+  const baseline: Record<LayoutFallbackCounterName, number> = { ...counts }
+  const reset = (): void => {
+    for (const name of LAYOUT_FALLBACK_COUNTER_NAMES) {
+      baseline[name] = counts[name]
+    }
+  }
+  const read = (): { total: number; fallbacks: LayoutFallbackCounterDelta } | null => {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
+    let total = 0
+    let fallbacks: LayoutFallbackCounterDelta | null = null
+    for (const name of LAYOUT_FALLBACK_COUNTER_NAMES) {
+      const current = counts[name]
+      const delta = current - baseline[name]
+      baseline[name] = current
+      if (delta > 0) {
+        fallbacks ??= {}
+        fallbacks[name] = delta
+        total += delta
+      }
+    }
+    return fallbacks ? { total, fallbacks } : null
+  }
+  return {
+    reset,
+    read,
+    readSpanAttributes: () => {
+      const delta = read()
+      return delta
+        ? {
+            'layout.fallbackTotal': delta.total,
+            'layout.fallbacks': JSON.stringify(delta.fallbacks)
+          }
+        : undefined
+    }
+  }
+}
+
 /** Stateful non-destructive delta reader for periodic probes/traces. */
 export function createLayoutFallbackDeltaReader(): () => {
   total: number
   fallbacks: LayoutFallbackCounterDelta
 } | null {
-  let previous: LayoutFallbackCounterSnapshot | null = null
-  return () => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
-    const current = snapshotLayoutFallbackCounters()
-    const fallbacks = diffLayoutFallbackCounters(previous, current)
-    previous = current
-    const total = sumLayoutFallbackCounters(fallbacks)
-    return total > 0 ? { total, fallbacks } : null
-  }
+  return createLayoutFallbackWindowTracker().read
 }
 
 export function resetLayoutFallbackCounters(): void {

@@ -18,9 +18,12 @@ import {
   type JinjingScaleProfile
 } from '../../../../shared/workspace-layout/jinjing-scale.test-fixture'
 import {
+  createLayoutFallbackWindowTracker,
   readLayoutFallbackCounter,
+  recordLayoutFallback,
   resetLayoutFallbackCounters
 } from '../../../../shared/workspace-layout/layout-fallback-counters'
+import { createEventLoopStallSummary } from '../../../diagnostics/event-loop-delay-probe'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -34,7 +37,6 @@ import { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-owned-session-rows'
-import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { readUnwatchedOverlaidPartition } from './projected-partition-refresh'
 import { forgetSavedPartitionLayout, readSavedPartition } from './saved-partition-layout-cache'
@@ -375,9 +377,11 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale derived-map fallback co
       h.surfaceIndex.surfaces()
       h.sessionRows.refresh(undefined, true)
 
-      // 8. Live title update
+      // 8. Live title update (re-reads stream, surfaces, and session rows)
       h.setLiveTitle('Updated Live Title')
       h.stream.markLiveTitlesDirty(paneKey)
+      h.surfaceIndex.surfaces()
+      h.sessionRows.refresh(undefined, true)
 
       expect(readLayoutFallbackCounter('projection.full_route')).toBe(0)
       expect(readLayoutFallbackCounter('projection.partition_whole_refresh')).toBe(0)
@@ -634,85 +638,12 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale derived-map fallback co
     expect(readLayoutFallbackCounter('window_drafts.full_drawn_scan')).toBe(1)
   })
 
-  it('tracks composed window graph, stale-leaves scan, and leaf identity fallbacks at 1,850 leaves', async () => {
+  it('tracks stale-leaves scan and leaf identity fallbacks at 1,850 leaves', async () => {
     const h = createMultiPartitionHarness(profile)
     try {
       h.warmUp()
       const mainSurfaces = h.surfaceIndex.surfaces()
       expect(mainSurfaces.leaves.length).toBe(JINJING_SCALE.leaves)
-
-      const mountedByKey = new Map(
-        mainSurfaces.leaves.slice(0, 4).map((leaf, i) => [
-          `${leaf.tabId}::${leaf.leafId}`,
-          {
-            tabId: leaf.tabId,
-            leafId: leaf.leafId,
-            paneRuntimeId: i + 1,
-            parked: false,
-            paneTitle: null
-          }
-        ])
-      )
-      const steadyGraph: RuntimeSyncWindowGraph = {
-        tabs: [],
-        leaves: [],
-        mountedLeaves: [...mountedByKey.values()]
-      }
-
-      resetLayoutFallbackCounters()
-      composeMainTerminalSurfaces(
-        steadyGraph,
-        mainSurfaces,
-        () => null,
-        () => false,
-        mountedByKey
-      )
-      expect(readLayoutFallbackCounter('window_graph.non_main_filter_rebuild')).toBe(0)
-      expect(readLayoutFallbackCounter('window_graph.mounted_map_rebuild')).toBe(0)
-
-      // Legitimate fallback: missing mountedByKey + fresh non-main tabs/leaves arrays
-      const uncachedGraph: RuntimeSyncWindowGraph = {
-        tabs: [
-          {
-            tabId: 'remote-tab-1',
-            worktreeId: 'runtime-wt-1',
-            title: 'Remote',
-            activeLeafId: 'remote-leaf-1',
-            layout: { type: 'leaf', leafId: 'remote-leaf-1' }
-          }
-        ],
-        leaves: [
-          {
-            tabId: 'remote-tab-1',
-            worktreeId: 'runtime-wt-1',
-            leafId: 'remote-leaf-1',
-            paneRuntimeId: 99,
-            ptyId: null,
-            paneTitle: null
-          }
-        ],
-        mountedLeaves: [...mountedByKey.values()]
-      }
-      composeMainTerminalSurfaces(
-        uncachedGraph,
-        mainSurfaces,
-        () => null,
-        () => false
-      )
-      expect(readLayoutFallbackCounter('window_graph.non_main_filter_rebuild')).toBe(2)
-      expect(readLayoutFallbackCounter('window_graph.mounted_map_rebuild')).toBe(1)
-
-      // Repeating with same uncachedGraph array refs and same mainSurfaces hits WeakMap cache (0 new rebuilds)
-      resetLayoutFallbackCounters()
-      composeMainTerminalSurfaces(
-        uncachedGraph,
-        mainSurfaces,
-        () => null,
-        () => false,
-        mountedByKey
-      )
-      expect(readLayoutFallbackCounter('window_graph.non_main_filter_rebuild')).toBe(0)
-      expect(readLayoutFallbackCounter('window_graph.mounted_map_rebuild')).toBe(0)
 
       // TerminalLeafIdentity: incremental replaceLeaves passes changedProcesslessLeaves (0 full scans); omitted triggers 1
       const source = new TerminalIdentitySource(() => {})
@@ -767,5 +698,46 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale derived-map fallback co
     } finally {
       h.cleanup()
     }
+  })
+
+  it('scopes eventLoop.stalls fallback deltas strictly to each stalled window (S1)', () => {
+    const tracker = createLayoutFallbackWindowTracker()
+    const reported: ReturnType<typeof tracker.read>[] = []
+    const summary = createEventLoopStallSummary(
+      0,
+      {
+        tickMs: 500,
+        windowMs: 1_000,
+        reportableMaxGapMs: 100,
+        onWindowReset: tracker.reset
+      },
+      () => {
+        reported.push(tracker.read())
+      }
+    )
+
+    // Quiet window 1: cold-boot fallbacks occur, no stall -> must NOT leak into later stalls.
+    recordLayoutFallback('projection.full_route')
+    recordLayoutFallback('saved_partition.whole_load')
+    summary.tick(500)
+    summary.tick(1_000)
+    expect(reported).toEqual([])
+
+    // Stalled window 2: only 1 fallback occurs during this window -> span sees only that 1.
+    recordLayoutFallback('shown_layouts.full_scan')
+    summary.tick(1_750) // 250ms stall gap
+    summary.tick(2_250)
+    expect(reported).toEqual([{ total: 1, fallbacks: { 'shown_layouts.full_scan': 1 } }])
+
+    // Quiet window 3: another fallback happens without stalling -> re-baselined at boundary.
+    recordLayoutFallback('surface_index.routes_rebuild')
+    summary.tick(2_750)
+    summary.tick(3_250)
+    expect(reported).toHaveLength(1)
+
+    // Stalled window 4: stall with 0 fallbacks -> span reports null (no stale counts).
+    summary.tick(4_000) // 250ms stall gap
+    summary.tick(4_500)
+    expect(reported).toEqual([{ total: 1, fallbacks: { 'shown_layouts.full_scan': 1 } }, null])
   })
 })

@@ -238,6 +238,9 @@ function buildMainOwnedEntriesResult(
   )
   let rawView: WindowViewRecord | undefined
   if (workspaces?.size !== 0) {
+    if (workspaces === null) {
+      recordLayoutFallback('renderer_save.view_record_whole_workspaces')
+    }
     const fromCopy = buildWindowViewRecordFromCopy(windowState, workspaces, changed, index)
     if (fromCopy !== null) {
       rawView = fromCopy
@@ -256,11 +259,9 @@ function buildMainOwnedEntriesResult(
   if (isUnchangedWindowView(previousView, rawView, workspaces)) {
     return { patch: stripped }
   }
-  if (workspaces === null) {
-    recordLayoutFallback('renderer_save.view_record_whole_workspaces')
-    return { patch: stripped, view: rawView, isWholeView: true }
-  }
-  return { patch: stripped, view: rawView }
+  return workspaces === null
+    ? { patch: stripped, view: rawView, isWholeView: true }
+    : { patch: stripped, view: rawView }
 }
 
 /** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */
