@@ -72,9 +72,26 @@ Right-click a Python script or notebook in the workspace file explorer and choos
 
 Choose a Google user Application Default Credentials (ADC) file. To create one, run `gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory`. For a second account, use a separate Google Cloud CLI configuration directory (`CLOUDSDK_CONFIG`) and select its ADC file. Keep credentials outside the project.
 
+In **Settings → Accounts → Google Colab**, give a profile a label and enter its ADC file's absolute path on the selected host. Orca verifies the Google email and remembers the file location. Opening this section checks each saved account. **Refresh credits** updates Google's remaining compute units, combined CU/hour across active runtimes, active runtime count and the time of the reading. The rate covers the whole account. Forgetting a profile removes the saved reference from the picker. Active runs retain their original account binding.
+
 Select CPU or a GPU model, name the files to upload and the outputs to retrieve, then confirm the verified email before provisioning. For example, use `train.py` and `evaluate.py` in the same session, upload `data/test.csv`, and retrieve `best.pt` and `metrics.json`. Output streams to the terminal. Files are saved under a new `colab-results-*` directory in the workspace before Orca releases the runtime.
 
 The terminal prints the run ID before provisioning. On failure, use `orca colab recover <id>` on the same host to retry downloads and release the VM, or `orca colab stop <id>` to release it immediately. Google may reclaim idle or expired runtimes.
+
+Open **Runs** in the same section to filter the host’s history by workspace. Select a run to see its stage, recent terminal output and declared artifacts. **Read metrics** reads a declared JSON file without stopping the VM. Finished runs show their downloaded workspace paths. Print progress from your script, or update a metrics file throughout training, to make intermediate results available.
+
+Agents can use these read-only commands from the workspace root:
+
+```sh
+orca colab runs --json
+orca colab status <run-id> --json
+orca colab results <run-id> --json
+orca colab results <run-id> --file metrics.json --json
+```
+
+The status includes a bounded log tail. Inline metrics are limited to 64 KiB of JSON. Larger outputs and model weights stay as files. History begins with runs recorded by this version.
+
+For headless hosts, `orca colab account-add --label University --credentials /absolute/path/to/adc.json` verifies and saves a profile. Use `orca colab accounts --json` for IDs, `orca colab usage <account-id> --json` for credits and `orca colab run train.py --account <account-id>` to preselect a profile.
 
 ## File commands
 
