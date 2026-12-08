@@ -17,6 +17,7 @@ import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-dif
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
@@ -98,20 +99,28 @@ export async function readComparedBlobAtOidPath(
   conversion: BlobConversion
 ): Promise<GitBlobReadResult> {
   const blob = await readGitBlob(worktreePath, oid, filePath, options, conversion)
-  if (blob.failed && !(await isGitlinkOrTreeEntry(worktreePath, oid, filePath, options))) {
-    options.signal?.throwIfAborted()
-    throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  if (!blob.failed) {
+    return blob
   }
-  return blob
+  // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
+  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  if (entry?.type === 'commit') {
+    return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
+  }
+  if (entry?.type === 'tree') {
+    return blob
+  }
+  options.signal?.throwIfAborted()
+  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
 }
 
-/** Gitlinks and directories have no blob, so their empty side is right. Runs only after a failed read. */
-async function isGitlinkOrTreeEntry(
+/** Runs only after a failed read. */
+async function readTreeEntry(
   worktreePath: string,
   oid: string,
   filePath: string,
   options: GitRuntimeOptions
-): Promise<boolean> {
+): Promise<{ type: string; oid: string } | undefined> {
   const stdout = await listPathEntry(
     worktreePath,
     oid,
@@ -121,8 +130,8 @@ async function isGitlinkOrTreeEntry(
     offlineGitEnv()
   )
   // `<mode> SP <type> SP <oid> TAB <path>`
-  const type = stdout?.toString('utf8').split(' ', 2)[1]
-  return type === 'commit' || type === 'tree'
+  const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
+  return match ? { type: match[1], oid: match[2] } : undefined
 }
 
 async function readGitBlob(
