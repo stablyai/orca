@@ -57,8 +57,8 @@ export type AntigravityUnheldTerminalsMove = {
  *  rest, and all of them when it has no window. */
 export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
   /** The account each live agy terminal runs on, noted at every switch its invocation outlived. */
-  private readonly agyTerminalNotes = new Map<string, AgyTerminalNote>()
-  private agyPanePlans: Promise<unknown> = Promise.resolve()
+  protected readonly agyTerminalNotes = new Map<string, AgyTerminalNote>()
+  protected agyPanePlans: Promise<unknown> = Promise.resolve()
   private agyPaneRestarts: Promise<unknown> = Promise.resolve()
   /** The last switch that left terminals here running under Ask, for its answer. */
   private askedAgyMove: { from: string; to: string; ptyIds?: ReadonlySet<string> } | undefined
@@ -323,14 +323,14 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   }
 
   /** Whether agy is in front: a shell there (from the cached name) needs no fresh process scan. */
-  private async agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
+  protected async agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
     const name = await this.ptyController?.getForegroundProcess(ptyId).catch(() => null)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
       : readAgentPaneForeground(this.ptyController, ptyId, 'antigravity')
   }
 
-  private agyTerminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
+  protected agyTerminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
     const recorded = this.paneOfPty(pty).paneKey
     // SSH relay, other servers' and WSL terminals keep their own agy logins.
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {

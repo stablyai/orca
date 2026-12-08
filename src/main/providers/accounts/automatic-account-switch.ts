@@ -20,6 +20,7 @@ import {
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
 import { hostSelectionId } from './host-account-mutation-queue'
@@ -138,7 +139,11 @@ export async function switchAccountAfterLimit(
     return
   }
   const launchEnv = deps.launchEnv()
-  if (claude && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim())) {
+  if (
+    claude &&
+    (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim()) ||
+      (await hasClaudeNonSubscriptionSettingsEnv(launch.path)))
+  ) {
     return
   }
   const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
