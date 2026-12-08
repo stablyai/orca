@@ -76,25 +76,17 @@ function makeAccount(id: string, credentials = fakeCred(id)): StoredAntigravityA
 }
 
 function antigravityOk(usedPercent: number, updatedAt = Date.now()): ProviderRateLimits {
+  const window = {
+    usedPercent,
+    windowMinutes: 10_080,
+    resetsAt: START + 86_400_000,
+    resetDescription: null
+  }
   return {
     provider: 'antigravity',
     session: null,
-    weekly: {
-      usedPercent,
-      windowMinutes: 10_080,
-      resetsAt: START + 86_400_000,
-      resetDescription: null
-    },
-    buckets: [
-      {
-        name: 'Gemini models',
-        group: 'Gemini models',
-        usedPercent,
-        windowMinutes: 10_080,
-        resetsAt: START + 86_400_000,
-        resetDescription: null
-      }
-    ],
+    weekly: window,
+    buckets: [{ name: 'Gemini models', group: 'Gemini models', ...window }],
     updatedAt,
     error: null,
     status: 'ok',

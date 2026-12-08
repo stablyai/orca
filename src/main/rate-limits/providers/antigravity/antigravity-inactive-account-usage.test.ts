@@ -11,32 +11,11 @@ import {
 import { ANTIGRAVITY_USAGE_ARGS } from './antigravity-usage-command'
 import type { HostAntigravityRunner } from './antigravity-usage-host-program'
 
-const VALID_USAGE_STDOUT = `${JSON.stringify({
-  status: 'SUCCESS',
-  command: {
-    name: 'usage',
-    data: {
-      groups: [
-        {
-          name: 'Gemini models',
-          buckets: [
-            {
-              id: 'gemini-weekly',
-              name: 'Weekly Limit Remaining',
-              window: 'weekly',
-              remaining_fraction: 0.8,
-              reset_time: '2026-12-12T00:00:00Z',
-              disabled: false
-            }
-          ]
-        }
-      ]
-    }
-  }
-})}\n`
+const VALID_USAGE_STDOUT =
+  '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.8,"reset_time":"2026-12-12T00:00:00Z","disabled":false}]}]}}}\n'
 
-function makeCredential(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({
+const makeCredential = (overrides: Record<string, unknown> = {}): string =>
+  JSON.stringify({
     auth_method: 'consumer',
     token: {
       access_token: 'access-old',
@@ -45,7 +24,6 @@ function makeCredential(overrides: Record<string, unknown> = {}): string {
     },
     ...overrides
   })
-}
 
 let tempDir = ''
 let realHome = ''
@@ -80,7 +58,7 @@ function makeRunner(run: HostAntigravityRunner['run']): HostAntigravityRunner {
 }
 
 describe('antigravity-inactive-account-usage', () => {
-  it('obeys R1/R2/R3/R6/R9: unmodified args, private HOME + SSH_CONNECTION + force file storage, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
+  it('obeys R1/R2/R3/R6/R9: unmodified args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
     const installIdPath = join(realHome, '.gemini', 'antigravity-cli', 'installation_id')
     await writeFile(installIdPath, 'device-install-id-123\n', { mode: 0o600 })
     const cred = makeCredential()
