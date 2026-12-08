@@ -115,20 +115,9 @@ export function mailRoot(
   if (peerOperationId) {
     return operationRoot(groups, groupId, member, mail.id, peerOperationId)
   }
-  // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
-  const dispatch =
-    readMessageSenderDispatch(db, mail.id)?.dispatchId ??
-    (mail.from_handle.startsWith('dispatch:')
-      ? mail.from_handle.slice('dispatch:'.length)
-      : db.getActiveDispatchForIdentity(mail.from_handle)?.id)
-  // A follow-up is a new Dispatch: it serves the operation its newest bound ancestor started for.
-  const operationId = dispatch
-    ? (lineageAncestors(db, dispatch)
-        .map((id) => groups.store.workerOperation(id))
-        .find((id) => id !== null) ?? null)
-    : null
+  const operationId = workerMailTurn(groups, mail)
   if (!operationId) {
-    warnUnboundWorkerMail(mail.id, dispatch)
+    warnUnboundWorkerMail(mail.id, workerMailDispatch(groups, mail))
   }
   return operationRoot(groups, groupId, member, mail.id, operationId)
 }
@@ -143,6 +132,46 @@ export function peerAskTurn(
     (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
     (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
   )
+}
+
+function workerMailDispatch(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'id' | 'from_handle'>
+): string | undefined {
+  const db = groups.runtime.getOrchestrationDb()
+  // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
+  return (
+    readMessageSenderDispatch(db, mail.id)?.dispatchId ??
+    (mail.from_handle.startsWith('dispatch:')
+      ? mail.from_handle.slice('dispatch:'.length)
+      : db.getActiveDispatchForIdentity(mail.from_handle)?.id)
+  )
+}
+
+/** The room turn whose worker sent a mail, walking follow-up dispatch lineage. */
+export function workerMailTurn(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'id' | 'from_handle'>
+): string | null {
+  const dispatch = workerMailDispatch(groups, mail)
+  if (!dispatch) {
+    return null
+  }
+  const db = groups.runtime.getOrchestrationDb()
+  // A follow-up is a new Dispatch: it serves the operation its newest bound ancestor started for.
+  return (
+    lineageAncestors(db, dispatch)
+      .map((id) => groups.store.workerOperation(id))
+      .find((id) => id !== null) ?? null
+  )
+}
+
+/** Whether a mail comes from work this member's turn started: a paired-host answer or owned worker. */
+export function ownTurnMail(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'id' | 'from_handle' | 'thread_id' | 'reply_to'>
+): boolean {
+  return peerAskTurn(groups, mail) !== null || workerMailTurn(groups, mail) !== null
 }
 
 const warnedUnboundMail = new Set<string>()
