@@ -6,6 +6,7 @@ export type StructuredSubjectRead = {
   target: RuntimeClientTarget
   observedCursor: AgentJournalCursor
   observationKey: string
+  observedCodexTurnId?: string
 }
 export type AgentSubjectRead = { subjectKey: string; structured?: StructuredSubjectRead }
 /** `explicit`: the user marked the row read without viewing it (Activity, dashboard, a jump). */
@@ -16,20 +17,34 @@ type AgentSubjectReadListener = (
   readsBySubjectKey: ReadonlyMap<string, AgentSubjectRead>
 ) => void
 
-const captures = new Map<string, (intent: AgentSubjectReadIntent) => StructuredSubjectRead | null>()
+type ReadCapture = {
+  capture: (intent: AgentSubjectReadIntent) => StructuredSubjectRead | null
+  canRetry: (read: StructuredSubjectRead) => boolean
+}
+
+const captures = new Map<string, ReadCapture>()
 const listeners = new Set<AgentSubjectReadListener>()
 const viewListeners = new Set<(read: StructuredSubjectRead) => void>()
 
 export function registerAgentSubjectReadCapture(
   subjectKey: string,
-  capture: (intent: AgentSubjectReadIntent) => StructuredSubjectRead | null
+  capture: ReadCapture['capture'],
+  canRetry: ReadCapture['canRetry']
 ): () => void {
-  captures.set(subjectKey, capture)
+  const registration = { capture, canRetry }
+  captures.set(subjectKey, registration)
   return () => {
-    if (captures.get(subjectKey) === capture) {
+    if (captures.get(subjectKey) === registration) {
       captures.delete(subjectKey)
     }
   }
+}
+
+export function shouldRetryStructuredRead(
+  subjectKey: string,
+  read: StructuredSubjectRead
+): boolean {
+  return captures.get(subjectKey)?.canRetry(read) ?? false
 }
 
 export function captureAgentSubjectReads(
@@ -38,7 +53,7 @@ export function captureAgentSubjectReads(
 ): AgentSubjectRead[] {
   return subjectKeys.map((subjectKey) => {
     try {
-      const structured = captures.get(subjectKey)?.(intent)
+      const structured = captures.get(subjectKey)?.capture(intent)
       return { subjectKey, ...(structured ? { structured } : {}) }
     } catch (error) {
       console.warn('[agent-subject-read] could not capture accepted view', error)
