@@ -150,8 +150,8 @@ async function finishInterruptedLocalWorktreeRemoval(
     deleteBranch: record.deleteBranch,
     target: { id: record.worktreeId }
   }
-  const branch =
-    record.deleteBranch && record.branch ? { name: record.branch, head: record.head } : null
+  const branch = record.branch ? { name: record.branch, head: record.head } : null
+  const branchCleanupOptions = { ...localOptions, deleteBranch: record.deleteBranch }
   const completeIfNotReplaced = async (
     result: RemoveWorktreeResult,
     checkRegistered: boolean
@@ -181,7 +181,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       repo.path,
       record.worktreePath,
       branch,
-      localOptions
+      branchCleanupOptions
     )
     return completeIfNotReplaced(result, true)
   }
@@ -294,7 +294,7 @@ async function finishInterruptedLocalWorktreeRemoval(
           repo.path,
           record.worktreePath,
           branch,
-          localOptions
+          branchCleanupOptions
         )
       : await finishUnregisteredWorktreeRemoval(
           repo.path,
@@ -302,7 +302,7 @@ async function finishInterruptedLocalWorktreeRemoval(
           branch,
           // Recheck after teardown awaits in case a checkout with `.git` appeared meanwhile.
           () => assertUnregisteredCheckoutMarkerAbsent(record.worktreePath, optionsWithSignal),
-          localOptions
+          branchCleanupOptions
         )
     removed = true
   } finally {

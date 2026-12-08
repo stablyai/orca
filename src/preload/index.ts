@@ -3,6 +3,7 @@ import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/w
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './renderer/renderer-runtime'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { exposeLayoutOwner } from './renderer/layout-owner-bridge'
 import { appApi } from './api/app-bridge'
 import { orcaProfilesApi } from './api/profiles/orca-profiles-bridge'
@@ -248,3 +249,10 @@ installHiddenWindowFramePump(
     }
   }
 )
+
+if (process.platform === 'darwin') {
+  installHistorySwipeWheel({
+    send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+    on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+  })
+}

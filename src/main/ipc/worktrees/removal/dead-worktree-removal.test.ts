@@ -178,7 +178,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
@@ -222,7 +226,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(existsSync(worktreePath)).toBe(false)
@@ -281,7 +289,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     )
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
     expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep untouched\n')
@@ -338,7 +349,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     const result = await job.run(new AbortController().signal)
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(purged).toBe(true)
     expect(notified).toBe(true)
     expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep me\n')
@@ -374,7 +388,10 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       forbidAnyMarker: true
     })
 
-    expect(result).toEqual({})
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
   })
 
@@ -460,7 +477,11 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(accepted.warning).toBeUndefined()
     expect(runHookSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(result).toEqual({
+      archiveHookSkipped: { reason: 'checkout-missing' },
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('preserve\n')
   })
 

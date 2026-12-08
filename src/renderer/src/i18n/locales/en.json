@@ -7089,20 +7089,23 @@
             "openSettings": "Open Settings",
             "gotIt": "Got it"
           },
+          "UsageOptionsMenu": {
+            "title": "Usage options",
+            "show": "Show",
+            "statusBar": "Status bar",
+            "summary": "Summary",
+            "allLimits": "All limits",
+            "agents": "Agents",
+            "agentsCount": "{{shown}} of {{total}}"
+          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL usage isn't shown yet",
             "title": "Usage",
             "openDetails": "Open usage details",
             "notSignedIn": "not signed in",
-            "allAgents": "all agents",
             "loadingUsage": "Loading usage…",
             "usageUnavailable": "Usage unavailable",
             "noUsageData": "No usage data",
-            "detailed": "Detailed",
-            "compact": "Compact",
-            "detailedTooltip": "Full usage with bars, labels, and percentages",
-            "compactTooltip": "Condensed usage: one summary per provider",
-            "footerDetailAria": "Usage footer detail",
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
@@ -22596,6 +22599,9 @@
         "skillScopePersonal": "Personal",
         "skillScopeBuiltIn": "Built-in",
         "skillScopePlugin": "Plugin",
+        "mcpSkillConnecting": "Connecting… its skills appear once it’s ready.",
+        "mcpSkillNeedsSignIn": "Needs sign-in. Sign in from /mcp to use its skills.",
+        "mcpSkillSignInNotShared": "Chat can’t check this server for skills: Claude Code holds its sign-in.",
         "localAttachmentUnsupported": "Local attachments are not available for remote sessions.",
         "attachFailed": "Couldn't attach {{files}}.",
         "attachFailedBecause": "Couldn't attach {{files}}. {{reason}}",
@@ -22717,7 +22723,9 @@
         "codeLanguageSearch": "Language",
         "codeLanguageNone": "No language found",
         "codeLanguagePlain": "Plain text",
-        "codeLanguagePick": "Code block language"
+        "codeLanguagePick": "Code block language",
+        "retryUpload": "Retry upload",
+        "uploadingLabel": "Uploading"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -23661,10 +23669,17 @@
         "statusHasUsageAutoScheduled": "{{agent}} has usage again. Automatic continuation is scheduled; open More actions to cancel it.",
         "statusCanContinueNowAutoScheduled": "{{agent}} can continue now. Automatic continuation is scheduled; open More actions to cancel it.",
         "statusAccountOutOfQuotaAuto": "{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
-        "statusUnnamedAccountOutOfQuotaAuto": "That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}."
+        "statusUnnamedAccountOutOfQuotaAuto": "That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
+        "continueAutomatically": "Continue automatically",
+        "switchingAutomatically": "Switching accounts automatically",
+        "continuesAt": "Continues at {{time}}",
+        "switchAccountsAutomatically": "Switch accounts automatically",
+        "resumeOnReset": "Resume when usage resets",
+        "resumeOnResetAt": "Resume when usage resets ({{time}})"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Couldn't cancel automatic continuation. Try again.",
+        "resumeFailed": "Couldn't re-enable automatic continuation. Try again.",
         "scheduled": "Orca will continue this chat at {{time}}."
       },
       "botRequest": {
@@ -24690,6 +24705,7 @@
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Not a git workspace. Remove the project from Orca instead.",
           "unreachable": "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
+          "unreachableReconnectOnly": "Can't reach {{host}}. Reconnect to delete.",
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
@@ -24934,6 +24950,7 @@
         "usageLimitContinueToggleLabel": "Toggle continuing chats when a usage limit resets",
         "usageLimitContinueUnsupported": "Update Orca on {{host}} to change this setting there.",
         "usageLimitContinueUpdateFailed": "Couldn't update the setting on {{host}}.",
+        "usageLimitContinueForcedBySwitching": "Always on while Switch accounts automatically is on.",
         "idleStopTitle": "Stop idle agents after",
         "idleStopCopy": "Ends a chat's agent once the chat has been idle this long, to free memory. The chat stays, and your next message starts the agent again. Choose Never for agents that keep working in the background between turns.",
         "idleStopSearchIdle": "idle",
@@ -26956,6 +26973,13 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "automaticSwitchReason": {
+      "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+      "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
+      "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
+      "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
+      "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
