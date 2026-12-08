@@ -70,7 +70,7 @@ test('lists one row per paginated Codex thread, anchored at its first page', () 
       messageCount: 357,
       totalTokens: 585_432_104,
       previewMessages: next.previewMessages,
-      previewMessagesTruncated: false
+      previewMessagesTruncated: true
     }
   ])
   expect(merged.hiddenRowCount).toBe(1)
@@ -110,7 +110,8 @@ test('keeps the last real preview when the newest rollout only records a continu
       updatedAt: empty.updatedAt,
       messageCount: 332,
       totalTokens: 569_458_068,
-      previewMessages: root.previewMessages
+      previewMessages: root.previewMessages,
+      previewMessagesTruncated: false
     })
   ])
 })

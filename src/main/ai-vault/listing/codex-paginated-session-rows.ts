@@ -95,7 +95,10 @@ export function mergeCodexPaginatedSessionRows(result: AiVaultListResult): AiVau
       messageCount,
       totalTokens,
       previewMessages: (preview ?? latest).session.previewMessages,
-      previewMessagesTruncated: (preview ?? latest).session.previewMessagesTruncated === true,
+      // A preview from any page but the anchor leaves the thread's opening ask behind.
+      previewMessagesTruncated:
+        (preview ?? latest).session.previewMessagesTruncated === true ||
+        (preview ?? latest) !== anchor,
       lastUserPrompt: prompt?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
     }
     replacements.set(latest.index, merged)
