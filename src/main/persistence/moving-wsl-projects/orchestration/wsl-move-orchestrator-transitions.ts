@@ -8,7 +8,7 @@ import {
   type WslMoveRefusalCode,
   type WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { withUserAskSettled } from './wsl-move-orchestrator-user-ask'
+import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord,
@@ -342,18 +342,4 @@ export function applyWslMoveOutcome(
         }
       )
   }
-}
-
-/** Records that differ only in when they were written are the same decision. */
-export function sameWslMoveOrchestratorRecord(
-  a: WslMoveOrchestratorRecord | undefined,
-  b: WslMoveOrchestratorRecord
-): boolean {
-  return (
-    a !== undefined &&
-    a.attempts === b.attempts &&
-    a.appVersion === b.appVersion &&
-    a.userAsked === b.userAsked &&
-    JSON.stringify(a.state) === JSON.stringify(b.state)
-  )
 }

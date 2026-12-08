@@ -1,4 +1,7 @@
-/** The user's Retry, kept on the record while its move is on the way, for its telemetry initiator. */
+/**
+ * Record comparison, and the user's Retry kept on the record while its move is on the way (for its
+ * telemetry initiator), which the comparison has to see.
+ */
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
@@ -19,4 +22,18 @@ export function withUserAskSettled(record: WslMoveOrchestratorRecord): WslMoveOr
   }
   const { userAsked: _settled, ...settled } = record
   return settled
+}
+
+/** Records that differ only in when they were written are the same decision. */
+export function sameWslMoveOrchestratorRecord(
+  a: WslMoveOrchestratorRecord | undefined,
+  b: WslMoveOrchestratorRecord
+): boolean {
+  return (
+    a !== undefined &&
+    a.attempts === b.attempts &&
+    a.appVersion === b.appVersion &&
+    a.userAsked === b.userAsked &&
+    JSON.stringify(a.state) === JSON.stringify(b.state)
+  )
 }
