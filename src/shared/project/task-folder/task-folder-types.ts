@@ -59,8 +59,10 @@ export type TaskFolderRecord = {
   branchName: string
   members: TaskFolderMemberCheckout[]
   extraRoots: string[]
-  /** Loose top-level entries symlinked from a plain-folder anchor into taskRootPath. */
+  /** Loose top-level entries linked from a plain-folder anchor into taskRootPath. */
   linkedRootEntries?: string[]
+  /** Anchor folder of loose entries that Windows refused to symlink and were hard-linked instead. */
+  hardLinkSourceRoot?: string
   createdAt: number
   updatedAt: number
 }

@@ -16,7 +16,7 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { linkLooseRootEntry, removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -119,6 +119,7 @@ export async function materializePlainFolderTaskFolder(args: {
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
   const linkedRootEntries: string[] = []
+  let hardLinkSourceRoot: string | undefined
   const rollbacks: MaterializedRollbackItem[] = []
   const safeBranchName = assertSafeGitArg(branchName, 'branch')
   const usedRelativePaths = new Set<string>()
@@ -260,9 +261,9 @@ export async function materializePlainFolderTaskFolder(args: {
                 .then((s) => s.isDirectory())
                 .catch(() => false)
             ))
-        const symlinkType =
-          process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
-        await fs.symlink(sourceEntryPath, targetEntryPath, symlinkType)
+        if ((await linkLooseRootEntry(sourceEntryPath, targetEntryPath, isDir)) === 'hardlink') {
+          hardLinkSourceRoot = plan.anchor.sourcePath
+        }
         rollbacks.push({ kind: 'symlink', targetPath: targetEntryPath })
         linkedRootEntries.push(entry.name)
       } catch {
@@ -279,6 +280,7 @@ export async function materializePlainFolderTaskFolder(args: {
       members,
       extraRoots,
       ...(linkedRootEntries.length > 0 ? { linkedRootEntries } : {}),
+      ...(hardLinkSourceRoot ? { hardLinkSourceRoot } : {}),
       createdAt: now,
       updatedAt: now
     }

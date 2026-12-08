@@ -89,6 +89,26 @@ export async function verifyTaskFolderRootIdentity(
   return true
 }
 
+/** Windows accounts without symlink privilege get EPERM for file symlinks; a hard link still shares the anchor file. */
+export async function linkLooseRootEntry(
+  sourcePath: string,
+  targetPath: string,
+  isDir: boolean
+): Promise<'symlink' | 'hardlink'> {
+  const symlinkType =
+    process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
+  try {
+    await fs.symlink(sourcePath, targetPath, symlinkType)
+    return 'symlink'
+  } catch (error) {
+    if (process.platform !== 'win32' || isDir) {
+      throw error
+    }
+    await fs.link(sourcePath, targetPath)
+    return 'hardlink'
+  }
+}
+
 /** Checks that every path segment strictly between `identity.rootPath` and `targetPath` is a real directory inside `identity`. */
 export async function assertPathContainedWithoutIntermediateSymlinks(
   identity: TaskFolderRootIdentity,
@@ -157,6 +177,7 @@ export async function readPendingManifestState(manifestPath: string): Promise<{
   pendingIds: Set<string>
   cleanupPending: boolean
   linkedRootEntries: string[]
+  hardLinkSourceRoot?: string
 } | null> {
   try {
     const raw = await readRealManifestFile(manifestPath)
@@ -187,7 +208,11 @@ export async function readPendingManifestState(manifestPath: string): Promise<{
       'linkedRootEntries' in parsed && Array.isArray(parsed.linkedRootEntries)
         ? parsed.linkedRootEntries.filter((entry): entry is string => typeof entry === 'string')
         : []
-    return { pendingIds: ids, cleanupPending, linkedRootEntries: rawLinked }
+    const hardLinkSourceRoot =
+      'hardLinkSourceRoot' in parsed && typeof parsed.hardLinkSourceRoot === 'string'
+        ? parsed.hardLinkSourceRoot
+        : undefined
+    return { pendingIds: ids, cleanupPending, linkedRootEntries: rawLinked, hardLinkSourceRoot }
   } catch {
     return null
   }
@@ -209,12 +234,28 @@ export async function writeRealManifestFile(
   await fs.writeFile(manifestPath, content, 'utf8')
 }
 
+/** A hard-linked loose entry is ours only while it still shares its anchor file's inode. */
+async function isSameFile(targetPath: string, sourcePath: string): Promise<boolean> {
+  const [target, source] = await Promise.all([
+    fs.stat(targetPath).catch(() => null),
+    fs.stat(sourcePath).catch(() => null)
+  ])
+  return (
+    target !== null &&
+    source !== null &&
+    target.ino !== 0 &&
+    target.dev === source.dev &&
+    target.ino === source.ino
+  )
+}
+
 /** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
 export async function cleanupLinkedRootEntriesAndEmptyParents(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
   linkedRootEntries: readonly string[],
-  memberCheckoutPaths: readonly string[]
+  memberCheckoutPaths: readonly string[],
+  hardLinkSourceRoot?: string
 ): Promise<void> {
   if (!identity || !(await verifyTaskFolderRootIdentity(identity))) {
     return
@@ -233,6 +274,12 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     const stat = await fs.lstat(candidate).catch(() => null)
     if (stat?.isSymbolicLink()) {
       await removeSymlinkOrJunction(candidate).catch(() => undefined)
+    } else if (
+      stat?.isFile() &&
+      hardLinkSourceRoot &&
+      (await isSameFile(candidate, path.join(hardLinkSourceRoot, entryName)))
+    ) {
+      await fs.rm(candidate, { force: true }).catch(() => undefined)
     }
   }
 

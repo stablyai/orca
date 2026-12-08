@@ -301,7 +301,8 @@ export async function cleanupCompanionMembersForWorktree(args: {
     rootIdentity,
     args.taskFolderRoot,
     manifestState?.linkedRootEntries ?? [],
-    args.members.map((member) => member.checkoutPath)
+    args.members.map((member) => member.checkoutPath),
+    manifestState?.hardLinkSourceRoot
   )
 
   await finalizeTaskFolderRootRemoval(rootIdentity, args.taskFolderRoot, manifestPath)
