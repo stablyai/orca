@@ -47,10 +47,8 @@ import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps
 } from '../../session-lifecycle/projection/automatic-pane-move'
-import { formatPaneCannotFollowNotice } from '../../terminal/recovery/terminal-usage-limit'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
@@ -60,7 +58,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >
-  private readonly lastTerminalSwitchNoticeByPtyId = new Map<string, string>()
   /** The bots every record-store open of this runtime titles teammates' Homes by. */
   protected readonly teammateHomeBots: TeammateHomeBots = () => this.store?.getBots?.() ?? []
 
@@ -129,25 +126,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected emitTerminalAutomaticSwitchNotice(ptyId: string, text: string | null): void {
-    if (text === null) {
-      this.lastTerminalSwitchNoticeByPtyId.delete(ptyId)
-    } else {
-      if (this.lastTerminalSwitchNoticeByPtyId.get(ptyId) === text) {
-        return
-      }
-      if (this.lastTerminalSwitchNoticeByPtyId.size >= 256) {
-        for (const id of this.lastTerminalSwitchNoticeByPtyId.keys()) {
-          if (!this.ptysById.has(id)) {
-            this.lastTerminalSwitchNoticeByPtyId.delete(id)
-          }
-        }
-      }
-      this.lastTerminalSwitchNoticeByPtyId.set(ptyId, text)
-    }
-    getRuntimeDesktopSurface().sendToRenderers?.('pty:automaticSwitchNotice', { ptyId, text })
-  }
-
   protected getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
@@ -181,12 +159,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
-      restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args),
-      onPaneCannotFollow: (pane, ctx) =>
-        this.emitTerminalAutomaticSwitchNotice(
-          pane.pty.ptyId,
-          formatPaneCannotFollowNotice(pane, ctx)
-        )
+      restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
     const paneMover = new AutomaticPaneMover(paneMove)
     const adapters = createHostAutomaticSwitchAdapters({

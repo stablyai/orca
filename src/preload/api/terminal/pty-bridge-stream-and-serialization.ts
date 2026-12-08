@@ -163,21 +163,6 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.on('pty:resetInputModes:request', listener)
     return () => ipcRenderer.removeListener('pty:resetInputModes:request', listener)
   },
-  onAutomaticSwitchNotice: (
-    callback: (data: { ptyId: string; text: string | null }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { ptyId: string; text: string | null }
-    ) => callback(data)
-    ipcRenderer.on('pty:automaticSwitchNotice', listener)
-    return () => ipcRenderer.removeListener('pty:automaticSwitchNotice', listener)
-  },
-  awaitLimitSwitch: (
-    paneKey: string,
-    stateStartedAt: number
-  ): Promise<'moved' | 'unmoved' | null> =>
-    ipcRenderer.invoke('pty:awaitLimitSwitch', { paneKey, stateStartedAt }),
   sendSerializedBuffer: (
     requestId: string,
     snapshot: {

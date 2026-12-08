@@ -8,8 +8,7 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
-  AutomaticSwitchTerminalLimit,
-  AutomaticSwitchTerminalPane
+  AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import {
@@ -28,7 +27,6 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
-  emitPaneNotice: (ptyId: string, text: string | null) => void
   now: () => number
 }
 
@@ -40,14 +38,6 @@ const setBounded = <K, V>(map: Map<K, V>, key: K, value: V, max: number): void =
     map.delete(map.keys().next().value!)
   }
 }
-
-export const formatPaneCannotFollowNotice = (
-  pane: AutomaticSwitchTerminalPane,
-  context: { provider: AutomaticSwitchProvider; movedToLabel?: string; reason?: string }
-): string =>
-  pane.cannotFollowReason === 'agent-team'
-    ? 'Claude is out of usage and the account switched. Restart the team to use the new account.'
-    : `Out of usage. This session stays on its account; new sessions use ${context.movedToLabel ?? 'the next account'}.`
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
 export class TerminalUsageLimit {
@@ -278,9 +268,6 @@ export class TerminalUsageLimit {
         const reasonText = reason
           ? automaticAccountSwitchReasonText(reason, adapter.label)
           : undefined
-        if (reasonText) {
-          this.deps.emitPaneNotice(pane.pty.ptyId, reasonText)
-        }
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)

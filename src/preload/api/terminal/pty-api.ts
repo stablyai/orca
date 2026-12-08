@@ -306,13 +306,6 @@ export type PtyApi = PtyPaneAttachApi & {
   ) => () => void
   onClearBufferRequest: (callback: (data: { ptyId: string }) => void) => () => void
   onResetInputModesRequest: (callback: (data: { ptyId: string }) => void) => () => void
-  onAutomaticSwitchNotice?: (
-    callback: (data: { ptyId: string; text: string | null }) => void
-  ) => () => void
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<'moved' | 'unmoved' | null>
   sendSerializedBuffer: (
     requestId: string,
     snapshot: {

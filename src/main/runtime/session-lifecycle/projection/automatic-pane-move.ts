@@ -26,10 +26,6 @@ export type AutomaticPaneMoveDeps = {
     stillCurrent: () => boolean | Promise<boolean>,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
   ) => Promise<AgentPaneRestartResult>
-  onPaneCannotFollow?: (
-    pane: AutomaticSwitchTerminalPane,
-    context: { provider: AutomaticSwitchProvider; movedToLabel?: string; reason?: string }
-  ) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -118,21 +114,12 @@ export class AutomaticPaneMover {
     return next
   }
 
-  private noteCannotFollow(
-    pane: AutomaticSwitchTerminalPane,
-    provider: AutomaticSwitchProvider,
-    movedToLabel?: string,
-    reason?: string
-  ): void {
-    this.deps.onPaneCannotFollow?.(pane, { provider, movedToLabel, ...(reason && { reason }) })
-  }
-
   /** Moves one already-idle pane off a spent account onto the host's current account. */
   movePane(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    options?: { continueAfterLimit?: boolean; movedToLabel?: string }
+    options?: { continueAfterLimit?: boolean }
   ): Promise<boolean> {
     const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(async () => {
@@ -141,29 +128,17 @@ export class AutomaticPaneMover {
         }
         const target = terminal.hostAccount()
         const account = this.deps.isSwitchingEnabled() ? terminal.paneAccount(pane) : undefined
-        if (account === undefined || account === target) {
-          return false
-        }
         // Check cheap refusals BEFORE enumerating the provider's panes for shared-session detection.
-        if (!terminal.resumes || pane.cannotFollow) {
-          this.noteCannotFollow(pane, provider, options?.movedToLabel)
-          return false
-        }
-        if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
-          return false
-        }
-        const refusal = this.deps.restartRefusalBeforeStop(pane.pty)
-        if (refusal !== null) {
-          if (refusal !== 'busy') {
-            this.noteCannotFollow(pane, provider, options?.movedToLabel, refusal)
-          }
-          return false
-        }
         if (
-          pane.session &&
-          (await terminal.panes()).filter((p) => p.session?.id === pane.session?.id).length > 1
+          account === undefined ||
+          account === target ||
+          !terminal.resumes ||
+          pane.cannotFollow ||
+          !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
+          this.deps.restartRefusalBeforeStop(pane.pty) !== null ||
+          (pane.session &&
+            (await terminal.panes()).filter((p) => p.session?.id === pane.session?.id).length > 1)
         ) {
-          this.noteCannotFollow(pane, provider, options?.movedToLabel, 'shared_session')
           return false
         }
         const outcome = await this.restartPane(
@@ -173,9 +148,6 @@ export class AutomaticPaneMover {
           target,
           options?.continueAfterLimit === true
         )
-        if (outcome !== 'moved' && outcome !== 'busy' && outcome !== 'not_local') {
-          this.noteCannotFollow(pane, provider, options?.movedToLabel, outcome)
-        }
         return outcome === 'moved'
       })
       .catch((error: unknown) => {
@@ -229,27 +201,27 @@ export class AutomaticPaneMover {
       ) {
         continue
       }
-      if (!terminal.resumes || pane.cannotFollow) {
-        this.noteCannotFollow(pane, provider, pending.movedToLabel)
-        continue
-      }
-      if (pane.session && (holders.get(pane.session.id) ?? 0) > 1) {
-        this.noteCannotFollow(pane, provider, pending.movedToLabel, 'shared_session')
-        continue
-      }
-      if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
+      if (
+        !terminal.resumes ||
+        pane.cannotFollow ||
+        (pane.session && (holders.get(pane.session.id) ?? 0) > 1) ||
+        !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
+        this.deps.restartRefusalBeforeStop(pane.pty) !== null
+      ) {
         continue
       }
       const noted = this.notedLimitedByProvider.get(provider)
       const continueAfterLimit =
         pending.limitedPaneKeys.has(pane.paneKey) || Boolean(noted?.has(pane.paneKey))
-      const outcome =
-        this.deps.restartRefusalBeforeStop(pane.pty) ??
-        (await this.restartPane(provider, terminal, pane, targetAccount, continueAfterLimit))
+      const outcome = await this.restartPane(
+        provider,
+        terminal,
+        pane,
+        targetAccount,
+        continueAfterLimit
+      )
       if (outcome === 'moved') {
         noted?.delete(pane.paneKey)
-      } else if (outcome !== 'busy' && outcome !== 'not_local') {
-        this.noteCannotFollow(pane, provider, pending.movedToLabel, outcome)
       }
     }
     if (!superseded && terminal.hostAccount() === targetAccount) {

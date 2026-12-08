@@ -152,41 +152,21 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         return
       }
       const snapshot = meta?.agentStatus
-      const keepsAuthority = () =>
-        hookLaneDispatchEnabled(paneKey) &&
-        coordinatorsByPaneKey.has(paneKey) &&
-        snapshot !== undefined &&
-        hookLaneOwnsTurnEnd(paneKey, snapshot)
-      const emit = () =>
-        submitHookLaneCompletion(paneKey, snapshot, {
-          keepsAuthority,
-          submit: (onDispatchResult) =>
-            dispatchTerminalNotification(worktreeId, {
-              source: 'agent-task-complete',
-              terminalTitle: title,
-              paneKey,
-              ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
-              onDispatchResult
-            })
-        })
-      // Await main's automatic-switch verdict for failed stops: silent only when moved; notify promptly when unmoved.
-      if (
-        useAppStore.getState().settings?.automaticAccountSwitching === true &&
-        snapshot?.mainAgent?.failure &&
-        snapshot.stateStartedAt !== undefined &&
-        window.api?.pty?.awaitLimitSwitch
-      ) {
-        void window.api.pty
-          .awaitLimitSwitch(paneKey, snapshot.stateStartedAt)
-          .catch(() => null)
-          .then((outcome) => {
-            if (outcome !== 'moved' && keepsAuthority()) {
-              emit()
-            }
+      submitHookLaneCompletion(paneKey, snapshot, {
+        keepsAuthority: () =>
+          hookLaneDispatchEnabled(paneKey) &&
+          coordinatorsByPaneKey.has(paneKey) &&
+          snapshot !== undefined &&
+          hookLaneOwnsTurnEnd(paneKey, snapshot),
+        submit: (onDispatchResult) =>
+          dispatchTerminalNotification(worktreeId, {
+            source: 'agent-task-complete',
+            terminalTitle: title,
+            paneKey,
+            ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
+            onDispatchResult
           })
-        return
-      }
-      emit()
+      })
     },
     dispatchAttention: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {

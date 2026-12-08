@@ -35,7 +35,6 @@ import { buildNotificationOptions } from '../../../ipc/notifications/notificatio
 import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
-import type { TerminalLimitSwitchOutcome } from '../../terminal/recovery/terminal-usage-limit'
 import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-hookless-news'
 
 export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
@@ -68,10 +67,6 @@ export type TerminalAgentPhonePushDeps = {
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   readTerminalTitle: (paneKey: string) => string | null
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
   translate?: (key: string, fallback: string) => string
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Title edges and bells reach a window as facts; without one, this lane tells the phones. */
@@ -100,20 +95,12 @@ export class TerminalAgentPhonePush {
         row
       }),
       deliver: (news, row) => {
-        const deliverNow = () => {
-          this.hooklessNews.noteFinish(news.paneKey)
-          // The turn's reply can arrive after the finish was decided; same turn, so the same state.
-          // A row without one (a /clear's new session) keeps the reply already captured.
-          const replied =
-            !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
-          this.send(replied ? { ...news, row } : news)
-        }
-        const pending = deps.awaitLimitSwitch?.(news.paneKey, news.row.stateStartedAt)
-        if (!pending) {
-          deliverNow()
-          return
-        }
-        void pending.then((r) => r.outcome !== 'moved' && deliverNow())
+        this.hooklessNews.noteFinish(news.paneKey)
+        // The turn's reply can arrive after the finish was decided; same turn, so the same state.
+        // A row without one (a /clear's new session) keeps the reply already captured.
+        const replied =
+          !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
+        this.send(replied ? { ...news, row } : news)
       },
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs)
     })

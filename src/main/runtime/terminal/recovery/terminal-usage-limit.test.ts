@@ -16,7 +16,7 @@ import {
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { formatPaneCannotFollowNotice, TerminalUsageLimit } from './terminal-usage-limit'
+import { TerminalUsageLimit } from './terminal-usage-limit'
 
 const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
 const PANE_KEY = 'tab-1:leaf-1'
@@ -145,7 +145,6 @@ function makeClaudeHarness(options?: {
     })
   )
 
-  const notices: { ptyId: string; text: string | null }[] = []
   const restarted: { ptyId: string; followupPrompt?: string }[] = []
   const paneMover = new AutomaticPaneMover({
     isSwitchingEnabled: () => options?.switchingEnabled ?? true,
@@ -155,9 +154,7 @@ function makeClaudeHarness(options?: {
     restartAgentPaneInPlace: async (ptyId, s) => {
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
       return { ok: true, ptyId: `${ptyId}-next` }
-    },
-    onPaneCannotFollow: (p, ctx) =>
-      notices.push({ ptyId: p.pty.ptyId, text: formatPaneCannotFollowNotice(p, ctx) })
+    }
   })
   const paneAccountSpy = vi.fn(() => paneAccount)
   const hostAccountSpy = vi.fn(() => hostAccount)
@@ -204,14 +201,12 @@ function makeClaudeHarness(options?: {
     readHookRow: () => row ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => options?.cooldowns,
-    emitPaneNotice: (ptyId, text) => notices.push({ ptyId, text }),
     now: () => NOW
   })
   return {
     trigger,
     switchSpy,
     restarted,
-    notices,
     snapshotReads,
     paneAccountSpy,
     hostAccountSpy,
@@ -265,7 +260,6 @@ describe('TerminalUsageLimit', () => {
     await flush()
     expect(h.switchSpy).not.toHaveBeenCalled()
     expect(h.restarted).toEqual([])
-    expect(h.notices).toEqual([])
   })
 
   it('reads zero account snapshots on non-limit ends while idle, and ignores SSH panes', async () => {
@@ -292,7 +286,6 @@ describe('TerminalUsageLimit', () => {
     expect(h.restarted).toEqual([
       { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
     ])
-    expect(h.notices).toEqual([])
 
     const off = makeClaudeHarness({ continuesAfterLimit: false })
     off.trigger.observe(movedToDone())
@@ -300,7 +293,7 @@ describe('TerminalUsageLimit', () => {
     expect(off.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
   })
 
-  it('emits one in-pane note on skip reason and switches without restarting Agent Teams', async () => {
+  it('returns unmoved reason on skip and switches without restarting Agent Teams', async () => {
     const h = makeClaudeHarness({
       switchImpl: async (cuts) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] })
     })
@@ -310,7 +303,6 @@ describe('TerminalUsageLimit', () => {
     expect(outcome && 'reasonText' in outcome ? outcome.reasonText : '').toContain(
       'one Claude account'
     )
-    expect(h.notices).toHaveLength(1)
 
     const team = makeClaudeHarness({ cannotFollow: true, cannotFollowReason: 'agent-team' })
     team.trigger.observe(movedToDone())
@@ -319,7 +311,6 @@ describe('TerminalUsageLimit', () => {
     })
     expect(team.switchSpy).toHaveBeenCalledTimes(1)
     expect(team.restarted).toEqual([])
-    expect(team.notices[0]?.text).toContain('Restart the team')
   })
 
   it('moves spent-account panes at turn end (normal finish or concurrent switch) with no second switch', async () => {
@@ -371,7 +362,6 @@ describe('TerminalUsageLimit', () => {
       })
     )
     const restarted: { ptyId: string; followupPrompt?: string }[] = []
-    const notices: string[] = []
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
       continuesAfterUsageLimit: () => true,
@@ -380,8 +370,7 @@ describe('TerminalUsageLimit', () => {
       restartAgentPaneInPlace: async (ptyId, session) => {
         restarted.push({ ptyId, followupPrompt: session.followupPrompt })
         return { ok: true, ptyId: `${ptyId}-next` }
-      },
-      onPaneCannotFollow: (p, ctx) => notices.push(formatPaneCannotFollowNotice(p, ctx))
+      }
     })
     const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
       [
@@ -408,7 +397,6 @@ describe('TerminalUsageLimit', () => {
       readHookRow: () => agyRow,
       phaseOf: () => 'done',
       readCooldowns: () => ({ 'user-a@example.com:gemini': NOW + 3600_000 }),
-      emitPaneNotice: () => {},
       now: () => NOW
     })
     trigger.observe(movedToDone({ transition: 'turn-finished' }))
@@ -436,7 +424,6 @@ describe('TerminalUsageLimit', () => {
     )
     expect(moved).toBe(false)
     expect(panesSpy).not.toHaveBeenCalled()
-    expect(notices).toHaveLength(1)
   })
 
   it('single-flights concurrent limits on two panes and gives both the continue prompt', async () => {
@@ -499,7 +486,6 @@ describe('TerminalUsageLimit', () => {
       readHookRow: (k) => makeRow({ paneKey: k }),
       phaseOf: () => 'done',
       readCooldowns: () => undefined,
-      emitPaneNotice: () => {},
       now: () => NOW
     })
     trigger.observe(movedToDone({ paneKey: 't:1' }))
