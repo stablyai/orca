@@ -28045,7 +28045,8 @@
       "move": "Déplacer…",
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
-      "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez."
+      "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
+      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
     }
   },
   "automations": {

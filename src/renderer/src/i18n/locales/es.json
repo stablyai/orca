@@ -28060,7 +28060,8 @@
       "move": "Mover…",
       "notNow": "Ahora no",
       "dontAskAgain": "No volver a preguntar",
-      "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo."
+      "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+      "choiceBusy": "No se pudo guardar esa elección mientras {{distro}} está ocupado. Inténtalo de nuevo en un momento."
     }
   },
   "automations": {

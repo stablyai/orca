@@ -26897,7 +26897,8 @@
       "move": "Verschieben…",
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
-      "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut."
+      "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
     }
   },
   "onboarding": {

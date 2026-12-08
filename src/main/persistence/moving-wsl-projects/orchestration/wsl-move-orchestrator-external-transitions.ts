@@ -67,13 +67,23 @@ export function applyWslMoveUserAction(
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { attempts: 0, appVersion })
 }
 
+/** "Don't ask again" outlives every later event; only the user's Move or Retry clears it. */
+function notAsked(record: WslMoveOrchestratorRecord): boolean {
+  return record.state.kind === 'parked' && record.state.cause === 'not-asked'
+}
+
 /** "Use on this computer again" is the user saying no: nothing moves the distro until Retry. */
 export function applyWslMoveReleasedByUser(
   record: WslMoveOrchestratorRecord,
   now: number,
   cause: WslMoveOrchestratorDeclineCause
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'declined', cause }, now)
+  const kept = notAsked(record) ? 'not-asked' : cause
+  return withWslMoveOrchestratorState(
+    record,
+    { kind: 'parked', reason: 'declined', cause: kept },
+    now
+  )
 }
 
 /** A user's decline or Not now is never pruned; a `stateLost` hold is Orca's guess, not theirs. */
@@ -82,7 +92,7 @@ export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   return (
     state.kind === 'parked' &&
     state.stateLost !== true &&
-    (state.reason === 'declined' || state.reason === 'not-now')
+    (state.reason === 'declined' || state.reason === 'not-now' || state.cause === 'not-asked')
   )
 }
 
@@ -100,17 +110,12 @@ export async function releaseWslMoveForRestore(
   }
 }
 
-/**
- * The user added the host themselves: a decline (theirs, by Remove or release) is taken back.
- * "Don't ask again" stays: adding a host for new projects is not asking to move the old ones.
- */
+/** The user added the host themselves: a Remove or release decline is taken back, not "Don't ask again". */
 export function applyWslMoveHostAddedByUser(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return record.state.kind === 'parked' &&
-    record.state.reason === 'declined' &&
-    record.state.cause !== 'not-asked'
+  return record.state.kind === 'parked' && record.state.reason === 'declined' && !notAsked(record)
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : record
 }
@@ -120,7 +125,13 @@ export function applyWslMoveHostRemovalPending(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'removal-pending' }, now)
+  return withWslMoveOrchestratorState(
+    record,
+    notAsked(record)
+      ? { kind: 'parked', reason: 'removal-pending', cause: 'not-asked' }
+      : { kind: 'parked', reason: 'removal-pending' },
+    now
+  )
 }
 
 /** The pending Remove settled: a kept host resumes, a removed one stays the user's decline. */
@@ -129,6 +140,13 @@ export function applyWslMoveHostRemovalSettled(
   hostKept: boolean,
   now: number
 ): WslMoveOrchestratorRecord {
+  if (notAsked(record)) {
+    return withWslMoveOrchestratorState(
+      record,
+      { kind: 'parked', reason: 'declined', cause: 'not-asked' },
+      now
+    )
+  }
   return withWslMoveOrchestratorState(
     record,
     hostKept ? { kind: 'pending' } : { kind: 'parked', reason: 'declined', cause: 'removed' },

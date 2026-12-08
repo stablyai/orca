@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveCatalogCandidates, wslMoveDistroOfPath } from './wsl-move-scope-rows'
+import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
 export type WslBridgeMovePromptInput = {
   /** The WSL hosts switch on, taking new work, with the host server files shipped. */
@@ -26,16 +27,22 @@ export type WslBridgeMovePromptInput = {
   >[]
   settings: WslDriveLegacyGitSetting | null | undefined
   hostStatuses: readonly Pick<WslHostStatus, 'distro' | 'state'>[]
-  /** Keys (see `wslBridgeDistroKey`) of distros whose project the user opened this session. */
+  /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
   now: number
 }
 
 export type WslBridgeMovePrompt = { distro: string; projects: number }
 
-/** WSL compares distro names case-insensitively; matches the orchestrator's record keys. */
-export function wslBridgeDistroKey(distro: string): string {
-  return distro.trim().toLowerCase()
+/** Whether main stored the prompt's choice; a running move keeps the distro's state instead. */
+export function wslBridgeChoiceRecorded(
+  action: 'not-now' | 'decline',
+  record: WslMoveOrchestratorRecord
+): boolean {
+  const { state } = record
+  return action === 'not-now'
+    ? state.kind === 'parked' && state.reason === 'not-now'
+    : state.kind === 'parked' && state.cause === 'not-asked'
 }
 
 /** Only a distro with no move state, or whose "Not now" lapsed, is asked. */
@@ -61,7 +68,7 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
   const running = new Set(
     input.hostStatuses
       .filter((status) => status.state === 'ready')
-      .map((status) => wslBridgeDistroKey(status.distro))
+      .map((status) => wslMoveOrchestratorDistroKey(status.distro))
   )
   const distros = new Map<string, string>()
   for (const path of [
@@ -70,7 +77,7 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
   ]) {
     // Windows-drive projects (`C:\…`, `\\wsl.localhost\<d>\mnt\c\…`) name no movable distro.
     const distro = wslMoveDistroOfPath(path)
-    const key = distro ? wslBridgeDistroKey(distro) : null
+    const key = distro ? wslMoveOrchestratorDistroKey(distro) : null
     if (distro && key && !distros.has(key)) {
       distros.set(key, distro)
     }

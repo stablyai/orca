@@ -27187,7 +27187,8 @@
       "move": "移動…",
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
-      "choiceFailed": "無法儲存你的選擇。請再試一次。"
+      "choiceFailed": "無法儲存你的選擇。請再試一次。",
+      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。"
     }
   },
   "automations": {

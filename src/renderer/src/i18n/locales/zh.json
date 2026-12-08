@@ -27262,7 +27262,8 @@
       "move": "移动…",
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
-      "choiceFailed": "无法保存你的选择。请重试。"
+      "choiceFailed": "无法保存你的选择。请重试。",
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
     }
   },
   "automations": {

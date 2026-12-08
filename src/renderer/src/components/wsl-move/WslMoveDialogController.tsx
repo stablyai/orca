@@ -11,6 +11,7 @@ import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableR
 import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
 import { useWslMoveQuitGuard } from './use-wsl-move-quit-guard'
 import { noteWslBridgeDistroOpened } from './wsl-bridge-opened-distros'
+import { wslMoveDistroOfPath } from './wsl-move-scope-rows'
 
 const WslMoveDialogModal = lazy(() =>
   import('./WslMoveDialogModal').then((m) => ({ default: m.WslMoveDialogModal }))
@@ -27,16 +28,22 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   // A run this window did not start (it reloaded mid-move) still gets its progress and reload.
   useEffect(() => window.api.wslMove.onProgress(adoptWslMoveProgress), [])
   // Opening a bridge project is the trigger bridge users give; main checks it runs.
-  const activeWslDistro = useAppStore((s) => {
-    const worktree = s.activeWorktreeId ? findWorktreeById(s, s.activeWorktreeId) : null
-    return worktree ? getWslDistroFromPath(worktree.path) : null
-  })
+  const activePath = useAppStore((s) =>
+    s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null
+  )
+  const activeWslDistro = activePath ? getWslDistroFromPath(activePath) : null
+  // A Windows-drive path (`\\wsl.localhost\<d>\mnt\c\…`) wakes no bridge project of the distro.
+  const activeBridgeDistro = activePath ? wslMoveDistroOfPath(activePath) : null
   useEffect(() => {
     if (activeWslDistro) {
-      noteWslBridgeDistroOpened(activeWslDistro)
       void window.api.wslMove.orchestratorProjectOpened(activeWslDistro)
     }
   }, [activeWslDistro])
+  useEffect(() => {
+    if (activeBridgeDistro) {
+      noteWslBridgeDistroOpened(activeBridgeDistro)
+    }
+  }, [activeBridgeDistro])
   // An automatic move (D3a) needs this window's slept-pane bindings, as the dialog's start does.
   useEffect(
     () =>

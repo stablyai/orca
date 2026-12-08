@@ -27518,7 +27518,8 @@
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
-      "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin."
+      "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
     }
   },
   "automations": {

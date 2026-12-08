@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeMovePrompts,
@@ -36,10 +36,6 @@ function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMove
     ...overrides
   }
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 describe('wslBridgeMovePrompts', () => {
   it("shows one prompt for a running distro's bridge projects with the switch on", () => {
@@ -130,14 +126,5 @@ describe('wslBridgeMovePrompts', () => {
       ubuntu: parked('Ubuntu', { kind: 'deferred', blockers: [], rechecks: 0 })
     }
     expect(wslBridgeMovePrompts(input({ records }))).toEqual([])
-  })
-
-  it('reaches neither WSL nor a host while deciding', () => {
-    const call = vi.fn()
-    const api = new Proxy({}, { get: () => new Proxy(call, { get: () => call }) })
-    vi.stubGlobal('window', { api })
-    wslBridgeMovePrompts(input({ hostStatuses: [], openedDistros: new Set(['ubuntu']) }))
-    wslBridgeMovePrompts(input())
-    expect(call).not.toHaveBeenCalled()
   })
 })

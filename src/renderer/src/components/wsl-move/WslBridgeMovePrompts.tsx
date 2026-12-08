@@ -12,6 +12,7 @@ import { addWslHostDistro } from '../sidebar/host-admission/wsl/add-wsl-host-dis
 import { wslHostAddRefusalMessage } from '../sidebar/host-admission/wsl/wsl-host-failure-text'
 import { runWslDistroAsHost } from '../sidebar/project-admission/host-selection/wsl-host-offer-actions'
 import {
+  wslBridgeChoiceRecorded,
   wslBridgeMovePrompts,
   type WslBridgeMovePrompt
 } from './wsl-bridge-move-prompt-eligibility'
@@ -39,7 +40,10 @@ async function moveDistro(distro: string): Promise<void> {
   openWslMoveDialogFor(distro)
 }
 
-async function recordChoice(distro: string, action: WslMoveOrchestratorUserAction): Promise<void> {
+async function recordChoice(
+  distro: string,
+  action: Extract<WslMoveOrchestratorUserAction, 'not-now' | 'decline'>
+): Promise<void> {
   // The status publish that follows hides the prompt; a refusal leaves it up to try again.
   const reply = await window.api.wslMove
     .orchestratorUserAction({ distro, action })
@@ -47,6 +51,15 @@ async function recordChoice(distro: string, action: WslMoveOrchestratorUserActio
   if (!reply) {
     toast.error(
       translate('wslMove.bridgePrompt.choiceFailed', "Couldn't save your choice. Try again.")
+    )
+  } else if (!wslBridgeChoiceRecorded(action, reply.record)) {
+    // A move of the distro was running, which keeps its state until it ends.
+    toast.error(
+      translate(
+        'wslMove.bridgePrompt.choiceBusy',
+        "Couldn't save that choice while {{distro}} is busy. Try again in a moment.",
+        { distro }
+      )
     )
   }
 }
@@ -127,7 +140,7 @@ export default function WslBridgeMovePrompts(): React.JSX.Element | null {
   const statuses = useAppStore((s) => s.wslHostStatuses)
   const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds ?? EMPTY_LEGACY_IDS)
   const records = useWslMoveOrchestratorStatus((s) => s.records)
-  const recordsLoaded = useWslMoveOrchestratorStatus((s) => s.loaded)
+  const recordsLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   const opened = useWslBridgeOpenedDistros((s) => s.opened)
   const openedAt = useWslBridgeOpenedDistros((s) => s.openedAt)
   const [mountedAt] = useState(() => Date.now())

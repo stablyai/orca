@@ -3,7 +3,7 @@
  * the move prompt may show for it. Renderer memory only; nothing here asks WSL.
  */
 import { create } from 'zustand'
-import { wslBridgeDistroKey } from './wsl-bridge-move-prompt-eligibility'
+import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
 /** `openedAt`: the last open, so a lapsed "Not now" shows again on an open, never by a timer. */
 type OpenedState = { opened: ReadonlySet<string>; openedAt: number }
@@ -14,7 +14,7 @@ export const useWslBridgeOpenedDistros = create<OpenedState>(() => ({
 }))
 
 export function noteWslBridgeDistroOpened(distro: string): void {
-  const key = wslBridgeDistroKey(distro)
+  const key = wslMoveOrchestratorDistroKey(distro)
   const { opened } = useWslBridgeOpenedDistros.getState()
   useWslBridgeOpenedDistros.setState({
     opened: opened.has(key) ? opened : new Set([...opened, key]),

@@ -9,12 +9,12 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 
-/** `loaded`: main's records arrived, so a missing record means no choice, not one not read yet. */
-type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; loaded: boolean }
+/** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
+type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
 
 export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
   records: {},
-  loaded: false
+  choicesLoaded: false
 }))
 
 /**
@@ -67,7 +67,7 @@ function announce(
 export function followWslMoveOrchestratorStatus(): () => void {
   let live = true
   let loaded = false
-  const stop = window.api.wslMove.onOrchestratorStatus((list) => {
+  const stop = window.api.wslMove.onOrchestratorStatus((list, choicesLoaded) => {
     if (!live) {
       return
     }
@@ -76,18 +76,19 @@ export function followWslMoveOrchestratorStatus(): () => void {
       announce(useWslMoveOrchestratorStatus.getState().records, next)
     }
     loaded = true
-    useWslMoveOrchestratorStatus.setState({ records: next, loaded: true })
+    useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
     if (live && !loaded && list) {
       loaded = true
-      useWslMoveOrchestratorStatus.setState({ records: byDistro(list), loaded: true })
+      // Main answers a list only once the saved choices are read.
+      useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
     }
   })
   return () => {
     live = false
     stop()
-    useWslMoveOrchestratorStatus.setState({ records: {}, loaded: false })
+    useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   }
 }

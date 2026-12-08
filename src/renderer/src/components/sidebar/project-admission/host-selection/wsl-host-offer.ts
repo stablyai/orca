@@ -26,9 +26,7 @@ export function wslHostOfferDistro(path: string): string | null {
   return parseWslUncPath(path)?.distro ?? null
 }
 
-// Offered with the setting off too: an unhosted distro would otherwise land on the legacy bridge.
-// With it on, an old "Add on this computer" no longer opts every later add into the bridge:
-// each add still offers the host, and "Add on this computer" keeps that one project on Windows.
+// With the setting on, "Add on this computer" keeps only that add on Windows, not every later one.
 export function shouldOfferWslHost(gate: WslHostOfferGate): boolean {
   return gate.gateOpen && (gate.settingOn || !gate.dismissed)
 }
